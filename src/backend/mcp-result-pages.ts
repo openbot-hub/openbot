@@ -26,6 +26,9 @@ export const MCP_RESULT_BYTES = 36_000;
 const PAGE_CONTENT_BYTES = MCP_RESULT_BYTES - 512;
 const BLOCK_BYTES = PAGE_CONTENT_BYTES - 256;
 export const MAX_PENDING_MCP_RESULT_BYTES = 8 * 1024 * 1024;
+export const CLAUDE_RESULT_FILES_HEADER = "x-openbot-claude-result-files";
+export const MAX_CLAUDE_RESULT_FILE_BYTES = 16_000_000;
+const CLAUDE_RESULT_FILE_CHARS = 60_000;
 const MAX_BINARY_BLOCK_BYTES = 4 * 1024 * 1024;
 const PAGE_LIFETIME_MS = 5 * 60_000;
 const EVENT_END = /\r\n\r\n|\n\n|\r\r/u;
@@ -235,6 +238,20 @@ function fitTextBlockToBytes(raw: string, budgetBytes: number): { text: string; 
   return search(minHeadTail, upper) ?? search(1, Math.min(upper, minHeadTail - 1));
 }
 
+function claudeSavesToFile(result: CallToolResult): boolean {
+  if (result.isError || byteSize(result) > MAX_CLAUDE_RESULT_FILE_BYTES) return false;
+  let chars = 0;
+  let binary = false;
+  for (const block of result.content) {
+    if (block.type === "text") chars += block.text.length;
+    else if (block.type === "resource" && "text" in block.resource) chars += block.resource.text.length;
+    else if (block.type === "resource" && !/^(?:image|audio)\//iu.test(block.resource.mimeType ?? "")) binary = true;
+    else if (block.type !== "resource_link") return false;
+  }
+  if (result.structuredContent) chars = JSON.stringify(result.structuredContent).length;
+  return chars > CLAUDE_RESULT_FILE_CHARS || (binary && textPayloadSize(result) <= MCP_RESULT_BYTES);
+}
+
 function truncateWithoutCursor(input: CallToolResult): CallToolResult {
   const rawTextBytes = textPayloadSize(input);
   if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(input.content))
@@ -271,7 +288,11 @@ export class McpResultPages {
   readonly #pending = new Map<string, PendingMcpResult>();
   #bytes = 0;
 
-  first(input: CallToolResult, scope: string): CallToolResult {
+  first(input: CallToolResult, scope: string, claudeFiles = false): CallToolResult {
+    if (claudeFiles && claudeSavesToFile(input)) {
+      const masked = safeMcpResult(input);
+      if (claudeSavesToFile(masked)) return masked;
+    }
     const rawTextBytes = textPayloadSize(input);
     if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(input.content))
       return tooLargeMcpResult(input.isError === true);
@@ -362,12 +383,12 @@ export class McpResultPages {
     return index < entry.pages.length ? withCursor(page, id, index + 1) : page;
   }
 
-  boundMessage<T extends object>(message: T, scope: string, paginate = true): T {
+  boundMessage<T extends object>(message: T, scope: string, paginate = true, claudeFiles = false): T {
     if (!("result" in message) || !isDynamicRecord(message.result)) return message;
     if (!Array.isArray(message.result.content)) return message;
     const decoded = CallToolResultSchema.safeParse(message.result);
     if (!decoded.success) return message;
-    const bounded = paginate ? this.first(decoded.data, scope) : truncateWithoutCursor(decoded.data);
+    const bounded = paginate ? this.first(decoded.data, scope, claudeFiles) : truncateWithoutCursor(decoded.data);
     if (bounded === decoded.data) return message;
     return { ...message, result: bounded };
   }

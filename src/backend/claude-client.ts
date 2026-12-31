@@ -3186,7 +3186,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           this.#mcpEndpoint,
           config.agentId,
         ).pipe(toProviderClientOperationError);
-    const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
+    const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT, true) : null;
     const stateDirectory = this.#stateDirectory;
     const userSetup = !config.profileGeneration && this.#userSetup();
     const skillPlugin =
@@ -6731,6 +6731,7 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
       cwd: server.cwd ?? defaultCwd,
       launchProcess,
       advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
+      claudeFiles: true,
       onRefreshFailed: () => lostServer(name, ""),
     }).pipe(
       Effect.uninterruptible,
@@ -6771,6 +6772,7 @@ const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(funct
     const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
     const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts, {
       ownsPageTool,
+      claudeFiles: true,
       remembers: remembered,
     }).pipe(
       Effect.uninterruptible,

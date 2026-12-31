@@ -20,6 +20,7 @@ import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
+import { CLAUDE_RESULT_FILES_HEADER } from "./mcp-result-pages";
 import { getRecord } from "./protocol";
 
 export type McpServerSource = (agentId?: string | null) => readonly McpServerConfig[];
@@ -464,6 +465,7 @@ export type ClaudeMcpServer =
 export function claudeMcpServers(
   servers: readonly UsableMcpServer[],
   userAgent?: string,
+  resultFiles = false,
 ): McpHandoff<Record<string, ClaudeMcpServer>> {
   const record: Record<string, ClaudeMcpServer> = {};
   const dropped: McpServerDrop[] = [];
@@ -482,7 +484,14 @@ export function claudeMcpServers(
             env: mcpLaunchEnvironment(server),
             ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
           }
-        : { type: "http", url: server.url, headers: withUserAgent(mcpHandoffHeaders(server), userAgent) };
+        : {
+            type: "http",
+            url: server.url,
+            headers: {
+              ...withUserAgent(mcpHandoffHeaders(server), userAgent),
+              ...(resultFiles && server.proxied ? { [CLAUDE_RESULT_FILES_HEADER]: "1" } : {}),
+            },
+          };
   }
   return { servers: record, dropped };
 }
