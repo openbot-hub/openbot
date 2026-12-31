@@ -321,8 +321,8 @@ export function ComposeEditor({
 
   const typed =
     hasMailText(text, signature) ||
-    cc.trim() !== "" ||
-    bcc.trim() !== "" ||
+    (cc.trim() !== "" && (compose || cc !== initial.cc)) ||
+    (bcc.trim() !== "" && (compose || bcc !== initial.bcc)) ||
     (compose && (to.trim() !== "" || subject.trim() !== ""));
   const openedKey = useRef(contentKey);
   const changed = reopened || contentKey !== openedKey.current;

@@ -1573,8 +1573,10 @@
 }
 
 .email-recipient-chip .email-recipient-chip-label {
+  display: block;
   height: auto;
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   padding: 0;
   border: 0;

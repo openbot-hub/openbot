@@ -576,10 +576,18 @@ their client sees.
   composer is open. A saved draft opens in the same composer with its Cc and Bcc addresses.
 - The To of a reply stays the person that the user replies to. The thread keeps the Cc and Bcc
   values of its reply (`replyCc`, `replyBcc` in `email-state.ts`) when the user goes to another
-  thread and back. Discard and a send clear both rows.
+  thread and back, also when the user removed all addresses. Discard and a send forget the values,
+  so the next reply starts with the inherited addresses again.
+- A new reply inherits Cc and Bcc (`emailReplyCopies`), on the computer and on the phone. Cc gets
+  the addresses that "Reply all" adds. Bcc gets the Bcc addresses of the newest email that the user
+  sent in the thread, because received mail does not show Bcc. A saved draft keeps its own values.
+- When no address of the user is in the To or Cc of the newest incoming message, Cc starts empty.
+  The user was possibly a hidden (Bcc) recipient, and an answer to everyone would show that. The
+  "Reply all" button stays available.
+- When a send fails, the restored reply gets only the addresses that it had and the ones that the
+  user typed after the send. A person that the user removed does not come back.
 - The "Reply all" button is at the end of the Cc row of a reply, with its name visible at each width.
-  It shows only when the message has other recipients. A reply starts with no Cc, so a private answer
-  does not go to everyone.
+  It shows only when the message has other recipients.
 - "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
   less the user's own addresses and the reply recipient, to the addresses
   that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes

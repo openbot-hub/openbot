@@ -5,6 +5,7 @@ import {
   type EmailMessageRef,
   type EmailOverview,
   emailReplyAllAddresses,
+  emailReplyCopies,
   emailReplyFrom,
   isEmailMessageRef,
 } from "@openbot/contracts/ipc";
@@ -79,9 +80,14 @@ function replySource(params: ComposeParams, account: EmailAccount, messages: rea
   const picked = existing?.from.address;
   const from = picked && sendableFrom(account, picked) === picked ? picked : emailReplyFrom(account, sent);
   const replyAll = emailReplyAllAddresses(account, sent, [target.to, from]);
-  const savedCc = validAddresses(existing?.cc.map((person) => person.address) ?? []);
-  const cc = params.mode === "replyAll" ? withRecipients(savedCc, replyAll) : savedCc;
-  const bcc = validAddresses(existing?.bcc?.map((person) => person.address) ?? []);
+  const copies = existing
+    ? {
+        cc: validAddresses(existing.cc.map((person) => person.address)),
+        bcc: validAddresses(existing.bcc?.map((person) => person.address) ?? []),
+      }
+    : emailReplyCopies(account, sent, [target.to, from]);
+  const cc = params.mode === "replyAll" ? withRecipients(copies.cc, replyAll) : copies.cc;
+  const bcc = copies.bcc;
   return {
     serverId: params.serverId,
     mode: params.mode,

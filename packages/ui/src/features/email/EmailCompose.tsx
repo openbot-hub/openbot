@@ -82,6 +82,7 @@ import {
   resignedText,
   restoredDraftList,
   restoredDraftText,
+  restoredRecipients,
   signatureTail,
   signatureText,
   validAddresses,
@@ -117,6 +118,8 @@ export function Composer(props: {
   initialTo?: readonly string[];
   initialCc?: readonly string[];
   initialBcc?: readonly string[];
+  inheritedCc?: readonly string[];
+  inheritedBcc?: readonly string[];
   canBcc?: boolean;
   replyAll?: readonly string[];
   initialSubject?: string;
@@ -132,8 +135,8 @@ export function Composer(props: {
   onSend: (draft: EmailSentDraft, restore: () => void) => void;
   onDiscard?: () => void;
   onTextChange?: (text: string) => void;
-  onCcChange?: ((cc: string[]) => void) | undefined;
-  onBccChange?: ((bcc: string[]) => void) | undefined;
+  onCcChange?: ((cc: string[] | null) => void) | undefined;
+  onBccChange?: ((bcc: string[] | null) => void) | undefined;
   onDraftChange?: (draft: EmailDraft) => void;
   draftStatus?: EmailDraftStatus | null;
   autofocus?: boolean;
@@ -171,21 +174,26 @@ export function Composer(props: {
   const sentTemplate = () => (props.templateModel?.templates ? template() : null);
   const body = () => withoutSignature(text(), signature());
   const draftText = (value: string) => (value === blankText ? "" : value);
-  const ccLatest = { value: untrack(() => recipientValue(props.initialCc)) };
-  const [cc, setCcSignal] = createSignal(ccLatest.value);
-  const ccList = () => recipientsOf(ccLatest.value);
-  const applyCc = (value: RecipientValue) => {
-    ccLatest.value = value;
+  const editedValue = (list: readonly string[] | undefined) => (list ? recipientValue(list) : null);
+  const inheritedCc = createMemo(() => recipientValue(props.inheritedCc));
+  const ccEdited = { value: untrack(() => editedValue(props.initialCc)) };
+  const [ccSignal, setCcSignal] = createSignal(ccEdited.value);
+  const cc = () => ccSignal() ?? inheritedCc();
+  const ccList = () => recipientsOf(ccEdited.value ?? untrack(inheritedCc));
+  const applyCc = (value: RecipientValue | null) => {
+    ccEdited.value = value;
     setCcSignal(value);
-    props.onCcChange?.(ccList());
+    props.onCcChange?.(value ? recipientsOf(value) : null);
   };
-  const bccLatest = { value: untrack(() => recipientValue(props.initialBcc)) };
-  const [bcc, setBccSignal] = createSignal(bccLatest.value);
-  const bccList = () => recipientsOf(bccLatest.value);
-  const applyBcc = (value: RecipientValue) => {
-    bccLatest.value = value;
+  const inheritedBcc = createMemo(() => recipientValue(props.inheritedBcc));
+  const bccEdited = { value: untrack(() => editedValue(props.initialBcc)) };
+  const [bccSignal, setBccSignal] = createSignal(bccEdited.value);
+  const bcc = () => bccSignal() ?? inheritedBcc();
+  const bccList = () => recipientsOf(bccEdited.value ?? untrack(inheritedBcc));
+  const applyBcc = (value: RecipientValue | null) => {
+    bccEdited.value = value;
     setBccSignal(value);
-    props.onBccChange?.(bccList());
+    props.onBccChange?.(value ? recipientsOf(value) : null);
   };
   const bccShown = createMemo(
     (shown?: boolean) => shown === true || props.canBcc === true || bcc().addresses.length > 0 || bcc().pending !== "",
@@ -231,12 +239,12 @@ export function Composer(props: {
     applyCc(next);
     changed({});
   };
-  const clearCc = () => applyCc(recipientValue());
+  const clearCc = () => applyCc(null);
   const setBcc = (next: RecipientValue) => {
     applyBcc(next);
     changed({});
   };
-  const clearBcc = () => applyBcc(recipientValue());
+  const clearBcc = () => applyBcc(null);
   const setText = (next: string) => {
     setTextSignal(next);
     props.onTextChange?.(next);
@@ -489,8 +497,8 @@ export function Composer(props: {
           const draft = { ...current(), attachments: files.take(), signature: untrack(signedCardId) };
           props.onSend(draft, () => {
             const newer = current();
-            const cc = restoredDraftList(draft.cc, newer.cc, (address) => address.toLowerCase());
-            const bcc = restoredDraftList(draft.bcc, newer.bcc, (address) => address.toLowerCase());
+            const cc = restoredRecipients(draft.cc, newer.cc, untrack(inheritedCc).addresses);
+            const bcc = restoredRecipients(draft.bcc, newer.bcc, untrack(inheritedBcc).addresses);
             applyBcc(recipientValue(bcc));
             applyCc(recipientValue(cc));
             const blank = isBlank();
