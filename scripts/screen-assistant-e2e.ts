@@ -49,6 +49,7 @@ let tiled: "beside" | "front" | null = null;
 const tile = { x: -1600, y: 0, width: 92, height: 1024 };
 let popoverInFront = false;
 let consentInFront = false;
+const ownWindows = new Set<number>();
 let inputRefused = false;
 const popover = { x: -1200, y: 20, width: 200, height: 100 };
 const consent = { x: -1200, y: 200, width: 200, height: 160 };
@@ -223,7 +224,7 @@ const desktop = new ScreenAssistantDesktop({
       openedPages.push(url);
     }),
   fromDesktop: (rect) => rect,
-  coveringWindows: () => new Set(),
+  coveringWindows: () => ownWindows,
 });
 const option = (provider: "codex" | "claude", id: string): AgentModelOption => ({
   provider,
@@ -1121,6 +1122,26 @@ async function checkWindowSafety() {
     assert.equal(received.length, before);
   }
   checked("Unsafe plans send no input.");
+  const protectedApp = sourceText("error.computerUse.protectedApp");
+  for (const app of ["OpenBot", "1Password", "Terminal"])
+    for (const kind of ["launch", "focus"]) {
+      const named = await rejectedTurn("Open my agents.", actions("Open the app", { kind, app }));
+      assert.equal(named.error, protectedApp, `${kind} ${app}`);
+    }
+  ownWindows.add(100);
+  for (const action of [
+    { kind: "click", x: 400, y: 220 },
+    { kind: "key", name: "return" },
+    { kind: "type", text: "Hello" },
+  ]) {
+    const inOpenBot = await rejectedTurn("Open my agents.", actions("Open the agents", action));
+    assert.equal(inOpenBot.error, protectedApp, action.kind);
+  }
+  ownWindows.clear();
+  const shell = await rejectedTurn("Write it.", actions("Write text", { kind: "type", text: "shell:startup" }));
+  assert.equal(shell.error, sourceText("error.computerUse.assistantFailed"));
+  assert.equal(received.length, before);
+  checked("Glide says that it cannot control OpenBot and protected apps, and sends no input to them.");
 }
 
 async function checkApprovals() {
