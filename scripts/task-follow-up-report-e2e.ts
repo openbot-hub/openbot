@@ -860,6 +860,30 @@ try {
       assert.equal(await refused("message_task", taskId), true, "Threads of others stay closed to the main chat.");
     assert.equal(await refused("close_task", topic.taskId), true, "The agent does not close the user's thread.");
 
+    const edited = tasks.create(lead.id, "Edited", "user");
+    const appSender = mcpTaskSenderId("app-1");
+    const waiting = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "user" },
+        taskId: edited.taskId,
+        recipientAgentIds: [lead.id],
+        text: "From the app.",
+        replyToMessageId: null,
+        senderMember: { id: appSender, name: "App" },
+      }),
+    );
+    const sentBy = (memberId: string) => mailbox.taskSender(edited.taskId, (id) => id === memberId);
+    assert.equal(sentBy(appSender), appSender);
+    await runCauseEffect(
+      mailbox.updateQueuedMessage(lead.id, waiting.deliveries[0]?.id ?? "", "From a person.", [], [], undefined, {
+        id: "person-1",
+        name: "Person",
+      }),
+    );
+    assert.equal(sentBy(appSender), null, "An edit by a person replaces the sender of a waiting message.");
+    assert.equal(sentBy("person-1"), "person-1");
+    tasks.close(edited);
+
     const request = await runCauseEffect(
       mailbox.enqueue({
         sender: { kind: "user" },
@@ -886,6 +910,14 @@ try {
     selfStartedTurns.add("topic-self-2");
     const continued = await finish(null, "topic-self-2", "unknown");
     assert.deepEqual(continued, answered("topic-self-2"), "The background work of a follow-up reports too.");
+
+    const onlyInformation = await send("The shop moved.", false);
+    await runTurn(onlyInformation, "topic-info-only");
+    assert.deepEqual(
+      await finish(onlyInformation, "topic-info-only", "agent"),
+      quiet,
+      "Information after an answered follow-up asks for no report.",
+    );
 
     const later = await say("Show me the plan.", "topic-user-2");
     const working = () => tasks.taskReport(String(started.taskId), "")?.stillRunning.map(({ taskId }) => taskId);

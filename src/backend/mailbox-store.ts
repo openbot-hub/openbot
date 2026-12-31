@@ -873,8 +873,13 @@ export class MailboxStore {
       if (message.expectsReply !== false && this.isTaskFollowUp(delivery.messageId)) return true;
       return message.sender.kind === "user" ? false : null;
     };
-    const own = this.#deliveriesOfTurn(agentId, turnId).map(servesFollowUp);
+    const deliveries = this.#deliveriesOfTurn(agentId, turnId);
+    const own = deliveries.map(servesFollowUp);
     if (own.some((followUp) => followUp !== null)) return own.includes(true);
+    const onlyInforms = deliveries.every(
+      ({ messageId }) => messages.get(messageId)?.expectsReply === false && this.isTaskFollowUp(messageId),
+    );
+    if (deliveries.length > 0 && onlyInforms) return false;
     const latest = this.#deliveriesFor(agentId).findLast((delivery) => servesFollowUp(delivery) !== null);
     return latest !== undefined && servesFollowUp(latest) === true;
   }
@@ -5559,6 +5564,7 @@ export class MailboxStore {
             message.attachments = replacementAttachments;
             this.#keptMessageFiles = undefined;
             if (message.sender.kind === "user") setSenderMember(message, sender);
+            this.#keptThreadSenders = undefined;
             if (editId) {
               delete delivery.editId;
               recordFinishedQueueEdit(delivery, editId, {
@@ -5590,6 +5596,7 @@ export class MailboxStore {
         message.attachments = previous.attachments;
         this.#keptMessageFiles = undefined;
         setSenderMember(message, previous.senderMember);
+        this.#keptThreadSenders = undefined;
         if (editId) {
           delivery.editId = editId;
           if (previousOutcomes) delivery.finishedEditOutcomes = previousOutcomes;
