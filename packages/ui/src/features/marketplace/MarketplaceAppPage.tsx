@@ -55,6 +55,7 @@ import {
   type MarketplaceAppConnection,
   type MarketplaceAppStatus,
   type MarketplaceMacAutomation,
+  type MarketplaceServerTest,
   pluginAppSetup,
   pluginNeedsMac,
 } from "./marketplace-model";
@@ -289,6 +290,42 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
 
 const NOT_HELD: MarketplaceAppConnection = { held: false, signInNeeded: false, accounts: [], multipleAccounts: false };
 
+function createServerTest(scope: () => MarketplaceScope, id: () => string | undefined) {
+  return createMemo(() => {
+    const model = scope().model;
+    return model.canConnectApps() ? model.servers?.test(id) : undefined;
+  });
+}
+
+function ServerTestButton(props: { test: MarketplaceServerTest; disabled: boolean }) {
+  const { t } = useText();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={props.disabled}
+      loading={props.test.running()}
+      loadingLabel={t("common.connecting")}
+      onClick={() => props.test.run()}
+    >
+      {t("mcp.panel.testConnection")}
+    </Button>
+  );
+}
+
+function ServerTestResult(props: { test: MarketplaceServerTest | undefined }) {
+  return (
+    <Show when={props.test?.message()}>
+      {(text) => (
+        <ItemDescription class="marketplace-app-reason" role="status">
+          {text()}
+        </ItemDescription>
+      )}
+    </Show>
+  );
+}
+
 function AccountRow(props: {
   scope: MarketplaceScope;
   app: PluginApp;
@@ -301,11 +338,18 @@ function AccountRow(props: {
   const [renaming, setRenaming] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const busy = () => model().appBusy(props.app.id);
-  const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
+  const test = createServerTest(
+    () => props.scope,
+    () => props.account.id,
+  );
+  const signInAgain = () => {
+    test()?.clear();
+    void model().reconnectApp(props.app, props.entry.id, props.account.id);
+  };
   const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
   const above = () => props.account.renamable || signInNeeded();
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row marketplace-connection-row">
       <ItemMedia>
         <PluginIcon iconUrl={props.entry.iconUrl} />
       </ItemMedia>
@@ -324,9 +368,13 @@ function AccountRow(props: {
         </Show>
         <Show when={!signInNeeded()}>
           <ItemDescription>{t("mcp.status.signedIn")}</ItemDescription>
+          <ServerTestResult test={test()} />
         </Show>
       </ItemContent>
       <ItemActions>
+        <Show when={signInNeeded() ? undefined : test()}>
+          {(current) => <ServerTestButton test={current()} disabled={busy()} />}
+        </Show>
         <Show when={signInNeeded()}>
           <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
           <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={signInAgain}>
@@ -399,6 +447,15 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   const setup = () => (connection().keySaved ? "key" : pluginAppSetup(props.entry));
   const host = () => model().appHostName ?? t("mcp.connect.thisComputer");
   const keyField = () => mcpKeyField(props.entry.server.auth?.find((flow) => flow.kind === "key"))?.label ?? "";
+  const test = createServerTest(
+    () => props.scope,
+    () => connection().accounts[0]?.id,
+  );
+  const shownTest = () => (connection().held && !connection().signInNeeded ? test() : undefined);
+  const reconnect = () => {
+    test()?.clear();
+    void model().reconnectApp(props.app, props.entry.id);
+  };
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
       return t("marketplace.app.blocked.mac", { name: props.entry.name });
@@ -442,7 +499,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
     }
   };
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row marketplace-connection-row">
       <ItemMedia>
         <PluginIcon iconUrl={props.entry.iconUrl} />
       </ItemMedia>
@@ -454,9 +511,13 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
         >
           {(text) => <ItemDescription class="marketplace-app-reason">{text()}</ItemDescription>}
         </Show>
+        <ServerTestResult test={shownTest()} />
       </ItemContent>
-      <Show when={connection().signInNeeded || action()}>
+      <Show when={connection().signInNeeded || action() || shownTest()}>
         <ItemActions>
+          <Show when={shownTest()}>
+            {(current) => <ServerTestButton test={current()} disabled={model().appBusy(props.app.id)} />}
+          </Show>
           <Show when={connection().signInNeeded}>
             <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
           </Show>
@@ -467,7 +528,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
                 variant="outline"
                 size="sm"
                 disabled={model().appBusy(props.app.id)}
-                onClick={() => void model().reconnectApp(props.app, props.entry.id)}
+                onClick={reconnect}
               >
                 {t(label())}
               </Button>
