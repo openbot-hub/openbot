@@ -1551,6 +1551,30 @@ async function addedAccountModels() {
         (saved.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === DEFAULT_PROVIDER_ACCOUNT_ID,
       saved,
     );
+    const spentId = await service.create("Spent", "ADDED-SPENT-FIRST", OPUS);
+    const servedLists = readFileSync(servedFile, "utf8");
+    writeFileSync(servedFile, JSON.stringify({ ...JSON.parse(servedLists), refusalError: "rate_limit" }));
+    writeFileSync(refusalFile, "You've hit your session limit · resets 5pm (UTC)");
+    await runCauseEffect(service.agents.sendMessage({ agentId: spentId, text: "ADDED-SPENT" }));
+    const spent = () =>
+      service.agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === spentId) === true;
+    await waitFor("the first account to reach its limit", spent);
+    await rm(refusalFile, { force: true });
+    writeFileSync(servedFile, servedLists);
+    await runCauseEffect(service.agents.updateAgent({ agentId: ownId, providerAccountId: added }));
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", true, []));
+    const waiting = await runCauseEffect(
+      service.agents.updateAgent({ agentId: ownId, provider: "claude", model: OPUS }),
+    ).then(
+      ({ model, providerAccountId }) => `${model} on ${providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}`,
+      (error) => String(error),
+    );
+    pass(
+      "A pool gives a model of the first account to that account also at its usage limit",
+      waiting === `${OPUS} on ${DEFAULT_PROVIDER_ACCOUNT_ID}`,
+      waiting,
+    );
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", false, []));
 
     const newestLists = { [newestVersion]: { own: newer, added: newer } };
     serveAccounts(newestLists, newestVersion);

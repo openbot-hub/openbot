@@ -8346,9 +8346,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!this.#pooled(choice)) return undefined;
     const ready = this.#poolPick(provider, model, current ?? DEFAULT_PROVIDER_ACCOUNT_ID, false, movingAgentId);
     if (ready !== null) return this.#lacksModel({ provider, model, providerAccountId: ready }) ? undefined : ready;
+    const listing = (accountId: string) =>
+      accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+        ? this.#endpoints.available()
+        : this.#providers.accountModels(provider, accountId);
     return this.#providers
       .poolMembers(provider, model)
-      .find((member) => this.#providers.accountModels(provider, member.accountId).some((option) => option.id === model))
+      .find(({ accountId }) => listing(accountId).some((option) => option.provider === provider && option.id === model))
       ?.accountId;
   }
 
