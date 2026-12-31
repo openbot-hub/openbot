@@ -1703,11 +1703,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       busy: (id) => !!this.#conversation.workingSnapshot(id)?.activeTurnId || !!this.#mailbox.nextQueued(id),
       chatSenders: (agentId) => this.#mailbox.mainChatSenders(agentId),
-      spare: (id) =>
+      spare: (id, besideWork) =>
         !this.#stopping &&
         this.#profileClients.hasSpare() &&
-        !this.#conversation.workingSnapshot(id)?.activeTurnId &&
-        !this.#mailbox.nextQueued(id),
+        (besideWork === true ||
+          (!this.#conversation.workingSnapshot(id)?.activeTurnId && !this.#mailbox.nextQueued(id))),
       redact: (text) => this.#mcp.redact(text),
       arm: () => this.#routineTimer.arm(),
       failed: () => logger.warn("Could not check follow-ups."),
@@ -14156,7 +14156,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#skipStartedWelcome(event.agentId, event.threadId, event.turnId);
       this.#steerAfterTurnStart(event.agentId, event.threadId);
     }
-    if (event.type === "turn-completed") this.#sessionSettings?.turnCompleted(event.agentId);
+    if (event.type === "turn-completed") {
+      this.#sessionSettings?.turnCompleted(event.agentId);
+      if (!event.continues) this.followUps.turnEnded(event.agentId);
+    }
     const channelTurnChanged =
       (event.type === "turn-started" || event.type === "turn-completed") &&
       this.#conversation.channelForThread(event.threadId) !== null;

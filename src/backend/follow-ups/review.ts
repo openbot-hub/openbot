@@ -72,6 +72,7 @@ export interface ReviewInput {
   }[];
   open: readonly FollowUpItem[];
   readsMail?: boolean;
+  besideWork?: boolean;
   current(): boolean;
 }
 

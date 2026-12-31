@@ -11,7 +11,7 @@ import {
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
-import type { ComposeInput, ReviewResult } from "../src/backend/follow-ups/review";
+import type { ComposeInput, ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
 import { type FollowUpPost, FollowUps, type FollowUpsOptions } from "../src/backend/follow-ups/service";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -134,7 +134,7 @@ function say(member: string, text: string, target = service) {
     activeTurnId: null,
     eventType: "message.created",
   });
-  target.completed("ada", [message]);
+  target.completed("ada", database.readConversationMessages("ada", "main-ada", [message.id]));
 }
 async function fire(advance = 0, target = service) {
   now += advance;
@@ -525,6 +525,125 @@ try {
   assert.ok(offers(active, "I will call the client today at 18:00."));
   assert.ok(!offers(active, "I will call the client today at 22:00."));
   pass("After fifteen reviews the agent can still promise a check-in during alert hours");
+  for (const primary of [false, true]) {
+    const kind = primary ? "The primary agent" : "An agent";
+    const day = primary ? "2027-01-06" : "2027-01-05";
+    const at = (time: string) => Date.parse(`${day}T${time}:00.000Z`);
+    const reviews: number[] = [];
+    const answer = (evidence: string, items: ReviewInput["open"] = []): ReviewResult => {
+      reviews.push(now);
+      const [item] = items;
+      if (item && evidence === sent)
+        return { items: [], resolved: [{ id: item.id, source: 0, evidence, outcome: "done" }] };
+      return {
+        items: [
+          {
+            source: 0,
+            evidence,
+            title: "Send the quote",
+            reason: "The client waits for it.",
+            topic: "commitment",
+            due: `${day}T11:00`,
+            dateQuote: "11:00 today",
+            replaces: null,
+            draft: null,
+          },
+        ],
+        resolved: [],
+      };
+    };
+    const sent = "I already sent the quote to the client.";
+    const host = new FollowUps({
+      ...options,
+      spare: (_id, besideWork) => besideWork === true || !busy,
+      review: (input) => Effect.sync(() => answer(input.sources[0]?.text ?? "", input.open)),
+      assistance: {
+        describe: () => ({ model: "test", remainingPercent: null }),
+        available: () => true,
+        measured: () => null,
+        generate: (request) =>
+          Effect.sync(() => {
+            assert.ok(request.start());
+            return JSON.stringify(answer(promise));
+          }),
+      },
+    });
+    host.subscribe((id, event, posts) => events.push({ member: id, event, posts }));
+    const until = async (time: string) => {
+      while (now < at(time)) await fire(MINUTE, host);
+    };
+    const alerts = (member: string) => of(member).filter(({ event }) => event.alert).length;
+    const start = async (member: string) => {
+      now = at("08:00");
+      reviews.length = 0;
+      const { revision, settings } = host.list(member);
+      host.change(member, { kind: "settings", revision, settings: { ...settings, enabled: true }, recent: false });
+      if (primary) {
+        const before = await runCauseEffect(host.assistance(member));
+        const [choice] = before.choices;
+        assert.ok(choice);
+        const { agentId, selection } = choice;
+        await runCauseEffect(
+          host.assistance(member, {
+            kind: "settings",
+            revision: before.revision,
+            settings: { ...before.settings, agentId, selection, allowUnpriced: true, contact: true },
+          }),
+        );
+      }
+      say(member, promise, host);
+      busy = true;
+    };
+    const posts = proactive().length;
+
+    const long = `long-turn-${day}`;
+    await start(long);
+    await until("09:59");
+    assert.deepEqual(reviews, []);
+    assert.equal(host.list(long).pending, 1);
+    await until("10:29");
+    assert.deepEqual(reviews, [at("10:00")]);
+    assert.equal(host.list(long).items.length, 1);
+    assert.equal(alerts(long), 0);
+    await until("11:05");
+    assert.equal(alerts(long), 1);
+    assert.equal(proactive().length, posts);
+    pass(`${kind} in one long turn gets the check before the deadline and gives one private alert`);
+
+    const pause = `pause-${day}`;
+    await start(pause);
+    await until("08:30");
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, []);
+    now += MINUTE / 4;
+    busy = false;
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, [now]);
+    assert.equal(host.list(pause).pending, 0);
+    busy = true;
+    pass(`${kind} checks a waiting message at the end of a turn, not at the next minute`);
+
+    if (primary) continue;
+    const corrected = `corrected-${day}`;
+    await start(corrected);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+    assert.equal(reviews.length, 1);
+    busy = true;
+    say(corrected, sent, host);
+    await until("09:59");
+    assert.equal(reviews.length, 1);
+    assert.equal(host.list(corrected).items[0]?.state, "open");
+    await until("11:05");
+    assert.equal(host.list(corrected).items[0]?.state, "done");
+    assert.equal(alerts(corrected), 0);
+    pass("A message that finishes the plan is read before the deadline while the agent works, so no alert comes");
+  }
+  busy = false;
+
   writeFileSync(
     join(output, "report.json"),
     `${JSON.stringify({ passed: true, checks, message: message.text, composed: composed.length, turn: turn.text }, null, 2)}\n`,

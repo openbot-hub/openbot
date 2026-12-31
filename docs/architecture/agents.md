@@ -726,7 +726,10 @@ text or the draft. The host masks the answer, refuses an empty answer, a long an
 and adds it to the main chat as an assistant message with a `proactive-` turn ID. It does not
 start a turn, so routines, channels and chat apps do not see it. The host computer and the person's
 phones show it as a normal reply that opens the chat. If the agent has a running or queued turn,
-the host waits one minute and tries again until the deadline window ends. If the model is not
+the host waits one minute and tries again. It waits for at least half of the time between the due
+reminder and the last useful alert time, and for a longer lead until 30 minutes before that time
+(`outlastsWork` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
+write in the chat, so a long turn cannot hide a deadline (#46388). If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest
@@ -753,7 +756,13 @@ a promise if the next retry is too late or a spending limit blocks the review.
 The host can still review a message with several times. A promise to check in before
 a future event does not start another turn immediately.
 
-The host waits for a free model slot and gives foreground work priority. An explicit review
+The host waits for a free model slot and gives foreground work priority. A review that waits for the
+agent tries again each minute, and at once when a turn of that agent ends (`turnEnded` in
+`src/backend/follow-ups/service.ts`). In the last hour before a deadline, it runs beside the agent's
+work. The deadline is a time that the local date reader finds in a waiting message, or the time of an
+open item with no alert yet, so a correction is read before the alert. A message with a time that the
+reader does not find waits for the end of the turn. One of the three background slots always stays
+free, and budgets, the plan reserve and the retry times after a failure apply. An explicit review
 can include up to 12 of the person's last messages from the last week. That number applies to
 one request. All agents can review new work throughout the day. A pause keeps existing items.
 Deletion also stops the server from starting more reviews for that person.

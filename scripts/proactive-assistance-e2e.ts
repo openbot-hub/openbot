@@ -313,8 +313,9 @@ function say(text: string, member = owner, source = agent) {
     activeTurnId: null,
     eventType: "message.created",
   });
-  service.completed(source.id, [message]);
-  return message;
+  const stored = database.readConversationMessages(source.id, source.threadId, [message.id])[0] ?? message;
+  service.completed(source.id, [stored]);
+  return stored;
 }
 function arrive() {
   service.arrived([

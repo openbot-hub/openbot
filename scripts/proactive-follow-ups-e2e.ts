@@ -231,7 +231,7 @@ function saveUserMessage(
     activeTurnId: null,
     eventType: "message.created",
   });
-  return message;
+  return db.readConversationMessages(agentId, `main-${agentId}`, [id])[0] ?? message;
 }
 function append(text: string, member = owner, agentId = "ada", overrides: Partial<ConversationMessage> = {}) {
   const message = saveUserMessage(database, `m${++serial}`, text, agentId, member, overrides);

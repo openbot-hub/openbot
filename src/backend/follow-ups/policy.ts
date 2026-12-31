@@ -250,6 +250,27 @@ export function lastChance(expires: number, state: FollowUpState) {
   return endHour === 24 ? dayAt(day, 0, timezone) : dayAt(day, endHour, timezone, hour < startHour ? -1 : 0);
 }
 
+export function deadlineNear(deadline: number, state: FollowUpState, now: number) {
+  const last = lastChance(deadline, state);
+  return now >= last - HOUR && now < last;
+}
+
+export function alertNear(entry: FollowUpEntry, state: FollowUpState, now: number) {
+  return (
+    !!entry.item.dueAt &&
+    !entry.wait &&
+    alertAt(entry, state) !== null &&
+    deadlineNear(alertEnd(entry, state), state, now)
+  );
+}
+
+function outlastsWork({ item, wait }: FollowUpEntry, state: FollowUpState, now: number, at: number, end: number) {
+  if (!item.dueAt || wait) return false;
+  const last = lastChance(end, state);
+  const ready = item.snoozedUntil ? Math.max(at, Date.parse(item.snoozedUntil)) : at;
+  return now >= Math.max(ready + (last - ready) / 2, last - 30 * MINUTE);
+}
+
 function alertTiming(state: FollowUpState, lastContact: string | undefined, now: number) {
   let last = lastContact && lastContact <= iso(now) ? Date.parse(lastContact) : 0;
   const unanswered = new Set<number>();
@@ -308,7 +329,8 @@ export function delivery(state: FollowUpState, now: number, checks: DeliveryChec
       timing ??= alertTiming(state, checks.lastContact(), now);
       earliest = Math.max(earliest, timing(end));
     }
-    if (item.source === "chat" && checks.chatting(item.agentId)) earliest = Math.max(earliest, now + MINUTE);
+    if (item.source === "chat" && checks.chatting(item.agentId) && !outlastsWork(entry, state, now, at, end))
+      earliest = Math.max(earliest, now + MINUTE);
     const send = withinAlertHours(earliest, state);
     if (send >= end) continue;
     if (send <= now) ready.push({ id: item.id, end });
