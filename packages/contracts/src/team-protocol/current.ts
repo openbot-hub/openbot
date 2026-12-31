@@ -112,6 +112,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "./browser-profiles-events-v1
 import { BROWSER_PROFILES_CAPABILITY } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CAPABILITY } from "./browser-secret-vault-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "./browser-server-computer-v1";
 import { BROWSER_SIGN_IN_SITE_CAPABILITY } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CAPABILITY } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CAPABILITY } from "./browser-sign-in-v1";
@@ -1418,6 +1419,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [STUDIO_EXPLORE_CAPABILITY, V10],
   [AGENT_AUTOMATION_LEVEL_CAPABILITY, V10],
   [WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY, V10],
+  [BROWSER_SERVER_COMPUTER_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1453,6 +1455,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   AGENT_MEET_TINYASR_CAPABILITY,
   CHANNEL_STOPPED_WORK_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
+  MODEL_SWITCH_ERROR_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1478,6 +1481,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   TEAM_BROWSER_VIEW_DIALOG_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

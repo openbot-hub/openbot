@@ -515,6 +515,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Par défaut ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} exécute un seul tour à la fois. Les fils de cet agent s’attendent les uns les autres.",
+  "mobile.agent.browserComputer.label": "Naviguer via mon ordinateur",
+  "mobile.agent.browserComputer.memberLabel": "Naviguer via l’ordinateur d’un membre",
+  "mobile.agent.browserComputer.online":
+    "{computer} est en ligne. Tous les agents de ce serveur naviguent via cet ordinateur.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} est hors ligne. Les agents naviguent depuis le serveur jusqu’à son retour en ligne.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Les agents naviguent depuis le serveur. Pour utiliser votre ordinateur, activez cette option dans l’application de bureau OpenBot.",
+  "mobile.agent.browserComputer.failed": "Impossible de modifier la connexion du navigateur.",
   "mobile.agent.browserProfile.label": "Profil de navigateur",
   "mobile.agent.browserProfile.shared": "Partagé",
   "mobile.agent.browserProfile.own": "Cet agent seulement",

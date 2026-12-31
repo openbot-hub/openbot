@@ -325,10 +325,12 @@ import type {
   BrowserComputerSharing,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowserServerComputerState,
   ComputerAccessSetting,
   DeleteBrowserProxyInput,
   SaveBrowserProxyInput,
   SetBrowserProfileProxyInput,
+  SetBrowserServerComputerInput,
 } from "./ipc-browser-proxies";
 import type { LocalBrowserSecretResponse } from "./ipc-browser-secret";
 import type { CacheExpiryCompactionSetting } from "./ipc-cache-expiry-compaction";
@@ -2608,6 +2610,12 @@ export const IPC_ENDPOINTS = {
     getBrowserComputerSharing: scopedQuery<BrowserComputerSharing | null>()("agent:admin:get-browser-computer-sharing"),
     setBrowserComputerSharing: scopedRequest<BrowserComputerSharing, void>()(
       "agent:admin:set-browser-computer-sharing",
+    ),
+    getBrowserServerComputer: scopedQuery<BrowserServerComputerState | null>()(
+      "agent:admin:get-browser-server-computer",
+    ),
+    setBrowserServerComputer: scopedRequest<SetBrowserServerComputerInput, void>()(
+      "agent:admin:set-browser-server-computer",
     ),
     getComputerAccess: scopedQuery<ComputerAccessSetting | null, "required">()("agent:admin:get-computer-access"),
     setComputerAccess: scopedRequest<ComputerAccessSetting, void, "required">()("agent:admin:set-computer-access"),

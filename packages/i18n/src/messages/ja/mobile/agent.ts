@@ -500,6 +500,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "デフォルト ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} は一度に1ターンずつ実行します。このエージェントのスレッドは互いに待ち合わせます。",
+  "mobile.agent.browserComputer.label": "自分のコンピュータ経由で閲覧",
+  "mobile.agent.browserComputer.memberLabel": "メンバーのコンピュータ経由で閲覧",
+  "mobile.agent.browserComputer.online":
+    "{computer}はオンラインです。このサーバーのすべてのエージェントがこのコンピュータ経由で閲覧します。",
+  "mobile.agent.browserComputer.offline":
+    "{computer}はオフラインです。オンラインに戻るまで、エージェントはサーバーから閲覧します。",
+  "mobile.agent.browserComputer.desktopOnly":
+    "エージェントはサーバーから閲覧します。自分のコンピュータを使うには、OpenBot のデスクトップアプリでオンにしてください。",
+  "mobile.agent.browserComputer.failed": "ブラウザーの接続を変更できませんでした。",
   "mobile.agent.browserProfile.label": "ブラウザープロファイル",
   "mobile.agent.browserProfile.shared": "共有",
   "mobile.agent.browserProfile.own": "このエージェントのみ",

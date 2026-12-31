@@ -109,10 +109,9 @@ import {
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
-import {
-  type BrowserProfileChoice,
-  BrowserProfileSelect,
-  type BrowserProfileSelectProfile,
+import type {
+  BrowserProfileChoice,
+  BrowserProfileSelectProfile,
 } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { errorReference } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -129,9 +128,11 @@ import {
 } from "solid-js";
 import { useText } from "../../text";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
+import type { BrowserServerComputerOptions } from "../browser/BrowserServerComputer";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentVoiceRows } from "../settings/AgentVoiceSelect";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
+import { AgentBrowserRows } from "./AgentBrowserRows";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
 import { type AgentFolderCalls, AgentFoldersPage, AgentFoldersRow, createAgentFolders } from "./AgentFolders";
@@ -139,6 +140,7 @@ import { AgentNewChatDialog } from "./AgentNewChatDialog";
 import {
   AGENT_SETTING_LINK_ROWS,
   AGENT_SETTINGS_PAGE_TITLE,
+  type AgentSettingLinkRow,
   type AgentSettingReveal,
   type AgentSettingsPage,
   revealSettingRow,
@@ -179,6 +181,7 @@ export interface AgentSettingsPanelProps {
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
   browserProfiles?: AgentBrowserProfileOptions | undefined;
+  browserComputer?: BrowserServerComputerOptions | undefined;
   notificationLevel?: AgentNotificationLevelOptions | undefined;
   busyMessageModeEditable?: boolean;
   busyMessageDefaultIsHost?: boolean;
@@ -386,12 +389,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       const key = `${reveal.nonce}:${reveal.settingId}:${legacyMemory ? "1" : "0"}`;
       if (key === lastRevealKey) return;
       lastRevealKey = key;
-      const row =
+      const row: AgentSettingLinkRow =
         reveal.settingId === "agent.builtin-memory" && legacyMemory
           ? {
-              title: "agentSettings.builtinMemory.title" as const,
-              page: "advanced" as const,
-              match: "agentSettings.builtinMemory.title" as const,
+              title: "agentSettings.builtinMemory.title",
+              page: "advanced",
+              match: "agentSettings.builtinMemory.title",
             }
           : AGENT_SETTING_LINK_ROWS[reveal.settingId];
       const pageShown = untrack(page) === row.page;
@@ -407,13 +410,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         if (row.page) openPage(row.page);
         return;
       }
-      const label = t(row.match);
-      if (pageShown && revealSettingRow(root, label)) {
+      const labels = [row.match, ...(row.otherMatch ? [row.otherMatch] : [])].map((key) => t(key));
+      if (pageShown && revealSettingRow(root, labels)) {
         settledRevealNonce = reveal.nonce;
         return;
       }
       return waitForSettingRow(root, () => {
-        if (untrack(page) !== row.page || revealSettingRow(root, label)) {
+        if (untrack(page) !== row.page || revealSettingRow(root, labels)) {
           settledRevealNonce = reveal.nonce;
           return true;
         }
@@ -1534,6 +1537,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 )}
               </Show>
               {props.links}
+              <Show when={props.browserProfiles}>
+                {(options) => (
+                  <AgentBrowserRows
+                    profile={draft.browserProfile}
+                    profiles={options().profiles}
+                    profileMoved={draft.browserProfileMoved}
+                    computer={props.browserComputer}
+                    onProfileChange={(next) => void saveBrowserProfile(options(), next)}
+                    onCreateProfile={options().onCreate}
+                  />
+                )}
+              </Show>
               <SettingsLinkGroup inset title={t("agentSettings.groups.rules")}>
                 <SettingsLinkRow
                   ref={pageRowRef("permissions")}
@@ -1765,16 +1780,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     <SelectContent />
                   </Select>
                 </Show>
-                <Show when={props.browserProfiles}>
-                  {(options) => (
-                    <BrowserProfileSelect
-                      value={draft.browserProfile}
-                      profiles={options().profiles}
-                      onChange={(next) => void saveBrowserProfile(options(), next)}
-                      onCreate={options().onCreate}
-                    />
-                  )}
-                </Show>
                 <div class="agent-settings-runtime-path">
                   <span class="agent-settings-runtime-label">{t("agentSettings.runtime.workingDirectory")}</span>
                   <span>
@@ -1784,11 +1789,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </span>
                 </div>
               </SettingsLinkGroup>
-              <Show when={props.browserProfiles && draft.browserProfileMoved}>
-                <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="warning" role="status">
-                  {t("agentSettings.browserProfile.movedNote")}
-                </Text>
-              </Show>
               <Show when={props.busyMessageModeEditable && steerUnsupported()}>
                 <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
                   {t("agentSettings.busyMessage.steerUnsupported", {

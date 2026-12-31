@@ -58,6 +58,7 @@ import { classifyUserError, USER_ERROR_MESSAGE_LIMIT, userErrorMessage } from "@
 import { Cause, Deferred, Effect, Exit, Option, Result, Schedule, Schema, Scope } from "effect";
 import type { AgentClient, AgentProvider, ScriptOutput, UnfinishedBackgroundWork } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import type { BrowserConnection } from "../browser-challenge";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
 import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait } from "../browser-tool-actions";
@@ -722,6 +723,7 @@ export interface AgentBrowserHost extends AttentionBrowserHost, BrowserUploadTar
   shareTab(tabId: string, target: { agentId: string; threadId: string }): void;
   unshareThread(threadId: string): void;
   agentTab(tabId: string, agentId: string): { title: string; url: string } | null;
+  agentConnection?(agentId: string): BrowserConnection;
   releaseIdleTabs?(runningThreadIds: ReadonlySet<string>): Effect.Effect<void>;
   contextCompacted?(threadId: string): void;
 }

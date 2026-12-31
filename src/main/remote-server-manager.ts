@@ -74,6 +74,8 @@ import {
   type Channel,
   type ComputerAccessSetting,
   decodeBrowserProxyComputer,
+  decodeBrowserProxyList,
+  decodeBrowserServerComputerState,
   decodeChannel,
   decodeRemoteAgentImportPreview,
   decodeRemoteInstanceTransferPreview,
@@ -121,6 +123,10 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { decodeBrowserViewSessionResponse } from "@openbot/contracts/team-protocol/browser-view-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
@@ -1433,6 +1439,32 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           }),
         );
       yield* this.#store.setBrowserEgress(serverId, sharing);
+      this.#emitChanged();
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly setBrowserServerComputer = Effect.fn("RemoteManager.setBrowserServerComputer")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      on: boolean,
+    ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+      const sharing = this.browserComputerSharing(serverId);
+      if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY) || (on && sharing === null))
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
+      const { request } = yield* RemoteRequest;
+      const post = <A>(path: string, body: unknown, decode: (value: unknown) => A) =>
+        request(serverId, path, decode, { method: "POST", body });
+      const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {}, decodeBrowserServerComputerState);
+      yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on }, decodeBrowserServerComputerState);
+      if (on) {
+        if (sharing?.sharing === false) yield* this.#store.setBrowserEgress(serverId, true);
+      } else if (computer?.mine && sharing?.sharing) {
+        const { computers } = yield* post(BROWSER_PROXIES_ROUTES.list, {}, decodeBrowserProxyList);
+        if (!computers.some(({ mine, profileIds }) => mine && profileIds.length > 0))
+          yield* this.#store.setBrowserEgress(serverId, false);
+      }
       this.#emitChanged();
     },
     (operation) => this.#owned(operation),

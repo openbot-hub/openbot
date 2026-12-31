@@ -117,6 +117,7 @@ import {
 import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-events-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
@@ -782,6 +783,7 @@ import {
 } from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
+import { routeBrowserServerComputer } from "./team-api/route-browser-server-computer";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
@@ -2206,6 +2208,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routeBrowserProxies(context, this.#options.browserProfiles)) === "handled") return;
+      if ((await routeBrowserServerComputer(context, this.#options.browserProfiles)) === "handled") return;
       if ((await routeRoutineResults(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeRoutineRunCommand(context, this.#options.admin, hidden)) === "handled") return;
       if (
@@ -5006,7 +5009,8 @@ export class TeamApiServer {
         if (
           capability === BROWSER_PROFILES_CAPABILITY ||
           capability === BROWSER_PROFILES_EVENTS_CAPABILITY ||
-          capability === BROWSER_PROXIES_CAPABILITY
+          capability === BROWSER_PROXIES_CAPABILITY ||
+          capability === BROWSER_SERVER_COMPUTER_CAPABILITY
         )
           return this.#options.browserProfiles !== undefined;
         if (capability === BROWSER_EGRESS_CAPABILITY) return this.#options.browserProfiles !== undefined;

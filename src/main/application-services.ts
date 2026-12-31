@@ -295,6 +295,7 @@ import {
   type BrowserProfileService,
   browserProxyConnection,
   createBrowserProfileService,
+  serverComputerConnection,
 } from "./browser-profile-service";
 import type { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
@@ -2805,6 +2806,8 @@ export async function createApplicationServices({
     runningThreadIds: () => new Set(store.database.readRunningTurnIds().keys()),
     profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
     onProxyStatusChanged: () => browserProxyStatusChanged(),
+    everyProfileComputer: () => serverComputerConnection(browserProxyStore),
+    serverHost: hostMemory !== null,
     computerExit: (memberId) => browserEgress.exit(memberId),
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
@@ -4844,7 +4847,10 @@ export async function createApplicationServices({
   browserProxyStatusChanged = () => service.notifyBrowserProfilesChanged();
   agentBrowserProfiles = browserProfiles;
   browserEgress.on("connected", (memberId) => browser.forgetComputerFailures(memberId));
-  browserEgress.on("changed", () => service.notifyBrowserProfilesChanged());
+  browserEgress.on("changed", () => {
+    Effect.runFork(browser.refreshEveryProfileComputer().pipe(Effect.ignore));
+    service.notifyBrowserProfilesChanged();
+  });
   const customProviderChanges = createCustomProviderChanges({
     service,
     customProviders,

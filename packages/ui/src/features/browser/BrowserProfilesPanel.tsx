@@ -46,6 +46,7 @@ import {
   browserProxyChoices,
   createAfterMenuClose,
 } from "./BrowserProxies";
+import { BrowserServerComputerCard, type BrowserServerComputerOptions } from "./BrowserServerComputer";
 
 export interface BrowserProfilesPanelProps {
   profiles: readonly BrowserProfileSummary[] | undefined;
@@ -58,6 +59,7 @@ export interface BrowserProfilesPanelProps {
   onDelete: (profileId: string) => Promise<void>;
   menuMount?: HTMLElement | undefined;
   proxies?: BrowserProfileProxies | undefined;
+  serverComputer?: BrowserServerComputerOptions | undefined;
 }
 
 interface BrowserProfilesDraft {
@@ -406,6 +408,7 @@ export function BrowserProfilesPanel(props: BrowserProfilesPanelProps) {
 
   return (
     <div class="browser-profiles-panel" aria-busy={draft.busy ? "true" : undefined}>
+      <Show when={props.serverComputer}>{(options) => <BrowserServerComputerCard options={options()} />}</Show>
       <Show when={props.proxies} fallback={<ProfileList />}>
         {(proxies) => (
           <>

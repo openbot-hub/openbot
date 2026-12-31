@@ -16,6 +16,7 @@ export interface AgentSettingLinkRow {
   title: AppTextKey;
   page: AgentSettingsPage | null;
   match: AppTextKey | null;
+  otherMatch?: AppTextKey;
 }
 
 export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLinkRow> = {
@@ -57,8 +58,14 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
   },
   "agent.browser-profile": {
     title: "agentSettings.browserProfile.label",
-    page: "advanced",
+    page: null,
     match: "agentSettings.browserProfile.label",
+  },
+  "agent.browser-computer": {
+    title: "agentSettings.browserComputer.label",
+    page: null,
+    match: "agentSettings.browserComputer.label",
+    otherMatch: "agentSettings.browserComputer.memberLabel",
   },
   "agent.new-chat": { title: "agentSettings.newChat.title", page: "advanced", match: "agentSettings.newChat.title" },
   "agent.delete-history": {
@@ -137,10 +144,10 @@ function flashRevealedRow(target: HTMLElement): void {
   );
 }
 
-export function revealSettingRow(root: HTMLElement, label: string): boolean {
+export function revealSettingRow(root: HTMLElement, labels: readonly string[]): boolean {
   for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
-  const found = [...root.querySelectorAll<HTMLElement>(LABELS)].find(
-    (element) => element.textContent?.trim() === label,
+  const found = [...root.querySelectorAll<HTMLElement>(LABELS)].find((element) =>
+    labels.includes(element.textContent?.trim() ?? ""),
   );
   const row = found?.closest<HTMLElement>(ROWS);
   if (!row) return false;

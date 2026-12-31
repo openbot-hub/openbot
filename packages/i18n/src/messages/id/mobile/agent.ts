@@ -493,6 +493,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Bawaan ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} menjalankan satu giliran pada satu waktu. Utas agen ini saling menunggu.",
+  "mobile.agent.browserComputer.label": "Jelajahi lewat komputer saya",
+  "mobile.agent.browserComputer.memberLabel": "Jelajahi lewat komputer anggota",
+  "mobile.agent.browserComputer.online":
+    "{computer} sedang online. Semua agen di server ini menjelajah lewat komputer tersebut.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} sedang offline. Agen menjelajah dari server sampai komputer itu online lagi.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agen menjelajah dari server. Untuk memakai komputer Anda, aktifkan ini di aplikasi desktop OpenBot.",
+  "mobile.agent.browserComputer.failed": "Gagal mengubah koneksi browser.",
   "mobile.agent.browserProfile.label": "Profil browser",
   "mobile.agent.browserProfile.shared": "Bersama",
   "mobile.agent.browserProfile.own": "Hanya agen ini",

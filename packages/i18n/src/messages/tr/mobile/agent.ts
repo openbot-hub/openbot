@@ -516,6 +516,14 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Varsayılan ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} aynı anda tek tur çalıştırır. Bu ajanın mesaj dizileri birbirini bekler.",
+  "mobile.agent.browserComputer.label": "Bilgisayarım üzerinden gezin",
+  "mobile.agent.browserComputer.memberLabel": "Bir üyenin bilgisayarı üzerinden gezin",
+  "mobile.agent.browserComputer.online": "{computer} çevrim içi. Bu sunucudaki tüm ajanlar onun üzerinden gezinir.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} çevrim dışı. Yeniden çevrim içi olana kadar ajanlar web'de sunucudan gezinir.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Ajanlar web'de sunucudan gezinir. Bunun yerine bilgisayarınızı kullanmak için bu ayarı OpenBot masaüstü uygulamasında açın.",
+  "mobile.agent.browserComputer.failed": "Tarayıcı bağlantısı değiştirilemedi.",
   "mobile.agent.browserProfile.label": "Tarayıcı profili",
   "mobile.agent.browserProfile.shared": "Ortak",
   "mobile.agent.browserProfile.own": "Yalnızca bu ajan",

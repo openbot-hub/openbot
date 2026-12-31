@@ -3314,6 +3314,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setBrowserComputerSharing: async () => {
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));
       },
+      getBrowserServerComputer: async () => null,
+      setBrowserServerComputer: async () => {
+        throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+      },
       getComputerAccess: async () => null,
       setComputerAccess: async () => {
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));

@@ -1,4 +1,4 @@
-import { AudioLines, Brain, Mic, SlidersHorizontal, Volume2 } from "@openbot/ui";
+import { AudioLines, Brain, Mic, Monitor, SlidersHorizontal, Volume2 } from "@openbot/ui";
 import { SettingLinkCard } from "@openbot/ui/features/conversation/SettingLinkCard";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -33,6 +33,12 @@ const meta = {
         title="Continue automatically after a short pause"
         path={["Chief", "Settings", "Advanced"]}
         icon={<SlidersHorizontal aria-hidden="true" />}
+        onOpen={fn()}
+      />
+      <SettingLinkCard
+        title="Browse through my computer"
+        path={["Chief", "Settings"]}
+        icon={<Monitor aria-hidden="true" />}
         onOpen={fn()}
       />
       <SettingLinkCard

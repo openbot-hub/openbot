@@ -1231,7 +1231,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="browser-profiles"
             >
-              <ServerBrowserProfilesPanel {...browserProfiles()} menuMount={modalElement()} />
+              <ServerBrowserProfilesPanel {...browserProfiles()} localHost={local()} menuMount={modalElement()} />
             </Tabs.Content>
           )}
         </Show>
