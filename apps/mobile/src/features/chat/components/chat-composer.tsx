@@ -367,17 +367,18 @@ export const ChatComposer = memo(function ChatComposer({
   const keyboardFieldUsable = useRef(false);
   keyboardFieldUsable.current = !disabled && !voiceOpen && !dictationBusy;
   const keyboardShown = useRef(false);
-  const typedWithoutKeyboard = useRef(false);
+  const keyboardReopened = useRef(false);
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   useEffect(() => {
     if (!isIOS) return;
     keyboardShown.current = Keyboard.isVisible();
     const willShow = Keyboard.addListener("keyboardWillShow", () => {
       keyboardShown.current = true;
-      typedWithoutKeyboard.current = false;
+      keyboardReopened.current = false;
     });
     const didHide = Keyboard.addListener("keyboardDidHide", () => {
       keyboardShown.current = false;
+      keyboardReopened.current = false;
     });
     let opened = false;
     const stopListening = navigation.addListener("transitionEnd", (event) => {
@@ -398,14 +399,18 @@ export const ChatComposer = memo(function ChatComposer({
     isIOS &&
     keyboardFieldUsable.current &&
     !keyboardShown.current &&
-    !typedWithoutKeyboard.current &&
+    !keyboardReopened.current &&
     Boolean(inputRef.current?.isFocused());
   const pressedWithoutKeyboard = useRef(false);
   const reopenKeyboard = () => {
-    if (!pressedWithoutKeyboard.current || !keyboardMissing()) return;
-    inputRef.current?.blur();
+    if (!pressedWithoutKeyboard.current) return;
     requestAnimationFrame(() => {
-      if (keyboardFieldUsable.current) inputRef.current?.focus();
+      if (!keyboardMissing()) return;
+      keyboardReopened.current = true;
+      inputRef.current?.blur();
+      requestAnimationFrame(() => {
+        if (keyboardFieldUsable.current) inputRef.current?.focus();
+      });
     });
   };
   const pasteFiles = (pasted: PastedFiles) => addPastedFiles(inFlight.current ? undefined : attachments, pasted);
@@ -1189,9 +1194,6 @@ export const ChatComposer = memo(function ChatComposer({
                         pressedWithoutKeyboard.current = keyboardMissing();
                       }}
                       onPress={reopenKeyboard}
-                      onKeyPress={() => {
-                        if (!keyboardShown.current) typedWithoutKeyboard.current = true;
-                      }}
                       onFocus={() => {
                         sendGate.focus();
                         setFocused(true);
