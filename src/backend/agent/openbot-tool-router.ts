@@ -3276,6 +3276,7 @@ export class OpenBotToolRouter {
     senderAgentId: string,
     executionThreadId: string,
     externalThreadId: string,
+    usesThisDesktop: boolean,
   ) {
     const agent = yield* toolStep(() => this.#requireAgent(agentId, senderAgentId));
     const computerUse = agentComputerUseEnabled(agent);
@@ -3356,7 +3357,7 @@ export class OpenBotToolRouter {
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
       ...(computerUseProblem ? { computerUseProblem } : {}),
-      ...(computerUseProblem && agentId === senderAgentId && this.#hooks.computerUseNeedsRestart()
+      ...(computerUseProblem && agentId === senderAgentId && usesThisDesktop && this.#hooks.computerUseNeedsRestart()
         ? { computerUseNext: COMPUTER_USE_RESTART_NEXT }
         : {}),
       notifications: agent.notifications,
@@ -4026,7 +4027,13 @@ export class OpenBotToolRouter {
           this.#hooks.agentFiles ?? null,
         );
       }
-      const payload = yield* this.#readAgent(readAgentId, senderAgentId, executionThreadId, params.threadId);
+      const payload = yield* this.#readAgent(
+        readAgentId,
+        senderAgentId,
+        executionThreadId,
+        params.threadId,
+        !client.onRunner && !this.#inMcpTask(params.threadId),
+      );
       return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
 

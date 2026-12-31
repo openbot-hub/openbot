@@ -2172,6 +2172,7 @@ export class ThreadLifecycle {
           this.#memoryReview(),
           this.#skillRevision(),
           this.#computerUseInputRefused(),
+          this.#computerUseRestartSteps(),
           mcpServers.map((config) => [config.id, config.name, config.transport]),
           yield* this.#homeSkills(agent, client),
           yield* this.#workspaceSkills(agent, client),

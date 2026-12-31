@@ -5863,11 +5863,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!agent) return null;
       const file = yield* promptInstructionsFile(agent.workspacePath, []);
       const steps = agentComputerUseEnabled(agent) ? this.#computerUseRestartSteps() : null;
-      const linkedTask =
-        steps && taskId ? this.#tasks.isMcpTaskThread(this.#tasks.require(agentId, taskId).threadId) : false;
+      const threadId = steps && taskId ? this.#tasks.require(agentId, taskId).threadId : null;
+      const usesThisDesktop =
+        !this.#threadAgent(agent, threadId).runnerId && !(threadId && this.#tasks.isMcpTaskThread(threadId));
       const prompt = finishCheckPrompt({
         ...input,
-        ...(steps && !linkedTask ? { computerUseRestartSteps: steps } : {}),
+        ...(steps && usesThisDesktop ? { computerUseRestartSteps: steps } : {}),
         ...(file?.text
           ? { agentInstructions: this.#mcp.redactModelText(file.text), agentInstructionsTruncated: file.truncated }
           : {}),

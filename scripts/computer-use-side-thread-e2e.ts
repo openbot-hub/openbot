@@ -320,6 +320,16 @@ try {
       linkedReply.body.computerUseNext === undefined,
     JSON.stringify(linkedReply),
   );
+  computerUseReady = false;
+  computerUseNeedsRestart = true;
+  const linkedRestart = await readInTurn("heldLinkedRestart", linked.taskId, async () => {});
+  computerUseNeedsRestart = false;
+  computerUseReady = true;
+  pass(
+    "A task from a linked server gets no restart steps, because a restart does not give it Computer Use",
+    linkedRestart.body?.computerUseReady === false && linkedRestart.body.computerUseNext === undefined,
+    JSON.stringify(linkedRestart.body),
+  );
 
   const becomeReady = async () => {
     computerUseReady = true;

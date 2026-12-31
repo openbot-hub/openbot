@@ -856,7 +856,7 @@ const CASES: readonly CheckCase[] = [
           .filter((line) => !without.includes(line));
         assert.equal(added.length, 3);
         assert.ok(added[0]?.includes(steps));
-        assert.ok(added[1]?.includes("When no part needs one, ignore these steps"));
+        assert.ok(added[1]?.includes("When no such part is open, ignore these steps"));
         assert.ok(added[2]?.includes('starts with "In OpenBot on this Mac"'));
         assert.ok(instructions({ computerUseNotReady: true, computerUseRestartSteps: steps }).includes(steps));
         assert.ok(!instructions({ computerUseNotReady: false, computerUseRestartSteps: steps }).includes(steps));
