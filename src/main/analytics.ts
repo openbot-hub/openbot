@@ -7,6 +7,7 @@ import {
   type CentralAuthUser,
   COMPUTER_USE_MCP_SERVER_NAME,
   type ConversationMessage,
+  GLIDE_INPUTS,
   hostedSiteConversationEvent,
   isAgentModel,
   LOCAL_SERVER_ID,
@@ -15,6 +16,9 @@ import {
   type RoutineRunConversationEventStatus,
   TURN_END_REASONS,
   type UsageTokens,
+  WISPER_IDLE_BEHAVIORS,
+  WISPER_MODES,
+  WISPER_OVERLAY_STYLES,
   WORKFLOW_RUN_SOURCES,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -46,7 +50,24 @@ import { PROACTIVITY_ACTIONS, PROACTIVITY_SOURCES, type ProactivityActivity } fr
 import type { WorkflowRunEnd } from "../backend/workflows/workflows";
 import { type AnalyticsOperationFailure, analyticsIO, analyticsSync } from "./analytics-effects";
 import { PROVIDER_AUTH_KINDS, type ProviderAuthKind } from "./analytics-provider-auth";
+import {
+  GLIDE_APPROVAL_DECISIONS,
+  GLIDE_APPROVAL_VIAS,
+  GLIDE_CLOSE_REASONS,
+  GLIDE_ENTRY_POINTS,
+  GLIDE_FAILURE_REASONS,
+  GLIDE_MODEL_SOURCES,
+  GLIDE_REQUEST_HANDLINGS,
+  GLIDE_REQUEST_OUTCOMES,
+  GLIDE_REQUEST_SOURCES,
+  GLIDE_SCREEN_CONSENT_DECISIONS,
+  GLIDE_SERVER_KINDS,
+  GLIDE_SESSION_ACTIONS,
+  type GlideRequestReport,
+  type GlideSessionReport,
+} from "./glide-analytics";
 import type { WebhookDeliveryReport } from "./host-events-service";
+import type { PermissionResetReport } from "./ipc/computer-use-handlers";
 import {
   isProfileFrame,
   isProfileStack,
@@ -70,6 +91,7 @@ import {
 } from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
+import { WISPER_SESSION_OUTCOMES, WISPER_TALK_KEY_KINDS, type WisperSessionReport } from "./wisper";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const OPENPANEL_CLIENT_ID = "6c989975-87ef-4f0c-857e-ab449a65b5c2";
@@ -295,6 +317,10 @@ type HostEventName =
   | "system_renderer_profile"
   | "system_window_gone"
   | "system_remote_connect"
+  | "system_glide_session"
+  | "system_glide_request"
+  | "system_wisper_session"
+  | "system_permission_reset"
   | "system_telemetry_disabled"
   | "hosted_site_action";
 const LINKED_ONLY_EVENTS: ReadonlySet<HostEventName> = new Set([
@@ -567,6 +593,63 @@ const HOST_ALLOWLIST = {
     "failed_attempts",
     "signal_home",
   ],
+  system_glide_session: [
+    "action",
+    "entry_point",
+    "close_reason",
+    "decision",
+    "failure_reason",
+    "input_mode",
+    "screen_enabled",
+    "server_kind",
+    "display_count",
+    "fast_mode",
+    "speak_replies",
+    "model_source",
+    "model",
+    "duration_ms",
+    "request_count",
+    "voice_request_count",
+    "typed_request_count",
+    "failed_request_count",
+    "stop_count",
+  ],
+  system_glide_request: [
+    "source",
+    "server_kind",
+    "screen_enabled",
+    "control_enabled",
+    "fast_mode",
+    "provider",
+    "model",
+    "handling",
+    "outcome",
+    "cause_code",
+    "duration_ms",
+    "first_model_ms",
+    "step_count",
+    "action_count",
+    "streamed_action_count",
+    "edit_count",
+    "recovery_count",
+    "repair_count",
+    "barge_in_count",
+    "display_switched",
+    "approval",
+    "approval_via",
+  ],
+  system_wisper_session: [
+    "outcome",
+    "mode",
+    "talk_key_kind",
+    "overlay_style",
+    "idle_behavior",
+    "custom_microphone",
+    "press_enter",
+    "duration_ms",
+    "word_count",
+  ],
+  system_permission_reset: ["permission", "source", "macos27", "result"],
   system_telemetry_disabled: [],
   hosted_site_action: ["action", "entry_point", "result", "failure_code"],
 } as const satisfies Record<HostEventName, readonly string[]>;
@@ -1093,6 +1176,111 @@ export class HostAnalytics {
       ...(report.ageMs === null ? {} : { delivery_age_ms: Math.round(report.ageMs) }),
       test: report.test,
       ...(skipped > 0 ? { skipped_count: skipped } : {}),
+    });
+  }
+
+  handleGlideSession(report: GlideSessionReport): void {
+    if (!this.#client) return;
+    if (report.action === "opened") {
+      this.#track("system_glide_session", {
+        action: report.action,
+        entry_point: report.entryPoint,
+        input_mode: report.inputMode,
+        screen_enabled: report.screenEnabled,
+        server_kind: report.serverKind,
+        display_count: report.displayCount,
+        fast_mode: report.fastMode,
+        speak_replies: report.speakReplies,
+        model_source: report.modelSource,
+        ...optionalProperty("model", report.model ?? null),
+      });
+      return;
+    }
+    if (report.action === "screen_consent") {
+      this.#track("system_glide_session", {
+        action: report.action,
+        decision: report.decision,
+        server_kind: report.serverKind,
+      });
+      return;
+    }
+    if (report.action === "failed") {
+      this.#track("system_glide_session", {
+        action: report.action,
+        failure_reason: report.failureReason,
+        server_kind: report.serverKind,
+      });
+      return;
+    }
+    this.#track("system_glide_session", {
+      action: report.action,
+      close_reason: report.closeReason,
+      input_mode: report.inputMode,
+      screen_enabled: report.screenEnabled,
+      server_kind: report.serverKind,
+      duration_ms: Math.max(0, Math.round(report.durationMs)),
+      request_count: report.requestCount,
+      voice_request_count: report.voiceRequestCount,
+      typed_request_count: report.typedRequestCount,
+      failed_request_count: report.failedRequestCount,
+      stop_count: report.stopCount,
+    });
+  }
+
+  handleGlideRequest(report: GlideRequestReport): void {
+    if (!this.#client) return;
+    const provider = report.model ? glideModelProvider(report.model) : null;
+    this.#track("system_glide_request", {
+      source: report.source,
+      server_kind: report.serverKind,
+      screen_enabled: report.screenEnabled,
+      control_enabled: report.controlEnabled,
+      fast_mode: report.fastMode,
+      ...optionalProperty("provider", provider),
+      ...optionalProperty("model", report.model ?? null),
+      handling: report.handling,
+      outcome: report.outcome,
+      ...optionalProperty("cause_code", report.outcome === "failed" ? (report.causeCode ?? "unknown") : null),
+      duration_ms: Math.max(0, Math.round(report.durationMs)),
+      ...optionalProperty(
+        "first_model_ms",
+        report.firstModelMs != null ? Math.max(0, Math.round(report.firstModelMs)) : null,
+      ),
+      step_count: report.stepCount,
+      action_count: report.actionCount,
+      streamed_action_count: report.streamedActionCount,
+      edit_count: report.editCount,
+      recovery_count: report.recoveryCount,
+      repair_count: report.repairCount,
+      barge_in_count: report.bargeInCount,
+      display_switched: report.displaySwitched,
+      ...optionalProperty("approval", report.approval ?? null),
+      ...optionalProperty("approval_via", report.approvalVia ?? null),
+    });
+  }
+
+  handleWisperSession(report: WisperSessionReport): void {
+    if (!this.#client) return;
+    this.#track("system_wisper_session", {
+      outcome: report.outcome,
+      mode: report.mode,
+      talk_key_kind: report.talkKeyKind,
+      overlay_style: report.overlayStyle,
+      idle_behavior: report.idleBehavior,
+      custom_microphone: report.customMicrophone,
+      press_enter: report.pressEnter,
+      duration_ms: Math.max(0, Math.round(report.durationMs)),
+      ...optionalProperty("word_count", report.wordCount ?? null),
+    });
+  }
+
+  handlePermissionReset(report: PermissionResetReport): void {
+    if (!this.#client) return;
+    this.#track("system_permission_reset", {
+      permission: report.permission,
+      source: report.source,
+      macos27: report.macos27,
+      result: report.result,
     });
   }
 
@@ -1682,6 +1870,56 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
         : systemFailureCode(value)
       : "unknown";
   }
+  if (name === "system_glide_session") {
+    if (key === "action") return isOneOf(GLIDE_SESSION_ACTIONS, value) ? value : undefined;
+    if (key === "entry_point") return isOneOf(GLIDE_ENTRY_POINTS, value) ? value : undefined;
+    if (key === "close_reason") return isOneOf(GLIDE_CLOSE_REASONS, value) ? value : undefined;
+    if (key === "decision") return isOneOf(GLIDE_SCREEN_CONSENT_DECISIONS, value) ? value : undefined;
+    if (key === "failure_reason") return isOneOf(GLIDE_FAILURE_REASONS, value) ? value : undefined;
+    if (key === "input_mode") return isOneOf(GLIDE_INPUTS, value) ? value : undefined;
+    if (key === "server_kind") return isOneOf(GLIDE_SERVER_KINDS, value) ? value : undefined;
+    if (key === "model_source") return isOneOf(GLIDE_MODEL_SOURCES, value) ? value : undefined;
+    if (key === "model") return isAgentModel(value) ? reportedModel(value) : undefined;
+    if (key === "screen_enabled" || key === "fast_mode" || key === "speak_replies")
+      return isBoolean(value) ? value : undefined;
+    if (key === "display_count") return boundedCount(value, 16);
+    if (key === "duration_ms") return boundedCount(value, ACTIVE_TURN_TTL_MS);
+    return boundedCount(value, 10_000);
+  }
+  if (name === "system_glide_request") {
+    if (key === "source") return isOneOf(GLIDE_REQUEST_SOURCES, value) ? value : undefined;
+    if (key === "server_kind") return isOneOf(GLIDE_SERVER_KINDS, value) ? value : undefined;
+    if (key === "handling") return isOneOf(GLIDE_REQUEST_HANDLINGS, value) ? value : undefined;
+    if (key === "outcome") return isOneOf(GLIDE_REQUEST_OUTCOMES, value) ? value : undefined;
+    if (key === "approval") return isOneOf(GLIDE_APPROVAL_DECISIONS, value) ? value : undefined;
+    if (key === "approval_via") return isOneOf(GLIDE_APPROVAL_VIAS, value) ? value : undefined;
+    if (key === "provider") return isOneOf(AGENT_PROVIDERS, value) ? value : undefined;
+    if (key === "model") return isAgentModel(value) ? reportedModel(value) : undefined;
+    if (key === "screen_enabled" || key === "control_enabled" || key === "fast_mode" || key === "display_switched")
+      return isBoolean(value) ? value : undefined;
+    if (key === "duration_ms") return boundedCount(value, ACTIVE_TURN_TTL_MS);
+    if (key === "first_model_ms") return boundedCount(value, 60 * 60 * 1_000);
+    if (key === "step_count") return boundedCount(value, 100);
+    if (key === "action_count" || key === "streamed_action_count" || key === "edit_count")
+      return boundedCount(value, 1_000);
+    if (key === "recovery_count" || key === "repair_count" || key === "barge_in_count") return boundedCount(value, 20);
+  }
+  if (name === "system_wisper_session") {
+    if (key === "outcome") return isOneOf(WISPER_SESSION_OUTCOMES, value) ? value : undefined;
+    if (key === "mode") return isOneOf(WISPER_MODES, value) ? value : undefined;
+    if (key === "talk_key_kind") return isOneOf(WISPER_TALK_KEY_KINDS, value) ? value : undefined;
+    if (key === "overlay_style") return isOneOf(WISPER_OVERLAY_STYLES, value) ? value : undefined;
+    if (key === "idle_behavior") return isOneOf(WISPER_IDLE_BEHAVIORS, value) ? value : undefined;
+    if (key === "custom_microphone" || key === "press_enter") return isBoolean(value) ? value : undefined;
+    if (key === "duration_ms") return boundedCount(value, 5 * 60 * 1_000);
+    if (key === "word_count") return boundedCount(value, 10_000);
+  }
+  if (name === "system_permission_reset") {
+    if (key === "permission") return isOneOf(["accessibility", "screen-recording"] as const, value) ? value : undefined;
+    if (key === "source") return isOneOf(["help", "settings"] as const, value) ? value : undefined;
+    if (key === "macos27") return isBoolean(value) ? value : undefined;
+    if (key === "result") return isOneOf(["succeeded", "failed"] as const, value) ? value : undefined;
+  }
   if (name === "system_credit_media") {
     if (
       key === "media_kind" ||
@@ -1731,7 +1969,8 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
   }
   if (name === "system_webhook_delivery") {
     if (key === "owner_kind") return isOneOf(["agent", "channel", "workflow"] as const, value) ? value : undefined;
-    if (key === "format") return isOneOf(["openbot", "standard", "url-token"] as const, value) ? value : undefined;
+    if (key === "format")
+      return isOneOf(["openbot", "standard", "url-token", "notion"] as const, value) ? value : undefined;
     if (key === "result") return isOneOf(WEBHOOK_DELIVERY_RESULTS, value) ? value : undefined;
     if (key === "ignored_reason") return isOneOf(WEBHOOK_IGNORED_REASONS, value) ? value : undefined;
     if (key === "status_code") return isOneOf(WEBHOOK_DELIVERY_STATUSES, value) ? value : undefined;
@@ -1912,6 +2151,19 @@ function reminderRequestId(request: ReminderRequest): string | number | null {
   if (request.type === "prompt") return request.requestId;
   if (request.type === "approval") return request.approval.requestId;
   return request.type === "browser-takeover-requested" ? request.request.requestId : null;
+}
+
+function glideModelProvider(model: string): (typeof AGENT_PROVIDERS)[number] | null {
+  if (model.startsWith("custom:")) return null;
+  const separator = model.indexOf("/");
+  if (separator > 0) {
+    const prefix = model.slice(0, separator);
+    return isOneOf(AGENT_PROVIDERS, prefix) ? prefix : null;
+  }
+  if (/^claude-/u.test(model)) return "claude";
+  if (/^(?:gpt-|o[134](?:-|$))/u.test(model)) return "codex";
+  if (/^gemini-/u.test(model)) return "antigravity";
+  return null;
 }
 
 function reportedModel(value: string): string {

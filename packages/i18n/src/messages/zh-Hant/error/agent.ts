@@ -99,9 +99,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "請等目前輪次和佇列完成後，再開始新對話。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再開始新對話。",
+  "error.agent.compactWhileWorking": "助手正在工作。要壓縮上下文，請等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或壓縮上下文，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再壓縮上下文。",
   "error.agent.waitBeforeCompactContext": "請等目前輪次和佇列完成後，再壓縮上下文。",
   "error.agent.waitBeforeDeleteHistory": "請等目前輪次和佇列結束後再刪除歷史記錄。",
   "error.agent.compactContextUnavailable": "該助手目前無法壓縮上下文。",
+  "error.agent.compactProviderUnavailable": "該助手的提供方目前無法使用。請重新整理供應商，然後再次壓縮上下文。",
   "error.agent.unknown": "未知智慧體：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有使用者可以給助手「完全訪問」權限或開啟 Computer Use。請讓使用者在助手設定中更改。",
@@ -135,6 +139,7 @@ export const messages = {
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，然後傳送訊息以繼續。",
   "error.agent.compactionConnectionLostAddress":
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，並確認 {provider} 設定中「變數」下的 {variable} 是模型服務的 API 地址（通常以 /v1 結尾）。然後傳送一條訊息。",
+  "error.agent.offlineRunsAgain": "這台電腦沒有網路連線，因此 {provider} 無法回覆。連線恢復後，該訊息會再次執行。",
   "error.agent.compactionLoopStopped":
     "{provider} 反覆壓縮上下文，但每次壓縮後仍然太滿，無法繼續，因此 OpenBot 停止了這一輪。請選擇上下文視窗更大的模型。如果你或智慧體更改過 {provider} 的壓縮時機，請撤銷該更改。",
   "error.agent.compactionLoopFreshSession":
@@ -216,6 +221,7 @@ export const messages = {
     "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
+  "error.agent.localScriptsViewOnly": "該助手僅允許本機指令碼檢視名稱、頭像和狀態。",
   "error.agent.localScriptsRateLimited":
     "過去一小時內，本機指令碼已向該助手傳送 {limit} 條訊息或自動化任務請求。請稍後再試。",
   "error.agent.automationOff": "該智慧體不允許本機指令碼執行它的自動化任務。",
@@ -276,6 +282,7 @@ export const messages = {
     "該區域不在同一塊顯示器內。請使用 list_capture_sources 返回的某一塊顯示器範圍內的桌面座標點。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot 沒有「螢幕錄製」權限。請讓使用者開啟「系統設定 > 隱私與安全性 > 螢幕與系統音訊錄製」，開啟 OpenBot，然後退出並重新開啟 OpenBot。",
+  "error.agent.screenPermissionForUser": "請在「系統設定」中允許 OpenBot 錄製螢幕，然後退出並重新開啟 OpenBot。",
   "error.agent.screenCaptureListPermission":
     "OpenBot 還沒有螢幕錄製權限，因此無法列出視窗。要擷取顯示器，請以 target screen 呼叫 capture_screen。使用者先批准擷取，然後 macOS 可能會向使用者請求該權限。",
   "error.agent.screenCaptureEmptyWindows":
@@ -290,4 +297,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "代理已恢復工作。訊息沒有重新發送。",
   "error.agent.retryModelUnavailable": "此代理現在無法使用該模型。",
   "error.agent.memorySourceAccount": "請先為此助手登入記憶應用。",
+  "error.agent.subagentTimedOut": "子助手已超時。",
+  "error.agent.subagentStartFailed": "子助手執行緒啟動失敗。",
+  "error.agent.subagentDisconnected": "子助手提供方已斷開連線。",
+  "error.agent.subagentFailed": "子助手執行失敗。",
 } as const satisfies PartialTranslation<typeof source>;

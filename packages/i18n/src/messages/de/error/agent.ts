@@ -128,11 +128,17 @@ export const messages = {
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du einen neuen Chat beginnst.",
   "error.agent.stopBeforeClearContext":
     "Der Agent arbeitet gerade, oder Nachrichten warten in seiner Warteschlange. Stoppe den Agenten und entferne die wartenden Nachrichten, oder warte, bis er fertig ist. Starte dann einen neuen Chat.",
+  "error.agent.compactWhileWorking":
+    "Der Agent arbeitet gerade. Um den Kontext zu komprimieren, warte, bis er fertig ist, oder stoppe ihn.",
+  "error.agent.stopBeforeCompactContext":
+    "Der Agent arbeitet gerade oder komprimiert seinen Kontext, oder Nachrichten warten in seiner Warteschlange. Stoppe den Agenten und entferne die wartenden Nachrichten, oder warte, bis er fertig ist. Komprimiere dann den Kontext.",
   "error.agent.waitBeforeCompactContext":
     "Warte, bis der aktive Durchlauf und die Warteschlange fertig sind, bevor du den Kontext komprimierst.",
   "error.agent.waitBeforeDeleteHistory":
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du den Verlauf löschst.",
   "error.agent.compactContextUnavailable": "Dieser Agent kann seinen Kontext jetzt nicht komprimieren.",
+  "error.agent.compactProviderUnavailable":
+    "Der Anbieter dieses Agenten funktioniert gerade nicht. Aktualisiere die Anbieter und komprimiere den Kontext dann erneut.",
   "error.agent.unknown": "Unbekannter Agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Nur der Benutzer kann einem Agenten „Voller Zugriff“ geben oder die Computersteuerung aktivieren. Bitte den Benutzer, dies in den Agenteneinstellungen zu ändern.",
@@ -173,6 +179,8 @@ export const messages = {
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Daher wurde die Aufgabe angehalten. Prüfe deine Internetverbindung und sende dann eine Nachricht, um fortzufahren.",
   "error.agent.compactionConnectionLostAddress":
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Daher wurde die Aufgabe angehalten. Prüfe deine Internetverbindung und ob {variable} unter Variablen in den {provider}-Einstellungen die API-Adresse deines Modelldienstes ist (oft mit /v1 am Ende). Sende dann eine Nachricht.",
+  "error.agent.offlineRunsAgain":
+    "{provider} konnte nicht antworten, weil dieser Computer keine Internetverbindung hat. Die Nachricht wird erneut ausgeführt, sobald die Verbindung zurück ist.",
   "error.agent.compactionLoopStopped":
     "{provider} hat den Kontext immer wieder komprimiert, und jedes Mal blieb er zu voll, um weiterzumachen. Daher hat OpenBot diesen Durchlauf angehalten. Wähle ein Modell mit einem größeren Kontextfenster. Wenn du oder der Agent geändert habt, wann {provider} komprimiert, mach diese Änderung rückgängig.",
   "error.agent.compactionLoopFreshSession":
@@ -274,6 +282,7 @@ export const messages = {
   "error.agent.taskLimitLocalOnly":
     "Das Aufgabenlimit lässt sich nur auf dem Computer festlegen, auf dem der Agent läuft.",
   "error.agent.localScriptsOff": "Dieser Agent erlaubt keine lokalen Skripte.",
+  "error.agent.localScriptsViewOnly": "Dieser Agent erlaubt lokalen Skripten nur, Name, Avatar und Status anzuzeigen.",
   "error.agent.localScriptsRateLimited":
     "Lokale Skripte haben diesem Agenten in der letzten Stunde {limit} Nachrichten- oder Routinenanfragen gesendet. Versuche es später erneut.",
   "error.agent.automationOff": "Dieser Agent erlaubt lokalen Skripten nicht, seine Routinen auszuführen.",
@@ -333,6 +342,8 @@ export const messages = {
     "Der Bereich liegt nicht innerhalb eines Bildschirms. Verwende Desktop-Punkte innerhalb der Grenzen eines Bildschirms aus list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot hat keine Berechtigung zur Bildschirmaufnahme. Bitte den Benutzer, Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme zu öffnen, OpenBot zu aktivieren und OpenBot dann zu beenden und neu zu öffnen.",
+  "error.agent.screenPermissionForUser":
+    "Erlaube OpenBot in den Systemeinstellungen die Bildschirmaufnahme. Beende OpenBot und öffne es erneut.",
   "error.agent.screenCaptureListPermission":
     "OpenBot hat noch keine Berechtigung zur Bildschirmaufnahme und kann die Fenster daher nicht auflisten. Um einen Bildschirm aufzunehmen, rufe capture_screen mit target screen auf. Der Benutzer erlaubt die Aufnahme zuerst, danach kann macOS den Benutzer um die Berechtigung bitten.",
   "error.agent.screenCaptureEmptyWindows":
@@ -350,4 +361,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Der Agent arbeitet wieder. Die Nachricht wurde nicht erneut gesendet.",
   "error.agent.retryModelUnavailable": "Dieses Modell ist für diesen Agenten gerade nicht verfügbar.",
   "error.agent.memorySourceAccount": "Melde dich zuerst für diesen Agenten bei der Gedächtnis-App an.",
+  "error.agent.subagentTimedOut": "Zeitüberschreitung beim Subagenten.",
+  "error.agent.subagentStartFailed": "Der Subagent-Thread konnte nicht gestartet werden.",
+  "error.agent.subagentDisconnected": "Die Verbindung zum Subagent-Anbieter wurde getrennt.",
+  "error.agent.subagentFailed": "Der Subagent ist fehlgeschlagen.",
 } as const satisfies PartialTranslation<typeof source>;

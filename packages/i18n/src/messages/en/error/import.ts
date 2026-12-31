@@ -102,6 +102,8 @@ export const messages = defineMessages("error.import", {
     "A transfer file must be under 64 GB and 500,000 files. Turn off workspace files, or export fewer agents.",
   "error.import.transferHostUpdate":
     "This server takes transfer files under 2 GB and 50,000 files. Update the server to send a larger file.",
+  "error.import.transferCopyHistoryUnavailable":
+    "One of these servers cannot copy chat history. Update OpenBot on it, or turn off “Chat history”.",
   "error.import.transferMessagesHostUpdate":
     "This server runs an older OpenBot version that cannot import chat and channel messages. To keep them, update the server before you import this file.",
   "error.import.transferAgentInvalid": "Agent {number} in the file is invalid, so it is skipped.",
@@ -182,6 +184,9 @@ export const messages = defineMessages("error.import", {
     one: "{name}: {count} chat is not imported.",
     other: "{name}: {count} chats are not imported.",
   },
+  "error.import.transferMessagesMissing":
+    "{name}: some messages are missing from the file or cannot be read. The other messages are imported. Do not delete the original yet.",
+  "error.import.transferMessagesTooLarge": "{name}: some messages are too large to move, so they are not in the file.",
   "error.import.transferLocalScripts":
     "{name}: “Local scripts” was on for this agent. Turn it on again in its settings if you trust the file.",
   "error.import.transferAgentNewChats":

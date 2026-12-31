@@ -17,16 +17,32 @@ import {
   type AppInfo,
   AUTOMATIC_UPDATE_REFUSALS,
   type CentralAuthUser,
+  GLIDE_INPUTS,
+  type GlideInput,
   isAgentModel,
   type ServerConnectionState,
   SPEECH_VOICES,
   type SpeechVoice,
+  WISPER_IDLE_BEHAVIORS,
+  WISPER_MODES,
+  WISPER_OVERLAY_STYLES,
+  type WisperIdleBehavior,
+  type WisperMode,
+  type WisperOverlayStyle,
   WORKFLOW_NODE_KINDS,
   type WorkflowNodeKind,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { STUDIO_EXPLORE_CATEGORIES, type StudioExploreCategory } from "@openbot/contracts/studio-explore";
+import { TINYASR_PACKS } from "@openbot/contracts/tinyasr-models";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
+import {
+  PAGE_RAIL_OPEN_SOURCES,
+  PAGE_RAIL_PINNABLE_PAGES,
+  type PageRailOpenSource,
+  type PageRailPinnablePage,
+} from "@openbot/ui/features/window/rail-pages";
 import { OpenPanelBase } from "@openpanel/web";
 import {
   ANALYTICS_SCHEMA_VERSION,
@@ -41,7 +57,7 @@ import {
   ONBOARDING_FOCUSES,
   type OnboardingFocus,
 } from "./features/onboarding/first-run-profile";
-import { marketplacePlugins } from "./features/settings/marketplace-plugin-source";
+import { isKnownMarketplacePluginSlug } from "./features/settings/marketplace-plugin-source";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const OPENPANEL_CLIENT_ID = "6c989975-87ef-4f0c-857e-ab449a65b5c2";
@@ -145,6 +161,10 @@ const LICENSE_ACTIONS = [
   "checkout_opened",
   "users_change_requested",
   "plan_change_requested",
+  "seat_assigned",
+  "seat_removed",
+  "seat_role_changed",
+  "organization_renamed",
   "cancel_requested",
   "cancel_kept",
   "renewal_resumed",
@@ -161,6 +181,40 @@ const HELP_DESTINATIONS = [
   "credit-prices",
 ] as const;
 
+const GLIDE_SETTINGS_KEYS = [
+  "model",
+  "fast_mode",
+  "input",
+  "screen",
+  "reply_size",
+  "reply_color",
+  "speak_replies",
+  "shortcut",
+  "talk_key",
+  "microphone_permission",
+] as const;
+
+const WISPER_SETTINGS_KEYS = [
+  "enabled",
+  "talk_key",
+  "mode",
+  "microphone",
+  "keep_mic_warm",
+  "overlay_style",
+  "idle_behavior",
+  "done_hold_ms",
+  "press_enter",
+  "keep_in_clipboard",
+  "microphone_permission",
+  "model",
+  "language",
+  "preferred_languages",
+] as const;
+
+const TALK_KEY_KINDS = ["fn", "modifier_chord", "key", "reset"] as const;
+export type TalkKeyAnalyticsKind = (typeof TALK_KEY_KINDS)[number];
+const TINYASR_PACK_IDS = TINYASR_PACKS.map((pack) => pack.id);
+
 const GAME_STUDIO_ACTIONS = [
   "create",
   "copy",
@@ -171,6 +225,11 @@ const GAME_STUDIO_ACTIONS = [
   "stop_share",
   "save_app",
   "delete",
+  "explore_open",
+  "explore_play",
+  "explore_remix",
+  "explore_publish",
+  "explore_unpublish",
 ] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
@@ -178,6 +237,9 @@ const GAME_STUDIO_PROBLEMS = [
   "changed",
   "closed",
   "copied",
+  "cover",
+  "credits",
+  "description",
   "empty",
   "engine",
   "failed",
@@ -286,6 +348,7 @@ interface DesktopAnalyticsEvents {
     server_kind: ServerKind;
     result: AnalyticsResult;
     problem?: (typeof GAME_STUDIO_PROBLEMS)[number] | undefined;
+    category?: StudioExploreCategory;
     duration_ms?: number;
   };
   first_morning_action: {
@@ -428,7 +491,7 @@ interface DesktopAnalyticsEvents {
   };
   limit_reached: {
     kind: "servers" | "members" | "license_users";
-    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked" | "link_only";
+    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked";
     role?: "admin" | "member";
   };
   license_action: {
@@ -467,6 +530,31 @@ interface DesktopAnalyticsEvents {
     failure_code?: string;
   };
   computer_use_action: { action: "permission_opened"; permission: "screen-recording" | "accessibility" };
+  glide_settings_action: {
+    setting: (typeof GLIDE_SETTINGS_KEYS)[number];
+    input_mode?: GlideInput;
+    on?: boolean;
+    model?: AgentModelId | "automatic";
+    reply_size?: number;
+    talk_key_kind?: TalkKeyAnalyticsKind;
+  };
+  wisper_settings_action: {
+    setting: (typeof WISPER_SETTINGS_KEYS)[number];
+    on?: boolean;
+    mode?: WisperMode;
+    overlay_style?: WisperOverlayStyle;
+    idle_behavior?: WisperIdleBehavior;
+    done_hold_ms?: number;
+    talk_key_kind?: TalkKeyAnalyticsKind;
+    custom_microphone?: boolean;
+    language_count?: number;
+  };
+  voice_pack_action: {
+    action: "download" | "remove";
+    pack_id: string;
+    result: AnalyticsResult;
+    language_count: number;
+  };
   help_link_opened: {
     destination: (typeof HELP_DESTINATIONS)[number];
   };
@@ -480,6 +568,7 @@ interface DesktopAnalyticsEvents {
     result: AnalyticsOutcome;
     failure_code?: string;
   };
+  rail_page_opened: { page: PageRailPinnablePage; source: PageRailOpenSource };
   usage_viewed: { scope: "agent" | "server"; range?: "7d" | "30d" | "90d" | "1y"; filtered?: boolean };
   analytics_preference_changed: { enabled: false };
 }
@@ -552,7 +641,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   credits_card_action: ["card", "action", "server_kind", "media_kind", "still_short", "result", "failure_code"],
   routine_action: ["action", "trigger_type", "duration_ms", "result", "failure_code"],
   workflow_action: ["action", "node_kind", "duration_ms", "result", "failure_code"],
-  game_studio_action: ["action", "server_kind", "result", "problem", "duration_ms"],
+  game_studio_action: ["action", "server_kind", "result", "problem", "category", "duration_ms"],
   first_morning_action: ["action", "group", "server_kind", "result"],
   team_action: ["action", "result", "server_kind", "role", "email_bound", "entry_point", "failure_code"],
   server_opened: ["server_kind", "connection_state", "result", "duration_ms", "saved_ms"],
@@ -617,9 +706,23 @@ const EVENT_PROPERTY_ALLOWLIST = {
   mobile_connect_action: ["action", "result", "failure_code"],
   connector_action: ["connector", "action", "result", "failure_code"],
   computer_use_action: ["action", "permission"],
+  glide_settings_action: ["setting", "input_mode", "on", "model", "reply_size", "talk_key_kind"],
+  wisper_settings_action: [
+    "setting",
+    "on",
+    "mode",
+    "overlay_style",
+    "idle_behavior",
+    "done_hold_ms",
+    "talk_key_kind",
+    "custom_microphone",
+    "language_count",
+  ],
+  voice_pack_action: ["action", "pack_id", "result", "language_count"],
   help_link_opened: ["destination"],
   channel_action: ["action", "result", "failure_code"],
   server_transfer_action: ["action", "result", "failure_code"],
+  rail_page_opened: ["page", "source"],
   usage_viewed: ["scope", "range", "filtered"],
   analytics_preference_changed: ["enabled"],
 } as const satisfies Record<AnalyticsEventName, readonly string[]>;
@@ -708,7 +811,9 @@ const SAFE_FAILURE_CODES = new Set<string>([
   "mcp_server_remove_failed",
   "mcp_server_toggle_failed",
   "member_limit_reached",
-  "license_users_full",
+  "organization_members_only",
+  "organization_license_needed",
+  "organization_licenses_full",
   "payment_open_failed",
   "checkout_failed",
   "export_failed",
@@ -764,7 +869,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   hosted_server_upsell: ["shown", "see_plans", "dismissed"],
   payment_due_banner: ["shown", "opened"],
   hosted_server_plans_action: HOSTED_SERVER_PLANS_ACTIONS,
-  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked", "link_only"],
+  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked"],
   license_action: LICENSE_ACTIONS,
   onboarding_step: ["viewed", "next", "back", "skipped"],
   usage_limit_action: ["shown", "model_switched", "waited"],
@@ -772,6 +877,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   mobile_connect_action: ["code_shown", "link_created", "connected", "cancelled", "revoked", "link_revoked"],
   connector_action: ["connect_started", "connected", "disconnected", "enabled", "disabled"],
   computer_use_action: ["permission_opened"],
+  voice_pack_action: ["download", "remove"],
   channel_action: ["created", "archived", "member_added"],
   server_transfer_action: ["export", "import", "copy"],
 };
@@ -794,11 +900,21 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   sales_contact_clicked: { entry_point: ["add_server", "license", "license_reminder", "members"] },
   billing_return_viewed: { kind: ["plan", "license", "portal"] },
   agent_template_action: { entry_point: ["deep_link", "in_app"] },
+  rail_page_opened: { page: PAGE_RAIL_PINNABLE_PAGES, source: PAGE_RAIL_OPEN_SOURCES },
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
-  game_studio_action: { problem: GAME_STUDIO_PROBLEMS },
+  game_studio_action: { problem: GAME_STUDIO_PROBLEMS, category: STUDIO_EXPLORE_CATEGORIES },
   first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
+  glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS, talk_key_kind: TALK_KEY_KINDS },
+  wisper_settings_action: {
+    setting: WISPER_SETTINGS_KEYS,
+    mode: WISPER_MODES,
+    overlay_style: WISPER_OVERLAY_STYLES,
+    idle_behavior: WISPER_IDLE_BEHAVIORS,
+    talk_key_kind: TALK_KEY_KINDS,
+  },
+  voice_pack_action: { pack_id: TINYASR_PACK_IDS },
 };
 
 const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
@@ -911,7 +1027,10 @@ function sanitizeDesktopProperty(
   if (key === "action") return safeEnum(value, EVENT_ACTIONS[name]);
   if (key === "provider" || key === "preferred_provider") return safeEnum(value, AGENT_PROVIDERS);
   if (key === "reasoning_effort") return safeEnum(value, AGENT_REASONING_EFFORTS);
-  if (key === "model" || key === "to_model") return isAgentModel(value) ? reportedModel(value) : undefined;
+  if (key === "model" || key === "to_model") {
+    if (name === "glide_settings_action" && value === "automatic") return value;
+    return isAgentModel(value) ? reportedModel(value) : undefined;
+  }
   if (key === "attachment_kinds") {
     if (!Array.isArray(value)) return undefined;
     return [...new Set(value.filter((item) => safeEnum(item, ATTACHMENT_KINDS) !== undefined))];
@@ -931,6 +1050,9 @@ function sanitizeDesktopProperty(
     return isString(value) && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/u.test(value) ? value : undefined;
   }
   if (key === "attachment_count" || key === "goal_count" || key === "agent_count") return safeInteger(value, 0, 100);
+  if (key === "reply_size") return safeInteger(value, 10, 128);
+  if (key === "done_hold_ms") return safeInteger(value, 500, 10_000);
+  if (key === "language_count") return safeInteger(value, 0, 16);
   if (key === "delivery_count") return safeInteger(value, 0, 1_000);
   if (key === "result_count") return safeInteger(value, 0, 1_000_000);
   if (key === "turn_count") return safeInteger(value, 0, 100_000);
@@ -952,6 +1074,8 @@ function sanitizeDesktopProperty(
       "goal_typed",
       "resumed",
       "in_setup",
+      "on",
+      "custom_microphone",
     ].includes(key)
   ) {
     return isBoolean(value) ? value : undefined;
@@ -960,7 +1084,7 @@ function sanitizeDesktopProperty(
 }
 
 function listingSlug(value: string): string | undefined {
-  if (marketplacePlugins().some((plugin) => plugin.slug === value)) return value;
+  if (isKnownMarketplacePluginSlug(value)) return value;
   return CURATED_LISTING_PATTERN.exec(value)?.[1];
 }
 

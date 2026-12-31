@@ -91,6 +91,8 @@ export const messages = {
     "传输文件必须小于 64 GB，且不超过 500,000 个文件。请关闭工作区文件，或导出更少的助手。",
   "error.import.transferHostUpdate":
     "此服务器只接受小于 2 GB 且不超过 50,000 个文件的传输文件。请更新服务器以发送更大的文件。",
+  "error.import.transferCopyHistoryUnavailable":
+    "其中一台服务器无法复制对话记录。请在该服务器上更新 OpenBot，或关闭“对话记录”。",
   "error.import.transferMessagesHostUpdate":
     "此服务器运行的是旧版 OpenBot，无法导入对话和频道消息。要保留这些消息，请先更新服务器，再导入此文件。",
   "error.import.transferAgentInvalid": "文件中的助手 {number} 无效，因此已跳过。",
@@ -139,6 +141,9 @@ export const messages = {
     other: "共享文件夹中有 {count} 个文件在这里已经存在，因此保持原样。",
   },
   "error.import.transferPartSkipped": "文件的部分内容无法导入。其他部分已在此服务器上，请不要再次导入该文件。",
+  "error.import.transferMessagesMissing":
+    "{name}：文件中缺少部分消息，或部分消息无法读取。其他消息会导入。请先不要删除原始内容。",
+  "error.import.transferMessagesTooLarge": "{name}：部分消息太大，无法传输，因此不在文件中。",
   "error.import.transferStalled": "服务器没有响应，上传已停止。检查网络连接，然后重试。",
   "error.import.transferDiskFull": "服务器上的可用磁盘空间不足，无法保存传输文件。请释放服务器上的空间，然后重试。",
   "error.import.transferQuotaReached": "服务器已达到存储上限，无法保存传输文件。请释放服务器上的空间，然后重试。",

@@ -97,6 +97,23 @@ export function withSideThreadAttention(
   };
 }
 
+export function threadRoutineRuns(
+  tasks: AgentTasks | undefined,
+  agentIds: readonly string[],
+  mainTurns: Record<string, string | null>,
+): Record<string, number> {
+  const runs: Record<string, number> = {};
+  if (!tasks?.available()) return runs;
+  for (const agentId of agentIds) {
+    if (mainTurns[agentId]) continue;
+    const counts = (tasks.snapshot(agentId)?.tasks ?? [])
+      .filter((task) => task.state === "running")
+      .map((task) => (task.activeRoutineCards ?? []).filter((card) => card.status === "running").length);
+    if (counts.length > 0 && !counts.includes(0)) runs[agentId] = counts.reduce((sum, count) => sum + count, 0);
+  }
+  return runs;
+}
+
 export function waitingSideThread(
   tasks: AgentTasks | undefined,
   agent: AgentThread | undefined,
@@ -255,4 +272,13 @@ export function agentTakeoverTabIds(
       .filter((request) => agentThreads.get(request.agentId) === request.threadId)
       .map((request) => [request.agentId, request.tabId]),
   );
+}
+
+export function turnRunsIn(
+  tasks: AgentTasks,
+  activeTurns: Readonly<Record<string, string | null>>,
+): (agentId: string, turnId: string) => boolean {
+  return (agentId, turnId) =>
+    activeTurns[agentId] === turnId ||
+    (tasks.snapshot(agentId)?.tasks.some((task) => task.activeTurnId === turnId) ?? false);
 }
