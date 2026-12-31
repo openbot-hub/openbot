@@ -22,6 +22,7 @@ import {
   LabelTooltipTrigger,
   Mic,
   Paperclip,
+  Reply,
   ReplyAll,
   Send,
   Settings,
@@ -122,6 +123,7 @@ export function Composer(props: {
   inheritedBcc?: readonly string[];
   canBcc?: boolean;
   replyAll?: readonly string[];
+  replyName?: string;
   initialSubject?: string;
   initialFiles?: readonly DraftAttachment[];
   files?: EmailFileHost | undefined;
@@ -425,16 +427,16 @@ export function Composer(props: {
     const typed = recipientsOf(cc());
     return everyone.length > 0 && everyone.every((address) => hasAddress(typed, address));
   };
-  const replyAllVariant = () => (replyAllAdded() ? "secondary" : "ghost");
-  const replyingAll = () => (replyAllAdded() ? "true" : "false");
+  const replyAllLabel = () =>
+    replyAllAdded() ? t("email.compose.replyOnly", { name: props.replyName ?? "" }) : t("email.compose.replyAll");
   const toggleReplyAll = () => {
-    const everyone = props.replyAll ?? [];
-    const typed = ccList();
     if (untrack(replyAllAdded)) {
-      const kept = typed.filter((address) => !hasAddress(everyone, address));
-      applyCc(recipientValue(kept));
+      applyCc(recipientValue());
+      applyBcc(recipientValue());
     } else {
-      applyCc(recipientValue(withRecipients(typed, everyone)));
+      const senderOnly = ccList().length === 0 && bccList().length === 0;
+      applyCc(recipientValue(withRecipients(ccList(), props.replyAll ?? [])));
+      if (senderOnly) applyBcc(untrack(inheritedBcc));
     }
     changed({});
   };
@@ -444,13 +446,15 @@ export function Composer(props: {
         class="email-reply-all"
         type="button"
         size="sm"
-        variant={replyAllVariant()}
-        aria-pressed={replyingAll()}
+        variant="secondary"
+        title={replyAllLabel()}
         disabled={dictating()}
         onClick={toggleReplyAll}
       >
-        <ReplyAll aria-hidden="true" />
-        {t("email.compose.replyAll")}
+        <Show when={replyAllAdded()} fallback={<ReplyAll aria-hidden="true" />}>
+          <Reply aria-hidden="true" />
+        </Show>
+        <span>{replyAllLabel()}</span>
       </Button>
     </Show>
   );

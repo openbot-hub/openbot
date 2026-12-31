@@ -586,13 +586,15 @@ their client sees.
   "Reply all" button stays available.
 - When a send fails, the restored reply gets only the addresses that it had and the ones that the
   user typed after the send. A person that the user removed does not come back.
-- The "Reply all" button is at the end of the Cc row of a reply, with its name visible at each width.
-  It shows only when the message has other recipients.
+- The reply button says what its click does. It is at the end of the Cc row on the computer, and in
+  its own row below the addresses on the phone. It shows only when the message has other recipients.
+- When all "Reply all" addresses are in Cc, the button is "Reply only to" with the name of the
+  recipient. A click removes all Cc and Bcc addresses, also the ones that the user typed.
 - "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
   less the user's own addresses and the reply recipient, to the addresses
-  that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes
-  only those addresses and keeps the typed ones. Each field holds at most `EMAIL_LIMITS.recipients`
-  addresses.
+  that the user typed in Cc. The button shows it when one of them is not in Cc. When Cc and Bcc are
+  both empty, it also adds the inherited Bcc addresses, so it undoes "Reply only to". Each field
+  holds at most `EMAIL_LIMITS.recipients` addresses.
 - The composer sends to at most `EMAIL_LIMITS.sendRecipients` (50) different addresses in To, Cc and
   Bcc together; a reply counts its recipient too. With more, it marks the fields, shows
   `email.compose.tooManyRecipients` and turns off Send. Private Email and other hosted mail servers

@@ -841,6 +841,7 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
       inheritedBcc={inherited().bcc}
       canBcc={view.model.canUseBcc}
       replyAll={replyAll()}
+      replyName={senderName(target().to)}
       files={fileHost()}
       onFilesChange={(files) => view.setReplyFiles(key, files)}
       onTextChange={(text) => view.setReply(key, text)}

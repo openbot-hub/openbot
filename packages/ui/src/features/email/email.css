@@ -1551,9 +1551,25 @@
 }
 
 .email-recipient-field > .email-reply-all {
-  height: 28px;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
   flex: none;
+  padding-block: var(--openbot-space-1);
   margin-inline-start: auto;
+}
+
+.email-reply-all > span {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 220px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
 }
 
 .email-recipient-chip {
