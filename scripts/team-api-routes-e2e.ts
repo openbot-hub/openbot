@@ -121,6 +121,7 @@ import {
   isWhatsAppWorkingMessageList,
   type LibraryFolderAction,
   LOCAL_VOICE_MODEL_IDS,
+  type MeetModelSettings,
   type LocalVoiceModelId,
   type McpServerAccess,
   type McpServerConfig,
@@ -239,6 +240,12 @@ import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
+import {
+  AGENT_MEET_COHERE_NANO_CAPABILITY,
+  AGENT_MEET_MODEL_CAPABILITY,
+  AGENT_MEET_TINYASR_CAPABILITY,
+  MEET_MODEL_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import {
   AGENT_MEMORY_ARCHIVE_CAPABILITY,
   AGENT_MEMORY_ARCHIVE_ROUTE,
@@ -8678,6 +8685,45 @@ try {
           { hostId: "other", reason: "ineligible" },
         ]),
       [summary(admin), summary(checked)],
+    );
+  }
+
+  {
+    const meetSettings: MeetModelSettings = {
+      modelId: "cohere-transcribe-2-nano",
+      defaultModelId: "cohere-transcribe-2-nano",
+      available: ["tinyasr", "parakeet-tdt-0.6b-v3", "cohere-transcribe-2-nano"],
+      serverModelName: null,
+    };
+    Object.assign(fakeAgents, { meetEnabled: true, meetModelSettings: () => Effect.succeed(meetSettings) });
+    const read = (...capabilities: string[]) =>
+      call("POST", MEET_MODEL_ROUTE, {
+        token: adaToken,
+        json: { callId: null },
+        capabilities: [AGENT_MEET_MODEL_CAPABILITY, ...capabilities],
+        protocol: TEAM_PROTOCOL_V10,
+      });
+    const oldest = await read();
+    const older = await read(AGENT_MEET_TINYASR_CAPABILITY);
+    const newer = await read(AGENT_MEET_TINYASR_CAPABILITY, AGENT_MEET_COHERE_NANO_CAPABILITY);
+    Object.assign(fakeAgents, { meetEnabled: undefined, meetModelSettings: undefined });
+    check(
+      "a client gets only the Google Meet speech models that it knows, also when the host selected a newer one",
+      [oldest, older, newer].every((answer) => answer.status === 200) &&
+        isDeepStrictEqual(oldest.body, {
+          modelId: "parakeet-tdt-0.6b-v3",
+          defaultModelId: "parakeet-tdt-0.6b-v3",
+          available: ["parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(older.body, {
+          modelId: "tinyasr",
+          defaultModelId: "tinyasr",
+          available: ["tinyasr", "parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(newer.body, meetSettings),
+      [oldest.body, older.body, newer.body],
     );
   }
 
