@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Вы редактируете сообщение в очереди. Сохраните или отмените правку, чтобы разрешить его выполнение.",
   "composer.queueEdit.cancel": "Отменить правку",
+  "composer.queueEdit.discardBody":
+    "Вы редактируете другое сообщение в очереди. Несохранённые изменения в нём пропадут.",
   "composer.feedbackFix.body":
     "Исправление отчёта #{number}. Отправьте запрос или отмените, чтобы оставить отчёт как есть.",
   "composer.feedbackFix.cancel": "Отмена",

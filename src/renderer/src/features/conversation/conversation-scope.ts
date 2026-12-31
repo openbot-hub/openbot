@@ -103,6 +103,7 @@ import type {
   AgentSettingsRequest,
   ConversationProps,
   ConversationTarget,
+  QueueEditDiscard,
   RightPanelMode,
   SidePanelPane,
   SideThread,
@@ -277,6 +278,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setEditingDraftBackup,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
+    editingOriginalText,
+    setEditingOriginalText,
     editingPendingSave,
     setEditingPendingSave,
     persistDrafts,
@@ -1436,12 +1439,28 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const activeSearch = () => (sideThreadOpen() ? threadSearch : search);
   const activeSearchOpen = () => (sideThreadOpen() ? threadSearchOpen() : chatSearchOpen());
+  const [editDiscard, setEditDiscard] = createSignal<QueueEditDiscard | null>(null);
+  const editDiscardOpen = () => editDiscard()?.valid() === true;
+  createEffect(
+    () => editDiscard() !== null && !editDiscardOpen(),
+    (stale) => {
+      if (stale) setEditDiscard(null);
+    },
+  );
+  function confirmEditDiscard(): void {
+    const ask = editDiscard();
+    if (!ask?.valid()) return;
+    setEditDiscard(null);
+    ask.discard();
+  }
+  const keepEditing = () => setEditDiscard(null);
   const threadQueue = createThreadQueue({
     props,
     threadDrafts: channel ? channelDrafts : controller.threadDrafts,
     setThreadDrafts: channel ? setChannelDrafts : controller.setThreadDrafts,
     edit: controller.threadQueueEdit,
     setEdit: controller.setThreadQueueEdit,
+    askEditDiscard: setEditDiscard,
     persist: persistDrafts,
   });
   const draftThreads = (key: string | undefined) => {
@@ -1880,6 +1899,9 @@ export function createConversationViewScope(props: ConversationProps) {
     setEditingDraftBackup,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
+    editingOriginalText,
+    setEditingOriginalText,
+    askEditDiscard: setEditDiscard,
     editingPendingSave,
     setEditingPendingSave,
     savesQueuedEdit,
@@ -4258,6 +4280,9 @@ export function createConversationViewScope(props: ConversationProps) {
     ultrafast,
     fastModeChange,
     fastModeConfirmationOpen,
+    editDiscardOpen,
+    confirmEditDiscard,
+    keepEditing,
     unsavedKeyDialogOpen,
     saveKeyAndSend,
     sendWithoutKey,

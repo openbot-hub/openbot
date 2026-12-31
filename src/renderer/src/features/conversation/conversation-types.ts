@@ -159,6 +159,11 @@ export interface ConversationChannelSettingsPaneProps {
   onClose: () => void;
 }
 
+export interface QueueEditDiscard {
+  valid: () => boolean;
+  discard: () => void;
+}
+
 export interface ConversationProps {
   firstChat?: (() => JSX.Element) | undefined;
   firstTasks?: readonly FirstTask[] | undefined;

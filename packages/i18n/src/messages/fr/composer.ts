@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Vous modifiez un message en attente. Enregistrez ou annulez la modification pour permettre son exécution.",
   "composer.queueEdit.cancel": "Annuler",
+  "composer.queueEdit.discardBody":
+    "Vous modifiez un autre message en attente. Vos modifications non enregistrées de ce message seront perdues.",
   "composer.feedbackFix.body":
     "Correction du rapport #{number}. Envoyez la demande, ou annulez pour garder le rapport tel quel.",
   "composer.feedbackFix.cancel": "Annuler",

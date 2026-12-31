@@ -837,6 +837,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setDrafts(draftsOfOtherHosts);
       controller.setEditingDraftBackup(null);
       controller.setEditingOriginalAttachmentIds([]);
+      controller.setEditingOriginalText(undefined);
       controller.setEditingPendingSave(null);
       controller.setEditingAgentId(null);
       controller.setEditingServerId(null);

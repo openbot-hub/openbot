@@ -225,6 +225,7 @@ export function createStableConversationState(
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
+  const [editingOriginalText, setEditingOriginalText] = createSignal<string | undefined>(restoredEdit?.originalText);
   const [editingPendingSave, setEditingPendingSave] = createSignal<StoredQueueEdit["pendingSave"] | null>(
     restoredEdit?.pendingSave ?? null,
   );
@@ -283,6 +284,7 @@ export function createStableConversationState(
             deliveryId,
             editId,
             originalAttachmentIds: editingOriginalAttachmentIds(),
+            originalText: editingOriginalText(),
             backup: editingDraftBackup() ?? EMPTY_DRAFT,
             draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
             pendingSave: editingPendingSave() ?? undefined,
@@ -303,6 +305,7 @@ export function createStableConversationState(
           deliveryId,
           editId,
           originalAttachmentIds: editingOriginalAttachmentIds(),
+          originalText: editingOriginalText(),
           backup: editingDraftBackup() ?? EMPTY_DRAFT,
           draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
           pendingSave: editingPendingSave() ?? undefined,
@@ -521,6 +524,7 @@ export function createStableConversationState(
       setEditingDeliveryId(null);
       setEditingDraftBackup(null);
       setEditingOriginalAttachmentIds([]);
+      setEditingOriginalText(undefined);
       setEditingPendingSave(null);
       if (persistDrafts) clearStoredQueueEdit();
     }
@@ -656,6 +660,8 @@ export function createStableConversationState(
     setEditingDraftBackup,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
+    editingOriginalText,
+    setEditingOriginalText,
     editingPendingSave,
     setEditingPendingSave,
     persistDrafts,
