@@ -13,7 +13,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { Button, Dialog, IconButton, Input, Shuffle, Textarea, X } from "@openbot/ui";
-import { createHotkey } from "@tanstack/solid-hotkeys";
+import { createHotkeys } from "@tanstack/solid-hotkeys";
 import { createSignal, onSettled, Show } from "solid-js";
 import { type AvatarStyle, avatarStyleForSeed } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
@@ -113,18 +113,24 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const awake = () => Boolean(typedName()) || props.value.facePicked === true;
   const title = () => (props.mode === "additional" ? t("agent.setup.titleAdditional") : t("agent.setup.titleFirst"));
 
-  createHotkey(
-    "Escape",
-    (event) => {
-      if (event.defaultPrevented || panel?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
-      event.preventDefault();
-      props.onCancel?.();
-    },
-    () => ({
-      enabled: !props.dialog && props.mode === "additional" && !props.submitting && Boolean(props.onCancel),
-      preventDefault: false,
-      stopPropagation: false,
-    }),
+  createHotkeys(() =>
+    props.dialog
+      ? []
+      : [
+          {
+            hotkey: "Escape",
+            callback: (event) => {
+              if (event.defaultPrevented || panel?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+              event.preventDefault();
+              props.onCancel?.();
+            },
+            options: {
+              enabled: props.mode === "additional" && !props.submitting && Boolean(props.onCancel),
+              preventDefault: false,
+              stopPropagation: false,
+            },
+          },
+        ],
   );
 
   onSettled(() => {
