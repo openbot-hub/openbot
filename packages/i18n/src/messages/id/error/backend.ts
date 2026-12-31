@@ -90,6 +90,8 @@ export const messages = {
     "Pemadatan tidak memperkecil obrolan ini. Setelah dua kali dipadatkan, obrolan masih menggunakan {percent}% jendela konteks model sehingga OpenBot menghentikan pemadatan. Alat dan instruksi menggunakan sebagian besar jendela konteks. Nonaktifkan server MCP atau Kendali Komputer yang tidak dibutuhkan agen ini, atau pilih model dengan jendela konteks lebih besar. Lalu mulai obrolan baru.",
   "error.backend.contextCompactionStopped":
     "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Setiap percobaan mengirim seluruh obrolan ke model dan mengurangi kuota paket Anda. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRetrying":
     "Penyedia gagal memadatkan obrolan ini dan sedang mencoba lagi. Pesan baru di obrolan ini menunggu hingga pemadatan selesai. Jika tidak segera selesai, OpenBot akan menghentikan pemadatan dan mengirim pesan Anda.",
   "error.backend.contextCompactionFailed":

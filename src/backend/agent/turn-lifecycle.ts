@@ -2874,7 +2874,7 @@ export class TurnLifecycle {
 
   #armCompactionDeadline(agentId: string, threadId: string, turnId: string, client: AgentClient): void {
     this.#clearCompactionDeadline(threadId);
-    const runMs = this.#compaction.runTimeoutMs;
+    const runMs = this.#compaction.runTimeoutMs(client, threadId);
     const timer = setTimeout(() => {
       this.#compactionDeadlines.delete(threadId);
       if (this.#observedCompactions.get(threadId) !== turnId || !this.#runningTurns.has(turnId)) return;

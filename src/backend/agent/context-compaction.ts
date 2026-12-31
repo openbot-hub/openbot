@@ -11,7 +11,7 @@ import { AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS } from "@openbot/contracts/team-pr
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Schema } from "effect";
-import { type AgentClient, fixedContextCompaction } from "../agent-client";
+import { type AgentClient, fixedContextCompaction, LOCAL_MODEL_COMPACTION_TIMEOUT_MS } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { StoredContextUsage } from "../database/thread-context-usage";
 import { causeHelpers } from "../effect-boundary";
@@ -109,6 +109,7 @@ const CONTEXT_COMPACTION_RUN_TIMEOUT_MS = 300_000;
 const CONTEXT_COMPACTION_RETRY_TIMEOUT_MS = 120_000;
 const CONTEXT_COMPACTION_GRACE_MS = 15_000;
 const CONTEXT_COMPACTION_RUN_FACTOR = 10;
+const CONTEXT_COMPACTION_LOCAL_RUN_FACTOR = 15;
 const CONTEXT_COMPACTION_RETRY_FACTOR = 4;
 export const USAGE_CHANGE_DELAY_MS = 250;
 
@@ -213,6 +214,7 @@ export class ContextCompaction {
   readonly #refusals = new Map<string, RefusalHold>();
   readonly #timeoutMs: number;
   readonly #runTimeoutMs: number;
+  readonly #localRunTimeoutMs: number;
   readonly #retryTimeoutMs: number;
   readonly #graceMs: number;
   readonly #display = new Map<string, Omit<AgentContextState, "agentId" | "threadId">>();
@@ -246,11 +248,13 @@ export class ContextCompaction {
     if (options.timeoutMs === undefined) {
       this.#timeoutMs = CONTEXT_COMPACTION_TIMEOUT_MS;
       this.#runTimeoutMs = CONTEXT_COMPACTION_RUN_TIMEOUT_MS;
+      this.#localRunTimeoutMs = LOCAL_MODEL_COMPACTION_TIMEOUT_MS;
       this.#retryTimeoutMs = CONTEXT_COMPACTION_RETRY_TIMEOUT_MS;
       this.#graceMs = CONTEXT_COMPACTION_GRACE_MS;
     } else {
       this.#timeoutMs = options.timeoutMs;
       this.#runTimeoutMs = options.timeoutMs * CONTEXT_COMPACTION_RUN_FACTOR;
+      this.#localRunTimeoutMs = options.timeoutMs * CONTEXT_COMPACTION_LOCAL_RUN_FACTOR;
       this.#retryTimeoutMs = options.timeoutMs * CONTEXT_COMPACTION_RETRY_FACTOR;
       this.#graceMs = Math.ceil(options.timeoutMs / 2);
     }
@@ -275,8 +279,12 @@ export class ContextCompaction {
     this.#background = new BackgroundCompaction({ enabled: options.backgroundCompactionEnabled });
   }
 
-  get runTimeoutMs(): number {
-    return this.#runTimeoutMs;
+  runTimeoutMs(client: AgentClient, threadId: string): number {
+    return client.servesLocalModel?.(threadId) ? this.#localRunTimeoutMs : this.#runTimeoutMs;
+  }
+
+  #retryLimitMs(client: AgentClient, threadId: string): number {
+    return client.servesLocalModel?.(threadId) ? this.#localRunTimeoutMs : this.#retryTimeoutMs;
   }
 
   restoreUsage(): void {
@@ -787,7 +795,12 @@ export class ContextCompaction {
     if (budget.failedCompactions === FAILED_COMPACTION_LIMIT)
       this.#emitError(
         "context_compaction_stopped",
-        refusal?.stoppedNotice ?? sourceText("error.backend.contextCompactionStopped"),
+        refusal?.stoppedNotice ??
+          sourceText(
+            this.#compacting.get(threadId)?.client?.servesLocalModel?.(threadId)
+              ? "error.backend.contextCompactionStoppedLocal"
+              : "error.backend.contextCompactionStopped",
+          ),
         agentId,
       );
   }
@@ -951,14 +964,15 @@ export class ContextCompaction {
             this.#scheduleDrain(agentId);
             return Effect.succeed("sessionUnavailable" as const);
           }
-          this.#armDeadline(agentId, threadId, client, runsInRequest ? this.#runTimeoutMs : this.#timeoutMs);
+          const runTimeoutMs = this.runTimeoutMs(client, threadId);
+          this.#armDeadline(agentId, threadId, client, runsInRequest ? runTimeoutMs : this.#timeoutMs);
           if (!runsInRequest) hold.startDispatched = true;
           return client
             .request(
               "thread/compact/start",
               runsInRequest ? { threadId, cwd: agent.workspacePath } : { threadId },
               decodeRecordResponse,
-              runsInRequest ? this.#runTimeoutMs : undefined,
+              runsInRequest ? runTimeoutMs : undefined,
             )
             .pipe(Effect.as("started" as const));
         }),
@@ -1049,7 +1063,7 @@ export class ContextCompaction {
     if (budget.phase !== "requested") return false;
     budget.phase = "running";
     budget.compactionTurnId = turnId;
-    if (hold.client) this.#armDeadline(agentId, threadId, hold.client, this.#runTimeoutMs);
+    if (hold.client) this.#armDeadline(agentId, threadId, hold.client, this.runTimeoutMs(hold.client, threadId));
     return true;
   }
 
@@ -1076,8 +1090,9 @@ export class ContextCompaction {
       return true;
     this.#retriedThreads.add(threadId);
     const deadline = this.#deadlines.get(threadId);
-    if (deadline === undefined || deadline - Date.now() > this.#retryTimeoutMs)
-      this.#armDeadline(agentId, threadId, hold.client, this.#retryTimeoutMs);
+    const retryLimitMs = this.#retryLimitMs(hold.client, threadId);
+    if (deadline === undefined || deadline - Date.now() > retryLimitMs)
+      this.#armDeadline(agentId, threadId, hold.client, retryLimitMs);
     this.#emitError("context_compaction_retrying", sourceText("error.backend.contextCompactionRetrying"), agentId, {
       provider: hold.client.provider,
       turnId,

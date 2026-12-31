@@ -99,6 +99,8 @@ export interface ScriptOutput {
   picture: boolean;
 }
 
+export const LOCAL_MODEL_COMPACTION_TIMEOUT_MS = 30 * 60_000;
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;

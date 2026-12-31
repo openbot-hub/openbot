@@ -92,6 +92,8 @@ export const messages = {
     "Ixchamlash ushbu chatni kichraytirmayapti: ikki marta ixchamlashdan keyin ham u model kontekst oynasining {percent}% qismini egallab turibdi, shuning uchun OpenBot uni ixchamlashni toʻxtatdi. Oynaning katta qismini vositalar va koʻrsatmalar egallamoqda. Ushbu agentga kerak boʻlmagan MCP serverlari yoki kompyuter boshqaruvini oʻchiring, yoxud kattaroq oynaga ega modelni tanlang. Soʻng yangi chat boshlang.",
   "error.backend.contextCompactionStopped":
     "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Har bir urinish butun chatni modelga yuboradi va tarif chegarangizdan foydalanadi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
   "error.backend.contextCompactionRetrying":
     "Provayder ushbu chatni ixchamlay olmadi va qayta urinmoqda. Ushbu chatdagi yangi xabarlar ixchamlash tugaguncha kutadi. Agar u tez orada tugamasa, OpenBot uni toʻxtatadi va xabarlaringizni yuboradi.",
   "error.backend.contextCompactionFailed":
