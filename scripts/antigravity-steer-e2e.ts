@@ -348,8 +348,10 @@ async function failedRunAfterSteer(text: string, before: "wake" | "helper" | "co
     const turn = method === "turn/completed" ? getRecord(params, "turn") : null;
     if (isRecord(turn) && Array.isArray(turn.unreadSteers)) unread.push(...turn.unreadSteers.map(String));
   });
-  if (before === "helper")
+  if (before === "helper") {
     assert.equal((await (await startTurn(client, thread, log, "fail with a helper")).done).status, "failed");
+    assert.equal((await (await startTurn(client, thread, log, "hello")).done).status, "completed");
+  }
   if (before === "command") await (await startTurn(client, thread, log, "build in the background", OWN_CHAT)).done;
   const turn = before === "wake" ? await wakeTurn(client, thread, log) : await startTurn(client, thread, log, "work");
   if (before === "command") await waitForEntry(log, (entry) => entry.event === "build-ended");
@@ -384,7 +386,7 @@ try {
   assert.equal(woken.reply, "", "The raw failure text must not show as a reply.");
   assert.deepEqual(endedCommand.unread, ["delivery-then fail"], "An ended command must not hold the failed turn.");
   assert.equal(helper.cancels, 0, "A failed request must not stop a subagent that this turn started.");
-  assert.equal(earlierHelper.cancels, 0, "A failed request must not stop a subagent of an earlier failed turn.");
+  assert.equal(earlierHelper.cancels, 0, "A failed request must not stop a subagent of an earlier turn.");
   assert.equal(recovered.cancels, 0, "A CLI that continues after a failure text must keep its turn.");
   const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
     steersUnreadAtExit("exit-unread", "work", "more context"),

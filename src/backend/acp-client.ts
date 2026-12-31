@@ -9443,11 +9443,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
     thread.activeTurn = null;
     if (this.#threads.get(thread.id) !== thread) return;
-    const startedSubagents = thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0;
+    const subagentsEnded =
+      status === "completed" &&
+      thread.openPrompts === 0 &&
+      this.#agentIsSince(this.#flavor.promptOutlastsSelfWakesSince);
     thread.subagentsMayRun =
       !turn.stopped &&
       !turn.abandoned &&
-      (status === "failed" ? startedSubagents : this.#selfWakesLeft(thread, turn) > 0);
+      !subagentsEnded &&
+      (thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0);
     const earlier = this.#selfWakes.get(thread);
     const kept = earlier && Date.now() < earlier.until ? earlier : null;
     const keptWakes = Math.max(0, (kept?.left ?? 0) - endedCommandWake);
