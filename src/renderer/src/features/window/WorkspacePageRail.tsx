@@ -296,6 +296,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onCreditAskChange={creditAgents.changeAsk()}
       hiddenItems={layout.railHidden()}
       onHiddenChange={layout.setRailHidden}
+      hiddenUsageProviders={layout.railHiddenUsageProviders()}
+      onUsageProviderHiddenChange={layout.setRailUsageHidden}
       onMarketplace={() => {
         windowPage.leavePricing();
         setSkillsMarketplaceOpen(true);

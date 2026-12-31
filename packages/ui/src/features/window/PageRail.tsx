@@ -1,5 +1,6 @@
 import { AppLogo, type AppLogoVariant, ProviderLogo } from "@openbot/brand";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
+import { agentProviderName } from "@openbot/contracts/ipc";
 import { usageTone } from "@openbot/team-client/plan-limits";
 import {
   AppWindow,
@@ -26,7 +27,7 @@ import type { CreditsRailMenu } from "../credits/credits-store";
 import { RailIcon } from "./RailIcon";
 import { RailServerResources, type RailServerResourcesData } from "./RailServerResources";
 
-import { RailUsage, usageRingLayout } from "./RailUsage";
+import { layoutUsageRings, RailUsage, usageRingGroups } from "./RailUsage";
 import type { PageRailOpenSource, PageRailPinnablePage } from "./rail-pages";
 
 interface RailMenuItem {
@@ -270,6 +271,8 @@ export interface PageRailProps {
   onPageOpened?: ((page: PageRailPinnablePage, source: PageRailOpenSource) => void) | undefined;
   usageRows: readonly AccountUsageProviderRow[];
   onRefreshUsage?: ((provider: AccountUsageProviderRow["provider"]) => Promise<void>) | undefined;
+  hiddenUsageProviders?: readonly AccountUsageProviderRow["provider"][] | undefined;
+  onUsageProviderHiddenChange?: ((provider: AccountUsageProviderRow["provider"], hidden: boolean) => void) | undefined;
   usagePace?: AccountUsagePaceChoice | undefined;
   customAgentUsage?: readonly CustomAgentUsageRailRow[] | undefined;
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
@@ -402,6 +405,9 @@ function RailItemsMenu(props: {
   hidden: (item: PageRailHideableItem) => boolean;
   onHiddenChange: (item: PageRailHideableItem, hidden: boolean) => void;
   serverResources: boolean;
+  usageItems: readonly { id: AccountUsageProviderRow["provider"]; label: string }[];
+  usageHidden: (provider: AccountUsageProviderRow["provider"]) => boolean;
+  onUsageHiddenChange?: ((provider: AccountUsageProviderRow["provider"], hidden: boolean) => void) | undefined;
 }) {
   const { t } = useText();
   const hide = (item: { id: PageRailHideableItem; label: string }) => {
@@ -409,6 +415,13 @@ function RailItemsMenu(props: {
     toast(t("app.rail.itemHidden", { name: item.label }), {
       description: t("app.rail.itemHiddenHint"),
       action: { label: t("menu.undo"), onClick: () => props.onHiddenChange(item.id, false) },
+    });
+  };
+  const hideUsage = (item: { id: AccountUsageProviderRow["provider"]; label: string }) => {
+    props.onUsageHiddenChange?.(item.id, true);
+    toast(t("app.rail.itemHidden", { name: item.label }), {
+      description: t("app.rail.itemHiddenHint"),
+      action: { label: t("menu.undo"), onClick: () => props.onUsageHiddenChange?.(item.id, false) },
     });
   };
   return (
@@ -448,6 +461,26 @@ function RailItemsMenu(props: {
             </ContextMenu.Item>
           </Show>
         </Show>
+        <Show when={props.onUsageHiddenChange}>
+          <For each={props.usageItems} keyed={(item) => item.id}>
+            {(item) => (
+              <Show
+                when={props.usageHidden(item().id)}
+                fallback={
+                  <ContextMenu.Item onSelectAfterClose={() => hideUsage(item())}>
+                    <EyeOff class="agent-context-icon size-4" aria-hidden="true" />
+                    <span>{t("app.rail.hideItem", { name: item().label })}</span>
+                  </ContextMenu.Item>
+                }
+              >
+                <ContextMenu.Item onSelectAfterClose={() => props.onUsageHiddenChange?.(item().id, false)}>
+                  <Eye class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>{t("app.rail.showItem", { name: item().label })}</span>
+                </ContextMenu.Item>
+              </Show>
+            )}
+          </For>
+        </Show>
       </ContextMenu.Content>
     </ContextMenu.Portal>
   );
@@ -481,7 +514,11 @@ export function PageRail(props: PageRailProps) {
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [ringSlots, setRingSlots] = createSignal(START_RING_PLACES);
   const [pageSlots, setPageSlots] = createSignal(Number.POSITIVE_INFINITY);
-  const ringLayout = createMemo(() => usageRingLayout(props.usageRows, ringSlots()));
+  const allUsageGroups = createMemo(() => usageRingGroups(props.usageRows));
+  const visibleUsageGroups = createMemo(() =>
+    allUsageGroups().filter((group) => !props.hiddenUsageProviders?.includes(group.provider)),
+  );
+  const ringLayout = createMemo(() => layoutUsageRings(visibleUsageGroups(), ringSlots()));
   let rail: HTMLElement | undefined;
   let pageGroup: HTMLElement | undefined;
   let railEnd: HTMLElement | undefined;
@@ -604,6 +641,8 @@ export function PageRail(props: PageRailProps) {
     ...(props.onMarketplace ? [{ id: "marketplace" as const, label: t("app.rail.marketplace") }] : []),
     { id: "help" as const, label: t("app.help.label") },
   ];
+  const usageHideableItems = () =>
+    allUsageGroups().map((group) => ({ id: group.provider, label: agentProviderName(group.provider) }));
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger
@@ -780,6 +819,9 @@ export function PageRail(props: PageRailProps) {
             hidden={(item) => !shown(item)}
             onHiddenChange={(item, hidden) => onHiddenChange()(item, hidden)}
             serverResources={props.serverResources != null}
+            usageItems={usageHideableItems()}
+            usageHidden={(provider) => props.hiddenUsageProviders?.includes(provider) === true}
+            onUsageHiddenChange={props.onUsageProviderHiddenChange}
           />
         )}
       </Show>

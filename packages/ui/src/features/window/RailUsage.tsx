@@ -21,7 +21,7 @@ import { createRailHoverCard, RailHoverCardPopover } from "./rail-hover-card";
 type Row = AccountUsageProviderRow;
 type Pace = AccountUsagePaceChoice | undefined;
 
-interface ProviderUsage {
+export interface ProviderUsage {
   provider: Row["provider"];
   rows: Row[];
   reading: Row;
@@ -35,7 +35,7 @@ function order(a: Row, b: Row) {
   );
 }
 
-export function usageRingLayout(accountRows: readonly Row[], slots: number) {
+export function usageRingGroups(accountRows: readonly Row[]): ProviderUsage[] {
   const rows = joinSharedAccountRows(accountRows, { kind: "live", nowMs: Date.now() });
   const providers = new Set(
     rows
@@ -71,13 +71,21 @@ export function usageRingLayout(accountRows: readonly Row[], slots: number) {
     );
     rings.push({ provider, rows: accounts, reading });
   }
-  if (rings.length <= slots) return { shown: rings, more: [] };
+  return rings;
+}
+
+export function layoutUsageRings(rings: readonly ProviderUsage[], slots: number) {
+  if (rings.length <= slots) return { shown: [...rings], more: [] };
   const kept = new Set(
     [...rings]
       .sort((a, b) => (a.reading.remainingPercent ?? 100) - (b.reading.remainingPercent ?? 100))
       .slice(0, slots - 1),
   );
   return { shown: rings.filter((ring) => kept.has(ring)), more: rings.filter((ring) => !kept.has(ring)) };
+}
+
+export function usageRingLayout(accountRows: readonly Row[], slots: number) {
+  return layoutUsageRings(usageRingGroups(accountRows), slots);
 }
 
 const RING = { center: 17, radius: 15, stroke: 2.25, spacing: 4.5, tick: 2 };
