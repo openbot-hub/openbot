@@ -11,6 +11,7 @@ export const messages = {
   "files.category.caches": "伺服器檔案快取",
   "files.category.runtimes": "供應商執行環境",
   "files.category.logs": "日誌檔案",
+  "files.category.shared": "共享資料夾",
   "files.group.workspaces": "智慧體工作區",
   "files.group.files": "聊天檔案",
   "files.group.chats": "對話歷史",
@@ -30,6 +31,9 @@ export const messages = {
   "files.day.yesterday": "昨日",
   "files.count": {
     other: "共 {count} 個檔案",
+  },
+  "files.countMore": {
+    other: "共 {count}+ 個檔案",
   },
   "files.chatCount": {
     other: "{count} 個聊天",
@@ -68,6 +72,7 @@ export const messages = {
   "files.library.otherFiles": "其他檔案",
   "files.library.searchIn": "在 {name} 中搜尋",
   "files.library.empty": "這裡沒有檔案",
+  "files.library.leftOut": "部分檔案未顯示。檔案庫最多顯示 {limit} 個檔案。",
   "files.library.recent": "最近",
   "files.library.unsorted": "未歸檔",
   "files.library.favorites": "收藏",
@@ -104,7 +109,7 @@ export const messages = {
   "files.folder.changeFailed": "無法更改資料夾",
   "files.drag.onlyAgent": "只能在 {name} 內移動",
   "files.drag.mixedAgents": "不能同時移動多個智慧體的檔案",
-  "files.action.reveal": "在訪達中顯示",
+  "files.action.reveal": "在資料夾中顯示",
   "files.action.showInChat": "在聊天中顯示",
   "files.action.moreActions": "更多關於 {name} 的操作",
   "files.status.missing": "找不到檔案",
@@ -124,6 +129,7 @@ export const messages = {
   "files.storage.allFiles": "所有檔案",
   "files.storage.allFilesOn": "{host} 上的所有檔案",
   "files.storage.allFilesDescription": "所有智慧體和聊天的檔案",
+  "files.storage.leftOut": "部分檔案未顯示。此清單最多顯示 {limit} 個檔案。",
   "files.storage.openBotOn": "位於 {host} 的 OpenBot",
   "files.storage.measuring": "計算佔用中…",
   "files.storage.measureAgain": "再次計算",

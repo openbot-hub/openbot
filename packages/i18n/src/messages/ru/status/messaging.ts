@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Агент долго не продвигался, поэтому OpenBot завершил этот запрос. Отправьте сообщение ещё раз.",
   "status.messaging.noAnswer": "OpenBot закончил без письменного ответа.",
+  "status.messaging.answerNotPosted":
+    "Агент закончил, но OpenBot не смог подтвердить, что ответ опубликован здесь. Если вы его не видите, отправьте сообщение ещё раз.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot не смог подтвердить, что этот ответ опубликован, поэтому человек мог его не получить.",
   "status.messaging.noAgent": "Пока нет агента, который мог бы здесь ответить. Добавьте Оркестратора Slack в OpenBot.",
   "status.messaging.delegated": "Над этим работает один из агентов. Ответ придёт сюда.",
   "status.messaging.delegatedBehindOtherWork":
@@ -33,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Этот запрос уже неактуален.",
   "status.messaging.onlyRequester": "Это может сделать только {user}. Ответить может и хост OpenBot.",
   "status.messaging.hostOnly": "Ответить на этот запрос может только хост OpenBot.",
+  "status.messaging.approvalTooLong":
+    "Этот запрос слишком длинный, чтобы показать его здесь. Чтобы разрешить его, прочитайте его полностью в OpenBot на хосте OpenBot.",
   "status.messaging.filesSkipped": "Часть файлов не отправлена: {names}.",
   "status.messaging.orchestratorName": "Slack-оркестратор",
   "status.messaging.orchestratorTitle": "Отвечает в Slack и спрашивает команду",
@@ -63,9 +69,11 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Отвечает в Telegram и обращается к команде",
   "status.messaging.whatsappGroupFailed": "Мне не удалось выполнить ваш запрос.",
   "status.messaging.whatsappNoAgent":
-    "Пока нет агента, который мог бы здесь ответить. Добавьте Оркестратора WhatsApp в OpenBot.",
+    "Пока нет агента, который мог бы здесь ответить. В OpenBot откройте Маркетплейс > Приложения > WhatsApp и добавьте Оркестратора WhatsApp.",
   "status.messaging.whatsappApprovalMenu": "Ответьте 1, чтобы одобрить, или 2, чтобы отклонить.",
+  "status.messaging.whatsappDenyMenu": "Ответьте 2, чтобы отклонить.",
   "status.messaging.whatsappStopMenu": "Ответьте «stop», чтобы остановить.",
+  "status.messaging.whatsappQuotedMedia": "Вложение",
   "status.messaging.whatsappPairingCode":
     "Этот номер отвечает только людям, которым разрешил владелец. Передайте владельцу этот код: {code}",
   "status.messaging.whatsappPairingApproved": "Теперь вы можете отправлять запросы на этот номер.",

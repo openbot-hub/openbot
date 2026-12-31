@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "File del server salvati in cache",
   "files.category.runtimes": "Runtime per i provider",
   "files.category.logs": "Registri",
+  "files.category.shared": "Cartella condivisa",
   "files.group.workspaces": "Cartelle di lavoro degli agenti",
   "files.group.files": "File scambiati in chat",
   "files.group.chats": "Storico delle chat",
@@ -30,6 +31,10 @@ export const messages = {
   "files.count": {
     one: "{count} file",
     other: "{count} file",
+  },
+  "files.countMore": {
+    one: "{count}+ file",
+    other: "{count}+ file",
   },
   "files.chatCount": {
     one: "{count} chat",
@@ -74,6 +79,7 @@ export const messages = {
   "files.library.otherFiles": "Altri file",
   "files.library.searchIn": "Cerca in {name}",
   "files.library.empty": "Nessun file qui",
+  "files.library.leftOut": "Alcuni file non sono visualizzati. La libreria mostra fino a {limit} file.",
   "files.library.recent": "Recenti",
   "files.library.unsorted": "Fuori cartella",
   "files.library.favorites": "Preferiti",
@@ -112,7 +118,7 @@ export const messages = {
   "files.folder.changeFailed": "Impossibile modificare le cartelle",
   "files.drag.onlyAgent": "Si può spostare solo in {name}",
   "files.drag.mixedAgents": "I file di più agenti non si possono spostare insieme",
-  "files.action.reveal": "Mostra nel Finder",
+  "files.action.reveal": "Mostra nella cartella",
   "files.action.showInChat": "Vai alla chat",
   "files.action.moreActions": "Altre azioni su {name}",
   "files.status.missing": "Assente",
@@ -137,6 +143,7 @@ export const messages = {
   "files.storage.allFiles": "Tutti i file",
   "files.storage.allFilesOn": "Tutti i file di {host}",
   "files.storage.allFilesDescription": "I file di tutti gli agenti e di tutte le chat",
+  "files.storage.leftOut": "Alcuni file non sono visualizzati. Questo elenco mostra fino a {limit} file.",
   "files.storage.openBotOn": "OpenBot in esecuzione su {host}",
   "files.storage.measuring": "Misurazione in corso…",
   "files.storage.measureAgain": "Rifai la misurazione",

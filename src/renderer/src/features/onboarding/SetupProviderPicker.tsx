@@ -43,7 +43,6 @@ import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
 import { createCustomProviderHostState } from "../custom-providers/custom-provider-host-state";
 import { FREE_PROVIDER, onboardingProviderRows } from "./onboarding-provider-rows";
-import { fallbackProviderState } from "./onboarding-provider-state";
 
 export interface SetupProviderProps {
   agentStatus: AgentStatus;
@@ -73,6 +72,7 @@ export interface SetupProviderProps {
 
 export interface SetupProviderOptions {
   includeFree?: () => boolean;
+  savedProvider?: () => AgentProviderId | null | undefined;
 }
 
 export interface SetupProviderChoice {
@@ -196,7 +196,9 @@ export function createSetupProviders(
         ...provider,
         name: free ? t("onboarding.provider.freeName") : provider.name,
         description: descriptionKey ? t(descriptionKey) : provider.description,
-        state: status?.state ?? fallbackProviderState(props.agentStatus),
+        state:
+          status?.state ??
+          (props.agentStatus.phase === "starting" || props.agentStatus.phase === "restarting" ? "checking" : "error"),
         message: status?.message,
         email: status?.email,
         connectionState: status?.connectionState,
@@ -216,13 +218,14 @@ export function createSetupProviders(
   const [customRevealed, setCustomRevealed] = createSignal(false);
   const freeRow = () =>
     includeFree() || (selectedProvider() === FREE_PROVIDER && providerSelectedByUser() && !customSelected());
+  const requiredRow = () => initial?.provider ?? (props.hostProviders && !customSelected() ? selectedProvider() : null);
   const providerRows = createMemo(() => {
     const kept = keptProviders();
     const host = Boolean(props.hostProviders);
     const rows = onboardingProviderRows(providerOptions(), kept ?? [], freeRow(), host);
-    const saved = initial?.provider;
-    if (kept || !saved || rows.listed.some((option) => option.id === saved)) return rows;
-    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
+    const required = requiredRow();
+    if (!required || rows.listed.some((option) => option.id === required)) return rows;
+    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), required], freeRow(), host);
   });
   const providersReported = createMemo(
     () =>
@@ -242,7 +245,10 @@ export function createSetupProviders(
 
   function keepProviderRows(provider?: AgentProviderId): void {
     const kept = keptProviders() ?? planRowIds(providerRows().listed);
-    const next = provider && provider !== FREE_PROVIDER && !kept.includes(provider) ? [...kept, provider] : kept;
+    const added = [requiredRow(), provider].flatMap((id) =>
+      id && id !== FREE_PROVIDER && !kept.includes(id) ? [id] : [],
+    );
+    const next = added.length > 0 ? [...new Set([...kept, ...added])] : kept;
     if (next !== keptProviders()) setKeptProviders(next);
   }
 
@@ -359,19 +365,23 @@ export function createSetupProviders(
       selectedByUser: providerSelectedByUser(),
       withFree: includeFree(),
       awaited: choiceAwaited(),
+      savedProvider: settings.savedProvider?.(),
     }),
-    ({ options: allOptions, selected, selectedByUser, withFree, awaited }) => {
+    ({ options: allOptions, selected, selectedByUser, withFree, awaited, savedProvider }) => {
       if (awaited) return;
       if (selectedByUser && selected && allOptions.some((provider) => provider.id === selected)) return;
       const options = withFree ? allOptions : allOptions.filter((provider) => provider.id !== FREE_PROVIDER);
       const signedIn = options.find((provider) => provider.state === "available" && !provider.freeModels);
       const selectedReady = options.some((provider) => provider.id === selected && providerReady(provider));
-      if (selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;
+      const saved = options.find((provider) => provider.id === savedProvider && providerReady(provider));
+      if (!saved && selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;
       const ready =
+        saved ??
         signedIn ??
         options.find((provider) => providerReady(provider)) ??
         options.find((provider) => provider.state === "sign-in-required" && !provider.freeModels) ??
         options.find((provider) => provider.freeModels && provider.runtimeStatus);
+      if (savedProvider && ready?.id !== savedProvider) setCustomSelected(false);
       setSelectedProvider(ready?.id ?? null);
     },
   );
@@ -478,10 +488,6 @@ export function createSetupProviders(
     void openProviderGuide(provider, props.onSignInProvider, "sign-in");
   }
 
-  function connectProvider(provider: AgentProviderId): Promise<boolean> {
-    return followSignIn(provider, (connection) => connection.connect(provider));
-  }
-
   function prepareSignIn(provider: AgentProviderId): void {
     setError("");
     setProviderErrors((current) => ({ ...current, [provider]: undefined }));
@@ -498,22 +504,19 @@ export function createSetupProviders(
     props.connection?.alternative(provider);
   }
 
-  async function followSignIn(
-    provider: AgentProviderId,
-    start: (connection: ProviderConnectionApi) => Promise<void>,
-  ): Promise<boolean> {
+  async function connectProvider(provider: AgentProviderId): Promise<boolean> {
     const connection = props.connection;
     const kind = connection?.connectKind(provider);
     if (!connection || !kind || props.refreshingProviders) return true;
     chooseProvider(provider);
     if (kind === "dialog") {
-      await start(connection);
+      await connection.connect(provider);
       return true;
     }
     prepareSignIn(provider);
     providersAwaitingFocusRefresh.add(provider);
     try {
-      await start(connection);
+      await connection.connect(provider);
       return true;
     } catch (cause) {
       providersAwaitingFocusRefresh.delete(provider);
@@ -570,6 +573,7 @@ export function createSetupProviders(
     rows: providerRows,
     customInMore,
     selectedProvider,
+    providerSelectedByUser,
     customSelected,
     customModel: () => customModel() ?? firstSavedCustomModel(),
     detectedApi,
@@ -633,6 +637,7 @@ export function SetupProviderPicker(props: SetupProviderPickerProps) {
       ? {
           connectKind: api.connectKind,
           alternativeKind: api.alternativeKind,
+          cancelWaiting: api.cancelWaiting,
           alternative: props.providers.alternativeSignIn,
           connect: async (provider) => {
             await props.providers.connectProvider(provider);

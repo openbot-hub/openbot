@@ -1,10 +1,10 @@
-import type { AgentContextCategory } from "@openbot/contracts/ipc";
+import { type AgentContextCategory, contextWindowAssumed } from "@openbot/contracts/ipc";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { AgentCompactSection, AgentNewChatSection } from "@/features/agents/components/agent-chat-settings";
-import { useContextUsage } from "@/features/chat/components/use-context-usage";
+import { useCompactBusy, useContextUsage } from "@/features/chat/components/use-context-usage";
 import {
   CONTEXT_CATEGORY_LABEL,
   type ContextUsageView,
@@ -59,6 +59,7 @@ export function ContextUsageScreen() {
     agentId,
     ...(taskId ? { task: { taskId, threadId: threadId ?? null } } : {}),
   });
+  const busy = useCompactBusy(serverId, agentId, taskId);
   const canCompactHere = useMobileWorkspaceSelector((current) => current.canCompactContext(serverId));
   const canStartNewChat = useMobileWorkspaceSelector((current) => current.canStartNewChat(serverId));
   const agent = useMobileWorkspaceSelector((current) =>
@@ -75,7 +76,7 @@ export function ContextUsageScreen() {
     );
   const compactSection =
     agent && canCompactHere && !viewOnly && canCompact(usage) ? (
-      <AgentCompactSection agent={agent} available taskId={taskId} compacting={usage.compacting} />
+      <AgentCompactSection agent={agent} taskId={taskId} compacting={usage.compacting} busy={busy} />
     ) : null;
   const newChatSection =
     agent && !taskId && canStartNewChat && !viewOnly ? (
@@ -98,7 +99,9 @@ export function ContextUsageScreen() {
       ? t("mobile.chat.context.autoAt", {
           percent: format.percent(usage.autoCompactAt, { maximumFractionDigits: 0 }),
         })
-      : t(usage.nativeManaged ? "mobile.chat.context.nativeAuto" : "mobile.chat.context.noAuto"),
+      : contextWindowAssumed(usage)
+        ? null
+        : t(usage.nativeManaged ? "mobile.chat.context.nativeAuto" : "mobile.chat.context.noAuto"),
     usage.lastCompaction
       ? t("mobile.chat.context.lastCompaction", {
           before: format.compact(usage.lastCompaction.beforeTokens),

@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "작업",
   "mobile.channel.task.failed": "실패",
   "mobile.channel.task.paused": "일시 정지됨",
-  "mobile.channel.task.resume": "재개",
-  "mobile.channel.task.reassign": "다시 할당",
+  "mobile.channel.task.resume": "계속",
+  "mobile.channel.task.reassign": "다시 배정",
   "mobile.channel.task.cancel": "작업 취소",
+  "mobile.channel.task.confirmRequest":
+    "이 작업뿐 아니라 요청 전체가 취소됩니다. 아직 작업 중인 에이전트가 멈추며, 요청을 계속할 수 없습니다. 다른 작업을 유지하려면 이 작업을 계속하거나 다시 배정하세요.",
   "mobile.channel.task.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -65,9 +67,11 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "대기 중 - {holder}이(가) {name}보다 먼저 브라우저를 사용해요",
   "mobile.channel.chat.waitLimit": "대기 중 - {name}이(가) 사용 한도에 도달했어요",
   "mobile.channel.chat.waitLimitReset": "대기 중 - {name}이(가) {reset}까지 사용 한도에 도달했어요",
+  "mobile.channel.chat.serviceSilent":
+    "{name}이(가) {service}을(를) 기다리고 있어요. 몇 분 동안 아무것도 오지 않았어요. 기다리거나 작업을 중지해 주세요.",
   "mobile.channel.chat.waitWork": "대기 중 - 지금 하는 작업이 끝나면 {name}이(가) 시작해요",
   "mobile.channel.chat.waitStart": "대기 중 - {name}이(가) 아직 시작하지 않았어요",
-  "mobile.channel.chat.waitRestart": "대기 중 - 다시 시작되면 {name}이(가) 시작해요",
+  "mobile.channel.chat.waitRestart": "대기 중 - 실행 중인 작업이 끝나면 {name}이(가) 다시 시작돼요",
   "mobile.channel.chat.waitServerBusy": "대기 중 - 이 컴퓨터가 스레드를 하나 더 실행할 수 있으면 {name}이(가) 시작해요",
   "mobile.channel.chat.waitOneTurn": "대기 중 - {name}의 제공자는 한 번에 한 턴씩 실행해요",
   "mobile.channel.chat.waitHere": "대기 중 - {name}이(가) 다른 작업을 먼저 끝내요",
@@ -77,9 +81,10 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "실행 중인 작업이 끝나면 시작해요",
   "mobile.channel.chat.waitReasonFolder": "{holder}이(가) 폴더 {folder}을(를) 먼저 사용해요",
   "mobile.channel.chat.waitReasonBrowser": "{holder}이(가) 브라우저를 먼저 사용해요",
+  "mobile.channel.chat.serviceSilentReason": "{service}에서 몇 분 동안 아무것도 보내지 않았어요",
   "mobile.channel.chat.waitReasonWork": "지금 하는 작업이 끝나면 시작해요",
   "mobile.channel.chat.waitReasonStart": "아직 시작하지 않았어요",
-  "mobile.channel.chat.waitReasonRestart": "다시 시작되면 시작해요",
+  "mobile.channel.chat.waitReasonRestart": "실행 중인 작업이 끝나면 다시 시작돼요",
   "mobile.channel.chat.waitReasonServerBusy": "스레드를 하나 더 실행할 수 있으면 시작해요",
   "mobile.channel.chat.waitReasonOneTurn": "제공자가 한 번에 한 턴씩 실행해요",
   "mobile.channel.chat.waitReasonLimit": "사용 한도에 도달했어요",
@@ -148,7 +153,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "메시지가 삭제되고 멤버도 잊어요. 채널 설정은 그대로예요.",
   "mobile.channel.deleteHistory.confirmTitle": "{name}의 기록을 삭제할까요?",
   "mobile.channel.deleteHistory.confirmBody":
-    "이 채널의 모든 메시지와 파일이 OpenBot에서 삭제되고 멤버도 잊어요. 되돌릴 수 없어요. 멤버, 지침, 메모리, 루틴, 작업은 바뀌지 않아요.",
+    "이 채널의 모든 메시지와 파일이 OpenBot에서 삭제되고 멤버도 잊어요. 되돌릴 수 없어요. 멤버, 지침, 메모리, 루틴, 작업은 바뀌지 않아요. CLI 제공자가 저장한 기록도 OpenBot이 삭제해요. 일부는 남을 수 있어요. Codex는 채팅을 보관만 하고, 일부 제공자는 기록을 삭제할 수 없고, 이전 버전의 서버에는 기록이 남아요.",
   "mobile.channel.deleteHistory.confirm": "기록 삭제",
   "mobile.channel.deleteHistory.failed": "기록을 삭제할 수 없어요",
   "mobile.channel.deleteHistory.failedBody": "호스트가 기록을 삭제하지 못했어요.",

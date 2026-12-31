@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
+import {
+  type AccountUsage,
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentSummary,
+  usageReadingEvent,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
+import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
+import {
+  joinSharedLoginRows,
+  planLimitRows,
+  sharedLoginAccountId,
+  type UsageReadingAge,
+} from "@openbot/team-client/plan-limits";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -13,30 +26,49 @@ import type {
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "../src/backend/agent/profile-tools";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, installFakeAgent } from "./provider-fakes/host";
+import type { ToolLog } from "./provider-fakes/tool-calls";
+import { isIdle, waitFor } from "./wait-for";
 
 type ProfileToolArgs = z.input<typeof updateProfileToolSchema> &
   Pick<z.input<typeof createAgentToolSchema>, "initialMessage"> &
   z.input<typeof listModelsToolSchema> &
   Pick<z.input<typeof updateAgentsToolSchema>, "agentIds">;
 
+const PROFILE_SECRET = "Zq9vault77x";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-profile-accounts-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
+const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
+const fakeGrok = join(root, "bin", "grok");
+const fakePi = join(root, "bin", "pi");
+const fakeHermes = join(root, "bin", "hermes");
+const hermesLog = join(root, "hermes.jsonl");
+const hermesBroken = join(root, "hermes-is-broken");
+const hermesHangs = join(root, "hermes-hangs");
+const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
+const turnAccountLog = join(root, "turn-accounts.jsonl");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_GROK_PATH = fakeGrok;
+process.env.OPENBOT_PI_PATH = fakePi;
+process.env.OPENBOT_HERMES_PATH = fakeHermes;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { discoverTools } = await import("../src/backend/agent/tool-catalog");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -45,9 +77,12 @@ const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-driver
 
 const CALL_MARK = "PROFILE-CALL";
 const HOLD_MARK = "PROFILE-HOLD";
+const KEY_HOME_MARK = "e2e-api-key-account";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
+const GROK_MODEL = "grok-4.6";
+const RUNNING_PROVIDERS: readonly string[] = ["codex", "grok", "pi", "deepseek"];
 const MEMBER = { id: "member-remote", name: "Sam" };
 const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
 const OWN_LIMITS = {
@@ -57,12 +92,37 @@ const OWN_LIMITS = {
 };
 const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
+const EFFORT_MODEL = "gpt-6-extra-9";
+const PENDING_EFFORT_MODEL = "gpt-6-extra-8";
+const ACCOUNT_EFFORT = "xhigh";
+const ACCOUNT_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
+};
+const PENDING_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+  reasoningEffortConfigurable: false,
+  reasoningEffortsPending: true,
+};
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
-  ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
+  ...EXTRA_MODELS.map((model, index) => ({
+    model,
+    displayName: `GPT-6 Extra ${index + 1}`,
+    ...(model === PENDING_EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+  })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
-const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
+const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
+const ACCOUNT_CATALOG = [
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) => ({
+    ...entry,
+    ...(entry.model === EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+    ...(entry.model === PENDING_EFFORT_MODEL ? PENDING_EFFORTS : {}),
+  })),
+  { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
+];
 const ENDPOINT = {
   id: "gateway",
   name: "Gateway",
@@ -73,117 +133,49 @@ const ENDPOINT = {
   harness: "opencode",
 } as const;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+const fs = require("node:fs");
+const keyMark = process.env.CODEX_HOME + "/${KEY_HOME_MARK}";
+if (process.argv.includes("--with-api-key")) {
+  fs.writeFileSync(keyMark, "");
   process.exit(0);
 }
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+threads = process.pid * 1000;
+const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});`,
+  cases: `
+    case "account/read": return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: second || fs.existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } });
+    case "account/rateLimits/read": return reply(message, { rateLimits: second ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null });
+    case "model/list": return reply(message, { data: second ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
+      const text = inputText(message);
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
+      fs.appendFileSync(${JSON.stringify(turnAccountLog)}, JSON.stringify({ text, second }) + "\\n");
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
-          if (!existsSync(${JSON.stringify(releaseFile)})) return;
+          if (!require("node:fs").existsSync(${JSON.stringify(releaseFile)})) return;
           clearInterval(held);
           finish(params.threadId, turnId);
         }, 20);
         return;
       }
+      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const id = "tool-" + turnId;
       const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
       const call = (left) => {
-        waiting.set(id + "-" + left, { threadId: params.threadId, turnId, next: left > 1 ? () => call(left - 1) : null });
-        write({
-        id: id + "-" + left,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot." + __tool, arguments: args },
-        },
-        });
+        callTool(params.threadId, turnId, __tool, args);
+        if (left > 1) waiting.get("tool-" + turnId).next = () => call(left - 1);
       };
       return call(__calls);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (turn.next) turn.next();
-        else {
-          log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-          finish(turn.threadId, turn.turnId);
-        }
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `
+    const next = message.method ? undefined : waiting.get(message.id)?.next;
+    if (next) {
+      next();
+      continue;
+    }`,
 });
-`;
-
-interface ToolLog {
-  turnId: string;
-  result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
-  error: unknown;
-}
 
 interface ChoiceBody {
   provider: string;
@@ -196,6 +188,7 @@ interface UsageToolAccount {
   providerAccountId: string;
   label?: string;
   yours?: boolean;
+  sharesQuotaWith?: string;
   windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
 }
 
@@ -207,14 +200,19 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    turnedOffInUse?: { models: string[]; reason: string };
+    accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
+  id?: string;
   model?: string;
   name?: string;
+  description?: string;
   providerAccountId?: string;
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
   note?: string;
+  unavailableProviders?: { provider: string; state: string }[];
   customProviders?: {
     settings: string;
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
@@ -234,64 +232,33 @@ const report: {
     pinnedBefore: string | null;
     created: { model: string; account: string | null; pin: string | null };
   };
+  keyAccount?: {
+    id: string;
+    poolAccount: string;
+    choices: { strategy: string; picked: string | null; afterMessage: string | null; backInPool: string | null }[];
+  };
   liveVoice?: { saved: string | null; afterRemove: string | null; automatic: string | null };
   checks: { name: string; passed: boolean }[];
   passed: boolean;
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const firstTaskAccounts = (task: string) =>
+  readJsonLines<{ text: string; second: boolean }>(turnAccountLog)
+    .filter((turn) => turn.text.includes(task) && !turn.text.includes(CALL_MARK))
+    .map((turn) => (turn.second ? "second" : "default"));
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .slice(0, text.lastIndexOf("\n") + 1)
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await installFakeAgent(fakeGrok, "grok-settings-hang", {});
+await installFakeAgent(fakeHermes, "paused-hermes", {
+  FAKE_LOG: hermesLog,
+  FAKE_BROKEN: hermesBroken,
+  FAKE_HANGS: hermesHangs,
+  FAKE_SLOW_VERSION: hermesSlowVersion,
+});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -305,21 +272,22 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-  credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
+  offProviders: AGENT_PROVIDERS.filter((provider) => !RUNNING_PROVIDERS.includes(provider)),
+  credentials: {
+    ...NO_PROVIDER_CREDENTIALS,
+    apiKey: (provider) => (provider === "deepseek" ? "sk-deepseek-e2e-key" : null),
+    customProviders: () => [ENDPOINT],
+  },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
   channelRemotePerson: (personId) => personId === MEMBER.id,
   crmAgentVisibleToMembers: () => visibleToMembers,
 });
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const idle = (agentId: string) => isIdle(agents, agentId);
 
 async function callTool(
   name: string,
@@ -413,6 +381,11 @@ try {
     listed.text,
   );
   pass(
+    "list_models says that an account row leaves out the provider's own models",
+    Boolean(codexModels(listed)?.accountsNote) && !listed.text.includes('"modelsNotRead":true'),
+    listed.text,
+  );
+  pass(
     "list_models has no account email or folder",
     !listed.text.includes("@") &&
       !listed.text.includes("redacted") &&
@@ -484,6 +457,11 @@ try {
     cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
     JSON.stringify(cardsBefore),
   );
+  pass(
+    "a card says that it leaves accounts out only when the person who asked can read more accounts",
+    cardsBefore[0]?.reading.accountsLeftOut === true && cardsBefore[1]?.reading.accountsLeftOut === undefined,
+    JSON.stringify(cardsBefore),
+  );
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
@@ -521,9 +499,121 @@ try {
     "a card in a chat that no member can see has every account, and the agent does not list them again",
     privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
       true &&
+      privateCard?.reading.accountsLeftOut === undefined &&
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
+  );
+
+  const ownRow = () =>
+    agents
+      .getStatus()
+      .providers?.find((provider) => provider.id === "codex")
+      ?.accounts?.find((account) => account.id === "default");
+  await writeFile(sharedLoginFile, "");
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to share the login", () => ownRow()?.message);
+  const sharedUsage = await callTool("read usage of one login in two accounts", coordinator.id, "read_usage");
+  pass(
+    "read_usage says that the second account shares the quota of the first one, and shows no email",
+    sharedUsage.body?.accounts?.length === 2 &&
+      sharedUsage.body.accounts[0]?.sharesQuotaWith === undefined &&
+      sharedUsage.body.accounts[1]?.providerAccountId === second.id &&
+      sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
+      !sharedUsage.text.includes("@"),
+    sharedUsage.text,
+  );
+  const usageRowsOf = (reading: AccountUsage, age: UsageReadingAge = { kind: "live", nowMs: Date.now() }) =>
+    joinSharedLoginRows(planLimitRows(reading), age, (provider) =>
+      sharedLoginAccountId(agents.getStatus().providers?.find((status) => status.id === provider)?.accounts),
+    ).filter((row) => row.provider === "codex");
+  const sharedReading = (await usageCards()).at(-1)?.reading ?? { limits: [] };
+  const sharedRows = usageRowsOf(sharedReading);
+  pass(
+    "the usage views show one row for one login in two accounts, with the lowest reading",
+    sharedRows.length === 1 &&
+      sharedRows[0]?.accountId === null &&
+      sharedRows[0].joinedAccountId === second.id &&
+      sharedRows[0].remainingPercent === 9,
+    JSON.stringify(sharedRows),
+  );
+  const otherReset = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.accountId === second.id && limit.secondary
+        ? { ...limit, secondary: { ...limit.secondary, resetsAt: RESETS_AT + 3 * 86_400 } }
+        : limit,
+    ),
+  };
+  pass(
+    "two rows stay when their reset times show two different allowances",
+    usageRowsOf(otherReset).length === 2,
+    JSON.stringify(usageRowsOf(otherReset)),
+  );
+  const unread = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined
+        ? { ...limit, primary: null, secondary: null, readFailed: true as const }
+        : limit,
+    ),
+  };
+  pass(
+    "one row shows the reading of the added account when the first account has none",
+    usageRowsOf(unread).length === 1 && usageRowsOf(unread)[0]?.remainingPercent === 9,
+    JSON.stringify(usageRowsOf(unread)),
+  );
+  const readingAfterReset = (usedPercent: number) => ({
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined && limit.primary
+        ? { ...limit, primary: { ...limit.primary, usedPercent, resetsAt: RESETS_AT + 18_000 } }
+        : limit,
+    ),
+  });
+  const minuteAfterReset: UsageReadingAge = { kind: "live", nowMs: (RESETS_AT + 60) * 1_000 };
+  pass(
+    "after a reset one row shows the new reading, not the old one of the other account",
+    [0, 3].every((usedPercent) => {
+      const rows = usageRowsOf(readingAfterReset(usedPercent), minuteAfterReset);
+      return rows.length === 1 && rows[0]?.windows[0]?.remainingPercent === 100 - usedPercent;
+    }),
+    JSON.stringify(usageRowsOf(readingAfterReset(3), minuteAfterReset)),
+  );
+  pass(
+    "a saved card joins equal readings, and keeps two rows for readings that do not match",
+    usageRowsOf(sharedReading, { kind: "saved" }).length === 1 &&
+      [unread, otherReset, readingAfterReset(0)].every(
+        (reading) => usageRowsOf(reading, { kind: "saved" }).length === 2,
+      ),
+    JSON.stringify(usageRowsOf(unread, { kind: "saved" })),
+  );
+  const sharedMemberUsage = await callTool(
+    "read usage of one login for a member",
+    coordinator.id,
+    "read_usage",
+    {},
+    MEMBER,
+  );
+  pass(
+    "read_usage for a member does not name an account that the member does not see",
+    sharedMemberUsage.body?.accounts?.length === 1 && !sharedMemberUsage.text.includes("sharesQuotaWith"),
+    sharedMemberUsage.text,
+  );
+  await rm(sharedLoginFile);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to have its own login", () => ownRow()?.email === "codex@example.com");
+  const separateUsage = await callTool("read usage of two logins", coordinator.id, "read_usage");
+  pass(
+    "read_usage has no shared quota after the first account has a different login",
+    usage.text.includes(second.id) &&
+      !usage.text.includes("sharesQuotaWith") &&
+      separateUsage.body?.accounts?.length === 2 &&
+      !separateUsage.text.includes("sharesQuotaWith"),
+    separateUsage.text,
+  );
+  const separateRows = usageRowsOf((await usageCards()).at(-1)?.reading ?? { limits: [] });
+  pass(
+    "the usage views show two rows again after the first account has a different login",
+    separateRows.length === 2 && separateRows.every((row) => row.joinedAccountId === undefined),
+    JSON.stringify(separateRows),
   );
 
   const turnedOffReason =
@@ -580,6 +670,164 @@ try {
     listedAll.text,
   );
 
+  const providerState = (id: string) => agents.getStatus().providers?.find((row) => row.id === id)?.state;
+  const beforeInstall = await callTool("list DeepSeek before Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models says that DeepSeek is not installed while the Pi CLI is missing",
+    beforeInstall.body?.unavailableProviders?.[0]?.state === "not-installed" && providerState("pi") === "not-installed",
+    beforeInstall.text,
+  );
+  await installFakeAgent(fakePi, "pi-models", { FAKE_LIST_MS: "300" });
+  const afterInstall = await callTool("list DeepSeek after Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models finds a CLI that was installed while OpenBot runs, and waits for its models",
+    afterInstall.body?.providers?.[0]?.models?.[0]?.id === "deepseek-flash" && providerState("pi") === "not-installed",
+    afterInstall.text,
+  );
+  const piBackup = await callTool("back up to Pi without a list", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    backupModels: { automatic: true, order: [{ provider: "pi", model: "local/small" }] },
+  });
+  pass(
+    "update_profile finds the CLI of a backup model that was installed while OpenBot runs",
+    piBackup.success &&
+      storedAgent(worker.id).backupModels?.order[0]?.provider === "pi" &&
+      providerState("pi") === "available",
+    piBackup.text,
+  );
+
+  const hermesStarts = () => readJsonLines<{ event: string }>(hermesLog).length;
+  const hermesRow = () => agents.getStatus().providers?.find((row) => row.id === "hermes");
+  const paused = sourceText("error.provider.startPaused", { provider: "Hermes" });
+  const pauseHermes = async () => {
+    await writeFile(hermesBroken, "");
+    await runCauseEffect(agents.setProviderOn("hermes", true));
+    await waitFor("the first Hermes start to fail", () => hermesRow()?.state === "error");
+    for (let check = 0; check < 2; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
+    assert.equal(hermesRow()?.message, paused);
+  };
+  const listHermes = (name: string) => callTool(name, coordinator.id, "list_models", { provider: "hermes" });
+  const alerts: string[] = [];
+  const noteAlert = (event: AgentEvent) => {
+    if (event.type === "error") alerts.push(event.code);
+  };
+  await pauseHermes();
+  await rm(hermesBroken);
+  const recovered = await listHermes("list Hermes after it works again");
+  pass(
+    "list_models starts a provider that OpenBot paused after failed starts, and waits for its models",
+    recovered.body?.providers?.[0]?.models?.[0]?.id === "custom:scripted" && hermesRow()?.state === "available",
+    recovered.text,
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await pauseHermes();
+  const startsBefore = hermesStarts();
+  agents.on("event", noteAlert);
+  const stillBroken = await listHermes("list Hermes while it does not start");
+  const askedAgain = await listHermes("list Hermes again at once");
+  agents.off("event", noteAlert);
+  pass(
+    "list_models tries a paused provider that stays broken one time, with no alert and no new try at once",
+    hermesStarts() === startsBefore + 1 &&
+      alerts.length === 0 &&
+      [stillBroken, askedAgain].every(({ body }) => body?.unavailableProviders?.[0]?.state === "error") &&
+      hermesRow()?.message === paused,
+    JSON.stringify({ starts: hermesStarts() - startsBefore, alerts, answer: askedAgain.text }),
+  );
+  const askWhileHermesHangs = async (name: string) => {
+    await pauseHermes();
+    await rm(hermesBroken);
+    await writeFile(hermesHangs, "");
+    const starts = hermesStarts();
+    const answer = listHermes(name);
+    await waitFor("the hanging Hermes start", () => hermesStarts() > starts);
+    await rm(hermesHangs);
+    return { answer };
+  };
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  const turnedOffWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is turned off");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await turnedOffWhileAsked.answer;
+  pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  await pauseHermes();
+  await writeFile(hermesSlowVersion, "");
+  const startsBeforeVersion = hermesStarts();
+  const slowVersion = listHermes("list Hermes while its version is slow and it is turned off");
+  await waitFor("the slow version read", () => hermesRow()?.state === "checking");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await slowVersion;
+  await rm(hermesSlowVersion);
+  pass(
+    "The user can turn a provider off while an agent's start of it reads the version",
+    hermesRow()?.off === true && hermesStarts() === startsBeforeVersion,
+    JSON.stringify({ row: hermesRow(), starts: hermesStarts() - startsBeforeVersion }),
+  );
+  const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  const refreshedRow = hermesRow();
+  await refreshedWhileAsked.answer;
+  pass(
+    "A refresh by the user finds a repaired provider while an agent's start of it hangs",
+    refreshedRow?.state === "available",
+    JSON.stringify(refreshedRow),
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+
+  for (const query of ["change model", "change my model", "switch model", "use another model", "switch provider"]) {
+    const { tools } = discoverTools(
+      {
+        threadId: "search",
+        turnId: "search",
+        callId: "search",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query },
+      },
+      "claude",
+    );
+    pass(
+      `A tool search for "${query}" leads to update_profile`,
+      tools.some(({ name, description }) => `${name} ${description}`.includes("update_profile")),
+      JSON.stringify(tools),
+    );
+  }
+
+  for (const [setting, changesItself] of [
+    ["change agent model", true],
+    ["dark mode", false],
+  ] as const) {
+    const found = await callTool(`search the settings for ${setting}`, coordinator.id, "show_setting", { setting });
+    pass(
+      `A settings search for "${setting}" ${changesItself ? "says" : "does not say"} that the agent can change its model`,
+      found.success && found.text.includes("update_profile") === changesItself,
+      found.text,
+    );
+  }
+
+  const mover = await create("Mover");
+  await waitFor("the mover's first turn to end", () => idle(mover.id));
+  const { threadId: moverThread, workspacePath: moverWorkspace } = storedAgent(mover.id);
+  const movedItself = await callTool("change the own provider in the chat", mover.id, "update_profile", {
+    agentId: mover.id,
+    provider: "grok",
+    model: GROK_MODEL,
+  });
+  pass("An agent can change its own provider and model from its chat", movedItself.success, movedItself.text);
+  await waitFor("the mover to use Grok", () => {
+    const agent = storedAgent(mover.id);
+    return agent.provider === "grok" && agent.model === GROK_MODEL && !agent.pendingRuntime;
+  });
+  const movedAgent = storedAgent(mover.id);
+  pass(
+    "An agent that changed its own provider keeps its chat and workspace",
+    movedAgent.threadId === moverThread && movedAgent.workspacePath === moverWorkspace,
+    JSON.stringify({ threadId: movedAgent.threadId, workspacePath: movedAgent.workspacePath }),
+  );
+
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {
     agentId: worker.id,
     providerAccountId: second.id,
@@ -624,9 +872,27 @@ try {
   pass(
     "list_models lists a model that an agent uses as a backup model",
     codexModels(listedInUse)?.models?.some((model) => model.id === OTHER_MODEL) === true &&
-      codexModels(listedInUse)?.omittedModels === 4,
+      codexModels(listedInUse)?.omittedModels === 4 &&
+      codexModels(listedInUse)?.turnedOffInUse === undefined,
     listedInUse.text,
   );
+  turnedOff = new Set([OTHER_MODEL, "gpt-6-extra-9"]);
+  for (const query of [undefined, "gpt-6"]) {
+    const call = await callTool("list a turned-off model in use", coordinator.id, "list_models", {
+      provider: "codex",
+      ...(query ? { query } : {}),
+    });
+    const row = codexModels(call);
+    pass(
+      `list_models ${query ? "with a query " : ""}says that a model in use is turned off and where an admin turns it on`,
+      row?.models?.some((model) => model.id === OTHER_MODEL) === true &&
+        row.turnedOffInUse?.models.join(",") === OTHER_MODEL &&
+        row.turnedOffInUse.reason.includes("Server settings > Providers > ChatGPT > Models.") &&
+        row.turnedOffModels?.models.join(",") === "gpt-6-extra-9",
+      call.text,
+    );
+  }
+  turnedOff = new Set();
   const searched = await callTool("search models", coordinator.id, "list_models", { query: "extra 9" });
   pass(
     "A list_models query searches all models",
@@ -657,6 +923,45 @@ try {
       read.body.usageLimitReturn === null,
     read.text,
   );
+
+  registerSecretValue(PROFILE_SECRET);
+  const words = "- tokens.md: color, type, spacing\nMail nora@example.com";
+  const described = await callTool("set description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: `${words}\n${PROFILE_SECRET}`,
+  });
+  const readWords = await callTool("read description", coordinator.id, "read_agent", { agentId: worker.id });
+  pass(
+    "read_agent keeps the words of a description and masks a saved secret",
+    described.success && readWords.body?.description === `${words}\n[redacted]` && readWords.body.id === worker.id,
+    readWords.text,
+  );
+  const maskSaved = await callTool("save the mask", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    description: `${readWords.body?.description} More.`,
+  });
+  pass(
+    "update_profile refuses a mask that would replace the secret, and changes nothing",
+    !maskSaved.success &&
+      maskSaved.text.includes("would save [redacted] over it") &&
+      storedAgent(worker.id).description === `${words}\n${PROFILE_SECRET}` &&
+      storedAgent(worker.id).name === "Worker",
+    maskSaved.text,
+  );
+  const wordsSaved = await callTool("save the words", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: words,
+  });
+  pass(
+    "update_profile saves the words that read_agent returned",
+    wordsSaved.success && storedAgent(worker.id).description === words,
+    wordsSaved.text,
+  );
+  await callTool("restore description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: "Worker",
+  });
 
   const unknownAccount = await callTool("unknown account", coordinator.id, "update_profile", {
     agentId: worker.id,
@@ -703,19 +1008,31 @@ try {
     agentId: worker.id,
     fallbackModels: [MODEL],
   });
+  const tokenField = `ghp_${"a1".repeat(18)}`;
+  const secretToolField = await callTool("secret-shaped update_profile field", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    fallbackModels: [MODEL],
+    [tokenField]: true,
+  });
   const entryFields = "Each backupModels.order entry takes only: provider, model, providerAccountId, reasoningEffort.";
   pass(
-    "A field that update_profile does not take is refused with the fields that its object takes",
+    "A field that update_profile does not take is refused with the fields that its object takes and the refused field name, not its value",
     refused(
       extraBackupField,
       `Remove unsupported profile fields. backupModels takes only: automatic, order, switchAtPercentLeft. ${entryFields}`,
     ) &&
       refused(extraEntryField, `Remove unsupported profile fields. ${entryFields}`) &&
       refused(extraToolField, "Remove unsupported profile fields. update_profile takes only: agentId, name,") &&
-      [extraBackupField, extraEntryField, extraToolField].every(
-        (call) => !call.text.includes("effortLevel") && !call.text.includes("fallbackModels"),
-      ),
+      refused(extraBackupField, "Refused fields: models.") &&
+      refused(extraEntryField, "Refused fields: effortLevel.") &&
+      refused(extraToolField, "Refused fields: fallbackModels.") &&
+      [extraBackupField, extraEntryField, extraToolField].every((call) => !call.text.includes(MODEL)),
     [extraBackupField, extraEntryField, extraToolField].map((call) => call.text).join("\n"),
+  );
+  pass(
+    "A refused field name that looks like a secret is only counted",
+    refused(secretToolField, "Refused fields: fallbackModels and 1 more.") && !secretToolField.text.includes("ghp_"),
+    secretToolField.text,
   );
   const hueChoices =
     "avatarHue: Invalid avatar hue. Use the nearest of 0 red, 30 orange, 55 yellow, 100 lime, 150 green, 185 cyan, 215 blue, 245 indigo, 280 violet, 320 magenta, or null for automatic. Correct the arguments and retry.";
@@ -798,6 +1115,61 @@ try {
       reset.body.backupModels === null &&
       reset.body.note === undefined,
     reset.text,
+  );
+
+  const confined = await create("Confined");
+  await waitFor("the first turn of the Workspace only agent", () => idle(confined.id));
+  await waitFor("the Grok models", () => agents.agentModels(confined).some((model) => model.id === GROK_MODEL));
+  const grokBackup = { provider: "grok", model: GROK_MODEL } as const;
+  const codexBackup = { provider: "codex", model: OTHER_MODEL } as const;
+  const saveBackups = (name: string, order: { provider: "codex" | "grok"; model: string }[]) =>
+    callTool(name, coordinator.id, "update_profile", {
+      agentId: confined.id,
+      backupModels: { automatic: true, order },
+    });
+  const skippedNote =
+    process.platform === "darwin"
+      ? undefined
+      : `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: grok ${GROK_MODEL} (account default). Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that.`;
+  const noneWorksNote =
+    skippedNote && `${skippedNote} To keep Workspace only, add a backup model from Claude or ChatGPT.`;
+  const ownNote = `codex ${MODEL} (account default) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
+  const fullAccess = await saveBackups("Grok backup with Full access", [grokBackup, codexBackup]);
+  pass(
+    "update_profile gives no note for a Grok backup of an agent with Full access",
+    fullAccess.success && fullAccess.body?.note === undefined,
+    fullAccess.text,
+  );
+  const narrowed = await callTool("set Workspace only", coordinator.id, "update_profile", {
+    agentId: confined.id,
+    access: "workspace",
+  });
+  pass(
+    "update_profile names the saved backups that OpenBot skips when it sets Workspace only",
+    narrowed.success && narrowed.body?.note === skippedNote,
+    narrowed.text,
+  );
+  const skippedSave = await saveBackups("Grok backup with Workspace only", [grokBackup, codexBackup]);
+  pass(
+    "update_profile saves a Grok backup of a Workspace only agent and says that OpenBot skips it",
+    skippedSave.success &&
+      skippedSave.body?.note === skippedNote &&
+      storedAgent(confined.id)
+        .backupModels?.order.map((choice) => choice.provider)
+        .join(",") === "grok,codex",
+    skippedSave.text,
+  );
+  const bothNotes = await saveBackups("own model and Grok backup", [{ provider: "codex", model: MODEL }, grokBackup]);
+  pass(
+    "update_profile keeps the note about the agent's own model beside the note about skipped backups",
+    bothNotes.success && bothNotes.body?.note === [ownNote, noneWorksNote].filter(Boolean).join(" "),
+    bothNotes.text,
+  );
+  const usable = await saveBackups("usable backup with Workspace only", [codexBackup]);
+  pass(
+    "update_profile gives no note when each backup works with Workspace only",
+    usable.success && usable.body?.note === undefined,
+    usable.text,
   );
 
   const byEmail = await callTool("account by email", coordinator.id, "update_profile", {
@@ -965,7 +1337,86 @@ try {
       modelTeammate.agent.providerAccountId === second.id,
     `${modelTeammate.call.text}\n${JSON.stringify(modelTeammate.agent ?? null)}`,
   );
-  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent]) {
+  const chosenAccounts = [
+    { name: "Second account", runtime: { model: OTHER_MODEL, providerAccountId: second.id }, account: "second" },
+    { name: "Provider and account", runtime: { provider: "codex", providerAccountId: second.id }, account: "second" },
+    { name: "Only account", runtime: { providerAccountId: second.id }, account: "second" },
+    { name: "Own sign-in", runtime: { model: MODEL, providerAccountId: "default" }, account: "default" },
+    { name: "No account", runtime: { model: OTHER_MODEL }, account: "default" },
+  ] as const;
+  const accountTeammates: AgentSummary[] = [];
+  for (const { name, runtime, account } of chosenAccounts) {
+    const task = `First task of ${name}.`;
+    const { call, agent } = await createdBy(name, { ...runtime, initialMessage: task });
+    if (agent) accountTeammates.push(agent);
+    const ranOn = agent ? await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]) : null;
+    const model = "model" in runtime ? runtime.model : ACCOUNT_MODEL;
+    pass(
+      `create_agent runs the first task on the ${account} account: ${name}`,
+      call.success &&
+        agent?.model === model &&
+        agent.providerAccountId === (account === "second" ? second.id : undefined) &&
+        agent.pinnedAccountId === undefined &&
+        ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+  }
+  const effortTeammate = await createdBy("Account effort", {
+    model: EFFORT_MODEL,
+    reasoningEffort: ACCOUNT_EFFORT,
+    providerAccountId: second.id,
+  });
+  if (effortTeammate.agent) accountTeammates.push(effortTeammate.agent);
+  pass(
+    "create_agent keeps an effort that only the named account has for the model",
+    effortTeammate.call.success &&
+      effortTeammate.agent?.model === EFFORT_MODEL &&
+      effortTeammate.agent.reasoningEffort === ACCOUNT_EFFORT &&
+      effortTeammate.agent.providerAccountId === second.id,
+    `${effortTeammate.call.text}\n${JSON.stringify(effortTeammate.agent ?? null)}`,
+  );
+  const pendingEffortAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Pending account effort",
+      description: "Pending account effort",
+      avatarSeed: "pending-account-effort",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "codex",
+      model: PENDING_EFFORT_MODEL,
+      reasoningEffort: ACCOUNT_EFFORT,
+      providerAccountId: second.id,
+    }),
+  );
+  accountTeammates.push(pendingEffortAgent);
+  pass(
+    "A new agent keeps the chosen effort while the account's own efforts are not read",
+    pendingEffortAgent.reasoningEffort === ACCOUNT_EFFORT && pendingEffortAgent.providerAccountId === second.id,
+    JSON.stringify(pendingEffortAgent),
+  );
+  const agentsBeforeRefusals = store.list().length;
+  const unknownCreateAccount = await createdBy("Unknown account", { providerAccountId: "a0123456789abcdef" });
+  const otherProviderAccount = await createdBy("Other provider", { provider: "grok", providerAccountId: second.id });
+  const accountWithoutModel = await createdBy("Account without model", {
+    model: ACCOUNT_MODEL,
+    providerAccountId: "default",
+  });
+  const modelOfOwnSignIn = await createdBy("Model of the own sign-in", {
+    model: OWN_SIGN_IN_MODEL,
+    providerAccountId: second.id,
+  });
+  pass(
+    "create_agent refuses an account that the provider does not have, or a model that the account does not have, and makes no agent",
+    refused(unknownCreateAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
+      refused(otherProviderAccount.call, sourceText("error.provider.accountNotFound", { provider: "Grok" })) &&
+      refused(accountWithoutModel.call, "Available models") &&
+      refused(modelOfOwnSignIn.call, "Available models") &&
+      store.list().length === agentsBeforeRefusals,
+    [unknownCreateAccount, otherProviderAccount, accountWithoutModel, modelOfOwnSignIn]
+      .map(({ call }) => call.text)
+      .join("\n"),
+  );
+  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent, ...accountTeammates]) {
     if (!teammate) continue;
     await waitFor(`${teammate.name}'s first turn to end`, () => idle(teammate.id));
     await runCauseEffect(agents.deleteAgent(teammate.id));
@@ -1029,6 +1480,30 @@ try {
     pooledAgain.success && afterNull.providerAccountId === undefined && afterNull.pinnedAccountId === undefined,
     pooledAgain.text,
   );
+  for (const [account, providerAccountId] of [
+    ["second", second.id],
+    ["default", "default"],
+  ] as const) {
+    const name = `Pooled on ${account}`;
+    const task = `First task of ${name}.`;
+    const call = await callTool(name, coordinator.id, "create_agent", {
+      name,
+      description: name,
+      initialMessage: task,
+      model: OTHER_MODEL,
+      providerAccountId,
+    });
+    const ranOn = await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]);
+    const agent = store.list().find((candidate) => candidate.name === name);
+    pass(
+      `With Pool accounts on, create_agent keeps the named ${account} account for the first task`,
+      call.success && agent?.pinnedAccountId === providerAccountId && ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+    if (!agent) continue;
+    await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
+    await runCauseEffect(agents.deleteAgent(agent.id));
+  }
   const choiceOf = (agentId: string) => {
     const agent = storedAgent(agentId);
     return { model: agent.model, account: agent.providerAccountId ?? null, pin: agent.pinnedAccountId ?? null };
@@ -1097,7 +1572,46 @@ try {
     personChoice.model === ACCOUNT_MODEL && personChoice.account === second.id && personChoice.pin === null,
     JSON.stringify(personChoice),
   );
+  await runCauseEffect(agents.connectProviderAccountKey("codex", null, "sk-e2e-account-key-2290"));
+  const keyAccount = accounts.list("codex").find((account) => account.id !== second.id);
+  assert.ok(keyAccount, "The API key account was not created.");
+  await waitFor("the API key account to connect", () =>
+    agents
+      .getStatus()
+      .providers?.find((row) => row.id === "codex")
+      ?.accounts?.some(
+        (account) => account.id === keyAccount.id && account.state === "connected" && account.usesApiKey,
+      ),
+  );
+  const afterMessage = async (agentId: string) => {
+    const sent = await runCauseEffect(agents.sendMessage({ agentId, text: "Hello again." }));
+    const sentId = sent.deliveries[0]?.id;
+    assert.ok(sentId, "pool strategy turn: no delivery");
+    await waitFor("the pool strategy turn to end", () => mailbox.getDelivery(sentId)?.delivery.status === "completed");
+    return choiceOf(agentId).account;
+  };
+  const keyChoices: NonNullable<typeof report.keyAccount>["choices"] = [];
+  for (const strategy of ["fillFirst", "spread"] as const) {
+    await runCauseEffect(accounts.setPool("codex", { leftOut: ["default"], strategy }));
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: keyAccount.id }));
+    const picked = choiceOf(pooled.id).account;
+    const kept = await afterMessage(pooled.id);
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: null }));
+    keyChoices.push({ strategy, picked, afterMessage: kept, backInPool: await afterMessage(pooled.id) });
+  }
+  report.keyAccount = { id: keyAccount.id, poolAccount: second.id, choices: keyChoices };
+  pass(
+    "With Pool accounts on, an agent that a person puts on an API key account stays on it",
+    keyChoices.every((choice) => choice.picked === keyAccount.id && choice.afterMessage === keyAccount.id),
+    JSON.stringify(report.keyAccount),
+  );
+  pass(
+    "With Pool accounts on, a person can move an agent from an API key account back to the pool",
+    keyChoices.every((choice) => choice.backInPool === second.id),
+    JSON.stringify(report.keyAccount),
+  );
   await runCauseEffect(accounts.setPool("codex", null));
+  await runCauseEffect(agents.removeProviderAccount("codex", keyAccount.id));
 
   await runCauseEffect(accounts.setLiveVoiceAccount(second.id));
   const reloaded = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
@@ -1192,7 +1706,6 @@ try {
         .join(",") === `${MODEL}@default,${OTHER_MODEL}@${second.id}`,
     keptOutgoing.text,
   );
-  const queuedEffort = storedAgent(busy.id).pendingRuntime?.reasoningEffort;
   const modelWhileQueued = await callTool(
     "change the model while an account change waits",
     coordinator.id,
@@ -1204,19 +1717,12 @@ try {
     },
   );
   const mergedQueue = storedAgent(busy.id).pendingRuntime;
-  const mergedModel = agents
-    .listModels()
-    .find((option) => option.provider === "codex" && option.id === EXTRA_MODELS[0]);
-  const expectedEffort =
-    queuedEffort && mergedModel?.supportedReasoningEfforts.includes(queuedEffort)
-      ? queuedEffort
-      : mergedModel?.defaultReasoningEffort;
   pass(
     "A model change while an account change waits joins the waiting change and keeps its account",
     modelWhileQueued.success &&
       mergedQueue?.providerAccountId === second.id &&
       mergedQueue.model === EXTRA_MODELS[0] &&
-      mergedQueue.reasoningEffort === expectedEffort &&
+      mergedQueue.reasoningEffort === "medium" &&
       storedAgent(busy.id).model === MODEL &&
       storedAgent(busy.id).providerAccountId === undefined,
     `${modelWhileQueued.text} ${JSON.stringify(mergedQueue)}`,

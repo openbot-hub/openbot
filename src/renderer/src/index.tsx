@@ -1,26 +1,20 @@
 import { Toaster } from "@openbot/ui";
 import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
 import { render } from "@solidjs/web";
-import "katex/contrib/copy-tex";
+import { Loading, lazy } from "solid-js";
 import "./selection-copy";
 import { App } from "./App";
 import { startActionSounds } from "./action-sounds";
-import { syncAppearance } from "./appearance-choice";
+import { syncAppearance } from "./sync-appearance";
 import "./dev-worktree";
-import { GameWindow } from "./features/game-studio/GameWindow";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./features/servers/remote-chat-content";
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";
-import {
-  readChatWindowTarget,
-  readDashboardWindowTarget,
-  readEmailWindowTarget,
-  readGameWindowTarget,
-} from "./features/window/chat-window";
+import { readAgentWindowTarget, readServerWindowTarget } from "./features/window/chat-window";
 import { I18nProvider } from "./i18n-context";
 import { syncWindowButtonsScale } from "./interface-size";
 import { syncLogoColor } from "./logo-color";
 import { startRendererTiming } from "./renderer-timing";
-import "./styles.css";
+import "./styles/desktop.css";
 
 const root = document.getElementById("root");
 
@@ -40,22 +34,28 @@ syncWindowButtonsScale();
 startActionSounds();
 startRendererTiming();
 
-const gameWindow = readGameWindowTarget(window.location.search);
+const GameWindow = lazy(() =>
+  import("./features/game-studio/GameWindow").then((module) => ({ default: module.GameWindow })),
+);
+
+const gameWindow = readAgentWindowTarget(window.location.search, "game");
 
 render(
   () => (
     <RemoteChatContentProvider value={createRemoteChatContent(window.openbot.hostAdmin)}>
       {gameWindow ? (
         <I18nProvider waitForLanguage>
-          <GameWindow target={gameWindow} />
+          <Loading>
+            <GameWindow target={gameWindow} />
+          </Loading>
           <Toaster />
         </I18nProvider>
       ) : (
         <WindowBackdropBubbles>
           <App
-            chatWindow={readChatWindowTarget(window.location.search)}
-            emailWindow={readEmailWindowTarget(window.location.search)}
-            dashboardWindow={readDashboardWindowTarget(window.location.search)}
+            chatWindow={readAgentWindowTarget(window.location.search, "chat")}
+            emailWindow={readServerWindowTarget(window.location.search, "email")}
+            dashboardWindow={readServerWindowTarget(window.location.search, "dashboard")}
           />
         </WindowBackdropBubbles>
       )}

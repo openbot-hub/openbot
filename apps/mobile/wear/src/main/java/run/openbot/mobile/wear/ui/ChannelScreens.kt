@@ -35,6 +35,7 @@ fun ChannelPage(channel: WatchChannel, nav: NavHostController) {
   val store = LocalStore.current
   val state = LocalWatchState.current
   val text = watchText
+  val lines = rememberTextLines()
   var messageFits by remember { mutableStateOf<Boolean?>(null) }
   val dictate = rememberDictateTo(ComposeTarget.Channel(channel.key), nav)
   LaunchedEffect(channel.unread ?: 0, messageFits) {
@@ -65,13 +66,17 @@ fun ChannelPage(channel: WatchChannel, nav: NavHostController) {
         )
       }
       roundItem(spec) { ChannelStateCapsule(channel) }
+      if (state.voice) {
+        item(key = "talk") { TalkButton(spec, text, state.canAct) { nav.go(RouteKind.ChannelTalk, channel.key) } }
+      }
       val message = channel.message
       if (message != null) {
         item(key = "message") {
           PreviewCard(
             spec,
+            lines,
             message,
-            lines = 3,
+            limit = 3,
             onOpen = { nav.go(RouteKind.ChannelDetail, channel.key) },
             onFits = { messageFits = it },
           )
@@ -80,7 +85,7 @@ fun ChannelPage(channel: WatchChannel, nav: NavHostController) {
           ActionButton(spec, text(TextKey.LISTEN), R.drawable.ui_volume_up, { nav.go(RouteKind.ChannelListen, channel.key) })
         }
       } else {
-        roundItem(spec) { Note(text(TextKey.REPLY_NONE)) }
+        note(spec, lines, "none", text(TextKey.REPLY_NONE))
       }
     }
   }

@@ -2,7 +2,6 @@ import type { BillingPlanId } from "./billing";
 import type { CustomServerPlan } from "./custom-server-plans";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
-import type { IceServer } from "./signal-protocol/messages";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { ClientComputerEvent } from "./team-protocol/client-computer-v1";
 import type { GeminiLiveVoiceEvent } from "./team-protocol/gemini-live-voice-v1";
@@ -11,6 +10,8 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { ScreenAssistantPreviewEvent } from "./team-protocol/screen-assistant-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -93,7 +94,9 @@ export interface ServerSummary {
   username?: string;
   active: boolean;
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   restartAvailable?: boolean;
   storageGb?: number;
@@ -101,6 +104,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;
@@ -199,6 +203,8 @@ export interface TeamMemberSummary {
   role: TeamRole;
   createdAt: string;
   disabled: boolean;
+  licensed?: boolean;
+  guest?: boolean;
 }
 
 export interface TeamPresenceMember extends TeamMemberSummary {
@@ -322,6 +328,8 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | ScreenAssistantPreviewEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;
@@ -379,6 +387,8 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
     isTimestamp(value.createdAt) &&
     isBoolean(value.disabled) &&
+    (value.licensed === undefined || isBoolean(value.licensed)) &&
+    (value.guest === undefined || isBoolean(value.guest)) &&
     isBoolean(value.online) &&
     (value.typingAgentId === null || isIdentifier(value.typingAgentId))
   );
@@ -409,13 +419,7 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return isLimitedString(value, limit) && parseHttpUrl(value) !== null;
 }
 
 function isLimitedString(value: unknown, limit: number): value is string {
@@ -480,8 +484,6 @@ export interface RemoteDesktopDisplay {
   height: number;
   primary: boolean;
 }
-
-export type RemoteDesktopIceServer = IceServer;
 
 export interface RemoteDesktopCapabilities {
   ready: boolean;
@@ -584,4 +586,4 @@ export interface RemoteDesktopSelectDisplayInput {
 }
 
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";

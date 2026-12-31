@@ -27,6 +27,7 @@ import { RailIcon } from "./RailIcon";
 import { RailServerResources, type RailServerResourcesData } from "./RailServerResources";
 
 import { RailUsage, usageRingLayout } from "./RailUsage";
+import type { PageRailOpenSource, PageRailPinnablePage } from "./rail-pages";
 
 interface RailMenuItem {
   label: string;
@@ -254,37 +255,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
   );
 }
 
-export type PageRailPage =
-  | "agents"
-  | "dashboard"
-  | "workflows"
-  | "tasks"
-  | "schedule"
-  | "usage"
-  | "library"
-  | "game-studio"
-  | "providers"
-  | "crm"
-  | "tables"
-  | "email"
-  | "marketplace"
-  | "credits"
-  | "settings";
-
-export const PAGE_RAIL_PINNABLE_PAGES = [
-  "dashboard",
-  "workflows",
-  "tasks",
-  "schedule",
-  "usage",
-  "library",
-  "game-studio",
-  "providers",
-  "crm",
-  "tables",
-  "email",
-] as const satisfies readonly PageRailPage[];
-export type PageRailPinnablePage = (typeof PAGE_RAIL_PINNABLE_PAGES)[number];
+export type PageRailPage = PageRailPinnablePage | "agents" | "marketplace" | "credits" | "settings";
 
 export const PAGE_RAIL_HIDEABLE_ITEMS = ["credits", "marketplace", "help", "serverResources"] as const;
 export type PageRailHideableItem = (typeof PAGE_RAIL_HIDEABLE_ITEMS)[number];
@@ -294,9 +265,11 @@ export interface PageRailProps {
   hidden: boolean;
   current: PageRailPage | null;
   pinned: readonly PageRailPinnablePage[];
+  unpinned?: readonly PageRailPinnablePage[] | undefined;
   onPinChange: (page: PageRailPinnablePage, pinned: boolean) => void;
+  onPageOpened?: ((page: PageRailPinnablePage, source: PageRailOpenSource) => void) | undefined;
   usageRows: readonly AccountUsageProviderRow[];
-  onRefreshUsage?: (() => Promise<void>) | undefined;
+  onRefreshUsage?: ((provider: AccountUsageProviderRow["provider"]) => Promise<void>) | undefined;
   usagePace?: AccountUsagePaceChoice | undefined;
   customAgentUsage?: readonly CustomAgentUsageRailRow[] | undefined;
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
@@ -316,7 +289,6 @@ export interface PageRailProps {
   onProviders?: ((button: HTMLElement) => void) | undefined;
   onCrm?: ((button: HTMLElement) => void) | undefined;
   onCrmConnectors?: ((button: HTMLElement) => void) | undefined;
-  onTables?: ((button: HTMLElement) => void) | undefined;
   onEmail?: ((button: HTMLElement) => void) | undefined;
   onEmailWindow?: (() => void) | undefined;
   emailNotice?: boolean | undefined;
@@ -355,8 +327,10 @@ function RailMoreMenu(props: {
   pages: readonly RailPage[];
   current: PageRailPage | null;
   pinned: readonly PageRailPinnablePage[];
+  unpinned: readonly PageRailPinnablePage[];
   shown: readonly PageRailPinnablePage[];
   onPinChange: (page: PageRailPinnablePage, pinned: boolean) => void;
+  onOpenPage: (page: RailPage, button: HTMLElement) => void;
 }) {
   const { t } = useText();
   let trigger: HTMLElement | undefined;
@@ -368,7 +342,7 @@ function RailMoreMenu(props: {
   const pinned = (page: PageRailPinnablePage) => props.pinned.includes(page);
   const currentInMenu = () => props.pages.some((page) => page.id === props.current && !props.shown.includes(page.id));
   const hiddenNotice = () =>
-    props.pages.find((page) => pinned(page.id) && !props.shown.includes(page.id) && page.notice);
+    props.pages.find((page) => !props.unpinned.includes(page.id) && !props.shown.includes(page.id) && page.notice);
   const label = () => [t("app.rail.more"), hiddenNotice()?.notice].filter(Boolean).join(" · ");
   return (
     <DropdownMenu.Root
@@ -400,7 +374,7 @@ function RailMoreMenu(props: {
                 <DropdownMenu.Item
                   onPointerEnter={() => page().preload?.()}
                   onFocus={() => page().preload?.()}
-                  onSelectAfterClose={() => trigger && page().open(trigger)}
+                  onSelectAfterClose={() => trigger && props.onOpenPage(page(), trigger)}
                 >
                   <RailIcon name={page().id} class="agent-context-icon size-4" />
                   <span>{page().notice ?? page().label}</span>
@@ -601,8 +575,6 @@ export function PageRail(props: PageRailProps) {
         menu: onConnectors && [{ label: t("crm.connectors.title"), icon: Plug, open: onConnectors }],
       });
     }
-    const onTables = props.onTables;
-    if (onTables) list.push({ id: "tables", label: t("sharedTable.title"), open: onTables });
     const onEmail = props.onEmail;
     if (onEmail) {
       const onEmailWindow = props.onEmailWindow;
@@ -616,6 +588,10 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
+  const openPage = (page: RailPage, source: PageRailOpenSource, button: HTMLElement) => {
+    if (props.current !== page.id) props.onPageOpened?.(page.id, source);
+    page.open(button);
+  };
   const pinnedPages = createMemo(() => pages().filter((page) => props.pinned.includes(page.id)));
   const shownPinnedPages = createMemo(() => pinnedPages().slice(0, pageSlots()));
   const shown = (item: PageRailHideableItem) => !props.hiddenItems?.includes(item);
@@ -665,7 +641,7 @@ export function PageRail(props: PageRailProps) {
                   ...(page().menu ?? []),
                   { label: t("sidebar.unpin"), icon: PinOff, open: () => props.onPinChange(page().id, false) },
                 ]}
-                onClick={page().open}
+                onClick={(button) => openPage(page(), "rail", button)}
                 onPreload={page().preload}
               >
                 <RailIcon name={page().id} />
@@ -681,8 +657,10 @@ export function PageRail(props: PageRailProps) {
             pages={pages()}
             current={props.current}
             pinned={props.pinned}
+            unpinned={props.unpinned ?? []}
             shown={shownPinnedPages().map((page) => page.id)}
             onPinChange={props.onPinChange}
+            onOpenPage={(page, button) => openPage(page, "more", button)}
           />
         </div>
         <div

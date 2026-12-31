@@ -1,9 +1,7 @@
 import { Effect } from "effect";
-import { decodeJwt } from "jose";
 import { AccountLive } from "../src/server/account-live-object";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
-import { HostState } from "../src/server/host-state-object";
 import { HOST_TRUTH_RETRY_TARGETS, retryPendingHostTruthSyncs, sweepPendingHostTruth } from "../src/server/host-truth";
 import type {
   HostTruthApplied,
@@ -18,9 +16,10 @@ import { type SessionTruth, sessionTruth, syncSessionTruthUsers } from "../src/s
 import { TruthCounterSink } from "../src/server/truth-counter-sink-object";
 import { TRUTH_COUNTER_SINK_NAME, type TruthCounterTable, type TruthCounts } from "../src/server/truth-counters";
 import type { AuthUser } from "../src/server/types";
-import { countedDatabase, type D1Call, type D1Count, MeasuredHostState } from "./host-state-object-worker";
+import { countedDatabase, type D1Call, type D1Count, MeasuredHostState, ticketEpoch } from "./host-state-object-worker";
+import { outcome } from "./probe-outcome";
 
-export { AccountLive, HostState, MeasuredHostState };
+export { MeasuredHostState };
 
 export class CountedAccountLive extends AccountLive {
   #sessionReads = 0;
@@ -119,7 +118,7 @@ export type ProbeRequest =
   | { op: "inject"; sql: string; binds: (string | number | null)[] }
   | { op: "truth"; hostId: string }
   | { op: "old-sync"; hostId: string; signalHome: string }
-  | { op: "writes"; hostIds: string[] }
+  | { op: "writes"; hostId: string }
   | { op: "counters" }
   | { op: "session-count"; kind: string }
   | { op: "session-counters" }
@@ -151,18 +150,6 @@ interface TruthState {
   sessions: HostTruthSession[];
 }
 
-async function outcome<A>(operation: Effect.Effect<A, RemoteFailure>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return { ok: false as const, code: "code" in failure ? String(failure.code) : failure.constructor.name };
-}
-
-function ticketEpoch(ticket: string): number | null {
-  const epoch = decodeJwt(ticket).authEpoch;
-  return typeof epoch === "number" ? epoch : null;
-}
-
 function byKey<Row>(key: keyof Row) {
   return (left: Row, right: Row) => String(left[key]).localeCompare(String(right[key]));
 }
@@ -187,7 +174,7 @@ async function d1State(env: ProbeEnv, hostId: string): Promise<TruthState> {
     .bind(hostId)
     .first<HostTruthHost>();
   const memberships = await env.DB.prepare(
-    "SELECT membership_id, user_id, role, status FROM remote_memberships WHERE host_id = ?",
+    "SELECT membership_id, user_id, role, status, created_at, guest FROM remote_memberships WHERE host_id = ?",
   )
     .bind(hostId)
     .all<HostTruthMembership>();
@@ -344,8 +331,8 @@ async function run(
       return result.ok ? { ok: true } : result;
     }
     case "route": {
-      const result = await outcome(plane.routeHost({ platform: "discord", guildId: request.guildId }));
-      return result.ok ? { ok: true, hostId: result.value } : result;
+      const result = await outcome(plane.routeTarget({ platform: "discord", guildId: request.guildId }));
+      return result.ok ? { ok: true, hostId: result.value.hostId } : result;
     }
     case "retry": {
       await Effect.runPromise(retryPendingHostTruthSyncs(bindings, options.clock));
@@ -382,12 +369,8 @@ async function run(
       return { ok: true, applied };
     }
     case "writes": {
-      const rows: Record<string, number> = {};
-      for (const hostId of request.hostIds) {
-        const namespace = probeNamespace(env, options.object);
-        rows[hostId] = await namespace.get(namespace.idFromName(hostId)).rowsWritten();
-      }
-      return { ok: true, rows };
+      const namespace = probeNamespace(env, options.object);
+      return { ok: true, rows: await namespace.get(namespace.idFromName(request.hostId)).rowsWritten() };
     }
     case "counters": {
       const differences = await env.DB.prepare(
@@ -512,12 +495,10 @@ export default {
       hostCredentials: new HostCredentialCache(),
     });
     const result = await run(plane, body.request, env, body.options, bindings);
-    let background = 0;
     const cut = body.options.backgroundCutMs;
     for (let effect = scheduled.shift(); effect; effect = scheduled.shift()) {
-      background += 1;
       await Effect.runPromise(Effect.exit(cut === undefined ? effect : effect.pipe(Effect.timeout(cut))));
     }
-    return Response.json({ ...result, background, d1: calls });
+    return Response.json({ ...result, d1: calls });
   },
 };

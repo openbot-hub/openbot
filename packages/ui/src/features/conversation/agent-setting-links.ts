@@ -30,6 +30,7 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
   "agent.memories": { title: "agentSettings.links.memories", page: null, match: "agentSettings.links.memories" },
   "agent.skills": { title: "agentSettings.links.skills", page: null, match: "agentSettings.links.skills" },
   "agent.routines": { title: "agentSettings.links.routines", page: null, match: "agentSettings.links.routines" },
+  "agent.check-in": { title: "agentSettings.checkIn.label", page: null, match: "agentSettings.checkIn.label" },
   "agent.notification-level": {
     title: "agentSettings.notificationLevel.title",
     page: null,
@@ -68,6 +69,16 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     page: "advanced",
     match: "agentSettings.quickAcknowledgement.title",
   },
+  "agent.auto-continue": {
+    title: "agentSettings.autoContinue.title",
+    page: "advanced",
+    match: "agentSettings.autoContinue.title",
+  },
+  "agent.compaction-size": {
+    title: "provider.settings.compactWindow",
+    page: "advanced",
+    match: "provider.settings.compactWindow",
+  },
   "agent.builtin-memory": {
     title: "agentSettings.builtinMemory.title",
     page: "advanced",
@@ -85,7 +96,8 @@ export interface AgentSettingReveal {
 }
 
 const LABELS = ".settings-link-text, .settings-link-section-title, .agent-settings-runtime-label, strong";
-const ROWS = ".settings-link, .agent-settings-notifications, .agent-settings-runtime-row, .settings-link-section";
+const ROWS =
+  ".settings-link, .agent-settings-notifications, .agent-settings-runtime-row, .agent-settings-switch-row, .settings-link-section";
 const REVEAL_FLASH = "agent-settings-reveal-flash";
 const flashEnds = new WeakMap<HTMLElement, AbortController>();
 
@@ -121,8 +133,7 @@ export function revealSettingRow(root: HTMLElement, label: string): boolean {
   target.scrollIntoView({ block: "center" });
   const control = target.matches("button")
     ? target
-    : // A switch is an input, so `input` also finds it.
-      target.querySelector<HTMLElement>("button:not(:disabled), input, select");
+    : target.querySelector<HTMLElement>("button:not(:disabled), input, select");
   control?.focus({ preventScroll: true });
   return true;
 }

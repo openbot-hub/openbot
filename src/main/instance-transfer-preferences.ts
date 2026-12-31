@@ -1,8 +1,12 @@
 import {
+  type AgentAutomationLevel,
   type AgentBackupModels,
   type AgentSummary,
+  isAgentAutomationLevel,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isServerNotificationLevel,
+  ownAgentAutomationLevel,
   type ServerNotificationLevel,
   type SetAgentHiddenInput,
   type UpdateAgentInput,
@@ -15,9 +19,12 @@ interface TransferPreferences {
   access?: string;
   computerUse?: boolean;
   allowAutomation?: boolean;
+  automationLevel?: AgentAutomationLevel;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
   memory?: boolean;
+  autoContinue?: boolean;
+  compactChatsAt?: number;
   fastMode?: boolean;
   ultrafast?: boolean;
   backupModels?: AgentBackupModels;
@@ -56,13 +63,17 @@ export const readPreferences = Effect.fn("InstanceTransfer.readPreferences")(fun
 ) {
   const level = port.notificationLevel(agent.id);
   const apiKeyNames = yield* port.apiKeyNames(agent.id).pipe(Effect.orElseSucceed((): string[] => []));
+  const automationLevel = ownAgentAutomationLevel(agent);
   const preferences: TransferPreferences = {
     ...(agent.access ? { access: agent.access } : {}),
     ...(agent.computerUse === undefined ? {} : { computerUse: agent.computerUse }),
     ...(agent.allowAutomation === undefined ? {} : { allowAutomation: agent.allowAutomation }),
+    ...(automationLevel === undefined ? {} : { automationLevel }),
     ...(agent.allowNewChat === undefined ? {} : { allowNewChat: agent.allowNewChat }),
     ...(agent.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: agent.quickAcknowledgement }),
     ...(agent.memory === false ? { memory: false } : {}),
+    ...(agent.autoContinue === false ? { autoContinue: false } : {}),
+    ...(agent.compactChatsAt === undefined ? {} : { compactChatsAt: agent.compactChatsAt }),
     ...(agent.fastMode === undefined ? {} : { fastMode: agent.fastMode }),
     ...(agent.ultrafast ? { ultrafast: true } : {}),
     ...(agent.backupModels ? { backupModels: agent.backupModels } : {}),
@@ -101,10 +112,20 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
   if (value.computerUse === false) update.computerUse = false;
   if (typeof value.quickAcknowledgement === "boolean") update.quickAcknowledgement = value.quickAcknowledgement;
   if (value.memory === false) update.memory = false;
+  if (value.autoContinue === false) update.autoContinue = false;
+  if (isAgentCompactionSize(value.compactChatsAt)) update.compactChatsAt = value.compactChatsAt;
   if (typeof value.fastMode === "boolean") update.fastMode = value.fastMode;
   if (value.fastMode === true && value.ultrafast === true) update.ultrafast = true;
-  if (value.allowAutomation === false) update.allowAutomation = false;
-  if (value.allowAutomation === true) warnings.push(sourceText("error.import.transferLocalScripts", { name }));
+  const savedAutomation = isAgentAutomationLevel(value.automationLevel)
+    ? value.automationLevel
+    : typeof value.allowAutomation === "boolean"
+      ? value.allowAutomation
+        ? "full"
+        : "off"
+      : undefined;
+  if (savedAutomation !== undefined) update.automationLevel = "off";
+  if (savedAutomation === "view" || savedAutomation === "full")
+    warnings.push(sourceText("error.import.transferLocalScripts", { name }));
   if (value.allowNewChat !== undefined) update.allowNewChat = false;
   if (value.allowNewChat === true) warnings.push(sourceText("error.import.transferAgentNewChats", { name }));
   if (isAgentBackupModels(value.backupModels)) update.backupModels = value.backupModels;
@@ -128,7 +149,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
     : [];
   if (names.length > 0) warnings.push(sourceText("error.import.transferAgentEnv", { name, names: names.join(", ") }));
   if (typeof value.folderCount === "number" && Number.isSafeInteger(value.folderCount) && value.folderCount > 0)
-    warnings.push(sourceText("error.import.transferFolders", { name, number: value.folderCount }));
+    warnings.push(sourceText("error.import.transferFolders", { name, count: value.folderCount }));
 });
 
 export function reason(error: unknown): string {

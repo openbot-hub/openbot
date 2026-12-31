@@ -21,7 +21,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "L’en-tête de SKILL.md n’est pas du YAML valide.",
   "error.skill.descriptionLength": "SKILL.md doit avoir une description de 1 à {limit} caractères.",
   "error.skill.nameMismatch": "SKILL.md doit contenir « name: {slug} », comme le nom de son dossier.",
-  "error.skill.draftExpired": "Le paquet de compétence choisi a expiré. Choisissez-le de nouveau.",
   "error.skill.localHasNoVersion": "Une compétence locale n’a pas de version publiée.",
   "error.skill.publishLocalFirst": "Publiez les compétences locales séparément avant de publier cet agent.",
   "error.skill.bundleMismatch": "La compétence téléchargée ne correspond pas à son entrée signée du catalogue.",
@@ -32,6 +31,8 @@ export const messages = {
   "error.skill.removeModified":
     "Cette compétence a des modifications locales. Confirmez la suppression pour les effacer.",
   "error.skill.notFound": "Compétence introuvable.",
+  "error.skill.folderSkillToggle":
+    "OpenBot n’a pas installé cette compétence et ne peut donc pas l’activer ni la désactiver. Modifiez-la ou retirez-la dans {location}.",
   "error.skill.disableModified":
     "Cette compétence a des modifications locales. Enregistrez ou harmonisez les deux copies des fournisseurs avant de la désactiver.",
   "error.skill.disableDifferentChanges":
@@ -47,6 +48,10 @@ export const messages = {
     "L’enregistrement d’installation de cette compétence est endommagé. Réparez la compétence ou supprimez-la.",
   "error.skill.installPathSymlink":
     "Les chemins d’installation des compétences ne peuvent pas contenir de liens symboliques.",
+  "error.skill.installPathLinked":
+    "OpenBot ne peut pas modifier cette compétence, car {path} dans le dossier de l’agent est un lien. Si vous n’avez pas besoin de ce lien, remplacez-le par une copie des fichiers vers lesquels il pointe, puis réessayez.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot ne peut pas modifier cette compétence, car le dossier de l’agent est un lien qui n’ouvre aucun dossier. Restaurez le dossier vers lequel il pointe, puis réessayez.",
   "error.skill.duplicateSlug": "Deux compétences s’appellent « {slug} ». Renommez l’une d’elles avant la publication.",
   "error.skill.publishNeedsRepair": "{name} a des modifications locales ou doit être réparée avant la publication.",
   "error.skill.publishUntracked":
@@ -54,14 +59,22 @@ export const messages = {
   "error.skill.tooManySkills": "Un agent peut avoir jusqu’à {limit} compétences.",
   "error.skill.ownSkillExists":
     "Cet agent a déjà sa propre compétence nommée {slug}. Demandez à l’agent de renommer ou de supprimer cette compétence, puis ajoutez de nouveau cette compétence.",
+  "error.skill.ownCopyOlder":
+    "La compétence propre {slug} de cet agent est une révision plus ancienne de cette compétence. Remplacez ses fichiers par cette révision, puis ajoutez de nouveau la compétence.",
   "error.skill.managedSlug":
     "OpenBot donne à chaque agent sa propre compétence {slug}. Donnez un autre nom à cette compétence.",
+  "error.skill.managedReadOnly":
+    "La compétence intégrée {slug} est en lecture seule. Pour ajouter des règles personnelles, ouvrez Instructions dans les paramètres de l’agent.",
   "error.skill.templateMarkdownTooLarge": "{name} : SKILL.md dépasse 64 Ko. Raccourcissez-le avant la publication.",
   "error.skill.localNoRevisions": "La compétence locale n’a aucune révision publiée.",
   "error.skill.localNotFound":
     "Cette compétence locale n’existe pas. Vérifiez son ID dans la liste des compétences locales.",
+  "error.skill.localIdNear":
+    "Aucune compétence locale n’a l’ID {id}. La compétence {name} a l’ID {nearId}, presque identique. S’il s’agit de cette compétence, réessayez avec son ID.",
   "error.skill.localRevisionNotFound":
     "Cette compétence locale n’a pas de révision {revision}. Sa dernière révision est {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La révision {revision} de cette compétence est endommagée. Enregistrez à nouveau la compétence depuis son dossier. En cas d’échec, copiez son dossier, désinstallez la compétence, puis recréez-la depuis la copie.",
   "error.skill.localRevisionAhead":
     "La révision {revision} de cette compétence n’existe pas encore. Sa dernière révision est {latest}. Mettez expectedRevision à {latest}.",
   "error.skill.localRevisionChanged":

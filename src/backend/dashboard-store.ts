@@ -13,6 +13,7 @@ import {
   EMPTY_DASHBOARD,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
@@ -20,7 +21,11 @@ import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-jso
 
 export const DASHBOARD_FILE = "openbot-dashboard-v1.json";
 
-const STORED_VERSION = 3;
+const logger = createOpenBotLogger("dashboard-store");
+
+const STORED_VERSION = 5;
+const BUTTONS_VERSION = 4;
+const SPARKLINE_VERSION = 3;
 const NUMBER_FORMS_VERSION = 2;
 const PLAIN_NUMBERS_VERSION = 1;
 
@@ -28,7 +33,13 @@ const REFRESH_WRITE_DELAY_MS = 60_000;
 
 const DASHBOARD_FORMAT: VersionedJsonFormat<DashboardSnapshot> = {
   current: STORED_VERSION,
-  releases: { 1: decodeDashboardSnapshot, 2: decodeDashboardSnapshot, 3: decodeDashboardSnapshot },
+  releases: {
+    1: decodeDashboardSnapshot,
+    2: decodeDashboardSnapshot,
+    3: decodeDashboardSnapshot,
+    4: decodeDashboardSnapshot,
+    5: decodeDashboardSnapshot,
+  },
 };
 
 export class DashboardChangeRefused extends Error {
@@ -56,6 +67,10 @@ function refusalText(reason: DashboardRefusalReason): string {
       return sourceText("error.backend.dashboardContent");
     case "refresh":
       return sourceText("error.backend.dashboardRefresh");
+    case "tab-limit":
+      return sourceText("error.backend.dashboardTabLimit", { limit: DASHBOARD_LIMITS.tabs });
+    case "unknown-tab":
+      return sourceText("error.backend.dashboardTabGone");
   }
 }
 
@@ -66,6 +81,13 @@ function apply(current: DashboardSnapshot, change: DashboardChange): DashboardSn
     if (error instanceof DashboardRefusal) throw new DashboardChangeRefused(error.reason);
     throw error;
   }
+}
+
+function storedVersion({ cards, tabs }: DashboardSnapshot) {
+  if (tabs?.length) return STORED_VERSION;
+  if (cards.some(({ buttons }) => buttons !== undefined)) return BUTTONS_VERSION;
+  if (cards.some(({ body }) => body.kind === "stat" && body.sparkline)) return SPARKLINE_VERSION;
+  return dashboardSnapshotUsesNumberForms({ revision: 0, cards }) ? NUMBER_FORMS_VERSION : PLAIN_NUMBERS_VERSION;
 }
 
 export class DashboardStore {
@@ -126,7 +148,13 @@ export class DashboardStore {
         this.#unsaved = true;
         this.#saveTimer ??= setTimeout(() => {
           this.#saveTimer = null;
-          Effect.runFork(this.flush().pipe(Effect.ignore));
+          Effect.runFork(
+            this.flush().pipe(
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => logger.warn("Could not save the dashboard.", { error: toLogValue(cause) })),
+              ),
+            ),
+          );
         }, REFRESH_WRITE_DELAY_MS);
         this.#saveTimer.unref?.();
         this.#notify();
@@ -147,7 +175,7 @@ export class DashboardStore {
       Effect.gen({ self: this }, function* () {
         const cards = this.#snapshot.cards.filter((card) => card.agentId !== agentId);
         if (cards.length === this.#snapshot.cards.length) return this.getSnapshot();
-        yield* this.#commit({ revision: this.#snapshot.revision + 1, cards });
+        yield* this.#commit({ ...this.#snapshot, revision: this.#snapshot.revision + 1, cards });
         return this.getSnapshot();
       }),
     );
@@ -167,12 +195,9 @@ export class DashboardStore {
   }
 
   #write = Effect.fn("Dashboard.write")(function* (this: DashboardStore, next: DashboardSnapshot) {
-    const version = next.cards.some(({ body }) => body.kind === "stat" && body.sparkline)
-      ? STORED_VERSION
-      : dashboardSnapshotUsesNumberForms(next)
-        ? NUMBER_FORMS_VERSION
-        : PLAIN_NUMBERS_VERSION;
-    yield* writeFileAtomically(this.#writePath, `${JSON.stringify({ version, ...next })}\n`).pipe(
+    const { tabs, ...rest } = next;
+    const saved = { version: storedVersion(next), ...rest, ...(tabs?.length ? { tabs } : {}) };
+    yield* writeFileAtomically(this.#writePath, `${JSON.stringify(saved)}\n`).pipe(
       Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
     );
     this.#unsaved = false;
@@ -190,7 +215,9 @@ export class DashboardStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A dashboard change listener failed.", { error: toLogValue(error) });
+      }
     }
   }
 }

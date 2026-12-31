@@ -1,5 +1,7 @@
 import type { CreditsState } from "@openbot/contracts/credits";
 import type { MachineMetrics } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
+import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
 import { createRailCreditMove, creditsRailMenu } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -11,9 +13,9 @@ import {
   PageRail,
   type PageRailHideableItem,
   type PageRailPage,
-  type PageRailPinnablePage,
   type PageRailProps,
 } from "@openbot/ui/features/window/PageRail";
+import type { PageRailPinnablePage } from "@openbot/ui/features/window/rail-pages";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
@@ -85,6 +87,7 @@ const readFailedRows = accountUsageProviderRows({
       primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: nowSeconds + 2 * 3_600 },
       secondary: { usedPercent: 15, windowDurationMins: 10_080, resetsAt: nowSeconds + 4 * 86_400 },
     },
+    { id: "claude", primary: null, secondary: null, readFailed: true, readFailedCause: "connection" },
     { id: "grok", primary: null, secondary: null, readFailed: true },
   ],
 });
@@ -130,6 +133,28 @@ const manyAccountRows = accountUsageProviderRows(
         account("default", "Personal"),
         account("a3a2b3c4d5e6f7083", "Team"),
         account("a4a2b3c4d5e6f7084", "Client"),
+      ],
+    },
+  ],
+);
+
+const sharedLoginRows = accountUsageProviderRows(
+  {
+    limits: [
+      { id: "codex", primary: window5h(28), secondary: windowWeek(41) },
+      { id: "codex", accountId: "a1a2b3c4d5e6f7081", primary: window5h(28), secondary: windowWeek(41) },
+    ],
+  },
+  [
+    {
+      id: "codex",
+      state: "available",
+      accounts: [
+        {
+          ...account("default", "Personal"),
+          message: sourceText("status.provider.codexAccountShared", { provider: "ChatGPT", account: "Work" }),
+        },
+        { ...account("a1a2b3c4d5e6f7081", "Work"), email: "personal@example.com" },
       ],
     },
   ],
@@ -193,6 +218,7 @@ function RailPreview(props: {
   email?: boolean;
   emailNotice?: boolean;
   serverLoad?: ServerLoad;
+  accounts?: AccountsMenu;
 }) {
   const { t } = useText();
   const [current, setCurrent] = createSignal<PageRailPage | null>("agents");
@@ -212,10 +238,6 @@ function RailPreview(props: {
   function emailAction(): (() => void) | undefined {
     if (!props.email) return undefined;
     return () => setCurrent("email");
-  }
-  function crmConnectorsAction(): (() => void) | undefined {
-    if (!props.crm) return undefined;
-    return () => setCurrent("crm");
   }
   const wallet = createMemo(
     () =>
@@ -260,7 +282,7 @@ function RailPreview(props: {
           onSchedule={() => setCurrent("schedule")}
           onUsage={() => setCurrent("usage")}
           onCrm={crmAction()}
-          onCrmConnectors={crmConnectorsAction()}
+          onCrmConnectors={crmAction()}
           onEmail={emailAction()}
           emailNotice={props.emailNotice}
           onCredits={creditsAction()}
@@ -290,6 +312,7 @@ function RailPreview(props: {
               onSetMuted={fn()}
               onOpenNotificationSettings={fn()}
               onOpenSettings={fn()}
+              accounts={props.accounts}
             />
           }
           help={
@@ -349,6 +372,22 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const Accounts: Story = {
+  args: {
+    creditBalance: 1250,
+    accounts: {
+      active: { id: "studio", email: "alex@studio.example", name: "Alex Rivera", avatarUrl: null },
+      saved: [
+        { id: "personal", email: "alex.rivera@example.com", name: "Alex Rivera", avatarUrl: null, expired: false },
+        { id: "client", email: "alex@client.example", name: null, avatarUrl: null, expired: true },
+      ],
+      onSwitch: fn(),
+      onAdd: fn(),
+      onOpenLicensed: fn(),
+    },
+  },
+};
+
 export const SettingsNotice: Story = {
   args: { updateReady: true },
 };
@@ -363,6 +402,10 @@ export const CustomAgentUsage: Story = {
 
 export const SharedQuota: Story = {
   args: { usageRows: sharedQuotaRows },
+};
+
+export const SharedLogin: Story = {
+  args: { usageRows: sharedLoginRows },
 };
 
 export const UsageReadFailed: Story = {

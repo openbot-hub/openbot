@@ -5,6 +5,7 @@ import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import type { LatestPageState } from "../../workspace/model/conversation-store";
 import { isTurnThought, type TurnStepLine, type TurnStepLines } from "../../workspace/model/turn-step-lines";
 import { messageTime } from "./message-time";
+import { NO_CHANGED_INDEX, oneChangedIndex } from "./one-changed-index";
 
 export type TurnThinkingStep =
   | { id: string; kind: "thought"; text: string; createdAt: string; streaming: boolean }
@@ -15,15 +16,20 @@ const NO_IDS: ReadonlySet<string> = new Set();
 export function turnThinkingSteps(
   messages: readonly ConversationMessage[],
   turnId: string,
-  lines: readonly TurnStepLine[] = [],
-  bubbles: ReadonlySet<string> = NO_IDS,
+  lines: readonly TurnStepLine[],
+  bubbles: ReadonlySet<string>,
 ): TurnThinkingStep[] {
   const thoughts = messages.filter((message) => message.turnId === turnId && isTurnThought(message));
   const hidden = lines.length > 0 || thoughts.some((message) => !bubbles.has(message.id)) ? bubbles : NO_IDS;
   const known = new Set(thoughts.map((message) => message.id));
+  const thoughtBefore = (line: TurnStepLine) => {
+    if (line.startedAt === undefined) return line.after !== null && known.has(line.after) ? line.after : null;
+    const startedAt = messageTime(line.startedAt);
+    return thoughts.findLast((message) => messageTime(message.createdAt) <= startedAt)?.id ?? null;
+  };
   const byThought = new Map<string | null, TurnThinkingStep[]>();
   for (const line of lines) {
-    const after = line.after !== null && known.has(line.after) ? line.after : null;
+    const after = thoughtBefore(line);
     const group = byThought.get(after) ?? [];
     group.push({ id: line.id, kind: "progress", text: line.text, error: line.error });
     byThought.set(after, group);
@@ -177,34 +183,68 @@ function turnSeconds(turn: TurnTally): number | null {
   return start === undefined ? null : Math.round((Math.max(start, turn.endedAt ?? 0) - start) / 1000);
 }
 
-export function finishedTurnSummaries(
-  messages: readonly ConversationMessage[],
-  activeTurnId: string | null,
-  lines: TurnStepLines,
-  bubbles: ReadonlySet<string>,
-  previous?: ReadonlyMap<string, TurnStepsSummary>,
-): ReadonlyMap<string, TurnStepsSummary> {
-  return turnSummaries(messages, activeTurnId, false, lines, bubbles, previous);
+interface TurnSummaryCacheEntry {
+  messages: readonly ConversationMessage[];
+  activeTurnId: string | null;
+  withLiveAnswer: boolean;
+  lines: TurnStepLines;
+  bubbles: ReadonlySet<string>;
+  result: ReadonlyMap<string, TurnStepsSummary>;
 }
 
-export function chatTurnSummaries(
-  messages: readonly ConversationMessage[],
-  activeTurnId: string | null,
-  lines: TurnStepLines,
-  bubbles: ReadonlySet<string>,
-  previous?: ReadonlyMap<string, TurnStepsSummary>,
-): ReadonlyMap<string, TurnStepsSummary> {
-  return turnSummaries(messages, activeTurnId, true, lines, bubbles, previous);
+const RECENT_TURN_SUMMARIES = 4;
+const recentTurnSummaries: TurnSummaryCacheEntry[] = [];
+
+function rememberTurnSummaries(entry: TurnSummaryCacheEntry): void {
+  const known = recentTurnSummaries.findIndex((item) => item.messages === entry.messages);
+  if (known >= 0) recentTurnSummaries.splice(known, 1);
+  recentTurnSummaries.unshift(entry);
+  recentTurnSummaries.length = Math.min(recentTurnSummaries.length, RECENT_TURN_SUMMARIES);
 }
 
-function turnSummaries(
+function sameTurnTallyMessage(before: ConversationMessage, after: ConversationMessage): boolean {
+  return (
+    before.id === after.id &&
+    before.turnId === after.turnId &&
+    before.createdAt === after.createdAt &&
+    before.turnStartedAt === after.turnStartedAt &&
+    before.status === after.status &&
+    isTurnThought(before) === isTurnThought(after) &&
+    isAgentAnswer(before) === isAgentAnswer(after) &&
+    Boolean(chatVisualReply(before)) === Boolean(chatVisualReply(after)) &&
+    silentAnswer(before) === silentAnswer(after)
+  );
+}
+
+export function summarizeTurns(
   messages: readonly ConversationMessage[],
   activeTurnId: string | null,
   withLiveAnswer: boolean,
   lines: TurnStepLines,
   bubbles: ReadonlySet<string>,
-  previous: ReadonlyMap<string, TurnStepsSummary> | undefined,
+  previous?: ReadonlyMap<string, TurnStepsSummary>,
 ): ReadonlyMap<string, TurnStepsSummary> {
+  for (const entry of recentTurnSummaries) {
+    if (
+      entry.activeTurnId !== activeTurnId ||
+      entry.withLiveAnswer !== withLiveAnswer ||
+      entry.lines !== lines ||
+      entry.bubbles !== bubbles
+    )
+      continue;
+    const index = oneChangedIndex(entry.messages, messages);
+    if (index === null) continue;
+    if (index === NO_CHANGED_INDEX)
+      return entry.result === previous ? entry.result : keptSummaries(entry.result, previous);
+    const before = entry.messages[index];
+    const after = messages[index];
+    if (before && after && sameTurnTallyMessage(before, after)) {
+      const kept = entry.result === previous ? entry.result : keptSummaries(entry.result, previous);
+      rememberTurnSummaries({ ...entry, messages, result: kept });
+      return kept;
+    }
+    break;
+  }
   const turns = tallyTurns(messages, bubbles, (message) =>
     !withLiveAnswer && message.turnId === activeTurnId ? null : { rowId: message.id, message },
   );
@@ -219,7 +259,9 @@ function turnSummaries(
     const rowId = turn.answerId ?? (turn.thoughts > 0 && !turn.silent ? thinkingRowId(turnId) : null);
     if (rowId) summaries.set(rowId, { turnId, steps, seconds: turnSeconds(turn) });
   }
-  return keptSummaries(summaries, previous);
+  const kept = keptSummaries(summaries, previous);
+  rememberTurnSummaries({ messages, activeTurnId, withLiveAnswer, lines, bubbles, result: kept });
+  return kept;
 }
 
 export function answerlessTurnSummaries(
@@ -239,7 +281,7 @@ export function channelTurnSummaries(
 ): ReadonlyMap<string, TurnStepsSummary> {
   const authors = new Map<string, string>();
   const turns = tallyTurns(messages, bubbles, (entry) => {
-    if (entry.author.kind !== "agent" || (entry.superseded && entry.message.itemType === "commentary")) return null;
+    if (entry.author.kind !== "agent") return null;
     if (entry.message.turnId) authors.set(entry.message.turnId, entry.author.id);
     return { rowId: entry.id, message: entry.message };
   });

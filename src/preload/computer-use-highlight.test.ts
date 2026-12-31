@@ -1,34 +1,8 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { IPC_ENDPOINTS } from "@openbot/contracts/ipc";
 import { expect, it, vi } from "vitest";
+import { bridge } from "./electron-bridge-mock";
 
-const bridge = vi.hoisted(() => {
-  vi.stubGlobal("window", { addEventListener: () => {}, location: { search: "" } });
-  const api: { current: OpenBotDesktopApi | null } = { current: null };
-  return {
-    api,
-    invoke: vi.fn<() => Promise<unknown>>(),
-    listeners: new Map<string, Set<(event: null, payload: unknown) => void>>(),
-  };
-});
-vi.mock("electron", () => ({
-  contextBridge: {
-    exposeInMainWorld: (_name: string, api: OpenBotDesktopApi) => {
-      bridge.api.current = api;
-    },
-  },
-  webUtils: {},
-  ipcRenderer: {
-    invoke: bridge.invoke,
-    on: (channel: string, callback: (event: null, payload: unknown) => void) => {
-      const listeners = bridge.listeners.get(channel) ?? new Set();
-      listeners.add(callback);
-      bridge.listeners.set(channel, listeners);
-    },
-    removeListener: (channel: string, callback: (event: null, payload: unknown) => void) =>
-      bridge.listeners.get(channel)?.delete(callback),
-  },
-}));
+vi.mock("electron", async () => (await import("./electron-bridge-mock")).electronMock);
 
 import "./index";
 
@@ -60,8 +34,36 @@ it("delivers the placements of each agent and refuses a list that has an invalid
   const drawn = vi.fn();
   const stop = bridge.api.current.computerUse.onHighlightPlacement(drawn);
 
-  send([placement, other, named, pressed]);
-  expect(drawn).toHaveBeenCalledWith([placement, other, named, pressed]);
+  const dragFrom = { x: 15, y: 25, durationMs: 240 };
+  const drag = { ...pressed, cursor: { ...pressed.cursor, dragFrom } };
+  const rapid = { ...pressed, cursor: { ...pressed.cursor, rapid: true } };
+  const glide = { ...named, id: "agent-e", cursorOnly: true, cursor: drag.cursor };
+  send([placement, other, named, pressed, drag, rapid, glide]);
+  expect(drawn).toHaveBeenCalledWith([placement, other, named, pressed, drag, rapid, glide]);
+  for (const cursorOnly of [false, null, 1, "true"]) {
+    expect(() => send([{ ...glide, cursorOnly }])).toThrow("Invalid Computer Use highlight placement.");
+  }
+  for (const cursor of [
+    { ...pressed.cursor, rapid: 1 },
+    { ...placement.cursor, rapid: true },
+    { ...drag.cursor, rapid: true },
+  ]) {
+    expect(() => send([{ ...placement, cursor }])).toThrow("Invalid Computer Use highlight placement.");
+  }
+  for (const invalid of [
+    null,
+    { ...dragFrom, x: NaN },
+    { ...dragFrom, y: Infinity },
+    { ...dragFrom, durationMs: -1 },
+    { ...dragFrom, durationMs: 10001 },
+  ]) {
+    expect(() => send([{ ...pressed, cursor: { ...pressed.cursor, dragFrom: invalid } }])).toThrow(
+      "Invalid Computer Use highlight placement.",
+    );
+  }
+  expect(() => send([{ ...placement, cursor: { x: 1, y: 2, dragFrom } }])).toThrow(
+    "Invalid Computer Use highlight placement.",
+  );
 
   expect(() => send(placement)).toThrow("Invalid Computer Use highlight placement.");
   expect(() => send([{ ...placement, id: 7 }])).toThrow("Invalid Computer Use highlight placement.");

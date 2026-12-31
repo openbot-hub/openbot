@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot her zamankinden uzun sürüyor",
   "webClient.slowLoad.body": "İnternet bağlantınızı kontrol edin, ardından sayfayı yeniden yükleyin.",
   "webClient.slowLoad.reload": "Yeniden yükle",
+  "webClient.oldBrowser.title": "Bu tarayıcı OpenBot için çok eski",
+  "webClient.oldBrowser.body":
+    "Tarayıcınızı veya cihazınızı güncelleyin, ardından bu sayfayı yeniden açın. Güncelleme yoksa OpenBot’u daha yeni bir cihazda kullanın.",
   "webClient.login.failed": "Oturum açılamadı.",
   "webClient.login.requestFailed": "Hesap isteği tamamlanamadı.",
   "webClient.login.sessionFailed": "Bu oturum kontrol edilemedi.",
@@ -34,7 +37,7 @@ export const messages = {
   "webClient.connect.stepInstall": "OpenBot'u bilgisayarınıza kurun ve açın.",
   "webClient.connect.stepSignIn": "E-posta adresinizle oturum açın.",
   "webClient.connect.stepRemote":
-    "OpenBot'ta Sunucu ayarları > Üyeler bölümünü açın ve Bu sunucuyu yayımla seçeneğini etkinleştirin.",
+    "OpenBot'ta Sunucunun ayarları > Katılımcılar bölümünü açın ve “Bu sunucuyu yayınla” seçeneğini etkinleştirin.",
   "webClient.notice.download": "OpenBot'u indir",
   "webClient.notice.createServer": "Barındırılan sunucu oluştur",
   "webClient.notice.join": "Davetle katıl",
@@ -42,6 +45,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} başka bir sekmede açık",
   "webClient.otherTab.description": "OpenBot bir sunucuyu aynı anda yalnızca bir sekmede kullanabilir.",
   "webClient.otherTab.useHere": "Burada kullan",
+  "webClient.identityChanged.title": "{name} yeni bir kimliğe sahip",
+  "webClient.identityChanged.description":
+    "Bu tarayıcı {name} için farklı bir kimlik biliyor. Sahip sunucuyu yeniden kurduğunda bu normaldir. Yeni kimliğe güvenmeden önce sahibine sorun.",
+  "webClient.identityChanged.code": "Yeni kimlik kodu: {code}",
+  "webClient.identityChanged.trust": "Yeni kimliğe güven",
   "webClient.agent.modelsFailed": "Sunucu modelleri yüklenemedi.",
   "webClient.agent.refreshFailed":
     "Ajan oluşturuldu, ancak çalışma alanı yenilenemedi. Yeniden denemeden önce sayfayı yenileyin.",
@@ -52,6 +60,10 @@ export const messages = {
     "Bu sunucuda konuşma tanıma ayarlanmamış. Sahibi veya bir yönetici, Sunucu ayarları → Ajanlar → Konuşma tanıma bölümünden bir model seçebilir.",
   "webClient.voice.notUnderstood":
     "OpenBot bu kaydı anlayamadı. Yeniden konuşun. Bu tekrar olursa, bu sunucunun sahibi veya bir yönetici Sunucu ayarları → Ajanlar → Konuşma tanıma bölümünden başka bir model seçebilir.",
+  "webClient.voice.liveTimedOut":
+    "GPT canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI canlı sesi başlatamadı. Nedeni bu sunucunun ChatGPT hesabı veya OpenAI tarafındaki bir sorun olabilir. Daha sonra yeniden deneyin veya bu sunucuda başka bir ChatGPT hesabı kullanın.",
   "webClient.settings.preferences.title": "Tercihler",
   "webClient.settings.preferences.description": "OpenBot'un bu tarayıcıdaki dilini ve seslerini seçin.",
   "webClient.error.checkConversation": "Yeniden göndermeden önce konuşmayı denetleyin.",

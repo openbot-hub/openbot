@@ -1,8 +1,11 @@
 import { Effect } from "effect";
 import { AccountDeletion, AccountDeletionError, type AccountDeletionRemote } from "./account-deletion";
+import type { AgentTemplates } from "./agent-templates";
 import { deleteStoredAvatar } from "./avatar-storage";
 import type { D1AuthRepository } from "./d1-auth-repository";
+import type { HostedSiteService } from "./hosted-site-service";
 import type { RemoteControlPlane } from "./remote-control-plane";
+import type { StudioExploreService } from "./studio-explore";
 
 type DeletionControlPlane = Pick<RemoteControlPlane, "removeOwnedHost" | "changeMembership" | "endUserSessions">;
 
@@ -20,7 +23,7 @@ function accountDeletionRemote(database: D1Database, remote: DeletionControlPlan
         .prepare("SELECT membership_id, host_id, role FROM remote_memberships WHERE user_id = ? AND status = 'active'")
         .bind(userId)
         .all<{ membership_id: string; host_id: string; role: string }>(),
-    ).pipe(Effect.map((result) => result.results ?? []));
+    ).pipe(Effect.map((result) => result.results));
   return {
     ownedHosts: (userId) =>
       memberRows(userId).pipe(
@@ -46,16 +49,30 @@ export function createAccountDeletion(input: {
   repository: Pick<D1AuthRepository, "closeAccount">;
   remote: () => DeletionControlPlane;
   avatars: R2Bucket | null;
+  templates: Pick<AgentTemplates, "removeAllOf"> | null;
+  sites: Pick<HostedSiteService, "removeAllOf"> | null;
+  explore: Pick<StudioExploreService, "removeAllOf"> | null;
   profileChanged: (userId: string) => Effect.Effect<void, unknown>;
 }): AccountDeletion {
-  const avatars = input.avatars;
+  const { avatars, templates, sites, explore } = input;
   return new AccountDeletion({
     database: input.database,
     hosts: input.hosts,
-    now: Date.now,
     remote: () => accountDeletionRemote(input.hosts, input.remote()),
     closeAccount: (userId, at) => input.repository.closeAccount(userId, at),
     removeAvatar: (userId, avatarUrl) => (avatars ? deleteStoredAvatar(avatars, userId, avatarUrl) : Effect.void),
+    removeTemplates: (userId) =>
+      templates
+        ? templates.removeAllOf(userId)
+        : Effect.fail(new AccountDeletionError({ message: "Agent template storage is not available." })),
+    removeSites: (userId) =>
+      sites
+        ? sites.removeAllOf(userId)
+        : Effect.fail(new AccountDeletionError({ message: "Hosted site storage is not available." })),
+    removeExploreApps: (userId) =>
+      explore
+        ? explore.removeAllOf(userId)
+        : Effect.fail(new AccountDeletionError({ message: "Explore storage is not available." })),
     profileChanged: input.profileChanged,
   });
 }

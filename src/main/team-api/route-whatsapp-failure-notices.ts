@@ -2,6 +2,7 @@ import { DEFAULT_WHATSAPP_FAILURE_NOTICES } from "@openbot/contracts/ipc";
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -9,7 +10,7 @@ import { parseSetWhatsAppFailureNoticesInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_FAILURE_NOTICES_ROUTES));
 
@@ -24,19 +25,23 @@ export async function routeWhatsAppFailureNotices(
   requireAdmin(member);
   const body = await readJson(request);
   const { messaging } = connectors;
+  const supportsUz = capabilities.has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY);
   if (url.pathname === WHATSAPP_FAILURE_NOTICES_ROUTES.list)
     return json(200, {
-      numbers: messaging.whatsappOverview().accounts.map((account) => ({
-        workspaceId: account.workspaceId,
-        failureNotices: account.failureNotices ?? DEFAULT_WHATSAPP_FAILURE_NOTICES,
-      })),
+      numbers: messaging.whatsappOverview().accounts.map((account) => {
+        const failureNotices = account.failureNotices ?? DEFAULT_WHATSAPP_FAILURE_NOTICES;
+        return {
+          workspaceId: account.workspaceId,
+          failureNotices:
+            !supportsUz && failureNotices.language === "uz"
+              ? { ...failureNotices, language: "system" }
+              : failureNotices,
+        };
+      }),
     });
-  let input: ReturnType<typeof parseSetWhatsAppFailureNoticesInput>;
-  try {
-    input = parseSetWhatsAppFailureNoticesInput(body);
-  } catch {
+  const input = validInput(parseSetWhatsAppFailureNoticesInput, body, sourceText("error.team.requestFailed"));
+  if (!supportsUz && input.failureNotices.language === "uz")
     throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
   await runCauseEffect(messaging.setWhatsAppFailureNotices(input.workspaceId, input.failureNotices));
   return json(200, {});
 }

@@ -2,6 +2,12 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "エージェントの接続済みアプリを使う",
+  "server.mcp.appsShort": "アプリ",
+  "server.mcp.place": "アプリの実行場所",
+  "server.mcp.placeLocal": "このサーバーのコンピューター",
+  "server.mcp.placeLocalHint": "ローカルアドレスを使用します。ほかのコンピューターからは接続できません。",
+  "server.mcp.placeRemote": "別のコンピューターまたはクラウド",
   "server.mcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "server.connection.planEnded": "{name} のプランが終了しました",
   "server.connection.wakeFailed": "{name} を起動できませんでした",
@@ -26,6 +32,14 @@ export const messages = {
   "server.connection.loadingHint": "このサーバーの読み込み中に、別のサーバーを選択できます。",
   "server.connection.cachedHint":
     "読み込み済みのコンテンツと下書きは保持されます。再接続後にサーバーの操作が再開されます。",
+  "server.connection.waitingMessages": { other: "{name} が復帰したら {count} 件のメッセージを送信します。" },
+  "server.connection.editWaiting": "下書きに移動",
+  "server.connection.offlineReason":
+    "コンピュータがスリープ中か電源オフ、または OpenBot が閉じている可能性があります。復帰すると OpenBot が自動的に再接続します。",
+  "server.connection.offlineOwnerStep":
+    "Mac または Windows の場合は、そのコンピュータの OpenBot の設定で「{setting}」をオンにしてください。「{publish}」がオンになっていることも確認してください。",
+  "server.connection.offlineMemberStep": "オフラインのままの場合は、所有者に起動を依頼してください。",
+  "server.connection.lastOnline": "最終オンライン: {time}",
   "server.connection.computerOffline":
     "{name} はオフラインです。そのコンピューターの電源が入っていて OpenBot が開いていること、また「サーバーの設定」>「メンバー」で「このサーバーを公開」がオンになっていることを確認してください。",
   "server.connection.conversationFailed": "会話を読み込めませんでした。もう一度お試しください。",
@@ -100,7 +114,9 @@ export const messages = {
   "server.add.use.personal": "個人",
   "server.add.use.work": "業務",
   "server.add.license.people": "業務で使う人数",
-  "server.add.license.minimum": { other: "現在 {count} 人がサーバーを使っているため、これより少なくは選べません。" },
+  "server.add.license.minimum": {
+    other: "現在 {count} 件のライセンスが割り当て済みのため、これより少なくは選べません。",
+  },
   "server.add.license.bundle": "セット −{percent}%",
   "server.add.license.included": "{license}付き",
   "server.add.license.includedTrial": "{license}付き（{date}まで無料）",
@@ -130,6 +146,8 @@ export const messages = {
     "OpenBot はサーバーを停止し、エージェント、チャット、ファイルをゴミ箱に移動します。",
   "server.local.deleteDefaultDescription":
     "OpenBot は再起動します。データベース、チャット、エージェントのフォルダは 30 日間保管した後、システムのゴミ箱に移動します。共有ファイル、ダウンロード、他のサーバーはそのまま残ります。",
+  "server.local.deleteSharedDescription":
+    "OpenBot は再起動し、このサーバーをあなたのアカウントから削除します。このコンピューターの別のアカウントがまだ使用しているため、エージェント、チャット、ファイルはこのコンピューターに残ります。",
   "server.local.pairingHost": "Mobile Connect は {name} を使用します。",
   "server.local.pairingUnavailable":
     "自分が所有するサーバーを選択してスマートフォンをペアリングするか、スマートフォンでサインインしてください。",
@@ -138,6 +156,10 @@ export const messages = {
   "server.local.restore": "サーバーを復元",
   "server.local.restoreDescription":
     "OpenBot はローカルファイルを復元して再起動します。メンバーの再招待が必要な場合があります。",
+  "server.local.leftDescription":
+    "このコンピューターの別のアカウントが、このサーバーのエージェント、チャット、ファイルをまだ使用しています。サーバーは自分のアカウントに再び追加できます。",
+  "server.local.rejoinDescription":
+    "OpenBot はこのサーバーをあなたのアカウントに再び表示し、再起動します。メンバーの再招待が必要な場合があります。",
   "server.local.discard": "ゴミ箱に移動",
   "server.local.discardDescription":
     "ファイルを今すぐシステムのゴミ箱に移動します。以後、OpenBot でこのサーバーを復元できなくなります。",
@@ -460,7 +482,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのスレッド上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
-  "server.settings.agentTaskLimitDescription": "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+  "server.settings.agentTaskLimitDescription":
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "server.settings.agentLimit": "このサーバーのエージェント",
   "server.settings.agentLimitDescription": {
@@ -502,6 +525,8 @@ export const messages = {
     "メンバーが使えるエージェントを選びます。メンバーには、全員と自分のロールのうち最も高いアクセス権が適用されます。オーナーと管理者はすべてのエージェントを使えます。",
   "server.settings.remoteOnline": "ホストはオンラインです。公開設定はオーナーが管理しています。",
   "server.settings.remoteOffline": "ホストはオフラインです。公開設定はオーナーが管理しています。",
+  "server.settings.thisComputerPublication":
+    "サインインしている間、OpenBot はこのコンピューター上のサーバーを公開します。",
   "server.settings.reachable": "オンラインでアクセスできます。招待されたユーザーのみがサインインできます。",
   "server.settings.notReachable": "オンラインでアクセスできません。既存のメンバーと招待はそのまま残ります。",
   "server.settings.notPublished": "オンラインでアクセスできません。",
@@ -618,6 +643,21 @@ export const messages = {
   "server.invite.description":
     "1 回限りの招待は 24 時間後に期限切れになります。永続リンクは期限切れにならず、リンクを持つすべてのユーザーが使用できます。",
   "server.invite.method": "招待の方法",
+  "server.organization.owner": "このサーバーは {name} のものです",
+  "server.organization.access": "参加できるのは、ライセンスを持つ人だけです。",
+  "server.organization.inviteDescription":
+    "1 回限りの招待は 24 時間後に期限切れになります。固定リンクに期限はありません。",
+  "server.organization.emailHint":
+    "ライセンスのない人を招待できるのは、組織の所有者または管理者だけです。空いているライセンスが割り当てられます。",
+  "server.organization.linkHint":
+    "リンクで参加できるのは、すでにライセンスを持つ人だけです。ライセンスを渡すには、メールで招待してください。",
+  "server.organization.guest": "ゲスト",
+  "server.organization.guestLicense": "別の組織のライセンス",
+  "server.organization.noLicense": "ライセンスなし",
+  "server.organization.unlicensed":
+    "ライセンスのない人も引き続きアクセスできます。設定 > お支払い でライセンスを割り当ててください。",
+  "server.organization.unlicensedAdmin":
+    "ライセンスのない人も引き続きアクセスできます。組織の管理者がライセンスを割り当てられます。",
   "server.invite.email": "メール",
   "server.invite.link": "招待リンク",
   "server.invite.permaLink": "永続リンク",
@@ -638,6 +678,18 @@ export const messages = {
     "期限切れにならず、何度でも使用できます。このリンクを持つすべてのユーザーが参加できます。無効にするには取り消してください。",
   "server.invite.full": {
     other: "このサーバーのメンバーは上限の {count} 人です。新しい人を招待するには、メンバーを削除してください。",
+  },
+  "server.invite.planFull": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、「お支払い」でプランを変更してください。",
+  },
+  "server.invite.fullLicense": {
+    other:
+      "このサーバーのメンバーは上限の {count} 人です。さらに招待するには、設定 > お支払い でライセンスを追加してください。サーバーにはライセンス 1 件につき 1 人が参加できるようになります。",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
   },
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
@@ -817,8 +869,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "ファイル転送",
   "server.update.reason.browserControl": "エージェントによるブラウザー操作",
   "server.update.reason.updateOperation": "別のアップデート手順",
+  "server.update.reason.temporarySpace": "サーバーの一時ファイル用の空き容量",
   "server.update.reason.initialization": "OpenBot の起動",
   "server.update.reason.openQuestion": "エージェントの質問への回答",
+  "server.update.reason.computerInUse": "あなたの離席",
+  "server.update.reason.unsavedWork": "未保存のテキストまたはファイル",
+  "server.update.reason.openWindow": "開いている OpenBot ウインドウ",
+  "server.update.reason.openTerminal": "開いているターミナル",
+  "server.update.reason.voiceCall": "音声通話または録音",
+  "server.update.reason.battery": "電源アダプタの接続",
+  "server.update.reason.routineDue": "まもなく始まるルーティン",
+  "server.update.reason.releaseCheck": "リリースの確認",
+  "server.update.reason.clientUse": "このサーバーを使用中の人",
   "server.update.reason.other": "その他の作業",
   "server.restartNotice.waitingTitle": "{name} はアップデートをインストールするため再起動します",
   "server.restartNotice.waitingVersionTitle": "{name} は OpenBot {version} をインストールするため再起動します",
@@ -910,7 +972,7 @@ export const messages = {
   "server.computer.approve.computerUse": "このコンピューターのマウス、キーボード、画面を使う: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "拒否",
   "server.computer.approve.allow": "許可",
-  "server.computer.approve.always": "このエージェントを常に許可",
+  "server.computer.approve.always": "共有をオフにするまでこのエージェントを許可",
   "server.settings.computerName": "コンピュータ名",
   "server.settings.computerNameDescription":
     "エージェントはこのコンピュータをこの名前で呼びます。共有しているすべてのサーバーで同じ名前が表示されます。空にするとシステム名を使います。",

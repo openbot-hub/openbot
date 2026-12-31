@@ -2,6 +2,12 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "使用代理已连接的应用",
+  "server.mcp.appsShort": "应用",
+  "server.mcp.place": "应用运行位置",
+  "server.mcp.placeLocal": "在此服务器的计算机上",
+  "server.mcp.placeLocalHint": "使用本地地址。其他计算机无法连接。",
+  "server.mcp.placeRemote": "在另一台计算机或云端",
   "server.mcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "server.connection.planEnded": "{name} 的套餐已到期",
   "server.connection.wakeFailed": "{name} 启动失败",
@@ -23,8 +29,19 @@ export const messages = {
   "server.connection.planHint": "打开账号设置，查看服务器套餐。",
   "server.connection.loadingHint": "加载期间，你可以选择其他服务器。",
   "server.connection.cachedHint": "已加载的内容和草稿会保留。重新连接后，服务器操作会继续。",
+  "server.connection.waitingMessages": {
+    one: "{name} 恢复后将发送 {count} 条消息。",
+    other: "{name} 恢复后将发送 {count} 条消息。",
+  },
+  "server.connection.editWaiting": "移到草稿",
+  "server.connection.offlineReason":
+    "这台电脑可能已休眠或关机，或者 OpenBot 已在上面关闭。恢复后，OpenBot 会自动重新连接。",
+  "server.connection.offlineOwnerStep":
+    "如果是 Mac 或 Windows 电脑，请在它的 OpenBot 设置中打开“{setting}”，并确认“{publish}”已打开。",
+  "server.connection.offlineMemberStep": "如果一直离线，请联系它的所有者启动它。",
+  "server.connection.lastOnline": "上次在线：{time}",
   "server.connection.computerOffline":
-    "{name} 已离线。请确认它的电脑已开机并打开了 OpenBot，且已在服务器设置 > 成员中打开发布该服务器。",
+    "{name} 已离线。请确认它的电脑已开机并打开了 OpenBot，且已在服务器选项 > 成员管理中打开“发布此服务器”。",
   "server.connection.conversationFailed": "无法加载对话。请重试。",
   "server.connection.panelsFailed": "部分工作区面板无法加载。请重试。",
   "server.connection.retry": "再试一次",
@@ -95,7 +112,7 @@ export const messages = {
   "server.add.use.personal": "个人",
   "server.add.use.work": "工作",
   "server.add.license.people": "工作人数",
-  "server.add.license.minimum": { other: "目前有 {count} 人在使用你的服务器，因此不能选择更少。" },
+  "server.add.license.minimum": { other: "目前已分配 {count} 份许可证，因此不能选择更少。" },
   "server.add.license.bundle": "组合 −{percent}%",
   "server.add.license.included": "包含{license}",
   "server.add.license.includedTrial": "包含{license}，{date} 前免费",
@@ -121,12 +138,17 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot 会停止该服务器，并将其助手、对话和文件移到回收站。",
   "server.local.deleteDefaultDescription":
     "OpenBot 将重新启动。数据库、聊天和智能体文件夹将保留 30 天，随后移至系统回收站。共享文件、下载内容和其他服务器保持不变。",
+  "server.local.deleteSharedDescription":
+    "OpenBot 将重新启动，并从你的账号中移除此服务器。这台电脑上的另一个账号仍在使用它，因此智能体、聊天和文件会保留在这台电脑上。",
   "server.local.pairingHost": "Mobile Connect 使用 {name}。",
   "server.local.pairingUnavailable": "请选择你拥有的服务器来配对手机，或直接在手机上登录。",
   "server.local.deletedDefault": "已删除的本地服务器",
   "server.local.retention": "删除后 30 天内可恢复此服务器。",
   "server.local.restore": "恢复服务器",
   "server.local.restoreDescription": "OpenBot 将恢复本地文件并重新启动。你可能需要重新邀请成员。",
+  "server.local.leftDescription":
+    "这台电脑上的另一个账号仍在使用此服务器的智能体、聊天和文件。你可以将此服务器重新添加到你的账号。",
+  "server.local.rejoinDescription": "OpenBot 将在你的账号中重新显示此服务器并重新启动。你可能需要重新邀请成员。",
   "server.local.discard": "移至回收站",
   "server.local.discardDescription": "OpenBot 将立即把文件移至系统回收站。之后你将无法在 OpenBot 中恢复此服务器。",
   "server.local.deleting": "正在删除服务器…",
@@ -453,7 +475,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "无限制",
   "server.settings.turnLimitsLoadFailed": "无法加载此服务器的话题数限制。",
   "server.settings.agentTaskLimit": "每个助手的并行话题数",
-  "server.settings.agentTaskLimitDescription": "没有自身限制的每个助手可以同时运行的话题数。",
+  "server.settings.agentTaskLimitDescription":
+    "没有自身限制的每个助手可以同时运行的话题数。大于 8 时，助手还可以自行启动更多话题。",
   "server.settings.agentTaskLimitDefault": "默认（{count}）",
   "server.settings.agentLimit": "此服务器上的助手",
   "server.settings.agentLimitDescription": {
@@ -498,6 +521,7 @@ export const messages = {
     "该服务器的成员、角色和智能体访问权限的变更，最新的在前。主机保留最近 500 条变更。",
   "server.settings.remoteOnline": "主机在线。发布状态由其所有者控制。",
   "server.settings.remoteOffline": "主机离线。发布状态由其所有者控制。",
+  "server.settings.thisComputerPublication": "你登录期间，OpenBot 会发布这台电脑上的服务器。",
   "server.settings.reachable": "可通过网络访问。只有受邀的人可以登录。",
   "server.settings.notReachable": "无法通过网络访问。现有成员和邀请仍然保留。",
   "server.settings.notPublished": "无法通过网络访问。",
@@ -640,6 +664,16 @@ export const messages = {
   "server.invite.title": "邀请他人",
   "server.invite.description": "一次性邀请会在 24 小时后过期。永久链接永不过期，任何拿到它的人都可以使用。",
   "server.invite.method": "邀请的方式",
+  "server.organization.owner": "此服务器属于 {name}",
+  "server.organization.access": "只有拥有许可证的人可以加入。",
+  "server.organization.inviteDescription": "一次性邀请在 24 小时后过期。永久链接永不过期。",
+  "server.organization.emailHint": "只有该组织的所有者或管理者可以邀请没有许可证的人。对方会获得一份空闲许可证。",
+  "server.organization.linkHint": "只有已拥有许可证的人可以通过链接加入。要给某人许可证，请通过邮件邀请。",
+  "server.organization.guest": "访客",
+  "server.organization.guestLicense": "来自其他组织的许可证",
+  "server.organization.noLicense": "无许可证",
+  "server.organization.unlicensed": "没有许可证的人会保留访问权限。请在设置的账单中为他们分配许可证。",
+  "server.organization.unlicensedAdmin": "没有许可证的人会保留访问权限。该组织的管理者可以为他们分配许可证。",
   "server.invite.email": "电子邮件",
   "server.invite.link": "链接邀请",
   "server.invite.permaLink": "长期有效的链接",
@@ -659,6 +693,16 @@ export const messages = {
   "server.invite.permaHint": "永不过期，可多次使用。任何拿到此链接的人都可以加入；撤销后即可停用。",
   "server.invite.full": {
     other: "该服务器成员已达上限 {count} 人，请先移除成员再邀请新成员。",
+  },
+  "server.invite.planFull": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请在“账单与付款”中更改套餐。",
+  },
+  "server.invite.fullLicense": {
+    other:
+      "该服务器成员已达上限 {count} 人。要邀请更多人，请在“设置 > 账单与付款”中增加许可证。之后，每份许可证可让一人加入你的服务器。",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请让拥有者更改套餐。",
   },
   "server.invite.qrLabel": "邀请用的二维码",
   "server.invite.qrDescription": "在 OpenBot 手机版中扫描此二维码，即可加入此服务器。",
@@ -823,8 +867,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "文件传输结束",
   "server.update.reason.browserControl": "助手对浏览器的控制",
   "server.update.reason.updateOperation": "另一个更新步骤完成",
+  "server.update.reason.temporarySpace": "服务器临时文件空间的释放",
   "server.update.reason.initialization": "OpenBot 的启动",
   "server.update.reason.openQuestion": "助手所提问题的回答",
+  "server.update.reason.computerInUse": "你对电脑的使用",
+  "server.update.reason.unsavedWork": "未保存的文本或文件处理",
+  "server.update.reason.openWindow": "打开的 OpenBot 窗口关闭",
+  "server.update.reason.openTerminal": "打开的终端关闭",
+  "server.update.reason.voiceCall": "语音通话或录音",
+  "server.update.reason.battery": "接通电源",
+  "server.update.reason.routineDue": "即将开始的自动化任务",
+  "server.update.reason.releaseCheck": "版本检查",
+  "server.update.reason.clientUse": "其他人对此服务器的使用",
   "server.update.reason.other": "其他工作结束",
   "server.restartNotice.waitingTitle": "{name} 需重启来安装更新",
   "server.restartNotice.waitingVersionTitle": "{name} 需重启来安装 OpenBot {version}",
@@ -914,7 +968,7 @@ export const messages = {
   "server.computer.approve.computerUse": "使用这台电脑的鼠标、键盘和屏幕：{tool}\n\n{arguments}",
   "server.computer.approve.deny": "不允许",
   "server.computer.approve.allow": "允许",
-  "server.computer.approve.always": "始终允许该助手",
+  "server.computer.approve.always": "关闭共享前始终允许该助手",
   "server.settings.computerName": "电脑名称",
   "server.settings.computerNameDescription":
     "助手用这个名称称呼这台电脑。你与之共享的所有服务器都看到同一个名称。留空则使用系统名称。",

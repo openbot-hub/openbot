@@ -34,7 +34,6 @@ import type {
   RemoteControlPolicy,
   RemoteControlPolicySettings,
   RemoteDesktopDisplay,
-  RemoteDesktopIceServer,
   RemoteDesktopSetupAction,
   SendDirectMessageInput,
   SetTeamTypingInput,
@@ -59,11 +58,14 @@ import {
   type WorkflowGraph,
 } from "@openbot/contracts/ipc";
 import type { AndroidLiveUpdateRelayPush, LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import type { IceServer } from "@openbot/contracts/signal-protocol/messages";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartState } from "@openbot/contracts/team-protocol/host-update-v1";
 import type { WorkflowSpotEvent, WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { toTeamInvite } from "@openbot/team-client/remote-directory";
+import type { RequestReminder } from "@openbot/team-client/request-reminders";
 import {
   Cause,
   Context,
@@ -78,7 +80,8 @@ import {
   Semaphore,
 } from "effect";
 import type { AgentService } from "../backend/agent-service";
-import type { ChannelService } from "../backend/channel-service";
+import type { ChannelService, ChannelWorkFailure } from "../backend/channel-service";
+import { errorCode } from "../backend/database/database-rows";
 import type { TeamChatStore } from "../backend/team-chat-store";
 import type { AgentAccessStore } from "./agent-access-store";
 import { type AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
@@ -89,10 +92,13 @@ import {
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
 import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
+import type { LocalServerKeys } from "./local-server-child";
 import { notificationRulesQuietAgents } from "./notification-rule-filters";
 import type { NotificationRulesStore } from "./notification-rules-store";
 import type { PushNotificationStore } from "./push-notification-store";
 import {
+  type ChannelFailureSource,
+  type FailedChannelWork,
   type NotificationRelayRequest,
   PushNotificationSendFailure,
   PushNotificationService,
@@ -105,12 +111,8 @@ import {
 import type { RemoteControlPolicyStore } from "./remote-control-policy-store";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import {
-  LOCAL_TEST_MEMBER_ID,
-  RemoteScreenGateway,
-  type RemoteScreenGatewayCreateRuntime,
-  remoteControlDeclined,
-} from "./remote-screen-gateway";
+import { LOCAL_TEST_MEMBER_ID, RemoteScreenGateway, remoteControlDeclined } from "./remote-screen-gateway";
+import type { DevelopmentRemoteServerConnection } from "./remote-server-manager";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { memberAuditChanges, memberAuditName, type ServerAuditStore } from "./server-audit-store";
 import { OWNER_PIN_KEY, type SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
@@ -134,6 +136,7 @@ const logger = createOpenBotLogger("host-service");
 const REMOTE_CONTROL_QUESTION_MS = 30_000;
 const CONNECTED_MEMBER_DIRECTORY_GAP_MS = 60_000;
 const CONNECTED_DIRECTORY_RECHECK_MS = 5 * 60_000;
+const OWNER_ONLY_DIRECTORY_GAP_MS = 60 * 60_000;
 
 interface HostEvents {
   changed: [status: HostStatus];
@@ -183,6 +186,7 @@ interface HostServiceOptions {
   backgroundProcesses?: ForwardedApiOptions["backgroundProcesses"];
   liveVoice?: ForwardedApiOptions["liveVoice"];
   geminiLive?: ForwardedApiOptions["geminiLive"];
+  spokenReplies?: ForwardedApiOptions["spokenReplies"];
   voiceTranscription?: ForwardedApiOptions["voiceTranscription"];
   clientBrowser?: ForwardedApiOptions["clientBrowser"];
   clientComputer?: ForwardedApiOptions["clientComputer"];
@@ -251,18 +255,17 @@ interface HostServiceOptions {
   remoteDesktopRuntimePaths?: RemoteDesktopRuntimePaths | null;
   systemVersion?: string;
   remoteDesktopStateDirectory?: string;
-  createRemoteDesktopRuntime?: RemoteScreenGatewayCreateRuntime;
   getRemoteDesktopRuntimeCredentials?: () => Effect.Effect<{ username: string; password: string }, RemoteWorkflowError>;
   getRemoteDesktopDisplays?: () => RemoteDesktopDisplay[];
   getRemoteDesktopDisplayScreenOrigin?: (displayId: string) => { x: number; y: number } | undefined;
   remoteDesktopScreenLocked?: () => boolean;
   wakeRemoteDesktopScreen?: () => void;
-  getRemoteDesktopIceServers?: () => Effect.Effect<RemoteDesktopIceServer[], RemoteWorkflowError>;
+  holdRemoteDesktopDisplayAwake?: (ended: () => void) => () => void;
+  getRemoteDesktopIceServers?: () => Effect.Effect<IceServer[], RemoteWorkflowError>;
   writeRemoteDesktopClipboard?: (text: string) => void;
   remoteControlPolicy?: RemoteControlPolicyStore;
   askRemoteControl?: (memberName: string) => Effect.Effect<boolean, RemoteWorkflowError>;
   platform?: "darwin" | "win32" | "linux";
-  unattended?: boolean;
   teamWebRtcBridge?: TeamWebRtcBridge;
   peerMemberChanged?: (peerId: string, membershipId: string | null) => void;
   privateNetwork?: () => boolean;
@@ -280,6 +283,7 @@ interface HostServiceOptions {
     hostId: string,
     handover: HostKeyHandover,
   ) => Effect.Effect<"accepted" | "refused", RemoteWorkflowError>;
+  localKeys?: Pick<LocalServerKeys, "published" | "request">;
   onKeyRotated?: () => void;
   onServerReplaced?: () => void;
   requireReplaceableServer?: () => void;
@@ -308,9 +312,11 @@ interface HostServiceOptions {
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
   pushNotificationStore?: PushNotificationStore;
   hostComputerInUse?: (event: AgentEvent | null, awayAfterMs: number) => boolean;
+  requestReminderSent?: (reminder: RequestReminder) => void;
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
   workflowNotices?: WorkflowNoticeSource;
   taskReports?: TaskReportSource;
+  channelFailures?: ChannelFailureSource;
   awayAfterMs?: number;
   verifyRemoteSessionTicket?: (ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>;
   teamHostLink?: TeamHostLink;
@@ -385,10 +391,12 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #localPublish = Semaphore.makeUnsafe(1);
   #webRtcOnline = false;
   #unreachedSignalUrl: string | null = null;
+  #loggedStartFailure: string | null = null;
   #boundAccountId: string | null | undefined = undefined;
   #legacyCredentialRemoved = false;
   #adoptedReaderKey: string | null = null;
   #directoryReadAt = 0;
+  #ownerIsOnlyMember = false;
   #directoryRecheck: Fiber.Fiber<never> | null = null;
   readonly #appSenders = new WeakSet<ConversationMessageSender>();
   readonly #remoteControlStreams = new Map<string, string>();
@@ -399,11 +407,11 @@ export class HostService extends EventEmitter<HostEvents> {
       ...options,
       localDevelopmentHost: options.localDevelopmentHost ?? false,
     };
-    this.#status = initialHostStatus(options.store.getIdentity(), options.unattended ?? false);
+    this.#status = initialHostStatus(options.store.getIdentity());
     const logDirectory = options.logDirectory;
     this.#remoteScreen = new RemoteScreenGateway({
       platform: options.platform ?? normalizeRemoteDesktopPlatform(process.platform),
-      unattended: options.unattended ?? false,
+      unattended: false,
       systemVersion: options.systemVersion,
       runtimePaths: options.remoteDesktopRuntimePaths ?? null,
       runtimeStateDirectory: options.remoteDesktopStateDirectory ?? ".openbot-remote-desktop",
@@ -415,10 +423,10 @@ export class HostService extends EventEmitter<HostEvents> {
       sessionDisconnected: windowsSessionDisconnected,
       screenLocked: options.remoteDesktopScreenLocked,
       wakeScreen: options.wakeRemoteDesktopScreen,
+      holdDisplayAwake: options.holdRemoteDesktopDisplayAwake,
       getIceServers:
         options.getRemoteDesktopIceServers ??
         (() => Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.host.iceServersMissing")) }))),
-      ...(options.createRemoteDesktopRuntime ? { createRuntime: options.createRemoteDesktopRuntime } : {}),
       ...(options.writeRemoteDesktopClipboard ? { writeClipboard: options.writeRemoteDesktopClipboard } : {}),
       ...(logDirectory
         ? {
@@ -500,6 +508,7 @@ export class HostService extends EventEmitter<HostEvents> {
             const agentIds = options.agents.listAgents().map((agent) => agent.id);
             return notificationRulesQuietAgents(rules, agentIds, "phone", Date.now());
           },
+          notifiedReplies: (sessionId) => this.#pushNotifications?.notifiedReplies(sessionId) ?? null,
           logger,
         })
       : undefined;
@@ -513,6 +522,8 @@ export class HostService extends EventEmitter<HostEvents> {
             ...(options.workflowNotices === undefined ? {} : { workflowNotices: options.workflowNotices }),
             ...(options.agents.followUps && { followUps: options.agents.followUps }),
             ...(options.taskReports === undefined ? {} : { taskReports: options.taskReports }),
+            ...(options.channelFailures === undefined ? {} : { channelFailures: options.channelFailures }),
+            failedChannelWork: (failure) => this.failedChannelWork(failure),
             workflowDetail: (workflowId) => this.#workflowDetail(workflowId),
             workflowAllows: (viewer, graph, need) => this.#workflowAllows(viewer, graph, need),
             store: pushNotificationStore,
@@ -541,6 +552,7 @@ export class HostService extends EventEmitter<HostEvents> {
               memberId === options.store.getOwnerMemberId() &&
               (options.hostComputerInUse?.(event, awayAfterMs) ?? false),
             memberRules: (memberId) => options.notificationRules?.savedRules(this.#notificationKey(memberId)) ?? null,
+            ...(options.requestReminderSent && { requestReminderSent: options.requestReminderSent }),
             memberLevels: (memberId) => {
               const key = this.#notificationKey(memberId);
               return {
@@ -550,6 +562,7 @@ export class HostService extends EventEmitter<HostEvents> {
             },
             liveActivityShows: (sessionId, subject, alert, startedAt) =>
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
+            replyNotificationSettled: (sessionId) => this.#liveActivityPush?.replyNotificationSettled(sessionId),
             channelForThread: (threadId) => this.channelForThread(threadId),
             logger,
           })
@@ -590,6 +603,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.backgroundProcesses === undefined ? {} : { backgroundProcesses: options.backgroundProcesses }),
       ...(options.liveVoice === undefined ? {} : { liveVoice: options.liveVoice }),
       ...(options.geminiLive === undefined ? {} : { geminiLive: options.geminiLive }),
+      ...(options.spokenReplies === undefined ? {} : { spokenReplies: options.spokenReplies }),
       ...(options.voiceTranscription === undefined ? {} : { voiceTranscription: options.voiceTranscription }),
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
@@ -672,6 +686,7 @@ export class HostService extends EventEmitter<HostEvents> {
           store: options.store,
           appVersion: options.appVersion,
           transferDirectory: join(options.logDirectory ?? ".openbot-remote", "transfers"),
+          readCompatibility: (protocol) => this.#api.readCompatibility(protocol),
           renewSignal: (hostId, failedSignalUrl) =>
             Effect.gen(function* () {
               const issueTicket = options.issueRemoteHostTicket;
@@ -886,13 +901,21 @@ export class HostService extends EventEmitter<HostEvents> {
     return reasons;
   }
 
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return this.#webrtcGateway?.hasRequestRunningFor(milliseconds) ?? false;
+  }
+
+  hasWebRtcDevices(): boolean {
+    return this.#webrtcGateway?.hasWebRtcDevices() ?? false;
+  }
+
   unbindChangedAccount(user: CentralAuthUser | null): void {
     const nextAccountId = user?.id ?? null;
     if (this.#boundAccountId === undefined || this.#boundAccountId === nextAccountId) return;
     if (!this.#options.store.configured) return;
     this.#runtimeGeneration += 1;
     this.#options.store.unbindActiveHost();
-    this.#status = initialHostStatus(null, this.#options.unattended ?? false);
+    this.#status = initialHostStatus(null);
     this.emit("changed", this.getStatus());
   }
 
@@ -910,8 +933,10 @@ export class HostService extends EventEmitter<HostEvents> {
       if (this.#boundAccountId !== undefined) {
         this.#runtimeGeneration += 1;
         yield* this.#attemptTeardown(this.#stopRuntime());
-        yield* this.#attemptTeardown(this.#startOperation ? Fiber.join(this.#startOperation) : Effect.void);
-        yield* this.#attemptTeardown(this.#stopRuntime());
+        if (this.#startOperation) {
+          yield* this.#attemptTeardown(Fiber.join(this.#startOperation));
+          yield* this.#attemptTeardown(this.#stopRuntime());
+        }
       }
       let activated = false;
       return yield* Effect.gen({ self: this }, function* () {
@@ -938,13 +963,14 @@ export class HostService extends EventEmitter<HostEvents> {
     if (identity && identity.serverId === previousServerId) {
       this.#setStatus({
         configured: true,
-        serverName: identity.serverName,
+        serverName: identity.chosenServerName,
         logoUrl: identity.logoVersion ? serverLogoUrl(identity.logoVersion) : null,
         appearance: identity.appearance,
         enabledOnLaunch: identity.enabledOnLaunch,
       });
     } else {
-      this.#status = initialHostStatus(identity, this.#options.unattended ?? false);
+      this.#loggedStartFailure = null;
+      this.#status = initialHostStatus(identity);
       this.emit("changed", this.getStatus());
     }
     if (identity) {
@@ -964,16 +990,20 @@ export class HostService extends EventEmitter<HostEvents> {
       this: HostService,
       input: ConfigureHostInput,
       background = false,
+      enabledOnLaunch = false,
     ): Effect.fn.Return<HostStatus, RemoteWorkflowError> {
-      if (this.#options.defaultServerDeleted)
+      if (this.#options.defaultServerDeleted || this.#options.store.leftHost(this.#signedInAccountId()))
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
       const optionalRegisterRemoteHost = this.#options.registerRemoteHost;
       const optionalUpdateRemoteHostLogo = this.#options.updateRemoteHostLogo;
       const account = yield* remoteDecode(() => this.#options.getSignedInUser());
-      const identity = yield* this.#options.store.configureWithAccount(input.serverName, account, input.logo);
+      const identity = yield* this.#options.store.configureWithAccount(input.serverName, account, input.logo, {
+        enabledOnLaunch,
+        automaticName: background,
+      });
       if (this.#signedInAccountId() !== account.id) {
         this.#options.store.unbindActiveHost();
-        this.#status = initialHostStatus(null, this.#options.unattended ?? false);
+        this.#status = initialHostStatus(null);
         this.emit("changed", this.getStatus());
         return yield* new RemoteWorkflowError({
           cause: new Error(sourceText("error.team.accountChangedDuringCreate")),
@@ -984,10 +1014,10 @@ export class HostService extends EventEmitter<HostEvents> {
         phase: "idle",
         configured: true,
         serverId: identity.serverId,
-        serverName: identity.serverName,
+        serverName: identity.chosenServerName,
         logoUrl: identity.logoVersion ? serverLogoUrl(identity.logoVersion) : null,
         appearance: identity.appearance,
-        enabledOnLaunch: false,
+        enabledOnLaunch: identity.enabledOnLaunch,
         message: null,
       });
       this.#api.refreshPresence();
@@ -1033,7 +1063,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const identity = yield* this.#options.store.updateIdentity(input);
       if (!this.#isActiveHost(identity.serverId)) return this.getStatus();
       this.#setStatus({
-        serverName: identity.serverName,
+        serverName: identity.chosenServerName,
         logoUrl: identity.logoVersion ? serverLogoUrl(identity.logoVersion) : null,
         appearance: identity.appearance,
         message: sourceText("status.host.identityUpdated"),
@@ -1141,8 +1171,10 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #haltRuntime = Effect.fn("HostService.haltRuntime")(function* (this: HostService) {
     this.#runtimeGeneration += 1;
     yield* this.#stopRuntime();
-    if (this.#startOperation) yield* Fiber.join(this.#startOperation).pipe(Effect.ignore);
-    yield* this.#stopRuntime();
+    if (this.#startOperation) {
+      yield* Fiber.join(this.#startOperation).pipe(Effect.ignore);
+      yield* this.#stopRuntime();
+    }
   });
 
   readonly #uploadHostLook = Effect.fn("HostService.uploadHostLook")(
@@ -1178,7 +1210,10 @@ export class HostService extends EventEmitter<HostEvents> {
   ): Effect.fn.Return<string, RemoteWorkflowError> {
     if (!this.#options.handOverRemoteHostKey || !this.#options.registerRemoteHost)
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.keyRotationUnavailable")) });
-    yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
+    if (this.#options.passwordOwner && this.#options.localKeys) {
+      if (!this.#options.localKeys.published)
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.keyRotationUnavailable")) });
+    } else yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
     const { handover, result } = yield* this.#hostKeyLock.withPermit(
       Effect.gen({ self: this }, function* () {
         const handover = yield* this.#options.store.beginKeyRotation();
@@ -1195,15 +1230,33 @@ export class HostService extends EventEmitter<HostEvents> {
     return handover.publicKey;
   });
 
+  readonly resumeLocalKeyRotation = Effect.fn("HostService.resumeLocalKeyRotation")(
+    function* (this: HostService) {
+      if (!this.#options.localKeys) return;
+      const result = yield* this.#resolvePendingKeyRotation();
+      if (result === "accepted") this.#api.refreshIdentity();
+      if (result === "none") yield* this.#confirmLocalKey();
+    },
+    (operation) => this.#hostKeyLock.withPermit(operation),
+  ).bind(this);
+
+  readonly #confirmLocalKey = Effect.fn("HostService.confirmLocalKey")(function* (this: HostService) {
+    const publicKey = this.#options.store.getIdentity()?.publicKey;
+    if (publicKey && this.#options.localKeys) yield* this.#options.localKeys.request({ publicKey });
+  });
+
   readonly #resolvePendingKeyRotation = Effect.fn("HostService.resolvePendingKeyRotation")(function* (
     this: HostService,
   ): Effect.fn.Return<"accepted" | "refused" | "none", RemoteWorkflowError> {
     const handover = this.#options.store.getPendingKeyHandover();
     const handOver = this.#options.handOverRemoteHostKey;
     if (!handover || !handOver) return "none";
-    const result = yield* handOver(handover.hostId, handover);
+    const result = yield* this.#options.localKeys
+      ? this.#options.localKeys.request({ handover })
+      : handOver(handover.hostId, handover);
     if (result === "accepted") yield* this.#options.store.completeKeyRotation(handover);
     else yield* this.#options.store.discardKeyRotation(handover);
+    if (this.#options.localKeys) yield* this.#confirmLocalKey();
     return result;
   });
 
@@ -1231,6 +1284,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly register = Effect.fn("HostService.register")(function* (this: HostService) {
     if (this.#options.defaultServerDeleted || this.#boundAccountId !== this.#signedInAccountId()) return;
     if (!this.#options.store.configured) {
+      if (this.#options.store.leftHost(this.#signedInAccountId())) return;
       yield* this.configure({ serverName: "OpenBot" }, true);
       return;
     }
@@ -1240,12 +1294,24 @@ export class HostService extends EventEmitter<HostEvents> {
     yield* this.#registerRemoteHost(register, yield* remoteDecode(() => this.#requiredOwnerMemberId()), true);
   }).bind(this);
 
+  anyHostSaved(): boolean {
+    return this.#options.store.anyHostSaved;
+  }
+
+  readonly publishFirstTime = Effect.fn("HostService.publishFirstTime")(function* (this: HostService) {
+    if (this.#options.defaultServerDeleted || this.anyHostSaved()) return this.getStatus();
+    if (this.#boundAccountId !== this.#signedInAccountId()) return this.getStatus();
+    yield* this.configure({ serverName: "OpenBot" }, false, true);
+    return yield* this.start(true);
+  }).bind(this);
+
   readonly refreshRegistration = Effect.fn("HostService.refreshRegistration")(function* (this: HostService) {
     const register = this.#options.registerRemoteHost;
     if (!register) return;
     yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
     const publicKey = this.#options.store.getIdentity()?.publicKey;
     yield* this.#registerRemoteHost(register, yield* remoteDecode(() => this.#requiredOwnerMemberId()));
+    if (this.#status.message === sourceText("status.host.removed")) this.#setStatus({ message: null });
     const identity = this.#options.store.getIdentity();
     if (identity && identity.publicKey !== publicKey && this.#isActiveHost(identity.serverId))
       this.#api.refreshIdentity();
@@ -1364,7 +1430,12 @@ export class HostService extends EventEmitter<HostEvents> {
       if (yield* this.#cancelSupersededStartEffect(generation)) return this.getStatus();
       yield* this.#options.store.setEnabledOnLaunch(identity.serverId, true);
       if (yield* this.#cancelSupersededStartEffect(generation)) return this.getStatus();
-      this.#setStatus({ phase: "online", enabledOnLaunch: true });
+      this.#setStatus({
+        phase: "online",
+        enabledOnLaunch: true,
+        serverName: this.#options.store.getIdentity()?.chosenServerName ?? null,
+      });
+      this.#noteStarted();
     }).pipe(Effect.result);
     if (Result.isFailure(attempt1)) {
       const error = attempt1.failure.cause;
@@ -1379,6 +1450,7 @@ export class HostService extends EventEmitter<HostEvents> {
         const serverId = this.#options.store.getIdentity()?.serverId;
         if (serverId) yield* this.#options.store.setEnabledOnLaunch(serverId, false);
         if (generation !== this.#runtimeGeneration) return this.getStatus();
+        this.#noteStartFailure(error);
         this.#setStatus({
           phase: "idle",
           enabledOnLaunch: false,
@@ -1388,15 +1460,31 @@ export class HostService extends EventEmitter<HostEvents> {
         });
         return this.getStatus();
       }
+      this.#noteStartFailure(error);
       this.#setStatus({
         phase: "error",
         apiOnline: false,
         apiUrl: null,
-        message: error instanceof Error ? error.message : sourceText("error.host.publishFailed"),
+        message: startFailureMessage(error),
       });
     } else if (attempt1.success !== undefined) return attempt1.success;
     return this.getStatus();
   });
+
+  #noteStartFailure(error: unknown): void {
+    const message = startFailureMessage(error);
+    const reason = errorCode(error) ?? message;
+    if (reason === this.#loggedStartFailure) return;
+    this.#loggedStartFailure = reason;
+    const code = startFailureCode(error);
+    logger.warn(`The server is offline because its start failed: ${message}${code === null ? "" : ` (${code})`}`);
+  }
+
+  #noteStarted(): void {
+    if (this.#loggedStartFailure === null) return;
+    this.#loggedStartFailure = null;
+    logger.info("The server is online after a failed start.");
+  }
 
   readonly startLoopbackOnly = Effect.fn("HostService.startLoopbackOnly")(
     function* (this: HostService): Effect.fn.Return<HostStatus, RemoteWorkflowError, HostApiRuntime> {
@@ -1408,7 +1496,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const apiPort = yield* HostApiRuntime.use((api) => api.start());
       this.#setStatus({
         phase: "online",
-        apiUrl: `http://localhost:${apiPort}`,
+        apiUrl: `http://127.0.0.1:${apiPort}`,
         apiOnline: true,
         message: "Local development host is ready.",
       });
@@ -1468,20 +1556,9 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   readonly createDevelopmentConnection = Effect.fn("HostService.createDevelopmentConnection")(
-    function* (this: HostService): Effect.fn.Return<
-      {
-        serverId: string;
-        serverName: string;
-        apiUrl: string;
-        fingerprint: string;
-        publicKey: string;
-        username: string;
-        sessionToken: string;
-        role: TeamRole;
-      },
-      RemoteWorkflowError,
-      HostApiRuntime
-    > {
+    function* (
+      this: HostService,
+    ): Effect.fn.Return<DevelopmentRemoteServerConnection & { role: TeamRole }, RemoteWorkflowError, HostApiRuntime> {
       const identity = this.#options.store.getIdentity();
       const apiUrl = this.#localApiUrl();
       if (!identity || !apiUrl)
@@ -1520,10 +1597,13 @@ export class HostService extends EventEmitter<HostEvents> {
       this.#runtimeGeneration += 1;
       if (persistPreference)
         yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
+      this.#loggedStartFailure = null;
       this.#setStatus({ phase: "stopping", message: sourceText("status.host.stopping") });
       yield* this.#stopRuntime();
-      if (this.#startOperation) yield* Fiber.join(this.#startOperation);
-      yield* this.#stopRuntime();
+      if (this.#startOperation) {
+        yield* Fiber.join(this.#startOperation);
+        yield* this.#stopRuntime();
+      }
       if (this.#options.store.getIdentity()?.serverId !== serverId) return this.getStatus();
       if (persistPreference && serverId) yield* this.#options.store.setEnabledOnLaunch(serverId, false);
       this.#setStatus({
@@ -1555,6 +1635,8 @@ export class HostService extends EventEmitter<HostEvents> {
           name: member.name,
           avatarUrl: member.avatarUrl,
           ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
+          ...(member.licensed === true ? { licensed: true } : {}),
+          ...(member.guest === true ? { guest: true } : {}),
           role: member.role,
           createdAt: new Date(member.createdAt).toISOString(),
           disabled: member.status !== "active",
@@ -1568,6 +1650,10 @@ export class HostService extends EventEmitter<HostEvents> {
 
   getPresence(): TeamPresenceSnapshot {
     return this.#api.getPresence();
+  }
+
+  activeVoiceCallCount(): number {
+    return this.#api.activeVoiceCallCount();
   }
 
   connectedClientCount(): number {
@@ -1717,17 +1803,7 @@ export class HostService extends EventEmitter<HostEvents> {
 
         const invites = yield* list(hostId);
         if (!this.#isActiveHost(hostId)) return this.#options.store.listInvites();
-        return invites
-          .filter((invite) => invite.revokedAt === null)
-          .map((invite) => ({
-            id: invite.inviteId,
-            role: invite.role,
-            email: invite.email,
-            expiresAt: new Date(invite.expiresAt).toISOString(),
-            usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
-            permanent: invite.permanent,
-            useCount: invite.useCount,
-          }));
+        return invites.filter((invite) => invite.revokedAt === null).map(toTeamInvite);
       }
       return this.#options.store.listInvites();
     },
@@ -1780,9 +1856,12 @@ export class HostService extends EventEmitter<HostEvents> {
           email: updated.email,
           name: updated.name,
           avatarUrl: updated.avatarUrl,
+          ...(updated.chatColor ? { chatColor: updated.chatColor } : {}),
           role: updated.role,
           createdAt: new Date(updated.createdAt).toISOString(),
           disabled: updated.status !== "active",
+          ...(updated.licensed ? { licensed: true } : {}),
+          ...(updated.guest ? { guest: true } : {}),
         };
       }
       const before = this.#options.store.listStoredMembers();
@@ -2005,6 +2084,7 @@ export class HostService extends EventEmitter<HostEvents> {
       keepOwner: this.#options.passwordOwner === true,
     });
     this.#directoryReadAt = Date.now();
+    this.#ownerIsOnlyMember = members.every((member) => member.role === "owner" || member.status !== "active");
     yield* this.#auditMembers(hostId, before, by);
     for (const sessionId of closed) yield* this.#closeLocalSession(sessionId);
     if (closed.length > 0 || membersChanged(before, this.#options.store.listStoredMembers())) {
@@ -2063,7 +2143,7 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #directoryReadWithin(ms: number): boolean {
-    return Date.now() - this.#directoryReadAt < ms;
+    return Date.now() - this.#directoryReadAt < (this.#ownerIsOnlyMember ? OWNER_ONLY_DIRECTORY_GAP_MS : ms);
   }
 
   readonly #refreshAccountDirectory = Effect.fn("HostService.refreshAccountDirectory")(function* (
@@ -2078,6 +2158,7 @@ export class HostService extends EventEmitter<HostEvents> {
         Effect.gen({ self: this }, function* () {
           if (fresh()) return;
           this.#directoryReadAt = Date.now();
+          this.#ownerIsOnlyMember = false;
           const members = yield* listRemoteMembers(hostId);
           if (!this.#isActiveHost(hostId)) return;
           yield* this.#syncRemoteDirectory(hostId, members);
@@ -2182,17 +2263,16 @@ export class HostService extends EventEmitter<HostEvents> {
           useCount: invite.useCount,
         };
         if (input.email) {
-          const email = input.email;
-          const attempt4 = yield* Effect.gen({ self: this }, function* () {
-            yield* this.#options.sendTeamInviteEmail({
-              email,
+          const sent = yield* this.#options
+            .sendTeamInviteEmail({
+              email: input.email,
               serverName: identity.serverName,
               inviteUrl,
               role: input.role,
-            });
-          }).pipe(Effect.result);
-          if (Result.isFailure(attempt4)) {
-            const error = attempt4.failure.cause;
+            })
+            .pipe(Effect.result);
+          if (Result.isFailure(sent)) {
+            const error = sent.failure.cause;
             if (this.#isActiveHost(identity.serverId))
               yield* optionalRevokeRemoteInvite?.(invite.inviteId) ?? Effect.succeed(undefined);
             return yield* new RemoteWorkflowError({ cause: error });
@@ -2229,17 +2309,16 @@ export class HostService extends EventEmitter<HostEvents> {
         useCount: invite.useCount,
       };
       if (invite.email) {
-        const email = invite.email;
-        const attempt3 = yield* Effect.gen({ self: this }, function* () {
-          yield* this.#options.sendTeamInviteEmail({
-            email,
+        const sent = yield* this.#options
+          .sendTeamInviteEmail({
+            email: invite.email,
             serverName: identity.serverName,
             inviteUrl: result.inviteUrl,
             role: input.role,
-          });
-        }).pipe(Effect.result);
-        if (Result.isFailure(attempt3)) {
-          const error = attempt3.failure.cause;
+          })
+          .pipe(Effect.result);
+        if (Result.isFailure(sent)) {
+          const error = sent.failure.cause;
           yield* this.#options.store.revokeInvite(invite.id);
           return yield* new RemoteWorkflowError({ cause: error });
         }
@@ -2339,6 +2418,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #stopRuntime = Effect.fn("HostService.stopRuntime")(function* (this: HostService) {
     this.#webRtcOnline = false;
     this.#directoryReadAt = 0;
+    this.#ownerIsOnlyMember = false;
     const pendingPushes = yield* Effect.forkChild(
       Effect.all([this.#liveActivityPush?.dispose() ?? Effect.void, this.#pushNotifications?.dispose() ?? Effect.void]),
     );
@@ -2435,6 +2515,22 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#options.channels?.store.list(this.channelActor().id, true) ?? [];
   }
 
+  remindPhones(reminder: RequestReminder): void {
+    this.#pushNotifications?.remind(reminder);
+  }
+
+  failedChannelWork({ channelId, taskId, agentId, at, stopped }: ChannelWorkFailure): FailedChannelWork | null {
+    const store = this.#options.channels?.store;
+    if (!store?.exists(channelId) || store.get(channelId).archived) return null;
+    const task = store.task(channelId, taskId);
+    const mark = stopped ? task?.unexpectedStop : task?.failure;
+    if (task?.state !== (stopped ? "paused" : "failed") || mark?.at !== at || mark.revision !== task.revision)
+      return null;
+    const threadId = store.contexts(channelId).find((context) => context.agentId === agentId)?.threadId;
+    const channel = threadId === undefined ? null : this.channelForThread(threadId);
+    return threadId !== undefined && channel ? { channel, threadId } : null;
+  }
+
   channelForThread(threadId: string): { id: string; name: string; sideThreadId?: string } | null {
     const store = this.#options.channels?.store;
     const channelId = store?.channelForThread(threadId);
@@ -2517,13 +2613,13 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 }
 
-function initialHostStatus(identity: TeamIdentity | null, unattended: boolean): HostStatus {
+function initialHostStatus(identity: TeamIdentity | null): HostStatus {
   return {
     phase: identity ? "idle" : "unconfigured",
     configured: Boolean(identity),
     enabledOnLaunch: identity?.enabledOnLaunch ?? false,
     serverId: identity?.serverId ?? null,
-    serverName: identity?.serverName ?? null,
+    serverName: identity?.chosenServerName ?? null,
     logoUrl: identity?.logoVersion ? serverLogoUrl(identity.logoVersion) : null,
     appearance: identity?.appearance ?? null,
     apiUrl: null,
@@ -2531,7 +2627,7 @@ function initialHostStatus(identity: TeamIdentity | null, unattended: boolean): 
     remoteDesktopReady: false,
     remoteDesktopScreenRecordingDenied: false,
     remoteDesktopNeedsX11Session: false,
-    remoteDesktopUnattended: unattended,
+    remoteDesktopUnattended: false,
     remoteDesktopActiveSessions: 0,
     remoteDesktopMaxSessions: 4,
     message: null,
@@ -2553,6 +2649,14 @@ function storedMemberMatches(member: TeamMemberSummary | null, role: TeamRole): 
 
 function membersChanged(before: readonly TeamMemberSummary[], after: readonly TeamMemberSummary[]): boolean {
   return JSON.stringify(before) !== JSON.stringify(after);
+}
+
+function startFailureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : sourceText("error.host.publishFailed");
+}
+
+function startFailureCode(error: unknown): string | null {
+  return errorCode(error) ?? (error instanceof Error ? errorCode(error.cause) : null);
 }
 
 function isOwnerChangedRefusal(error: unknown): boolean {

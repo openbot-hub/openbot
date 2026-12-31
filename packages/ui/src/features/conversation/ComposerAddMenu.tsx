@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CircleDot,
   DropdownMenu,
   LabelTooltip,
@@ -21,6 +22,7 @@ export interface ComposerAddMenuProps {
   onOpenChange?: ((open: boolean) => void) | undefined;
   disabled: boolean;
   onAttach?: (() => void) | undefined;
+  onScreenMode?: (() => void) | undefined;
   onAskScreen?: (() => void) | undefined;
   onPickSkill?: (() => void) | undefined;
   onTeach?: (() => void) | undefined;
@@ -39,12 +41,13 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
   const { t } = useText();
   const [confirmingNewChat, setConfirmingNewChat] = createSignal(false);
   let skillPickerChosen = false;
-  const hasPromptTools = () => Boolean(props.onAskScreen || props.onPickSkill || props.onTeach);
+  const hasPromptTools = () => Boolean(props.onScreenMode || props.onAskScreen || props.onPickSkill || props.onTeach);
   const hasChatTools = () => Boolean(props.onSideQuestion || props.newChat);
+  const hasMenu = () => hasPromptTools() || hasChatTools();
   return (
     <>
       <div class="composer-add-actions">
-        <Show when={hasPromptTools() || hasChatTools()}>
+        <Show when={hasMenu()}>
           <DropdownMenu.Root
             open={props.open ?? false}
             onOpenChange={(open) => {
@@ -60,15 +63,37 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
             gutter={8}
             modal={false}
           >
-            <DropdownMenu.Trigger
-              class="composer-button"
-              aria-label={t("composer.add.label")}
-              disabled={props.disabled}
+            <LabelTooltip
+              content={t(props.onAttach ? "composer.add.tooltip" : "composer.add.label")}
+              disabled={props.open ?? false}
             >
-              <Plus aria-hidden="true" />
-            </DropdownMenu.Trigger>
+              <DropdownMenu.Trigger
+                as={LabelTooltipTrigger}
+                class="composer-button"
+                aria-label={t("composer.add.label")}
+                disabled={props.disabled}
+              >
+                <Plus aria-hidden="true" />
+              </DropdownMenu.Trigger>
+            </LabelTooltip>
             <DropdownMenu.Portal>
               <DropdownMenu.Content aria-label={t("composer.add.label")}>
+                <Show when={props.onAttach}>
+                  {(attach) => (
+                    <DropdownMenu.Item onSelect={() => attach()()}>
+                      <Paperclip aria-hidden="true" />
+                      <span>{t("composer.add.files")}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
+                <Show when={props.onScreenMode}>
+                  {(open) => (
+                    <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                      <AudioLines aria-hidden="true" />
+                      <span>{t("agent.screenAsk.live.title")}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
                 <Show when={props.onAskScreen}>
                   {(ask) => (
                     <DropdownMenu.Item onSelectAfterClose={() => ask()()}>
@@ -79,11 +104,8 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 </Show>
                 <Show when={props.onPickSkill}>
                   <DropdownMenu.Item
-                    onPointerDown={(event) => {
-                      if (event.button === 0) skillPickerChosen = true;
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") skillPickerChosen = true;
+                    onSelect={() => {
+                      skillPickerChosen = true;
                     }}
                   >
                     <Puzzle aria-hidden="true" />
@@ -98,7 +120,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                     </DropdownMenu.Item>
                   )}
                 </Show>
-                <Show when={hasPromptTools() && hasChatTools()}>
+                <Show when={(props.onAttach || hasPromptTools()) && hasChatTools()}>
                   <DropdownMenu.Separator />
                 </Show>
                 <Show when={props.onSideQuestion}>
@@ -134,7 +156,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </Show>
-        <Show when={props.onAttach}>
+        <Show when={!hasMenu() && props.onAttach}>
           {(attach) => (
             <LabelTooltip content={t("composer.add.files")}>
               <LabelTooltipTrigger

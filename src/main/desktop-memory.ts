@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { freemem } from "node:os";
 import { Effect, Fiber } from "effect";
 import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
 
@@ -8,8 +9,12 @@ const CRITICAL_RECOVERY_MS = 30_000;
 const SHORTAGE_WINDOW_MS = 60_000;
 const SYSCTL = "/usr/sbin/sysctl";
 const PRESSURE_LEVEL = "kern.memorystatus_vm_pressure_level";
+const PRESSURE_NORMAL = 1;
 const PRESSURE_WARNING = 2;
 const PRESSURE_CRITICAL = 4;
+const MIB = 1024 * 1024;
+const WINDOWS_CRITICAL_BYTES = 400 * MIB;
+const WINDOWS_NORMAL_BYTES = 1000 * MIB;
 
 interface DesktopMemoryOptions {
   onError: (message: string, error: unknown) => void;
@@ -30,7 +35,8 @@ export class DesktopMemory implements HostMemory {
 
   constructor(options: DesktopMemoryOptions) {
     this.#options = options;
-    this.#readPressure = options.readPressure ?? readPressureLevel;
+    this.#readPressure =
+      options.readPressure ?? (process.platform === "win32" ? readWindowsPressure : readPressureLevel);
   }
 
   start(): void {
@@ -69,20 +75,16 @@ export class DesktopMemory implements HostMemory {
     return () => this.#listeners.delete(listener);
   }
 
-  tick(): Effect.Effect<void> {
-    return this.#tick();
-  }
-
   #sample(): void {
     if (this.#pending) return;
-    const fiber = Effect.runFork(this.#tick());
+    const fiber = Effect.runFork(this.tick());
     this.#pending = fiber;
     fiber.addObserver(() => {
       if (this.#pending === fiber) this.#pending = null;
     });
   }
 
-  #tick = Effect.fn("DesktopMemory.tick")(function* (this: DesktopMemory) {
+  readonly tick = Effect.fn("DesktopMemory.tick")(function* (this: DesktopMemory) {
     const pressure = yield* Effect.result(this.#readPressure);
     if (pressure._tag === "Success") this.#level = this.#nextLevel(pressure.success);
     else if (!this.#readErrorLogged) {
@@ -96,7 +98,7 @@ export class DesktopMemory implements HostMemory {
         this.#options.onError("A computer memory listener failed.", error);
       }
     }
-  });
+  }).bind(this);
 
   #nextLevel(pressure: number): HostMemoryLevel {
     const now = this.#now();
@@ -116,6 +118,13 @@ export class DesktopMemory implements HostMemory {
     return this.#options.now?.() ?? Date.now();
   }
 }
+
+export function windowsPressure(freeBytes: number): 1 | 2 | 4 {
+  if (freeBytes <= 0 || freeBytes >= WINDOWS_NORMAL_BYTES) return PRESSURE_NORMAL;
+  return freeBytes < WINDOWS_CRITICAL_BYTES ? PRESSURE_CRITICAL : PRESSURE_WARNING;
+}
+
+const readWindowsPressure = Effect.sync(() => windowsPressure(freemem()));
 
 const readPressureLevel = Effect.callback<number, Error>((resume) => {
   const child = execFile(

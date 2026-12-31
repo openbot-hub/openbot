@@ -1,8 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { plugin } from "bun";
 import { Effect, Schema } from "effect";
 import {
   forgetHostD1Truth,
@@ -11,52 +8,24 @@ import {
   hostD1Rows,
   hostD1WriteTruth,
   resolveHostD1Truth,
+  settledHostD1At,
   tickHostD1,
   withHostD1Truth,
 } from "../src/server/host-d1";
 import { d1Source, observedD1 } from "../src/server/observed-d1";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { cell } from "./host-d1-fixtures";
+import { migrate, migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
+import { mockWorkerModules } from "./worker-modules";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const OUT = join(ROOT, ".openbot-build", "host-d1-dual-write");
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const checks: Check[] = [];
-
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
-  if (!passed && detail !== undefined) console.error(JSON.stringify(detail, null, 2));
-}
-
-function migratedDatabase(directory: string, foreignKeys: boolean): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec(`PRAGMA foreign_keys = ${foreignKeys ? "ON" : "OFF"}`);
-  for (const file of readdirSync(directory)
-    .filter((name) => name.endsWith(".sql"))
-    .sort()) {
-    database.exec(readFileSync(join(directory, file), "utf8"));
-  }
-  return database;
-}
-
-const ScalarValue = Schema.Union([Schema.String, Schema.Number, Schema.Null]);
-
-function scalar(database: DatabaseSync, sql: string): string | number | null {
-  const row = database.prepare(sql).get();
-  if (!row || typeof row !== "object") return null;
-  const first = Object.values(row)[0];
-  return first === undefined ? null : Schema.decodeUnknownSync(ScalarValue)(first);
-}
+const { checks, check } = createChecks();
 
 function countingD1(base: D1Database, log: { stateReads: number; hostWrites: number }): D1Database {
   const sources = new WeakMap<D1PreparedStatement, { sql: string; source: D1PreparedStatement }>();
@@ -141,8 +110,10 @@ function failingD1(message: string): D1Database {
   };
 }
 
-const main = migratedDatabase(MAIN_MIGRATIONS, true);
-const host = migratedDatabase(HOST_MIGRATIONS, false);
+const main = migrated("migrations");
+const host = new DatabaseSync(":memory:");
+host.exec("PRAGMA foreign_keys = OFF");
+migrate(host, "migrations-hosts");
 
 main
   .prepare(
@@ -238,6 +209,17 @@ function workerBindings() {
   };
 }
 
+function renameHost(name: string, swallowError?: boolean) {
+  return worker.fetch(
+    new Request("https://api.openbot.run/__test/rename-host", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, swallowError }),
+    }),
+    workerBindings(),
+  );
+}
+
 let time = NOW + 1_000;
 let settled = false;
 for (let step = 0; step < 30; step += 1) {
@@ -251,32 +233,25 @@ for (let step = 0; step < 30; step += 1) {
   }
 }
 check("shadow backfill settles before write mode deploy", settled, {
-  hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+  hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
 });
 
 activeMode = "write";
 requestAttempts = 0;
-const preCutoverResponse = await worker.fetch(
-  new Request("https://api.openbot.run/__test/rename-host", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Pre-Cutover Main" }),
-  }),
-  workerBindings(),
-);
+const preCutoverResponse = await renameHost("Pre-Cutover Main");
 const preCutoverBody = Schema.decodeUnknownSync(RenameResponse)(await preCutoverResponse.json());
 check(
   "pre-cutover write mode: when host_d1_state.truth is still main, requests stay on main and do not write HOST_DB",
   preCutoverResponse.status === 200 &&
     hostD1Mode(workerBindings()) === "write" &&
     preCutoverBody.target === "main" &&
-    scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main" &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Initial Host",
+    cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main" &&
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Initial Host",
   {
     status: preCutoverResponse.status,
     body: preCutoverBody,
-    mainName: scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    mainName: cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -291,14 +266,14 @@ check(
   "cutover: tickHostD1 closes main fence, drains pre-cutover write, and flips host_d1_state.truth to host",
   cutover?.step === "cutover" &&
     cutover.truth === "split" &&
-    scalar(main, "SELECT closed FROM host_d1_capture WHERE id = 1") === 1 &&
-    scalar(host, "SELECT truth FROM host_d1_state WHERE id = 1") === "host" &&
-    scalar(host, "SELECT reverse FROM host_d1_state WHERE id = 1") === 1 &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main",
+    cell(main, "SELECT closed FROM host_d1_capture WHERE id = 1") === 1 &&
+    cell(host, "SELECT truth FROM host_d1_state WHERE id = 1") === "host" &&
+    cell(host, "SELECT reverse FROM host_d1_state WHERE id = 1") === 1 &&
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main",
   {
     cutover,
-    mainClosed: scalar(main, "SELECT closed FROM host_d1_capture WHERE id = 1"),
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    mainClosed: cell(main, "SELECT closed FROM host_d1_capture WHERE id = 1"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -323,14 +298,7 @@ check("A database move cannot replay a WebSocket upgrade.", upgrade.status === 5
 
 const stalePrimed = await primeStaleMain();
 requestAttempts = 0;
-const cutoverRetryResponse = await worker.fetch(
-  new Request("https://api.openbot.run/__test/rename-host", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Retried Cutover Host", swallowError: true }),
-  }),
-  workerBindings(),
-);
+const cutoverRetryResponse = await renameHost("Retried Cutover Host", true);
 const cutoverRetryBody = Schema.decodeUnknownSync(RenameResponse)(await cutoverRetryResponse.json());
 check(
   "in-flight cutover retry: stale main cache hitting host_d1_moved (even when caught into 500) replays POST JSON body onto HOST_DB",
@@ -338,14 +306,14 @@ check(
     cutoverRetryResponse.status === 200 &&
     cutoverRetryBody.target === "host" &&
     cutoverRetryBody.attempts === 2 &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Retried Cutover Host" &&
-    scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main",
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Retried Cutover Host" &&
+    cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Cutover Main",
   {
     stalePrimed,
     status: cutoverRetryResponse.status,
     body: cutoverRetryBody,
-    mainName: scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    mainName: cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -355,14 +323,7 @@ const stateReadsBefore = hostCounts.stateReads;
 const mainWritesBefore = mainCounts.hostWrites;
 const settledRead1 = await worker.fetch(new Request("https://api.openbot.run/__test/read-host"), workerBindings());
 const settledRead2 = await worker.fetch(new Request("https://api.openbot.run/__test/read-host"), workerBindings());
-const settledWrite = await worker.fetch(
-  new Request("https://api.openbot.run/__test/rename-host", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Settled Host Write" }),
-  }),
-  workerBindings(),
-);
+const settledWrite = await renameHost("Settled Host Write");
 const settledRead1Body = Schema.decodeUnknownSync(ReadResponse)(await settledRead1.json());
 const settledRead2Body = Schema.decodeUnknownSync(ReadResponse)(await settledRead2.json());
 check(
@@ -373,13 +334,13 @@ check(
     settledRead1Body.displayIsHost === true &&
     settledRead2Body.name === "Retried Cutover Host" &&
     settledWrite.status === 200 &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Settled Host Write",
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Settled Host Write",
   {
     stateReadsDelta: hostCounts.stateReads - stateReadsBefore,
     mainWritesDelta: mainCounts.hostWrites - mainWritesBefore,
     settledRead1Body,
     settledRead2Body,
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -398,7 +359,6 @@ const bucket = {
   delete: async () => undefined,
   list: async () => ({ objects: [], truncated: false, delimitedPrefixes: [] }),
 };
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const doEnv = {
   DB: mainD1,
   HOST_DB: hostD1,
@@ -412,30 +372,18 @@ const doEnv = {
   SITE_REPORT_RATE_LIMITER: limiter,
   GITHUB_TOKEN_RATE_LIMITER: limiter,
   REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal",
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
+  ...(await ticketKeys()),
 };
 
-plugin({
-  name: "host-d1-dual-write-do",
-  setup(build) {
-    build.module("cloudflare:workers", () => ({
-      exports: {
-        env: doEnv,
-        waitUntil: () => undefined,
-        DurableObject: FakeDurableObject,
-        WorkerEntrypoint: FakeDurableObject,
-      },
-      loader: "object",
-    }));
+mockWorkerModules(
+  {
+    env: doEnv,
+    waitUntil: () => undefined,
+    DurableObject: FakeDurableObject,
+    WorkerEntrypoint: FakeDurableObject,
   },
-});
+  { router: false },
+);
 
 const HostListJson = Schema.Struct({ hosts: Schema.Array(Schema.Struct({ name: Schema.String })) });
 
@@ -450,7 +398,10 @@ interface AccountLiveInstance {
       chatColor: null;
     },
     bookmark: string | null,
+    hostBookmark?: string | null,
+    hostD1SettledAt?: number,
   ): Promise<{ readonly kind: string; readonly text?: string }>;
+  sessionTruthRead(sessionId: string, now: number, hostD1SettledAt?: number): { readonly state: string };
   changed(topics: readonly string[], bookmark: string | null): number;
 }
 
@@ -470,6 +421,7 @@ interface FakeDoEnv {
   readonly DB: D1Database;
   readonly HOST_DB: D1Database;
   readonly TRUTH_ADD_BACK_CUTS: string;
+  readonly CF_VERSION_METADATA?: WorkerVersionMetadata;
 }
 
 interface AccountLiveModule {
@@ -540,25 +492,18 @@ check(
 
 activeMode = "read";
 forgetHostD1Truth(hostD1);
-const preRollbackResponse = await worker.fetch(
-  new Request("https://api.openbot.run/__test/rename-host", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Pre-Rollback Host Write" }),
-  }),
-  workerBindings(),
-);
+const preRollbackResponse = await renameHost("Pre-Rollback Host Write");
 const preRollbackBody = Schema.decodeUnknownSync(RenameResponse)(await preRollbackResponse.json());
 check(
   "pre-rollback read mode: when host_d1_state.truth is still host, requests keep writing HOST_DB instead of failing on fenced main",
   preRollbackResponse.status === 200 &&
     hostD1Mode(workerBindings()) === "read" &&
     preRollbackBody.target === "host" &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Rollback Host Write",
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Rollback Host Write",
   {
     status: preRollbackResponse.status,
     body: preRollbackBody,
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -572,14 +517,14 @@ check(
   "rollback: tickHostD1 drains all post-cutover HOST_DB writes back to main, flips truth to main, and re-opens main fence",
   rollback?.step === "rollback" &&
     rollback.truth === "main" &&
-    scalar(main, "SELECT closed FROM host_d1_capture WHERE id = 1") === 0 &&
-    scalar(host, "SELECT truth FROM host_d1_state WHERE id = 1") === "main" &&
-    scalar(host, "SELECT reverse FROM host_d1_state WHERE id = 1") === 0 &&
-    scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Rollback Host Write",
+    cell(main, "SELECT closed FROM host_d1_capture WHERE id = 1") === 0 &&
+    cell(host, "SELECT truth FROM host_d1_state WHERE id = 1") === "main" &&
+    cell(host, "SELECT reverse FROM host_d1_state WHERE id = 1") === 0 &&
+    cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Pre-Rollback Host Write",
   {
     rollback,
-    mainName: scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
-    mainClosed: scalar(main, "SELECT closed FROM host_d1_capture WHERE id = 1"),
+    mainName: cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    mainClosed: cell(main, "SELECT closed FROM host_d1_capture WHERE id = 1"),
   },
 );
 
@@ -591,14 +536,7 @@ setTimeout(() => {
 }, 40);
 
 requestAttempts = 0;
-const rollbackRetryResponse = await worker.fetch(
-  new Request("https://api.openbot.run/__test/rename-host", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Retried Rollback Main", swallowError: true }),
-  }),
-  workerBindings(),
-);
+const rollbackRetryResponse = await renameHost("Retried Rollback Main", true);
 const rollbackRetryBody = Schema.decodeUnknownSync(RenameResponse)(await rollbackRetryResponse.json());
 check(
   "in-flight rollback retry: stale host cache hitting host_d1_moved replays POST JSON body onto re-opened main",
@@ -606,12 +544,12 @@ check(
     rollbackRetryResponse.status === 200 &&
     rollbackRetryBody.target === "main" &&
     rollbackRetryBody.attempts === 2 &&
-    scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Retried Rollback Main",
+    cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Retried Rollback Main",
   {
     staleHostPrimed,
     status: rollbackRetryResponse.status,
     body: rollbackRetryBody,
-    mainName: scalar(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    mainName: cell(main, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -691,11 +629,11 @@ check(
   "ObservedDatabase.withSession forwards host_d1_moved to withHostD1Truth retry even when caught",
   sessionAttempts === 2 &&
     sessionRetryTarget === "host" &&
-    scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Session Retried",
+    cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'") === "Session Retried",
   {
     sessionAttempts,
     sessionRetryTarget,
-    hostName: scalar(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
+    hostName: cell(host, "SELECT name FROM remote_hosts WHERE host_id = 'host-1'"),
   },
 );
 
@@ -743,28 +681,22 @@ const doOneLog = { stateReads: 0, hostWrites: 0 };
 const doTwoLog = { stateReads: 0, hostWrites: 0 };
 const doOneHost = countingD1(hostD1, doOneLog);
 const doTwoHost = countingD1(hostD1, doTwoLog);
+function readTruth(hostDatabase: D1Database, version: { id: string; tag: string; timestamp: string }) {
+  return resolveHostD1Truth({
+    DB: mainD1,
+    HOST_DB: hostDatabase,
+    HOST_D1_MODE: "read",
+    CF_VERSION_METADATA: version,
+  });
+}
+
 const versionMeta = { id: "worker-version-shared-test", tag: "", timestamp: "" };
-const doOneTruth = await resolveHostD1Truth({
-  DB: mainD1,
-  HOST_DB: doOneHost,
-  HOST_D1_MODE: "read",
-  CF_VERSION_METADATA: versionMeta,
-});
-const doTwoTruth = await resolveHostD1Truth({
-  DB: mainD1,
-  HOST_DB: doTwoHost,
-  HOST_D1_MODE: "read",
-  CF_VERSION_METADATA: versionMeta,
-});
+const doOneTruth = await readTruth(doOneHost, versionMeta);
+const doTwoTruth = await readTruth(doTwoHost, versionMeta);
 const doTwoReadsBeforeForget = doTwoLog.stateReads;
 host.prepare("UPDATE host_d1_state SET truth = 'host', closed = 0, reverse = 1 WHERE id = 1").run();
 forgetHostD1Truth(doOneHost);
-const doTwoTruthAfterForget = await resolveHostD1Truth({
-  DB: mainD1,
-  HOST_DB: doTwoHost,
-  HOST_D1_MODE: "read",
-  CF_VERSION_METADATA: versionMeta,
-});
+const doTwoTruthAfterForget = await readTruth(doTwoHost, versionMeta);
 const doTwoWriteHandle = hostD1WriteTruth({
   HOST_DB: doTwoHost,
   HOST_D1_MODE: "read",
@@ -825,19 +757,9 @@ try {
   const iso1Host = countingD1(hostD1, iso1Log);
   const iso2Host = countingD1(hostD1, iso2Log);
   const iso3Host = countingD1(hostD1, iso3Log);
-  const pop1 = await resolveHostD1Truth({
-    DB: mainD1,
-    HOST_DB: iso1Host,
-    HOST_D1_MODE: "read",
-    CF_VERSION_METADATA: popVer,
-  });
+  const pop1 = await readTruth(iso1Host, popVer);
   forgetHostD1Truth(iso1Host);
-  const pop2 = await resolveHostD1Truth({
-    DB: mainD1,
-    HOST_DB: iso2Host,
-    HOST_D1_MODE: "read",
-    CF_VERSION_METADATA: popVer,
-  });
+  const pop2 = await readTruth(iso2Host, popVer);
   const iso2ReadsAfterPopHit = iso2Log.stateReads;
   host.prepare("UPDATE host_d1_state SET truth = 'host', closed = 0, reverse = 1 WHERE id = 1").run();
   let popRetryAttempts = 0;
@@ -852,12 +774,7 @@ try {
     },
   );
   forgetHostD1Truth(iso2Host);
-  const pop3 = await resolveHostD1Truth({
-    DB: mainD1,
-    HOST_DB: iso3Host,
-    HOST_D1_MODE: "read",
-    CF_VERSION_METADATA: popVer,
-  });
+  const pop3 = await readTruth(iso3Host, popVer);
   host.prepare("UPDATE host_d1_state SET truth = 'main', closed = 0, reverse = 0 WHERE id = 1").run();
   forgetHostD1Truth(iso3Host);
   check(
@@ -890,12 +807,118 @@ try {
   else Object.defineProperty(globalThis, "caches", { configurable: true, writable: true, value: undefined });
 }
 
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-console.log(`Report: ${join(OUT, "report.json")}`);
+const systemNow = Date.now;
+let clockOffset = 0;
+Date.now = () => systemNow() + clockOffset;
+try {
+  const setState = (truth: "main" | "host", closed: 0 | 1) =>
+    host
+      .prepare(
+        "UPDATE host_d1_state SET truth = ?, closed = ?, reverse = 1, hold = NULL, updated_at = 1, synced_at = 2 WHERE id = 1",
+      )
+      .run(truth, closed);
+  const callerLog = { stateReads: 0, hostWrites: 0 };
+  const objectLog = { stateReads: 0, hostWrites: 0 };
+  const callerEnv = {
+    DB: mainD1,
+    HOST_DB: countingD1(hostD1, callerLog),
+    HOST_D1_MODE: "write",
+    CF_VERSION_METADATA: { id: "carried-caller", tag: "", timestamp: "" },
+  };
+  const objectEnv = {
+    ...doEnv,
+    HOST_DB: countingD1(hostD1, objectLog),
+    CF_VERSION_METADATA: { id: "carried-object", tag: "", timestamp: "" },
+  };
+  const object = new accountLiveMod.AccountLive(fakeCtx, objectEnv);
+  const objectReads = async () => {
+    const before = objectLog.stateReads;
+    const truth = await resolveHostD1Truth(objectEnv);
+    return { truth, reads: objectLog.stateReads - before };
+  };
+  const settleCaller = async () => {
+    setState("host", 0);
+    forgetHostD1Truth(hostD1);
+    clockOffset += 490_000;
+    await resolveHostD1Truth(callerEnv);
+    return settledHostD1At(callerEnv);
+  };
 
-const failed = checks.filter((item) => !item.passed);
-if (failed.length > 0) {
-  console.error(`${failed.length} check(s) failed.`);
-  process.exit(1);
+  setState("host", 1);
+  forgetHostD1Truth(hostD1);
+  clockOffset += 490_000;
+  await resolveHostD1Truth(callerEnv);
+  const unsettledAt = settledHostD1At(callerEnv);
+
+  const settledAt = await settleCaller();
+  const callerReads = callerLog.stateReads;
+  object.sessionTruthRead("absent", Date.now(), settledAt);
+  const carried = await objectReads();
+  clockOffset += 237_000;
+  const carriedLate = await objectReads();
+  clockOffset += 1_000;
+  const carriedExpired = await objectReads();
+
+  const listAt = await settleCaller();
+  const listReadsBefore = objectLog.stateReads;
+  const carriedList = await object.hostList(user, null, null, listAt);
+  const listReads = objectLog.stateReads - listReadsBefore;
+  check(
+    "a call from the main Worker carries the settled host truth: the object reads no state for 238 s, then reads it again",
+    unsettledAt === undefined &&
+      settledAt !== undefined &&
+      settledHostD1At({ ...callerEnv, HOST_D1_MODE: "read" }) === undefined &&
+      callerReads > 0 &&
+      carried.truth === "host" &&
+      carried.reads === 0 &&
+      carriedLate.reads === 0 &&
+      carriedExpired.truth === "host" &&
+      carriedExpired.reads === 1 &&
+      carriedList.kind === "list" &&
+      listReads === 0,
+    { unsettledAt, settledAt, carried, carriedLate, carriedExpired, listKind: carriedList.kind, listReads },
+  );
+
+  await settleCaller();
+  for (const at of [Date.now() - 238_000, Date.now() + 5_000, Number.NaN, undefined])
+    object.sessionTruthRead("absent", Date.now(), at);
+  const refusedRead = await objectReads();
+
+  const movedAt = await settleCaller();
+  object.sessionTruthRead("absent", Date.now(), movedAt);
+  setState("main", 0);
+  let movedAttempts = 0;
+  const movedTruth = await withHostD1Truth(objectEnv, async (attempt) => {
+    movedAttempts = attempt;
+    if (attempt === 1) throw new Error("D1_ERROR: host_d1_moved");
+    return hostD1WriteTruth(objectEnv) ? "host" : "main";
+  });
+  clockOffset += 3_000;
+  object.sessionTruthRead("absent", Date.now(), movedAt);
+  object.sessionTruthRead("absent", Date.now(), Date.now());
+  const afterMove = await objectReads();
+
+  await settleCaller();
+  setState("host", 1);
+  const closedRead = await objectReads();
+  setState("main", 0);
+  clockOffset += 3_000;
+  object.sessionTruthRead("absent", Date.now(), Date.now());
+  const afterClose = await objectReads();
+  check(
+    "an object refuses a carried truth that is old, from the future or not a time, and each carried truth for 2 min after a move or an unsettled state",
+    refusedRead.reads === 1 &&
+      movedAttempts === 2 &&
+      movedTruth === "main" &&
+      afterMove.truth === "main" &&
+      afterMove.reads > 0 &&
+      closedRead.truth === "host" &&
+      afterClose.truth === "main" &&
+      afterClose.reads > 0,
+    { refusedRead, movedAttempts, movedTruth, afterMove, closedRead, afterClose },
+  );
+} finally {
+  Date.now = systemNow;
 }
+
+if (!(await reportChecks(OUT, checks))) process.exit(1);

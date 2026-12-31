@@ -27,6 +27,7 @@ const config: KnipConfig = {
     "cmake",
     "ccache",
     "otool",
+    "lipo",
     "plutil",
     "install_name_tool",
     "ldd",
@@ -74,10 +75,7 @@ const config: KnipConfig = {
       project: ["apps/web/*.{ts,tsx}", "src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts"],
       paths: { "@openbot/renderer-web": ["./src/renderer/src/features/web-client/WebApp.tsx"] },
       ignoreDependencies: [
-        "@speed-highlight/core",
-        "class-variance-authority",
         "solid-recharts",
-        "solid-sonner",
         "expo",
         "pdfjs-dist",
         "@noble/hashes",
@@ -112,7 +110,9 @@ const config: KnipConfig = {
       entry: ["src/main.ts", "styles.css", "adapters/**/*.ts"],
     },
     "apps/site-router": {
+      entry: ["src/worker.ts"],
       project: ["src/**/*.ts"],
+      ignoreDependencies: ["cloudflare"],
     },
     "apps/mobile-updates": {
       entry: ["scripts/*.ts"],

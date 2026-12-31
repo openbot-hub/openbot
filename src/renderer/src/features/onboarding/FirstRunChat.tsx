@@ -1,4 +1,6 @@
 import { OPENBOT_MARK } from "@norbert_bodziony/bloub/openbot/appearance";
+import "./first-run-chat.css";
+import "../settings/settings-mobile-connect.css";
 import { PlatformLogo, ProviderLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
@@ -76,6 +78,7 @@ interface FirstRunChatPlan {
   downloading: boolean;
   progress: number | null;
   onChoose: (choice: FirstRunPlan, continued: boolean) => void;
+  onJoinServer: () => void;
 }
 
 const TYPING_MS = 360;
@@ -743,6 +746,18 @@ export function FirstRunChat(props: FirstRunChatProps) {
                       return true;
                     }}
                   />
+                )}
+              </Show>
+              <Show when={state.step === "plan" && props.plan}>
+                {(plan) => (
+                  <Button
+                    variant="link"
+                    class="first-run-join"
+                    disabled={skipDisabled()}
+                    onClick={() => plan().onJoinServer()}
+                  >
+                    {t("onboarding.choice.join")}
+                  </Button>
                 )}
               </Show>
               <Show when={preparingAgents()}>

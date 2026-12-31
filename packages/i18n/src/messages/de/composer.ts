@@ -5,12 +5,20 @@ export const messages = {
   "composer.queueEdit.body":
     "Du bearbeitest eine Nachricht in der Warteschlange. Speichere die Änderung oder brich sie ab, damit die Nachricht ausgeführt werden kann.",
   "composer.queueEdit.cancel": "Bearbeitung abbrechen",
+  "composer.queueEdit.discardBody":
+    "Du bearbeitest gerade eine andere Nachricht in der Warteschlange. Deine ungespeicherten Änderungen daran gehen verloren.",
   "composer.feedbackFix.body":
     "Bericht #{number} wird korrigiert. Sende die Anfrage, oder brich ab, damit der Bericht bleibt, wie er ist.",
   "composer.feedbackFix.cancel": "Abbrechen",
   "composer.providerWait.offlineTitle": "Keine Internetverbindung",
   "composer.providerWait.offline": "{provider} kann erst antworten, wenn dieser Computer wieder online ist.",
   "composer.providerWait.silent": "{provider} hat seit {duration} nichts gesendet.",
+  "composer.providerWait.noAnswerTitle": "Noch keine Antwort",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fehler ausblenden",
   "composer.signIn.title": "Anmeldung erforderlich",
   "composer.signIn.body": "Melde dich bei {provider} an, um Nachrichten zu senden.",
@@ -81,13 +89,18 @@ export const messages = {
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
   "composer.voice.transcribing": "Sprachanweisung wird transkribiert",
+  "composer.voice.transcribingPlaceholder": "Aufnahme wird transkribiert…",
+  "composer.voice.textAfterStop": "Der Text erscheint hier, wenn du die Aufnahme beendest.",
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube OpenBot in den Systemeinstellungen den Zugriff auf das Mikrofon.",
-  "composer.voice.noMicrophone": "Kein Mikrofon verfügbar.",
+  "composer.voice.noMicrophone":
+    "OpenBot hat kein Mikrofon gefunden. Schließe eines an und wähle es in den Toneinstellungen aus. Wenn es in anderen Apps funktioniert, erlaube OpenBot in deiner Sicherheitssoftware und versuche es erneut.",
   "composer.voice.startFailed": "OpenBot konnte die Sprachaufnahme nicht starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot konnte das Mikrofon nicht öffnen. Schließe andere Apps, die es verwenden, prüfe, ob es angeschlossen und in den Systemeinstellungen erlaubt ist, und versuche es erneut.",
+  "composer.voice.microphoneDidNotStart":
+    "Das Mikrofon ist nicht gestartet. Schließe andere Apps, die das Mikrofon verwenden oder den Ton dieses Computers verändern, und versuche es erneut.",
   "composer.voice.transcribeFailed": "OpenBot konnte diese Aufnahme nicht transkribieren.",
   "composer.reply.toYou": "Antwort auf deine Nachricht",
   "composer.reply.toAgent": "Antwort an den Agenten",
@@ -99,6 +112,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} erneut anhängen",
   "composer.placeholder.hostSetup": "Schließe die Einrichtung des Anbieters auf deinem Host ab, um zu beginnen",
   "composer.placeholder.connectHost": "Verbinde dich mit deinem Host, um zu beginnen",
+  "composer.placeholder.sendLater": "Schreibe eine Nachricht. Sie wird gesendet, wenn {server} wieder da ist",
   "composer.placeholder.hostSleeping": "Dieser Server ruht. Drücke eine Taste oder klicke, um ihn aufzuwecken",
   "composer.placeholder.hostWaking": "Server wird aufgeweckt…",
   "composer.placeholder.cliSetup": "Schließe die Einrichtung der Agenten-CLI ab, um zu beginnen",
@@ -112,6 +126,7 @@ export const messages = {
     "Vorgeschlagene Nachricht: {text}. Drücke Tab, um sie zu verwenden, oder Esc, um sie zu entfernen.",
   "composer.add.label": "Zur Anweisung hinzufügen",
   "composer.add.files": "Dateien anhängen",
+  "composer.add.tooltip": "Dateien anhängen und mehr",
   "composer.add.teach": "Aufgabe beibringen",
   "composer.add.skill": "Fähigkeit verwenden",
   "composer.upload.cancel": "Upload abbrechen",
@@ -126,9 +141,23 @@ export const messages = {
   "composer.voice.limitReached":
     "Die Aufnahme wurde beim Limit von 10 Minuten beendet. Das Gesagte steht in der Nachricht.",
   "composer.voice.microphoneStopped": "Das Mikrofon hat aufgehört. Das bis dahin Gesagte steht in der Nachricht.",
+  "composer.voice.leftChat":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast. Das Gesagte steht in dieser Nachricht.",
+  "composer.voice.stopped.limit": "Die Aufnahme wurde beim Limit von 10 Minuten beendet.",
+  "composer.voice.stopped.microphone": "Das Mikrofon hat aufgehört.",
+  "composer.voice.stopped.left":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
-    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, verwende ein größeres Modell ({size}). Der Text erscheint dann erst nach dem Stoppen.",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
+  "composer.voice.liveLanguageNotice":
+    "Wenn die Live-Sprache deine Worte in der falschen Sprache geschrieben hat, wähle die Sprache, die du sprichst. Dein nächster Anruf rechnet dann damit.",
+  "composer.voice.gptLiveNotice":
+    "Dieses Sprachgespräch nutzt die Stimme dieses Computers. GPT-Live-Sprache kann mit deiner ChatGPT-Anmeldung in Echtzeit mit dir sprechen. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen dann an OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT-Live-Sprache ist aus. Sie spricht mit der ChatGPT-Anmeldung des Servers in Echtzeit mit dir. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+  "composer.voice.gptLiveNotice.action": "GPT-Live-Sprache nutzen",
+  "composer.voice.gptLiveNotice.saved": "GPT-Live-Sprache ist an. Sie startet in deinem nächsten Sprachgespräch.",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
   "composer.send.message": "Nachricht senden",
@@ -165,7 +194,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
   "composer.voice.otherLanguageOffer":
-    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",
@@ -175,6 +204,7 @@ export const messages = {
     "Öffne Einstellungen → System → Sound und wähle unter Eingabe dein Mikrofon.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Öffne die Toneinstellungen deines Computers und wähle dein Mikrofon als Eingabegerät.",
+  "composer.voice.dictationFailed": "Das Diktat konnte nicht gestartet werden.",
   "composer.voice.readFailed": "Die Antwort konnte nicht vorgelesen werden.",
   "composer.voice.languageUnsupported":
     "Die Antwort konnte nicht vorgelesen werden. Diese Sprache ist noch nicht verfügbar.",

@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Der Agent zeigte lange keinen Fortschritt, deshalb hat OpenBot diese Anfrage beendet. Sende die Nachricht erneut.",
   "status.messaging.noAnswer": "OpenBot wurde ohne schriftliche Antwort fertig.",
+  "status.messaging.answerNotPosted":
+    "Der Agent ist fertig, aber OpenBot konnte nicht bestätigen, dass die Antwort hier gepostet wurde. Wenn du sie nicht siehst, sende deine Nachricht erneut.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot konnte nicht bestätigen, dass diese Antwort gepostet wurde, daher hat die Person sie vielleicht nicht bekommen.",
   "status.messaging.noAgent": "Hier kann noch kein Agent antworten. Füge den Slack Orchestrator in OpenBot hinzu.",
   "status.messaging.delegated": "Ein Teamkollege arbeitet daran. Die Antwort erscheint hier.",
   "status.messaging.delegatedBehindOtherWork":
@@ -33,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Diese Anfrage ist nicht mehr aktiv.",
   "status.messaging.onlyRequester": "Nur {user} kann dies tun. Der OpenBot-Host kann ebenfalls antworten.",
   "status.messaging.hostOnly": "Nur der OpenBot-Host kann diese Anfrage beantworten.",
+  "status.messaging.approvalTooLong":
+    "Diese Anfrage ist zu lang, um sie hier anzuzeigen. Lies sie vollständig in OpenBot auf dem OpenBot-Host, um sie zu erlauben.",
   "status.messaging.filesSkipped": "Einige Dateien wurden nicht gesendet: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Antwortet in Slack und fragt das Team",
@@ -64,9 +70,11 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Antwortet in Telegram und fragt das Team",
   "status.messaging.whatsappGroupFailed": "Ich konnte deine Anfrage nicht abschließen.",
   "status.messaging.whatsappNoAgent":
-    "Hier kann noch kein Agent antworten. Füge den WhatsApp-Orchestrator in OpenBot hinzu.",
+    "Hier kann noch kein Agent antworten. Öffne in OpenBot Marktplatz > Apps > WhatsApp und füge den WhatsApp-Orchestrator hinzu.",
   "status.messaging.whatsappApprovalMenu": "Antworte 1 zum Genehmigen oder 2 zum Ablehnen.",
+  "status.messaging.whatsappDenyMenu": "Antworte 2 zum Ablehnen.",
   "status.messaging.whatsappStopMenu": "Antworte „stop“, um zu stoppen.",
+  "status.messaging.whatsappQuotedMedia": "Anhang",
   "status.messaging.whatsappPairingCode":
     "Diese Nummer antwortet nur Personen, die ihr Besitzer zugelassen hat. Gib dem Besitzer diesen Code: {code}",
   "status.messaging.whatsappPairingApproved": "Du kannst jetzt Anfragen an diese Nummer senden.",

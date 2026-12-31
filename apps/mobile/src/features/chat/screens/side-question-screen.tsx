@@ -10,6 +10,7 @@ import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatAgentNotice } from "@/features/chat/components/chat-agent-notice";
+import { ChatBackdropLayer, useChatScreenBackground } from "@/features/chat/components/chat-backdrop-layer";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
@@ -123,15 +124,15 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   const keyboardOffset = composerKeyboardOffset(insets.bottom);
   const reducedTransparency = useReducedTransparency();
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
+  const chatBackground = useChatScreenBackground();
   const appActive = useAppActive();
   const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
   const motion = useChatMotion(insets.top + 84, keyboardOffset, true, messages.length > 0, lastUserId);
@@ -157,14 +158,18 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   }, [failures]);
 
   const [ignoredSends, setIgnoredSends] = useState(0);
-  const ask = (value: string) => {
+  const ask = (value: string, keepFocus: boolean) => {
     const question = value.trim();
     if (!question || !canAsk || asking) {
       setIgnoredSends((count) => count + 1);
       return false;
     }
-    motion.beginSendClosingKeyboard();
-    Keyboard.dismiss();
+    if (keepFocus) {
+      motion.beginSend();
+    } else {
+      motion.beginSendClosingKeyboard();
+      Keyboard.dismiss();
+    }
     void haptics.impact();
     askSideQuestion(
       serverId,
@@ -201,13 +206,9 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
     ) : null;
 
   return (
-    <View className="flex-1" style={{ backgroundColor: background }}>
-      <KeyboardGestureArea
-        style={{ flex: 1 }}
-        textInputNativeID="chat-composer-input"
-        interpolator="ios"
-        enableSwipeToDismiss
-      >
+    <View className="flex-1" style={{ backgroundColor: chatBackground }}>
+      <ChatBackdropLayer variant="chat" active={isFocused} />
+      <View className="flex-1" collapsable={false}>
         <ChatHeader
           target={target}
           kicker={target.name}
@@ -221,43 +222,46 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           foreground={foreground}
           liquidGlassAvailable={liquidGlassAvailable}
           topInset={insets.top}
+          chatBackground={chatBackground}
           onBack={leave}
         />
-        <ChatMessageList
-          bubbleSurface={String(background)}
-          agents={serverAgents}
-          target={target}
-          motion={motion}
-          sending={false}
-          awaitingTurn={asking}
-          keyboardOffset={keyboardOffset}
-          canSend={canAsk}
-          online={online}
-          appActive={appActive}
-          activeTurnId={null}
-          activityAccessory={
-            <>
-              {emptyNote}
-              {sideQuestion?.error ? (
-                <ChatAgentNotice icon={MessageCircleX} tone="danger" text={sideQuestion.error} alert />
-              ) : null}
-            </>
-          }
-          foreground={foreground}
-          historyState="ready"
-          messages={messages}
-          messageAliases={NO_ALIASES}
-          referenceMessages={NO_MESSAGES}
-          hasOlder={false}
-          olderCursor={null}
-          olderLoading={false}
-          olderError={false}
-          onLoadOlder={() => {}}
-          muted={muted}
-          showStarter={false}
-          topInset={insets.top}
-          onRetryHistory={() => {}}
-        />
+        <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
+          <ChatMessageList
+            bubbleSurface={chatBackground}
+            agents={serverAgents}
+            target={target}
+            motion={motion}
+            sending={false}
+            awaitingTurn={asking}
+            keyboardOffset={keyboardOffset}
+            canSend={canAsk}
+            online={online}
+            appActive={appActive}
+            activeTurnId={null}
+            activityAccessory={
+              <>
+                {emptyNote}
+                {sideQuestion?.error ? (
+                  <ChatAgentNotice icon={MessageCircleX} tone="danger" text={sideQuestion.error} alert />
+                ) : null}
+              </>
+            }
+            foreground={foreground}
+            historyState="ready"
+            messages={messages}
+            messageAliases={NO_ALIASES}
+            referenceMessages={NO_MESSAGES}
+            hasOlder={false}
+            olderCursor={null}
+            olderLoading={false}
+            olderError={false}
+            onLoadOlder={() => {}}
+            muted={muted}
+            showStarter={false}
+            topInset={insets.top}
+            onRetryHistory={() => {}}
+          />
+        </KeyboardGestureArea>
         <Animated.View
           style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
           pointerEvents="box-none"
@@ -292,7 +296,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
             voiceAccent={accent}
           />
         </Animated.View>
-      </KeyboardGestureArea>
+      </View>
     </View>
   );
 }

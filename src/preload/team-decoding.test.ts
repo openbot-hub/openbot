@@ -299,6 +299,7 @@ describe("team decoders", () => {
     ["server on this computer", decodeServer, { ...remoteServer, thisComputer: true }],
     ["joined server with its username", decodeServer, { ...remoteServer, username: "member@example.com" }],
     ["hosted server with plan storage", decodeServer, { ...remoteServer, hosted: true, storageGb: 50 }],
+    ["hosted server with a larger plan", decodeServer, { ...remoteServer, hosted: true, planRaisesMemberLimit: true }],
     ["hosted server with no restart", decodeServer, { ...remoteServer, hosted: true, restartAvailable: false }],
     ["server with a key change time", decodeServer, { ...remoteServer, keyChangedAt: 1_700_000_000_000 }],
     ["custom server that waits for payment", decodeServer, { ...remoteServer, paymentRequired: true }],

@@ -2,7 +2,12 @@ import { matchingSourceKeys } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
-import { agentErrorDetails, readableAgentError, remoteAgentError } from "./agent-error-text";
+import { agentErrorDetails, readableAgentError } from "./agent-error-text";
+
+const LASTING_REFUSAL_KEYS: ReadonlySet<string> = new Set([
+  "error.provider.antigravityLicenseRefused",
+  "error.provider.geminiAccountDisabled",
+]);
 
 export function showModelSwitchErrorToast(input: {
   key: string;
@@ -15,13 +20,12 @@ export function showModelSwitchErrorToast(input: {
   const id = `model-switch-error:${input.key}`;
   const errorId = `${id}:error`;
   const title = t("agent.modelSwitch.toastTitle", { agent: input.agentName, model: input.model });
-  const message = remoteAgentError(input.reason);
-  const readable = readableAgentError(message);
-  const error = agentErrorDetails(message, readable) ?? readable;
+  const readable = readableAgentError(input.reason);
+  const error = agentErrorDetails(input.reason, readable) ?? readable;
   toast.dismiss(errorId);
   toast(title, {
     id,
-    description: matchingSourceKeys(input.reason.trim()).includes("error.provider.antigravityLicenseRefused")
+    description: matchingSourceKeys(input.reason.trim()).some((key) => LASTING_REFUSAL_KEYS.has(key))
       ? t("agent.modelSwitch.toastBodyNoLicense")
       : input.returnsInMinutes === undefined
         ? t("agent.modelSwitch.toastBody")

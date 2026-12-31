@@ -4,12 +4,20 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "キュー内のメッセージを編集中です。実行するには編集を保存するかキャンセルしてください。",
   "composer.queueEdit.cancel": "編集をキャンセル",
+  "composer.queueEdit.discardBody":
+    "キュー内の別のメッセージを編集中です。そのメッセージへの保存されていない変更は失われます。",
   "composer.feedbackFix.body":
     "レポート #{number} を修正しています。リクエストを送信するか、キャンセルしてレポートをそのままにします。",
   "composer.feedbackFix.cancel": "キャンセル",
   "composer.providerWait.offlineTitle": "インターネットに接続されていません",
   "composer.providerWait.offline": "このコンピューターがオンラインに戻るまで、{provider} は返信できません。",
   "composer.providerWait.silent": "{provider} からの更新が {duration} ありません。",
+  "composer.providerWait.noAnswerTitle": "まだ応答がありません",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} から数分間何も届いていません。再試行すると、このターンを停止してメッセージをもう一度送信します。",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} から数分間何も届いていません。エージェントがすでに一部の作業を行った可能性があるため、再試行できません。待つか、停止してください。",
+  "composer.providerWait.stop": "停止",
   "composer.notice.dismiss": "エラーを閉じる",
   "composer.signIn.title": "サインインが必要です",
   "composer.signIn.body": "メッセージを送信するには {provider} にサインインしてください。",
@@ -80,13 +88,18 @@ export const messages = {
   "composer.voice.starting": "音声録音を開始しています",
   "composer.voice.requesting": "マイクへのアクセスを要求しています",
   "composer.voice.transcribing": "音声プロンプトを文字起こししています",
+  "composer.voice.transcribingPlaceholder": "録音を文字起こししています…",
+  "composer.voice.textAfterStop": "録音を停止すると、ここにテキストが表示されます。",
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で OpenBot にマイクの使用を許可してください。",
-  "composer.voice.noMicrophone": "使用できるマイクがありません。",
+  "composer.voice.noMicrophone":
+    "OpenBot はマイクを見つけられませんでした。マイクを接続し、サウンド設定で選んでください。他のアプリで使える場合は、セキュリティソフトで OpenBot を許可してから、もう一度お試しください。",
   "composer.voice.startFailed": "OpenBot は音声の録音を開始できませんでした。",
   "composer.voice.microphoneUnavailable":
     "OpenBot はマイクを開けませんでした。マイクを使用している他のアプリを閉じ、マイクが接続され、システム設定で許可されていることを確認してから、もう一度お試しください。",
+  "composer.voice.microphoneDidNotStart":
+    "マイクが起動しませんでした。マイクを使用している、またはこのコンピューターの音声を変更している他のアプリを閉じてから、もう一度お試しください。",
   "composer.voice.transcribeFailed": "OpenBot はこの録音を文字起こしできませんでした。",
   "composer.reply.toYou": "あなたのメッセージに返信しています",
   "composer.reply.toAgent": "エージェントに返信しています",
@@ -98,6 +111,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} をもう一度添付",
   "composer.placeholder.hostSetup": "開始するには、ホストでプロバイダーの設定を完了してください",
   "composer.placeholder.connectHost": "開始するには、ホストに接続してください",
+  "composer.placeholder.sendLater": "メッセージを入力してください。{server} が復帰したら送信します",
   "composer.placeholder.hostSleeping": "このサーバーはスリープ中です。キーを押すかクリックして起動してください",
   "composer.placeholder.hostWaking": "サーバーを起動しています…",
   "composer.placeholder.cliSetup": "開始するには、エージェント CLI の設定を完了してください",
@@ -110,6 +124,7 @@ export const messages = {
   "composer.suggestion.description": "提案されたメッセージ: {text}。Tab キーで使用、Esc キーで削除します。",
   "composer.add.label": "プロンプトに追加",
   "composer.add.files": "ファイルを添付",
+  "composer.add.tooltip": "ファイルの添付など",
   "composer.add.teach": "タスクを教える",
   "composer.add.skill": "スキルを使う",
   "composer.upload.cancel": "アップロードをキャンセル",
@@ -123,9 +138,22 @@ export const messages = {
   "composer.voice.limitSoon": "あと {seconds} 秒で録音が止まります。",
   "composer.voice.limitReached": "10 分の上限に達したため録音を停止しました。話した内容はメッセージに入っています。",
   "composer.voice.microphoneStopped": "マイクが停止しました。それまでに話した内容はメッセージに入っています。",
+  "composer.voice.leftChat":
+    "音声入力中のメッセージから移動したため、録音を停止しました。話した内容はそのメッセージに入っています。",
+  "composer.voice.stopped.limit": "10 分の上限に達したため録音を停止しました。",
+  "composer.voice.stopped.microphone": "マイクが停止しました。",
+  "composer.voice.stopped.left": "音声入力中のメッセージから移動したため、録音を停止しました。",
   "composer.voice.languageNotice":
-    "音声入力は英語など 25 のヨーロッパ言語から言語を自動で判別します。ほかの言語の場合や、違う言語で書かれる場合は、大きなモデル（{size}）を使ってください。その場合、テキストは停止後に表示されます。",
+    "音声入力は既定で英語と選択した言語をインストールします。別の言語を選ぶと65言語から小さなパック（{size}）を追加でき、その他の言語ではより大きなモデルに切り替えられます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
+  "composer.voice.liveLanguageNotice":
+    "ライブ音声が違う言語で書き取った場合は、話す言語を選んでください。次の通話から、その言語として聞き取ります。",
+  "composer.voice.gptLiveNotice":
+    "この音声会話はこのコンピューターの音声を使っています。GPT ライブ音声は、ChatGPT のサインインでリアルタイムに会話できます。その場合、音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT ライブ音声はオフです。サーバーの ChatGPT のサインインでリアルタイムに会話します。音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.action": "GPT ライブ音声を使う",
+  "composer.voice.gptLiveNotice.saved": "GPT ライブ音声をオンにしました。次の音声会話から使われます。",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
   "composer.send.message": "メッセージを送信",
@@ -159,7 +187,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
   "composer.voice.otherLanguageOffer":
-    "音声入力が対応しているのは、英語など 25 のヨーロッパ言語です。ほかの言語で話した場合は、その言語を選択してください。その後、音声入力は大きなモデル（{size}）を使います。",
+    "音声入力は既定で英語と選択した言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
   "composer.voice.silentMicrophone": "マイク「{microphone}」から音が届いていません。",
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",
@@ -168,6 +196,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "設定 → システム → サウンドを開き、入力でマイクを選んでください。",
   "composer.voice.silentMicrophoneHelp.linux":
     "コンピューターのサウンド設定を開き、入力デバイスとしてマイクを選んでください。",
+  "composer.voice.dictationFailed": "音声入力を開始できませんでした。",
   "composer.voice.readFailed": "返信を読み上げられませんでした。",
   "composer.voice.languageUnsupported": "返信を読み上げられませんでした。この言語にはまだ対応していません。",
   "composer.error.saveEditTryAgain": "このコンピューターに編集を保存できませんでした。もう一度お試しください。",

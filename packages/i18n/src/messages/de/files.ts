@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "Zwischengespeicherte Serverdateien",
   "files.category.runtimes": "Anbieter-Laufzeitumgebungen",
   "files.category.logs": "Protokolle",
+  "files.category.shared": "Gemeinsamer Ordner",
   "files.group.workspaces": "Arbeitsbereiche der Agenten",
   "files.group.files": "Chatdateien",
   "files.group.chats": "Chatverlauf",
@@ -30,6 +31,10 @@ export const messages = {
   "files.count": {
     one: "{count} Datei",
     other: "{count} Dateien",
+  },
+  "files.countMore": {
+    one: "{count}+ Datei",
+    other: "{count}+ Dateien",
   },
   "files.chatCount": {
     one: "{count} Chat",
@@ -76,6 +81,7 @@ export const messages = {
   "files.library.otherFiles": "Andere Dateien",
   "files.library.searchIn": "In {name} suchen",
   "files.library.empty": "Keine Dateien hier",
+  "files.library.leftOut": "Einige Dateien werden nicht angezeigt. Die Bibliothek zeigt bis zu {limit} Dateien.",
   "files.library.recent": "Zuletzt",
   "files.library.unsorted": "Ohne Ordner",
   "files.library.favorites": "Favoriten",
@@ -114,7 +120,7 @@ export const messages = {
   "files.folder.changeFailed": "Die Ordner konnten nicht geändert werden",
   "files.drag.onlyAgent": "Nur innerhalb von {name} verschiebbar",
   "files.drag.mixedAgents": "Dateien mehrerer Agenten können nicht zusammen verschoben werden",
-  "files.action.reveal": "Im Finder anzeigen",
+  "files.action.reveal": "Im Ordner anzeigen",
   "files.action.showInChat": "Im Chat anzeigen",
   "files.action.moreActions": "Weitere Aktionen für {name}",
   "files.status.missing": "Nicht gefunden",
@@ -139,6 +145,7 @@ export const messages = {
   "files.storage.allFiles": "Alle Dateien",
   "files.storage.allFilesOn": "Alle Dateien auf {host}",
   "files.storage.allFilesDescription": "Dateien aller Agenten und Chats",
+  "files.storage.leftOut": "Einige Dateien werden nicht angezeigt. Diese Liste zeigt bis zu {limit} Dateien.",
   "files.storage.openBotOn": "OpenBot auf {host}",
   "files.storage.measuring": "Wird gemessen…",
   "files.storage.measureAgain": "Erneut messen",

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { checkDeviceUnlock } from "@/features/app-lock/model/app-lock";
+import { confirmWithDevice } from "@/features/app-lock/model/app-lock";
 import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import {
   useMobileWorkspaceActions,
@@ -52,11 +52,11 @@ import {
 } from "@/shared/ui/icons";
 import {
   endRemoteDesktopSession,
+  HostCannotShareScreenError,
+  openRemoteDesktopSession,
   type RemoteDesktopHost,
   type RemoteDesktopViewerSession,
-  readRemoteDesktopHost,
   selectRemoteDesktopDisplay,
-  startRemoteDesktopSession,
 } from "../model/remote-desktop-api";
 import {
   receiveRemoteDesktopStats,
@@ -94,12 +94,12 @@ let chosenTouchMode: ViewerTouchMode = "trackpad";
 type Phase =
   | { type: "starting" }
   | { type: "viewing"; url: string; script: string; host: RemoteDesktopHost; session: RemoteDesktopViewerSession }
-  | { type: "failed"; message: string }
+  | { type: "failed"; message: string; permanent?: boolean }
   | { type: "paused" };
 
 type ViewerStatus =
   | { kind: "connecting" }
-  | { kind: "switching"; display: string; lastError: string | null }
+  | { kind: "switching"; displayId: string; display: string; lastError: string | null }
   | { kind: "connected"; route: ViewerRoute | null }
   | { kind: "failed"; message: string };
 
@@ -196,7 +196,7 @@ export function RemoteDesktopScreen() {
         return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.unsupported") });
       if (unlock) {
         unlocking.current = true;
-        const result = await checkDeviceUnlock(
+        const result = await confirmWithDevice(
           t("mobile.server.remoteDesktop.unlockPrompt"),
           t("common.cancel"),
         ).finally(() => {
@@ -212,10 +212,7 @@ export function RemoteDesktopScreen() {
       const connection = remoteDesktopConnection(serverId);
       if (!connection) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.offline") });
       try {
-        const host = await readRemoteDesktopHost(connection);
-        if (!current()) return;
-        if (!host.ready) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
-        const session = await startRemoteDesktopSession(connection);
+        const { host, session } = await openRemoteDesktopSession(connection);
         if (!current()) {
           await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
           return;
@@ -272,7 +269,11 @@ export function RemoteDesktopScreen() {
         });
       } catch (error) {
         if (current())
-          setPhase({ type: "failed", message: failureText(error) ?? t("mobile.server.remoteDesktop.failed") });
+          setPhase({
+            type: "failed",
+            message: failureText(error) ?? t("mobile.server.remoteDesktop.failed"),
+            permanent: error instanceof HostCannotShareScreenError,
+          });
       }
     },
     [stop, readWorkspace, remoteDesktopConnection, serverId, t, localizeSource, scriptFor],
@@ -302,9 +303,9 @@ export function RemoteDesktopScreen() {
 
   const viewing = phase.type === "viewing" ? phase : null;
   const sessionId = viewing?.session.id ?? null;
+  const switchingDisplayId = viewer.kind === "switching" ? viewer.displayId : null;
   useEffect(() => {
     if (!sessionId || (viewer.kind !== "connecting" && viewer.kind !== "switching")) return;
-    const switching = viewer.kind === "switching";
     const timer = setTimeout(
       () =>
         setViewer((previous) =>
@@ -326,10 +327,10 @@ export function RemoteDesktopScreen() {
                 }
               : previous,
         ),
-      switching ? DISPLAY_SWITCH_MS : STREAM_READY_TIMEOUT_MS,
+      switchingDisplayId === null ? STREAM_READY_TIMEOUT_MS : DISPLAY_SWITCH_MS,
     );
     return () => clearTimeout(timer);
-  }, [sessionId, viewer.kind, t]);
+  }, [sessionId, viewer.kind, switchingDisplayId, t]);
 
   useEffect(() => {
     if (!notice) return;
@@ -476,7 +477,7 @@ export function RemoteDesktopScreen() {
       const generation = running.current.generation;
       const previous = viewing.session.selectedDisplayId;
       if (network.current) network.current = { ...network.current, state: "checking" };
-      setViewer({ kind: "switching", display: display.label, lastError: null });
+      setViewer({ kind: "switching", displayId, display: display.label, lastError: null });
       setPhase({
         ...viewing,
         script: scriptFor(display),
@@ -505,7 +506,7 @@ export function RemoteDesktopScreen() {
 
   const status = (() => {
     if (phase.type === "starting") return { text: t("mobile.server.remoteDesktop.connecting"), action: null };
-    if (phase.type === "failed") return { text: phase.message, action: "retry" as const };
+    if (phase.type === "failed") return { text: phase.message, action: phase.permanent ? null : ("retry" as const) };
     if (phase.type === "paused") return { text: t("mobile.server.remoteDesktop.paused"), action: "reconnect" as const };
     if (viewer.kind === "connecting") return { text: t("mobile.server.remoteDesktop.connecting"), action: null };
     if (viewer.kind === "switching")

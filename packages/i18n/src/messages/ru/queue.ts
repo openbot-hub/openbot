@@ -9,6 +9,10 @@ export const messages = {
   "queue.hold.unnamed": "Ожидание: этот агент работает в {channel}",
   "queue.hold.providerRestart": "Ожидание — {provider} перезапустится после завершения текущих задач",
   "queue.hold.signIn": "Ожидание — нужно войти в {provider}",
+  "queue.hold.turnLimit": "Ожидание. Этот сервер выполняет столько веток, сколько позволяет его лимит.",
+  "queue.hold.usageLimitReset": "Ожидание — лимит использования, отправка: {reset}",
+  "queue.hold.usageLimit": "Ожидание — лимит использования, отправка после сброса",
+  "queue.hold.usageLimitChange": "Другие варианты",
   "queue.item.label": "Сообщение {position} в очереди: {preview}",
   "queue.item.labelEditing": "Сообщение в очереди {position}, правка: {preview}",
   "queue.item.editing": "Правка",
@@ -24,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Сейчас выполняется регулярная задача, поэтому сообщение ждёт в очереди.",
   "queue.item.steerFallback.agentRequest":
     "Сейчас выполняется запрос другого агента, поэтому сообщение ждёт в очереди.",
+  "queue.item.steerFallback.agentReport": "Агент сейчас читает отчёт, поэтому сообщение ждёт в очереди.",
   "queue.item.runAsTask": "Запустить в новой ветке",
   "queue.item.runAsTaskLabel": "Запустить сообщение в очереди {position} в новой ветке",
   "queue.item.deleteLabel": "Удалить сообщение {position} из очереди",

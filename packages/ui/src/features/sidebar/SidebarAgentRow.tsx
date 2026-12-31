@@ -65,6 +65,11 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   const detail = () => hiddenDetail() || waitDetail() || threadsDetail() || rowProps.agent.preview;
   const labelDetail = () => (wait()?.detail ? "" : `. ${hiddenLabel()}${detail()}`);
   const [menuOpen, setMenuOpen] = createSignal(false);
+  const [menuMounted, setMenuMounted] = createSignal(false);
+  const handleMenuOpenChange = (open: boolean) => {
+    if (open && !menuMounted()) setMenuMounted(true);
+    setMenuOpen(open);
+  };
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const [threadCardOpen, setThreadCardOpen] = createSignal(false);
   const coverOpen = () => menuOpen() || threadCardOpen();
@@ -76,13 +81,12 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   };
   const stateLabel = () => {
     const current = state();
-    return current?.kind === "routine" || current?.kind === "waiting" || current?.kind === "limited"
-      ? sidebarAgentStateLabel(current, t, format, sourceText)
-      : "";
+    return current ? sidebarAgentStateLabel(current, t, format, sourceText) : "";
   };
+  const spokenState = () => (stateLabel() && stateLabel() !== detail() ? `. ${stateLabel()}` : "");
   const routineLabel = () => (state()?.kind === "routine" || limit() ? stateLabel() : "");
   const row = (): JSX.Element => (
-    <ContextMenu.Root modal={false} onOpenChange={setMenuOpen}>
+    <ContextMenu.Root modal={false} onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger
         ref={setRowElement}
         as="button"
@@ -95,7 +99,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
             "sidebar-agent-row-dragging": draggedChatId() === rowProps.agent.id,
           },
         ]}
-        aria-label={`${rowProps.agent.name}${title() ? `, ${title()}` : ""}${accessLabel()}${windowLabel()}${primaryLabel()}${folderPinLabel()}${labelDetail()}${stateLabel() ? `. ${stateLabel()}` : ""}`}
+        aria-label={`${rowProps.agent.name}${title() ? `, ${title()}` : ""}${accessLabel()}${windowLabel()}${primaryLabel()}${folderPinLabel()}${labelDetail()}${spokenState()}`}
         title={props.compact ? undefined : routineLabel() || undefined}
         aria-pressed={props.activeAgentId === rowProps.agent.id ? "true" : "false"}
         data-cuelume-navigate=""
@@ -170,11 +174,10 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
             {detail()}
           </span>
         </span>
-        <Show when={state()}>
-          {(state) => <span class="sr-only">{sidebarAgentStateLabel(state(), t, format, sourceText)}</span>}
-        </Show>
       </ContextMenu.Trigger>
-      <SidebarAgentContextMenu agent={rowProps.agent} pinned={false} userHidden={hiddenByUser()} />
+      <Show when={menuMounted()}>
+        <SidebarAgentContextMenu agent={rowProps.agent} pinned={false} userHidden={hiddenByUser()} />
+      </Show>
     </ContextMenu.Root>
   );
   return (

@@ -5,12 +5,20 @@ export const messages = {
   "composer.queueEdit.body":
     "Você está editando uma mensagem na fila. Salve ou cancele a edição para permitir a execução.",
   "composer.queueEdit.cancel": "Cancelar edição",
+  "composer.queueEdit.discardBody":
+    "Você está editando outra mensagem na fila. As alterações não salvas dela serão perdidas.",
   "composer.feedbackFix.body":
     "Corrigindo o relato #{number}. Envie a solicitação ou cancele para manter o relato como está.",
   "composer.feedbackFix.cancel": "Cancelar",
   "composer.providerWait.offlineTitle": "Sem conexão com a internet",
   "composer.providerWait.offline": "{provider} não pode responder até que este computador volte a ficar online.",
   "composer.providerWait.silent": "{provider} não envia nada há {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ainda sem resposta",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} não envia nada há alguns minutos. Tentar novamente para este turno e envia sua mensagem de novo.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} não envia nada há alguns minutos. Não é possível tentar novamente porque o agente pode já ter feito parte do trabalho. Espere ou pare o agente.",
+  "composer.providerWait.stop": "Parar",
   "composer.notice.dismiss": "Ignorar erro",
   "composer.signIn.title": "É preciso entrar",
   "composer.signIn.body": "Faça login no {provider} para enviar mensagens.",
@@ -80,13 +88,18 @@ export const messages = {
   "composer.voice.starting": "Iniciando a gravação de voz",
   "composer.voice.requesting": "Pedindo acesso ao microfone",
   "composer.voice.transcribing": "Transcrevendo comando de voz",
+  "composer.voice.transcribingPlaceholder": "Transcrevendo a gravação…",
+  "composer.voice.textAfterStop": "O texto aparece aqui quando você parar a gravação.",
   "composer.voice.start": "Criar comando por voz",
   "composer.voice.blocked":
     "O acesso ao microfone está bloqueado. Nas configurações do sistema, permita que o OpenBot use o microfone.",
-  "composer.voice.noMicrophone": "Não há nenhum microfone disponível.",
+  "composer.voice.noMicrophone":
+    "O OpenBot não encontrou nenhum microfone. Conecte um e escolha-o nas configurações de som. Se ele funciona em outros apps, permita o OpenBot no seu software de segurança e tente de novo.",
   "composer.voice.startFailed": "O OpenBot não pôde iniciar a gravação de voz.",
   "composer.voice.microphoneUnavailable":
     "O OpenBot não conseguiu abrir o microfone. Feche outros apps que o usam, confira se ele está conectado e permitido nas configurações do sistema e tente de novo.",
+  "composer.voice.microphoneDidNotStart":
+    "O microfone não iniciou. Feche outros apps que usam o microfone ou alteram o som deste computador e tente de novo.",
   "composer.voice.transcribeFailed": "O OpenBot não pôde transcrever esta gravação.",
   "composer.reply.toYou": "Em resposta à sua mensagem",
   "composer.reply.toAgent": "Em resposta ao agente",
@@ -98,6 +111,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Anexar {name} de novo",
   "composer.placeholder.hostSetup": "Conclua a configuração do provedor no seu computador anfitrião para começar",
   "composer.placeholder.connectHost": "Conecte-se ao seu computador anfitrião para começar",
+  "composer.placeholder.sendLater": "Escreva uma mensagem. Ela será enviada quando {server} voltar",
   "composer.placeholder.hostSleeping": "Este servidor está em repouso. Pressione uma tecla ou clique para acordá-lo",
   "composer.placeholder.hostWaking": "Acordando o servidor…",
   "composer.placeholder.cliSetup": "Termine a configuração da CLI do agente para começar",
@@ -110,6 +124,7 @@ export const messages = {
   "composer.suggestion.description": "Mensagem sugerida: {text}. Pressione Tab para usá-la ou Esc para removê-la.",
   "composer.add.label": "Adicionar ao comando",
   "composer.add.files": "Anexar arquivos",
+  "composer.add.tooltip": "Anexar arquivos e mais",
   "composer.add.teach": "Ensinar uma tarefa",
   "composer.add.skill": "Usar habilidade",
   "composer.upload.cancel": "Cancelar o envio",
@@ -123,9 +138,23 @@ export const messages = {
   "composer.voice.limitSoon": "A gravação para em {seconds} segundos.",
   "composer.voice.limitReached": "A gravação parou no limite de 10 minutos. O que você disse está na mensagem.",
   "composer.voice.microphoneStopped": "O microfone parou. O que você disse até aquele momento está na mensagem.",
+  "composer.voice.leftChat":
+    "A gravação parou porque você saiu da mensagem que estava ditando. O que você disse está nessa mensagem.",
+  "composer.voice.stopped.limit": "A gravação parou no limite de 10 minutos.",
+  "composer.voice.stopped.microphone": "O microfone parou.",
+  "composer.voice.stopped.left": "A gravação parou porque você saiu da mensagem que estava ditando.",
   "composer.voice.languageNotice":
-    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, use um modelo maior ({size}). O texto então aparece depois que você para.",
+    "O ditado instala inglês e o idioma escolhido por padrão. Selecione outro idioma para instalar o pacote pequeno ({size}) entre 65 idiomas ou mude para um modelo maior para outros idiomas.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
+  "composer.voice.liveLanguageNotice":
+    "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
+  "composer.voice.gptLiveNotice":
+    "Esta conversa por voz usa a voz deste computador. A voz ao vivo do GPT pode falar com você em tempo real com a sua sessão do ChatGPT. A sua voz, os seus pedidos e as respostas do agente vão então para a OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "A voz ao vivo do GPT está desativada. Ela fala com você em tempo real com a sessão do ChatGPT do servidor. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Usar a voz ao vivo do GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "A voz ao vivo do GPT está ativada. Ela começa na sua próxima conversa por voz.",
   "composer.send.saveQueued": "Salvar a mensagem da fila",
   "composer.send.voice": "Enviar a mensagem de voz",
   "composer.send.message": "Enviar a mensagem",
@@ -160,7 +189,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
   "composer.voice.otherLanguageOffer":
-    "O ditado conhece 25 idiomas europeus, como o inglês. Se você falou outro idioma, selecione-o. O ditado então usa um modelo maior ({size}).",
+    "O ditado instala inglês e o idioma escolhido por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",
@@ -170,6 +199,7 @@ export const messages = {
     "Abra Configurações → Sistema → Som e escolha seu microfone em Entrada.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abra as configurações de som do computador e escolha seu microfone como dispositivo de entrada.",
+  "composer.voice.dictationFailed": "Não foi possível iniciar o ditado.",
   "composer.voice.readFailed": "Não foi possível ler a resposta em voz alta.",
   "composer.voice.languageUnsupported":
     "Não foi possível ler a resposta em voz alta. Este idioma ainda não está disponível.",

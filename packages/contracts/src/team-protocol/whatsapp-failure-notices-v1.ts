@@ -1,6 +1,8 @@
 import { adminRoute, boolean, empty, fields, identifier, list, type OptionalRouteCodec, oneOf } from "./admin-wire";
 
 export const WHATSAPP_FAILURE_NOTICES_CAPABILITY = "whatsapp-failure-notices-v1";
+export const WHATSAPP_NOTICE_LANGUAGE_CAPABILITY = "whatsapp-notice-language-v1";
+export const WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY = "whatsapp-notice-language-uz-v1";
 
 export const WHATSAPP_FAILURE_NOTICES_ROUTES = {
   list: "/v1/admin/connectors/whatsapp/failure-notices",
@@ -27,6 +29,7 @@ const noticeFields = {
     "ru",
     "th",
     "tr",
+    "uz",
     "zh",
     "zh-Hant",
   ),

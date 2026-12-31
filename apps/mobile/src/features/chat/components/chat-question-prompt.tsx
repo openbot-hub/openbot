@@ -1,8 +1,14 @@
-import type { AgentPromptResolution, ConversationQuestionPrompt } from "@openbot/contracts/ipc";
+import {
+  type AgentPromptResolution,
+  answeredPromptResolution,
+  type ConversationQuestionPrompt,
+  promptQuestionDetail,
+} from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import { sourceText as sourceMessage } from "@openbot/i18n/source";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import { ChatHealthRequest, ChatHealthRequestLoading } from "@/features/chat/components/chat-health-request";
@@ -11,6 +17,7 @@ import {
   answeredSelect,
   ChatChoicePrompt,
   ChatConfirmPrompt,
+  ChoiceRow,
   ConfirmBody,
   choiceBlockOf,
   confirmBlockOf,
@@ -23,12 +30,7 @@ import { ChatVaultRequest } from "@/features/chat/components/chat-vault-request"
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { healthRequestOf, waitsForHealthRequest } from "@/features/chat/model/health-request";
 import { isLocationRequest } from "@/features/chat/model/location-request";
-import {
-  answeredPromptResolution,
-  promptAnswerLabel,
-  promptOptionText,
-  secretQuestionsLast,
-} from "@/features/chat/model/question-prompt";
+import { promptAnswerLabel, promptOptionText, secretQuestionsLast } from "@/features/chat/model/question-prompt";
 import { vaultRequestOf } from "@/features/chat/model/vault-request";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -37,22 +39,33 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Check, ChevronLeft, ChevronRight, X } from "@/shared/ui/icons";
 
-function closedByMessageText(
+function closedText(
   resolution: AgentPromptResolution,
   uiBlock: ConversationUiBlock | undefined,
   translate: (text: string) => string,
 ): string | undefined {
   const outcome = uiBlock?.state.outcome;
-  if (outcome === sourceMessage("status.agent.emailClosedByMessage")) return translate(outcome);
-  const closed = sourceMessage("status.agent.uiBlockClosedByMessage");
+  if (outcome) return translate(outcome);
   const byMessage = resolution.status === "cancelled" && resolution.closedBy === "message";
-  return byMessage || outcome === closed ? translate(closed) : undefined;
+  return byMessage ? translate(sourceMessage("status.agent.uiBlockClosedByMessage")) : undefined;
+}
+
+const EARLY_TAP_MS = 500;
+
+function useTakesTap(answerable: boolean): () => boolean {
+  const shownAt = useRef(0);
+  useEffect(() => {
+    if (answerable) shownAt.current = performance.now();
+  }, [answerable]);
+  return () => performance.now() - shownAt.current >= EARLY_TAP_MS;
 }
 
 export function ChatQuestionPrompt({
   serverId,
   prompt,
   uiBlock,
+  agentId,
+  routineId,
   controller,
   canSend,
   onActivate,
@@ -61,12 +74,15 @@ export function ChatQuestionPrompt({
   serverId: string;
   prompt: ConversationQuestionPrompt;
   uiBlock?: ConversationUiBlock | undefined;
+  agentId?: string | undefined;
+  routineId?: string | undefined;
   controller?: QuestionPromptController;
   canSend: boolean;
   onActivate?: () => void;
   onLoadPrompt?: ((byUser: boolean) => Promise<void>) | undefined;
 }) {
   const { t, sourceText } = useText();
+  const takesTap = useTakesTap(Boolean(controller?.question));
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const canEditPreview = useMobileWorkspaceSelector((workspace) => workspace.canEditUiBlockPreview(serverId));
@@ -95,6 +111,8 @@ export function ChatQuestionPrompt({
         prompt={prompt}
         uiBlock={uiBlock}
         request={healthRequest}
+        agentId={agentId}
+        routineId={routineId}
         controller={controller}
         canSend={canSend}
         onActivate={onActivate}
@@ -171,7 +189,7 @@ export function ChatQuestionPrompt({
                   ? t("status.agent.teammateAnswered", { name: resolution.answeredBy })
                   : t("mobile.chat.question.answersSent")
               : resolution.status === "cancelled"
-                ? (closedByMessageText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
+                ? (closedText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
                 : t("mobile.chat.question.formExpired")}
           </Typography>
         </View>
@@ -232,18 +250,57 @@ export function ChatQuestionPrompt({
     replyInChat,
     setReplyInChat,
     picked,
+    choicesFull,
+    replyInactive,
     togglePick,
+    apiKeyScope,
+    chooseApiKeyScope,
   } = controller;
 
+  const detail = promptQuestionDetail(question, sourceText);
   const described = question.options?.filter((option) => option.description) ?? [];
   const pageTitle = formTitleOf(uiBlock, question.question);
   const givenResolution = answeredPromptResolution(questions, answers);
   const givenQuestions = questions.slice(0, index).filter((item) => Object.hasOwn(answers, item.id));
+  const hasPages = questions.length > 1;
+  const titleText = pageTitle ? (
+    <QuestionText question={pageTitle} variant="title" remoteContent={remoteContent} />
+  ) : null;
+  const questionText = (
+    <QuestionText
+      question={question.question}
+      variant={pageTitle ? "body" : "title"}
+      header={question.header}
+      remoteContent={remoteContent}
+    />
+  );
+  const closeButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      isIconOnly
+      className={hasPages ? undefined : "-my-1.5 ms-auto -me-2"}
+      accessibilityLabel={t("mobile.chat.question.cancelForm")}
+      isDisabled={disabled}
+      onPress={() => {
+        if (takesTap()) void submit({});
+      }}
+    >
+      <X color={String(muted)} size={18} />
+    </Button>
+  );
 
   return (
     <View className="w-full gap-2.5" accessibilityLabel={t("mobile.chat.question.form")}>
       <View className={`max-w-[92%] self-start gap-1 rounded-[20px] ${card.fillClass} px-4 py-3`} style={card.style}>
-        {pageTitle ? <QuestionText question={pageTitle} variant="title" remoteContent={remoteContent} /> : null}
+        {hasPages ? (
+          titleText
+        ) : (
+          <View className="flex-row items-start gap-2">
+            <View className="min-w-0 shrink">{titleText ?? questionText}</View>
+            {closeButton}
+          </View>
+        )}
         {givenQuestions.map((item) => (
           <View key={item.id} className="gap-0.5 pb-1">
             <QuestionText
@@ -257,13 +314,8 @@ export function ChatQuestionPrompt({
             </Typography>
           </View>
         ))}
-        <QuestionText
-          question={question.question}
-          variant={pageTitle ? "body" : "title"}
-          header={question.header}
-          remoteContent={remoteContent}
-        />
-        {question.detail ? <QuestionDetail detail={question.detail} remoteContent={remoteContent} /> : null}
+        {hasPages || titleText ? questionText : null}
+        {detail ? <QuestionDetail detail={detail} remoteContent={remoteContent} /> : null}
         {described.length ? (
           <View className="gap-2 pt-1">
             {described.map((option) => (
@@ -280,69 +332,74 @@ export function ChatQuestionPrompt({
         ) : null}
         {question.isSecret ? (
           <Typography type="body-xs" className="text-text-secondary">
-            {t("mobile.chat.question.secretBelow")}
+            {t(apiKeyScope ? "mobile.chat.question.apiKeyBelow" : "mobile.chat.question.secretBelow")}
           </Typography>
         ) : null}
-        <View className="flex-row items-center gap-1 pt-1">
-          {questions.length > 1 ? (
+        {apiKeyScope ? (
+          <View className="pt-2">
+            <Typography type="body-sm" className="text-text-secondary">
+              {sourceText(apiKeyScope.question.question)}
+            </Typography>
+            {apiKeyScope.question.options?.map(({ label }) => (
+              <ChoiceRow
+                key={label}
+                label={sourceText(label)}
+                checked={label === apiKeyScope.chosen}
+                disabled={disabled}
+                onPress={() => chooseApiKeyScope(label)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {hasPages ? (
+          <View className="flex-row items-center gap-1 pt-1">
             <Typography type="body-xs" className="min-w-0 shrink text-text-secondary">
               {t("mobile.chat.question.position", { current: index + 1, total: questions.length })}
             </Typography>
-          ) : null}
-          <View className="ms-auto flex-row items-center">
-            {questions.length > 1 ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isIconOnly
-                  accessibilityLabel={t("mobile.chat.question.previous")}
-                  isDisabled={disabled || index === 0}
-                  onPress={() => setIndex(index - 1)}
-                >
-                  <ChevronLeft color={String(muted)} size={18} style={MIRROR_IN_RTL} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isIconOnly
-                  accessibilityLabel={t("mobile.chat.question.next")}
-                  isDisabled={disabled || !opens(index + 1)}
-                  onPress={() => setIndex(index + 1)}
-                >
-                  <ChevronRight color={String(muted)} size={18} style={MIRROR_IN_RTL} />
-                </Button>
-              </>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              isIconOnly
-              accessibilityLabel={t("mobile.chat.question.cancelForm")}
-              isDisabled={disabled}
-              onPress={() => void submit({})}
-            >
-              <X color={String(muted)} size={18} />
-            </Button>
+            <View className="ms-auto flex-row items-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                accessibilityLabel={t("mobile.chat.question.previous")}
+                isDisabled={disabled || index === 0}
+                onPress={() => setIndex(index - 1)}
+              >
+                <ChevronLeft color={String(muted)} size={18} style={MIRROR_IN_RTL} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                accessibilityLabel={t("mobile.chat.question.next")}
+                isDisabled={disabled || !opens(index + 1)}
+                onPress={() => setIndex(index + 1)}
+              >
+                <ChevronRight color={String(muted)} size={18} style={MIRROR_IN_RTL} />
+              </Button>
+              {closeButton}
+            </View>
           </View>
-        </View>
+        ) : null}
       </View>
 
       <View className="flex-row flex-wrap gap-2">
         {question.options?.map((option) => {
           const checked = picked.includes(option.label);
+          const inactive = disabled || (choicesFull && !checked);
           return (
             <Button
               key={option.label}
               size="sm"
               variant={checked ? "primary" : "tertiary"}
               className="h-auto min-h-10 max-w-full rounded-full py-2"
-              isDisabled={disabled}
+              isDisabled={inactive}
               accessibilityRole={question.multiSelect ? "checkbox" : "button"}
               accessibilityLabel={promptOptionText(question, option.label, sourceText)}
               accessibilityHint={promptOptionText(question, option.description, sourceText)}
-              accessibilityState={question.multiSelect ? { checked, disabled } : { disabled }}
+              accessibilityState={question.multiSelect ? { checked, disabled: inactive } : { disabled }}
               onPress={() => {
+                if (!takesTap()) return;
                 if (question.multiSelect) return togglePick(option.label);
                 void haptics.selection();
                 answer([option.label]);
@@ -359,10 +416,10 @@ export function ChatQuestionPrompt({
             size="sm"
             variant={replyInChat ? "primary" : "tertiary"}
             className="rounded-full"
-            isDisabled={disabled}
+            isDisabled={disabled || replyInactive}
             accessibilityLabel={t("mobile.chat.question.replyInChat")}
             accessibilityHint={t("mobile.chat.question.replyInChatHint")}
-            accessibilityState={{ selected: replyInChat, disabled }}
+            accessibilityState={{ selected: replyInChat, disabled: disabled || replyInactive }}
             onPress={() => setReplyInChat(!replyInChat)}
           >
             <Button.Label className="font-sans font-semibold">{t("mobile.chat.question.replyInChat")}</Button.Label>
@@ -374,6 +431,7 @@ export function ChatQuestionPrompt({
           className="rounded-full"
           isDisabled={disabled}
           onPress={() => {
+            if (!takesTap()) return;
             void haptics.selection();
             answer([]);
           }}

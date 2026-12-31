@@ -87,6 +87,7 @@ import {
   rememberHostedList,
 } from "./hosted-list-cache";
 import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert, type HostedPoolAlert } from "./hosted-pool-alert";
+import { ARCHIVED_SQL, routeHostState } from "./hosted-route-state";
 import {
   clientBookmarkD1,
   d1Wrote,
@@ -98,7 +99,8 @@ import {
   requestRechecksOnPrimary,
 } from "./observed-d1";
 import type { RemoteFailure } from "./remote-control-plane";
-import { sessionDirectoryEntry } from "./session-directory";
+import type { SessionCache } from "./session-cache";
+import { type SessionOwnerSharing, sessionDirectoryEntry, sessionTokenOwner } from "./session-directory";
 import { PERSISTENT_SESSION_EXPIRES_AT } from "./session-policy";
 import type { SessionTruth } from "./session-truth";
 import { priceHasCurrency } from "./stripe-client";
@@ -169,8 +171,6 @@ const CLAIM_OPEN_SQL = `(hosted_servers.auth_session_id IS NULL OR NOT EXISTS(
 const OPEN_STATUSES_SQL = "('active', 'trialing', 'past_due', 'unpaid', 'paused')";
 const HAS_POOL_DATA_SQL = `(operator_host IS NOT NULL OR EXISTS(SELECT 1 FROM hosted_server_archives a
   WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL))`;
-const ARCHIVED_SQL = `EXISTS(SELECT 1 FROM hosted_server_archives a
-  WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL AND a.restored_at IS NULL)`;
 const POOL_RESTORE_SQL = `(operator_host IS NOT NULL AND observed_state = 'starting' AND ${ARCHIVED_SQL})`;
 
 const SERVER_PLAN_FACTS_SQL = `SELECT server_id, user_id, status IN ${OPEN_STATUSES_SQL} AS open,
@@ -441,14 +441,22 @@ interface HostedServerRow {
   archived: number;
 }
 
+type ReportedActivityRow = Pick<
+  HostedServerRow,
+  "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
+>;
+
 const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, name, provider_sandbox_id, provider_template, operator_host, retired_sandbox_id, size, pending_size, plan, billing_interval, currency,
   checkout_session_id, idempotency_key, desired_state, observed_state, observed_error, provider_event_at, auth_session_id,
   last_active_at, lease_until, next_run_at, last_wake_reason, start_requested_at, created_at, updated_at, deletion_scheduled_at,
   deletion_subscription_id, storage_tier, plan_ended_at, move_started_at, restore_failures, ${ARCHIVED_SQL} AS archived`;
 
+type HostedStatusRead = (HostedServerRow & { member: number }) | { server_id: null; registered: number };
+
 export type HostedServerBilling = Pick<
   BillingService,
   | "catalog"
+  | "defaultInterval"
   | "license"
   | "createCheckout"
   | "closeCheckout"
@@ -467,12 +475,13 @@ export interface HostedServerServiceOptions {
   analytics?: AccountAnalytics;
   developerKey?: string | null;
   schedule?: (work: Effect.Effect<void>) => void;
+  sessionCache?: SessionCache | null;
   sessionTruth?: SessionTruth | null;
   flushSessionRevocations?: () => Effect.Effect<void>;
   hostTruth?: D1Database | null;
 }
 
-export interface CheckoutReturn {
+interface CheckoutReturn {
   target: BillingReturnTarget;
   origin: string;
   entryPoint?: HostedServerEntryPoint;
@@ -511,7 +520,9 @@ class HostedServerDependencies extends Context.Service<
     removeHost: ((ownerUserId: string, hostId: string) => Effect.Effect<void, RemoteFailure>) | null;
     analytics: AccountAnalytics;
     schedule: (work: Effect.Effect<void>) => void;
+    sessionCache: SessionCache | null;
     sessionTruth: SessionTruth | null;
+    ownerSharing: SessionOwnerSharing;
     flushSessionRevocations: () => Effect.Effect<void>;
     d1Cuts: boolean;
     lifecycleCut: boolean;
@@ -575,7 +586,9 @@ export class HostedServerService {
       removeHost,
       analytics: this.#analytics,
       schedule: options.schedule ?? ((work) => void Effect.runFork(work)),
+      sessionCache: options.sessionCache ?? null,
       sessionTruth: options.sessionTruth ?? null,
+      ownerSharing: truthAddBackCuts(bindings).has("owner") ? "colo" : "isolate",
       flushSessionRevocations: options.flushSessionRevocations ?? (() => Effect.void),
       d1Cuts: hostedServerD1Cuts(bindings),
       lifecycleCut: truthAddBackCuts(bindings).has("hosted-lifecycle"),
@@ -599,7 +612,8 @@ export class HostedServerService {
       user: AuthUser,
     ): Effect.fn.Return<HostedServerCatalog, HostedFailure, HostedServerDependencies> {
       const { billing } = yield* hostedValidate(() => this.#requireAvailable(user));
-      return yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      const catalog = yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      return { ...catalog, defaultInterval: billing.defaultInterval(user.id) };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -1228,51 +1242,48 @@ export class HostedServerService {
     (operation, user) => operation.pipe(Effect.ensuring(this.#forgetList(user)), Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly #deleteNow = Effect.fn("HostedServerService.deleteNow")(
-    function* (
-      this: HostedServerService,
-      user: AuthUser,
-      serverId: string,
-      confirmName: unknown,
-    ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
-      const dependencies = yield* HostedServerDependencies;
-      const row = yield* hostedCall(() =>
-        dependencies.hosts
-          .prepare(`SELECT ${ROW_COLUMNS} FROM hosted_servers WHERE server_id = ? AND owner_user_id = ?`)
-          .bind(serverId, user.id)
-          .first<HostedServerRow>(),
+  readonly #deleteNow = Effect.fn("HostedServerService.deleteNow")(function* (
+    this: HostedServerService,
+    user: AuthUser,
+    serverId: string,
+    confirmName: unknown,
+  ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
+    const dependencies = yield* HostedServerDependencies;
+    const row = yield* hostedCall(() =>
+      dependencies.hosts
+        .prepare(`SELECT ${ROW_COLUMNS} FROM hosted_servers WHERE server_id = ? AND owner_user_id = ?`)
+        .bind(serverId, user.id)
+        .first<HostedServerRow>(),
+    );
+    if (!row || row.observed_state === "deleted") return yield* notFound();
+    if (confirmName !== row.name) {
+      return yield* new HostedServerServiceError(
+        400,
+        "hosted_server_confirm_mismatch",
+        "Type the server name to delete it.",
       );
-      if (!row || row.observed_state === "deleted") return yield* notFound();
-      if (confirmName !== row.name) {
-        return yield* new HostedServerServiceError(
-          400,
-          "hosted_server_confirm_mismatch",
-          "Type the server name to delete it.",
-        );
-      }
-      yield* this.#cancelPlans(row);
-      yield* hostedCall(() =>
-        dependencies.hosts
-          .prepare("UPDATE hosted_servers SET desired_state = 'deleted', updated_at = ? WHERE server_id = ?")
-          .bind(dependencies.now(), serverId)
-          .run(),
+    }
+    yield* this.#cancelPlans(row);
+    yield* hostedCall(() =>
+      dependencies.hosts
+        .prepare("UPDATE hosted_servers SET desired_state = 'deleted', updated_at = ? WHERE server_id = ?")
+        .bind(dependencies.now(), serverId)
+        .run(),
+    );
+    this.#track(row, { name: "hosted_server_action", action: "deleted", plan: row.plan, size: row.size });
+    if (dependencies.billing)
+      yield* dependencies.billing.cancelServerPlans(row.owner_user_id, row.server_id).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            console.warn("Hosted server plan cancel failed.", {
+              serverId: row.server_id,
+              error: safeErrorCode(error),
+            });
+          }),
+        ),
       );
-      this.#track(row, { name: "hosted_server_action", action: "deleted", plan: row.plan, size: row.size });
-      if (dependencies.billing)
-        yield* dependencies.billing.cancelServerPlans(row.owner_user_id, row.server_id).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              console.warn("Hosted server plan cancel failed.", {
-                serverId: row.server_id,
-                error: safeErrorCode(error),
-              });
-            }),
-          ),
-        );
-      yield* this.#finishDelete(yield* this.#requireRow(serverId));
-    },
-    (operation) => operation.pipe(Effect.provide(this.#layer)),
-  ).bind(this);
+    yield* this.#finishDelete(yield* this.#requireRow(serverId));
+  });
 
   readonly status = Effect.fn("HostedServerService.status")(
     function* (
@@ -1401,21 +1412,15 @@ export class HostedServerService {
             .bind(hostId)
             .first<HostedServerRow>(),
         );
-      const state = (row: HostedServerRow | null): RouteHostState => {
-        if (!row) return "not_hosted";
-        if (row.desired_state === "stopped" || (row.observed_state === "awaiting_payment" && !row.archived))
-          return "ended";
-        return row.desired_state === "idle" ? "sleeping" : "starting";
-      };
       if (!dependencies.d1Cuts) {
-        const replica = state(yield* read(replicaD1(dependencies.hosts)));
+        const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
         if (replica !== "ended") return replica;
-        return state(yield* read(primaryD1(dependencies.hosts)));
+        return routeHostState(yield* read(primaryD1(dependencies.hosts)));
       }
       const now = dependencies.now();
       if (yield* knownRouteAbsent(dependencies.absence, hostId, now)) return "not_hosted";
-      const replica = state(yield* read(replicaD1(dependencies.hosts)));
-      const confirmed = replica === "ended" ? state(yield* read(primaryD1(dependencies.hosts))) : replica;
+      const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
+      const confirmed = replica === "ended" ? routeHostState(yield* read(primaryD1(dependencies.hosts))) : replica;
       if (confirmed === "not_hosted") yield* rememberRouteAbsent(dependencies.absence, hostId, now);
       return confirmed;
     },
@@ -1452,51 +1457,60 @@ export class HostedServerService {
       const dependencies = yield* HostedServerDependencies;
       const sessionTokenHash = yield* sha256(sessionToken).pipe(Effect.mapError(hostedFailure));
       const now = dependencies.now();
+      const reported = report.nextRunAt;
+      const keepsNextRun = reported === undefined;
+      const nextRunAt =
+        keepsNextRun ||
+        (reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
+          ? (reported ?? null)
+          : null;
       if (dependencies.lifecycleCut) {
-        const reported = report.nextRunAt;
-        const keepsNextRun = reported === undefined;
-        const nextRunAt =
-          keepsNextRun ||
-          (reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
-            ? (reported ?? null)
-            : null;
         const hostTruth = dependencies.hostTruth;
-        const written = hostTruth
-          ? yield* this.#reportOrderedActivity(hostTruth, sessionTokenHash, serverId, {
-              keepsNextRun,
-              nextRunAt,
-              inUse: report.inUse,
-              now,
-            })
-          : yield* hostedCall(() =>
-              dependencies.database
-                .prepare(
-                  `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
+        if (hostTruth) {
+          const ordered = yield* this.#reportOrderedActivity(hostTruth, sessionTokenHash, serverId, {
+            keepsNextRun,
+            nextRunAt,
+            inUse: report.inUse,
+            now,
+          });
+          const orderedSession = ordered.session;
+          if (!orderedSession) return yield* notFound();
+          if (ordered.written) {
+            if (report.inUse && ordered.written.desired_state === "running")
+              yield* this.#extendLease(ordered.written, now);
+            return;
+          }
+          const exists = yield* hostedCall(() =>
+            hostTruth
+              .prepare(
+                `SELECT 1 AS ok FROM hosted_servers
+                 WHERE server_id = ? AND desired_state != 'deleted' AND auth_session_id = ?`,
+              )
+              .bind(serverId, orderedSession.id)
+              .first<{ ok: number }>(),
+          );
+          if (!exists) return yield* notFound();
+          return;
+        }
+        const written = yield* hostedCall(() =>
+          dependencies.database
+            .prepare(
+              `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
              last_active_at = CASE WHEN ?3 AND desired_state = 'running' THEN ?4 ELSE last_active_at END
            WHERE server_id = ?5 AND desired_state != 'deleted' AND auth_session_id = (
              SELECT id FROM auth_sessions WHERE token_hash = ?6 AND revoked_at IS NULL AND expires_at > ?4
            ) AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ?2))
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
-                )
-                .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
-                .first<
-                  Pick<
-                    HostedServerRow,
-                    "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-                  >
-                >(),
-            );
+            )
+            .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
+            .first<ReportedActivityRow>(),
+        );
         if (written) {
           if (report.inUse && written.desired_state === "running") yield* this.#extendLease(written, now);
           return;
         }
       }
-      const session = yield* hostedCall(() =>
-        dependencies.database
-          .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
-          .bind(sessionTokenHash, now)
-          .first<{ id: string }>(),
-      );
+      const session = yield* this.#activitySession(sessionTokenHash, now);
       if (!session) return yield* notFound();
       const row = yield* hostedCall(() =>
         dependencies.hosts
@@ -1508,15 +1522,9 @@ export class HostedServerService {
           .first<HostedServerRow>(),
       );
       if (!row) return yield* notFound();
-      const reported = report.nextRunAt;
-      const nextRunAt =
-        reported === undefined
-          ? row.next_run_at
-          : reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS
-            ? reported
-            : null;
+      const resolvedNextRunAt = keepsNextRun ? row.next_run_at : nextRunAt;
       const active = report.inUse && row.desired_state === "running";
-      if (!active && nextRunAt === row.next_run_at) return;
+      if (!active && resolvedNextRunAt === row.next_run_at) return;
       yield* hostedCall(() =>
         dependencies.hosts
           .prepare(
@@ -1524,13 +1532,54 @@ export class HostedServerService {
            last_active_at = CASE WHEN ? AND desired_state = 'running' THEN ? ELSE last_active_at END
          WHERE server_id = ? AND desired_state != 'deleted'`,
           )
-          .bind(nextRunAt, active ? 1 : 0, now, row.server_id)
+          .bind(resolvedNextRunAt, active ? 1 : 0, now, row.server_id)
           .run(),
       );
       if (active) yield* this.#extendLease(row, now);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
+
+  readonly #activitySession = Effect.fn("HostedServerService.activitySession")(function* (
+    this: HostedServerService,
+    sessionTokenHash: string,
+    now: number,
+  ): Effect.fn.Return<{ id: string } | null, HostedFailure, HostedServerDependencies> {
+    const dependencies = yield* HostedServerDependencies;
+    const cache = dependencies.sessionCache;
+    const lookup = cache ? yield* cache.lookup(`token:${sessionTokenHash}`, now) : null;
+    if (lookup?.cached) return { id: lookup.cached.sessionId };
+    const truth = dependencies.sessionTruth;
+    if (truth?.openAuth && (truth.source === "object" || truth.read !== null)) {
+      const owner = yield* Effect.result(
+        sessionTokenOwner(dependencies.database, "auth", sessionTokenHash, dependencies.ownerSharing),
+      );
+      if (Result.isSuccess(owner)) {
+        if (!owner.success) return null;
+        const { userId, sessionId, createdAt } = owner.success;
+        const answered = yield* Effect.result(
+          truth.openAuth({
+            userId,
+            sessionId,
+            now,
+            createdAt,
+            changedSince:
+              cache && lookup?.mark !== null ? (at) => cache.changedAfter(sessionId, userId, at) : () => false,
+            shared: cache !== null && lookup?.mark !== null,
+          }),
+        );
+        if (Result.isSuccess(answered)) {
+          return answered.success ? { id: answered.success.sessionId } : null;
+        }
+      }
+    }
+    return yield* hostedCall(() =>
+      dependencies.database
+        .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
+        .bind(sessionTokenHash, now)
+        .first<{ id: string }>(),
+    );
+  });
 
   readonly #reportOrderedActivity = Effect.fn("HostedServerService.reportOrderedActivity")(function* (
     this: HostedServerService,
@@ -1539,22 +1588,14 @@ export class HostedServerService {
     serverId: string,
     activity: { keepsNextRun: boolean; nextRunAt: number | null; inUse: boolean; now: number },
   ): Effect.fn.Return<
-    Pick<
-      HostedServerRow,
-      "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-    > | null,
+    { session: { id: string } | null; written: ReportedActivityRow | null },
     HostedFailure,
     HostedServerDependencies
   > {
-    const dependencies = yield* HostedServerDependencies;
-    const session = yield* hostedCall(() =>
-      dependencies.database
-        .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
-        .bind(sessionTokenHash, activity.now)
-        .first<{ id: string }>(),
-    );
-    if (!session) return null;
-    return yield* hostedCall(() =>
+    const session = yield* this.#activitySession(sessionTokenHash, activity.now);
+    if (!session) return { session: null, written: null };
+    if (!activity.inUse && activity.keepsNextRun) return { session, written: null };
+    const written = yield* hostedCall(() =>
       hostTruth
         .prepare(
           `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
@@ -1571,13 +1612,9 @@ export class HostedServerService {
           serverId,
           session.id,
         )
-        .first<
-          Pick<
-            HostedServerRow,
-            "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-          >
-        >(),
+        .first<ReportedActivityRow>(),
     );
+    return { session, written };
   });
 
   readonly redeemClaim = Effect.fn("HostedServerService.redeemClaim")(
@@ -1683,7 +1720,13 @@ export class HostedServerService {
             ]),
           ))[0];
       if (!d1Wrote(redeemed)) return yield* invalidClaim();
-      if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      if (dependencies.sessionTruth) {
+        if (row.auth_session_id) yield* dependencies.sessionTruth.forget([row.auth_session_id], now);
+        yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      }
+      if (dependencies.sessionCache && row.auth_session_id) {
+        yield* dependencies.sessionCache.forget({ subjects: [`session:${row.auth_session_id}`] }, now);
+      }
       if (row.auth_session_id) yield* dependencies.flushSessionRevocations();
       if (poolStart) yield* this.#recordReady(poolStart, now);
       const user = yield* hostedCall(() =>
@@ -1727,7 +1770,13 @@ export class HostedServerService {
     );
     const revocationNotice = Effect.gen(function* () {
       if (!row.auth_session_id) return;
-      if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      if (dependencies.sessionTruth) {
+        yield* dependencies.sessionTruth.forget([row.auth_session_id], now);
+        yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      }
+      if (dependencies.sessionCache) {
+        yield* dependencies.sessionCache.forget({ subjects: [`session:${row.auth_session_id}`] }, now);
+      }
       yield* dependencies.flushSessionRevocations();
     });
     const [claimed] = yield* hostedCall(() =>
@@ -2096,18 +2145,12 @@ export class HostedServerService {
         Effect.gen({ self: this }, function* () {
           let done = 0;
           for (const row of rows) {
-            const operationResult0 = yield* Effect.result(
-              Effect.gen({ self: this }, function* () {
-                yield* action(row);
-                done += 1;
-              }),
-            );
-            if (Result.isFailure(operationResult0)) {
-              const error = operationResult0.failure;
-
+            const outcome = yield* Effect.result(action(row));
+            if (Result.isFailure(outcome)) {
+              const error = outcome.failure;
               result.failed += 1;
               console.warn("Hosted server task failed.", { serverId: row.server_id, error: safeErrorCode(error) });
-            }
+            } else done += 1;
           }
           return done;
         });
@@ -3262,9 +3305,9 @@ export class HostedServerService {
     const late = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
-          `SELECT server_id, plan, operator_host, move_started_at, late_ms FROM (
-             SELECT server_id, plan, operator_host, move_started_at,
-               CASE WHEN move_started_at IS NOT NULL THEN ?1 - move_started_at - ?2
+          `SELECT server_id, plan, operator_host, observed_state, move_started_at, late_ms FROM (
+             SELECT server_id, plan, operator_host, observed_state, move_started_at,
+               CASE WHEN move_started_at IS NOT NULL THEN ?1 - MAX(move_started_at + ?2, COALESCE(move_due_at, 0))
                  ELSE ?1 - move_requested_at - ?3 END AS late_ms
              FROM hosted_servers
              WHERE desired_state = 'running' AND deletion_scheduled_at IS NULL
@@ -3283,20 +3326,26 @@ export class HostedServerService {
           server_id: string;
           plan: string;
           operator_host: string | null;
+          observed_state: string;
           move_started_at: number | null;
           late_ms: number;
         }>(),
     );
     for (const row of late.results) {
       const started = row.move_started_at !== null;
-      const minutes = Math.floor(
-        (row.late_ms + (started ? MOVE_RUN_ALERT_AFTER_MS : MOVE_WAIT_ALERT_AFTER_MS)) / 60_000,
-      );
+      const since = row.move_started_at ?? now - row.late_ms - MOVE_WAIT_ALERT_AFTER_MS;
+      const minutes = Math.floor((now - since) / 60_000);
       yield* this.#alertPool(
         [
           `🔴 **Move ${started ? "not finished" : "not started"}** · ${row.plan} server`,
           row.server_id.slice(0, 8),
           `${started ? "started" : "requested"} ${minutes} min ago`,
+          ...(started
+            ? [
+                `${Math.floor(row.late_ms / 60_000)} min after its limit`,
+                row.observed_state === "running" ? "the server still runs" : "the server is offline",
+              ]
+            : []),
           ...(row.operator_host ? [row.operator_host] : []),
           "examine the pool operator",
         ].join(" · "),
@@ -3568,9 +3617,8 @@ export class HostedServerService {
     );
     if (!d1Wrote(ended)) return;
     this.#track(row, { name: "hosted_server_action", action: "plan_stopped", plan: row.plan, size: row.size });
-    return yield* Effect.gen({ self: this }, function* () {
-      yield* this.#stop(yield* this.#requireRow(row.server_id));
-    }).pipe(
+    return yield* this.#requireRow(row.server_id).pipe(
+      Effect.flatMap((current) => this.#stop(current)),
       Effect.catch((error) =>
         Effect.sync(() => {
           console.warn("Hosted server stop failed.", { serverId: row.server_id, error: safeErrorCode(error) });
@@ -3589,10 +3637,9 @@ export class HostedServerService {
     if (!boat || !sandboxId || row.observed_state === "stopping" || row.observed_state === "stopped") {
       return;
     }
-    const operationResult1 = yield* Effect.result(boat.stopSandbox(sandboxId));
-    if (Result.isFailure(operationResult1)) {
-      const error = operationResult1.failure;
-
+    const stopped = yield* Effect.result(boat.stopSandbox(sandboxId));
+    if (Result.isFailure(stopped)) {
+      const error = stopped.failure;
       if (error instanceof BoatApiError && error.status === 409) {
         yield* this.#refresh(row);
         return;
@@ -3736,9 +3783,8 @@ export class HostedServerService {
         "The payment for this server finished. Delete it again to cancel the plan with no refund.",
       );
     }
-    return yield* Effect.gen({ self: this }, function* () {
-      yield* billing.cancelServerPlans(row.owner_user_id, row.server_id).pipe(Effect.mapError(hostedFailure));
-    }).pipe(
+    return yield* billing.cancelServerPlans(row.owner_user_id, row.server_id).pipe(
+      Effect.mapError(hostedFailure),
       Effect.catch((error) =>
         Effect.gen({ self: this }, function* () {
           console.warn("Hosted server plan cancel failed.", { serverId: row.server_id, error: safeErrorCode(error) });
@@ -3769,12 +3815,11 @@ export class HostedServerService {
     this: HostedServerService,
     sessionId: string,
   ): Effect.fn.Return<"closed" | "paid" | null, HostedFailure, HostedServerDependencies> {
-    const dependencies = yield* HostedServerDependencies;
-    return yield* Effect.gen({ self: this }, function* () {
-      return dependencies.billing
-        ? (yield* dependencies.billing.closeCheckout(sessionId).pipe(Effect.mapError(hostedFailure))).status
-        : null;
-    }).pipe(
+    const { billing } = yield* HostedServerDependencies;
+    if (!billing) return null;
+    return yield* billing.closeCheckout(sessionId).pipe(
+      Effect.mapError(hostedFailure),
+      Effect.map((closed) => closed.status),
       Effect.catch((error) =>
         Effect.sync(() => {
           console.warn("Checkout close failed.", { error: safeErrorCode(error) });
@@ -3823,9 +3868,7 @@ export class HostedServerService {
     this: HostedServerService,
     row: HostedServerRow,
   ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
-    return yield* Effect.gen({ self: this }, function* () {
-      yield* this.#wake(row, "message");
-    }).pipe(
+    return yield* this.#wake(row, "message").pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
           console.warn("Hosted server wake failed.", { serverId: row.server_id, error: safeErrorCode(error) });
@@ -3935,10 +3978,9 @@ export class HostedServerService {
     const boat = dependencies.boat;
     if (!boat || !sandboxId) return;
     const size = row.pending_size;
-    const operationResult2 = yield* Effect.result(boat.resumeSandbox(sandboxId, LEASE_TTL_SECONDS, size ?? undefined));
-    if (Result.isFailure(operationResult2)) {
-      const error = operationResult2.failure;
-
+    const resumed = yield* Effect.result(boat.resumeSandbox(sandboxId, LEASE_TTL_SECONDS, size ?? undefined));
+    if (Result.isFailure(resumed)) {
+      const error = resumed.failure;
       if (size && error instanceof BoatApiError && error.code === "type_too_small") {
         console.warn("Hosted server resize refused.", { serverId: row.server_id, error: safeErrorCode(error) });
         yield* hostedCall(() =>
@@ -4011,7 +4053,7 @@ export class HostedServerService {
       );
       this.#track(row, { name: "hosted_server_action", action: "resized", plan: row.plan, size });
     }
-    if (operationResult2.success) dependencies.schedule(startOpenBot(boat, row.server_id, sandboxId, "held resume"));
+    if (resumed.success) dependencies.schedule(startOpenBot(boat, row.server_id, sandboxId, "held resume"));
   });
 
   readonly #observe = Effect.fn("HostedServerService.observe")(function* (
@@ -4075,14 +4117,12 @@ export class HostedServerService {
       const boat = dependencies.boat;
       if (!boat)
         return yield* new HostedServerServiceError(503, "hosting_not_configured", "Hosting is not configured.");
-      const operationResult3 = yield* Effect.result(boat.deleteSandbox(sandboxId));
-      if (Result.isFailure(operationResult3)) {
-        const error = operationResult3.failure;
-
+      const deleted = yield* Effect.result(boat.deleteSandbox(sandboxId));
+      if (Result.isFailure(deleted)) {
         return yield* new HostedServerServiceError(
           502,
           "hosted_server_provider_failed",
-          `Deletion failed: ${safeErrorCode(error)}`,
+          `Deletion failed: ${safeErrorCode(deleted.failure)}`,
         );
       }
     }
@@ -4090,8 +4130,8 @@ export class HostedServerService {
       yield* dependencies.removeHost(row.owner_user_id, row.server_id).pipe(Effect.mapError(hostedFailure));
     const now = dependencies.now();
     const hostTruth = dependencies.hostTruth;
-    if (hostTruth) yield* this.#markOrderedDeleted(hostTruth, row.server_id, now);
-    else
+    const orderedRevoked = hostTruth ? yield* this.#markOrderedDeleted(hostTruth, row.server_id, now) : [];
+    if (!hostTruth)
       yield* hostedCall(() =>
         dependencies.database.batch([
           dependencies.database
@@ -4106,7 +4146,14 @@ export class HostedServerService {
             .bind(now, row.auth_session_id),
         ]),
       );
-    if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+    const revokedSessions = [...new Set([...(row.auth_session_id ? [row.auth_session_id] : []), ...orderedRevoked])];
+    if (dependencies.sessionTruth) {
+      if (revokedSessions.length > 0) yield* dependencies.sessionTruth.forget(revokedSessions, now);
+      yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+    }
+    if (dependencies.sessionCache && revokedSessions.length > 0) {
+      yield* dependencies.sessionCache.forget({ subjects: revokedSessions.map((id) => `session:${id}` as const) }, now);
+    }
     yield* dependencies.flushSessionRevocations();
   });
 
@@ -4132,7 +4179,7 @@ export class HostedServerService {
     hostTruth: D1Database,
     serverId: string,
     now: number,
-  ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
+  ): Effect.fn.Return<readonly string[], HostedFailure, HostedServerDependencies> {
     const dependencies = yield* HostedServerDependencies;
     const revoke = (sessionId: string | null) =>
       hostedCall(() =>
@@ -4161,6 +4208,7 @@ export class HostedServerService {
     );
     const latest = deleted?.auth_session_id ?? null;
     if (latest !== null && latest !== revoked) yield* revoke(latest);
+    return [revoked, latest].filter((id): id is string => id !== null);
   });
 
   readonly #findLostSandbox = Effect.fn("HostedServerService.findLostSandbox")(function* (
@@ -4180,14 +4228,13 @@ export class HostedServerService {
       );
       return (yield* boat.createSandbox(request)).id;
     }).pipe(
-      Effect.catch((error) =>
-        Effect.gen({ self: this }, function* () {
-          return yield* new HostedServerServiceError(
+      Effect.mapError(
+        (error) =>
+          new HostedServerServiceError(
             502,
             "hosted_server_provider_failed",
             `Deletion failed: ${safeErrorCode(error)}`,
-          );
-        }),
+          ),
       ),
     );
   });
@@ -4294,16 +4341,24 @@ export class HostedServerService {
           `SELECT ${ROW_COLUMNS}, (owner_user_id = ? OR EXISTS(
            SELECT 1 FROM remote_memberships m
            WHERE m.host_id = hosted_servers.server_id AND m.user_id = ? AND m.status = 'active'
-         )) AS member FROM hosted_servers WHERE server_id = ?`,
+         )) AS member, EXISTS(
+           SELECT 1 FROM remote_hosts h WHERE h.host_id = asked.asked_server_id
+         ) AS registered
+         FROM (SELECT ? AS asked_server_id) AS asked
+         LEFT JOIN hosted_servers ON hosted_servers.server_id = asked.asked_server_id`,
         )
         .bind(user.id, user.id, serverId)
-        .first<HostedServerRow & { member: number }>(),
+        .first<HostedStatusRead>(),
     );
-    if (row) {
+    if (row && row.server_id !== null) {
       if (row.desired_state !== "deleted") {
         if (row.member) return row;
         return requestRechecksOnPrimary(dependencies.hosts) ? yield* notFound() : null;
       }
+      yield* rememberAbsent(dependencies.absence, serverId, now);
+      return yield* notFound();
+    }
+    if (row?.registered) {
       yield* rememberAbsent(dependencies.absence, serverId, now);
       return yield* notFound();
     }

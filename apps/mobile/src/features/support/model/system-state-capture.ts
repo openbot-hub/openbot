@@ -2,6 +2,7 @@ import { Camera } from "expo-camera";
 import { Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { AppState } from "react-native";
+import { startupContentShown, subscribeStartup } from "@/features/analytics/startup-timing";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { supportLog } from "./support-log";
 
@@ -14,7 +15,7 @@ let lastMemoryWarning = 0;
 
 type Permission = "granted" | "denied" | "not asked" | "not known";
 
-function permissionOf(response: { granted: boolean; canAskAgain?: boolean; status?: string }): Permission {
+function permissionOf(response: { granted: boolean; status?: string }): Permission {
   if (response.granted) return "granted";
   return response.status === "undetermined" ? "not asked" : "denied";
 }
@@ -53,12 +54,27 @@ async function logState(): Promise<void> {
   supportLog.add(notifications === "denied" ? "warn" : "info", "app", text);
 }
 
+function scheduleInitialLog(): void {
+  const run = () => {
+    requestIdleCallback(() => void logState());
+  };
+  if (startupContentShown()) {
+    run();
+    return;
+  }
+  const unsubscribe = subscribeStartup(() => {
+    if (!startupContentShown()) return;
+    unsubscribe();
+    run();
+  });
+}
+
 export function installSystemState(): void {
   if (installed) return;
   installed = true;
-  requestIdleCallback(() => void logState().catch(() => undefined));
+  scheduleInitialLog();
   AppState.addEventListener("change", (state) => {
-    if (state === "active") void logState().catch(() => undefined);
+    if (state === "active" && startupContentShown()) void logState();
   });
   AppState.addEventListener("memoryWarning", () => {
     const now = Date.now();

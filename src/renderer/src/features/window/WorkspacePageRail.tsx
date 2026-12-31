@@ -1,21 +1,24 @@
-import { isUpdateActivePhase } from "@openbot/contracts/ipc";
+import { type AgentProviderId, isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
-import { SHARED_TABLE_ROWS_CAPABILITY } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { toast } from "@openbot/ui";
+import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
 import { waitsForIdleInstall } from "@openbot/ui/features/updates/update-status";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { desktopAnalytics } from "../../analytics";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
+import { accountPort } from "../account/account-port";
 import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
@@ -37,6 +40,7 @@ import {
   serverCanAdminister,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
+import { useServerSelection } from "../servers/server-selection";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -66,6 +70,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const { activeServer } = useServers();
   const platform = usePlatform();
   const serverActions = useServerActions();
+  const { selectAccount } = useServerSelection();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
     const info = platform.appInfo();
@@ -89,10 +94,36 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     },
   );
   const auth = useAuth();
+  function changeAccount(change: Promise<unknown>): void {
+    change.catch((error: unknown) => toast.error(text.errorMessage(error, text.t("account.switch.failed"))));
+  }
+  const [licensedAccountId, setLicensedAccountId] = createSignal<string | null>(null);
+  let licenseRequest = 0;
+  async function refreshLicensed(accountId: string): Promise<void> {
+    const request = ++licenseRequest;
+    const license = await window.openbot.license.getState().catch(() => null);
+    if (request !== licenseRequest || !license || auth.signedInAccount()?.id !== accountId) return;
+    setLicensedAccountId(license.licensed ? accountId : null);
+  }
+  function accountsMenu(): AccountsMenu | undefined {
+    const active = auth.signedInAccount();
+    if (!active || platform.secondaryWindow) return undefined;
+    return {
+      active,
+      licensed: licensedAccountId() === active.id,
+      onOpen: () => void refreshLicensed(active.id),
+      onOpenLicensed: () => openAppSettings(null, "billing"),
+      saved: auth.savedAccounts(),
+      onSwitch: (accountId) => changeAccount(selectAccount(accountId)),
+      onAdd: () => changeAccount(auth.startAddingAccount()),
+    };
+  }
   const { refreshHostAccountUsage } = useAgents();
-  async function refreshUsage() {
+  async function refreshUsage(provider: AgentProviderId) {
+    const { failed } = await accountPort().agent.refreshUsage(provider);
     const key = auth.accountUsageTargetKey();
     await Promise.all([refreshHostAccountUsage(), key && auth.refreshAccountUsage(key)]);
+    if (failed) throw new Error(text.t("account.usage.readFailed"));
   }
   const mediaCredits = createWorkflowMediaCredits(
     () => (windowPage.page() === "workflows" ? usage.state.serverId : null),
@@ -141,10 +172,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const crmShown = () => serverCanAdminister(activeServer(), CRM_CAPABILITY) && usage.crmEnabled() === true;
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
     return crmShown() ? windowPage.openCrm : undefined;
-  }
-  function tablesRailAction(): ((button: HTMLElement) => void) | undefined {
-    if (!serverCanAdminister(activeServer(), SHARED_TABLE_ROWS_CAPABILITY)) return undefined;
-    return (button) => windowPage.openTables(button);
   }
   function emailRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasEmail(activeServer()) && usage.emailEnabled() === true ? windowPage.openEmail : undefined;
@@ -206,14 +233,16 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         serverSettingsShownSection() === "providers" && serverSettingsTarget()?.id === activeServer()?.id;
       return providers ? "providers" : null;
     }
-    return page === "pricing" ? null : page;
+    return page === "pricing" || page === "tables" ? null : page;
   };
   return (
     <PageRail
       hidden={props.hidden}
       current={current()}
       pinned={layout.railPinned()}
+      unpinned={layout.railUnpinned()}
       onPinChange={layout.setRailPinned}
+      onPageOpened={(page, source) => desktopAnalytics.track("rail_page_opened", { page, source })}
       usageRows={usageRows()}
       onRefreshUsage={refreshUsage}
       usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
@@ -254,7 +283,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}
-      onTables={tablesRailAction()}
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
       emailNotice={emailNotice()}
@@ -292,6 +320,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               hiddenServers={serverActions.hiddenServers()}
               credits={windowPage.creditsMenu()}
               wrapped={wrapped.entry()}
+              accounts={accountsMenu()}
               {...serverActions.callbacks}
             />
           </Show>
@@ -302,6 +331,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
                 credits={move().credits}
                 server={move().server}
                 direction={move().direction}
+                serverPictures={windowPage.creditServerPictures}
                 onChange={windowPage.adoptCredits}
                 onClose={creditMove.close}
               />

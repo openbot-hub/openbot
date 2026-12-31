@@ -2,8 +2,10 @@ import {
   type AgentBackupModels,
   parseSetAgentDefaultChoiceInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBuiltinMemoryInput,
+  parseUpdateAgentCompactionSizeInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -17,6 +19,7 @@ import {
   withAgentBackupSwitchPercent,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -27,6 +30,7 @@ import {
   AGENT_BUILTIN_MEMORY_CAPABILITY,
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -37,6 +41,7 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -64,7 +69,14 @@ import { EmailError } from "../email/email-operations";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireAgentLevel, requireVisibleBodyAgent, stringField } from "./request-helpers";
+import {
+  parsedInput,
+  readJson,
+  requireAdmin,
+  requireAgentLevel,
+  requireVisibleBodyAgent,
+  stringField,
+} from "./request-helpers";
 
 export async function routeAgentAdmin(
   context: TeamApiRequestContext,
@@ -83,12 +95,7 @@ export async function routeAgentAdmin(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.read(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentAdminSettingsInput>;
-    try {
-      input = parseUpdateAgentAdminSettingsInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent settings update.");
-    }
+    const input = parsedInput(parseUpdateAgentAdminSettingsInput, body, "Invalid agent settings update.");
     return json(200, await runCauseEffect(settings.update(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -112,14 +119,16 @@ export async function routeAgentHostSettings(
   const body = await readJson(request);
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
-    if (read) return json(200, settings.read(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentHostSettingsInput>;
-    try {
-      input = parseUpdateAgentHostSettingsInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent settings update.");
-    }
-    return json(200, await runCauseEffect(settings.update(input)));
+    const withLevel = (value: ReturnType<typeof settings.read>) => {
+      if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return value;
+      const { automationLevel: _omitted, ...rest } = value;
+      return rest;
+    };
+    if (read) return json(200, withLevel(settings.read(stringField(body, "agentId"))));
+    const input = parsedInput(parseUpdateAgentHostSettingsInput, body, "Invalid agent settings update.");
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+    return json(200, withLevel(await runCauseEffect(settings.update(input))));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;
@@ -154,12 +163,7 @@ export async function routeAgentBackupModels(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readBackupModels(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentBackupModelsInput>;
-    try {
-      input = parseUpdateAgentBackupModelsInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid backup models.");
-    }
+    let input = parsedInput(parseUpdateAgentBackupModelsInput, body, "Invalid backup models.");
     if (!capabilities.has(AGENT_BACKUP_MODEL_EFFORT_CAPABILITY))
       input = {
         ...input,
@@ -197,12 +201,7 @@ export async function routeAgentTaskLimit(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readTaskLimit(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentTaskLimitInput>;
-    try {
-      input = parseUpdateAgentTaskLimitInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid task limit.");
-    }
+    const input = parsedInput(parseUpdateAgentTaskLimitInput, body, "Invalid task limit.");
     return json(200, await runCauseEffect(settings.updateTaskLimit(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -227,12 +226,7 @@ export async function routeAgentNewChat(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readNewChat(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentNewChatInput>;
-    try {
-      input = parseUpdateAgentNewChatInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid new chat setting.");
-    }
+    const input = parsedInput(parseUpdateAgentNewChatInput, body, "Invalid new chat setting.");
     return json(200, await runCauseEffect(settings.updateNewChat(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -257,13 +251,56 @@ export async function routeAgentPlanCard(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readPlanCard(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentPlanCardInput>;
-    try {
-      input = parseUpdateAgentPlanCardInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid plan card setting.");
-    }
+    const input = parsedInput(parseUpdateAgentPlanCardInput, body, "Invalid plan card setting.");
     return json(200, await runCauseEffect(settings.updatePlanCard(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentAutoContinue(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readAutoContinue(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentAutoContinueInput, body, "Invalid auto continue setting.");
+    return json(200, await runCauseEffect(settings.updateAutoContinue(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentCompactionSize(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readCompactionSize(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentCompactionSizeInput, body, "Invalid agent compaction size.");
+    return json(200, await runCauseEffect(settings.updateCompactionSize(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;
@@ -287,12 +324,7 @@ export async function routeAgentEmailSend(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, await runCauseEffect(settings.readEmailSend(stringField(body, "agentId"))));
-    let input: ReturnType<typeof parseUpdateAgentEmailSendInput>;
-    try {
-      input = parseUpdateAgentEmailSendInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid email send setting.");
-    }
+    const input = parsedInput(parseUpdateAgentEmailSendInput, body, "Invalid email send setting.");
     return json(200, await runCauseEffect(settings.updateEmailSend(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -318,12 +350,7 @@ export async function routeAgentBuiltinMemory(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readBuiltinMemory(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentBuiltinMemoryInput>;
-    try {
-      input = parseUpdateAgentBuiltinMemoryInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid memory setting.");
-    }
+    const input = parsedInput(parseUpdateAgentBuiltinMemoryInput, body, "Invalid memory setting.");
     return json(200, await runCauseEffect(settings.updateBuiltinMemory(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -348,12 +375,7 @@ export async function routeAgentMemorySource(
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
     if (read) return json(200, settings.readMemorySource(stringField(body, "agentId")));
-    let input: ReturnType<typeof parseUpdateAgentMemorySourceInput>;
-    try {
-      input = parseUpdateAgentMemorySourceInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid memory source.");
-    }
+    const input = parsedInput(parseUpdateAgentMemorySourceInput, body, "Invalid memory source.");
     if (input.bankId !== undefined && !capabilities.has(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
     return json(200, await runCauseEffect(settings.updateMemorySource(input)));
@@ -384,12 +406,7 @@ export async function routeAgentFastMode(
   requireAgentLevel(context, agentId, read ? "view" : "manage");
   try {
     if (read) return json(200, settings.readFastMode(agentId));
-    let input: ReturnType<typeof parseUpdateAgentFastModeInput>;
-    try {
-      input = parseUpdateAgentFastModeInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid fast mode setting.");
-    }
+    const input = parsedInput(parseUpdateAgentFastModeInput, body, "Invalid fast mode setting.");
     return json(
       200,
       await runCauseEffect(settings.updateFastMode({ agentId: input.agentId, fastMode: input.fastMode })),
@@ -420,12 +437,7 @@ export async function routeAgentSpeed(
   requireAgentLevel(context, agentId, read ? "view" : "manage");
   try {
     if (read) return json(200, settings.readSpeed(agentId));
-    let input: ReturnType<typeof parseUpdateAgentSpeedInput>;
-    try {
-      input = parseUpdateAgentSpeedInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid speed setting.");
-    }
+    const input = parsedInput(parseUpdateAgentSpeedInput, body, "Invalid speed setting.");
     return json(200, await runCauseEffect(settings.updateSpeed(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -464,26 +476,26 @@ export async function routeAgentDefaults(
     throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  const visible = (overview: ReturnType<typeof settings.read>) => ({
-    ...overview,
-    agents: overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId)),
-  });
+  const visible = (overview: ReturnType<typeof settings.read>) => {
+    const agents = overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId));
+    if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return { ...overview, agents };
+    const { automationLevel: _omitted, ...defaults } = overview.defaults;
+    return {
+      ...overview,
+      defaults,
+      agents: agents.map(({ automationLevel: _level, ...agent }) => agent),
+    };
+  };
   if (read) return json(200, visible(settings.read()));
   if (update) {
-    let input: ReturnType<typeof parseUpdateAgentDefaultsInput>;
-    try {
-      input = parseUpdateAgentDefaultsInput(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent defaults.");
-    }
+    const input = parsedInput(parseUpdateAgentDefaultsInput, body, "Invalid agent defaults.");
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
     return json(200, visible(await runCauseEffect(settings.update(input))));
   }
-  let input: ReturnType<typeof parseSetAgentDefaultChoiceInput>;
-  try {
-    input = parseSetAgentDefaultChoiceInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent default choice.");
-  }
+  const input = parsedInput(parseSetAgentDefaultChoiceInput, body, "Invalid agent default choice.");
+  if (input.choice === "view" && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+    throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   if (input.agentIds.some((agentId) => hiddenAgentIds.has(agentId)))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   try {

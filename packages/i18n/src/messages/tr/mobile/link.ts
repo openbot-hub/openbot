@@ -19,9 +19,14 @@ export const messages = {
   "mobile.link.plugin.openFailed": "Eklentinin sayfası açılamadı.",
   "mobile.link.plugin.view": "Eklentiyi incele",
   "mobile.link.email.title": "Bu e-postayı bilgisayarda aç",
-  "mobile.link.email.description": "E-posta sayfası bilgisayarındaki OpenBot’ta. E-postayı tarayıcıda da açabilirsin.",
+  "mobile.link.email.description":
+    "OpenBot bu e-postayı şu anda bu telefonda açamıyor. Bunun yerine tarayıcıda açabilirsin.",
   "mobile.link.email.browser": "Tarayıcıda aç",
   "mobile.link.email.openFailed": "E-posta tarayıcıda açılamadı.",
+  "mobile.link.chat.signInTitle": "Bu sohbeti açmak için oturum açın",
+  "mobile.link.chat.signInDescription": "Bilgisayarınızdaki OpenBot'ta QR kodu tarayın. Sonra sohbet açılır.",
+  "mobile.link.chat.noServer": "Bu sohbetin OpenBot sunucusunun üyesi değilsin.",
+  "mobile.link.chat.localOnly": "Bu bağlantı yalnızca kopyalandığı bilgisayarda çalışır.",
   "mobile.link.unavailable.title": "Bağlantıya ulaşılamıyor",
   "mobile.link.unavailable.description":
     "Bu bağlantı geçerli değil, artık erişilebilir değil ya da mobilde desteklenmiyor.",

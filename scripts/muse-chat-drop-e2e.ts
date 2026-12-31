@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { EXPECTED_SCHEMA_FINGERPRINT } from "@muse-code/sdk";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, MuseSessionInUseError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MuseAgentClient } from "../src/backend/muse-client";
+import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
+import { MuseAgentClient, type MuseProviderOptions } from "../src/backend/muse-client";
 import { getRecord, getString } from "../src/backend/protocol";
+import { asTransport } from "./mcp-e2e-support";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-chat-drop-e2e");
+
+const EXIT_DELAY_MS = 1_500;
 
 const fixture = `#!${process.execPath}
 const fs = require("node:fs");
@@ -27,7 +36,12 @@ const lateApproval = (sessionId, approvalId) => ({
     { choiceId: "deny", decision: "denied", scope: "once", label: "Deny" }],
   subject: { kind: "mcpTool" },
 });
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const lockOf = (id) => path.join(process.env.HOME, id + ".lock");
+const holderOf = (id) => { try { return Number(fs.readFileSync(lockOf(id), "utf8")); } catch { return 0; } };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const lines = readline.createInterface({ input: process.stdin });
+lines.on("close", () => setTimeout(() => process.exit(0), ${EXIT_DELAY_MS}));
+lines.on("line", (line) => {
   const message = JSON.parse(line);
   const p = message.params || {};
   const result = (value) => send({ id: message.id, result: value });
@@ -45,6 +59,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     else if (!fs.existsSync(file)) {
       return send({ id: message.id, error: { code: -32602, message: "saved session required" } });
     }
+    fs.writeFileSync(path.join(process.env.HOME, "apps.json"), JSON.stringify(p.config?.mcpServers ?? {}));
+    const holder = holderOf(p.sessionId);
+    if (holder && holder !== process.pid && alive(holder)) {
+      return send({ id: message.id, error: { code: -32010, message: "session " + p.sessionId + " is already in use",
+        data: { kind: "sessionInUse", retryable: false, sessionId: p.sessionId } } });
+    }
+    fs.writeFileSync(lockOf(p.sessionId), String(process.pid));
+    fs.appendFileSync(path.join(process.env.HOME, "opened.jsonl"), JSON.stringify(p.sessionId) + "\\n");
     return result({ session: { sessionId: p.sessionId } });
   }
   if (message.method === "session/read") {
@@ -114,6 +136,61 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
+const plainTool = { name: "plain", inputSchema: { type: "object", properties: { text: { type: "string" } } } };
+const loopingTools = [
+  { name: "root_loop", inputSchema: { type: "object", properties: { child: { $ref: "#" } } } },
+  {
+    name: "anchor_loop",
+    inputSchema: {
+      type: "object",
+      properties: { root: { $ref: "#Node" } },
+      $defs: { Node: { $anchor: "Node", type: "object", properties: { next: { $ref: "#Node" } } } },
+    },
+  },
+];
+
+interface AppRequest {
+  id?: number;
+  method: string;
+  params: { protocolVersion?: string; name?: string };
+}
+
+const appResult = ({ method, params }: AppRequest, tools: object[]) => {
+  if (method === "tools/list") return { tools };
+  if (method === "tools/call") return { content: [{ type: "text", text: `answer from ${params.name}` }] };
+  const serverInfo = { name: "app", version: "1" };
+  return { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo };
+};
+
+const localAppSource = (tools: object[]) => `const appResult = ${appResult.toString()};
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.id === undefined) return;
+  const result = appResult(message, ${JSON.stringify(tools)});
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
+});
+`;
+
+interface GivenApp {
+  transport: string;
+  url: string;
+  headers: Record<string, string>;
+}
+
+interface AppAnswer {
+  tools: string[];
+  call: string;
+}
+
+async function useApp({ url, headers }: GivenApp): Promise<AppAnswer> {
+  const app = new Client({ name: "muse-e2e", version: "1" });
+  await app.connect(asTransport(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } })));
+  const { tools } = await app.listTools();
+  const call = await app.callTool({ name: "plain", arguments: {} });
+  await app.close();
+  return { tools: tools.map(({ name }) => name), call: JSON.stringify(call.content) };
+}
+
 interface Step {
   chat: string;
   text: string;
@@ -130,6 +207,9 @@ interface Report {
   approvalRequests: number;
   approvalDecisions: string[];
   runningAfterDrop: boolean | null;
+  heldChatError: string | null;
+  appDrops: readonly McpServerDrop[];
+  appAnswers: Record<string, AppAnswer>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-muse-chat-drop-e2e-"));
@@ -142,8 +222,13 @@ const report: Report = {
   approvalRequests: 0,
   approvalDecisions: [],
   runningAfterDrop: null,
+  heldChatError: null,
+  appDrops: [],
+  appAnswers: {},
 };
 const clients: AgentClient[] = [];
+const holders: ChildProcess[] = [];
+const webApps: Server[] = [];
 
 try {
   const executable = join(root, "fixture.cjs");
@@ -153,16 +238,21 @@ try {
   await mkdir(home);
   await writeFile(executable, fixture);
   await chmod(executable, 0o700);
-  const client = new MuseAgentClient(
-    { executable, version: "fixture" },
-    {
-      apiKey: () => null,
-      requestTimeoutMs: 8_000,
-      env: { HOME: home, TMPDIR: root, FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT },
-    },
-  );
-  clients.push(client);
-  client.start();
+  const startClient = (requestTimeoutMs: number, options: Partial<MuseProviderOptions> = {}) => {
+    const started = new MuseAgentClient(
+      { executable, version: "fixture" },
+      {
+        apiKey: () => null,
+        requestTimeoutMs,
+        ...options,
+        env: { HOME: home, TMPDIR: root, FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT },
+      },
+    );
+    clients.push(started);
+    started.start();
+    return started;
+  };
+  const client = startClient(8_000);
   client.on("exit", () => {
     report.clientExits += 1;
   });
@@ -242,8 +332,161 @@ try {
   assert.equal(report.approvalDecisions.length, 1, "OpenBot decides the approval once.");
   assert.equal(report.archived.length, archivedBefore, "The chat stays loaded.");
   assert.equal(report.clientExits, 0, "The Muse client never exits.");
+
+  const resume = (owner: MuseAgentClient, threadId: string) =>
+    runCauseEffect(owner.request("thread/resume", { threadId, ...params }, (value) => value));
+  const answers = async (owner: MuseAgentClient, threadId: string, text: string) =>
+    assert.equal((await runTurn(owner, threadId, { text, timeoutMs: 15_000 })).status, "completed", text);
+  const opens = async (threadId: string) =>
+    (await readFile(join(home, "opened.jsonl"), "utf8")).split(JSON.stringify(threadId)).length - 1;
+  await runCauseEffect(client.releaseThread(first));
+  const opensBefore = await opens(first);
+  await Promise.all([resume(client, first), resume(client, first)]);
+  assert.equal(await opens(first), opensBefore + 1, "Two resumes at the same time open the chat once.");
+  await answers(client, first, "The chat answers after two resumes at the same time.");
+
+  const replacement = startClient(30_000);
+  const abandoned = startClient(8_000);
+  const opensBeforeStop = await opens(first);
+  const stopping = runCauseEffect(client.stop());
+  const abandonedResume = resume(abandoned, first).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await runCauseEffect(abandoned.stop());
+  await resume(replacement, first);
+  assert.ok((await abandonedResume) instanceof Error, "A resume that waits when its client stops fails.");
+  assert.equal(await opens(first), opensBeforeStop + 1, "A stopped client does not open the chat.");
+  await answers(replacement, first, "A new client resumes a chat that a stopping client still holds.");
+  await stopping;
+
+  const moved = startClient(30_000);
+  const unloaded: (string | null)[] = [];
+  replacement.on("notification", (notification) => {
+    if (notification.method === "thread/archived") unloaded.push(getString(notification.params, "threadId"));
+  });
+  await resume(moved, first);
+  assert.deepEqual(unloaded, [first], "The earlier client tells OpenBot that it no longer holds the chat.");
+  await answers(moved, first, "A chat moves to another client while its earlier client keeps running.");
+  assert.equal(replacement.running, true, "The earlier client keeps running.");
+  await runCauseEffect(moved.releaseThread(first));
+  await resume(replacement, first);
+
+  const busy = await startThread(moved, params);
+  const approval = new Promise<string | number>((settle) => {
+    moved.once("request", (request) => settle(request.id));
+  });
+  const busyTurn = runTurn(moved, busy, { text: "late-approval", timeoutMs: 40_000 });
+  const approvalId = await approval;
+
+  await runCauseEffect(replacement.releaseThread(first));
+  const holdChat = async (threadId: string, seconds: number) => {
+    const holder = spawn("sleep", [String(seconds)], { stdio: "ignore" });
+    holders.push(holder);
+    await writeFile(join(home, `${threadId}.lock`), String(holder.pid));
+  };
+  await Promise.all([holdChat(first, 3), holdChat(second, 120)]);
+  const [, busyRefusal, refused] = await Promise.all([
+    resume(replacement, first),
+    resume(replacement, busy).then(
+      () => null,
+      (error: unknown) => error,
+    ),
+    resume(replacement, second).then(
+      () => null,
+      (error: unknown) => error,
+    ),
+  ]);
+  await answers(replacement, first, "The chat answers after another process lets it go.");
+  assert.ok(busyRefusal instanceof MuseSessionInUseError, "A chat with a running turn does not move.");
+  moved.respond(approvalId, { decision: "accept" });
+  assert.equal((await busyTurn).status, "completed", "The running turn is not cut.");
+  assert.ok(refused instanceof MuseSessionInUseError, "A chat that another process keeps gives a typed error.");
+  report.heldChatError = refused.message;
+  assert.equal(report.heldChatError, sourceText("error.provider.museSessionInUse"), "The user reads plain text.");
+
+  const webApp = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => {
+      const message: AppRequest | null = request.method === "POST" ? JSON.parse(body) : null;
+      if (message?.id === undefined) return response.writeHead(message ? 202 : 405).end();
+      response.writeHead(200, { "content-type": "application/json" });
+      const result = appResult(message, [plainTool, ...loopingTools]);
+      response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+    });
+  });
+  webApps.push(webApp);
+  await new Promise<void>((done) => webApp.listen(0, "127.0.0.1", done));
+  const address = webApp.address();
+  assert.ok(address && typeof address === "object", "The web app listens on a port.");
+  const appConfig = (name: string): McpServerConfig => ({
+    id: name,
+    name,
+    transport: "stdio",
+    enabled: true,
+    command: process.execPath,
+    args: [join(root, `${name}.cjs`)],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: "",
+    headers: [],
+  });
+  await writeFile(join(root, "local.cjs"), localAppSource([...loopingTools, plainTool]));
+  await writeFile(join(root, "loops.cjs"), localAppSource(loopingTools));
+  await writeFile(join(root, "clean.cjs"), localAppSource([plainTool]));
+  const withApps = startClient(30_000, {
+    mcpServers: () => [
+      appConfig("local"),
+      { ...appConfig("web"), transport: "http", command: "", args: [], url: `http://127.0.0.1:${address.port}/mcp` },
+      appConfig("loops"),
+      appConfig("clean"),
+    ],
+    reportMcpDrops: (_provider, drops) => {
+      report.appDrops = drops;
+    },
+  });
+  const appChat = await startThread(withApps, params);
+  const givenApps = async (): Promise<Record<string, GivenApp>> =>
+    JSON.parse(await readFile(join(home, "apps.json"), "utf8"));
+  const given = await givenApps();
+  assert.equal(Object.keys(given).length, 3, "Only the app with no usable tool is held back.");
+  const givenAs = (apps: Record<string, GivenApp>, name: string) => {
+    const app = Object.entries(apps).find(([key]) => key.endsWith(name))?.[1];
+    assert.ok(app, `Muse gets the app ${name}.`);
+    return app;
+  };
+  assert.equal(givenAs(given, "clean").transport, "stdio", "An app with no loop keeps its direct start.");
+  const leftOut = loopingTools.map(({ name }) => name).join(", ");
+  assert.deepEqual(
+    report.appDrops,
+    [
+      { name: "local", reason: "tools_left_out", detail: leftOut },
+      { name: "web", reason: "tools_left_out", detail: leftOut },
+      { name: "loops", reason: "unsupported_schema", detail: "root_loop" },
+    ],
+    "The notice names each tool that is left out.",
+  );
+  for (const name of ["local", "web"]) {
+    report.appAnswers[name] = await useApp(givenAs(given, name));
+    assert.deepEqual(
+      report.appAnswers[name],
+      { tools: ["plain"], call: JSON.stringify([{ type: "text", text: "answer from plain" }]) },
+      `Muse can use the other tool of the app ${name}.`,
+    );
+  }
+  await runCauseEffect(withApps.releaseThread(appChat));
+  for (const name of ["local", "web"])
+    await assert.rejects(fetch(givenAs(given, name).url), `The relay of the app ${name} closes with the chat.`);
+  await resume(withApps, appChat);
+  assert.deepEqual((await useApp(givenAs(await givenApps(), "local"))).tools, ["plain"], "A resumed chat has the app.");
   report.passed = true;
 } finally {
+  for (const holder of holders) holder.kill();
+  for (const webApp of webApps) webApp.close();
   await stopClients(clients);
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });

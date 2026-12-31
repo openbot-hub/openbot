@@ -1,4 +1,5 @@
-import { sourceText } from "@openbot/i18n/source";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { getString, isRecord } from "../protocol";
 
@@ -16,11 +17,63 @@ export function isMcpSignInDiagnostic(message: string): boolean {
   );
 }
 
+const MCP_START_STEP = String.raw`(?:start|spawn|launch|initiali[sz]e|list (?:MCP )?tools|connect to (?:the )?(?:MCP )?server)`;
+
+const MCP_START_FAILURE = [
+  /\bworker quit with (?:fatal|join error|reason):/i,
+  new RegExp(String.raw`\b(?:(?:failed|unable) to|could not|cannot|can't) ${MCP_START_STEP}\b`, "i"),
+  /\bspawn \S+ ENOENT\b/,
+  /\b(?:handshake|initiali[sz]e)(?:[ _](?:request|response))?[ _](?:failed|error|timed out)\b/i,
+  /\bconnection closed:\s*initiali[sz]e\b/i,
+  /\berror connecting to (?:the )?(?:MCP )?server\b/i,
+  /\bMCP server (['"`]).+?\1 (?:connection failed|failed initial (?:connection|authentication))\b/i,
+  /\bMCP connect failed for\b/i,
+  /\bserver (?:was )?(?:not|never) started\b|\bserver did not start\b/i,
+  /\bsetup timed out\b/i,
+];
+
+const TOOL_RESULT_MARKER = /\breturned an error\b/i;
+
+export function isMcpStartFailureDiagnostic(message: string): boolean {
+  const beforeToolResult = message.split(TOOL_RESULT_MARKER, 1)[0] ?? message;
+  return isMcpSignInDiagnostic(message) || MCP_START_FAILURE.some((pattern) => pattern.test(beforeToolResult));
+}
+
 export function isMcpSessionClosingDiagnostic(message: string): boolean {
   return /\bsession is closing \(process scope already reclaimed\)/u.test(message);
 }
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
+
+export type CodexMcpFailureKind =
+  | McpProviderFailureKind
+  | "no_tool_list"
+  | "refused_list"
+  | "refused_answer"
+  | "access_refused"
+  | "sign_in_not_renewed"
+  | "address_unusable";
+
+const SIGN_IN_PROXY_FAILURES = [
+  ["error.backend.mcpOAuthSignInNeeded", "sign_in"],
+  ["error.backend.mcpOAuthRenewalFailed", "sign_in_not_renewed"],
+  ["error.backend.mcpOAuthRequestRefused", "access_refused"],
+  ["error.backend.mcpOAuthScopeNeeded", "access_refused"],
+  ["error.backend.mcpOAuthScopeUnavailable", "failed"],
+] as const;
+
+export function codexMcpFailureKind(message: string): CodexMcpFailureKind {
+  const proxied = SIGN_IN_PROXY_FAILURES.find(([key]) => message.includes(sourceText(key)));
+  if (proxied) return proxied[1];
+  const kind = mcpProviderFailureKind(message);
+  if (kind !== "failed") return kind;
+  if (isCodexToolListError(message)) return "no_tool_list";
+  if (isCodexRefusedListDiagnostic(message)) return "refused_list";
+  if (/\bunexpected server response: HTTP 403\b/i.test(message)) return "access_refused";
+  if (/\bunexpected server response: HTTP (?:404|410)\b|\bUnexpected content type\b/i.test(message))
+    return "address_unusable";
+  return isCodexRefusedAnswerDiagnostic(message) ? "refused_answer" : kind;
+}
 
 export function mcpProviderFailureKind(message: string): McpProviderFailureKind {
   if (isMcpSignInDiagnostic(message)) return "sign_in";
@@ -36,8 +89,35 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   timeout: "error.backend.mcpServerTimedOutInProvider",
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
+  no_tool_list: "error.backend.mcpServerNoToolListInProvider",
+  refused_list: "error.backend.mcpServerNoToolListInProvider",
+  refused_answer: "error.backend.mcpServerAnswerRefusedByProvider",
+  access_refused: "error.backend.mcpServerAccessRefusedInProvider",
+  sign_in_not_renewed: "error.backend.mcpServerSignInNotRenewedInProvider",
+  address_unusable: "error.backend.mcpServerAddressUnusableInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+export function codexMcpFailureText(kind: CodexMcpFailureKind, name: string): string {
+  const key = kind === "failed" ? "error.backend.mcpServerNotStartedInProvider" : MCP_PROVIDER_FAILURE_TEXT[kind];
+  return sourceText(key, { provider: agentProviderName("codex"), name });
+}
+
+function isCodexToolListError(message: string): boolean {
+  return /\bMCP startup failed: Mcp error: -?\d+/i.test(message);
+}
+
+function isCodexRefusedListDiagnostic(message: string): boolean {
+  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|tools\/list returned a repeated pagination cursor\b)/i.test(
+    message,
+  );
+}
+
+function isCodexRefusedAnswerDiagnostic(message: string): boolean {
+  return /\bhandshaking with MCP server failed: (?:invalid initialize result at \S|no compatible protocol version \()/i.test(
+    message,
+  );
+}
 
 function isMcpRateLimitDiagnostic(message: string): boolean {
   return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
@@ -198,6 +278,12 @@ export function isContextTooSmallFailure(message: string): boolean {
   return CONTEXT_TOO_SMALL.test(message);
 }
 
+const MODEL_SERVER_CONTEXT_FULL = /\bcontext size has been exceeded\b/iu;
+
+export function isModelServerContextFull(message: string): boolean {
+  return MODEL_SERVER_CONTEXT_FULL.test(message);
+}
+
 export const LOG_TIMESTAMP_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s+/;
 
 export function isUsageLimitDiagnostic(message: string): boolean {
@@ -225,7 +311,8 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
   return cause === "unknown" && isUsageLimitDiagnostic(message) ? "usage_limit" : cause;
 }
 
-export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
+export const GOOGLE_TIMED_QUOTA =
+  /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d|\b\d+-hour (?:third-party )?usage limit reached\b|\bYou have exhausted your quota on this model\b/iu;
 
 const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
   /\bhit your (?:[\w'’-]+ ){0,2}spend limit\b[^\n]{0,400}?· your (?:[\w-]+ ){0,3}limit resets\b/iu;
@@ -302,6 +389,13 @@ export function isWorkspaceCreditsDiagnostic(message: string): boolean {
   return /\bworkspace is out of credits\b/iu.test(message);
 }
 
+export function codexWorkspaceCreditsText(message: string): string | null {
+  if (!isWorkspaceCreditsDiagnostic(message)) return null;
+  return /\bask your workspace owner\b/iu.test(message)
+    ? sourceText("error.provider.codexWorkspaceMemberNoCredit")
+    : sourceText("error.provider.codexWorkspaceNoCredit");
+}
+
 export function isSpentBalanceDiagnostic(message: string): boolean {
   return isBalanceDiagnostic(message) && !isPlanLimitDiagnostic(message);
 }
@@ -324,11 +418,15 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input image\b/iu.test(message);
 }
 
+export function isRefusedPromptPicture(message: string): boolean {
+  return /\bInvalid prompt: prompt\[\d+\]: image: /u.test(message);
+}
+
 export function isMediaUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }
 
-export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;
+export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b|\bmissing a `?thought_signature\b/iu;
 
 export const GEMINI_UNREADABLE_HISTORY = /\bcontains invalid UTF-8\b|\bdoes not match to a display_name\b/u;
 
@@ -336,10 +434,49 @@ export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication 
 
 export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
 
-export function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
+export const GEMINI_CREDITS_DEPLETED = /\bError 402, Message: |\bprepayment credits are depleted\b/iu;
+
+export function isGeminiKeyCreditsDepleted(provider: string | undefined, message: string): boolean {
+  if (provider !== "antigravity") return false;
+  return message.startsWith(sourceText("error.provider.geminiKeyCreditsDepleted", { detail: "" }).trimEnd());
+}
+
+function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
   if (provider !== "antigravity") return false;
   const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
   return GEMINI_LICENSE_REFUSED.test(message) || message.startsWith(shownRefusal);
+}
+
+export const GEMINI_ACCOUNT_DISABLED = /\bhas been disabled in this account for violation of Terms of Service\b/iu;
+
+const GEMINI_APPEAL_LINK =
+  /\bSubmit Appeal: (https:\/\/(?:(?:[\w-]+\.)*google(?:\.com)?|forms\.gle)\/[^\s<>"'`)\]}\\]+)/u;
+const GEMINI_APPEAL_PAGE = "https://antigravity.google.com/appeal";
+
+export function geminiAppealLink(text: string): string {
+  return (
+    sourceTextValues(text, "error.provider.geminiAccountDisabled")?.link ??
+    GEMINI_APPEAL_LINK.exec(text)?.[1]?.replace(/[.,;:]+$/u, "") ??
+    GEMINI_APPEAL_PAGE
+  );
+}
+
+export function isGeminiAccountDisabled(provider: string | undefined, message: string): boolean {
+  return (
+    provider === "antigravity" &&
+    (GEMINI_ACCOUNT_DISABLED.test(message) ||
+      sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
+  );
+}
+
+export const GEMINI_LOCATION_UNSUPPORTED = /\bUser location is not supported\b/iu;
+
+export function isGeminiLocationRefusal(provider: string | undefined, message: string): boolean {
+  return provider === "antigravity" && GEMINI_LOCATION_UNSUPPORTED.test(message);
+}
+
+export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {
+  return isGeminiLicenseRefusal(provider, message) || isGeminiAccountDisabled(provider, message);
 }
 
 const IMAGE_COUNT_LIMIT =
@@ -365,7 +502,7 @@ export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget excee
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
   return (
     GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
-    /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
+    /\brequest body exceeds (?:the maximum size of )?\d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
       message,
     ) ||
     (INPUT_TOKEN_CAP_ZH.test(message) && !TOKEN_QUOTA_ZH.test(message))

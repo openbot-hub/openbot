@@ -1,3 +1,4 @@
+import { hasMcpCredentialHeader, type McpServerConfig, normalizeMcpConfig } from "@openbot/contracts/ipc";
 import {
   Badge,
   Button,
@@ -29,22 +30,20 @@ import {
   useMcpRuns,
 } from "./mcp-server-tools";
 import {
-  hasMcpCredentialHeader,
   listsNoTools,
-  type McpServerConfig,
   type McpTestState,
   mcpConfigChanged,
   mcpProviderLimitNote,
   mcpStatusLabel,
   mcpStatusVariant,
+  mcpTestNote,
   mcpUrlAtAddress,
-  normalizeMcpConfig,
 } from "./mcp-servers";
 
 interface ControlsState {
   busy: string | null;
   error: string;
-  test: { test: McpTestState; config: McpServerConfig; noSignIn?: boolean } | null;
+  test: { test: McpTestState; config: McpServerConfig } | null;
   signInAppShown: boolean;
   signInAppSaved: boolean;
   signInAppOpened: boolean;
@@ -83,19 +82,9 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     return undefined;
   });
   const waiting = () => (test()?.status === "signing-in" ? state.test?.config : undefined);
-  const unsigned = () => {
-    const current = props.tools.signIns()[props.id];
-    return current !== undefined && !current.signedIn && !current.needsSignIn;
-  };
   const noSignInNeeded = () => {
-    const entry = state.test;
     const current = config();
-    return (
-      entry?.noSignIn === true &&
-      current !== undefined &&
-      !mcpConfigChanged({ ...current, enabled: entry.config.enabled }, entry.config) &&
-      unsigned()
-    );
+    return current !== undefined && props.tools.signInChecks.noSignInNeeded(current);
   };
   const needsSignInApp = () => signInApp() !== undefined && !state.signInAppSaved && asksForSignInApp(test());
   const offersSignInApp = () => {
@@ -151,16 +140,16 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     if (!current || (saveSignInAppDraft && !(await saveSignInAppDraft()))) return;
     const mine = ++run;
     const tested = normalizeMcpConfig(current);
-    const knewNoSignIn = noSignInNeeded();
+    const finishCheck = props.tools.signInChecks.begin(tested, pending);
     setState((draft) => {
-      draft.test = { test: { status: pending }, config: tested, ...(knewNoSignIn ? { noSignIn: true } : {}) };
+      draft.test = { test: { status: pending }, config: tested };
       draft.alreadySignedIn = false;
     });
     const result = await answer(tested);
     if (mine !== run) return;
-    const noSignIn = result?.status === "passed" && (pending === "signing-in" || knewNoSignIn) && unsigned();
+    finishCheck?.(result);
     setState((draft) => {
-      draft.test = result ? { test: result, config: tested, ...(noSignIn ? { noSignIn } : {}) } : null;
+      draft.test = result ? { test: result, config: tested } : null;
       if (result?.status === "failed" && result.kind === "sign-in-app") draft.signInAppShown = true;
     });
   }
@@ -267,6 +256,13 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                   {(answer) => (
                     <ItemDescription class="server-mcp-row-text" role="status">
                       {runs.testMessage(answer())}
+                    </ItemDescription>
+                  )}
+                </Show>
+                <Show when={mcpTestNote(test())}>
+                  {(note) => (
+                    <ItemDescription class="server-mcp-row-text" role="status">
+                      {note()}
                     </ItemDescription>
                   )}
                 </Show>
@@ -389,15 +385,11 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                 />
               </ItemActions>
             </Item>
-            <Show when={waiting() ? props.tools.signIn()?.copyLink : undefined}>
-              {(copy) => (
+            <Show when={waiting() ? props.tools.signIn()?.link : undefined}>
+              {(link) => (
                 <Item class="settings-modal-row">
                   <ItemContent class="server-mcp-sign-in-link">
-                    <McpSignInLinkCopy
-                      onCopy={copy()}
-                      onPaste={props.tools.signIn()?.pasteAddress}
-                      waitingNote={false}
-                    />
+                    <McpSignInLinkCopy link={link()} onPaste={props.tools.signIn()?.pasteAddress} waitingNote={false} />
                   </ItemContent>
                 </Item>
               )}

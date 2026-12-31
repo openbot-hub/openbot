@@ -7,7 +7,7 @@ import {
   parseAgentImportSkillSource,
   parseApplyAgentImportInput,
   parseApplyHermesImportInput,
-  resolveRemoteAgentImportResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -24,11 +24,12 @@ import {
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions } from "electron";
+import type { BrowserWindow, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentImportService } from "../agent-import-service";
 import { downloadsSaveDialogPath } from "../downloads-folder";
-import { hermesRoot, profileRoot } from "../hermes-import-reader";
+import { showOpenDialog, showSaveDialog } from "../file-dialog";
+import { hermesImportRoot, profileRoot } from "../hermes-import-reader";
 import type { HermesImportService } from "../hermes-import-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "../remote-server-manager";
@@ -63,7 +64,7 @@ export function agentImportIpcHandlers({
       properties: ["openFile"],
       filters: [{ name: translate("dialog.filter.agentExports"), extensions: ["zip"] }],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
@@ -71,10 +72,10 @@ export function agentImportIpcHandlers({
     const mainWindow = getMainWindow();
     const options: OpenDialogOptions = {
       title: translate("dialog.chooseHermesFolder"),
-      defaultPath: hermesRoot(),
+      defaultPath: await Effect.runPromise(hermesImportRoot()),
       properties: ["openDirectory", "showHiddenFiles"],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
@@ -109,7 +110,7 @@ export function agentImportIpcHandlers({
         timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
       }),
     );
-    return resolveRemoteAgentImportResult(
+    return resolveImportedAgents(
       result,
       await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
     );
@@ -150,15 +151,13 @@ export function agentImportIpcHandlers({
           defaultPath: await downloadsSaveDialogPath("SKILL.md"),
           filters: [{ name: "Markdown", extensions: ["md"] }],
         };
-        const result = mainWindow
-          ? await dialog.showSaveDialog(mainWindow, options)
-          : await dialog.showSaveDialog(options);
+        const result = await showSaveDialog(mainWindow, options);
         if (result.canceled || !result.filePath) return { saved: false };
         await copyFile(join(exportSkillDirectory, source, "SKILL.md"), result.filePath);
         return { saved: true };
       }),
       readHermes: scopedQueryHandler({
-        local: () => runCauseEffect(hermesImport.stage(hermesRoot())),
+        local: () => runCauseEffect(hermesImportRoot().pipe(Effect.flatMap((root) => hermesImport.stage(root)))),
         remote: async (serverId) => {
           requireRemoteHermes(serverId);
           return runCauseEffect(
@@ -187,7 +186,7 @@ export function agentImportIpcHandlers({
               timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
             }),
           );
-          return resolveRemoteAgentImportResult(
+          return resolveImportedAgents(
             result,
             await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
           );

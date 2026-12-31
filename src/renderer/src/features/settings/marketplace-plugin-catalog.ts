@@ -1120,7 +1120,7 @@ const APPLE_APPS: MarketplacePluginDetail = {
   category: "productivity",
   creatorName: "MrGo2",
   iconUrl: "https://www.apple.com/apple-touch-icon.png",
-  version: "1.1.1",
+  version: "1.1.2",
   prompts: [
     { id: "prompt-unread", text: "Summarize my unread email in Apple Mail from today." },
     { id: "prompt-today", text: "What is on my Apple Calendar today and tomorrow?" },
@@ -1136,7 +1136,7 @@ const APPLE_APPS: MarketplacePluginDetail = {
       description:
         "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
       iconUrl: "https://www.apple.com/apple-touch-icon.png",
-      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.1.4"] },
+      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.2.1"] },
       macAutomation: ["calendar", "contacts", "mail", "notes", "reminders", "messages", "safari"],
     },
   ],
@@ -7621,7 +7621,7 @@ const META_ADS: MarketplacePluginDetail = {
   name: "Meta Ads",
   tagline: "Facebook and Instagram ad campaigns",
   description:
-    "If Facebook shows “App inactive”, your account cannot connect through this sign-in app. Ask your server administrator if your organization has an approved Meta app. With access, agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
+    "Agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
   category: "data-analytics",
   creatorName: "Meta",
   iconUrl:

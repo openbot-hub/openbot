@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "Archivos del servidor en caché",
   "files.category.runtimes": "Entornos de ejecución de proveedores",
   "files.category.logs": "Registros",
+  "files.category.shared": "Carpeta compartida",
   "files.group.workspaces": "Espacios de trabajo de los agentes",
   "files.group.files": "Archivos de chats",
   "files.group.chats": "Historial de chats",
@@ -30,6 +31,10 @@ export const messages = {
   "files.count": {
     one: "{count} archivo",
     other: "{count} archivos",
+  },
+  "files.countMore": {
+    one: "{count}+ archivo",
+    other: "{count}+ archivos",
   },
   "files.chatCount": {
     one: "{count} chat",
@@ -76,6 +81,7 @@ export const messages = {
   "files.library.otherFiles": "Otros archivos",
   "files.library.searchIn": "Buscar en {name}",
   "files.library.empty": "No hay archivos aquí",
+  "files.library.leftOut": "Algunos archivos no se muestran. La biblioteca muestra hasta {limit} archivos.",
   "files.library.recent": "Recientes",
   "files.library.unsorted": "Sin carpeta",
   "files.library.favorites": "Favoritos",
@@ -114,7 +120,7 @@ export const messages = {
   "files.folder.changeFailed": "No se pudieron cambiar las carpetas",
   "files.drag.onlyAgent": "Solo se puede mover dentro de {name}",
   "files.drag.mixedAgents": "Los archivos de varios agentes no se pueden mover juntos",
-  "files.action.reveal": "Mostrar en Finder",
+  "files.action.reveal": "Mostrar en la carpeta",
   "files.action.showInChat": "Mostrar en el chat",
   "files.action.moreActions": "Más acciones para {name}",
   "files.status.missing": "No encontrado",
@@ -138,6 +144,7 @@ export const messages = {
   "files.storage.allFiles": "Todos los archivos",
   "files.storage.allFilesOn": "Todos los archivos de {host}",
   "files.storage.allFilesDescription": "Archivos de todos los agentes y chats",
+  "files.storage.leftOut": "Algunos archivos no se muestran. Esta lista muestra hasta {limit} archivos.",
   "files.storage.openBotOn": "OpenBot en {host}",
   "files.storage.measuring": "Calculando…",
   "files.storage.measureAgain": "Volver a calcular",

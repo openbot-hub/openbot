@@ -128,6 +128,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.tooManyStreams": "Too many host streams are open.",
   "error.remote.streamSocketFailed": "The host stream socket failed.",
   "error.remote.signalRecoveryFailed": "Remote Signal recovery failed.",
+  "error.remote.hostConnectionServiceTimeout":
+    "This computer could not connect to the OpenBot connection service in time. Check its internet connection, VPN or proxy, then try again.",
   "error.remote.signalTimeout": "The Remote Signal connection timed out.",
   "error.remote.serverConnectionReplaced": "The server connection was replaced.",
   "error.remote.selectedServerOffline": "The selected server is offline.",
@@ -215,9 +217,13 @@ export const messages = defineMessages("error.remote", {
   "error.remote.directoryTimeout": "The OpenBot service did not answer in time. Try again.",
   "error.remote.inviteAlreadyUsed": "This invitation was already used. Ask for a new invitation.",
   "error.remote.inviteNotFound": "This invitation does not exist or has expired. Ask for a new invitation.",
-  "error.remote.licenseUsersFull":
-    "The server owner's license has no free user. Ask the owner to add a user to the license.",
   "error.remote.memberLimitReached": "This host has reached its member limit. Ask the owner to make space.",
+  "error.remote.organizationLicenseNeeded":
+    "This server belongs to an organization. Ask an admin of the organization to invite this person.",
+  "error.remote.organizationLicensesFull":
+    "All licenses of the organization are in use. Ask the owner to add a license.",
+  "error.remote.organizationMembersOnly":
+    "This server belongs to an organization. Ask its owner or an admin for a license to join.",
   "error.remote.hostNotRegistered": "This host is no longer registered with the OpenBot service.",
   "error.remote.membershipEnded": "You are no longer a member of this host. Ask the owner for a new invitation.",
   "error.remote.membershipChanged":
@@ -236,7 +242,6 @@ export const messages = defineMessages("error.remote", {
   "error.remote.ownerTransferInvalid":
     "This ownership transfer is no longer available. Ask the owner to send it again.",
   "error.remote.channelsUnsupported": "Update this desktop server to use channels.",
-  "error.remote.channelDeleteUnsupported": "Update this desktop server to delete channels.",
   "error.remote.historyRefreshFailed": "The message was sent, but chat history could not refresh.",
   "error.remote.taskHistoryRefreshFailed": "The task was changed, but chat history could not refresh.",
   "error.remote.serverNotLoaded": "OpenBot could not load the server. Try again.",

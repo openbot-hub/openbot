@@ -45,7 +45,6 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     optimizeDeps: {
       exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
     },
-    // in each copy, so the minifier moves `/*!` and `@license` comments to the end of each file.
     esbuild: { legalComments: "eof" },
     build: {
       ...(landing ? { outDir: "../landing/dist", emptyOutDir: true } : {}),
@@ -66,9 +65,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     plugins: [
       developmentLanGuard(),
       developmentApnsProxy(),
+      configuredWorkerExportTypes(),
       cloudflare({
         ...(landing ? { configPath: "../landing/wrangler.jsonc" } : {}),
         viteEnvironment: { name: "ssr" },
+        ...(command === "serve" ? { auxiliaryWorkers: [{ configPath: "../site-router/wrangler.jsonc" }] } : {}),
         config(config) {
           if (account) {
             return {
@@ -78,6 +79,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
           }
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
+            config.durable_objects.bindings.push(
+              { name: "LIVE_SITES", class_name: "LiveSite", script_name: "openbot-site-router" },
+              { name: "LIVE_ROOMS", class_name: "LiveRoom", script_name: "openbot-site-router" },
+            );
+            return { vars: { ...config.vars, ...localRuntimeVars, LIVE_ENABLED: "true" } };
           }
           return { vars: { ...config.vars, ...localRuntimeVars } };
         },
@@ -138,6 +144,37 @@ function developmentLanGuard(): Plugin {
   };
 }
 
+type WorkerExportTypes = Record<string, "DurableObject">;
+
+interface ConfiguredWorker {
+  durable_objects: { bindings: { class_name: string; script_name?: string }[] };
+}
+
+interface ExportTypeSource {
+  fetchWorkerExportTypes(miniflare: unknown, worker: ConfiguredWorker): Promise<WorkerExportTypes>;
+}
+
+function readsWorkerExportTypes<T extends object>(environment: T): environment is T & ExportTypeSource {
+  return "fetchWorkerExportTypes" in environment;
+}
+
+function configuredWorkerExportTypes(): Plugin {
+  return {
+    name: "openbot-configured-worker-export-types",
+    apply: "serve",
+    configureServer(server) {
+      const { ssr } = server.environments;
+      if (!ssr || !readsWorkerExportTypes(ssr)) return;
+      ssr.fetchWorkerExportTypes = async (_miniflare, worker) =>
+        Object.fromEntries(
+          worker.durable_objects.bindings
+            .filter((binding) => binding.script_name === undefined)
+            .map((binding) => [binding.class_name, "DurableObject" as const]),
+        );
+    },
+  };
+}
+
 function accountFiles(): Plugin {
   return {
     name: "openbot-account-files",
@@ -147,7 +184,7 @@ function accountFiles(): Plugin {
   };
 }
 
-const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex"]);
+const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex", "katex/contrib/copy-tex"]);
 
 const BROWSER_ONLY_STUB = "\0openbot-browser-only-stub";
 
