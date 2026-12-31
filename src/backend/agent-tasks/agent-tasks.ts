@@ -2254,7 +2254,8 @@ export class AgentTasks implements TaskLanes {
     }));
     const sideProgress = task.closedAt === null ? this.#hooks.sideProgress?.(task.taskId) : undefined;
     const running = activeTurnId !== null || taskWork?.active === true || !!sideProgress;
-    const queued = queuedMessages.length > 0 || taskWork?.queuedTakeoverAnswer === true;
+    const queued =
+      queuedMessages.length > 0 || taskWork?.queuedTakeoverAnswer === true || taskWork?.queuedContinuation === true;
     const state = task.closedAt !== null ? "closed" : running ? "running" : queued ? "queued" : "idle";
     const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
     const startedByAgentId = this.#mailbox.teammateStarter(task.agentId, task.taskId);

@@ -293,6 +293,7 @@ interface StoredDelivery extends UsageLimitState {
   planWaits?: true;
   unreadReply?: true | undefined;
   retriedTurn?: RetriedTurn | undefined;
+  answeredTurnId?: string | undefined;
 }
 
 export interface FailedTurnEvidence {
@@ -316,11 +317,20 @@ export interface TaskWork {
   queuedMessages: Array<{ deliveryId: string; text: string; createdAt: string }>;
   queue: QueueDelivery[];
   queuedTakeoverAnswer: boolean;
+  queuedContinuation: boolean;
   active: boolean;
 }
 
 function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" && delivery.planContinuation?.queued === true;
+}
+
+function continuesAnsweredMessage(delivery: StoredDelivery): boolean {
+  return delivery.status === "queued" && delivery.answeredTurnId !== undefined;
+}
+
+function waitsUnseen(delivery: StoredDelivery): boolean {
+  return waitsForPlanContinuation(delivery) || continuesAnsweredMessage(delivery);
 }
 
 function waitsForFirstTurn(delivery: StoredDelivery): boolean {
@@ -526,6 +536,7 @@ export interface DeliveryContext extends UsageLimitState {
   managedAttachments: Array<AttachmentSummary & { path: string }>;
   voiceMessage?: AttachmentSummary & { path: string };
   planContinuation?: PlanContinuationMarker;
+  continuesAnswered?: true;
   channelId?: string;
   senderTaskId?: string;
   senderChannelId?: string;
@@ -1496,7 +1507,7 @@ export class MailboxStore {
   queuedExecutionDeliveryIds(agentId: string): string[] {
     const executionMessageIds = this.#executionMessageIds();
     return this.#queuedFor(agentId)
-      .filter((delivery) => !waitsForPlanContinuation(delivery) && executionMessageIds.has(delivery.messageId))
+      .filter((delivery) => !waitsUnseen(delivery) && executionMessageIds.has(delivery.messageId))
       .map((delivery) => delivery.id);
   }
 
@@ -1798,7 +1809,7 @@ export class MailboxStore {
           !message?.channelId &&
           !message?.messaging &&
           !(message && isHiddenTrigger(message)) &&
-          !waitsForPlanContinuation(delivery) &&
+          !waitsUnseen(delivery) &&
           !this.#isHeldReply(delivery, messages)
         );
       })
@@ -1839,7 +1850,7 @@ export class MailboxStore {
     options: { teammateAnswers?: boolean } = {},
   ): Array<{ deliveryId: string; text: string; createdAt: string }> {
     return this.#queuedFor(agentId).flatMap((delivery) => {
-      if (waitsForPlanContinuation(delivery)) return [];
+      if (waitsUnseen(delivery)) return [];
       const message = this.#requireMessage(delivery.messageId);
       if (message.taskId !== taskId) return [];
       if (
@@ -1878,19 +1889,31 @@ export class MailboxStore {
     const workOf = (taskId: string): TaskWork => {
       const existing = works.get(taskId);
       if (existing) return existing;
-      const work: TaskWork = { queuedMessages: [], queue: [], queuedTakeoverAnswer: false, active: false };
+      const work: TaskWork = {
+        queuedMessages: [],
+        queue: [],
+        queuedTakeoverAnswer: false,
+        queuedContinuation: false,
+        active: false,
+      };
       works.set(taskId, work);
       return work;
     };
     const queued: StoredDelivery[] = [];
+    const continued: StoredDelivery[] = [];
     const active: StoredDelivery[] = [];
     for (const delivery of this.#openDeliveriesOf(agentId)) {
       if (delivery.status === "queued") {
-        if (!waitsForPlanContinuation(delivery)) queued.push(delivery);
+        if (continuesAnsweredMessage(delivery)) continued.push(delivery);
+        else if (!waitsForPlanContinuation(delivery)) queued.push(delivery);
       } else if (delivery.status === "starting" || delivery.status === "running") active.push(delivery);
     }
-    if (queued.length === 0 && active.length === 0) return works;
+    if (queued.length === 0 && continued.length === 0 && active.length === 0) return works;
     const messages = this.#messagesById();
+    for (const delivery of continued) {
+      const taskId = this.#taskIdOf(delivery, messages);
+      if (taskId) workOf(taskId).queuedContinuation = true;
+    }
     for (const delivery of active) {
       const taskId = this.#taskIdOf(delivery, messages);
       if (taskId) workOf(taskId).active = true;
@@ -1977,8 +2000,7 @@ export class MailboxStore {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
       .filter(
-        (delivery) =>
-          (withContinuations || !waitsForPlanContinuation(delivery)) && this.#laneOf(delivery, messages) === taskId,
+        (delivery) => (withContinuations || !waitsUnseen(delivery)) && this.#laneOf(delivery, messages) === taskId,
       )
       .map((delivery) => delivery.id);
   }
@@ -3067,7 +3089,7 @@ export class MailboxStore {
 
       for (const storedDelivery of deliveries) {
         if (storedDelivery.recipientAgentId !== agentId) continue;
-        const delivery = this.#publicDelivery(storedDelivery, positions, message);
+        const delivery = this.#shownDelivery(storedDelivery, positions, message);
         const turnId =
           storedDelivery.planContinuation?.turnIds[0] ??
           storedDelivery.resumeAfterUsageLimit?.previousTurnIds[0] ??
@@ -3612,15 +3634,22 @@ export class MailboxStore {
   retriedMessagesToStartWith(deliveryId: string): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     const turnId = next?.retriedTurn?.turnId;
-    if (!next || turnId === undefined || this.startsAlone(deliveryId)) return [];
+    const continuesAnswered = next !== undefined && continuesAnsweredMessage(next);
+    if (!next || (turnId === undefined && !continuesAnswered) || this.startsAlone(deliveryId)) return [];
     const messages = this.#messagesById();
     if (this.#isTypedCommand(next, messages)) return [];
     const lane = this.#laneOf(next, messages);
+    const memberId = messages.get(next.messageId)?.senderMember?.id;
+    const joins = (candidate: StoredDelivery) =>
+      (turnId !== undefined && candidate.retriedTurn?.turnId === turnId) ||
+      (continuesAnswered &&
+        continuesAnsweredMessage(candidate) &&
+        messages.get(candidate.messageId)?.senderMember?.id === memberId);
     return this.#contexts(
       this.#queuedFor(next.recipientAgentId).filter(
         (candidate) =>
           candidate.id !== next.id &&
-          candidate.retriedTurn?.turnId === turnId &&
+          joins(candidate) &&
           !this.startsAlone(candidate.id) &&
           this.#mayStart(candidate) &&
           this.#laneOf(candidate, messages) === lane &&
@@ -5222,6 +5251,7 @@ export class MailboxStore {
         status: answered ? "completed" : status,
         error: answered || error === null ? null : redactText(error),
         ...(unread ? { unreadReply: true as const } : {}),
+        answeredTurnId: undefined,
       });
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -5750,7 +5780,7 @@ export class MailboxStore {
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const allQueued = this.#openDeliveriesOf(agentId).filter((delivery) => delivery.status === "queued");
-      const held = (delivery: StoredDelivery) => Boolean(delivery.editId) || waitsForPlanContinuation(delivery);
+      const held = (delivery: StoredDelivery) => Boolean(delivery.editId) || waitsUnseen(delivery);
       const heldIds = new Set(allQueued.filter(held).map((delivery) => delivery.id));
       const requested = deliveryIds.filter((deliveryId) => !heldIds.has(deliveryId));
       const queued = allQueued.filter((delivery) => !held(delivery));
@@ -5930,6 +5960,9 @@ export class MailboxStore {
           : {}),
       };
     if (resumeAfterUsageLimit) patch.resumeAfterUsageLimit = resumeAfterUsageLimit;
+    const message = delivery && this.#messageById(delivery.messageId);
+    if (finished && delivery?.turnId && message && isChatMessageFromPerson(message))
+      patch.answeredTurnId = delivery.turnId;
     yield* this.#updateDeliveryEffect(deliveryId, finished ? ["completed"] : ["starting", "running"], patch);
   }, Effect.uninterruptible).bind(this);
 
@@ -6093,6 +6126,7 @@ export class MailboxStore {
     this: MailboxStore,
     agentId: string,
     taskId?: string | null,
+    answeredToo = true,
   ): Effect.fn.Return<string[], StoredStateFailure> {
     try {
       const messages = this.#messagesById();
@@ -6100,18 +6134,20 @@ export class MailboxStore {
       const snapshots: Array<[StoredDelivery, StoredDelivery]> = [];
       for (const delivery of this.#openDeliveriesOf(agentId)) {
         if (
-          !waitsForPlanContinuation(delivery) ||
+          !(answeredToo ? waitsUnseen(delivery) : waitsForPlanContinuation(delivery)) ||
           (taskId !== undefined && this.#laneOf(delivery, messages) !== taskId)
         )
           continue;
         snapshots.push([delivery, structuredClone(delivery)]);
-        const turnIds = delivery.planContinuation?.turnIds ?? [];
+        const { planContinuation, answeredTurnId } = delivery;
+        const turnIds = planContinuation?.turnIds ?? [];
         Object.assign(delivery, {
           status: "completed",
-          turnId: turnIds.at(-1) ?? null,
+          turnId: answeredTurnId ?? turnIds.at(-1) ?? null,
           error: null,
-          planContinuation: { turnIds },
+          ...(planContinuation ? { planContinuation: { turnIds } } : {}),
         });
+        delete delivery.answeredTurnId;
         this.#changes.deliveryIds.add(delivery.id);
         settled.push(delivery.id);
       }
@@ -6132,6 +6168,18 @@ export class MailboxStore {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  continuesAnswered(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery !== undefined && continuesAnsweredMessage(delivery);
+  }
+
+  answeredContinuationIds(agentId: string, taskId: string | null): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => continuesAnsweredMessage(delivery) && this.#laneOf(delivery, messages) === taskId)
+      .map((delivery) => delivery.id);
+  }
 
   hasUnfinishedDelivery(agentId: string): boolean {
     return this.#inFinishCheck(agentId) || this.hasOpenDelivery(agentId);
@@ -6627,6 +6675,7 @@ export class MailboxStore {
     return {
       delivery: this.#publicDelivery(delivery, positions, message),
       ...(resumeAfterUsageLimit ? { resumeAfterUsageLimit } : {}),
+      ...(continuesAnsweredMessage(delivery) ? { continuesAnswered: true as const } : {}),
       ...(isInformationalTaskUpdate(message, delivery) ? { informationalTaskUpdate: true as const } : {}),
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(channelId ? { channelId } : {}),
@@ -6684,6 +6733,7 @@ export class MailboxStore {
       planWaits: _planWaits,
       unreadReply: _unreadReply,
       retriedTurn: _retriedTurn,
+      answeredTurnId: _answeredTurnId,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -6714,11 +6764,22 @@ export class MailboxStore {
     return this.#queuedPositions();
   }
 
+  #shownDelivery(
+    delivery: StoredDelivery,
+    positions: ReadonlyMap<string, number>,
+    message: StoredMessage,
+  ): QueueDelivery {
+    const shown = this.#publicDelivery(delivery, positions, message);
+    return continuesAnsweredMessage(delivery)
+      ? { ...shown, status: "completed", turnId: delivery.answeredTurnId ?? null, position: null }
+      : shown;
+  }
+
   #queuedPositions(agentId?: string): Map<string, number> {
     const counts = new Map<string, number>();
     const positions = new Map<string, number>();
     const queued = (agentId === undefined ? this.#openDeliveries() : this.#openDeliveriesOf(agentId))
-      .filter((delivery) => delivery.status === "queued" && !waitsForPlanContinuation(delivery))
+      .filter((delivery) => delivery.status === "queued" && !waitsUnseen(delivery))
       .sort(compareQueueOrder);
     for (const delivery of queued) {
       const position = (counts.get(delivery.recipientAgentId) ?? 0) + 1;
@@ -6731,11 +6792,7 @@ export class MailboxStore {
   #queuedPosition(delivery: StoredDelivery): number {
     let position = 1;
     for (const candidate of this.#openDeliveriesOf(delivery.recipientAgentId))
-      if (
-        candidate.status === "queued" &&
-        !waitsForPlanContinuation(candidate) &&
-        compareQueueOrder(candidate, delivery) < 0
-      )
+      if (candidate.status === "queued" && !waitsUnseen(candidate) && compareQueueOrder(candidate, delivery) < 0)
         position += 1;
     return position;
   }
@@ -6747,7 +6804,7 @@ export class MailboxStore {
       messageId,
       deliveries: deliveries.map((delivery) => {
         let positions = positionsByAgent.get(delivery.recipientAgentId);
-        if (!positions && delivery.status === "queued" && !waitsForPlanContinuation(delivery)) {
+        if (!positions && delivery.status === "queued" && !waitsUnseen(delivery)) {
           positions = this.#queuedPositions(delivery.recipientAgentId);
           positionsByAgent.set(delivery.recipientAgentId, positions);
         }
@@ -6809,7 +6866,7 @@ export class MailboxStore {
   ): QueueDelivery[] {
     const message = this.#listedMessage(delivery, messages);
     if (!message) return [];
-    const listed = this.#publicDelivery(delivery, positions, message);
+    const listed = this.#shownDelivery(delivery, positions, message);
     const servesRequest = isActiveDelivery(delivery) && listed.status !== "queued";
     return [servesRequest && this.answersHandedOnRequest(delivery.id) ? { ...listed, expectsReply: true } : listed];
   }
@@ -7787,6 +7844,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.planWaits === undefined || value.planWaits === true) &&
     (value.unreadReply === undefined || value.unreadReply === true) &&
     (value.retriedTurn === undefined || isRetriedTurn(value.retriedTurn)) &&
+    (value.answeredTurnId === undefined || isString(value.answeredTurnId)) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

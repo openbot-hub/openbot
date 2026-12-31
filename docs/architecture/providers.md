@@ -854,10 +854,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   pool move (#42179) and a waiting change of the user do not wait.
 - Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
-  new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final
-  answer. In that case, in a channel and in a routine thread, the next turn gets the list
-  (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
-  so does each agent while no account of the pool is ready.
+  new message. The messages of a person that the agent already answered stay in the chat: all of one chat or thread
+  continue together in one turn, before new messages. Until that turn starts, clients see these messages as completed
+  and not in the queue (`answeredTurnId` in `MailboxStore`, #46771). A stop or a new chat ends that wait. A teammate's
+  request with a final answer does not run again; an automatic interim reply is not a final answer. In that case, in a
+  channel and in a routine thread, the next turn gets the list (`TurnLifecycle.moveBackgroundWork`). After an account
+  is left out, an agent that chose the account itself stays, and so does each agent while no account of the pool is
+  ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted

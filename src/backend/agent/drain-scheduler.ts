@@ -1402,7 +1402,7 @@ export class DrainScheduler {
             )
           : null;
       if (context.planContinuation?.queued && planNote === null) {
-        yield* this.endPlanContinuation(agentId, taskId);
+        yield* this.endPlanContinuation(agentId, taskId, false);
         if (this.#mailbox.nextQueued(agentId, taskId)?.delivery.id === context.delivery.id)
           yield* this.#holdUntilRetry(lane);
         return;
@@ -1466,9 +1466,9 @@ export class DrainScheduler {
   }, Effect.uninterruptible);
 
   readonly endPlanContinuation = Effect.fn("DrainScheduler.endPlanContinuation")(
-    function* (this: DrainScheduler, agentId: string, taskId: string | null) {
+    function* (this: DrainScheduler, agentId: string, taskId: string | null, answeredToo = true) {
       this.#planContinuation.cancel(agentId, taskId);
-      const settled = yield* this.#mailbox.settlePlanContinuations(agentId, taskId);
+      const settled = yield* this.#mailbox.settlePlanContinuations(agentId, taskId, answeredToo);
       if (settled.length === 0) return;
       for (const deliveryId of settled) {
         const deliveryTaskId = this.#mailbox.taskIdForDelivery(deliveryId);
