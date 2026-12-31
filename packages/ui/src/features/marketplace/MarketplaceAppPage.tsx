@@ -437,7 +437,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       case "account":
         return "provider.account.signInAgain";
       case "key":
-        return connection().keySaved ? "provider.settings.changeKey" : "provider.settings.addKey";
+        return connection().withoutKey ? "provider.settings.addKey" : "provider.settings.changeKey";
       case "desktop":
         return "marketplace.app.connectAgain";
       default:
