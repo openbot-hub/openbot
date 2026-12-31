@@ -1464,7 +1464,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
       backupOrder: (agent) => this.#backupOrder(agent),
-      offeredAccount: (choice) => this.#offeredAccount(choice),
+      offeredAccount: (choice, current) => this.#offeredAccount(choice, current),
       mayTryRefused: (agent, choice, chosenAt) =>
         this.#usageLimits.removedBefore(usageLimitOf(choice), agent.id, chosenAt) &&
         !this.#providers.signInRequired(choice.provider),
@@ -4139,7 +4139,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
-        offeredAccount: (choice) => this.#offeredAccount(choice),
+        offeredAccount: (choice, current) => this.#offeredAccount(choice, current),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
@@ -5572,6 +5572,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return own.length ? [...models, ...own] : models;
   }
 
+  #lacksModel({ provider, model, providerAccountId }: AgentModelChoice): boolean {
+    return this.#providers.missingAccountModels(provider, providerAccountId).includes(model);
+  }
+
   #namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[] {
     const own = this.#accountListConfirmed(provider, accountId)
       ? this.#providers.listedAccountModels(provider, accountId)
@@ -5583,7 +5587,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const own = this.#providers.accountModels(provider, accountId);
     const effortsRead = own.filter((model) => !model.reasoningEffortsPending);
     const seen = new Set<string>();
-    return [...effortsRead, ...this.#endpoints.available(), ...own].filter((model) => {
+    const missing = new Set(this.#providers.missingAccountModels(provider, accountId));
+    const shared = this.#endpoints.available().filter((model) => model.provider !== provider || !missing.has(model.id));
+    return [...effortsRead, ...shared, ...own].filter((model) => {
       const key = `${model.provider}\u0000${model.id}`;
       return !seen.has(key) && seen.add(key);
     });
@@ -6871,8 +6877,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): { model: AgentModelId; reasoningEffort: AgentReasoningEffort } | null {
     const lists = (models: AgentModelOption[]) =>
       models.some((model) => model.provider === choice.provider && model.id === choice.model);
-    const models = this.agentModels({ provider: choice.provider, providerAccountId: accountId });
-    if (lists(models) || !lists(this.#providers.accountModels(choice.provider, choice.providerAccountId))) return null;
+    const models = this.agentModels({ provider: choice.provider, providerAccountId: accountId }).filter(
+      ({ provider, id }) => !this.#lacksModel({ provider, model: id, providerAccountId: accountId }),
+    );
+    if (lists(models) || !lists(this.agentModels(choice))) return null;
     const model = this.#offeredStartingModel(
       choice.provider,
       models,
@@ -7130,8 +7138,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 : previous?.providerAccountId,
             ))
           : undefined;
+        const held =
+          input.providerAccountId === undefined
+            ? [previous?.pendingRuntime, previous].find((choice) => choice?.provider === modelProvider)
+            : undefined;
+        const chosen: AgentModelChoice | null =
+          input.model && modelProvider && modelChosen && queueWhileBusy
+            ? {
+                provider: modelProvider,
+                model: input.model,
+                providerAccountId: input.providerAccountId ?? held?.providerAccountId,
+              }
+            : null;
+        const lacksChosen =
+          chosen !== null &&
+          this.#lacksModel(chosen) &&
+          !(previous && sameAgentModelChoice(agentModelChoice(previous), chosen));
         const poolAccount =
-          input.model && !listedModel && !input.providerAccountId && modelProvider
+          input.model && (!listedModel || lacksChosen) && !input.providerAccountId && modelProvider
             ? this.#poolAccountForModel(
                 modelProvider,
                 input.model,
@@ -7142,7 +7166,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               )
             : undefined;
         const requestedModel = listedModel ?? (poolAccount === undefined ? undefined : accountModel(poolAccount));
-        if (input.model && !requestedModel) {
+        if (input.model && (!requestedModel || (lacksChosen && poolAccount === undefined))) {
           throw modelUnavailableError(
             input.model,
             modelProvider,
@@ -8321,10 +8345,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const choice = { provider, model, ...(current ? { providerAccountId: current } : {}) };
     if (!this.#pooled(choice)) return undefined;
     const ready = this.#poolPick(provider, model, current ?? DEFAULT_PROVIDER_ACCOUNT_ID, false, movingAgentId);
-    if (ready !== null) return ready;
+    if (ready !== null) return this.#lacksModel({ provider, model, providerAccountId: ready }) ? undefined : ready;
+    const listing = (accountId: string) =>
+      accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+        ? this.#endpoints.available()
+        : this.#providers.accountModels(provider, accountId);
     return this.#providers
       .poolMembers(provider, model)
-      .find((member) => this.#providers.accountModels(provider, member.accountId).some((option) => option.id === model))
+      .find(({ accountId }) => listing(accountId).some((option) => option.provider === provider && option.id === model))
       ?.accountId;
   }
 
@@ -8675,16 +8703,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #offeredAccount(choice: AgentModelChoice): string | undefined {
-    if (this.#modelChoiceReady(choice)) return choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
-    if (!this.#pooled(choice)) return undefined;
+  #offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined {
+    const own = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+    const ready = this.#modelChoiceReady(choice);
+    if (ready && !this.#lacksModel(choice)) return own;
     const { provider, model } = choice;
-    return (
-      this.#poolPick(provider, model, null) ??
-      this.#providers
-        .poolMembers(provider, model)
-        .find(({ accountId }) => this.#modelChoiceReady({ provider, model, providerAccountId: accountId }))?.accountId
-    );
+    const onAccount = (accountId: string) => ({ provider, model, providerAccountId: accountId });
+    const picked = this.#pooled(choice)
+      ? (this.#poolPick(provider, model, null) ??
+        this.#providers
+          .poolMembers(provider, model)
+          .find(({ accountId }) => this.#modelChoiceReady(onAccount(accountId)))?.accountId)
+      : undefined;
+    if (picked !== undefined && !this.#lacksModel(onAccount(picked))) return picked;
+    return ready && sameAgentModelChoice(choice, current) ? own : undefined;
   }
 
   studioHistory(input: StudioHistoryInput, access = { canRestore: true }) {

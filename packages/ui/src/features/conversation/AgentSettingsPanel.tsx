@@ -130,6 +130,7 @@ import {
 } from "solid-js";
 import { useText } from "../../text";
 import { AvatarStyleTabs } from "../agents/AvatarStyleTabs";
+import { agentTint } from "../agents/agent-tint";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
 import type { BrowserServerComputerOptions } from "../browser/BrowserServerComputer";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
@@ -431,12 +432,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         return;
       }
       const labels = [row.match, ...(row.otherMatch ? [row.otherMatch] : [])].map((key) => t(key));
-      if (pageShown && revealSettingRow(root, labels)) {
+      const mark = untrack(() => ({ color: agentTint(props.agent) }));
+      if (pageShown && revealSettingRow(root, labels, mark)) {
         settledRevealNonce = reveal.nonce;
         return;
       }
       return waitForSettingRow(root, () => {
-        if (untrack(page) !== row.page || revealSettingRow(root, labels)) {
+        if (untrack(page) !== row.page || revealSettingRow(root, labels, mark)) {
           settledRevealNonce = reveal.nonce;
           return true;
         }

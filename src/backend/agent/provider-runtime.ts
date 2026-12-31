@@ -219,6 +219,7 @@ import { runAccountKey, runAccountOf } from "./usage-limit-gate";
 import { PacedUsageReads, USAGE_READ_INTERVAL_MS, UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
+const SAME_START_LIST_MS = 60_000;
 const EMPTY_SHARED_MODELS: ReadonlyMap<string, Readonly<AgentModelOption>> = new Map();
 
 const logger = createOpenBotLogger("provider-runtime");
@@ -1096,6 +1097,7 @@ export class ProviderRuntime implements ProviderPort {
                 this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
                 this.#credentialRefusal(row.id),
                 this.#modelCatalog.providerModels(row.id) ?? EMPTY_SHARED_MODELS,
+                (accountId) => this.missingAccountModels(row.id, accountId),
               )
             : undefined;
         const pool = accounts ? this.accountPool(row.id) : null;
@@ -3642,7 +3644,7 @@ export class ProviderRuntime implements ProviderPort {
       namesModels: limit?.groups?.some((group) => group.models.length > 0) === true,
     }));
     const named = members.some((member) => member.namesModels && member.windows !== undefined);
-    return members
+    const candidates = members
       .filter(
         (member) =>
           !pool.leftOut.includes(member.accountId) && !this.#providerAccounts?.removing(provider, member.accountId),
@@ -3653,6 +3655,10 @@ export class ProviderRuntime implements ProviderPort {
         reading: windows ? { primary: windows.primary, secondary: windows.secondary } : null,
         ...(freePlan ? { freePlan } : {}),
       }));
+    const serving = candidates.filter(
+      ({ accountId }) => !this.missingAccountModels(provider, accountId).includes(model),
+    );
+    return serving.length > 0 ? serving : candidates;
   }
 
   setPoolInUse(provider: AgentProvider, accountId: string | null): void {
@@ -3790,6 +3796,14 @@ export class ProviderRuntime implements ProviderPort {
   accountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] {
     if (this.#off.has(provider)) return [];
     return this.#providerAccounts?.models(provider, accountId) ?? [];
+  }
+
+  missingAccountModels(provider: AgentProvider, accountId: string | undefined): string[] {
+    const list = this.#off.has(provider) ? null : this.#providerAccounts?.completeList(provider, accountId);
+    if (!list) return [];
+    return this.#modelCatalog
+      .idsListedBy(provider, list.listedAt + SAME_START_LIST_MS)
+      .filter((id) => !list.ids.has(id));
   }
 
   listedAccountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] | null {

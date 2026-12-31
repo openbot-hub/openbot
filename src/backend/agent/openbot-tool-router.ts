@@ -826,7 +826,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
   poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
-  offeredAccount(choice: AgentModelChoice): string | undefined;
+  offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
   recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
@@ -6066,11 +6066,14 @@ export class OpenBotToolRouter {
     const provider = runtime.provider ?? agent.provider;
     const model = runtime.model ?? agent.model;
     const triedAccount = accountId ?? (provider === agent.provider ? agent.providerAccountId : undefined);
-    const offered = this.#hooks.offeredAccount({
-      provider,
-      model,
-      ...(triedAccount && triedAccount !== DEFAULT_PROVIDER_ACCOUNT_ID ? { providerAccountId: triedAccount } : {}),
-    });
+    const offered = this.#hooks.offeredAccount(
+      {
+        provider,
+        model,
+        ...(triedAccount && triedAccount !== DEFAULT_PROVIDER_ACCOUNT_ID ? { providerAccountId: triedAccount } : {}),
+      },
+      agent,
+    );
     const accessRefused = workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(provider);
     if (!accessRefused && (offered === undefined || (accountId !== undefined && offered !== accountId)))
       throw this.#withUsableAccounts(

@@ -119,6 +119,7 @@ export function AgentRuntimeFields({
   accounts = [],
   accountId = "",
   poolModels = [],
+  missingModels,
   onChange,
   onAccountChange,
   fastMode,
@@ -138,6 +139,7 @@ export function AgentRuntimeFields({
   accounts?: readonly ProviderAccountStatus[];
   accountId?: string;
   poolModels?: readonly AgentModelOption[];
+  missingModels?: ReadonlySet<string>;
   onChange: (value: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort">) => void;
   onAccountChange?: (accountId: string) => void;
   fastMode?: AgentHostFieldsProps;
@@ -290,7 +292,12 @@ export function AgentRuntimeFields({
                 provider,
                 model,
                 accountModels: customSelected ? [] : accountModels,
-                shows: customSelected ? isCustom : (option) => option.provider === provider && !isCustom(option),
+                shows: customSelected
+                  ? isCustom
+                  : (option) =>
+                      option.provider === provider &&
+                      !isCustom(option) &&
+                      (option.id === model || !missingModels?.has(option.id)),
                 choose: chooseModel,
               });
               router.push(modelPickerRoute);

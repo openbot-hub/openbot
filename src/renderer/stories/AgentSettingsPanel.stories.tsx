@@ -159,6 +159,12 @@ export const NewBrowserProfile: Story = {
     );
   },
 };
+export const SuggestedSetting: Story = {
+  args: {
+    agent: { ...STORY_AGENT, avatarColor: "#ff4d14" },
+    reveal: { settingId: "agent.model", nonce: 1 },
+  },
+};
 export const BrowserComputerOff: Story = {
   args: { browserComputer: { computer: null, canTurnOn: true, onChange: fn(async () => undefined) } },
 };

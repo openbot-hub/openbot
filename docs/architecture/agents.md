@@ -3712,7 +3712,8 @@ error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
 (`default`) first: the id, the name the user gave it (or null), and the state. The `models` of an added
 account are only the ones that the provider's own list does not have; `accountsNote` says this in the answer, and
-`modelsNotRead` marks an account whose list OpenBot has not read yet. It never lists the
+`modelsNotRead` marks an account whose list OpenBot has not read yet. `missingModels` names
+the listed models that a Claude account does not have. It never lists the
 account email, credentials or account folders. The read-only `openbot.read_usage` returns the plan usage
 that the usage rail shows, from the same paced reads (`AgentService.getUsage`): for each account, the
 percent left and the reset time of each window. An account with no reading is `unavailable`, and a

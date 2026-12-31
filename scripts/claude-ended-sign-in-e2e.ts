@@ -1485,6 +1485,96 @@ async function addedAccountModels() {
     await rowBecomes("The timed read shows an account that has only older models", OLDER_OPUS);
     const { model } = service.store.get(agentId) ?? {};
     pass("A timed read without the model of an agent does not move the agent", model === OPUS, model);
+    const missing = () => service.account(added)?.missingModels?.toSorted().join();
+    pass(
+      "The account names the provider's models that it does not list",
+      missing() === [OPUS, SONNET].toSorted().join(),
+      {
+        account: service.account(added)?.missingModels,
+        tool: rowOf()?.missingModels,
+      },
+    );
+    const refused = (chosen: string) =>
+      choose(chosen).then(
+        () => false,
+        (error) => String(error).includes(chosen),
+      );
+    pass("The account refuses a new choice of a model that it does not list", await refused(SONNET), "accepted");
+    await choose(OPUS);
+    const kept = service.store.get(agentId);
+    pass("The agent can keep its model", kept?.model === OPUS && kept.providerAccountId === added, kept?.model);
+    const ownId = await service.create("Own", "ADDED-OWN", SONNET);
+    await runCauseEffect(service.agents.updateAgent({ agentId: ownId, providerAccountId: added }));
+    const moved = service.store.get(ownId);
+    pass(
+      "A move of only the account gives the agent a model that the account lists",
+      moved?.providerAccountId === added && older.includes(moved.model),
+      moved?.model,
+    );
+    const start = (model: string) =>
+      runCauseEffect(
+        service.agents.startTask({ agentId, text: "ADDED-THREAD", model: { provider: "claude", model } }),
+      ).then(
+        () => "accepted",
+        (error) => String(error),
+      );
+    const thread = await start(SONNET);
+    pass(
+      "A thread on the account refuses a model that it does not list",
+      thread.includes(sourceText("error.agent.modelUnavailable")),
+      thread,
+    );
+    const ownThread = await start(OPUS);
+    pass("A thread can use the model that the agent has already", ownThread === "accepted", ownThread);
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", true, [DEFAULT_PROVIDER_ACCOUNT_ID]));
+    const { model: beforePool } = service.store.get(ownId) ?? {};
+    const pooled = await runCauseEffect(
+      service.agents.updateAgent({ agentId: ownId, provider: "claude", model: SONNET }),
+    ).then(
+      () => "accepted",
+      (error) => String(error),
+    );
+    pass(
+      "A pool in which no account lists the model refuses it",
+      pooled.includes(SONNET) && service.store.get(ownId)?.model === beforePool,
+      pooled,
+    );
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", false, []));
+    const releasedSave = (input: { model?: string; providerAccountId?: string }) =>
+      runCauseEffect(service.agents.updateAgent({ agentId: ownId, ...input }, undefined, false));
+    await releasedSave({ model: SONNET });
+    await releasedSave({ providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID });
+    const saved = service.store.get(ownId);
+    pass(
+      "A released phone can save a model of the first account and then the account",
+      saved?.model === SONNET &&
+        (saved.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === DEFAULT_PROVIDER_ACCOUNT_ID,
+      saved,
+    );
+    const spentId = await service.create("Spent", "ADDED-SPENT-FIRST", OPUS);
+    const servedLists = readFileSync(servedFile, "utf8");
+    writeFileSync(servedFile, JSON.stringify({ ...JSON.parse(servedLists), refusalError: "rate_limit" }));
+    writeFileSync(refusalFile, "You've hit your session limit · resets 5pm (UTC)");
+    await runCauseEffect(service.agents.sendMessage({ agentId: spentId, text: "ADDED-SPENT" }));
+    const spent = () =>
+      service.agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === spentId) === true;
+    await waitFor("the first account to reach its limit", spent);
+    await rm(refusalFile, { force: true });
+    writeFileSync(servedFile, servedLists);
+    await runCauseEffect(service.agents.updateAgent({ agentId: ownId, providerAccountId: added }));
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", true, []));
+    const waiting = await runCauseEffect(
+      service.agents.updateAgent({ agentId: ownId, provider: "claude", model: OPUS }),
+    ).then(
+      ({ model, providerAccountId }) => `${model} on ${providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}`,
+      (error) => String(error),
+    );
+    pass(
+      "A pool gives a model of the first account to that account also at its usage limit",
+      waiting === `${OPUS} on ${DEFAULT_PROVIDER_ACCOUNT_ID}`,
+      waiting,
+    );
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", false, []));
 
     const newestLists = { [newestVersion]: { own: newer, added: newer } };
     serveAccounts(newestLists, newestVersion);
