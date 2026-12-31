@@ -1313,6 +1313,7 @@ export const messages = {
     "นี่คือหมายเลขสุดท้าย WhatsApp Orchestrator และบทสนทนาจึงจะถูกลบออกจาก OpenBot",
   "mobile.server.connectors.whatsapp.keep": "ลิงก์ไว้ต่อ",
   "mobile.server.connectors.whatsapp.sendersLimit": "หมายเลขหนึ่งอนุญาตรายชื่อติดต่อและกลุ่มได้สูงสุด {count} รายการ",
+  "mobile.server.connectors.whatsapp.sendersPaused": "หมายเลขนี้หยุดชั่วคราวอยู่ หากต้องการเพิ่มกลุ่ม ให้เปิด “{setting}” ก่อน",
   "mobile.server.connectors.whatsapp.senderGroup": "กลุ่ม",
   "mobile.server.connectors.whatsapp.removeSender": "นำออก",
   "mobile.server.connectors.whatsapp.addContact": "เพิ่มรายชื่อติดต่อ",

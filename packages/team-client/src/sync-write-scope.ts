@@ -106,6 +106,7 @@ import { HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update
 import { HOST_VOICE_MODEL_ROUTES } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_ROUTES } from "@openbot/contracts/team-protocol/hosted-sites-v1";
 import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
+import { ANDROID_LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
 import { LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-v1";
 import { LIVE_VOICE_ACCOUNT_ROUTES } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import { LOCAL_SERVERS_ROUTES } from "@openbot/contracts/team-protocol/local-servers-v1";
@@ -114,11 +115,13 @@ import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in
 import { MEDIA_APPROVAL_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { MEDIA_APPROVAL_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import { MEMBER_MESSAGE_STATS_ROUTE } from "@openbot/contracts/team-protocol/member-message-stats-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
+import { NEAR_WALLET_ROUTES } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { NEW_AGENT_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
@@ -141,10 +144,14 @@ import { PROVIDER_SIGN_OUT_ROUTES } from "@openbot/contracts/team-protocol/provi
 import { PROVIDER_USE_ROUTES } from "@openbot/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import { PROVIDERS_RUNTIMES_V2_ROUTES } from "@openbot/contracts/team-protocol/providers-v2";
+import { PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/providers-v4";
+import { PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
+import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { PUSH_NOTIFICATION_THREADS_ROUTES } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { PUSH_NOTIFICATION_VOICE_CALL_ROUTES } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-v1";
+import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import { RETENTION_ROUTES } from "@openbot/contracts/team-protocol/retention-v1";
 import { ROUTINE_CALENDAR_PAGE_ROUTE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-v1";
@@ -161,6 +168,8 @@ import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine
 import { ROUTINE_RUN_COMMAND_ROUTES } from "@openbot/contracts/team-protocol/routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_ROUTES } from "@openbot/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
+import { RUNNER_CHOICES_ROUTES } from "@openbot/contracts/team-protocol/runner-choices-v1";
+import { RUNNER_ROUTES } from "@openbot/contracts/team-protocol/runner-v1";
 import { SERVER_AUDIT_ROUTES } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import { SHARED_TABLE_ROWS_ROUTE } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
@@ -380,6 +389,9 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CUSTOM_AGENTS_ROUTES.list,
   PROVIDERS_ADMIN_ROUTES.runtimesStatus,
   PROVIDERS_RUNTIMES_V2_ROUTES.runtimesStatus,
+  PROVIDERS_V4_ROUTES.runtimesStatus,
+  PROVIDERS_V5_ROUTES.runtimesStatus,
+  PROVIDERS_V8_ROUTES.runtimesStatus,
   USAGE_CREDITS_ROUTES.list,
   MEMBER_ACCOUNT_USAGE_ROUTES.list,
   AGENT_USAGE_LIMIT_ROUTES.list,
@@ -399,6 +411,11 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CRM_ROUTES.customers,
   CRM_ROUTES.payments,
   CRM_ROUTES.activity,
+  NOTIFICATION_RULES_ROUTES.read,
+  REMOTE_CHAT_CONTENT_ROUTES.settings,
+  MEMBER_MESSAGE_STATS_ROUTE,
+  NEAR_WALLET_ROUTES.status,
+  EMAIL_ROUTES.settings,
   EMAIL_ROUTES.overview,
   EMAIL_ROUTES.list,
   EMAIL_ROUTES.thread,
@@ -456,7 +473,6 @@ export const READ_POSTS: ReadonlySet<string> = new Set([
   AGENT_INSTRUCTIONS_ROUTES.read,
   AGENT_MEMORY_SOURCE_ROUTES.settings,
   HERMES_IMPORT_ROUTES.read,
-  NOTIFICATION_RULES_ROUTES.read,
   ROUTINE_FLOWS_ROUTES.canvas,
 ]);
 
@@ -467,10 +483,14 @@ const UNSYNCED_POSTS: ReadonlySet<string> = new Set([
   CLIENT_BROWSER_ROUTES.result,
   CLIENT_COMPUTER_ROUTES.presence,
   CLIENT_COMPUTER_ROUTES.result,
+  ...Object.values(RUNNER_ROUTES),
+  ...Object.values(RUNNER_CHOICES_ROUTES),
   FOLLOW_UP_ROUTES.status,
   FOLLOW_UP_ROUTES.server,
   LIVE_ACTIVITY_PUSH_ROUTES.register,
   LIVE_ACTIVITY_PUSH_ROUTES.remove,
+  ANDROID_LIVE_ACTIVITY_PUSH_ROUTES.register,
+  ANDROID_LIVE_ACTIVITY_PUSH_ROUTES.remove,
   PUSH_NOTIFICATIONS_ROUTES.register,
   PUSH_NOTIFICATIONS_ROUTES.remove,
   ANDROID_PUSH_NOTIFICATIONS_ROUTES.register,

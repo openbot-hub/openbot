@@ -1468,6 +1468,8 @@ export const messages = {
     "זה המספר האחרון, ולכן WhatsApp Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "השארה כמקושר",
   "mobile.server.connectors.whatsapp.sendersLimit": "מספר יכול לאשר עד {count} אנשי קשר וקבוצות.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "המספר הזה מושהה. כדי להוסיף קבוצה, יש להפעיל קודם את „{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "קבוצה",
   "mobile.server.connectors.whatsapp.removeSender": "הסרה",
   "mobile.server.connectors.whatsapp.addContact": "הוספת איש קשר",

@@ -1280,6 +1280,8 @@ export const messages = {
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.keep": "Gekoppeld houden",
   "mobile.server.connectors.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Dit nummer is gepauzeerd. Zet eerst ‘{setting}’ aan om een groep toe te voegen.",
   "mobile.server.connectors.whatsapp.senderGroup": "Groep",
   "mobile.server.connectors.whatsapp.removeSender": "Verwijderen",
   "mobile.server.connectors.whatsapp.addContact": "Contact toevoegen",

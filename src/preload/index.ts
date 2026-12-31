@@ -167,6 +167,7 @@ import {
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import { decodeChatRunner as decodeChosenRunner } from "@openbot/contracts/team-protocol/runner-choices-v1";
 import { decodeUsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -483,6 +484,15 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import {
+  decodeChatRunner,
+  decodeRunnerLookList,
+  decodeRunnerSshAdded,
+  decodeRunnerSshHosts,
+  decodeRunnerSshProgress,
+  decodeRunnerSshRoutes,
+  decodeRunnerSummaries,
+} from "./runner-decoding";
 import {
   decodeMicrophoneAccess,
   decodeScreenAskImage,
@@ -1482,6 +1492,22 @@ const openbotApi: OpenBotDesktopApi = {
     cancel: decodeLinkAccountStatus,
     disconnect: decodeLinkAccountStatus,
     changed: decodeLinkAccountStatus,
+  }),
+  runners: bridgeGroup(IPC_ENDPOINTS.runners, {
+    list: decodeRunnerSummaries,
+    readChat: decodeChatRunner,
+    choose: decodeChosenRunner,
+    looks: decodeRunnerLookList,
+    saveLook: decodeRunnerLookList,
+    add: decodeVoid,
+    remove: decodeVoid,
+    changed: decodeVoid,
+    sshHosts: decodeRunnerSshHosts,
+    sshRoutes: decodeRunnerSshRoutes,
+    retrySsh: decodeVoid,
+    addOverSsh: decodeRunnerSshAdded,
+    cancelAddOverSsh: decodeVoid,
+    sshProgress: decodeRunnerSshProgress,
   }),
   nearWallet: bridgeGroup(IPC_ENDPOINTS.nearWallet, {
     status: decodeNearWalletStatus,

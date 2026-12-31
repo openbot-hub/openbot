@@ -1475,6 +1475,8 @@ export const messages = {
     "To ostatni numer, więc WhatsApp Orchestrator i jego rozmowy zostaną usunięte z OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Nie odłączaj",
   "mobile.server.connectors.whatsapp.sendersLimit": "Numer może dopuścić maksymalnie {count} kontaktów i grup.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Ten numer jest wstrzymany. Aby dodać grupę, najpierw włącz „{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grupa",
   "mobile.server.connectors.whatsapp.removeSender": "Usuń",
   "mobile.server.connectors.whatsapp.addContact": "Dodaj kontakt",

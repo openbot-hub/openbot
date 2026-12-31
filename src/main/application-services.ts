@@ -126,6 +126,7 @@ import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
 import { allRunAnswers, routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
+import { workspaceExcludedFolders } from "../backend/agent/workspace-sandbox";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
@@ -139,6 +140,7 @@ import { TRANSFERS_FOLDER } from "../backend/attachment-files";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
+import { claudeMachineSignIn } from "../backend/claude-client";
 import { agentLaunchPath, type LoginPathCaller } from "../backend/cli";
 import { createConversationSearch } from "../backend/conversation-search";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
@@ -183,6 +185,10 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { toRunnerFailure } from "../backend/runners/runner-failure";
+import { RunnerHost } from "../backend/runners/runner-process-host";
+import { RunnerService } from "../backend/runners/runner-service";
+import { RUNNERS_FILE, RunnerStore } from "../backend/runners/runner-store";
 import { SharedFolderGuard } from "../backend/shared-folder-guard";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
@@ -650,6 +656,16 @@ import { createRetentionPolicyStore, type RetentionSetting, retentionSetting } f
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
+import { RunnerDoor } from "./runner-door";
+import {
+  createRunnerChoices,
+  type RunnerChoices,
+  runnerComputers,
+  runnerInstallScript,
+  runnerSshServers,
+} from "./runner-services";
+import { RUNNER_SSH_FILE, RunnerSsh } from "./runner-ssh/runner-ssh";
+import { readHostKeys } from "./runner-ssh/ssh-host-keys";
 import type { SavedAccounts } from "./saved-accounts";
 import type { ScreenAskFailure, ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
@@ -947,6 +963,8 @@ const TEARDOWN_ORDER = {
   githubConnector: 107,
   linkAccount: 107.5,
   nearWallet: 107.6,
+  runnerHost: 107.65,
+  runnerSsh: 110.1,
   openbotMcp: 107.75,
   automation: 108,
   agentAvatarRenderer: 108.5,
@@ -1031,6 +1049,10 @@ export interface ApplicationServices extends RemoteSessionServices {
   githubConnector: GitHubConnectorService;
   linkAccount: LinkAccountService;
   nearWallet: NearWalletService;
+  runnerChoices: RunnerChoices | null;
+  runnerSsh: RunnerSsh | null;
+  onRunnersChanged: (listener: () => void) => () => void;
+  runnerChanged: (runnerId: string) => void;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
   passwordManagers: PasswordManagersService;
@@ -3586,6 +3608,77 @@ export async function createApplicationServices({
     storage: storageUsage,
     agents: () => service.listAgents(),
   });
+  const openbotRoot = dirname(store.sharedRoot);
+  const runnerStore = new RunnerStore(join(app.getPath("userData"), RUNNERS_FILE));
+  await runCauseEffect(runnerStore.initialize());
+  let runnerServers: RemoteServerManager | null = null;
+  const runnerServerListeners = new Set<() => void>();
+  const runnerServersChanged = () => {
+    for (const listener of runnerServerListeners) listener();
+  };
+  const runnerSsh = desktop
+    ? new RunnerSsh({
+        path: join(app.getPath("userData"), RUNNER_SSH_FILE),
+        cipher: safeStorageCipher("error.app.secretStorageUnavailable"),
+        homeId: () => runnerStore.homeId,
+        ...runnerSshServers(() => runnerServers),
+        createClaim: () =>
+          hostedServers.createServerClaim().pipe(
+            Effect.map(({ claim }) => claim),
+            toRunnerFailure,
+          ),
+        installScript: () => runnerInstallScript,
+      })
+    : null;
+  if (runnerSsh) {
+    await runCauseEffect(runnerSsh.initialize());
+    runnerSsh.onChanged(runnerServersChanged);
+    const wakeRunnerSsh = () => runnerSsh.wake();
+    powerMonitor.on("resume", wakeRunnerSsh);
+    teardown.push(TEARDOWN_ORDER.runnerSsh, "the SSH connections to runners", () => {
+      powerMonitor.off("resume", wakeRunnerSsh);
+      return Effect.runPromise(runnerSsh.dispose());
+    });
+  }
+  const runners = new RunnerService({
+    store: runnerStore,
+    computers: runnerComputers({
+      servers: () => runnerServers,
+      ssh: () => runnerSsh,
+      onChanged: (listener) => {
+        runnerServerListeners.add(listener);
+        return () => runnerServerListeners.delete(listener);
+      },
+    }),
+    openbotRoot,
+    userDataPath: app.getPath("userData"),
+    excludedFolders: () => store.list().flatMap(workspaceExcludedFolders),
+    homeName: () => runnerServers?.computerName() ?? hostname(),
+  });
+  Effect.runFork(runners.clearRecovery);
+  const runnerHost = new RunnerHost({
+    root: join(openbotRoot, "Runner"),
+    enabled: (homeId) => runnerStore.isUsedBy(homeId),
+    cli: (provider) =>
+      service.ensureRunnerProvider(provider).pipe(
+        Effect.map(() => service.runnerCli(provider)),
+        Effect.orElseSucceed(() => null),
+      ),
+    environment: (provider) => {
+      const key = provider === "claude" ? providerCredentials.get(provider) : null;
+      const { SSL_CERT_FILE: certificates, ...agentEnvironment } = serverEnvironment;
+      return {
+        ...agentEnvironment,
+        ...(certificates && provider !== "codex" ? { SSL_CERT_FILE: certificates } : {}),
+        ...(key ? { ANTHROPIC_API_KEY: key } : {}),
+        ...providerEnvironmentSetting.resolve(provider),
+      };
+    },
+    claudeSignIn: claudeMachineSignIn,
+  });
+  teardown.push(TEARDOWN_ORDER.runnerHost, "the agent processes of home computers", () =>
+    Effect.runPromise(runnerHost.dispose()),
+  );
   let hostedStorageGb: number | null = null;
   const gameStudio = createGameStudioHost(
     Boolean(hostedServer || serverModeEnvironment || localServerChild),
@@ -3600,6 +3693,7 @@ export async function createApplicationServices({
   if (!runsAsServer) configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
+    runners,
     restartStops: {
       file: join(app.getPath("userData"), RESTART_STOPS_FILE),
       leftPrograms: () => hostMemory?.leftPrograms() ?? [],
@@ -3790,6 +3884,7 @@ export async function createApplicationServices({
       providerStateDirectory: join(app.getPath("userData"), "provider-state"),
       ...(process.platform === "win32" ? { providerTempDirectory } : {}),
       ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
+      runners,
       serverEnvironment,
       agentEnvironment: (inherited, gitConfig, agentId) => ({
         ...agentDisplayEnvironment(process.platform),
@@ -3917,7 +4012,7 @@ export async function createApplicationServices({
       }),
     tables,
   });
-  providerRuntimes.setRunningExecutables(() => service.runningExecutables());
+  providerRuntimes.setRunningExecutables(() => [...service.runningExecutables(), ...runnerHost.runningExecutables()]);
   tellAgentOfStoppedProgram = ({ name, folder, ports }) => {
     const program = { name, ports, stoppedAt: new Date().toISOString() };
     Effect.runFork(
@@ -5315,7 +5410,23 @@ export async function createApplicationServices({
   let liveActivityOverSocket: (push: LiveActivityRelayPush) => Effect.Effect<HostLiveActivityResult | null> = () =>
     Effect.succeed(null);
   const geminiLive = geminiLiveHost(service, geminiLiveKeys);
+  const runnerChoices = desktop ? createRunnerChoices({ runners, agents: service }) : null;
+  const runnerDoor = new RunnerDoor({
+    host: runnerHost,
+    store: runnerStore,
+    ownerId: () => teamStore.getOwnerMemberId(),
+    hostKeys: () => readHostKeys(),
+  });
+  await runnerDoor
+    .restore()
+    .catch((error: unknown) =>
+      logger.warn("The SSH door for home computers did not open.", { error: toLogValue(error) }),
+    );
+  teardown.push(TEARDOWN_ORDER.runnerHost, "the SSH door for home computers", () => runnerDoor.close());
   const host = new HostService({
+    runner: runnerHost,
+    runnerDoors: runnerDoor,
+    ...(runnerChoices ? { runnerChoices } : {}),
     defaultServerDeleted,
     watchRelay,
     pluginCatalogLoaded: () => pluginCatalog.loaded(),
@@ -6170,6 +6281,12 @@ export async function createApplicationServices({
       )
     : null;
   let liveConnection: AccountLiveConnection | null = null;
+  runnerServers = remoteServers;
+  remoteServers?.on("changed", () => {
+    runnerSsh?.serversChanged();
+    runnerServersChanged();
+  });
+  runnerSsh?.serversChanged();
   if (desktop && remoteServers) {
     teamWebRtcBridge.on("accountServersChanged", () => void Effect.runPromise(remoteServers.invalidateDirectory()));
     const connection = desktop.createAccountLiveConnection({
@@ -6817,7 +6934,7 @@ export async function createApplicationServices({
       agentWork: [
         ...agentServiceWork,
         ...(workflowRuntime.working() ? ["routine-run"] : []),
-        ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
+        ...((localServers && localServers.workingAgents().length > 0) || runnerHost.busy ? ["agent-turn"] : []),
       ],
       hostBlockers: host.describeRestartBlockers(),
       activeBrowserControls: browser.getControlState().sessions.length,
@@ -6951,6 +7068,7 @@ export async function createApplicationServices({
   }
   const hostInUse = () =>
     service.hasActiveWork().length > 0 ||
+    runnerHost.busy ||
     (messaging.hasLiveConnection() && !signalIngress.queueReady()) ||
     host.describeRestartBlockers().some((reason) => reason !== "browser-view") ||
     clientInUse();
@@ -7123,6 +7241,10 @@ export async function createApplicationServices({
     githubConnector,
     linkAccount,
     nearWallet,
+    runnerChoices,
+    runnerSsh,
+    onRunnersChanged: (listener) => runners.onChanged(listener),
+    runnerChanged: (runnerId) => runners.runnerChanged(runnerId),
     onePasswordConnector,
     bitwardenConnector,
     passwordManagers,

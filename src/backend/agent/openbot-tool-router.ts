@@ -174,7 +174,12 @@ import {
 } from "../mailbox-store";
 import { heldCallAnswerMs, heldCallLimitMs } from "../mcp-approval-filter";
 import type { McpOperationError } from "../mcp-effects";
-import { agentMcpServers, openCodeMcpServers, searchableMcpServers } from "../mcp-provider-shapes";
+import {
+  agentMcpServers,
+  openCodeMcpServers,
+  providerMcpServerName,
+  searchableMcpServers,
+} from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
@@ -429,6 +434,7 @@ import {
   saysNothingFailed,
 } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
+import { type AgentFilesPort, handleGetAgentFiles } from "./runner-files-tool";
 import {
   captureScreenToolSchema,
   type ScreenCaptureFailed,
@@ -485,13 +491,16 @@ import {
   deferredCall,
   deferredCallArgumentsError,
   deferredNullValueError,
+  describedNames,
   discoverTools,
   GROK_DEFERRED_MCP_NOTE,
   givesBrowserSchemas,
   mayNameMcpTool,
   namesInSearch,
   OPENCODE_DEFERRED_MCP_NOTE,
+  RUNNER_DEFERRED_MCP_NOTE,
   resolveDeferredTool,
+  searchAppTools,
   UnknownToolNamesError,
   withBuiltinToolSchemaTypes,
 } from "./tool-catalog";
@@ -875,6 +884,9 @@ export interface OpenBotToolRouterHooks {
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   providerWait(agentId: string, deliveryId: string): ProviderWait | null;
+  agentComputers?(): ReadonlyMap<string, string>;
+  readonly agentFiles?: AgentFilesPort;
+  threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   threadQueue(agentId: string): { messages: number; wait: QueuedWait | null };
   personWaits(agentId: string, deliveryId: string): AgentPersonWait[];
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
@@ -1314,11 +1326,37 @@ export class OpenBotToolRouter {
             if (params.tool === "tool_search" || params.tool === "tool_describe") {
               const agentId = this.#conversation.agentForThread(params.threadId);
               if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+              const apps = yield* this.#appToolsAtHome(client, agentId, params);
+              if (request.signal?.aborted || !client.running) return;
+              const missingAppTools = apps?.missing ?? [];
+              if (apps?.onlyApps) {
+                client.respond(
+                  request.id,
+                  openBotToolResult({
+                    mcpTools: RUNNER_DEFERRED_MCP_NOTE,
+                    ...apps.found,
+                    ...(missingAppTools.length > 0 ? { notFound: missingAppTools } : {}),
+                  }),
+                );
+                return;
+              }
               let result: ReturnType<typeof discoverTools>;
               try {
                 this.#requireAgent(agentId);
-                result = discoverTools(params, client.provider);
+                result = discoverTools(apps?.params ?? params, client.provider);
               } catch (error) {
+                if (error instanceof UnknownToolNamesError && apps) {
+                  client.respond(
+                    request.id,
+                    openBotToolResult({
+                      mcpTools: RUNNER_DEFERRED_MCP_NOTE,
+                      ...apps.found,
+                      notFound: [...missingAppTools, ...error.names],
+                      note: error.message,
+                    }),
+                  );
+                  return;
+                }
                 client.respond(
                   request.id,
                   openBotToolFailure(
@@ -1340,7 +1378,13 @@ export class OpenBotToolRouter {
                 ("notFound" in result && Array.isArray(result.notFound) && mayNameMcpTool(result.notFound))
                   ? this.#deferredMcpNote(client, threadId, params.turnId)
                   : null;
-              const found = deferredMcp ? { ...result, mcpTools: deferredMcp } : result;
+              const notFound = "notFound" in result && Array.isArray(result.notFound) ? result.notFound : [];
+              const found = {
+                ...result,
+                ...(deferredMcp ? { mcpTools: deferredMcp } : {}),
+                ...apps?.found,
+                ...(missingAppTools.length > 0 ? { notFound: [...missingAppTools, ...notFound] } : {}),
+              };
               client.respond(
                 request.id,
                 openBotToolResult(signIns.length > 0 ? { ...found, mcpServers: signIns } : found),
@@ -1888,6 +1932,10 @@ export class OpenBotToolRouter {
 
   #mcpSearchNote(client: AgentClient, threadId: string): string | null {
     if (this.#inMcpTask(threadId)) return null;
+    if (client.onRunner) {
+      const agentId = this.#conversation.agentForThread(threadId);
+      return agentId && this.#serversAtHome(agentId).length > 0 ? RUNNER_DEFERRED_MCP_NOTE : null;
+    }
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
       return openCodeMcpServers(this.#mcpServers.list()).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
@@ -1899,6 +1947,65 @@ export class OpenBotToolRouter {
     if (searchableMcpServers(this.#mcpServers.list()).length === 0) return null;
     return client.provider === "grok" ? GROK_DEFERRED_MCP_NOTE : CODEX_DEFERRED_MCP_NOTE;
   }
+
+  #serversAtHome(agentId: string): McpServerConfig[] {
+    return this.#mcpServers.forAgent(agentId).filter(({ id }) => id !== COMPUTER_USE_MCP_SERVER_ID);
+  }
+
+  readonly #appToolsAtHome = Effect.fn("OpenBotToolRouter.appToolsAtHome")(function* (
+    this: OpenBotToolRouter,
+    client: AgentClient,
+    agentId: string,
+    params: DynamicToolCallParams,
+  ) {
+    if (!client.onRunner || this.#inMcpTask(params.threadId)) return null;
+    const servers = this.#serversAtHome(agentId);
+    const names = describedNames(params);
+    const named = names.flatMap((name) => findAgentMcpTool(servers, name) ?? []);
+    const asked =
+      params.tool === "tool_search"
+        ? servers
+        : servers.filter((config) => named.some((tool) => tool.config === config));
+    if (asked.length === 0) return null;
+    const lists = yield* Effect.forEach(
+      asked,
+      (config) =>
+        this.#mcpServers.listTools(config, params.threadId).pipe(
+          Effect.catch(({ cause }) => Effect.succeed({ error: profileToolErrorMessage(cause) })),
+          Effect.map((list) => ({ config, server: providerMcpServerName(config.name), list })),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const tools = lists.flatMap(({ config, server, list }) =>
+      "error" in list
+        ? []
+        : list.result.map((tool) => ({ config, tool: tool.name, shown: { ...tool, name: `${server}.${tool.name}` } })),
+    );
+    const appTools =
+      params.tool === "tool_search"
+        ? searchAppTools(
+            params,
+            tools.map(({ shown }) => shown),
+          )
+        : tools
+            .filter(({ config, tool }) => named.some((one) => one.config === config && one.tool === tool))
+            .map(({ shown }) => shown);
+    const unavailableApps = lists.flatMap(({ server, list }) =>
+      "error" in list ? [{ server, error: this.#mcpServers.redact(list.error) }] : [],
+    );
+    const builtIn = names.filter((name) => findAgentMcpTool(servers, name) === null);
+    const missing = names.filter((name) => {
+      const wanted = findAgentMcpTool(servers, name);
+      const list = lists.find(({ config }) => config === wanted?.config)?.list;
+      return wanted && list && !("error" in list) && !list.result.some((tool) => tool.name === wanted.tool);
+    });
+    return {
+      onlyApps: params.tool === "tool_describe" && builtIn.length === 0,
+      missing,
+      params: params.tool === "tool_describe" ? { ...params, arguments: { names: builtIn } } : params,
+      found: { appTools, ...(unavailableApps.length > 0 ? { unavailableApps } : {}) },
+    };
+  });
 
   #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
     if (this.#inMcpTask(params.threadId)) return null;
@@ -3685,6 +3792,7 @@ export class OpenBotToolRouter {
       const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
+      const computers = this.#hooks.agentComputers?.() ?? new Map<string, string>();
       const agents = reachable.map((agent) => {
         const awaited = awaitedTeammates.get(agent.id);
         const waitingForAgents = [...(awaited ?? [])].filter((id) => reachableIds.has(id));
@@ -3713,6 +3821,7 @@ export class OpenBotToolRouter {
           name: redact(agent.name),
           title: redact(agent.title),
           description: listedDescription(redact(agent.description)),
+          ...(computers.has(agent.id) ? { computer: computers.get(agent.id) } : {}),
           status: this.#hooks.isDeleting(agent.id)
             ? "deleting"
             : working
@@ -3867,6 +3976,15 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
+      if (args.path !== undefined) {
+        const reader = this.#store.get(senderAgentId);
+        return yield* handleGetAgentFiles(
+          { agentId: args.agentId ?? senderAgentId, path: args.path },
+          reader && this.#hooks.threadAgent(reader, params.threadId),
+          this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
+          this.#hooks.agentFiles ?? null,
+        );
+      }
       const payload = yield* this.#readAgent(
         args.agentId ?? senderAgentId,
         senderAgentId,

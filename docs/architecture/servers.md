@@ -2548,11 +2548,28 @@ desktop. The phone uses the member's away time, or does not wait for the member 
 Activity leaves out an agent that sends nothing to the phone, and the level of the phone registration
 is not used.
 
-Settings › Notifications is the one place that changes these levels: a matrix of the servers and their
-agents (`NotificationMatrix` in `@openbot/ui`, and its own screen on the phone). Server settings have no
-notification section on any device; the server menu (desktop and web) and the agent settings show the
-current level and open the matrix. A joined server
-without the capability keeps the level of each device and shows "This computer only".
+A host that sends `pauses: true` in the rules keeps the pause fields. They have no capability, because the
+capability lists of protocol 10 are at their released limit of 256 names. `pausedUntil` in the defaults stops every notification on every
+device until that time. A mute with `silent` stops every kind for its server, agent or channel; a mute
+without it comes from an older client and still lets questions and approvals through. `phoneOff` sends
+nothing to the phone and the watch. A client that knows the fields always sends `phoneOff` and `silent`
+(`notificationDefaultsForHost`, `notificationExceptionForHost`). When they are absent, the client is older:
+the host keeps `pausedUntil` and `phoneOff`, and it keeps `silent` for a mute with the same end. Older
+hosts drop the fields. Clients copy the fields only between servers that send `pauses`
+(`newestNotificationDefaultsOf`, `serverHasNotificationDefaults`). A timed pause and `phoneOff` do not
+remove agents from the Live Activity (`withoutTimedNotificationPauses`). `RemoteServerManager` adds a
+silent mute and the pause of everything to `notificationsMuted` of each `ServerSummary`, so sounds, the
+rail and the island follow them, also for a server that does not keep the pause. It also reports
+`notificationChoice`, which the server menu shows, and `everythingPausedUntil`, so that a menu or a matrix
+offers Resume only for a pause of that server (`ownServerPause`).
+
+Settings › Notifications (`NotificationRules` in `@openbot/ui`, and its own screen on the phone) has one
+choice for everything, the exceptions, and one choice for the phone and watch. The server menu (desktop
+and web) changes the exception of that server with the same words (`changeServerNotifications`). There is
+no choice per device: an exception that an older client limited to one device keeps that limit and shows
+it. Server settings have no notification section. A joined server without `notification-rules-v1` shows
+in a matrix below (`NotificationMatrix`), and its pause stays on the device. For a server with the rules
+but without `pauses`, the server menu saves the mute on the server and also pauses this device.
 
 `sidebar-pins-v1` keeps the agents and channels that the signed-in member pinned on this server, in
 their order, for all of their devices. The host keeps the lists in `openbot-sidebar-pins-v1.json` by
@@ -3070,14 +3087,15 @@ routes need a host administrator. See [Webhook routines](events.md) and the
 
 Each desktop profile stores muted server IDs in `servers.json`. `RemoteServerStore` saves a
 mute change before publishing it. These preferences survive restart, re-login, and host-list
-reconciliation. The server context menu controls mute for local and remote servers.
+reconciliation. This is the pause of the server menu for a server that does not keep the pause; for other servers the
+pause is in the notification rules of the server.
 
 `renderer-forwarders.ts` continues to deliver live events for muted servers, but suppresses
 system notifications. Remote notification content uses the source server's agent list. Both
 server mute and per-agent notification settings apply. Unread state is unchanged. The iPhone app
 has its own level and mute for each server, which the host applies to the notifications it sends to
-that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). Mute
-settings are not synchronized between devices.
+that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). These
+mutes of one device are not synchronized between devices.
 
 ## Billing
 

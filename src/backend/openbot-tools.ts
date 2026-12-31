@@ -583,7 +583,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_agents",
-    description: "List local agents with id, name, title, description, status, queues, and waits. Read-only.",
+    description: "List local agents: id, name, title, description, status, queues, waits. Read-only.",
     shape: {},
   },
   {
@@ -618,7 +618,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_agent",
     description:
-      "Read one local agent's config (omit agentId for self): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. Read-only.",
+      "Read an agent's config (or yours): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. path: its file/folder. Read-only.",
     shape: readAgentToolSchema.shape,
   },
   {

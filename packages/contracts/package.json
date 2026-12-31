@@ -7,6 +7,8 @@
     "./openbot-mcp": "./src/openbot-mcp.ts",
     "./team-protocol/message-attachments-v1": "./src/team-protocol/message-attachments-v1.ts",
     "./team-protocol/openbot-mcp-v1": "./src/team-protocol/openbot-mcp-v1.ts",
+    "./team-protocol/runner-v1": "./src/team-protocol/runner-v1.ts",
+    "./team-protocol/runner-choices-v1": "./src/team-protocol/runner-choices-v1.ts",
     "./live-activity-relay": "./src/live-activity-relay.ts",
     "./notification-relay": "./src/notification-relay.ts",
     "./agent-mention-rank": "./src/agent-mention-rank.ts",

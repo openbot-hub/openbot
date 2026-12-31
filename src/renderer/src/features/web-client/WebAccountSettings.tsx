@@ -580,7 +580,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               />
             </SettingsSection>
           </Show>
-          <SettingsSection title={t("settings.notifications.thisBrowser")}>
+          <SettingsSection title={t("settings.notifications.soundAndPreview")}>
             <ItemGroup class="settings-modal-card">
               <Item class="settings-modal-row">
                 <ItemContent>

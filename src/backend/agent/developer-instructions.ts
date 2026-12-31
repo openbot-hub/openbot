@@ -126,6 +126,8 @@ const ROUTINE_SIGN_IN_RULE =
 
 const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in instead of a takeover.";
 
+const COMPUTER_USE_ON_RUNNER_RULE = `You run on another computer than OpenBot, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools here; do not search for them or use another desktop-control plugin. When a task needs a desktop application outside the embedded browser, say in one plain sentence that you can do it when the user changes the computer of this chat to the OpenBot computer, with "Runs on" in the model menu of this chat.`;
+
 function browserTakeoverExample(platform: NodeJS.Platform) {
   return browserRefusesPasskeys(platform) ? "a CAPTCHA" : "a passkey";
 }
@@ -180,6 +182,7 @@ function computerUseStateLine(
   platform: NodeJS.Platform,
 ): string {
   if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
+  if (agentComputerUseEnabled(agent) && options.mcpToolsAtHome) return COMPUTER_USE_ON_RUNNER_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
     return computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
@@ -269,6 +272,7 @@ export interface VaultContents {
 
 export interface DeveloperInstructionOptions {
   platform?: NodeJS.Platform;
+  commandPlatform?: NodeJS.Platform;
   folders?: readonly string[];
   passwordVault?: boolean;
   vaultItems?: VaultContents;
@@ -296,6 +300,7 @@ export interface DeveloperInstructionOptions {
   higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
+  mcpToolsAtHome?: boolean;
   catalogAsMcpTools?: boolean;
   openCodeExecute?: boolean;
   toolCatalog?: string;
@@ -426,6 +431,7 @@ function sectionTeammateInstructions(section: SectionTeammates): string[] {
   ];
 }
 
+export const BIG_FILES_START = "<openbot_big_files>";
 const TEAMMATES_BLOCK_START = "<openbot_section_teammates>";
 
 export function sectionTeammatesUpdate(
@@ -809,6 +815,7 @@ export function isTurnContextBlock(text: string): boolean {
   return [
     LOCAL_TIME_START,
     SHARED_COMPUTERS_START,
+    BIG_FILES_START,
     "<openbot_api_reference>",
     MEMORY_BLOCK_START,
     MEMORY_UPDATE_START,
@@ -937,13 +944,15 @@ function mcpAppInstructions(agent: AgentSummary, options: DeveloperInstructionOp
       : []),
     ...(options.deferredMcpServers?.length
       ? [
-          agent.provider === "opencode"
-            ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
-            : options.mcpToolsByToolCall
-              ? `MCP servers (${options.deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
-              : agent.provider === "grok"
-                ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
-                : `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
+          options.mcpToolsAtHome
+            ? `MCP servers (${options.deferredMcpServers.join(", ")}) run on the OpenBot computer, so their tools are not listed: find one with openbot.tool_search (appTools gives its name and input schema) and run it with openbot.tool_call (<server>.<tool>). Never say that a tool is missing before you search.`
+            : agent.provider === "opencode"
+              ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
+              : options.mcpToolsByToolCall
+                ? `MCP servers (${options.deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
+                : agent.provider === "grok"
+                  ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
+                  : `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
         ]
       : []),
   ];
@@ -956,7 +965,7 @@ function sharedWorkspaceAndSkillLines(
   platform: NodeJS.Platform,
 ): string[] {
   return [
-    ...workspaceFolderLines(agent, sharedRoot, options, platform),
+    ...workspaceFolderLines(agent, sharedRoot, options, options.commandPlatform ?? platform),
     ...(options.sideThread ? [SIDE_THREAD_WARNING] : []),
     ...homeSkillInstructions(options.homeSkills ?? []),
     computerUseStateLine(agent, options, platform),
@@ -984,8 +993,9 @@ export function developerInstructionParts(
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
   const platform = options.platform ?? process.platform;
-  const longJobsInSandbox = agent.provider === "codex" && workspaceAccessEnforced(agent) && platform === "linux";
-  const longJobsThroughWmi = platform === "win32" && !workspaceAccessEnforced(agent);
+  const commandPlatform = options.commandPlatform ?? platform;
+  const longJobsInSandbox = agent.provider === "codex" && workspaceAccessEnforced(agent) && commandPlatform === "linux";
+  const longJobsThroughWmi = commandPlatform === "win32" && !workspaceAccessEnforced(agent);
   const agentContextInTurns = options.agentContextInTurns === true;
   const agentContext: string[] = [];
   const agentState = (lines: readonly string[]): readonly string[] => {
@@ -997,7 +1007,7 @@ export function developerInstructionParts(
   if (studio) {
     const instructions = [
       "You are OpenBot App Studio, a persistent local OpenBot teammate. Build working apps and games for non-technical users. Do not send code blocks, previews, local file links, task lists, or attachments unless asked.",
-      toolDispatchInstruction(agent, options, platform),
+      toolDispatchInstruction(agent, options, commandPlatform),
       ...SHARED_SAFETY_AND_COMPLETION_RULES,
       ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
       ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
@@ -1028,7 +1038,7 @@ export function developerInstructionParts(
       agentContextInTurns ? undefined : agent.name,
       agentContextInTurns ? undefined : agent.title,
     ),
-    `${toolDispatchInstruction(agent, options, platform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. ${OPENBOT_FEATURES_HELP} Check openbot.history_search/history_read before memory search.`,
+    `${toolDispatchInstruction(agent, options, commandPlatform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. ${OPENBOT_FEATURES_HELP} Check openbot.history_search/history_read before memory search.`,
     OPENBOT_REMIT_RULE,
     openBotInstructionPrecedenceRule(staticInstructionsFileName),
     openBotInitiativeRule(agent.provider === "claude" ? "AskUserQuestion" : "openbot.ask_user"),
@@ -1050,7 +1060,7 @@ export function developerInstructionParts(
           'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
-    `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
+    `${options.mcpToolsAtHome ? "" : "For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). "}For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? " Find suggest_marketplace_app via tool_search."
         : ""
@@ -1058,14 +1068,14 @@ export function developerInstructionParts(
     OPENBOT_REPLY_LANGUAGE_RULE,
     ...agentState(mcpAppInstructions(agent, options)),
     agent.provider === "codex"
-      ? `Long jobs: in exec await write_stdin({session_id,yield_time_ms:6e5}); else openbot.wait_for_command({new_commands:N}). Across turns: ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(platform, longJobsThroughWmi)}.`
+      ? `Long jobs: in exec await write_stdin({session_id,yield_time_ms:6e5}); else openbot.wait_for_command({new_commands:N}). Across turns: ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(commandPlatform, longJobsThroughWmi)}.`
       : agent.provider === "antigravity"
-        ? `Jobs <=15m: run_command (WaitMsBeforeAsync 1000, IsDaemon false); results arrive automatically—never poll. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`
-        : `Jobs <=15m: check in-turn at growing intervals. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`,
+        ? `Jobs <=15m: run_command (WaitMsBeforeAsync 1000, IsDaemon false); results arrive automatically—never poll. Across turns: ${longJobStart(commandPlatform, longJobsThroughWmi)}.`
+        : `Jobs <=15m: check in-turn at growing intervals. Across turns: ${longJobStart(commandPlatform, longJobsThroughWmi)}.`,
     "Waits: openbot.await_event, end turn. Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested. No alarm/timer: ask before substituting a chat reminder. On cancel/stop: halt, interrupt_agent teammates, kill jobs, report.",
     OPENBOT_GROUP_CHAT_RULE,
     `${openBotPlanRule(staticStyle)} ${OUTPUT_GUIDANCE}`,
-    "Tools run on this host; reach another computer only via openbot.user_computer when shared.",
+    `${options.mcpToolsAtHome ? "Reach" : "Tools run on this host; reach"} another computer only via openbot.user_computer when shared.`,
     ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
     ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
     ...agentState([
@@ -1083,8 +1093,8 @@ export function developerInstructionParts(
       ...sharedInstructionsSection(options.sharedInstructions, instructionsFileName),
       ...memoryInstructions(agentMemoryChoice(agent), options),
       ...sharedWorkspaceAndSkillLines(agent, sharedRoot, options, platform),
-      ...(agentAutomationAllowed(agent, agentDefaults)
-        ? [automationInstructions(agent.id, automationRoot, platform, longJobsInSandbox, longJobsThroughWmi)]
+      ...(agentAutomationAllowed(agent, agentDefaults) && !options.mcpToolsAtHome
+        ? [automationInstructions(agent.id, automationRoot, commandPlatform, longJobsInSandbox, longJobsThroughWmi)]
         : []),
       ...(agentQuickAcknowledgementEnabled(agent, agentDefaults)
         ? [
