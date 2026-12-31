@@ -28,6 +28,7 @@ import {
   type VoiceServerSettings,
   type VoiceSettings,
   type VoiceTurnPause,
+  voiceAutoUpdateEnabled,
   type WhisperLanguage,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
@@ -261,9 +262,9 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
   }
 
-  function save(patch: Partial<VoiceSettings>): void {
+  function save(patch: Partial<VoiceSettings>): Promise<boolean> {
     const current = state.settings;
-    if (!current) return;
+    if (!current) return Promise.resolve(false);
     const keepTinyAsrReady = tinyAsrInstalled(
       current,
       state.statuses.tinyasr?.phase,
@@ -274,23 +275,25 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: merged.modelId,
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
+      ...(merged.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
     setState((draft) => {
       draft.settings = next;
     });
-    void voicePort()
+    return voicePort()
       .voice.setSettings(next)
       .then((saved) => {
-        if (generation !== saveGeneration) return;
+        if (generation !== saveGeneration) return false;
         setState((draft) => {
           draft.settings = saved;
         });
         if (
+          voiceAutoUpdateEnabled(saved) &&
           keepTinyAsrReady &&
           saved.modelId === "tinyasr" &&
-          (patch.preferredLanguages !== undefined || patch.language !== undefined)
+          (patch.preferredLanguages !== undefined || patch.language !== undefined || patch.autoUpdateModel === true)
         ) {
           void voicePort()
             .voice.getModelStatus()
@@ -301,6 +304,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             })
             .catch(() => undefined);
         }
+        return true;
       })
       .catch((error: unknown) => {
         if (generation === saveGeneration)
@@ -308,6 +312,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             draft.settings = current;
           });
         fail(error, "settings.voice.saveFailed");
+        return false;
       });
   }
 
@@ -322,6 +327,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: current.language,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -391,6 +397,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: nextLanguage,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -518,11 +525,12 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       });
   }
 
-  function useModel(modelId: VoiceModelId): void {
-    save({ modelId });
+  function useModel(modelId: VoiceModelId, preferredLanguages?: WhisperLanguage[] | null): Promise<boolean> {
+    const result = save(preferredLanguages === undefined ? { modelId } : { modelId, preferredLanguages });
     const server = state.server;
     if (server?.routes.dictation)
       void saveServer({ address: server.address, apiKey: null, routes: { ...server.routes, dictation: false } });
+    return result;
   }
 
   function setCodexLive(codexLive: boolean): void {
@@ -652,6 +660,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
     setPreferredLanguages: (languages: WhisperLanguage[]) =>
       save({ preferredLanguages: languages.length > 0 ? languages : null }),
+    setAutoUpdateModel: (autoUpdateModel: boolean) => save({ autoUpdateModel }),
     downloadTinyAsrLanguage,
     removeTinyAsrLanguage,
     downloadSpeech,
@@ -665,6 +674,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setElevenLabsVoice: (elevenLabsVoice: ElevenLabsSpeechVoice) => void saveSpeech({ elevenLabsVoice }),
     setXaiVoice: (xaiVoice: XaiSpeechVoice) => void saveSpeech({ xaiVoice }),
     setReadReplies,
+    setSpeechAutoUpdateModel: (autoUpdateModel: boolean) => void saveSpeech({ autoUpdateModel }),
     setCodexLive,
     setCodexLiveVoice,
     setCodexLiveModel,

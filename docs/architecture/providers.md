@@ -4040,6 +4040,11 @@ Claude Code: when it is missing or not known, the limit has only `readFailed`. F
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the request with no error line. Unlike `readFailedReason`, the
 cause does not replace a last reading that is still valid.
 
+A sign-in with a token from `claude setup-token` cannot read the plan usage: Claude Code answers
+`rate_limits_available: false`. Each reply still has the 5-hour and weekly limits (`unifiedWindows` in
+`rate_limit_event`), and `applyPushedUsage` gives them to the account that sent the reply. An empty read keeps
+these limits until one of the windows resets. Then the account has no usage until its next reply.
+
 An expired sign-in token that the reader finds in the provider's own file (Kimi) sends no request, so it starts no
 wait, also not from the refresh or the reading before it: the first read after the CLI renewed the token gets the usage. **Refresh usage** still says that the
 usage could not be read while the token is expired.

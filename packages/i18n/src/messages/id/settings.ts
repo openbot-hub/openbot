@@ -985,7 +985,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet Ultra ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1197,6 +1197,34 @@ export const messages = {
     "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
+  "settings.voice.model.parakeetUltraNudge.title": "Akurasi lebih tinggi dengan Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "Lebih sedikit kesalahan dikte dalam bahasa Inggris dan 24 bahasa Eropa ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "Sudah ada di komputer ini. Lebih sedikit kesalahan dikte dalam bahasa Inggris dan 24 bahasa Eropa.",
+  "settings.voice.model.upgrade.newerTitle": "Perbarui ke {name}",
+  "settings.voice.model.upgrade.newerDescription": "Lebih sedikit kesalahan untuk 25 bahasa Eropa yang sama ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Sudah ada di komputer ini. Lebih sedikit kesalahan untuk 25 bahasa Eropa yang sama.",
+  "settings.voice.model.upgrade.betterTitle": "Akurasi lebih baik dengan {name}",
+  "settings.voice.model.upgrade.betterDescription": "Jauh lebih sedikit kesalahan dikte untuk bahasa Anda ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Sudah ada di komputer ini. Jauh lebih sedikit kesalahan dikte untuk bahasa Anda.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Beralih ke {name} untuk bahasa Anda",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Model Anda saat ini tidak mendukung semua bahasa Anda ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "Sudah ada di komputer ini. Mendukung semua bahasa Anda.",
+  "settings.voice.model.upgrade.retiredTitle": "Beralih dari model lama ke {name}",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Model Anda saat ini sudah dihentikan. {name} memiliki lebih sedikit kesalahan ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Sudah ada di komputer ini. Model Anda saat ini sudah dihentikan.",
+  "settings.voice.autoUpdate.title": "Pembaruan model otomatis",
+  "settings.voice.autoUpdate.description":
+    "Unduh dan perbarui model pengenalan suara serta paket bahasa yang direkomendasikan secara otomatis saat Anda menggunakan pengaturan bawaan.",
+  "settings.voice.speech.autoUpdate.title": "Pembaruan model otomatis",
+  "settings.voice.speech.autoUpdate.description":
+    "Unduh dan perbarui model suara balasan yang direkomendasikan secara otomatis saat Anda menggunakan pengaturan bawaan.",
   "settings.voice.model.qwen.description":
     "Lebih lambat. 30 bahasa, termasuk campuran bahasa Mandarin dan Inggris. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.senseVoice.description": "Cepat. Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris.",

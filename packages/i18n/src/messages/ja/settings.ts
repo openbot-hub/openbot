@@ -976,7 +976,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。タイ語は TinyASR（{thaiSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet Ultra（{automaticSize}）を使います。タイ語は TinyASR（{thaiSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1139,6 +1139,35 @@ export const messages = {
     "最速です。65言語に対応し、言語ごとのダウンロードも軽量です。話された言語を自動で判別でき、指定もできます。",
   "settings.voice.model.parakeetUltra.description":
     "同じヨーロッパの 25 言語で、Parakeet TDT より誤りが少ないです。話している言語を自動で判別します。",
+  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra でさらに高精度に",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "英語と 24 のヨーロッパ言語で音声入力の誤認識を減らします（{size}）。",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "このコンピューターに保存済みです。英語と 24 のヨーロッパ言語で音声入力の誤認識を減らします。",
+  "settings.voice.model.upgrade.newerTitle": "{name} にアップデート",
+  "settings.voice.model.upgrade.newerDescription": "同じ 25 のヨーロッパ言語で誤認識を減らします（{size}）。",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "このコンピューターに保存済みです。同じ 25 のヨーロッパ言語で誤認識を減らします。",
+  "settings.voice.model.upgrade.betterTitle": "{name} でさらに高精度に",
+  "settings.voice.model.upgrade.betterDescription": "お使いの言語で音声入力の誤認識を大幅に減らします（{size}）。",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "このコンピューターに保存済みです。お使いの言語で音声入力の誤認識を大幅に減らします。",
+  "settings.voice.model.upgrade.unsupportedTitle": "お使いの言語に合わせて {name} に切り替え",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "現在のモデルはお使いのすべての言語に対応していません（{size}）。",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "このコンピューターに保存済みです。お使いのすべての言語に対応しています。",
+  "settings.voice.model.upgrade.retiredTitle": "提供終了モデルから {name} に切り替え",
+  "settings.voice.model.upgrade.retiredDescription":
+    "現在のモデルは提供終了しています。{name} は誤認識が少ないです（{size}）。",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "このコンピューターに保存済みです。現在のモデルは提供終了しています。",
+  "settings.voice.autoUpdate.title": "モデルの自動アップデート",
+  "settings.voice.autoUpdate.description":
+    "標準設定を使っているときに、推奨される音声認識モデルと言語パックを自動でダウンロード・更新します。",
+  "settings.voice.speech.autoUpdate.title": "モデルの自動アップデート",
+  "settings.voice.speech.autoUpdate.description":
+    "標準設定を使っているときに、推奨される応答音声モデルを自動でダウンロード・更新します。",
   "settings.voice.model.qwen.description":
     "低速です。30 言語に対応し、英語まじりの中国語も扱えます。話している言語を自動で判別します。",
   "settings.voice.model.senseVoice.description": "高速です。中国語、広東語、日本語、韓国語、英語に対応します。",

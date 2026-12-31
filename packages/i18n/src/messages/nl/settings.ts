@@ -1006,7 +1006,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
+    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet Ultra ({automaticSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1169,6 +1169,32 @@ export const messages = {
     "Het snelst. Kleine download per taal, voor 65 talen. Herkent de gesproken taal zelf, of je kunt er een kiezen.",
   "settings.voice.model.parakeetUltra.description":
     "Minder fouten dan Parakeet TDT, in dezelfde 25 Europese talen. Herkent zelf de gesproken taal.",
+  "settings.voice.model.parakeetUltraNudge.title": "Hogere nauwkeurigheid met Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "Minder dicteerfouten in het Engels en 24 Europese talen ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "Staat al op deze computer. Minder dicteerfouten in het Engels en 24 Europese talen.",
+  "settings.voice.model.upgrade.newerTitle": "Bijwerken naar {name}",
+  "settings.voice.model.upgrade.newerDescription": "Minder fouten in dezelfde 25 Europese talen ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Staat al op deze computer. Minder fouten in dezelfde 25 Europese talen.",
+  "settings.voice.model.upgrade.betterTitle": "Betere nauwkeurigheid met {name}",
+  "settings.voice.model.upgrade.betterDescription": "Veel minder dicteerfouten voor je talen ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Staat al op deze computer. Veel minder dicteerfouten voor je talen.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Schakel over op {name} voor je talen",
+  "settings.voice.model.upgrade.unsupportedDescription": "Je huidige model ondersteunt niet al je talen ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "Staat al op deze computer. Ondersteunt al je talen.",
+  "settings.voice.model.upgrade.retiredTitle": "Schakel over van verouderd model naar {name}",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Je huidige model is verouderd. {name} maakt minder fouten ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "Staat al op deze computer. Je huidige model is verouderd.",
+  "settings.voice.autoUpdate.title": "Automatische modelupdates",
+  "settings.voice.autoUpdate.description":
+    "Aanbevolen spraakherkenningsmodellen en taalpakketten automatisch downloaden en bijwerken wanneer je de standaardinstelling gebruikt.",
+  "settings.voice.speech.autoUpdate.title": "Automatische modelupdates",
+  "settings.voice.speech.autoUpdate.description":
+    "Het aanbevolen model voor de antwoordstem automatisch downloaden en bijwerken wanneer je de standaardinstelling gebruikt.",
   "settings.voice.model.qwen.description":
     "Trager. 30 talen, ook Chinees gemengd met Engels. Herkent zelf de gesproken taal.",
   "settings.voice.model.senseVoice.description": "Snel. Chinees, Kantonees, Japans, Koreaans en Engels.",

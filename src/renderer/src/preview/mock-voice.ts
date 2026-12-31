@@ -60,7 +60,7 @@ function probeMockServer(address: string, apiKey: string | null): VoiceServerPro
 const MOCK_SPEECH_SAMPLE_RATE = 44_100;
 
 export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: MockRuntime) {
-  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
+  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
   const requiredTinyAsrPackIds = () => {
@@ -230,7 +230,12 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     },
     getSettings: async () => ({ ...clone(settings), saved }),
     setSettings: async (next) => {
-      settings = { modelId: next.modelId, language: next.language, preferredLanguages: next.preferredLanguages };
+      settings = {
+        modelId: next.modelId,
+        language: next.language,
+        preferredLanguages: next.preferredLanguages,
+        ...(next.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+      };
       saved = true;
       return clone(settings);
     },

@@ -1733,8 +1733,14 @@ export function createConversationViewScope(props: ConversationProps) {
     let replaced: VoiceSettings;
     try {
       replaced = await voice.getSettings();
-      const { preferredLanguages } = replaced;
-      if (!inVoiceConversation) await voice.setSettings({ modelId, language, preferredLanguages });
+      const { preferredLanguages, autoUpdateModel } = replaced;
+      if (!inVoiceConversation)
+        await voice.setSettings({
+          modelId,
+          language,
+          preferredLanguages,
+          ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+        });
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
       return;
@@ -1755,8 +1761,13 @@ export function createConversationViewScope(props: ConversationProps) {
     try {
       const current = await voice.getSettings();
       if (current.modelId === replaced.modelId && current.language === replaced.language) {
-        const { preferredLanguages } = current;
-        await voice.setSettings({ modelId, language, preferredLanguages });
+        const { preferredLanguages, autoUpdateModel } = current;
+        await voice.setSettings({
+          modelId,
+          language,
+          preferredLanguages,
+          ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+        });
         announceVoiceSettings();
       }
       markVoiceLanguageNoticeShown();

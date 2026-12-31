@@ -924,7 +924,7 @@ export const messages = {
     "Parakeet ตรวจหาภาษาที่พูดเองได้ หากเขียนออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณที่นี่ ภาษาอังกฤษใช้ Parakeet Unified EN ({englishSize}) ภาษาไทยใช้ TinyASR ({thaiSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.englishOnly": "Bark รู้จักเฉพาะภาษาอังกฤษ หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ ตัวเลือกอัตโนมัติใช้ Parakeet TDT ({automaticSize}) ภาษาไทยใช้ TinyASR ({thaiSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
+    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ ตัวเลือกอัตโนมัติใช้ Parakeet Ultra ({automaticSize}) ภาษาไทยใช้ TinyASR ({thaiSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.automatic": "อัตโนมัติ",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1126,6 +1126,27 @@ export const messages = {
   "settings.voice.model.tinyasr.description":
     "เร็วที่สุด ดาวน์โหลดขนาดเล็กต่อภาษา รองรับ 65 ภาษา ตรวจจับภาษาที่พูดเองได้ หรือเลือกภาษาเองได้",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",
+  "settings.voice.model.parakeetUltraNudge.title": "แม่นยำขึ้นด้วย Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description": "ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาอังกฤษและ 24 ภาษายุโรป ({size})",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาอังกฤษและ 24 ภาษายุโรป",
+  "settings.voice.model.upgrade.newerTitle": "อัปเดตเป็น {name}",
+  "settings.voice.model.upgrade.newerDescription": "ผิดพลาดน้อยลงใน 25 ภาษายุโรปเดียวกัน ({size})",
+  "settings.voice.model.upgrade.newerReadyDescription": "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว ผิดพลาดน้อยลงใน 25 ภาษายุโรปเดียวกัน",
+  "settings.voice.model.upgrade.betterTitle": "แม่นยำขึ้นด้วย {name}",
+  "settings.voice.model.upgrade.betterDescription": "ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาของคุณได้มาก ({size})",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาของคุณได้มาก",
+  "settings.voice.model.upgrade.unsupportedTitle": "เปลี่ยนไปใช้ {name} สำหรับภาษาของคุณ",
+  "settings.voice.model.upgrade.unsupportedDescription": "โมเดลปัจจุบันไม่รองรับทุกภาษาของคุณ ({size})",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว รองรับทุกภาษาของคุณ",
+  "settings.voice.model.upgrade.retiredTitle": "เปลี่ยนจากโมเดลที่เลิกใช้เป็น {name}",
+  "settings.voice.model.upgrade.retiredDescription": "โมเดลปัจจุบันเลิกใช้แล้ว {name} ผิดพลาดน้อยกว่า ({size})",
+  "settings.voice.model.upgrade.retiredReadyDescription": "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว โมเดลปัจจุบันเลิกใช้แล้ว",
+  "settings.voice.autoUpdate.title": "อัปเดตโมเดลอัตโนมัติ",
+  "settings.voice.autoUpdate.description": "ดาวน์โหลดและอัปเดตโมเดลรู้จำเสียงพูดและชุดภาษาที่แนะนำโดยอัตโนมัติเมื่อคุณใช้การตั้งค่าเริ่มต้น",
+  "settings.voice.speech.autoUpdate.title": "อัปเดตโมเดลอัตโนมัติ",
+  "settings.voice.speech.autoUpdate.description": "ดาวน์โหลดและอัปเดตโมเดลเสียงตอบกลับที่แนะนำโดยอัตโนมัติเมื่อคุณใช้การตั้งค่าเริ่มต้น",
   "settings.voice.model.qwen.description": "ช้ากว่า 30 ภาษา รวมถึงภาษาจีนปนภาษาอังกฤษ ตรวจหาภาษาที่พูดเองได้",
   "settings.voice.model.senseVoice.description": "เร็ว จีน กวางตุ้ง ญี่ปุ่น เกาหลี และอังกฤษ",
   "settings.voice.model.zipformerThai.description": "เร็ว ภาษาไทยเท่านั้น ไฟล์ดาวน์โหลดขนาดเล็ก",

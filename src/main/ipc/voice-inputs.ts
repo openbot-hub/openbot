@@ -155,10 +155,14 @@ export function parseVoiceSettings(input: unknown): VoiceSettings {
   if (!isObject(input) || !isVoiceModelId(input.modelId) || !isVoiceLanguage(input.language)) {
     throw new Error("Voice settings need a known model and language.");
   }
+  if (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean") {
+    throw new Error("Voice settings need a boolean automatic update flag.");
+  }
   return {
     modelId: input.modelId,
     language: input.language,
     preferredLanguages: parsePreferredLanguages(input.preferredLanguages),
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 
@@ -229,7 +233,8 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     !(input.codexLiveModel === null || isCodexLiveModel(input.codexLiveModel)) ||
     typeof input.geminiLive !== "boolean" ||
     typeof input.smartTurn !== "boolean" ||
-    !isVoiceTurnPause(input.turnPauseMs)
+    !isVoiceTurnPause(input.turnPauseMs) ||
+    (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean")
   ) {
     throw new Error("Speech settings need a known model, voice, speed and pause.");
   }
@@ -246,6 +251,7 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     geminiLive: input.geminiLive,
     smartTurn: input.smartTurn,
     turnPauseMs: input.turnPauseMs,
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 

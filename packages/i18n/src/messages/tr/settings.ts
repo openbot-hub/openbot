@@ -999,7 +999,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Tayca, TinyASR ({thaiSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
+    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet Ultra ({automaticSize}) kullanır. Tayca, TinyASR ({thaiSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1159,6 +1159,33 @@ export const messages = {
     "En hızlı. 65 dilde dil başına küçük indirme. Konuşulan dili kendisi bulur veya bir dil seçebilirsiniz.",
   "settings.voice.model.parakeetUltra.description":
     "Aynı 25 Avrupa dilinde Parakeet TDT'den daha az hata. Konuşulan dili kendisi bulur.",
+  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra ile daha yüksek doğruluk",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "İngilizce ve 24 Avrupa dilinde daha az dikte hatası ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "Bu bilgisayarda zaten var. İngilizce ve 24 Avrupa dilinde daha az dikte hatası.",
+  "settings.voice.model.upgrade.newerTitle": "{name} sürümüne güncelle",
+  "settings.voice.model.upgrade.newerDescription": "Aynı 25 Avrupa dilinde daha az hata ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Bu bilgisayarda zaten var. Aynı 25 Avrupa dilinde daha az hata.",
+  "settings.voice.model.upgrade.betterTitle": "{name} ile daha iyi doğruluk",
+  "settings.voice.model.upgrade.betterDescription": "Dilleriniz için çok daha az dikte hatası ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Bu bilgisayarda zaten var. Dilleriniz için çok daha az dikte hatası.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Dilleriniz için {name} modeline geç",
+  "settings.voice.model.upgrade.unsupportedDescription": "Mevcut modeliniz tüm dillerinizi desteklemiyor ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "Bu bilgisayarda zaten var. Tüm dillerinizi destekler.",
+  "settings.voice.model.upgrade.retiredTitle": "Kullanımdan kaldırılan modelden {name} modeline geç",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Mevcut modeliniz kullanımdan kaldırıldı. {name} daha az hata yapar ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Bu bilgisayarda zaten var. Mevcut modeliniz kullanımdan kaldırıldı.",
+  "settings.voice.autoUpdate.title": "Otomatik model güncellemeleri",
+  "settings.voice.autoUpdate.description":
+    "Varsayılan kurulumu kullanırken önerilen konuşma tanıma modellerini ve dil paketlerini otomatik olarak indir ve güncelle.",
+  "settings.voice.speech.autoUpdate.title": "Otomatik model güncellemeleri",
+  "settings.voice.speech.autoUpdate.description":
+    "Varsayılan kurulumu kullanırken önerilen yanıt sesi modelini otomatik olarak indir ve güncelle.",
   "settings.voice.model.qwen.description":
     "Daha yavaş. 30 dil, İngilizceyle karışık Çince de. Konuşulan dili kendisi bulur.",
   "settings.voice.model.senseVoice.description": "Hızlı. Çince, Kantonca, Japonca, Korece ve İngilizce.",

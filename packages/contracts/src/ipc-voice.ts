@@ -87,7 +87,7 @@ export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceMode
 export const VOICE_MODEL_IDS = [...LOCAL_VOICE_MODEL_IDS, ELEVENLABS_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS] as const;
 export type VoiceModelId = (typeof VOICE_MODEL_IDS)[number];
 export const DEFAULT_VOICE_MODEL_ID: VoiceModelId = "tinyasr";
-export const DEFAULT_MEET_MODEL_ID: VoiceModelId = "parakeet-tdt-0.6b-v3";
+export const DEFAULT_MEET_MODEL_ID: VoiceModelId = "parakeet-ultra";
 
 interface VoiceModelCapabilities {
   name: string;
@@ -424,6 +424,11 @@ export interface VoiceSettings {
   modelId: VoiceModelId;
   language: VoiceLanguage;
   preferredLanguages: readonly WhisperLanguage[] | null;
+  autoUpdateModel?: boolean;
+}
+
+export function voiceAutoUpdateEnabled(settings: Pick<VoiceSettings, "autoUpdateModel">): boolean {
+  return settings.autoUpdateModel !== false;
 }
 
 export interface VoiceSettingsState extends VoiceSettings {
@@ -471,7 +476,7 @@ export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>>
   jv: "jw",
 };
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
-const TINYASR_BEFORE_WHISPER_LANGUAGES = ["th"] as const satisfies readonly WhisperLanguage[];
+const TINYASR_BEFORE_WHISPER_LANGUAGES = ["ar", "bn", "hi", "ta", "th"] as const satisfies readonly WhisperLanguage[];
 
 export function usesTinyAsrBeforeWhisper(language: string): boolean {
   return isOneOf(TINYASR_BEFORE_WHISPER_LANGUAGES, language);
@@ -913,6 +918,7 @@ export interface SpeechSettings {
   geminiLive: boolean;
   smartTurn: boolean;
   turnPauseMs: VoiceTurnPause;
+  autoUpdateModel?: boolean;
 }
 
 export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {

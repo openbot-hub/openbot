@@ -571,7 +571,7 @@ only when the listener of that computer has port 28417, and always takes a paste
 When the page returns to a loopback address, or through this redirect, and OpenBot cannot receive it, the
 dialog shows the paste steps and says that the last page does not load (`signInPageReturnsToLoopback`).
 
-The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar). OpenBot brings its
+The one exception is the Google apps (Gmail, Drive, Docs, Sheets, Slides, Calendar, Search Console). OpenBot brings its
 own Google sign-in app for them ([`google-mcp-sign-in.ts`](../../src/backend/google-mcp-sign-in.ts)):
 `GOOGLE_MCP_SCOPES` names each server URL and its scopes, and the smoke skips the registration check
 for these URLs. A Google server with no sign-in app that the user saved gets the OpenBot app. The
@@ -822,6 +822,18 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
   reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
   app and mailbox. Moves take a folder ID, not a name: two folders can have the same name.
+
+### Google Search Console: built-in MCP on the Search Console API
+
+Google Search Console is a built-in app like the Outlook apps, gated on the host capability
+`search-console-mcp-v1`. The host answers its address in process
+(`src/backend/google-search-console-mcp.ts`) and calls the Search Console API with the token of the
+signed-in user. All tools only read, with the scope `webmasters.readonly`. Sign-in uses the OpenBot
+Google app without the `resource` parameter, and the OpenBot daily limit does not apply.
+
+Before a release, enable the Search Console API in the OpenBot Google Cloud project and add the scope
+to its OAuth consent screen. Google blocks the sign-in page until it accepts the scope.
+`bun run test:search-console-mcp` checks the tools, the refusals, the sign-in and a token renewal.
 
 ## Add a connector
 

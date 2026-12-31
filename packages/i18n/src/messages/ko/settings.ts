@@ -957,7 +957,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark는 영어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified는 영어만 인식해요. 자동을 선택하면 Parakeet TDT({automaticSize})를 사용해요. 태국어는 TinyASR({thaiSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
+    "Parakeet Unified는 영어만 인식해요. 자동을 선택하면 Parakeet Ultra({automaticSize})를 사용해요. 태국어는 TinyASR({thaiSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
   "settings.voice.language.automatic": "자동",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1119,6 +1119,31 @@ export const messages = {
     "가장 빠릅니다. 65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 자동으로 감지하거나 직접 지정할 수 있습니다.",
   "settings.voice.model.parakeetUltra.description":
     "같은 25개 유럽 언어에서 Parakeet TDT보다 오류가 적어요. 말하는 언어를 스스로 찾아내요.",
+  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra로 더 높은 정확도",
+  "settings.voice.model.parakeetUltraNudge.description": "영어와 24개 유럽 언어에서 받아쓰기 오류를 줄여요({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "이미 이 컴퓨터에 있어요. 영어와 24개 유럽 언어에서 받아쓰기 오류를 줄여요.",
+  "settings.voice.model.upgrade.newerTitle": "{name}(으)로 업데이트",
+  "settings.voice.model.upgrade.newerDescription": "같은 25개 유럽 언어에서 오류를 줄여요({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "이미 이 컴퓨터에 있어요. 같은 25개 유럽 언어에서 오류를 줄여요.",
+  "settings.voice.model.upgrade.betterTitle": "{name}로 더 높은 정확도",
+  "settings.voice.model.upgrade.betterDescription": "사용하는 언어에서 받아쓰기 오류를 크게 줄여요({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "이미 이 컴퓨터에 있어요. 사용하는 언어에서 받아쓰기 오류를 크게 줄여요.",
+  "settings.voice.model.upgrade.unsupportedTitle": "사용하는 언어에 맞춰 {name}(으)로 전환",
+  "settings.voice.model.upgrade.unsupportedDescription": "현재 모델은 선택한 모든 언어를 지원하지 않아요({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "이미 이 컴퓨터에 있어요. 선택한 모든 언어를 지원해요.",
+  "settings.voice.model.upgrade.retiredTitle": "지원 종료 모델에서 {name}(으)로 전환",
+  "settings.voice.model.upgrade.retiredDescription":
+    "현재 모델은 지원이 종료되었어요. {name}는 오류가 더 적어요({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "이미 이 컴퓨터에 있어요. 현재 모델은 지원이 종료되었어요.",
+  "settings.voice.autoUpdate.title": "모델 자동 업데이트",
+  "settings.voice.autoUpdate.description":
+    "기본 설정을 사용할 때 권장 음성 인식 모델과 언어 팩을 자동으로 다운로드하고 업데이트해요.",
+  "settings.voice.speech.autoUpdate.title": "모델 자동 업데이트",
+  "settings.voice.speech.autoUpdate.description":
+    "기본 설정을 사용할 때 권장 응답 음성 모델을 자동으로 다운로드하고 업데이트해요.",
   "settings.voice.model.qwen.description":
     "느려요. 30개 언어를 지원하고 영어가 섞인 중국어도 인식해요. 말하는 언어를 스스로 찾아내요.",
   "settings.voice.model.senseVoice.description": "빨라요. 중국어, 광둥어, 일본어, 한국어, 영어를 지원해요.",

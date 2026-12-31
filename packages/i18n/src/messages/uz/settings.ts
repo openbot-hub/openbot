@@ -1023,7 +1023,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark faqat ingliz tilini taniydi. Til belgilash uchun Whisper, Cohere yoki ElevenLabs modelidan foydalaning.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified faqat ingliz tilini taniydi. Avtomatik rejim Parakeet TDT ({automaticSize}) ishlatadi. Tay tili TinyASR ({thaiSize}) ishlatadi. Xitoy va kanton tillari tilni oʻzi aniqlaydigan Qwen3-ASR ({chineseSize}) ishlatadi. Boshqa tillar Whisper large-v3 turbo ({size}) ishlatadi. Ikkalasi ham matnni faqat siz toʻxtaganingizdan keyin koʻrsatadi.",
+    "Parakeet Unified faqat ingliz tilini taniydi. Avtomatik rejim Parakeet Ultra ({automaticSize}) ishlatadi. Tay tili TinyASR ({thaiSize}) ishlatadi. Xitoy va kanton tillari tilni oʻzi aniqlaydigan Qwen3-ASR ({chineseSize}) ishlatadi. Boshqa tillar Whisper large-v3 turbo ({size}) ishlatadi. Ikkalasi ham matnni faqat siz toʻxtaganingizdan keyin koʻrsatadi.",
   "settings.voice.language.automatic": "Avtomatik",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1233,6 +1233,34 @@ export const messages = {
     "Eng tez. 65 ta til boʻyicha har bir til uchun kichik yuklama. Soʻzlangan tilni oʻzi aniqlaydi yoki bittasini belgilashingiz mumkin.",
   "settings.voice.model.parakeetUltra.description":
     "Oʻsha 25 ta Yevropa tilida Parakeet TDT modeliga qaraganda kamroq xato qiladi. Soʻzlangan tilni oʻzi aniqlaydi.",
+  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra bilan yuqoriroq aniqlik",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "Ingliz va 24 ta Yevropa tilida diktovka xatolari kamroq ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "Bu kompyuterda allaqachon mavjud. Ingliz va 24 ta Yevropa tilida diktovka xatolari kamroq.",
+  "settings.voice.model.upgrade.newerTitle": "{name} modeliga yangilash",
+  "settings.voice.model.upgrade.newerDescription": "Oʻsha 25 ta Yevropa tilida xatolar kamroq ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Oʻsha 25 ta Yevropa tilida xatolar kamroq.",
+  "settings.voice.model.upgrade.betterTitle": "{name} bilan yuqoriroq aniqlik",
+  "settings.voice.model.upgrade.betterDescription": "Tillaringiz uchun diktovka xatolari ancha kamroq ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Tillaringiz uchun diktovka xatolari ancha kamroq.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Tillaringiz uchun {name} modeliga oʻtish",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Joriy modelingiz barcha tillaringizni qoʻllab-quvvatlamaydi ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Barcha tillaringizni qoʻllab-quvvatlaydi.",
+  "settings.voice.model.upgrade.retiredTitle": "Eskirgan modeldan {name} modeliga oʻtish",
+  "settings.voice.model.upgrade.retiredDescription": "Joriy modelingiz eskirgan. {name} kamroq xato qiladi ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Joriy modelingiz eskirgan.",
+  "settings.voice.autoUpdate.title": "Modellarni avtomatik yangilash",
+  "settings.voice.autoUpdate.description":
+    "Standart sozlamadan foydalanganda tavsiya etilgan nutqni tanish modellari va til paketlarini avtomatik yuklab olish va yangilash.",
+  "settings.voice.speech.autoUpdate.title": "Modellarni avtomatik yangilash",
+  "settings.voice.speech.autoUpdate.description":
+    "Standart sozlamadan foydalanganda tavsiya etilgan javob ovozi modelini avtomatik yuklab olish va yangilash.",
   "settings.voice.model.qwen.description":
     "Sekinroq. 30 ta til, jumladan ingliz tili bilan aralash xitoy tili. Soʻzlangan tilni oʻzi aniqlaydi.",
   "settings.voice.model.senseVoice.description": "Tez. Xitoy, kanton, yapon, koreys va ingliz tillari.",

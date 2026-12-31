@@ -178,6 +178,7 @@ export interface AgentMeetOptions {
   hasSpeech: (pcm: Uint8Array) => Effect.Effect<boolean, unknown>;
   models: {
     defaultModel: () => MeetModelId;
+    fallbackModel?: () => MeetModelId;
     available: () => Effect.Effect<{ available: MeetModelId[]; serverModelName: string | null }, unknown>;
     save: (modelId: MeetModelId) => Effect.Effect<unknown, unknown>;
   };
@@ -794,20 +795,23 @@ export class AgentMeet {
           const call = this.#active;
           if (call?.id !== id) return yield* browserFailure("Inactive meeting");
           const selected = call.modelId;
-          if (selected !== DEFAULT_MEET_MODEL_ID) {
+          const fallback = this.#options.models.fallbackModel?.() ?? DEFAULT_MEET_MODEL_ID;
+          if (selected !== fallback) {
             const ready = yield* this.#options.models.available().pipe(
               Effect.map(({ available }) => available.includes(selected)),
               Effect.orElseSucceed(() => false),
             );
-            if (!ready) call.modelId = DEFAULT_MEET_MODEL_ID;
+            if (!ready) call.modelId = fallback;
           }
           call.flushAudio = () => evaluate(page, path, "openbotListener.switchModel()");
           yield* progress(sourceText("status.agent.meetJoined"));
-          yield* progress(
-            selected === call.modelId
-              ? sourceText("status.agent.meetModel", { modelId: call.modelId })
-              : sourceText("status.agent.meetModelFallback"),
-          );
+          if (selected === call.modelId) {
+            yield* progress(sourceText("status.agent.meetModel", { modelId: call.modelId }));
+          } else {
+            yield* progress(sourceText("status.agent.meetModelFallback"));
+            if (call.modelId !== "parakeet-tdt-0.6b-v3")
+              yield* progress(sourceText("status.agent.meetModel", { modelId: call.modelId }));
+          }
           let aloneSince: number | undefined;
           let present = true;
           const stillWanted = () =>
@@ -1016,19 +1020,27 @@ export class AgentMeet {
         ? speaker.trim()
         : "";
     const audio = new Uint8Array(pcm);
+    const fallback = this.#options.models.fallbackModel?.() ?? DEFAULT_MEET_MODEL_ID;
     const text = yield* this.#options.transcribe(audio, modelId).pipe(
       Effect.catch((error) => {
-        if (modelId === DEFAULT_MEET_MODEL_ID) return Effect.fail(error);
-        return this.#options.transcribe(audio, DEFAULT_MEET_MODEL_ID).pipe(
+        if (modelId === fallback) return Effect.fail(error);
+        return this.#options.transcribe(audio, fallback).pipe(
           Effect.tap(() =>
             this.#audio.withPermit(
               browserSync(() => {
-                call.queuedModels = call.queuedModels.map((queued) =>
-                  queued === modelId ? DEFAULT_MEET_MODEL_ID : queued,
-                );
+                call.queuedModels = call.queuedModels.map((queued) => (queued === modelId ? fallback : queued));
                 if (call.modelId !== modelId || this.#active !== call) return;
-                call.modelId = DEFAULT_MEET_MODEL_ID;
+                call.modelId = fallback;
                 this.#chat.publish(agentId, sourceText("status.agent.meetModelFallback"), false, undefined, id);
+                if (fallback !== "parakeet-tdt-0.6b-v3") {
+                  this.#chat.publish(
+                    agentId,
+                    sourceText("status.agent.meetModel", { modelId: fallback }),
+                    false,
+                    undefined,
+                    id,
+                  );
+                }
               }),
             ),
           ),

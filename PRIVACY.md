@@ -2302,8 +2302,8 @@ Network traffic can also occur when:
   the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
-  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
-  app and does not register. The two token requests of that sign-in, the exchange of the grant and
+  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar) and for Google Search
+  Console, OpenBot uses its own Google sign-in app and does not register. The two token requests of that sign-in, the exchange of the grant and
   the renewal of the token, go through OpenBot's Signal service (`signal.openbot.run`) with a ticket
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
   PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
@@ -2321,7 +2321,10 @@ Network traffic can also occur when:
   computer ask the Gmail API to send it. When an agent asks to save the attachments of a Gmail thread
   or message, the computer reads that thread or message and its attachments from the Gmail API with
   the same token and saves the files in the agent's workspace. The token does not go to the agent or
-  its provider;
+  its provider. For Google Search Console, the computer calls the Search Console API
+  (`searchconsole.googleapis.com`) with the token of that sign-in, which can only read. It sends the
+  site, the dates and filters, or the page address that the agent asks about. The reports go to the
+  agent and its provider, and not through OpenBot's services;
 - an owner or admin pastes a GitHub link into the Marketplace Skills search. The computer that runs
   OpenBot, or the joined server, reads that public repository from `api.github.com` and
   `raw.githubusercontent.com` without a GitHub account, with `User-Agent: OpenBot`. It reads the

@@ -30,6 +30,7 @@ import {
   type VoiceStreamTranscript,
   type VoiceTranscriptionContext,
   type VoiceTranscriptionResult,
+  voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
 import {
   TINYASR_LID_FILE,
@@ -151,7 +152,7 @@ const RUNTIME_UNAVAILABLE_MESSAGE = sourceText("error.voice.runtimeUnavailable")
 interface ManagedVoiceModel {
   readonly directory: string;
   getStatus(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
-  prepare(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
+  prepare(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   cancel(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   remove(endHost: Effect.Effect<void>): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   removeRetiredFiles(): Effect.Effect<void, VoiceOperationError>;
@@ -246,6 +247,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       const service = new VoiceModelService<Id>({
         modelId,
         directory: options.modelDirectories[modelId],
+        autoUpdateEnabled: () => voiceAutoUpdateEnabled(this.#preferences.get()),
         ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
       });
       service.on("status", (status) => this.emit("modelStatus", status));
@@ -282,11 +284,13 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly getRecordingModelStatus = Effect.fn("VoiceTranscription.getRecordingModelStatus")(function* (
     this: VoiceTranscriptionService,
   ) {
-    const { modelId, saved } = this.#preferences.get();
+    const { modelId } = this.#preferences.get();
     const selected = yield* this.#status(modelId);
-    if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
+    if (modelId !== "tinyasr" || selected.phase === "ready") return selected;
     const whisper = yield* this.#status("whisper-turbo");
-    return whisper.phase === "ready" ? whisper : selected;
+    if (whisper.phase === "ready") return whisper;
+    const parakeet = yield* this.#status("parakeet-tdt-0.6b-v3");
+    return parakeet.phase === "ready" ? parakeet : selected;
   }).bind(this);
 
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
@@ -313,6 +317,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       this.#shuttingDown ||
       !this.#autoInstallEnabled?.() ||
       this.#autoInstallSuppressed ||
+      !voiceAutoUpdateEnabled(this.#preferences.get()) ||
       this.#preferences.get().modelId !== "tinyasr" ||
       !this.#hasRuntimeFor("tinyasr")
     )
@@ -332,8 +337,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
-    if (modelId === "tinyasr") yield* this.#clearAutoInstallSuppression();
-    return yield* this.#models[modelId].prepare(explicitLanguage);
+    if (modelId === "tinyasr") {
+      yield* this.#clearAutoInstallSuppression();
+      return yield* this.#tinyAsr.prepare(explicitLanguage);
+    }
+    return yield* this.#models[modelId].prepare();
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceTranscription.cancelModelDownload")(function* (
@@ -385,8 +393,15 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this: VoiceTranscriptionService,
     settings: VoiceSettings,
   ) {
+    const previous = this.#preferences.get();
     const saved = yield* this.#preferences.set(settings);
-    if (saved.modelId === "tinyasr") yield* this.refreshDefaultModelStatus();
+    if (saved.modelId === "tinyasr") {
+      if (!voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
+        yield* this.#clearAutoInstallSuppression();
+        if (this.#autoInstallArmed) yield* this.ensureDefaultModel();
+      }
+      yield* this.refreshDefaultModelStatus();
+    }
     return saved;
   }).bind(this);
 
