@@ -5726,9 +5726,12 @@ export class TurnLifecycle {
       usedPercent: this.#compaction.usedPercent(threadId),
     });
     if (atCapacity) {
-      if (this.#capacityNotices.has(turnId)) return;
+      const noticed = this.#capacityNotices.has(turnId);
       this.#capacityNotices.add(turnId);
-      if (this.#movesToBackupOnRetry(agentId, threadId, turnId, provider, message, CAPACITY_CAUSE)) return;
+      if (!noticed && this.#movesToBackupOnRetry(agentId, threadId, turnId, provider, message, CAPACITY_CAUSE)) return;
+      if (this.#conversationPlace(agentId, threadId) !== "mainChat")
+        this.#showRetryWait(agentId, threadId, turnId, provider, retryText, CAPACITY_CAUSE);
+      if (noticed) return;
     } else {
       this.#showRetryWait(agentId, threadId, turnId, provider, retryText, causeCode);
       if (attempts < RETRY_NOTICE_ATTEMPTS || this.#retryNotices.has(turnId)) return;
@@ -5737,8 +5740,9 @@ export class TurnLifecycle {
     this.#deltas.flushTurn(turnId);
     const compacts = !atCapacity && this.#compaction.retrying(threadId);
     const percent = this.#compaction.usedPercent(threadId);
-    this.#hooks.emitError(
-      "agent_warning",
+    this.#emitRetryNotice(
+      agentId,
+      threadId,
       atCapacity
         ? sourceText("error.backend.providerModelAtCapacity")
         : compacts && percent !== null
@@ -5747,7 +5751,6 @@ export class TurnLifecycle {
               percent: String(percent),
             })
           : sourceText(retryNotice(causeCode), { attempts: String(attempts) }),
-      agentId,
       {
         provider,
         model: this.#hooks.turnModel(agentId, turnId),
@@ -5756,6 +5759,17 @@ export class TurnLifecycle {
         causeCode,
       },
     );
+  }
+
+  #emitRetryNotice(
+    agentId: string,
+    threadId: string,
+    message: string,
+    context: FailureContext & { causeCode: CauseCode },
+  ): void {
+    if (this.#conversationPlace(agentId, threadId) === "mainChat")
+      this.#hooks.emitError("agent_warning", message, agentId, context);
+    else this.#hooks.emitFailure({ code: "agent_warning", agentId, ...context });
   }
 
   #noteReroute(agentId: string, params: unknown): void {
@@ -5870,7 +5884,9 @@ export class TurnLifecycle {
               error,
             });
             if (!atCapacity) return;
-            this.#hooks.emitError("agent_warning", sourceText("error.backend.providerModelAtCapacity"), agentId, {
+            if (this.#conversationPlace(agentId, threadId) !== "mainChat")
+              this.#showRetryWait(agentId, threadId, turnId, provider, "", CAPACITY_CAUSE);
+            this.#emitRetryNotice(agentId, threadId, sourceText("error.backend.providerModelAtCapacity"), {
               provider,
               model,
               turnId,
