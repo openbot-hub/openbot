@@ -33,7 +33,7 @@ function useAppStateText(): (app: YourApp) => string {
       : t(APP_STATE_KEYS[app.state]);
 }
 
-function stateClassName(app: YourApp): string {
+function stateClassName(app: YourApp) {
   if (app.state === "requests") return "text-accent-text";
   return app.state === "attention" || app.state === "signIn" ? "text-warning-text" : "text-grouped-secondary";
 }

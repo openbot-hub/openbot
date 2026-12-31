@@ -7,10 +7,10 @@ const MAX_HITS = 6;
 const CONNECTOR_SETTINGS: Partial<Record<MobileConnectorId, readonly MobileTextKey[]>> = {
   whatsapp: [
     "mobile.server.connectors.answerMessages",
+    "mobile.server.connectors.whatsapp.whoCanWrite",
     "mobile.server.connectors.whatsapp.addContact",
     "mobile.server.connectors.whatsapp.addGroup",
-    "mobile.server.connectors.whatsapp.ownNumber",
-    "mobile.server.connectors.whatsapp.orchestratorTitle",
+    "mobile.server.connectors.whatsapp.whoAnswers",
   ],
   slack: ["mobile.server.connectors.answerMessages", "mobile.server.connectors.slack.orchestratorTitle"],
   discord: ["mobile.server.connectors.answerMessages", "mobile.server.connectors.discord.orchestratorTitle"],
