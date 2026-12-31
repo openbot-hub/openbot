@@ -4014,7 +4014,7 @@ export class TurnLifecycle {
         continue;
       }
       for (const { deliveryId, continuation } of unanswered) {
-        yield* this.#mailbox.requeueRefused(deliveryId, continuation, true).pipe(toTurnOperationFailed);
+        yield* this.#mailbox.requeueRefused(deliveryId, continuation, true, true, true).pipe(toTurnOperationFailed);
         this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
         continues = true;
       }
@@ -4023,6 +4023,24 @@ export class TurnLifecycle {
     this.#emitQueueOrRetry(agentId);
     return continues;
   }, Effect.uninterruptible).bind(this);
+
+  readonly keepAnsweredInChat = Effect.fn("TurnLifecycle.keepAnsweredInChat")(
+    function* (this: TurnLifecycle, agentId: string, threadId: string, taskId: string | null) {
+      const kept = yield* this.#mailbox.keepAnsweredInChat(agentId, taskId).pipe(toTurnOperationFailed);
+      if (kept.length === 0) return;
+      const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+      for (const deliveryId of kept) this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+      this.#conversation.emitConversation(snapshot);
+      this.#emitQueueOrRetry(agentId);
+    },
+    (keep, agentId) =>
+      keep.pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() => logger.warn("Could not keep an answered message in its chat.", { agentId, error: cause })),
+        ),
+      ),
+    Effect.uninterruptible,
+  ).bind(this);
 
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): DeliveryContext[] {
     const running = this.#runningTurns.get(turnId);

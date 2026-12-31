@@ -248,6 +248,11 @@ interface PlanContinuationMarker {
   queued?: true;
 }
 
+interface AnsweredMessage {
+  turnId: string;
+  moved?: true;
+}
+
 interface DeliveryStartTimes {
   takenAt?: string;
   joinsRetriedTurnAt?: string;
@@ -293,7 +298,7 @@ interface StoredDelivery extends UsageLimitState {
   planWaits?: true;
   unreadReply?: true | undefined;
   retriedTurn?: RetriedTurn | undefined;
-  answeredTurnId?: string | undefined;
+  answered?: AnsweredMessage | undefined;
 }
 
 export interface FailedTurnEvidence {
@@ -326,7 +331,7 @@ function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
 }
 
 function continuesAnsweredMessage(delivery: StoredDelivery): boolean {
-  return delivery.status === "queued" && delivery.answeredTurnId !== undefined;
+  return delivery.status === "queued" && delivery.answered?.moved === true;
 }
 
 function waitsUnseen(delivery: StoredDelivery): boolean {
@@ -3089,7 +3094,7 @@ export class MailboxStore {
 
       for (const storedDelivery of deliveries) {
         if (storedDelivery.recipientAgentId !== agentId) continue;
-        const delivery = this.#shownDelivery(storedDelivery, positions, message);
+        const delivery = this.#publicDelivery(storedDelivery, positions, message);
         const turnId =
           storedDelivery.planContinuation?.turnIds[0] ??
           storedDelivery.resumeAfterUsageLimit?.previousTurnIds[0] ??
@@ -3112,7 +3117,7 @@ export class MailboxStore {
           replyToMessageId: message.replyToMessageId,
           delivery: {
             id: delivery.id,
-            status: delivery.status,
+            status: continuesAnsweredMessage(storedDelivery) ? "completed" : delivery.status,
             position: delivery.position,
           },
           exchange:
@@ -5251,7 +5256,7 @@ export class MailboxStore {
         status: answered ? "completed" : status,
         error: answered || error === null ? null : redactText(error),
         ...(unread ? { unreadReply: true as const } : {}),
-        answeredTurnId: undefined,
+        answered: undefined,
       });
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -5948,6 +5953,7 @@ export class MailboxStore {
     resumeAfterUsageLimit?: UsageLimitContinuation,
     finished = false,
     startsTogether = true,
+    moved = false,
   ): Effect.fn.Return<void, StoredStateFailure> {
     const patch: Partial<StoredDelivery> = { status: "queued", turnId: null, error: null };
     const delivery = this.#deliveryById(deliveryId);
@@ -5962,7 +5968,7 @@ export class MailboxStore {
     if (resumeAfterUsageLimit) patch.resumeAfterUsageLimit = resumeAfterUsageLimit;
     const message = delivery && this.#messageById(delivery.messageId);
     if (finished && delivery?.turnId && message && isChatMessageFromPerson(message))
-      patch.answeredTurnId = delivery.turnId;
+      patch.answered = { turnId: delivery.turnId, ...(moved ? { moved: true as const } : {}) };
     yield* this.#updateDeliveryEffect(deliveryId, finished ? ["completed"] : ["starting", "running"], patch);
   }, Effect.uninterruptible).bind(this);
 
@@ -6119,7 +6125,7 @@ export class MailboxStore {
       turnId: null,
       error: null,
       planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true },
-      answeredTurnId: undefined,
+      answered: undefined,
     });
   }, Effect.uninterruptible).bind(this);
 
@@ -6140,15 +6146,15 @@ export class MailboxStore {
         )
           continue;
         snapshots.push([delivery, structuredClone(delivery)]);
-        const { planContinuation, answeredTurnId } = delivery;
+        const { planContinuation, answered } = delivery;
         const turnIds = planContinuation?.turnIds ?? [];
         Object.assign(delivery, {
           status: "completed",
-          turnId: answeredTurnId ?? turnIds.at(-1) ?? null,
+          turnId: answered?.turnId ?? turnIds.at(-1) ?? null,
           error: null,
           ...(planContinuation ? { planContinuation: { turnIds } } : {}),
         });
-        delete delivery.answeredTurnId;
+        delete delivery.answered;
         this.#changes.deliveryIds.add(delivery.id);
         settled.push(delivery.id);
       }
@@ -6170,10 +6176,20 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  continuesAnswered(deliveryId: string): boolean {
-    const delivery = this.#deliveryById(deliveryId);
-    return delivery !== undefined && continuesAnsweredMessage(delivery);
-  }
+  readonly keepAnsweredInChat = Effect.fn("MailboxStore.keepAnsweredInChat")(function* (
+    this: MailboxStore,
+    agentId: string,
+    taskId: string | null,
+  ): Effect.fn.Return<string[], StoredStateFailure> {
+    const messages = this.#messagesById();
+    const waiting = this.#queuedFor(agentId).filter(
+      (delivery) => delivery.answered && !delivery.answered.moved && this.#laneOf(delivery, messages) === taskId,
+    );
+    for (const { id, answered } of waiting)
+      if (answered)
+        yield* this.#updateDeliveryEffect(id, ["queued"], { answered: { turnId: answered.turnId, moved: true } });
+    return waiting.map(({ id }) => id);
+  }, Effect.uninterruptible).bind(this);
 
   answeredContinuationIds(agentId: string, taskId: string | null): string[] {
     const messages = this.#messagesById();
@@ -6734,7 +6750,7 @@ export class MailboxStore {
       planWaits: _planWaits,
       unreadReply: _unreadReply,
       retriedTurn: _retriedTurn,
-      answeredTurnId: _answeredTurnId,
+      answered: _answered,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -6763,17 +6779,6 @@ export class MailboxStore {
 
   queuedPositions(): Map<string, number> {
     return this.#queuedPositions();
-  }
-
-  #shownDelivery(
-    delivery: StoredDelivery,
-    positions: ReadonlyMap<string, number>,
-    message: StoredMessage,
-  ): QueueDelivery {
-    const shown = this.#publicDelivery(delivery, positions, message);
-    return continuesAnsweredMessage(delivery)
-      ? { ...shown, status: "completed", turnId: delivery.answeredTurnId ?? null, position: null }
-      : shown;
   }
 
   #queuedPositions(agentId?: string): Map<string, number> {
@@ -6867,7 +6872,7 @@ export class MailboxStore {
   ): QueueDelivery[] {
     const message = this.#listedMessage(delivery, messages);
     if (!message) return [];
-    const listed = this.#shownDelivery(delivery, positions, message);
+    const listed = this.#publicDelivery(delivery, positions, message);
     const servesRequest = isActiveDelivery(delivery) && listed.status !== "queued";
     return [servesRequest && this.answersHandedOnRequest(delivery.id) ? { ...listed, expectsReply: true } : listed];
   }
@@ -7845,7 +7850,10 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.planWaits === undefined || value.planWaits === true) &&
     (value.unreadReply === undefined || value.unreadReply === true) &&
     (value.retriedTurn === undefined || isRetriedTurn(value.retriedTurn)) &&
-    (value.answeredTurnId === undefined || isString(value.answeredTurnId)) &&
+    (value.answered === undefined ||
+      (isRecord(value.answered) &&
+        isString(value.answered.turnId) &&
+        (value.answered.moved === undefined || value.answered.moved === true))) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

@@ -4703,8 +4703,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const waiting = deliveries.filter(
           ({ id, status }) =>
             status === "queued" ||
-            (status === "running" && this.#mailbox.getDelivery(id)?.planContinuation?.queued === true) ||
-            this.#mailbox.continuesAnswered(id),
+            (status === "running" && this.#mailbox.getDelivery(id)?.planContinuation?.queued === true),
         );
         return [
           agentId,
@@ -7950,6 +7949,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const session of sessions) {
       const work = this.#unfinishedWork(session, cause);
       const taskId = this.#tasks.taskForThread(session.threadId);
+      yield* this.#turn.keepAnsweredInChat(agentId, session.threadId, taskId);
       if (work.length === 0 || (taskId && this.#tasks.threadId(taskId) === null)) continue;
       const continues = yield* this.#turn.moveBackgroundWork(agentId, session.externalSessionId, work).pipe(
         Effect.catch((failure) =>

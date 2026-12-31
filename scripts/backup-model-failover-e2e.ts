@@ -4343,16 +4343,39 @@ try {
       assert.ok(next?.input.includes("What is the state?"), "The new message runs after that turn.");
       assert.ok(!next?.input.includes("Continue the unfinished task"), "The answered messages do not run again.");
       assert.deepEqual(more, [], "No other turn runs.");
-      const waited = events
+      const left = events
         .slice(since)
-        .flatMap((event) => (event.type === "queue-changed" ? event.snapshot.deliveries : []))
-        .filter(({ id, status }) => answered.includes(id) && status === "queued");
-      assert.deepEqual(waited, [], "An answered message does not show in the queue.");
+        .flatMap((event) =>
+          event.type === "conversation" && event.snapshot.agentId === agent.id ? [event.snapshot.messages] : [],
+        )
+        .filter((messages) =>
+          answered
+            .slice(0, 2)
+            .some((id) => messages.find((message) => message.id === id)?.delivery?.status === "queued"),
+        );
+      assert.deepEqual(left, [], "An answered message does not leave the chat for the queue.");
       assert.equal(agentOf(agent.id).providerAccountId, second.id, "The agent is on its backup account.");
       await restart();
       return { continued: continued().length };
     },
   );
+
+  await check("a usage limit with no backup model shows the waiting request in the queue", async () => {
+    failing([]);
+    const agent = await createReady("Limited");
+    const outcome = await send(agent.id, "usage-watch: build and watch in the background, then deploy.");
+    assert.equal(outcome.status, "completed", "The agent answers the message.");
+    await waitFor("the request to wait for the limit", () =>
+      service
+        .listQueue(agent.id)
+        .deliveries.some(
+          ({ id, status, position }) => id === outcome.deliveryId && status === "queued" && position === 1,
+        ),
+    );
+    await runCauseEffect(service.cancelQueuedMessage(agent.id, outcome.deliveryId));
+    assert.equal(mailbox.getDelivery(outcome.deliveryId)?.delivery.status, "cancelled", "The user can take it back.");
+    await restart();
+  });
 
   for (const place of ["channel", "closed task"] as const) {
     await check(`an account change does not wait for background work in a ${place}`, async () => {
