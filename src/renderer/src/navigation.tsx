@@ -15,6 +15,7 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels, useChannelThreadTabs } from "./features/channels/channels-context";
 import { cancelChatLinkRequest } from "./features/chat-links/chat-link-requests";
 import { useConversation } from "./features/conversation/conversation-context";
+import type { MessageFocusOptions, MessageFocusRequest } from "./features/conversation/conversation-types";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
@@ -66,11 +67,7 @@ const Navigation = createSimpleContext({
     } = useConversation();
 
     const search = createGlobalSearchVisibility();
-    const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
-      agentId: string;
-      messageId: string;
-      nonce: number;
-    } | null>(null);
+    const [messageFocusRequest, setMessageFocusRequest] = createSignal<MessageFocusRequest | null>(null);
 
     function selectAgent(agentId: string, tabId?: string): boolean {
       if (agentSetupOpen() && creatingAgent()) return false;
@@ -196,14 +193,18 @@ const Navigation = createSimpleContext({
       void openAgentMessage(agentId, messageId);
     }
 
-    async function openAgentMessage(agentId: string, messageId: string): Promise<boolean> {
+    async function openAgentMessage(
+      agentId: string,
+      messageId: string,
+      options?: MessageFocusOptions,
+    ): Promise<boolean> {
       const serverId = activeServerId();
       await Promise.resolve();
       if (!scopeIsCurrent()) return false;
       try {
         const page = await loadAgentMessagePage(agentId, messageId);
         if (!page) return false;
-        setMessageFocusRequest({ agentId, messageId, nonce: Date.now() });
+        setMessageFocusRequest({ agentId, messageId, nonce: Date.now(), ...options });
         try {
           let readBoundary = page.messages.at(-1)?.id ?? messageId;
           try {

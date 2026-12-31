@@ -2650,6 +2650,7 @@ export function createConversationViewScope(props: ConversationProps) {
             place();
             updateScrollFade();
             updateUnreadDividerVisibility();
+            if (!request.quiet) replyJump.mark(request.messageId);
           });
         });
       focus(0);

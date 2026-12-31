@@ -132,7 +132,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     if (!row && deps.props.onOpenSearchMessage) {
       setLoadingReplyId(replyId ?? null);
       try {
-        await deps.props.onOpenSearchMessage(id);
+        await deps.props.onOpenSearchMessage(id, { quiet: true });
         await nextFrame();
         openFoldedReport(id);
         row = await findRow(id);
@@ -151,7 +151,13 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     return row;
   }
 
-  const mark = (id: string) => spotlightMessage(() => messageElement(id), deps.props.agent);
+  function plainRowElement(id: string): HTMLElement | null | undefined {
+    const index = deps.timelineIndexById().get(id);
+    if (index === undefined) return undefined;
+    return deps.scrollElement()?.querySelector<HTMLElement>(`.virtual-chat-row[data-index="${index}"]`);
+  }
+
+  const mark = (id: string) => spotlightMessage(() => messageElement(id) ?? plainRowElement(id), deps.props.agent);
 
   async function jumpTo(id: string): Promise<boolean> {
     const agentId = deps.props.agent?.id;
@@ -243,6 +249,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
   return {
     returnReplyId,
     reveal,
+    mark,
     jumpTo,
     openReference,
     returnToReply,

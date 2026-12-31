@@ -1259,6 +1259,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         )}
       </Show>
       <ChatRunDock
+        agent={props.agent}
         dock={runDock}
         routineCard={props.changeMarkerActions?.routineCard}
         hasRoutine={props.changeMarkerActions?.hasRoutine}

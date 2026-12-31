@@ -465,6 +465,8 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
+  MessageFocusOptions,
+  MessageFocusRequest,
   PromptAnswerOptions,
 } from "../conversation/conversation-types";
 import { trackedMediaApproval } from "../conversation/credits-card-analytics";
@@ -527,7 +529,11 @@ import type { HostMemoryReviewCalls } from "../servers/ServerMemoryReviewSetting
 import type { OwnerTransferCalls } from "../servers/ServerOwnerTransferSection";
 import { refreshMissingPlanDates, ServerPlanCountryPrompt, ServerPlanReminder } from "../servers/ServerPlanReminder";
 import type { HostAgentAccessCalls } from "../servers/ServerRolesSection";
-import type { ServerHostedSitesOptions, ServerSettingsSection } from "../servers/ServerSettingsModal";
+import type {
+  ServerHostedSitesOptions,
+  ServerSettingsFocus,
+  ServerSettingsSection,
+} from "../servers/ServerSettingsModal";
 import type { HostSharedInstructionsCalls } from "../servers/ServerSharedInstructionsSetting";
 import type { HostSignalHomeCalls } from "../servers/ServerSignalHomeSetting";
 import type { HostSkillLearningCalls } from "../servers/ServerSkillLearningSetting";
@@ -1368,11 +1374,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hiddenAgentIds: hiddenAgentIds(),
     }),
   );
-  const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
-    agentId: string;
-    messageId: string;
-    nonce: number;
-  } | null>(null);
+  const [messageFocusRequest, setMessageFocusRequest] = createSignal<MessageFocusRequest | null>(null);
   createShortcut("globalSearch", () => searchVisibility.setOpen(true));
   const searchVisibleGlobalMessages = createVisibleMessageSearch();
   const searchHitThreads = new Map<string, string>();
@@ -1444,10 +1446,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await openSelectedMessage(agentId, messageId);
     });
   }
-  async function openSelectedMessage(agentId: string, messageId: string): Promise<boolean> {
+  async function openSelectedMessage(
+    agentId: string,
+    messageId: string,
+    options?: MessageFocusOptions,
+  ): Promise<boolean> {
     if (workspace.state.selectedId !== agentId) return false;
     const found = await workspace.openSearchMessage(messageId);
-    if (found) setMessageFocusRequest({ agentId, messageId, nonce: Date.now() });
+    if (found) setMessageFocusRequest({ agentId, messageId, nonce: Date.now(), ...options });
     return found;
   }
   function hostAdmin(serverId?: string): WebAdminRuntime {
@@ -1524,7 +1530,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const connectFromComposer = async (provider: AgentProviderId) => {
     const current = server();
-    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", provider);
+    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", { provider });
     else await providerSettings()?.connection?.connect(provider, "composer");
   };
   const composerSignIn = () => {
@@ -2824,7 +2830,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const [serverSettingsSection, setServerSettingsSection] = createSignal<ServerSettingsSection | null>(null);
-  const [serverSettingsProvider, setServerSettingsProvider] = createSignal<AgentProviderId | null>(null);
+  const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
   const [serverSettingsRequest, setServerSettingsRequest] = createSignal(0);
   const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(null);
   const [mcpSignInRequest, setMcpSignInRequest] = createSignal<string | null>(null);
@@ -2840,7 +2846,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverId: string,
     trigger: HTMLElement | null,
     section: ServerSettingsSection | null = null,
-    provider: AgentProviderId | null = null,
+    focus: ServerSettingsFocus | null = null,
   ): Promise<void> {
     if (server()?.id !== serverId || workspace.state.status !== "online") {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
@@ -2850,7 +2856,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (server()?.id !== serverId || workspace.state.status !== "online") return;
     }
     setServerSettingsSection(section);
-    setServerSettingsProvider(provider);
+    setServerSettingsFocus(focus);
     setServerSettingsRequest((count) => count + 1);
     setMobilePane("conversation");
     setHostPage(null);
@@ -5383,7 +5389,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         restoreFocusTarget={serverSettings.restoreTarget()}
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
-                        focusProvider={serverSettingsProvider()}
+                        focus={serverSettingsFocus()}
                         onSectionChange={setServerSettingsShownSection}
                         platform="darwin"
                         remoteDesktopSupported={false}
@@ -6029,9 +6035,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     return { messageIds: result.results.map((item) => item.message.id), total: result.total };
                   }}
                   onSearchThreads={threadSearch()}
-                  onOpenSearchMessage={async (messageId) => {
+                  onOpenSearchMessage={async (messageId, options) => {
                     const id = workspace.state.selectedId;
-                    if (id) await openSelectedMessage(id, messageId);
+                    if (id) await openSelectedMessage(id, messageId, options);
                   }}
                   onTypingChange={setTyping}
                   onAnswerPrompt={view.answerPrompt}

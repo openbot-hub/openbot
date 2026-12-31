@@ -1063,6 +1063,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       </Show>
 
       <ChatRunDock
+        agent={props.agent}
         dock={runDock}
         routineCard={changeMarkerActions.routineCard}
         hasRoutine={(run) => routineMarkerAvailable(run, availableRoutineIds())}

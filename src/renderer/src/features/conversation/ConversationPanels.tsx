@@ -758,7 +758,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const openAgentWorkspace = (agentId: string) => openWorkspaceFolder(".", agentId, "tab");
   function showFileMessage(messageId: string) {
     const openThread = props.threads?.open;
-    if (channel) void replyJump.reveal(messageId, undefined, undefined);
+    if (channel) void replyJump.jumpTo(messageId);
     else if (openThread) void props.threads?.onOpenMessage(openThread.id, messageId);
     else void props.onOpenSearchMessage?.(messageId);
   }
