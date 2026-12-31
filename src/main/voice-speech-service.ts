@@ -104,8 +104,7 @@ interface VoiceSpeechEvents {
 
 interface VoiceSpeechServiceOptions {
   resourcesRoot: string;
-  modelDirectory?: string;
-  modelDirectories?: Record<LocalSpeechModelId, string>;
+  modelDirectories: Record<LocalSpeechModelId, string>;
   preferences: SpeechPreferenceStore;
   spawnHost: () => VoiceSpeechHostProcess;
   apiKeys: { elevenlabs: VoiceApiKeyStore; xai: VoiceApiKeyStore };
@@ -162,16 +161,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#preferences = options.preferences;
     this.#spawnHost = options.spawnHost;
     this.#apiKeys = options.apiKeys;
-    const baseDir = options.modelDirectory ?? "";
-    const directories: Record<LocalSpeechModelId, string> = options.modelDirectories ?? {
-      [SPEECH_MODEL_ID]: baseDir,
-      [POKKA_MINI_SPEECH_MODEL_ID]: join(baseDir, "..", "pokka-mini-q8"),
-      [POKKA_SPEECH_MODEL_ID]: join(baseDir, "..", "pokka-q8"),
-    };
     const createModel = (modelId: LocalSpeechModelId) => {
       const service = new VoiceModelService<LocalSpeechModelId>({
         modelId,
-        directory: directories[modelId],
+        directory: options.modelDirectories[modelId],
         fetch: options.modelFetch,
       });
       service.on("status", (status) => {
@@ -308,6 +301,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const removed = yield* this.#requests.withPermit(
       this.#models[modelId].remove(Effect.suspend(() => this.#endHost())),
     );
+    if (this.#keptModelId && this.#keptModelId !== modelId) this.#loadIfKept();
     return requestedModelId ? removed : (this.#cloudStatus() ?? removed);
   }).bind(this);
 
@@ -386,17 +380,20 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         }),
       );
     });
-    return yield* this.#requests
-      .withPermit(speech)
-      .pipe(
-        Effect.tap((audio) =>
-          Effect.sync(() =>
-            logger.info(
-              `Speech (${modelId}) of ${input.text.length} characters (${(audio.pcm.byteLength / 2 / audio.sampleRate).toFixed(1)}s) completed in ${Date.now() - startedAt}ms.`,
-            ),
+    return yield* this.#requests.withPermit(speech).pipe(
+      Effect.tap((audio) =>
+        Effect.sync(() =>
+          logger.info(
+            `Speech (${modelId}) of ${input.text.length} characters (${(audio.pcm.byteLength / 2 / audio.sampleRate).toFixed(1)}s) completed in ${Date.now() - startedAt}ms.`,
           ),
         ),
-      );
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#keptModelId && this.#keptModelId !== modelId) this.#loadIfKept();
+        }),
+      ),
+    );
   }).bind(this);
 
   readonly warm = Effect.fn("VoiceSpeech.warm")(function* (this: VoiceSpeechService) {

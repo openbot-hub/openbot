@@ -11,6 +11,7 @@ import {
   type SpeechVoice,
   VOICE_TURN_PAUSES,
 } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -119,9 +120,14 @@ async function main(): Promise<void> {
   const preferences = new SpeechPreferenceStore(preferencesPath);
   const freshModel = process.argv.includes("--fresh-model");
   const hostPath = bundleVoiceSpeechHost(preferencesDirectory);
+  const speechRoot = freshModel ? preferencesDirectory : RESOURCES_ROOT;
   const speech = new VoiceSpeechService({
     resourcesRoot: RESOURCES_ROOT,
-    modelDirectory: join(freshModel ? preferencesDirectory : RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": join(speechRoot, SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": join(speechRoot, POKKA_MINI_MODEL_DIRECTORY),
+      pokka: join(speechRoot, POKKA_MODEL_DIRECTORY),
+    },
     preferences,
     spawnHost: () => spawnHost(hostPath),
     apiKeys: {

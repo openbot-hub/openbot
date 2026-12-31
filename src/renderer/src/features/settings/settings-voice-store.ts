@@ -32,6 +32,7 @@ import {
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
 import { TINYASR_DEFAULT_PACK_ID, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
+import { translateFor } from "@openbot/i18n";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
@@ -481,10 +482,11 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     });
     return updateSpeechSettings(voicePort().voice, patch)
       .then((saved) => {
-        if (generation !== speechSaveGeneration) return false;
-        setState((draft) => {
-          draft.speech.settings = saved;
-        });
+        if (generation === speechSaveGeneration) {
+          setState((draft) => {
+            draft.speech.settings = saved;
+          });
+        }
         return true;
       })
       .catch((error: unknown) => {
@@ -572,13 +574,12 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   }
 
   function setSpeechModel(modelId: SpeechModelId): void {
-    const generation = speechSaveGeneration + 1;
     void saveSpeech({ modelId }).then((saved) => {
-      if (!saved || generation !== speechSaveGeneration) return;
+      if (!saved || state.speech.settings?.modelId !== modelId) return;
       void voicePort()
         .voice.getSpeechModelStatus()
         .then((status) => {
-          if (generation !== speechSaveGeneration) return;
+          if (state.speech.settings?.modelId !== modelId) return;
           setSpeechStatus(status);
           if (state.speech.settings?.readReplies && !state.server?.routes.speech && localSpeechMissing())
             downloadSpeech();
@@ -623,7 +624,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         : isSpeechLanguage(shortLocale)
           ? shortLocale
           : null;
-    const text = useLocale ? sample : "OpenBot is ready to read replies aloud.";
+    const text = useLocale ? sample : translateFor("en")("settings.voice.speech.sample");
     setState((draft) => {
       draft.speech.listening = true;
     });

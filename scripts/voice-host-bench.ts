@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { isLocalVoiceModelId, type LocalVoiceModelId } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
 import {
   TINYASR_LID_FILE,
@@ -325,7 +326,11 @@ async function checkIdleStop(
   });
   const speechService = new VoiceSpeechService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
-    modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": join(VOICE_RESOURCES_ROOT, POKKA_MINI_MODEL_DIRECTORY),
+      pokka: join(VOICE_RESOURCES_ROOT, POKKA_MODEL_DIRECTORY),
+    },
     preferences: new SpeechPreferenceStore(join(temporary, "speech-preference.json")),
     apiKeys: noSpeechKeys(temporary),
     spawnHost: (): VoiceSpeechHostProcess => {
@@ -411,7 +416,11 @@ async function main(): Promise<void> {
     if (speech) {
       const speechDownloader = new VoiceSpeechService({
         resourcesRoot: VOICE_RESOURCES_ROOT,
-        modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+        modelDirectories: {
+          "supertonic-3": join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+          "pokka-mini": join(VOICE_RESOURCES_ROOT, POKKA_MINI_MODEL_DIRECTORY),
+          pokka: join(VOICE_RESOURCES_ROOT, POKKA_MODEL_DIRECTORY),
+        },
         preferences: new SpeechPreferenceStore(join(temporary, "download-speech-preference.json")),
         apiKeys: noSpeechKeys(temporary),
         spawnHost: () => {

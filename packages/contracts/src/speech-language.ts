@@ -583,9 +583,14 @@ function writtenInUrdu(text: string, letters: number): boolean {
   return urduOnly > 0 && urduOnly / letters > 0.02;
 }
 
-function detectExtendedLanguage(text: string, fallback: LocalSpeechLanguage): LocalSpeechLanguage | null {
+function detectExtendedLanguage(
+  text: string,
+  fallback: LocalSpeechLanguage,
+  modelId: LocalSpeechModelId,
+): LocalSpeechLanguage | null {
   const letters = count(text, /\p{L}/gu);
-  if (letters === 0) return fallback;
+  const safeFallback: LocalSpeechLanguage = localSpeechModelReads(modelId, fallback) ? fallback : "en";
+  if (letters === 0) return safeFallback;
   const share = (pattern: RegExp) => count(text, pattern) / letters;
   if (share(/[぀-ヿ]/gu) > 0.05) return "ja";
   if (share(/[가-힯ᄀ-ᇿ㄰-㆏]/gu) > 0.2) return "ko";
@@ -596,7 +601,7 @@ function detectExtendedLanguage(text: string, fallback: LocalSpeechLanguage): Lo
     if (writtenInUrdu(text, letters)) return "ur";
     return writtenInPersian(text, letters) ? "fa" : "ar";
   }
-  const baseFallback: SpeechLanguage = isSpeechLanguage(fallback) ? fallback : "en";
+  const baseFallback: SpeechLanguage = isSpeechLanguage(safeFallback) ? safeFallback : "en";
   return speechLanguageOf(text, baseFallback);
 }
 
@@ -605,9 +610,7 @@ export function localSpeechLanguageOf(
   fallback: LocalSpeechLanguage,
   modelId: LocalSpeechModelId,
 ): LocalSpeechLanguage | null {
-  const letters = count(text, /\p{L}/gu);
-  if (letters === 0) return localSpeechModelReads(modelId, fallback) ? fallback : "en";
-  const detected = detectExtendedLanguage(text, fallback);
+  const detected = detectExtendedLanguage(text, fallback, modelId);
   if (!detected) return null;
   if (localSpeechModelReads(modelId, detected)) return detected;
   if (detected === "yue" && localSpeechModelReads(modelId, "zh")) return "zh";

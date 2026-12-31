@@ -146,6 +146,8 @@ export async function loadPokkaRuntimeLock(root = process.cwd()): Promise<PokkaR
 
 export async function createPokkaInputDigest(lock: PokkaRuntimeLock, root = process.cwd()): Promise<string> {
   const capiSha256 = sha256Buffer(await readFile(resolve(root, "scripts/pokka-capi/src/lib.rs")));
+  const manifestSha256 = sha256Buffer(await readFile(resolve(root, "scripts/pokka-capi/Cargo.toml")));
+  const lockSha256 = sha256Buffer(await readFile(resolve(root, "scripts/pokka-capi/Cargo.lock")));
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -153,6 +155,8 @@ export async function createPokkaInputDigest(lock: PokkaRuntimeLock, root = proc
         repository: lock.repository,
         commit: lock.commit,
         capiSha256,
+        manifestSha256,
+        lockSha256,
       }),
     )
     .digest("hex");
@@ -174,10 +178,10 @@ function hostTarget(): PokkaTarget {
   throw new Error(`Unsupported Pokka target: ${key}.`);
 }
 
-function rustcMinorVersion(): number | null {
+function cargoMinorVersion(): number | null {
   try {
-    const out = execFileSync("rustc", ["--version"], { encoding: "utf8" });
-    const match = /rustc\s+1\.(\d+)\./u.exec(out);
+    const out = execFileSync("cargo", ["--version"], { encoding: "utf8" });
+    const match = /cargo\s+1\.(\d+)\./u.exec(out);
     return match ? Number(match[1]) : null;
   } catch {
     return null;
@@ -206,17 +210,15 @@ export async function buildPokkaSharedLibrary(outputPath: string, root = process
     );
     execFileSync("git", ["-C", repoDir, "fetch", "--depth", "1", "origin", lock.commit], { stdio: "inherit" });
     execFileSync("git", ["-C", repoDir, "checkout", "--detach", lock.commit], { stdio: "inherit" });
-    execFileSync(
-      "git",
-      ["-C", repoDir, "sparse-checkout", "set", "--no-cone", "/LICENSE", "/rust/Cargo.lock", "/rust/pokka-core/**"],
-      { stdio: "inherit" },
-    );
+    execFileSync("git", ["-C", repoDir, "sparse-checkout", "set", "--no-cone", "/LICENSE", "/rust/pokka-core/**"], {
+      stdio: "inherit",
+    });
     const head = execFileSync("git", ["-C", repoDir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
     if (head !== lock.commit) throw new Error(`Expected Pokka commit ${lock.commit}, found ${head}.`);
     const licenseHash = sha256Buffer(await readFile(join(repoDir, "LICENSE")));
     if (licenseHash !== lock.licenseSha256) throw new Error("Pokka LICENSE SHA-256 mismatch.");
 
-    const needsDotprodBootstrap = process.arch === "arm64" && (rustcMinorVersion() ?? 100) < 98;
+    const needsDotprodBootstrap = process.arch === "arm64" && (cargoMinorVersion() ?? 100) < 98;
     if (needsDotprodBootstrap) {
       const coreLibPath = join(repoDir, "rust", "pokka-core", "src", "lib.rs");
       const coreLib = await readFile(coreLibPath, "utf8");
@@ -225,31 +227,10 @@ export async function buildPokkaSharedLibrary(outputPath: string, root = process
 
     const capiDir = join(workRoot, "pokka-capi");
     await mkdir(join(capiDir, "src"), { recursive: true });
+    copyFileSync(resolve(root, "scripts/pokka-capi/Cargo.toml"), join(capiDir, "Cargo.toml"));
+    copyFileSync(resolve(root, "scripts/pokka-capi/Cargo.lock"), join(capiDir, "Cargo.lock"));
     copyFileSync(resolve(root, "scripts/pokka-capi/src/lib.rs"), join(capiDir, "src", "lib.rs"));
     const useMetal = process.platform === "darwin" && process.arch === "arm64";
-    const coreFeatures = useMetal ? `, features = ["wgpu-gpu"]` : "";
-    await writeFile(
-      join(capiDir, "Cargo.toml"),
-      [
-        "[package]",
-        'name = "pokka-capi"',
-        'version = "0.1.0"',
-        'edition = "2021"',
-        "",
-        "[lib]",
-        'name = "pokka"',
-        'crate-type = ["cdylib"]',
-        "",
-        "[dependencies]",
-        `pokka-core = { path = "../pokka/rust/pokka-core"${coreFeatures} }`,
-        "",
-        "[profile.release]",
-        "opt-level = 3",
-        'lto = "thin"',
-        "codegen-units = 1",
-        "",
-      ].join("\n"),
-    );
 
     const targetDir = join(workRoot, "cargo-target");
     const env: NodeJS.ProcessEnv = { ...process.env };
@@ -262,16 +243,22 @@ export async function buildPokkaSharedLibrary(outputPath: string, root = process
           .join(" ");
       }
     }
-    const stdout = execFileSync(
-      "cargo",
-      ["build", "--release", "--lib", "--message-format=json-render-diagnostics", "--target-dir", targetDir],
-      {
-        cwd: capiDir,
-        env,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "inherit"],
-      },
-    );
+    const cargoArgs = [
+      "build",
+      "--release",
+      "--lib",
+      "--locked",
+      ...(useMetal ? ["--features", "wgpu-gpu"] : []),
+      "--message-format=json-render-diagnostics",
+      "--target-dir",
+      targetDir,
+    ];
+    const stdout = execFileSync("cargo", cargoArgs, {
+      cwd: capiDir,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    });
 
     const extension = libraryExtension(process.platform);
     let builtPath: string | undefined;
