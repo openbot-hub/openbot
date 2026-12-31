@@ -1959,10 +1959,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   turn on two-step verification; only a person's message can start that save. An agent can add and change contact info, change the username of a login (not
   its site) and the name, expiry and billing address of a card, and delete items, with no approval: the
   chat shows each change, and an item that an agent adds keeps the agent's name. Agents cannot see,
-  add, change or delete a Vault API key as an item. When an agent lists its API keys, OpenBot writes
-  each Vault key that the agent can use, readable only by the user, to
+  add, change or delete a Vault API key as an item. When an agent lists its API keys, or when
+  the user chooses the agent for a Vault key, OpenBot writes each Vault key that the agent can use,
+  readable only by the user, to
   `~/Library/Application Support/OpenBot/agent-api-keys/.vault/<agentId>/<NAME>`, outside every
-  workspace, and gives the agent the path. All agents run as the same system user, so every agent on
+  workspace. The agent gets the path when it lists its keys. All agents run as the same system user, so every agent on
   the server can read these files in its commands, also the files of a key that is for other agents
   or for "Only this agent". The choice of agents controls which agents OpenBot gives a key to; it does
   not keep a key from the other agents. A changed

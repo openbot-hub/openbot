@@ -2496,7 +2496,7 @@ export async function createApplicationServices({
     Promise.all([vaultLoad, agentApiKeysRegisterLoad]).then(() =>
       Effect.runPromise(
         agentApiKeys
-          .syncVault()
+          .syncVault(store.agentIds())
           .pipe(
             Effect.catch((failure) =>
               Effect.sync(() =>
@@ -4430,7 +4430,7 @@ export async function createApplicationServices({
     sentNearStatus = next;
     service.notifyNearWalletChanged();
   });
-  vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
+  vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault(store.agentIds()).pipe(Effect.ignore)));
   const mentionUnreached = (message: string) => (failure: { readonly cause: unknown }) =>
     Effect.sync(() => {
       logger.warn(message, { cause: String(failure.cause) });
