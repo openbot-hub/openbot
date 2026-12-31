@@ -9,6 +9,9 @@ import type {
   ClientComputerCommandEvent,
   ClientComputerUnattended,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
+import { Effect } from "effect";
+import { mcpTaskSenderId } from "../src/backend/agent/mcp-task-access";
+import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
@@ -35,6 +38,11 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
+const { WorkflowGitHubStore } = await import("../src/backend/workflows/workflow-github-store");
+const { WorkflowRunStore } = await import("../src/backend/workflows/workflow-run-store");
+const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
+const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
+const { createWorkflows } = await import("../src/backend/workflows/workflows");
 
 const FAKE_CODEX = fakeCodexProgram({
   models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
@@ -69,6 +77,7 @@ interface StepResult {
 
 const OWNER = { id: "member-olga", name: "Olga" };
 const OTHER = { id: "member-tom", name: "Tom" };
+const MCP_CLIENT = { id: mcpTaskSenderId("unattended-check"), name: "Script client" };
 const OWNER_SESSION = "session-olga-desktop";
 const RUN = { action: "run", command: "echo update" };
 
@@ -138,6 +147,8 @@ const share = (unattended: ClientComputerUnattended | undefined) =>
       ...(unattended === undefined ? {} : { unattended }),
     },
   });
+let workflows: WorkflowsHandle | null = null;
+let handoffsFail = false;
 const agents = new AgentService({
   store,
   mailbox,
@@ -145,6 +156,15 @@ const agents = new AgentService({
   clientComputer: computers,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  timezone: () => "UTC",
+  workflowTools: () => {
+    assert.ok(workflows, "The workflow service is not ready.");
+    return workflows;
+  },
+});
+agents.on("event", (event) => {
+  if (event.type === "approval")
+    void runCauseEffect(agents.respondToApproval({ requestId: event.approval.requestId, decision: "accept" }));
 });
 
 async function createAgent(name: string) {
@@ -163,6 +183,32 @@ async function createAgent(name: string) {
 
 try {
   await runCauseEffect(agents.initialize());
+  const flows = await Effect.runPromise(
+    createWorkflows({
+      store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
+      runs: new WorkflowRunStore({ database }),
+      github: new WorkflowGitHubStore({ database }),
+      githubApp: () => null,
+      delivery: (deliveryId) => {
+        const found = mailbox.getDelivery(deliveryId)?.delivery;
+        return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
+      },
+      turnAnswer: () => null,
+      sendHandoff: (input) =>
+        handoffsFail
+          ? Effect.fail({ cause: new Error("The agent cannot take work now.") })
+          : agents.enqueueRoutineHandoff(input),
+      stopDelivery: (agentId, deliveryId) => agents.stopHandoff(agentId, deliveryId),
+      generateText: () => Effect.fail({ message: "No model step runs in this test." }),
+      notify: () => {},
+      connectionOn: () => false,
+      post: () => Effect.die(new Error("No output step runs in this test.")),
+      changed: () => {},
+      rearm: () => {},
+      timezone: () => "UTC",
+    }),
+  );
+  workflows = flows;
   const ada = await createAgent("Ada");
   const max = await createAgent("Max");
 
@@ -220,19 +266,19 @@ try {
         .assignments(channelId)
         .every((item) => !["queued", "starting", "running"].includes(item.state)),
     );
-  const channel = async (step: string, agentId: string) => {
+  const channel = async (step: string, agentId: string, instruction = computerStep(step), person = OTHER) => {
     await runCauseEffect(
       agents.channels.command(
         {
           type: "send",
           operationId: randomUUID(),
           channelId,
-          text: `Update it. ${computerStep(step)}`,
+          text: `Update it. ${instruction}`,
           recipientAgentId: agentId,
           replyToMessageId: null,
           attachmentDraftIds: [],
         },
-        OTHER,
+        person,
       ),
     );
     const result = await stepResult(step);
@@ -480,6 +526,169 @@ try {
     { ownAnswer, outsideAnswer },
   );
 
+  const direct = agents.createRoutine(
+    {
+      agentId: ada.id,
+      name: "Direct",
+      instruction: computerStep("direct-planned"),
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    },
+    { outsideWork: true },
+  );
+  const directRun = await runs(ada.id, direct.id, "direct-run");
+  const directPaused = adaRoutine("Paused by a client", "direct-outside-test");
+  await runCauseEffect(agents.testRoutine({ agentId: ada.id, routineId: directPaused.id }, { outsideWork: true }));
+  const directTest = await stepResult("direct-outside-test");
+  await waitForIdle(agents, ada.id);
+  agents.updateRoutine({ agentId: ada.id, routineId: directPaused.id, active: false }, { outsideWork: true });
+  const directAfterPause = await runs(ada.id, directPaused.id, "direct-after-pause");
+  agents.updateRoutine({ agentId: ada.id, routineId: directPaused.id, active: true }, { outsideWork: true });
+  const directAfterResume = await runs(ada.id, directPaused.id, "direct-after-resume");
+  check(
+    "a routine that an MCP client or a script makes, starts or turns on cannot use the computer, and a pause changes nothing",
+    [directRun, directTest, directAfterResume].every(blocked) && directAfterPause.success,
+    { directRun, directTest, directAfterPause, directAfterResume },
+  );
+
+  const channelRoutine = (name: string) => {
+    const found = agents.listChannelRoutines(channelId).find((item) => item.name === name);
+    assert.ok(found, `The channel has no routine ${name}.`);
+    return found.id;
+  };
+  const makeChannelRoutine = (step: string, name: string, person: typeof OTHER) =>
+    channel(
+      step,
+      ada.id,
+      planStep(step, "channel_create_routine", {
+        name,
+        instruction: computerStep(`${step}-planned`),
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      }),
+      person,
+    );
+  const runsInChannel = async (routineId: string, step: string) => {
+    agents.updateChannelRoutine({ channelId, routineId, instruction: computerStep(step) });
+    await runCauseEffect(agents.testChannelRoutine({ channelId, routineId }));
+    const result = await stepResult(step);
+    await channelIdle();
+    return result;
+  };
+  const channelMade = {
+    own: await makeChannelRoutine("own-channel-make", "Own", OTHER),
+    outside: await makeChannelRoutine("outside-channel-make", "Outside", MCP_CLIENT),
+  };
+  const channelRuns = {
+    own: await runsInChannel(channelRoutine("Own"), "own-channel-run"),
+    outside: await runsInChannel(channelRoutine("Outside"), "outside-channel-run"),
+  };
+  const channelChange = await channel(
+    "outside-channel-change",
+    ada.id,
+    planStep("outside-channel-change", "channel_update_routine", {
+      routineId: channelRoutine("Own"),
+      instruction: computerStep("outside-channel-planned"),
+    }),
+    MCP_CLIENT,
+  );
+  const channelChanged = await runsInChannel(channelRoutine("Own"), "changed-channel-run");
+  check(
+    "a channel routine works for a person, and loses the computer when outside work makes or changes it",
+    channelMade.own.success &&
+      channelMade.outside.success &&
+      channelChange.success &&
+      channelRuns.own.success &&
+      blocked(channelRuns.outside) &&
+      blocked(channelChanged),
+    { channelMade, channelRuns, channelChange, channelChanged },
+  );
+
+  const flow = await runCauseEffect(flows.create({ title: "Update the computer" }));
+  const workflowId = flow.summary.id;
+  const saveFlow = async (step: string) => {
+    const { revision } = await runCauseEffect(flows.get(workflowId));
+    const saved = await runCauseEffect(
+      flows.saveGraph({
+        workflowId,
+        baseRevision: revision,
+        graph: {
+          nodes: [
+            { id: "work", kind: "agent", at: { x: 0, y: 0 }, fields: { agentId: ada.id, task: computerStep(step) } },
+          ],
+          edges: [],
+          strokes: [],
+        },
+      }),
+    );
+    assert.ok(saved.ok);
+  };
+  const flowResult = async (step: string) => {
+    const result = await stepResult(step);
+    await waitForIdle(agents, ada.id);
+    await Effect.runPromise(flows.sweep());
+    return result;
+  };
+  const runFlow = async (step: string, outsideWork = false) => {
+    await saveFlow(step);
+    await runCauseEffect(flows.startRun({ workflowId, requestId: randomUUID(), outsideWork }));
+    return flowResult(step);
+  };
+  const failThenRetry = async (step: string, start: () => Promise<string>) => {
+    await saveFlow(step);
+    handoffsFail = true;
+    const stepId = await start();
+    handoffsFail = false;
+    await runCauseEffect(flows.retryStep({ stepId, requestId: randomUUID() }));
+    return flowResult(step);
+  };
+  const failedStep = (runId: string) =>
+    waitFor("the workflow step to fail", async () => {
+      const { steps } = await runCauseEffect(flows.run(runId));
+      return steps.find((item) => item.status === "failed")?.id;
+    });
+  const failedLoneStep = (outsideWork: boolean) => async () => {
+    const step = await runCauseEffect(
+      flows.runStep({ workflowId, nodeId: "work", requestId: randomUUID(), outsideWork }),
+    );
+    await waitFor("the lone step to fail", () => handoffsFail && Effect.runPromise(flows.sweep()).then(() => true));
+    return step.id;
+  };
+  const failedRun = (outsideWork: boolean) => async () => {
+    const { run } = await runCauseEffect(flows.startRun({ workflowId, requestId: randomUUID(), outsideWork }));
+    return failedStep(run.id);
+  };
+  const flowRuns = {
+    own: await runFlow("flow-own"),
+    outside: await runFlow("flow-outside", true),
+    ownAfter: await runFlow("flow-own-after"),
+    ownRetry: await failThenRetry("flow-own-retry", failedRun(false)),
+    outsideRetry: await failThenRetry("flow-outside-retry", failedRun(true)),
+    ownStepRetry: await failThenRetry("flow-own-step", failedLoneStep(false)),
+    outsideStepRetry: await failThenRetry("flow-outside-step", failedLoneStep(true)),
+  };
+  check(
+    "a workflow run that outside work starts cannot use the computer, also after a person retries it, but the runs of a person can",
+    [flowRuns.own, flowRuns.ownAfter, flowRuns.ownRetry, flowRuns.ownStepRetry].every((result) => result.success) &&
+      [flowRuns.outside, flowRuns.outsideRetry, flowRuns.outsideStepRetry].every(blocked),
+    flowRuns,
+  );
+
+  await scriptEvent("Change the workflow")(
+    planStep("outside-flow-change", "edit_workflow", {
+      workflowId,
+      ops: [{ op: "update", node: "work", fields: { task: computerStep("flow-planned") } }],
+    }),
+  );
+  const flowChange = await stepResult("outside-flow-change");
+  await waitForIdle(agents, max.id);
+  const flowChanged = await runFlow("flow-changed");
+  check("a workflow loses the computer when outside work changes it", flowChange.success && blocked(flowChanged), {
+    flowChange,
+    flowChanged,
+  });
+
   share([]);
   commands.length = 0;
   const takenAway = {
@@ -502,6 +711,7 @@ try {
   process.stdout.write(`${report.error}\n`);
   process.exitCode = 1;
 } finally {
+  if (workflows) await Effect.runPromise(workflows.close());
   await runCauseEffect(agents.stop());
   computers.dispose();
   database.close();

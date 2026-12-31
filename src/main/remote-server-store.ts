@@ -333,18 +333,12 @@ export class RemoteServerStore implements RemoteServerDirectory {
     };
     state.accountId = accountId;
     state.servers = accountServers(opened?.servers ?? [], computerServers);
-    state.computerSharing = {
-      ...opened?.computerSharing,
-      ...Object.fromEntries(
-        Object.entries(state.computerSharing).filter(([serverId]) => computerServerIds.has(serverId)),
-      ),
-    };
-    state.computerUnattended = {
-      ...opened?.computerUnattended,
-      ...Object.fromEntries(
-        Object.entries(state.computerUnattended).filter(([serverId]) => computerServerIds.has(serverId)),
-      ),
-    };
+    state.computerSharing = accountComputerChoices(opened?.computerSharing, state.computerSharing, computerServerIds);
+    state.computerUnattended = accountComputerChoices(
+      opened?.computerUnattended,
+      state.computerUnattended,
+      computerServerIds,
+    );
     const selected = opened?.activeServerId ?? state.activeServerId;
     this.setActiveServerId(this.has(selected) ? selected : LOCAL_SERVER_ID);
     this.#selectFallback();
@@ -574,6 +568,17 @@ function accountServers(
     return server.transport === "webrtc-v2" ? [server] : [];
   });
   return [...servers, ...remaining.values()];
+}
+
+function accountComputerChoices<T>(
+  saved: Readonly<Record<string, T>> = {},
+  current: Readonly<Record<string, T>>,
+  computerServerIds: ReadonlySet<string>,
+): Record<string, T> {
+  return Object.fromEntries([
+    ...Object.entries(saved).filter(([serverId]) => !computerServerIds.has(serverId)),
+    ...Object.entries(current).filter(([serverId]) => computerServerIds.has(serverId)),
+  ]);
 }
 
 function withServerEntry(

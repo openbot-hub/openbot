@@ -165,6 +165,7 @@ export interface ChannelHooks {
   personAgentLevel?(personId: string, agentId: string): AgentAccessLevel;
   remotePerson?(personId: string): boolean;
   routines?: ChannelRoutineToolPort;
+  outsideWork?(agentId: string, turnId: string): boolean;
   settleMissedRoutines?(channelId: string): void;
   routinesChanged?(channelId: string): void;
   error(error: unknown): void;
@@ -4093,7 +4094,14 @@ export class ChannelService {
         Effect.gen({ self: this }, function* () {
           yield* channelSync(open);
           const outcome = yield* channelSync(() =>
-            channelRoutineTool(routines, settingsId, tool, args, this.hooks.remotePerson?.(person.id) ?? false),
+            channelRoutineTool(
+              routines,
+              settingsId,
+              tool,
+              args,
+              this.hooks.remotePerson?.(person.id) ?? false,
+              () => this.hooks.outsideWork?.(agentId, turnId) ?? false,
+            ),
           );
           result = outcome.result;
           const changed = outcome.note;

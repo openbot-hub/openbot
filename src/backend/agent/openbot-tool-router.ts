@@ -4369,6 +4369,7 @@ export class OpenBotToolRouter {
                 ),
             }
           : null,
+        outsideWork,
       );
       if (workflowResult) return workflowResult;
     }

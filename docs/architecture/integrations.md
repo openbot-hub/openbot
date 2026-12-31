@@ -1629,11 +1629,12 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   - *Work from outside stays blocked, and no setting changes that.* `src/backend/agent/work-origin.ts`
     follows the messages of the turn back to their start, also through other agents. When one of them is
     an email, a webhook, an outside chat, a script or an MCP task, or the start is not known, the tool
-    refuses. When that turn creates, changes or connects a routine, the routine keeps a permanent mark
-    in the event log (`src/backend/agent/outside-work-marks.ts`), and none of its runs can use a shared
-    computer. A copy of the routine keeps the mark, and a later change by a person does not remove it:
-    the person makes the routine again. A test run that such a turn starts marks only that run. To
-    pause a routine does not mark it. The check follows messages: text that an agent reads itself, such
+    refuses. When that turn, an MCP client or an automation script creates, changes or connects a
+    routine, a channel routine or a workflow, it keeps a permanent mark in the event log
+    (`src/backend/agent/outside-work-marks.ts`), and none of its runs can use a shared computer. A copy
+    of a routine keeps the mark, and a later change by a person does not remove it: the person makes the
+    routine or the workflow again. A run that such work starts marks only that run, and a retry of a
+    workflow step keeps the mark. To pause does not mark. The check follows messages: text that an agent reads itself, such
     as a mail that a scheduled routine opens, is not work from outside.
   - *Approval stays as it is.* With "Ask each time", the question opens on the shared computer and says
     that no message of the member started the work. Its "always" answer is separate from the one for the
@@ -1762,8 +1763,8 @@ open question. It also checks the desktop side of "Use without my message". It w
 `.openbot-build/client-computer-e2e/report.json`.
 `scripts/client-computer-unattended-e2e.ts` (`bun run test:client-computer-unattended`) runs the real
 `AgentService` with a fake Codex and checks which work reaches the computer: routines, channels, requests
-from other agents and other members do; an outside chat and a script do not, also through another agent
-or through a routine that they created, changed or tested.
+from other agents and other members do; an outside chat, a script and an MCP client do not, also through
+another agent or through a routine, a channel routine or a workflow that they created, changed or started.
 `scripts/client-computer-use-e2e.ts` connects a real hub and client to the real `cua-driver` daemon
 and tap, and checks the presence flag, the tool list, a call through the agent tap session, the tray
 name and Stop, and the approval after a Stop. It writes

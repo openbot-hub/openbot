@@ -65,7 +65,6 @@ import type {
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { answerFields } from "../workflows/workflow-answers";
-import type { WorkflowRunStarter } from "../workflows/workflow-run-starter";
 import { type StoredWorkflowStep, WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
@@ -84,7 +83,7 @@ import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { MAIN_CHAT_TASK_ID } from "./history-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
-import { OutsideWorkMarks } from "./outside-work-marks";
+import { type OutsideWorkAccess, OutsideWorkMarks, onlyPausesRoutine } from "./outside-work-marks";
 import { RoutineCards, type RoutineProviderFailure, type RoutineReportThreads } from "./routine-cards";
 import {
   type RoutineCheckScriptResult,
@@ -143,26 +142,18 @@ import {
   webhookRoutineToolResult,
   webhookToolTrigger,
 } from "./webhook-routine-tool";
-import type { StartedRoutineRun } from "./work-origin";
+import type { StartedRoutineRun, StartedWorkflowRun } from "./work-origin";
 
-const ROUTINE_PAUSE_FIELDS: ReadonlySet<string> = new Set(["agentId", "routineId", "active"]);
-
-function onlyPausesRoutine(args: DynamicRecord): boolean {
-  return args.active === false && Object.keys(args).every((field) => ROUTINE_PAUSE_FIELDS.has(field));
-}
-
-export interface RoutineMutationOptions {
+export interface RoutineMutationOptions extends OutsideWorkAccess {
   legacyChat?: boolean;
   recordConversationEvent?: boolean;
   turnId?: string | undefined;
   sideThreadId?: string | undefined;
-  outsideWork?: boolean | undefined;
 }
 
-export interface RoutineTriggerAccess {
+export interface RoutineTriggerAccess extends OutsideWorkAccess {
   sideThreadId?: string | null | undefined;
   webhook?: boolean | undefined;
-  outsideWork?: boolean | undefined;
 }
 
 export interface RoutineHooks extends RoutineReportThreads {
@@ -553,9 +544,14 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#outsideWork.mark("routine", routineId);
   }
 
-  startedWorkflowRun(runId: string): { source: WorkflowRunSource; starter: WorkflowRunStarter | null } | null {
+  startedWorkflowRun(runId: string): StartedWorkflowRun | null {
     const source = this.#workflowRuns.handoffSource(runId);
-    return source === null ? null : { source, starter: this.#workflowRuns.starterOf(runId) };
+    if (source === null) return null;
+    return {
+      source,
+      starter: this.#workflowRuns.starterOf(runId),
+      outsideWork: this.#workflowRuns.startedOutside(runId),
+    };
   }
 
   workflowRunSource(deliveryId: string): WorkflowRunSource | null {
@@ -1030,7 +1026,7 @@ export class RoutineScheduler implements RoutineDueSource {
   create(input: CreateRoutineInput, options: RoutineMutationOptions = {}): Routine {
     this.#conversation.requireKnownAgent(input.agentId);
     const fields = options.legacyChat && input.runIn !== "thread" ? { ...input, legacyChat: true } : input;
-    const save = () => this.#saveRoutine(() => this.#routines.create(fields), options);
+    const save = () => this.#saveRoutine(() => this.#routines.create(fields), options.outsideWork);
     const routine =
       options.recordConversationEvent === false
         ? save()
@@ -1048,12 +1044,8 @@ export class RoutineScheduler implements RoutineDueSource {
     return routine;
   }
 
-  #saveRoutine(save: () => Routine, options: RoutineMutationOptions): Routine {
-    return withTransaction(this.#store.database.connection, () => {
-      const routine = save();
-      if (options.outsideWork) this.noteOutsideWork(routine.id);
-      return routine;
-    });
+  #saveRoutine(save: () => Routine, outsideWork: boolean | undefined): Routine {
+    return this.#outsideWork.save("routine", outsideWork, save, (routine) => routine.id);
   }
 
   update(input: UpdateRoutineInput & { timezone?: string }, options: RoutineMutationOptions = {}): Routine {
@@ -1064,7 +1056,8 @@ export class RoutineScheduler implements RoutineDueSource {
     const pauses =
       this.#pauses(input.agentId, input.routineId, input.active) &&
       !this.#ownRunTurn(input.agentId, input.routineId, options.turnId);
-    const save = () => this.#saveRoutine(() => this.#routines.update(fields), options);
+    const save = () =>
+      this.#saveRoutine(() => this.#routines.update(fields), options.outsideWork && !onlyPausesRoutine(input));
     const routine =
       options.recordConversationEvent === false
         ? save()
@@ -1826,7 +1819,7 @@ export class RoutineScheduler implements RoutineDueSource {
       if (!requestedByPerson()) refuseEndTimeExtension(current, input);
       const updated = this.update(input, {
         ...this.#toolMutationOptions(input.agentId, senderAgentId, params),
-        outsideWork: !onlyPausesRoutine(args) && outsideWork(),
+        outsideWork: outsideWork(),
       });
       return openBotToolResult(this.#savedByTool(updated, args));
     }

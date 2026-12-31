@@ -437,6 +437,7 @@ import {
   type OwnTurnReason,
   type ProviderWait,
 } from "./agent/openbot-tool-router";
+import type { OutsideWorkAccess } from "./agent/outside-work-marks";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { type PoolAccountBlock, poolSignInText } from "./agent/pool-sign-in-text";
 import { ProfileClients } from "./agent/profile-clients";
@@ -3167,11 +3168,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
-        create: (input) => this.#channelRoutines.create(input),
-        update: (input) => this.#channelRoutines.update(input),
+        create: (input, access) => this.#channelRoutines.create(input, access),
+        update: (input, access) => this.#channelRoutines.update(input, access),
         delete: (input) => this.#channelRoutines.delete(input),
         timezone: options.timezone ?? localTimezone,
       },
+      outsideWork: (agentId, turnId) => turnWorkOrigin(this.#workOrigins, agentId, turnId) !== "inside",
       settleMissedRoutines: (channelId) => this.#channelRoutines.settleMissedOnRestore(channelId),
       routinesChanged: (channelId) => this.#emit({ type: "channel-routines-changed", channelId }),
       queueHoldChanged: () => {
@@ -5057,8 +5059,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#routines.delete(input, options).pipe(toLifecycleFailed("deleteRoutine"));
   }
 
-  testRoutine(input: TestRoutineInput): Effect.Effect<RoutineRun, AgentLifecycleFailed> {
-    return this.#routines.test(input).pipe(toLifecycleFailed("testRoutine"));
+  testRoutine(
+    input: TestRoutineInput,
+    { outsideWork }: OutsideWorkAccess = {},
+  ): Effect.Effect<RoutineRun, AgentLifecycleFailed> {
+    return this.#routines.test(input, { outsideWork }).pipe(toLifecycleFailed("testRoutine"));
   }
 
   stopRoutineRun(input: {

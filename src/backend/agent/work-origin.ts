@@ -12,16 +12,22 @@ export interface StartedRoutineRun {
   outsideWork?: boolean;
 }
 
-export interface TracedChannelTask {
+interface TracedChannelTask {
   task: ChannelTask;
   tasks: readonly ChannelTask[];
+}
+
+export interface StartedWorkflowRun {
+  source: WorkflowRunSource;
+  starter: WorkflowRunStarter | null;
+  outsideWork: boolean;
 }
 
 export interface WorkOriginSources {
   turnWork(agentId: string, turnId: string): readonly (TurnWork | null)[];
   deliveryWork(deliveryIds: readonly string[]): readonly (TurnWork | null)[];
   routineRun(runId: string): StartedRoutineRun | null;
-  workflowRun(runId: string): { source: WorkflowRunSource; starter: WorkflowRunStarter | null } | null;
+  workflowRun(runId: string): StartedWorkflowRun | null;
   channelTask(deliveryId: string): TracedChannelTask | null;
   channelAnswerTask(taskId: string): TracedChannelTask | null;
   channelMessage(channelId: string, messageId: string): ChannelMessage | null;
@@ -93,6 +99,7 @@ class WorkTrace {
     }
     const workflow = this.#sources.workflowRun(runId);
     if (!workflow) this.#found.add("unknown");
+    else if (workflow.outsideWork) this.#found.add("outside");
     else if (workflow.starter) this.turn(workflow.starter.agentId, workflow.starter.turnId);
     else this.#found.add(workflow.source === "manual" || workflow.source === "schedule" ? "inside" : "outside");
   }

@@ -12,7 +12,7 @@ const allows = (scope: VaultAgentScope, agentId: string) => scope === null || sc
 
 export function VaultAgentsDialog(props: {
   name: string;
-  title?: string;
+  title?: string | undefined;
   agents: readonly VaultAgentChoice[];
   scope: VaultAgentScope;
   onSave: (scope: VaultAgentScope) => void;
@@ -117,7 +117,7 @@ export function VaultAgentsDialog(props: {
 
 export function VaultAgentsButton(props: {
   name: string;
-  title?: string;
+  title?: string | undefined;
   agents: readonly VaultAgentChoice[];
   scope: VaultAgentScope;
   onChange: (scope: VaultAgentScope) => void | Promise<void>;

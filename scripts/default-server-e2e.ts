@@ -765,6 +765,21 @@ await runCauseEffect(accountStore.setComputerSharing("a-1", null, ["agent-1"]));
 assert.deepEqual(accountStore.computerUnattended("a-1"), [], "sharing off must delete the agents of computer sharing");
 await runCauseEffect(accountStore.setComputerSharing("a-1", "ask", []));
 assert.deepEqual(accountStore.computerUnattended("a-1"), [], "a new share must start with no agents");
+await runCauseEffect(accountStore.setComputerSharing(addressServer.id, "ask", ["agent-1"]));
+accountStore.openAccount("account-b");
+assert.deepEqual(
+  accountStore.computerUnattended(addressServer.id),
+  ["agent-1"],
+  "a server with an address keeps the choice of this computer for each account",
+);
+await runCauseEffect(accountStore.setComputerSharing(addressServer.id, null, []));
+accountStore.openAccount("account-a");
+assert.equal(accountStore.computerSharing(addressServer.id), null, "a switch back must not turn sharing on again");
+assert.deepEqual(
+  accountStore.computerUnattended(addressServer.id),
+  [],
+  "a switch back must not give the computer to the agents again",
+);
 accountStore.openAccount("account-b");
 accountStore.keepAccounts(new Set());
 accountStore.openAccount("account-a");
