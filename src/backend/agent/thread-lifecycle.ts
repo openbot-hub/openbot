@@ -118,7 +118,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { isPeerMcpServer } from "./mcp-task-access";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import type { MissingChatTools } from "./missing-chat-tools";
-import { codexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
+import { codexMcpFailureKind, codexMcpStartReason } from "./provider-diagnostics";
 import { isProviderTimeout } from "./provider-status";
 import { newestFiles, REFUSED_SOUND_NOTE, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
@@ -939,7 +939,7 @@ export class ThreadLifecycle {
     if (chat === "starting" || (chat === "retrying" && !inVain)) return { state: "starting", tools, allTools };
     if (refreshPending && !inVain) return { state: "next_message", tools, allTools };
     const error = isMcpStart(chat) ? (client.mcpStartError?.(externalThreadId, found.serverKey) ?? null) : null;
-    const startReason = error === null ? undefined : codexMcpFailureText(codexMcpFailureKind(error), config.name);
+    const startReason = error === null ? undefined : codexMcpStartReason(codexMcpFailureKind(error), config.name);
     return { state: "missing", tools, allTools, ...(startReason ? { startReason } : {}) };
   }).bind(this);
 

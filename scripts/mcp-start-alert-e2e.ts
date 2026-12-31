@@ -22,6 +22,7 @@ import { missingChatToolsNote } from "../src/backend/agent/missing-chat-tools";
 import {
   codexMcpFailureKind,
   codexMcpFailureText,
+  codexMcpStartReason,
   MCP_PROVIDER_FAILURE_TEXT,
 } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -188,11 +189,13 @@ async function codexStartReasons(opened: McpGateway) {
   const note = async () => (await runCauseEffect(opened.test({ config: saved }))).providerNote;
   opened.recordFailedStart(saved, "access_refused");
   const refused = await note();
+  opened.recordFailedStart(saved, "stopped");
+  const stopped = await note();
   opened.recordFailedStart(saved, "timeout");
   const slow = await note();
   opened.recordFailedStart(saved, "address_unusable");
   opened.recordCodexStart(saved);
-  return { refused, slow, started: await note() };
+  return { refused, stopped, slow, started: await note() };
 }
 
 async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
@@ -486,7 +489,18 @@ try {
     provider: "ChatGPT",
     reason: accessRefused,
   });
-  assert.deepEqual(await codexStartReasons(opened), { refused: lastStart, slow: undefined, started: undefined });
+  const stoppedReason = codexMcpStartReason("stopped", "Design");
+  assert.doesNotMatch(
+    stoppedReason,
+    /Test connection/u,
+    "A test that passed does not send the user to the test again.",
+  );
+  assert.deepEqual(await codexStartReasons(opened), {
+    refused: lastStart,
+    stopped: sourceText("error.backend.mcpServerLastStartFailed", { provider: "ChatGPT", reason: stoppedReason }),
+    slow: undefined,
+    started: undefined,
+  });
   const missing = { state: "missing" as const, tools: ["check"], allTools: true };
   const reader = { person: true, waitsForBackground: false };
   const told = missingChatToolsNote(server("Design"), { ...missing, startReason: accessRefused }, reader).text;

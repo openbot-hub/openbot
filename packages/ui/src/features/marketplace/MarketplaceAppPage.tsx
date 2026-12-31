@@ -316,13 +316,18 @@ function ServerTestButton(props: { test: MarketplaceServerTest; disabled: boolea
 
 function ServerTestResult(props: { test: MarketplaceServerTest | undefined }) {
   return (
-    <Show when={props.test?.message()}>
-      {(text) => (
-        <ItemDescription class="marketplace-app-reason" role="status">
-          {text()}
-        </ItemDescription>
-      )}
-    </Show>
+    <>
+      <Show when={props.test?.message()}>
+        {(text) => (
+          <ItemDescription class="marketplace-app-reason" role="status">
+            {text()}
+          </ItemDescription>
+        )}
+      </Show>
+      <Show when={props.test?.note()}>
+        {(note) => <ItemDescription class="marketplace-app-reason">{note()}</ItemDescription>}
+      </Show>
+    </>
   );
 }
 
@@ -342,10 +347,7 @@ function AccountRow(props: {
     () => props.scope,
     () => props.account.id,
   );
-  const signInAgain = () => {
-    test()?.clear();
-    void model().reconnectApp(props.app, props.entry.id, props.account.id);
-  };
+  const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
   const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
   const above = () => props.account.renamable || signInNeeded();
   return (
@@ -452,10 +454,6 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
     () => connection().accounts[0]?.id,
   );
   const shownTest = () => (connection().held && !connection().signInNeeded ? test() : undefined);
-  const reconnect = () => {
-    test()?.clear();
-    void model().reconnectApp(props.app, props.entry.id);
-  };
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
       return t("marketplace.app.blocked.mac", { name: props.entry.name });
@@ -528,7 +526,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
                 variant="outline"
                 size="sm"
                 disabled={model().appBusy(props.app.id)}
-                onClick={reconnect}
+                onClick={() => void model().reconnectApp(props.app, props.entry.id)}
               >
                 {t(label())}
               </Button>

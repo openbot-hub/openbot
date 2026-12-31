@@ -93,7 +93,7 @@ import {
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
-import { type CodexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
+import { type CodexMcpFailureKind, codexMcpStartReason } from "./provider-diagnostics";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
@@ -111,6 +111,7 @@ const CODEX_START_REASONS: ReadonlySet<CodexMcpFailureKind> = new Set([
   "access_refused",
   "sign_in_not_renewed",
   "address_unusable",
+  "stopped",
 ]);
 const LASTING_CODEX_FAILURES: ReadonlySet<CodexMcpFailureKind> = new Set([
   ...CODEX_START_REASONS,
@@ -372,7 +373,7 @@ export class McpGateway {
   #startNote(config: McpServerConfig): { providerNote?: string } {
     const start = this.#codexRefusals.get(config.id);
     if (!start || !CODEX_START_REASONS.has(start.kind) || start.config !== savedFingerprint(config)) return {};
-    const reason = codexMcpFailureText(start.kind, config.name);
+    const reason = codexMcpStartReason(start.kind, config.name);
     const provider = agentProviderName("codex");
     return { providerNote: this.redact(sourceText("error.backend.mcpServerLastStartFailed", { provider, reason })) };
   }

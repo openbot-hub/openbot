@@ -168,8 +168,8 @@ export interface MarketplaceNotionConnect {
 export interface MarketplaceServerTest {
   running: () => boolean;
   message: () => string | undefined;
+  note: () => string | null;
   run: () => void;
-  clear: () => void;
 }
 
 export interface MarketplaceServerSlots {

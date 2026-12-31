@@ -229,6 +229,19 @@ export function createMcpServerTest(tools: McpServerTools, id: () => string | un
       return undefined;
     return entry.test;
   });
+  createEffect(
+    () => {
+      const signIn = tools.signIns()[id() ?? ""];
+      return signIn?.signedIn === true && !signIn.needsSignIn;
+    },
+    (signedIn, before) => {
+      if (!signedIn || before !== false) return;
+      run += 1;
+      setState((draft) => {
+        draft.entry = null;
+      });
+    },
+  );
   async function measure(): Promise<void> {
     const current = config();
     if (!current) return;
@@ -251,13 +264,8 @@ export function createMcpServerTest(tools: McpServerTools, id: () => string | un
       const note = mcpTestNote(current);
       return note ? `${runs.testMessage(current)} ${note}` : runs.testMessage(current);
     },
+    note: () => (config()?.transport === "stdio" ? tools.toolRuntimeNote() : null),
     run: () => void measure(),
-    clear: () => {
-      run += 1;
-      setState((draft) => {
-        draft.entry = null;
-      });
-    },
   };
 }
 

@@ -106,6 +106,10 @@ export function codexMcpFailureText(kind: CodexMcpFailureKind, name: string): st
   return sourceText(key, { provider: agentProviderName("codex"), name });
 }
 
+export function codexMcpStartReason(kind: CodexMcpFailureKind, name: string): string {
+  return codexMcpFailureText(kind === "stopped" ? "failed" : kind, name);
+}
+
 function isCodexToolListError(message: string): boolean {
   return /\bMCP startup failed: Mcp error: -?\d+/i.test(message);
 }
