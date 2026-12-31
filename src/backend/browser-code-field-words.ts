@@ -16,6 +16,13 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
     recovery: /استرداد|استعادة|احتياطي|طوارئ/,
     otherField: /استرداد|استعادة|احتياطي|بديل|طوارئ|هاتف|جوال|خصم|قسيمة|هدية|دعوة|إحالة|بطاقة|دولة|البلد/,
   },
+  cs: {
+    code: /\bkod(?:u|em)?\b/,
+    authenticatorApp: /\b(?:autentikator|overovaci aplikace|aplikace pro overeni)\b/,
+    message: /\b(?:e ?mail\w*|textov\w* zprav\w*|sms)\b/,
+    recovery: /obnoveni|zalozni|nouzov/,
+    otherField: /obnoveni|zalozni|nouzov|telefon|slev|kupon|darkov|pozvank|doporuc|kart|psc|\bstat|\bzeme/,
+  },
   de: {
     code: /\b(?:sicherheits|bestatigungs|einmal|verifizierungs|authentifizierungs|zugangs)code\b|\btan\b/,
     authenticatorApp: /\bauthentifi(?:zierungs|kator|kations) ?app\b|\bauthentifikator\b|\bauthentisierungs ?app\b/,
