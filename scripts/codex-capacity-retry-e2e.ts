@@ -253,6 +253,7 @@ const agents = new AgentService({
   browser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  turnSilenceNoticeMs: 1_000,
 });
 const errorEvents: { agentId: string | null; code: string; message: string; link: string | null }[] = [];
 const outputAndNotices: { agentId: string; entry: string }[] = [];
@@ -544,6 +545,10 @@ try {
       ),
     );
     await waitFor("the channel to retry", () => retryLines() === 9);
+    const channelWaits = () =>
+      agents.channels.taskWaits(channelId, agents.channels.store.tasks(channelId)).map(({ reason }) => reason);
+    if (entry.status === "capacity")
+      await waitFor("the channel to say that the provider is silent", () => channelWaits().includes("service-silent"));
     const background: BackgroundReport = {
       name: entry.name,
       threadProgress: agents.listTasks(agent.id).tasks.map(({ progress }) => progress),

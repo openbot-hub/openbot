@@ -5729,7 +5729,7 @@ export class TurnLifecycle {
       const noticed = this.#capacityNotices.has(turnId);
       this.#capacityNotices.add(turnId);
       if (!noticed && this.#movesToBackupOnRetry(agentId, threadId, turnId, provider, message, CAPACITY_CAUSE)) return;
-      if (this.#conversationPlace(agentId, threadId) !== "mainChat")
+      if (this.#conversationPlace(agentId, threadId) === "sideThread")
         this.#showRetryWait(agentId, threadId, turnId, provider, retryText, CAPACITY_CAUSE);
       if (noticed) return;
     } else {
@@ -5884,7 +5884,7 @@ export class TurnLifecycle {
               error,
             });
             if (!atCapacity) return;
-            if (this.#conversationPlace(agentId, threadId) !== "mainChat")
+            if (this.#conversationPlace(agentId, threadId) === "sideThread")
               this.#showRetryWait(agentId, threadId, turnId, provider, "", CAPACITY_CAUSE);
             this.#emitRetryNotice(agentId, threadId, sourceText("error.backend.providerModelAtCapacity"), {
               provider,
