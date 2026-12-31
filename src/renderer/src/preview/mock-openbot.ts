@@ -3996,7 +3996,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           pageInfo: {
             hasOlder: start > 0,
             olderCursor: start > 0 ? (messages[0]?.id ?? null) : null,
-            ...(start > 0 ? { olderCount: start, oldestAt: snapshot.messages[0]?.createdAt } : {}),
+            ...(start > 0 ? { olderCount: start } : {}),
+            ...(start > 0 && snapshot.messages[0] ? { oldestAt: snapshot.messages[0].createdAt } : {}),
             ...(anchor?.type === "around" ? { dates: mockHistoryDates(snapshot.messages) } : {}),
           },
           readState: conversationReadState(input.agentId),
