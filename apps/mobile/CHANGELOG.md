@@ -73,12 +73,11 @@ the [root changelog](../../CHANGELOG.md).
 - When a model refuses a chat because a tool call in its saved history is not complete (seen with GitHub Copilot:
   "Missing namespace for function_call"), the agent now continues your message or routine one time in a new session,
   with the steps that it already did. Before, the routine run failed, and each later message in the chat failed with the
-  same technical error. This needs the new OpenBot version on your
-  server.
+  same technical error. The server must have version 0.98.1 or later.
 - When Google Meet records or transcribes a call, an agent cannot join it. The call card asked you to admit the
   agent for 3 minutes, also after the host did that. The card now gives the reason a few seconds after the host
-  admits the agent, and tells you to ask the host to stop the recording or transcription. If you use a joined
-  server, update the server too.
+  admits the agent, and tells you to ask the host to stop the recording or transcription.
+  The server must have version 0.98.1 or later.
 - On Android, you can now remove any WhatsApp group from the list of who can write to your agents. Before, **Remove** was missing for a group that is not read only.
 - A long Dashboard page, agent, skill or browser tab name in a chat message now stays on one line, so it no longer covers the text above it.
 - On a Dashboard page, buttons on a line of their own now have the full button size, so they are easy to read and tap.
