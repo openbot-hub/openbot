@@ -469,7 +469,7 @@ export const messages = {
   "mobile.agent.access.askConfirm": "Použít Nejprve se zeptat",
   "mobile.agent.access.failed": "Přístup agenta se nepodařilo změnit.",
   "mobile.agent.access.unsupported": "Tento hostitel nemůže změnit přístup agenta ze vzdáleného zařízení.",
-  "mobile.agent.host.computerUse": "Ovládání PC",
+  "mobile.agent.host.computerUse": "Ovládání počítače",
   "mobile.agent.host.computerUseFooter": "Povolí tomuto agentovi ovládat aplikace na hostitelském počítači.",
   "mobile.agent.host.automation": "Místní skripty",
   "mobile.agent.host.automationFooter":
@@ -873,7 +873,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Zkontrolujte, že počítačová aplikace běží, a zkuste to znovu.",
   "mobile.agent.home.noServers": "Žádné dostupné servery",
   "mobile.agent.home.noServersBody":
-    "Otevřete OpenBot na svém počítači s tímto účtem a zapněte Zveřejnit tento server v Nastavení serveru → Členové. Nebo se připojte ke vzdálenému serveru.",
+    "Otevřete OpenBot na svém počítači s tímto účtem a zapněte Publikovat tento server v Nastavení serveru → Členové. Nebo se připojte ke vzdálenému serveru.",
   "mobile.agent.home.chooseServer": "Vybrat server",
   "mobile.agent.home.openServers": "Otevřít servery",
   "mobile.agent.home.noChatOpen": "Žádný otevřený chat",
@@ -882,7 +882,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Čekání na připojení",
   "mobile.agent.home.waitingBody": "Seznam agentů se načte, jakmile se tento server připojí.",
   "mobile.agent.home.waitingOwnerBody":
-    "Ujistěte se, že počítač uživatele {name} je zapnutý a běží na něm OpenBot. Pokud tento server běží v počítačové aplikaci OpenBot, zkontrolujte také, že je zapnutá volba Zveřejnit tento server v Nastavení serveru → Členové.",
+    "Ujistěte se, že počítač uživatele {name} je zapnutý a běží na něm OpenBot. Pokud tento server běží v počítačové aplikaci OpenBot, zkontrolujte také, že je zapnutá volba Publikovat tento server v Nastavení serveru → Členové.",
   "mobile.agent.home.noAgents": "Na tomto serveru nejsou žádní agenti",
   "mobile.agent.home.noAgentsBody": "Přidejte agenta, abyste mohli začít pracovat z telefonu.",
   "mobile.agent.home.chatOptions": "Možnosti chatu",

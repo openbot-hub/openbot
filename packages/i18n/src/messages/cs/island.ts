@@ -20,7 +20,7 @@ export const messages = {
   "island.badge.takeover": "Převzít",
   "island.badge.failed": "Selhalo",
   "island.status.replied": "odpověděl",
-  "island.status.failed": "selhalo",
+  "island.status.failed": "chyba",
   "island.status.needsYou": "vás potřebuje",
   "island.status.needsApproval": "potřebuje schválení",
   "island.status.asks": "se ptá",

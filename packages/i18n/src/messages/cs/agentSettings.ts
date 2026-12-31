@@ -123,7 +123,7 @@ export const messages = {
   "agentSettings.backupModels.remove": "Odebrat {model}",
   "agentSettings.backupModels.limited": "Dosažen limit využití · přeskočeno",
   "agentSettings.backupModels.unavailable": "Momentálně nedostupné · přeskočeno",
-  "agentSettings.backupModels.workspaceOnly": "Nefunguje v režimu Jen pracovní prostor · přeskočeno",
+  "agentSettings.backupModels.workspaceOnly": "Nefunguje v režimu Pouze pracovní prostor · přeskočeno",
   "agentSettings.backupModels.withAccount": "{model} · {account}",
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
@@ -219,7 +219,7 @@ export const messages = {
     "Před citlivými akcemi, jako je publikování webu, a když jeho poskytovatel požádá o schválení, se vás zeptá.",
   "agentSettings.runtime.fullNote": "Jedná bez ptaní, kromě otázek, které vám sám položí.",
 
-  "agentSettings.access.workspace": "Jen pracovní prostor",
+  "agentSettings.access.workspace": "Pouze pracovní prostor",
   "agentSettings.access.ask": "Nejprve se zeptat",
   "agentSettings.access.full": "Plný přístup",
   "agentSettings.busyMessage.appDefaultQueue": "Výchozí v aplikaci (Fronta)",
@@ -308,9 +308,9 @@ export const messages = {
   "agentSettings.checkIn.routineName": "Kontrola",
   "agentSettings.checkIn.failed": "Nastavení hlášení se nepodařilo změnit. Zkuste to znovu.",
   "agentSettings.runtime.workspaceNote":
-    "Režim Jen pracovní prostor omezuje zápis na pracovní prostor tohoto agenta, sdílenou složku a dočasné složky. Čtení a síť zůstávají dostupné.",
+    "Režim Pouze pracovní prostor omezuje zápis na pracovní prostor tohoto agenta, sdílenou složku a dočasné složky. Čtení a síť zůstávají dostupné.",
   "agentSettings.runtime.workspaceNoteClaude":
-    "Režim Jen pracovní prostor omezuje zápis na pracovní prostor tohoto agenta, sdílenou složku a dočasné složky. Čtení zůstává dostupné, ale příkazy se nemohou připojovat přímo k jiným počítačům, například přes SSH nebo k databázi. Pro tato připojení vyberte Plný přístup.",
+    "Režim Pouze pracovní prostor omezuje zápis na pracovní prostor tohoto agenta, sdílenou složku a dočasné složky. Čtení zůstává dostupné, ale příkazy se nemohou připojovat přímo k jiným počítačům, například přes SSH nebo k databázi. Pro tato připojení vyberte Plný přístup.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Příkaz, který musí zapisovat mimo, nebo na Macu potřebuje GPU, se vás nejprve zeptá. Pokud jej schválíte, mimo sandbox poběží jen tento příkaz.",
   "agentSettings.runtime.workspaceEnforcedClaude":

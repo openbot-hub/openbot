@@ -25,7 +25,7 @@ export const messages = {
   "mobile.auth.signIn.subtitle": "Připojte se k OpenBotu na svém počítači.",
   "mobile.auth.signIn.helpTitle": "Kde najdu QR kód?",
   "mobile.auth.signIn.helpStep1": "1. Otevřete OpenBot na svém počítači.",
-  "mobile.auth.signIn.helpStep2": "2. Přejděte do Nastavení → Mobilní připojení.",
+  "mobile.auth.signIn.helpStep2": "2. Přejděte do Nastavení → Mobile Connect.",
   "mobile.auth.signIn.helpStep3": "3. Vyberte Přidat telefon → Ano, přihlásit se, a poté zde kód naskenujte.",
   "mobile.auth.signIn.helpEmail":
     "Pokud používáte OpenBot v prohlížeči nebo na serveru, klepněte na Pokračovat s e-mailem. Použijte e-mail svého účtu OpenBot.",
@@ -89,14 +89,14 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "OpenBot nemohl kód ověřit. Zkuste to znovu.",
   "mobile.auth.error.sessionEnded": "Vaše relace skončila. Přihlaste se znovu.",
   "mobile.auth.error.connectionInProgress": "Probíhá jiné připojování. Počkejte, až skončí.",
-  "mobile.auth.error.invalidCode": "Toto není platný kód Mobilního připojení OpenBot.",
-  "mobile.auth.error.codeOutdated": "Vygenerujte nový kód Mobilního připojení v aktualizované aplikaci pro počítač.",
+  "mobile.auth.error.invalidCode": "Toto není platný kód Mobile Connect pro OpenBot.",
+  "mobile.auth.error.codeOutdated": "Vygenerujte nový kód Mobile Connect v aktualizované aplikaci pro počítač.",
   "mobile.auth.error.alreadySignedIn": "Už jste přihlášeni. Před připojením jiného účtu se odhlaste.",
   "mobile.auth.error.desktopUnreachable":
     "OpenBot se nemohl spojit s vaším počítačem. Nechte obě zařízení na stejné síti Wi-Fi a povolte přístup k místní síti.",
   "mobile.auth.error.accountServiceUnreachable":
     "OpenBot se nemohl spojit se službou účtů. Zkontrolujte připojení a zkuste to znovu.",
-  "mobile.auth.error.codeExpired": "Tento kód Mobilního připojení je neplatný nebo jeho platnost vypršela.",
+  "mobile.auth.error.codeExpired": "Tento kód Mobile Connect je neplatný nebo jeho platnost vypršela.",
   "mobile.auth.error.revokePreviousFailed":
     "Nepodařilo se odvolat předchozí mobilní relaci. Zkontrolujte připojení a naskenujte kód znovu.",
   "mobile.auth.error.verifyFailed": "OpenBot nemohl tuto mobilní relaci ověřit.",

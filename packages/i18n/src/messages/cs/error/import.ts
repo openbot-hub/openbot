@@ -218,7 +218,7 @@ export const messages = {
   "error.import.transferLocalScripts":
     "{name}: u tohoto agenta byla zapnuta možnost „Místní skripty“. Pokud souboru důvěřujete, zapněte ji znovu v jeho nastavení.",
   "error.import.transferAgentNewChats":
-    "{name}: u tohoto agenta byla zapnuta možnost „Agent zakládá nové chaty“. Pokud souboru důvěřujete, zapněte ji znovu v jeho nastavení.",
+    "{name}: u tohoto agenta byla zapnuta možnost „Agent zahajuje nové chaty“. Pokud souboru důvěřujete, zapněte ji znovu v jeho nastavení.",
   "error.import.transferAlwaysAllow":
     "{name}: na druhém počítači jste tohoto agenta vždy povolovali. Zde se nejprve zeptá, dokud ho znovu nepovolíte.",
   "error.import.transferFolders": {

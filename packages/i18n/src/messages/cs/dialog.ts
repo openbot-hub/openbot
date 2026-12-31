@@ -15,7 +15,7 @@ export const messages = {
   "dialog.filter.agentExports": "Exporty agentů",
   "dialog.chooseVaultCsv": "Vyberte export hesel",
   "dialog.filter.csv": "Soubory CSV",
-  "dialog.saveExportSkill": "Uložit exportovanou dovednost",
+  "dialog.saveExportSkill": "Uložit exportní dovednost",
   "dialog.saveTransfer": "Uložit soubor přenosu",
   "dialog.chooseTransfer": "Vyberte soubor přenosu",
   "dialog.filter.transfer": "Soubory přenosu OpenBot",

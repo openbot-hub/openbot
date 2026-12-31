@@ -1662,7 +1662,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersNoMatch": "Žádná osoba ani skupina nemá tento název.",
   "mobile.server.connectors.whatsapp.numberGone": "Toto číslo již není propojeno.",
   "mobile.server.connectors.whatsapp.statusMessagesOther":
-    "Když ostatní lidé získají kód, v jejich přímých chatech se také zobrazí váš text „Přiřazeno kolegovi“ a krátká zpráva, pokud se požadavek zastaví nebo skončí bez odpovědi.",
+    "Když ostatní lidé získají kód, v jejich přímých chatech se také zobrazí váš text „Předáno kolegovi“ a krátká zpráva, pokud se požadavek zastaví nebo skončí bez odpovědi.",
   "mobile.server.connectors.whatsapp.accessReply": "Může zadávat práci",
   "mobile.server.connectors.whatsapp.accessMentions": "Pouze zmínky",
   "mobile.server.connectors.whatsapp.accessEvery": "Každá zpráva",

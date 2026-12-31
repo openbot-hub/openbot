@@ -18,11 +18,11 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
   },
   cs: {
     code: /\bkod(?:u|em)?\b/,
-    authenticatorApp: /\b(?:autentikator|overovaci aplikace|aplikace pro overeni)\b/,
+    authenticatorApp: /\b(?:autentikator|overovaci\w* aplikac\w*|aplikac\w* pro overeni)\b/,
     message: /\b(?:e ?mail\w*|textov\w* zprav\w*|sms)\b/,
-    recovery: /obnoveni|zalozni|nouzov/,
+    recovery: /obnov|zalozni|nouzov/,
     otherField:
-      /obnoveni|zalozni|nouzov|telefon|slev|kupon|darkov|pozvank|doporuc|kart|\bpsc\b|\bstat(?:u|em)?\b|\bzeme\b/,
+      /obnov|zalozni|nouzov|telefon|slev|kupon|darkov|pozvank|doporuc|kart|\bpsc\b|\bstat(?:u|em)?\b|\bzeme\b/,
   },
   de: {
     code: /\b(?:sicherheits|bestatigungs|einmal|verifizierungs|authentifizierungs|zugangs)code\b|\btan\b/,

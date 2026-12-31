@@ -196,7 +196,7 @@ export const messages = {
   "error.backend.channelLeadBlocked":
     "Poskytovatel vedoucího tento požadavek zablokoval. Upravte požadavek, nebo vyberte člena.",
   "error.backend.channelLeadSafetyBlocked":
-    "Model vedoucího tento požadavek zablokoval kvůli svým bezpečnostním pravidlům. Mohou to způsobit i dřívější zprávy v tomto kanálu. Chcete-li pokračovat, přiřaďte tento úkol některému členovi. Nebo zvolte Zrušit úkol, začněte novou konverzaci v Nastavení kanálu a odešlete požadavek znovu jinými slovy.",
+    "Model vedoucího tento požadavek zablokoval kvůli svým bezpečnostním pravidlům. Mohou to způsobit i dřívější zprávy v tomto kanálu. Chcete-li pokračovat, přiřaďte tento úkol některému členovi. Nebo zvolte Zrušit úlohu, začněte novou konverzaci v Nastavení kanálu a odešlete požadavek znovu jinými slovy.",
   "error.backend.channelLeadNoAnswer": "Model vedoucího nepodal žádnou odpověď. Zkuste to znovu, nebo vyberte člena.",
   "error.backend.channelLeadProviderError":
     "Poskytovatel vedoucího zaznamenal chybu. Zkuste to znovu za několik minut, nebo vyberte člena.",
@@ -457,7 +457,7 @@ export const messages = {
   "error.backend.mcpServerExitedWithCode":
     "Server se zastavil s návratovým kódem {code} dříve, než odpověděl. Vypsal: {detail}",
   "error.backend.mcpServerExitedSilentlyWithCode":
-    "Server se zastavil s návratovým kódem {code} dříve, než odpověděl, a nevypsal žádnou chybu. OpenBot ho spouští s menším počtem proměnných prostředí než terminál a mimo složku terminálu. Pokud potřebuje proměnnou, například API klíč, přidejte její název do Předávání proměnných prostředí: server pak hodnotu získá z počítače, kde běží OpenBot. Pokud čte soubory ze složky, nastavte Pracovní složku na tuto složku: pak tento server dostanou pouze agenti Claude a Codex.",
+    "Server se zastavil s návratovým kódem {code} dříve, než odpověděl, a nevypsal žádnou chybu. OpenBot ho spouští s menším počtem proměnných prostředí než terminál a mimo složku terminálu. Pokud potřebuje proměnnou, například API klíč, přidejte její název do Předávání proměnných prostředí: server pak hodnotu získá z počítače, kde běží OpenBot. Pokud čte soubory ze složky, nastavte Pracovní adresář na tuto složku: pak tento server dostanou pouze agenti Claude a Codex.",
   "error.backend.mcpServerDownloadFailed":
     "Server se nespustil, protože jeho stažení selhalo. Zkontrolujte připojení k internetu a zkuste to znovu.",
   "error.backend.mcpServerDownloadUnfinished":
@@ -541,7 +541,7 @@ export const messages = {
   "error.backend.mcpAppNeedsAccess":
     "Agent nemá potřebný přístup k {name} v ChatGPT. Připojte {name} v ChatGPT a pak se agenta zeptejte znovu.",
   "error.backend.mcpAppAutoReview":
-    "Tato aplikace ChatGPT nefunguje, když má agent nastaveno Nejdříve se zeptat nebo Plný přístup. Aplikace vyžaduje automatickou kontrolu schválení Codex, kterou OpenBot zatím nepodporuje. Můžete v nastavení agenta zkusit nastavit Přístup na Pouze pracovní prostor a pak se agenta zeptat znovu.",
+    "Tato aplikace ChatGPT nefunguje, když má agent nastaveno Nejprve se zeptat nebo Plný přístup. Aplikace vyžaduje automatickou kontrolu schválení Codex, kterou OpenBot zatím nepodporuje. Můžete v nastavení agenta zkusit nastavit Přístup na Pouze pracovní prostor a pak se agenta zeptat znovu.",
   "error.backend.codexAutoReviewRequired":
     "Zásady Codex vaší organizace vyžadují automatickou kontrolu. Akce tohoto agenta schvaluje nebo zamítá Codex, takže se vás OpenBot předem neptá.",
   "error.backend.mcpServerSignInPage":
@@ -617,7 +617,7 @@ export const messages = {
   "error.backend.libraryFolderGone": "Složka neexistuje nebo už byla smazána.",
   "error.backend.libraryFolderOtherAgent": "Soubor lze vložit pouze do složky jeho agenta.",
   "error.backend.libraryFolderMoveInvalid": "Tato složka sem nemůže být přesunuta.",
-  "error.backend.dashboardCardLimit": "Dashboard může obsahovat nejvýše {limit} karet.",
+  "error.backend.dashboardCardLimit": "Nástěnka může obsahovat nejvýše {limit} karet.",
   "error.backend.dashboardCardGone": "Karta neexistuje nebo už byla odebrána.",
   "error.backend.customWidgetLimit": "Tento server může mít nejvýše {limit} widgetů na ploše.",
   "error.backend.customWidgetGone": "Widget neexistuje nebo už byl odebrán.",
@@ -626,11 +626,11 @@ export const messages = {
   "error.backend.dashboardChart": "Graf na kartě není platný.",
   "error.backend.dashboardContent": "Název nebo obsah karty je prázdný nebo příliš dlouhý.",
   "error.backend.dashboardRefresh": "Automatická aktualizace vyžaduje příkaz a interval od 10 sekund do 1 dne.",
-  "error.backend.dashboardTabLimit": "Dashboard může obsahovat nejvýše {limit} karet záložek.",
+  "error.backend.dashboardTabLimit": "Nástěnka může obsahovat nejvýše {limit} záložek.",
   "error.backend.dashboardTabGone": "Záložka neexistuje nebo už byla smazána.",
   "error.backend.dashboardTabAccess":
     "Tato záložka obsahuje karty agentů, které nemůžete používat. Požádejte správce o její úpravu.",
-  "error.backend.dashboardPageLimit": "Dashboard může obsahovat nejvýše {limit} stránek.",
+  "error.backend.dashboardPageLimit": "Nástěnka může obsahovat nejvýše {limit} stránek.",
   "error.backend.dashboardPageGone": "Stránka neexistuje nebo už byla odebrána.",
   "error.backend.dashboardPagePublishUnavailable": "Pro publikování stránky se přihlaste do OpenBot.",
   "error.backend.dashboardPageContent":
@@ -846,5 +846,5 @@ export const messages = {
     "OpenBot se nemohl spojit s https://{domain}. Zkontrolujte záznam DNS a certifikát TLS a zkuste to znovu.",
   "error.backend.webhookDomainNotForwarded":
     "Doména {domain} nepřeposílá požadavky webhooku beze změny na hooks.openbot.run. Zkontrolujte proxy a zkuste to znovu.",
-  "error.backend.dashboardPageChanged": "Stránka Dashboardu se změnila. Zkontrolujte ji a zkuste to znovu.",
+  "error.backend.dashboardPageChanged": "Stránka Nástěnky se změnila. Zkontrolujte ji a zkuste to znovu.",
 } as const satisfies PartialTranslation<typeof source>;

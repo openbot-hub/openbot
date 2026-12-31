@@ -81,7 +81,7 @@ export const messages = {
   "remoteDesktop.host.startedBody": "{name} nyní ovládá tento počítač.",
   "remoteDesktop.host.publishedForPhoneTitle": "Váš telefon může používat tento počítač",
   "remoteDesktop.host.publishedForPhoneBody":
-    "OpenBot zveřejnil tento počítač pro telefon u vašeho účtu. Chcete-li to zastavit, vypněte Zveřejnit tento server v Nastavení serveru > Členové.",
+    "OpenBot zveřejnil tento počítač pro telefon u vašeho účtu. Chcete-li to zastavit, vypněte Publikovat tento server v Nastavení serveru > Členové.",
   "remoteDesktop.host.trayTooltip": "OpenBot: vzdálené ovládání je zapnuté",
   "remoteDesktop.host.trayControlledBy": "{name} ovládá tento počítač",
   "remoteDesktop.host.stopAll": "Zastavit veškeré vzdálené ovládání",

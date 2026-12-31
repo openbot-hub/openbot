@@ -466,7 +466,7 @@ export const messages = {
     "Psát může pouze váš chat „Napsat sobě“ a lidé, kterým to povolíte. Ostatní nedostanou žádnou odpověď. Když je tato volba vypnutá, OpenBot odpoví neznámým lidem kódem.",
   "connector.whatsapp.workingMessage": "Zpráva „Pracuji na tom…“",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot ji pošle, zatímco agent pracuje, a pak ji nahradí odpovědí. Požadavek, který čeká na dřívější požadavek, také dostane zprávu o čekání. Tyto zprávy dostává jen váš chat „Napsat sobě“. Ostatní chaty a skupiny je nedostávají. Když je „Osobní číslo“ vypnuté, přímý chat stále dostává váš vlastní text „Přiřazeno kolegovi“ a krátkou zprávu, když se požadavek zastaví nebo skončí bez odpovědi. Vypnutím se bude posílat pouze odpověď.",
+    "OpenBot ji pošle, zatímco agent pracuje, a pak ji nahradí odpovědí. Požadavek, který čeká na dřívější požadavek, také dostane zprávu o čekání. Tyto zprávy dostává jen váš chat „Napsat sobě“. Ostatní chaty a skupiny je nedostávají. Když je „Osobní číslo“ vypnuté, přímý chat stále dostává váš vlastní text „Předáno kolegovi“ a krátkou zprávu, když se požadavek zastaví nebo skončí bez odpovědi. Vypnutím se bude posílat pouze odpověď.",
   "connector.whatsapp.statusReactions": "Stavové reakce",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reaguje emotikonem 👀 při doručení zprávy a ✅, když je odpověď hotová. Vypnutím nebude posílat žádné reakce.",

@@ -42,7 +42,7 @@ export const messages = {
   "mobile.channel.task.paused": "Pozastaveno",
   "mobile.channel.task.resume": "Pokračovat",
   "mobile.channel.task.reassign": "Přeřadit",
-  "mobile.channel.task.cancel": "Zrušit úkol",
+  "mobile.channel.task.cancel": "Zrušit úlohu",
   "mobile.channel.task.confirmRequest":
     "Tím zrušíte celý požadavek, nejen tento úkol. Agenti, kteří na něm ještě pracují, se zastaví a nebudete moci pokračovat. Chcete-li zachovat ostatní práci, pokračujte v tomto úkolu nebo jej přeřaďte.",
   "mobile.channel.task.assignmentLoop":

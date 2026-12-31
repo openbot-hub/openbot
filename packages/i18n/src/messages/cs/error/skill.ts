@@ -59,7 +59,7 @@ export const messages = {
   "error.skill.managedSlug":
     "OpenBot dává každému agentovi vlastní dovednost {slug}. Dejte této dovednosti jiný název.",
   "error.skill.managedReadOnly":
-    "Vestavěná dovednost {slug} je jen pro čtení. Osobní pravidla můžete přidat v Pokynech v nastavení agenta.",
+    "Vestavěná dovednost {slug} je jen pro čtení. Osobní pravidla můžete přidat v Instrukcích v nastavení agenta.",
   "error.skill.templateMarkdownTooLarge": "{name}: Soubor SKILL.md je větší než 64 KB. Před publikováním jej zkraťte.",
   "error.skill.localNoRevisions": "Místní dovednost nemá žádné publikované revize.",
   "error.skill.localNotFound": "Tato místní dovednost neexistuje. Zkontrolujte její ID v seznamu místních dovedností.",

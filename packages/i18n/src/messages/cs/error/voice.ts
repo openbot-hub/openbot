@@ -43,31 +43,32 @@ export const messages = {
     "Nepodařilo se připojit k poskytovateli {provider}. Zkontrolujte připojení.",
   "error.voice.recordingNotKept": "OpenBot nemohl hlasovou nahrávku uchovat.",
   "error.voice.live.timedOut":
-    "Živý hlas Codex se včas nespustil. Zkontrolujte připojení k internetu a zkuste to znovu, nebo vypněte živý hlas v Nastavení a mluvte hlasem jinak.",
+    "Živý hlas Codex se včas nespustil. Zkontrolujte připojení k internetu a zkuste to znovu, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.failed": "Živý hlas se zastavil: {reason}",
   "error.voice.live.disconnected": "Živý hlas byl odpojen.",
   "error.voice.live.connectionLost": "Živý hlas ztratil připojení. Znovu ho spustíte zapnutím mikrofonu.",
   "error.voice.live.startFailed":
-    "Živý hlas se nepodařilo spustit. Zkuste to později, nebo vypněte živý hlas v Nastavení. Důvod: {reason}",
+    "Živý hlas se nepodařilo spustit. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj. Důvod: {reason}",
   "error.voice.live.startFailedNoReason":
-    "Živý hlas se nepodařilo spustit. Zkuste to později, nebo vypněte živý hlas v Nastavení.",
+    "Živý hlas se nepodařilo spustit. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.hostFailed":
-    "Server nemohl spustit živý hlas. Pokud používá starší verzi OpenBot, požádejte jeho vlastníka o aktualizaci OpenBot na daném počítači a zkuste to znovu. Nebo vypněte živý hlas v Nastavení.",
+    "Server nemohl spustit živý hlas. Pokud používá starší verzi OpenBot, požádejte jeho vlastníka o aktualizaci OpenBot na daném počítači a zkuste to znovu. Nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.signIn": "Pro používání živého hlasu se přihlaste do Codex pomocí účtu ChatGPT.",
   "error.voice.live.chooseAccount": "OpenAI tento účet ChatGPT odmítlo. Vyberte jiný nebo se přihlaste znovu.",
   "error.voice.live.unavailable":
-    "OpenAI nemohlo spustit živý hlas. Příčinou může být účet ChatGPT nebo problém na straně OpenAI. Zkuste to později, nebo vypněte živý hlas v Nastavení.",
+    "OpenAI nemohlo spustit živý hlas. Příčinou může být účet ChatGPT nebo problém na straně OpenAI. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.refused":
-    "OpenAI odmítlo spustit živý hlas. Zkuste to později, nebo vypněte živý hlas v Nastavení.",
+    "OpenAI odmítlo spustit živý hlas. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.signInRefused":
-    "Živý hlas nepřijal přihlášení do Codex. Přihlaste se do Codex znovu a zkontrolujte, zda tarif ChatGPT zahrnuje hlas, nebo vypněte živý hlas v Nastavení.",
-  "error.voice.live.limited": "Živý hlas dosáhl limitu. Zkuste to později, nebo vypněte živý hlas v Nastavení.",
+    "Živý hlas nepřijal přihlášení do Codex. Přihlaste se do Codex znovu a zkontrolujte, zda tarif ChatGPT zahrnuje hlas, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
+  "error.voice.live.limited":
+    "Živý hlas dosáhl limitu. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.off": "Živý hlas Codex je vypnutý. Zapněte ho v Nastavení → Hlas.",
   "error.voice.geminiLive.off": "Živý hlas Gemini je vypnutý. Zapněte ho v Nastavení → Hlas.",
   "error.voice.geminiLive.serverKeyRequired":
-    "Tento server nemá Gemini API klíč. Vlastník nebo správce ho přidá v Nastavení serveru → Výchozí nastavení agenta.",
+    "Tento server nemá Gemini API klíč. Vlastník nebo správce ho přidá v Nastavení serveru → Výchozí nastavení agentů.",
   "error.voice.geminiLive.serverKeyRejected":
-    "Google nepřijal Gemini API klíč tohoto serveru. Vlastník nebo správce ho změní v Nastavení serveru → Výchozí nastavení agenta.",
+    "Google nepřijal Gemini API klíč tohoto serveru. Vlastník nebo správce ho změní v Nastavení serveru → Výchozí nastavení agentů.",
   "error.voice.geminiLive.unavailable": "Tento Gemini API klíč nemůže používat Gemini 4 Live.",
   "error.voice.geminiLive.failed": "Živý hlas Gemini se nepodařilo spustit: {reason}",
   "error.voice.geminiLive.badAnswer": "Google poslal odpověď, kterou OpenBot nemůže přečíst. Zkuste to znovu.",

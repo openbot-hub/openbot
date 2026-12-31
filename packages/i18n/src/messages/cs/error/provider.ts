@@ -199,7 +199,7 @@ export const messages = {
     "Claude bylo staženo, ale nepodařilo se ho spustit. Stáhněte ho v OpenBot znovu.",
   "error.provider.claudeMissing": "Claude není staženo. Pro pokračování ho stáhněte v OpenBot.",
   "error.provider.claudeCannotReadOpenBotFiles":
-    "Toto Claude Code nemůže otevřít soubory, které mu OpenBot předá. To se může stát, když běží ve WSL. Pokud v Poskytovatelích vidíte pro Claude možnost „Použít verzi OpenBot“, vyberte ji. Jinak odstraňte toto Claude Code z PATH na počítači, kde běží OpenBot, a restartujte OpenBot.",
+    "Toto Claude Code nemůže otevřít soubory, které mu OpenBot předá. To se může stát, když běží ve WSL. Pokud v Poskytovatelích vidíte pro Claude možnost „Použít verzi od OpenBotu“, vyberte ji. Jinak odstraňte toto Claude Code z PATH na počítači, kde běží OpenBot, a restartujte OpenBot.",
   "error.provider.grokOutdated": "Grok CLI {version} je příliš staré. OpenBot vyžaduje verzi 1.0.5 nebo novější.",
   "error.provider.grokNotStarted": "Grok CLI bylo nalezeno, ale nepodařilo se ho spustit.",
   "error.provider.grokNotStartedHint":
@@ -480,7 +480,7 @@ export const messages = {
     "Poskytovatel {provider} provedl část práce, ale pro tento krok nenapsal žádnou odpověď. Než krok spustíte znovu, otevřete chat agenta a podívejte se, co udělal.",
   "error.provider.acpRefusedNoReason": "Poskytovatel {provider} se zastavil bez odpovědi. Odešlete zprávu znovu.",
   "error.provider.channelNoAnswer":
-    "Poskytovatel {provider} ukončil zpracování bez odpovědi. V kanálu klikněte na Pokračovat pro opětovné spuštění úkolu, nebo na Přiřadit jinam pro předání jinému členovi.",
+    "Poskytovatel {provider} ukončil zpracování bez odpovědi. V kanálu klikněte na Pokračovat pro opětovné spuštění úkolu, nebo na Přeřadit pro předání jinému členovi.",
   "error.provider.channelStepsWithoutAnswer":
     "Poskytovatel {provider} provedl několik kroků, ale neodpověděl. Volba Pokračovat může tyto kroky zopakovat.",
   "error.provider.acpProcessStopped":

@@ -674,9 +674,9 @@ export const messages = {
   "mobile.chat.browserSecret.takeOver": "Převzít",
   "mobile.chat.starter.title": "Na čem začneme pracovat?",
   "mobile.chat.starter.body": "Popište cíl, položte otázku nebo přiložte soubor. Začněte odesláním zprávy níže.",
-  "mobile.chat.exchange.informed": "Informován",
+  "mobile.chat.exchange.informed": "Informace pro",
   "mobile.chat.exchange.updateFrom": "Novinka od",
-  "mobile.chat.exchange.messaged": "Napsal",
+  "mobile.chat.exchange.messaged": "Zpráva pro",
   "mobile.chat.exchange.messageFrom": "Zpráva od",
   "mobile.chat.activityGroup.runs": {
     one: "{count} spuštění rutiny",

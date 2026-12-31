@@ -14,7 +14,7 @@ export const messages = {
   "server.links.linking": "Propojování…",
   "server.links.linked": "Propojeno. Agenti na každém serveru mohou používat všechny MCP nástroje toho druhého.",
   "server.links.unchecked":
-    "Propojeno dne {saved}. Server {name} nyní nelze zkontrolovat. Pokud tento řádek později zobrazí „Nepropojeno“, propojte servery znovu.",
+    "Propojeno na serveru {saved}. Server {name} nyní nelze zkontrolovat. Pokud tento řádek později zobrazí „Nepropojeno“, propojte servery znovu.",
   "server.links.isAsleep": "{name} spí",
   "server.links.notLinked": "Nepropojeno",
   "server.links.switchPair": "Propojit {first} a {second}",
