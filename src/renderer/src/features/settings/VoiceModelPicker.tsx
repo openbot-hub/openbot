@@ -130,10 +130,15 @@ function ModelSpeedBars(props: { speed: ModelSpeed }) {
   );
 }
 
-function ModelBadges(props: { model: CatalogModel; languages: readonly WhisperLanguage[] }) {
+function ModelBadges(props: {
+  model: CatalogModel;
+  languages: readonly WhisperLanguage[];
+  recommendedId: string | undefined;
+}) {
   const { t } = useText();
   const shownBadge = (): ModelBadge | null => {
     const badge = props.model.badge;
+    if (props.model.id === props.recommendedId && suitsLanguages(props.model, props.languages)) return "recommended";
     if (badge === "recommended" && !suitsLanguages(props.model, props.languages)) return null;
     return badge;
   };
@@ -182,6 +187,7 @@ interface VoiceModelCardProps {
   model: CatalogModel | undefined;
   state: ModelState | null;
   languages: readonly WhisperLanguage[];
+  recommendedId?: string | undefined;
   note?: string | undefined;
   noteAction?: JSX.Element | undefined;
   keyNote?: string | undefined;
@@ -228,7 +234,7 @@ export function VoiceModelCard(props: VoiceModelCardProps) {
               <Heading as="h4" size="md">
                 {name()}
               </Heading>
-              <ModelBadges model={model()} languages={props.languages} />
+              <ModelBadges model={model()} languages={props.languages} recommendedId={props.recommendedId} />
             </div>
             <Text variant="caption" tone="secondary" class="voice-model-card-place">
               <PlaceIcon model={model()} />
@@ -325,6 +331,7 @@ interface VoiceModelSheetProps<Id extends string> {
   kind: ModelKind | "read";
   models: readonly CatalogModel<Id>[];
   languages: readonly WhisperLanguage[];
+  recommendedId?: string | undefined;
   state: (id: Id) => ModelState;
   onUse: (id: Id) => void;
   onDownload: (id: Id) => void;
@@ -369,6 +376,7 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
     <VoiceModelSheetRow
       model={model}
       languages={props.languages}
+      recommendedId={props.recommendedId}
       state={props.state(model.id)}
       open={view.open === model.id}
       onToggle={() =>
@@ -501,6 +509,7 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
 interface VoiceModelSheetRowProps {
   model: CatalogModel;
   languages: readonly WhisperLanguage[];
+  recommendedId: string | undefined;
   state: ModelState;
   open: boolean;
   onToggle: () => void;
@@ -548,7 +557,7 @@ function VoiceModelSheetRow(props: VoiceModelSheetRowProps) {
         </span>
         <span class="voice-model-row-name">
           <span class="voice-model-row-title">{name()}</span>
-          <ModelBadges model={props.model} languages={props.languages} />
+          <ModelBadges model={props.model} languages={props.languages} recommendedId={props.recommendedId} />
         </span>
         <ModelGrades model={props.model} languages={props.languages} />
         <span class="voice-model-row-description">{t(props.model.description)}</span>

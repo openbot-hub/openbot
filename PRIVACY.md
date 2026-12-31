@@ -3188,10 +3188,10 @@ computer. These choices apply only to selected text.
 
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
-does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
-you use a cloud voice or a voice server for chat (you can also choose Pokka Mini or Pokka for local
-reading). If the model is missing, OpenBot downloads it
-from `huggingface.co`. The download request contains no selected text. When you select an
+does not change your clipboard. By default, a local voice model on this computer reads the text,
+even if you use a cloud voice or a voice server for chat. OpenBot selects Pokka Mini, Pokka or
+Supertonic 3 from your preferred languages, and you can choose another one. If the model is missing,
+OpenBot downloads it from `huggingface.co`. The download request contains no selected text. When you select an
 ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
 reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`
 with your own API key, and receives the audio. It first masks the passwords and API keys that it

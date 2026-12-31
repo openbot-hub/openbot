@@ -912,10 +912,11 @@ Transcribe int8 model, which takes one of its 14 languages, is downloaded the sa
 selects Download in Settings > Voice. Its four pinned files (about 2.9 GB) go in
 `runtimes/cohere-transcribe-14-lang-int8`. Its license is in `build/licenses/Cohere-Transcribe-LICENSE`.
 At startup, a packaged application removes the old `runtimes/whisper` directory if it exists. The
-Supertonic 3 int8 voice model, which reads replies aloud, is downloaded the same way only when the
-user turns on Read replies aloud or selects Download in the Spoken replies section. Its eight pinned
-files go in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate
-utility process that loads the same addon. Its weights are under OpenRAIL-M; the license is in
+voice model that reads replies aloud is downloaded the same way only when the user turns on Read
+replies aloud or selects Download in the Spoken replies section. The default is Pokka Mini, Pokka or
+Supertonic 3, by the preferred languages and the computer. The eight pinned files of Supertonic 3 go
+in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate utility
+process that loads the same addon. The Supertonic 3 weights are under OpenRAIL-M; the license is in
 `build/licenses/Supertone-Supertonic-3-LICENSE`.
 
 The release workflow stops if the macOS update ZIP, the Windows NSIS installer, or the Linux AppImage

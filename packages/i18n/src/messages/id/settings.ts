@@ -1117,12 +1117,12 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Pintasan tetap",
   "settings.shortcuts.command.readSelection": "Bacakan teks yang dipilih",
   "settings.shortcuts.readSelection.description":
-    "Pilih teks di aplikasi dan klik ikon pengeras suara. Anda juga dapat menggunakan pintasan untuk memulai atau menghentikan pembacaan. OpenBot mengunduh Supertonic 3 (145 MB) jika perlu.",
+    "Pilih teks di aplikasi dan klik ikon pengeras suara. Anda juga dapat menggunakan pintasan untuk memulai atau menghentikan pembacaan. OpenBot mengunduh model suara jika perlu.",
   "settings.shortcuts.readSelection.permission":
     "Izinkan OpenBot di Pengaturan Sistem > Privasi & Keamanan > Aksesibilitas.",
   "settings.shortcuts.readSelection.empty": "Pilih teks di aplikasi yang membagikan teks yang dipilih, lalu coba lagi.",
   "settings.shortcuts.readSelection.tooLong": "Pilih hingga 100.000 karakter sekaligus.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic tidak dapat membaca bahasa ini.",
+  "settings.shortcuts.readSelection.unsupported": "Model suara tidak dapat membaca bahasa ini.",
   "settings.shortcuts.readSelection.failed": "Gagal membacakan teks yang dipilih.",
   "settings.shortcuts.command.newThread": "Utas baru",
   "settings.shortcuts.command.previousThread": "Utas sebelumnya",

@@ -14,6 +14,7 @@ import {
   SPEECH_MODEL_ID,
   SPEECH_VOICES,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechInput,
   type SpeechKeyProvider,
   type SpeechModelStatus,
@@ -199,6 +200,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   getSettings(): SpeechSettings {
     return this.#preferences.get();
+  }
+
+  getDefaults(): SpeechDefaults {
+    return this.#preferences.defaults();
   }
 
   readonly setSettings = Effect.fn("VoiceSpeech.setSettings")(function* (

@@ -72,6 +72,7 @@ interface SelectionSpeechOptions extends DesktopShortcutOptions {
   locale: () => string;
   speech: Pick<
     VoiceSpeechService,
+    | "getDefaults"
     | "getSettings"
     | "noteSelectionReading"
     | "prepareLocalModel"
@@ -112,7 +113,7 @@ export class SelectionSpeech {
   #currentControls(): SelectionSpeechControls {
     if (this.#controls) return this.#controls;
     const { speed, voice, elevenLabsVoice, xaiVoice } = this.#options.speech.getSettings();
-    return { modelId: SPEECH_MODEL_ID, speed, voice, elevenLabsVoice, xaiVoice };
+    return { modelId: this.#options.speech.getDefaults().modelId, speed, voice, elevenLabsVoice, xaiVoice };
   }
 
   keys(): SelectionSpeechKeys {

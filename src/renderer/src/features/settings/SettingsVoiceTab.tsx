@@ -14,6 +14,7 @@ import {
   isXaiSpeechVoice,
   LOCAL_SERVER_ID,
   LOCAL_SPEECH_MODELS,
+  recommendedLocalSpeechModelId,
   type SpeechKeyProvider,
   type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
@@ -309,6 +310,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       needsKey: false,
     };
   };
+  const recommendedSpeechModelId = () => {
+    const defaults = speech().defaults;
+    return defaults ? recommendedLocalSpeechModelId(defaults.candidates, preferredLanguages()) : undefined;
+  };
   const activeSpeak = () => SPEAK_MODELS.find((model) => model.id === speechModel());
 
   const voiceOptions = (): string[] => SPEECH_VOICE_OPTIONS[speechCloud()?.provider ?? "local"];
@@ -398,6 +403,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
             model={activeSpeak()}
             state={activeSpeakState()}
             languages={preferredLanguages()}
+            recommendedId={recommendedSpeechModelId()}
             note={serverSpeakNote()}
             keyNote={speakKeyNote()}
             disabled={!speech().settings}
@@ -733,6 +739,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
           kind="speak"
           models={SPEAK_MODELS}
           languages={preferredLanguages()}
+          recommendedId={recommendedSpeechModelId()}
           state={speakState}
           onUse={(id) => {
             props.store.setSpeechModel(id);

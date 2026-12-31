@@ -34,6 +34,7 @@ import {
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   decodeChannel,
+  defaultPreferredLanguages,
   defaultVoiceSettings,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceLanguageInput,
@@ -689,6 +690,7 @@ import { fitSkillIcon } from "./skill-icon-fit";
 import { SkillLearningPreferenceStore } from "./skill-learning-preference-store";
 import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-dev-callback-server";
+import { createSpeechDefaults } from "./speech-model-default";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { StartupTiming } from "./startup-timing";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
@@ -2401,7 +2403,24 @@ export async function createApplicationServices({
     path: join(userDataPath, "groq-api-key.json"),
     cipher: secretCipher,
   });
-  const speechPreferences = new SpeechPreferenceStore(join(userDataPath, "speech-preference.json"));
+  const voiceResourcesRoot = app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice");
+  const speechModelDirectories = {
+    "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
+    pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
+  };
+  const speechPreferences = new SpeechPreferenceStore(
+    join(userDataPath, "speech-preference.json"),
+    createSpeechDefaults({
+      platform: process.platform,
+      arch: process.arch,
+      resourcesRoot: voiceResourcesRoot,
+      modelDirectories: speechModelDirectories,
+      languages: () =>
+        voicePreferences.get().preferredLanguages ??
+        defaultPreferredLanguages([voiceLocale(), ...app.getPreferredSystemLanguages()]),
+    }),
+  );
   const xaiSpeechKeys = new VoiceApiKeyStore({
     path: join(userDataPath, "xai-api-key.json"),
     cipher: secretCipher,
@@ -6577,20 +6596,22 @@ export async function createApplicationServices({
   voice.on("modelStatus", forwardVoiceModelStatus);
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
-    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectories: {
-      "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
-      "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
-      pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
-    },
+    resourcesRoot: voiceResourcesRoot,
+    modelDirectories: speechModelDirectories,
     preferences: speechPreferences,
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
     modelFetch: voiceModelFetch,
   });
-  teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
+  teardown.push(TEARDOWN_ORDER.speech, "speech", () => {
+    stopSpeechLanguage();
+    return Effect.runPromise(speech.shutdown());
+  });
   speech.on("modelStatus", forwardSpeechModelStatus);
   speech.on("localModelStatus", forwardLocalSpeechModelStatus);
+  const stopSpeechLanguage = language.subscribe(() => {
+    void Effect.runPromise(speech.announceStatus());
+  });
   const selectionSpeech: SelectionSpeech | null = desktop
     ? new desktop.SelectionSpeech({
         ...desktopShortcuts,

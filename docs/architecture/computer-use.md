@@ -16,17 +16,30 @@ and playback continues. You can change the shortcut, the voice model and its voi
 set the speed from 0.75× to 2×. A speed change takes effect immediately. A change of the model
 or the voice starts the current part again. A part can contain several short sentences.
 
-The reader uses the same model list as the spoken replies in Voice settings: Supertonic 3 on this
-computer, and the ElevenLabs and xAI models. Supertonic 3 is the default, also when the chat uses
-a cloud model. The reader and the chat share the saved API keys, but not the choice of the model.
+The reader uses the same model list as the spoken replies in Voice settings: Pokka Mini, Pokka and
+Supertonic 3 on this computer, and the ElevenLabs and xAI models. A local model is the default, also
+when the chat uses a cloud model. The reader and the chat share the saved API keys, but not the
+choice of the model.
 
-Supertonic 3 stays in memory for 60 seconds after a reading, or for 10 minutes after 3 readings
+`createSpeechDefaults` selects the default local model for the chat and the reader from the first
+three preferred languages:
+
+| Languages | Mac with Apple silicon | Other computers |
+| --- | --- | --- |
+| Pokka Mini reads all of them | Pokka Mini | Pokka Mini |
+| Polish or another language that only Pokka adds | Pokka | Supertonic 3, if it reads the language |
+| A first language that only Supertonic 3 reads | Supertonic 3 | Supertonic 3 |
+
+A saved model does not change. A computer that has only the Supertonic 3 files when OpenBot starts
+keeps Supertonic 3, so an update does not start a new download.
+
+The local model stays in memory for 60 seconds after a reading, or for 10 minutes after 3 readings
 in 10 minutes. Turn on **Keep the model loaded** to load it when OpenBot starts and to keep it in
 memory while the reader is on. The switch is not shown for a cloud model.
 
 While the reader is on, Settings > Keyboard also lists its shortcut.
 
-The reader starts with Supertonic 3 and the speed and voices in Voice settings. When you change
+The reader starts with the default local model and the speed and voices in Voice settings. When you change
 a value, OpenBot saves the model, voices and speed on this computer for selected text only.
 The controls do not change how OpenBot reads chat replies.
 
@@ -56,10 +69,10 @@ Only a click on Read aloud or the global shortcut starts a text request. For a c
 the main process checks that the selection still matches the pop-up. OpenBot does not
 simulate Copy or read the regular clipboard. You can select up to 100,000 characters
 (measured in UTF-16 code units). For a longer selection, OpenBot asks you to select less text.
-OpenBot masks secrets and detects the language. With Supertonic 3, the reader stops and shows a
-message if the language is unsupported. If the model is missing, OpenBot downloads and verifies it
+OpenBot masks secrets and detects the language. With a local model, the reader stops and shows a
+message if the model does not read the language. If the model is missing, OpenBot downloads and verifies it
 before it sends the text to the main window. With a cloud model, the provider can read languages
-that Supertonic 3 does not know. If the API key is missing, the reader stops and shows a message.
+that the local model does not know. If the API key is missing, the reader stops and shows a message.
 
 OpenBot starts playback as soon as the first part is ready. It groups short sentences
 and divides long ones at punctuation or spaces where possible. It prepares one part at
@@ -70,7 +83,7 @@ audio for each part after playback.
 
 Each `selectionSpeech.speak` request must have the active reading ID. The main process uses
 the selected model and voice and the detected language. `VoiceSpeechService.speakLocal` reads with
-Supertonic 3. For a cloud model, the main process masks secrets in each part again and
+the local model. For a cloud model, the main process masks secrets in each part again and
 `VoiceSpeechService.speakCloud` sends it to the provider. The API key stays in the main process:
 `selectionSpeech.keys` tells the main window only if a key is saved. A model or voice
 change cancels pending requests and assigns a new reading ID. The window discards

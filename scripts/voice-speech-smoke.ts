@@ -2,23 +2,31 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   DEFAULT_SPEECH_SETTINGS,
+  type LocalSpeechModelId,
   type SpeechAudio,
   type SpeechLanguage,
   type SpeechModelStatus,
   type SpeechVoice,
   VOICE_TURN_PAUSES,
+  type WhisperLanguage,
 } from "@openbot/contracts/ipc";
-import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
-import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import {
+  POKKA_MINI_MODEL_DIRECTORY,
+  POKKA_MINI_MODEL_FILES,
+  POKKA_MODEL_DIRECTORY,
+} from "@openbot/contracts/pokka-models";
+import { SUPERTONIC_MODEL_DIRECTORY, SUPERTONIC_MODEL_FILES } from "@openbot/contracts/speech-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { parseSpeechInput, parseSpeechSettings } from "../src/main/ipc/voice-inputs";
+import { createSpeechDefaults } from "../src/main/speech-model-default";
 import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
+import { POKKA_RUNTIME_LIBRARY } from "../src/main/voice-model-service";
 import type { VoiceSpeechHostProcess, VoiceSpeechResponse } from "../src/main/voice-speech-protocol";
 import { VoiceSpeechService } from "../src/main/voice-speech-service";
 import { bundleVoiceSpeechHost } from "./voice-model-support";
@@ -113,6 +121,100 @@ function levels({ pcm, sampleRate }: SpeechAudio) {
   return { loudest, onsetMs, tailMs };
 }
 
+async function writeEmptyFiles(directory: string, names: readonly string[]): Promise<void> {
+  for (const name of names) {
+    await mkdir(dirname(join(directory, name)), { recursive: true });
+    await writeFile(join(directory, name), "");
+  }
+}
+
+async function checkDefaultModel(root: string): Promise<number> {
+  const withLibrary = join(root, "with-library");
+  await writeEmptyFiles(join(withLibrary, "runtime"), [POKKA_RUNTIME_LIBRARY]);
+  const modelDirectories = (name: string): Record<LocalSpeechModelId, string> => ({
+    "supertonic-3": join(root, name, SUPERTONIC_MODEL_DIRECTORY),
+    "pokka-mini": join(root, name, POKKA_MINI_MODEL_DIRECTORY),
+    pokka: join(root, name, POKKA_MODEL_DIRECTORY),
+  });
+  const appleMac = { platform: "darwin", arch: "arm64" } as const;
+  const intelMac = { platform: "darwin", arch: "x64" } as const;
+  const windows = { platform: "win32", arch: "x64" } as const;
+  const linux = { platform: "linux", arch: "x64" } as const;
+  const defaultsFor = (
+    computer: { platform: NodeJS.Platform; arch: string },
+    languages: readonly WhisperLanguage[],
+    options: { resourcesRoot?: string; models?: string } = {},
+  ) =>
+    createSpeechDefaults({
+      ...computer,
+      resourcesRoot: options.resourcesRoot ?? withLibrary,
+      modelDirectories: modelDirectories(options.models ?? "no-models"),
+      languages: () => languages,
+    });
+  const expected: readonly [{ platform: NodeJS.Platform; arch: string }, readonly WhisperLanguage[], string][] = [
+    [appleMac, ["en"], "pokka-mini"],
+    [intelMac, ["en"], "pokka-mini"],
+    [windows, ["en"], "pokka-mini"],
+    [linux, ["en", "de"], "pokka-mini"],
+    [appleMac, ["pl"], "pokka"],
+    [appleMac, ["en", "pl"], "pokka"],
+    [intelMac, ["pl"], "supertonic-3"],
+    [windows, ["pl"], "supertonic-3"],
+    [linux, ["en", "pl"], "supertonic-3"],
+    [appleMac, ["no"], "supertonic-3"],
+    [appleMac, ["ja"], "supertonic-3"],
+  ];
+  for (const [computer, languages, modelId] of expected)
+    assert.equal(
+      defaultsFor(computer, languages)().modelId,
+      modelId,
+      `${computer.platform} ${computer.arch} ${languages.join(",")}`,
+    );
+  assert.equal(defaultsFor(appleMac, ["en"], { resourcesRoot: join(root, "no-library") })().modelId, "supertonic-3");
+
+  const installed = modelDirectories("installed");
+  await writeEmptyFiles(
+    installed["supertonic-3"],
+    SUPERTONIC_MODEL_FILES.map((file) => file.name),
+  );
+  const upgraded = defaultsFor(appleMac, ["en"], { models: "installed" });
+  assert.equal(upgraded().modelId, "supertonic-3");
+  await writeEmptyFiles(
+    installed["pokka-mini"],
+    POKKA_MINI_MODEL_FILES.map((file) => file.name),
+  );
+  assert.equal(upgraded().modelId, "supertonic-3");
+  assert.equal(defaultsFor(appleMac, ["en"], { models: "installed" })().modelId, "pokka-mini");
+
+  let languages: readonly WhisperLanguage[] = ["en"];
+  const defaults = createSpeechDefaults({
+    ...appleMac,
+    resourcesRoot: withLibrary,
+    modelDirectories: modelDirectories("no-models"),
+    languages: () => languages,
+  });
+  const path = join(root, "default-preference.json");
+  const load = async () => {
+    const store = new SpeechPreferenceStore(path, defaults);
+    await Effect.runPromise(store.load());
+    return store;
+  };
+  const unsaved = await load();
+  assert.equal(unsaved.get().modelId, "pokka-mini");
+  languages = ["pl"];
+  assert.equal(unsaved.get().modelId, "pokka");
+  await Effect.runPromise(unsaved.set({ ...unsaved.get(), readReplies: true }));
+  languages = ["en"];
+  assert.equal((await load()).get().modelId, "pokka");
+  await Effect.runPromise(unsaved.set({ ...unsaved.get(), modelId: "supertonic-3" }));
+  assert.equal((await load()).get().modelId, "supertonic-3");
+  await writeFile(path, JSON.stringify({ version: 1, readReplies: true, voice: "M3" }));
+  const older = (await load()).get();
+  assert.equal(older.modelId, "supertonic-3");
+  assert.equal(older.voice, "M3");
+  return expected.length;
+}
+
 async function main(): Promise<void> {
   await mkdir(OUTPUT, { recursive: true });
   const preferencesDirectory = await mkdtemp(join(tmpdir(), "openbot-speech-smoke-"));
@@ -137,6 +239,7 @@ async function main(): Promise<void> {
   });
   const results: unknown[] = [];
   try {
+    const defaultModelCases = await checkDefaultModel(join(preferencesDirectory, "default-model"));
     const defaultPauseMs = preferences.get().turnPauseMs;
     if (defaultPauseMs !== 1_500) throw new Error("The default pause changed.");
     const savedPauses: number[] = [];
@@ -237,7 +340,7 @@ async function main(): Promise<void> {
     }
     await writeFile(
       join(OUTPUT, "report.json"),
-      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
+      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultModelCases, defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
     );
     logger.info(`Report: ${join(OUTPUT, "report.json")}`);
   } finally {

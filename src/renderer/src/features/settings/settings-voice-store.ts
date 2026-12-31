@@ -15,6 +15,7 @@ import {
   POKKA_SPEECH_MODEL_ID,
   PREFERRED_VOICE_LANGUAGES_LIMIT,
   SPEECH_MODEL_ID,
+  type SpeechDefaults,
   type SpeechKeyProvider,
   type SpeechModelId,
   type SpeechModelStatus,
@@ -51,6 +52,7 @@ interface SettingsVoiceState {
     status: SpeechModelStatus | null;
     statuses: Record<LocalSpeechModelId, SpeechModelStatus | null>;
     settings: SpeechSettings | null;
+    defaults: SpeechDefaults | null;
     listening: boolean;
   };
   server: VoiceServerSettings | null;
@@ -97,7 +99,13 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     statuses: { ...EMPTY_STATUSES },
     tinyAsrPacks: [],
     settings: null,
-    speech: { status: null, statuses: { ...EMPTY_SPEECH_STATUSES }, settings: null, listening: false },
+    speech: {
+      status: null,
+      statuses: { ...EMPTY_SPEECH_STATUSES },
+      settings: null,
+      defaults: null,
+      listening: false,
+    },
     server: null,
     geminiLiveKey: null,
   });
@@ -142,6 +150,23 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     });
   };
 
+  let speechSaveGeneration = 0;
+
+  const refreshSpeechDefaults = () => {
+    const { voice } = voicePort();
+    const generation = speechSaveGeneration;
+    void Promise.all([voice.getSpeechDefaults(), voice.getSpeechSettings(), voice.getSpeechModelStatus()])
+      .then(([defaults, settings, status]) => {
+        setState((draft) => {
+          draft.speech.defaults = defaults;
+          if (generation !== speechSaveGeneration) return;
+          draft.speech.settings = settings;
+          draft.speech.status = status;
+        });
+      })
+      .catch((error: unknown) => fail(error, "settings.voice.loadFailed"));
+  };
+
   createEffect(active, (isActive) => {
     if (!isActive) return;
     const voice = voicePort().voice;
@@ -161,6 +186,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
           setState((draft) => {
             draft.settings = settings;
           });
+          refreshSpeechDefaults();
         })
         .catch((error: unknown) => {
           if (!closed) fail(error, "settings.voice.loadFailed");
@@ -173,20 +199,24 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       voice.getSpeechModelStatus(),
       voice.getSpeechModelStatuses(),
       voice.getSpeechSettings(),
+      voice.getSpeechDefaults(),
       voice.getServer(),
     ])
-      .then(([statuses, tinyAsrPacks, settings, speechStatus, speechStatuses, speechSettings, server]) => {
-        if (closed) return;
-        for (const status of statuses) setStatus(status);
-        for (const status of speechStatuses) setLocalSpeechStatus(status);
-        setState((draft) => {
-          draft.tinyAsrPacks = tinyAsrPacks;
-          if (loadedRevision === settingsRevision) draft.settings = settings;
-          draft.speech.status = speechStatus;
-          draft.speech.settings = speechSettings;
-          if (revision === serverRevision) draft.server = server;
-        });
-      })
+      .then(
+        ([statuses, tinyAsrPacks, settings, speechStatus, speechStatuses, speechSettings, speechDefaults, server]) => {
+          if (closed) return;
+          for (const status of statuses) setStatus(status);
+          for (const status of speechStatuses) setLocalSpeechStatus(status);
+          setState((draft) => {
+            draft.tinyAsrPacks = tinyAsrPacks;
+            if (loadedRevision === settingsRevision) draft.settings = settings;
+            draft.speech.status = speechStatus;
+            draft.speech.settings = speechSettings;
+            draft.speech.defaults = speechDefaults;
+            if (revision === serverRevision) draft.server = server;
+          });
+        },
+      )
       .catch((error: unknown) => {
         if (!closed) fail(error, "settings.voice.loadFailed");
       });
@@ -286,6 +316,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         setState((draft) => {
           draft.settings = saved;
         });
+        refreshSpeechDefaults();
         if (
           keepTinyAsrReady &&
           saved.modelId === "tinyasr" &&
@@ -334,6 +365,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         setState((draft) => {
           draft.settings = saved;
         });
+        refreshSpeechDefaults();
         return voicePort()
           .voice.downloadModel({ modelId: "tinyasr" })
           .then((status) => {
@@ -408,6 +440,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
               setState((draft) => {
                 draft.settings = saved;
               });
+              refreshSpeechDefaults();
             }
             desktopAnalytics.track("voice_pack_action", {
               action: "remove",
@@ -469,8 +502,6 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       .then(setSpeechStatus)
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
-
-  let speechSaveGeneration = 0;
 
   function saveSpeech(patch: Partial<SpeechSettings>): Promise<boolean> {
     const current = state.speech.settings;
