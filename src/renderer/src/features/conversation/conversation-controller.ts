@@ -10,6 +10,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+import type { DraftSelection } from "@openbot/ui/features/conversation/ComposerEditor";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
@@ -104,6 +105,7 @@ interface ConversationResources {
   stopThreadImports: (() => void) | undefined;
   sendingThreadDrafts: Set<string>;
   seenMessageIds: Set<string>;
+  draftSelections: Map<string, DraftSelection>;
   typingIdleTimer: ReturnType<typeof setTimeout> | undefined;
   typingAgentId: string | null;
   voiceRecorder: Pick<MediaRecorder, "state" | "stop"> | undefined;
@@ -454,6 +456,7 @@ export function createStableConversationState(
     stopThreadImports: undefined,
     sendingThreadDrafts: new Set<string>(),
     seenMessageIds: new BoundedSet<string>(SEEN_MESSAGE_IDS_LIMIT),
+    draftSelections: new BoundedMap(RESOURCE_MAP_LIMIT),
     typingIdleTimer: undefined,
     typingAgentId: null,
     voiceRecorder: undefined,
@@ -501,6 +504,7 @@ export function createStableConversationState(
     resources.threadImports.clear();
     resources.sendingThreadDrafts.clear();
     resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
     resources.runtimeSettingsSaveTails.clear();
     resources.runtimeSettingsAttempts.clear();
   });
@@ -535,6 +539,7 @@ export function createStableConversationState(
     if (!previous) return;
     closeServerQueueEdits();
     resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
     resources.agentActivityLabels.clear();
     resources.turnRuntimes.clear();
     resources.runtimeSettingsSaveTails.clear();
