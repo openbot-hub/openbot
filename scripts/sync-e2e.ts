@@ -605,7 +605,7 @@ try {
       await command({ type: "delete", threadId });
     const deleted = await socket.settled(name);
     assert.deepEqual(deleted.deletes, ["thread-hidden", "thread-visible-1", "thread-visible-2"]);
-    socket.close();
+    await socket.close();
     const changed = await live.settled(COLLECTION);
     for (const [key, entry] of changed.upserts) ledger.set(key, entry.version);
     return { rows: first.upserts.size, renamed: upsertKeys(renamed) };
