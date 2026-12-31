@@ -6,7 +6,7 @@ import {
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { redactPostText } from "@openbot/logging";
+import { redactLiveToolReply } from "@openbot/logging";
 import type { ApprovalRefusalRewriter } from "./mcp-approval-filter";
 import { capHeadTailText } from "./model-text-limit";
 
@@ -69,7 +69,7 @@ function isBinaryMediaBlock(block: ContentBlock): boolean {
 }
 
 function maskEntry(value: unknown) {
-  if (typeof value === "string") return redactPostText(value);
+  if (typeof value === "string") return redactLiveToolReply(value);
   if (Array.isArray(value)) return maskArray(value);
   if (isDynamicRecord(value)) return maskRecord(value);
   return value;
@@ -99,13 +99,13 @@ function maskMetadata<T extends Pick<ContentBlock, "_meta">>(item: T): T {
 function safeBlock(input: ContentBlock): ContentBlock {
   const block = maskMetadata(input);
   if (block.type === "text") {
-    const text = redactPostText(block.text);
+    const text = redactLiveToolReply(block.text);
     return text === block.text ? block : { ...block, text };
   }
   if (block.type === "resource") {
     const resource = maskMetadata(block.resource);
-    const uri = redactPostText(resource.uri);
-    const text = "text" in resource ? redactPostText(resource.text) : undefined;
+    const uri = redactLiveToolReply(resource.uri);
+    const text = "text" in resource ? redactLiveToolReply(resource.text) : undefined;
     if (
       resource === block.resource &&
       uri === resource.uri &&
@@ -118,10 +118,10 @@ function safeBlock(input: ContentBlock): ContentBlock {
     };
   }
   if (block.type === "resource_link") {
-    const uri = redactPostText(block.uri);
-    const name = redactPostText(block.name);
-    const description = block.description === undefined ? undefined : redactPostText(block.description);
-    const title = block.title === undefined ? undefined : redactPostText(block.title);
+    const uri = redactLiveToolReply(block.uri);
+    const name = redactLiveToolReply(block.name);
+    const description = block.description === undefined ? undefined : redactLiveToolReply(block.description);
+    const title = block.title === undefined ? undefined : redactLiveToolReply(block.title);
     if (uri === block.uri && name === block.name && description === block.description && title === block.title)
       return block;
     return {

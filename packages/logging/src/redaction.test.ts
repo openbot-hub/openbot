@@ -5,6 +5,7 @@ import {
   createOpenBotLogger,
   type LogValue,
   redactBeforeSend,
+  redactLiveToolReply,
   redactPostText,
   redactSecrets,
   redactText,
@@ -1110,5 +1111,80 @@ describe("createOpenBotLogger", () => {
     const error = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     createOpenBotLogger("automation").warn("careful");
     expect(error).toHaveBeenCalledOnce();
+  });
+});
+
+describe("redactLiveToolReply", () => {
+  const keyId = `AKIA${"A1B2".repeat(4)}`;
+  const scope = "/20261231/us-east-1/s3/aws4_request";
+  const signature = "5d".repeat(32);
+  const link = (id = keyId) =>
+    `https://bucket.s3.amazonaws.com/frame.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=${id}${encodeURIComponent(scope)}&X-Amz-Expires=900&X-Amz-Signature=${signature}`;
+  const olderLink = `https://bucket.s3.amazonaws.com/frame.png?AWSAccessKeyId=${keyId}&Expires=1798700000&Signature=q1W2e3R4t5%3D`;
+
+  afterEach(() => replaceSecretValueGroup("test-signed-links", []));
+
+  it("keeps a signed AWS link byte for byte", () => {
+    const temporary = link(`ASIA${"A1B2".repeat(4)}`);
+    const json = JSON.stringify({ upload_url: link() });
+    for (const text of [
+      link(),
+      temporary,
+      olderLink,
+      link().replaceAll("%2F", "/"),
+      link().replaceAll("%2F", "%2f"),
+      link().replaceAll("&", "&amp;"),
+      `Run: curl -X PUT --data-binary @frame.png '${link()}'.`,
+      `https://bucket.s3.amazonaws.com/a?X-Amz-Signature=${signature}&X-Amz-Credential=${keyId}${scope}`,
+      json,
+      JSON.stringify(json),
+      json.replaceAll("&", "\\u0026"),
+      JSON.stringify(json.replaceAll("&", "\\u0026")),
+      json.replaceAll("/", "\\/"),
+      JSON.stringify(json.replaceAll("/", "\\/")),
+    ]) {
+      expect(redactLiveToolReply(text)).toBe(text);
+    }
+  });
+
+  it("masks a key ID that is not part of a signed AWS link", () => {
+    for (const text of [
+      keyId,
+      `AWS4-HMAC-SHA256 Credential=${keyId}${scope}, SignedHeaders=host, Signature=${signature}`,
+      `X-Amz-Credential=${keyId}${scope}&X-Amz-Signature=${signature}`,
+      link().replace(/&X-Amz-Signature=.*$/u, ""),
+      `https://bucket.s3.amazonaws.com/${keyId}?X-Amz-Signature=${signature}`,
+      `https://bucket.s3.amazonaws.com/a?key=${keyId}&X-Amz-Signature=${signature}`,
+      `https://a.example/?X-Amz-Credential=${keyId}${scope} https://b.example/?X-Amz-Signature=${signature}`,
+      `https://bucket.s3.amazonaws.com/a?AWSAccessKeyId=${keyId}&Expires=1`,
+    ]) {
+      expect(redactLiveToolReply(text)).not.toContain(keyId);
+    }
+  });
+
+  it("masks other keys and saved secrets next to a signed link and in it", () => {
+    const token = `eyJ${run64(20)}.eyJ${run64(40)}.${run64(43)}`;
+    expect(redactLiveToolReply(`${link()} sk-ant-api03-abcdefgh ${keyId}`)).toBe(`${link()} [redacted] [redacted]`);
+    expect(redactLiveToolReply(`https://files.example/a?token=${token}`)).not.toContain(token);
+    const signedToken = `${link()}&x-id=sk-ant-api03-abcdefgh`;
+    expect(redactLiveToolReply(signedToken)).toBe(`${link()}&x-id=[redacted]`);
+    replaceSecretValueGroup("test-signed-links", [{ values: [keyId, "s3cretKEY-41"] }]);
+    expect(redactLiveToolReply(link())).not.toContain(keyId);
+    expect(redactLiveToolReply(`${link()}&note=s3cretKEY-41`)).not.toContain("s3cretKEY-41");
+  });
+
+  it("keeps the mask for logs, saved output, exports and posts", () => {
+    for (const text of [link(), olderLink, JSON.stringify({ upload_url: link() })]) {
+      for (const redact of [redactText, redactTextKeepingUnscanned, redactSecrets, redactPostText, redactBeforeSend])
+        expect(redact(text)).not.toContain(keyId);
+      expect(JSON.stringify(toLogValue({ upload_url: text }))).not.toContain(keyId);
+    }
+  });
+
+  it("reads a long reply in linear time", () => {
+    const start = performance.now();
+    for (const part of ["\\", "https://", "&X-Amz-Credential=", "https:\\"])
+      redactLiveToolReply(`https://a.example/?Signature=x ${keyId} https://a${part.repeat(200_000)}`);
+    expect(performance.now() - start).toBeLessThan(5_000);
   });
 });

@@ -11,7 +11,7 @@ import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-ev
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactLiveToolReply, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { Agent } from "undici";
 import { runCauseEffect } from "./effect-boundary";
@@ -744,7 +744,7 @@ export class McpOAuthProxy {
                 return false;
               }
             }
-            yield* write((scope !== null ? redactPostText(event) : event) + separator);
+            yield* write((scope !== null ? redactLiveToolReply(event) : event) + separator);
             return false;
           });
         for (let match = EVENT_END.exec(pending); match; match = EVENT_END.exec(pending)) {

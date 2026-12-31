@@ -1,4 +1,5 @@
 import { dummyLogger, type Logger } from "ts-log";
+import { signedLinkKeyIds } from "./signed-links";
 
 export { maskIdentifiers } from "./identifiers";
 export type { Logger };
@@ -416,7 +417,14 @@ function combinedLongerValues(valuesMaskedLater: readonly string[]): readonly st
 }
 
 export function redactPostText(value: string, valuesMaskedLater: readonly string[] = []): string {
-  const text = applyKeyFormatRules(value);
+  return maskSavedValuesInPost(applyKeyFormatRules(value), valuesMaskedLater);
+}
+
+export function redactLiveToolReply(value: string): string {
+  return maskSavedValuesInPost(redactKeyFormatsAfterLabels(redactKeyFormatsBeforeLabels(value), true), []);
+}
+
+function maskSavedValuesInPost(text: string, valuesMaskedLater: readonly string[]): string {
   const marked = savedValues.labeledNumbers
     ? markLabeledNumbers(
         text,
@@ -657,13 +665,20 @@ function redactKeyFormatsBeforeLabels(value: string): string {
   return result;
 }
 
-function redactKeyFormatsAfterLabels(value: string): string {
+function redactKeyFormatsAfterLabels(value: string, keepSignedLinks = false): string {
   let result = value;
   if (result.includes("://")) {
     if (result.includes("@")) result = result.replace(URL_PASSWORD, "$1[redacted]");
     if (WEBHOOK_HOST_HINT.test(result)) result = result.replace(WEBHOOK_URL_SECRET, "$1[redacted]");
   }
-  if (hasKnownSecretPrefixHint(result)) result = result.replace(KNOWN_SECRET_PREFIXES, "$1[redacted]");
+  if (hasKnownSecretPrefixHint(result)) {
+    const kept = keepSignedLinks ? signedLinkKeyIds(result) : null;
+    result = kept?.size
+      ? result.replace(KNOWN_SECRET_PREFIXES, (match: string, before: string, offset: number) =>
+          kept.has(offset + before.length) ? match : `${before}[redacted]`,
+        )
+      : result.replace(KNOWN_SECRET_PREFIXES, "$1[redacted]");
+  }
   if (result.includes("eyJ")) result = result.replace(JSON_WEB_TOKEN, "$1[redacted]");
   return result;
 }

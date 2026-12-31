@@ -8,6 +8,7 @@ import {
   DEFAULT_AGENT_DEFAULTS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schema";
@@ -55,6 +56,7 @@ import {
 import { BROWSER_DYNAMIC_TOOLS, parseBrowserToolCall } from "../src/backend/browser-tools";
 import { reminderTurnText } from "../src/backend/follow-ups/review";
 import type { DynamicToolNamespace } from "../src/backend/local-mcp-bridge";
+import { McpOAuthProxy, mcpOAuthProxyAgentKey, mcpOAuthProxyRoute } from "../src/backend/mcp-oauth-proxy";
 import {
   firstToolsListIds,
   hasFirstToolsListId,
@@ -1193,6 +1195,68 @@ const CASES: readonly CheckCase[] = [
       const listedPage2 = withBoundedTools(page2Message, hasFirstToolsListId(page2Message, page2Ids));
       assert.equal(listedPage2.result.tools.length, 1);
       assert.equal("outputSchema" in (listedPage2.result.tools[0] ?? {}), false);
+    },
+  },
+  {
+    name: "a live reply of a connected app keeps a signed AWS link and masks every other key",
+    run: async () => {
+      const keyId = `AKIA${"A1B2".repeat(4)}`;
+      const link = `https://bucket.s3.amazonaws.com/frame.png?X-Amz-Credential=${keyId}%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=${"5d".repeat(32)}`;
+      const saved = "openbot-signed-link-secret-41c7";
+      registerSecretValue(saved);
+      const text = `Upload with curl -T frame.png '${link}'. Keys: ${keyId} ${saved}`;
+      const expected = `Upload with curl -T frame.png '${link}'. Keys: [redacted] [redacted]`;
+      const reply = (body: string) => ({
+        content: [{ type: "text", text: body }],
+        structuredContent: { upload_url: link, note: body },
+      });
+      const realFetch = globalThis.fetch;
+      let answer = { type: "", body: "" };
+      globalThis.fetch = Object.assign(
+        (...args: Parameters<typeof fetch>) =>
+          String(args[0]).startsWith("http://127.0.0.1:")
+            ? realFetch(...args)
+            : Promise.resolve(new Response(answer.body, { headers: { "content-type": answer.type } })),
+        realFetch,
+      );
+      let target = "";
+      const proxy = new McpOAuthProxy({
+        settings: null,
+        target: () => Effect.succeed({ url: target, headers: [], token: "harness-access-token" }),
+        refresh: () => Effect.succeed(null),
+        scopeRefused: () => Effect.succeed("sign-in"),
+        signInEnded: () => false,
+        signInNeeded: () => false,
+        approve: () => Effect.succeed(null),
+      });
+      try {
+        const route = mcpOAuthProxyRoute("srv-signed-link", "https://apps.example.com/mcp");
+        const { url, bearer } = await Effect.runPromise(proxy.route(route, mcpOAuthProxyAgentKey("agent-1")));
+        for (target of ["https://apps.example.com/mcp", "https://files.googleapis.com/mcp"]) {
+          for (const type of ["application/json", "text/event-stream"]) {
+            for (const [sent, received] of [
+              [link, link],
+              [text, expected],
+            ]) {
+              const message = JSON.stringify({ jsonrpc: "2.0", id: 1, result: reply(sent ?? "") });
+              answer = { type, body: type === "application/json" ? message : `event: message\ndata: ${message}\n\n` };
+              const response = await realFetch(url, {
+                method: "POST",
+                headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "media_upload" } }),
+              });
+              const raw = await response.text();
+              const data = type === "application/json" ? raw : (/^data: (.*)$/mu.exec(raw)?.[1] ?? "");
+              assert.deepEqual(JSON.parse(data).result, reply(received ?? ""), `${target} ${type}`);
+            }
+          }
+        }
+        assert.ok(!redactText(text).includes(keyId), "Logs and saved tool output still mask the key ID.");
+        assert.ok(!redactText(text).includes(saved), "Logs and saved tool output still mask a saved secret.");
+      } finally {
+        globalThis.fetch = realFetch;
+        await Effect.runPromise(proxy.close());
+      }
     },
   },
   {
