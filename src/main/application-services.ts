@@ -1346,7 +1346,7 @@ async function createMessagingServices({
     ingress: signalIngress,
     whatsappLoader: async () => {
       const { createWhatsAppBundle } = await import("../backend/messaging/whatsapp/whatsapp-lazy");
-      return createWhatsAppBundle(join(workspaceData, "whatsapp"), waveform);
+      return createWhatsAppBundle(join(workspaceData, "whatsapp"), waveform, { resolveProxy: resolveSessionProxy });
     },
     whatsappAgent,
     telegramFiles,

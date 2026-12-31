@@ -66,6 +66,7 @@ import {
   TelegramCallError,
   type TelegramGateway,
 } from "../backend/messaging/messaging-types";
+import { proxyUrlFromRules } from "../backend/proxy-rules";
 import { hasAuthCode } from "./central-auth-effects";
 import type { IngressQueueKey } from "./ingress-queue-key";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
@@ -262,17 +263,7 @@ export interface SignalIngressOptions {
   resolveProxy?(url: string): Effect.Effect<string>;
 }
 
-const CHROMIUM_PROXY_RULE = /^(PROXY|HTTPS)\s+(\S+)$/u;
-
-export function proxyUrlFromRules(rules: string): string | null {
-  for (const rule of rules.split(";").map((entry) => entry.trim())) {
-    if (rule === "DIRECT") return null;
-    const match = CHROMIUM_PROXY_RULE.exec(rule);
-    const url = match ? `${match[1] === "HTTPS" ? "https" : "http"}://${match[2]}` : null;
-    if (url && URL.canParse(url)) return url;
-  }
-  return null;
-}
+export { proxyUrlFromRules };
 
 class SignalIngressAccount extends Context.Service<
   SignalIngressAccount,
