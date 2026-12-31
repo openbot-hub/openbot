@@ -605,6 +605,8 @@ export function localSpeechLanguageOf(
   fallback: LocalSpeechLanguage,
   modelId: LocalSpeechModelId,
 ): LocalSpeechLanguage | null {
+  const letters = count(text, /\p{L}/gu);
+  if (letters === 0) return localSpeechModelReads(modelId, fallback) ? fallback : "en";
   const detected = detectExtendedLanguage(text, fallback);
   if (!detected) return null;
   if (localSpeechModelReads(modelId, detected)) return detected;

@@ -145,7 +145,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   };
   #nextRequestId = 1;
   #idleTimer: NodeJS.Timeout | null = null;
-  #keepLoaded = false;
+  #keptModelId: LocalSpeechModelId | null = null;
   readonly #modelReady: Record<LocalSpeechModelId, boolean> = {
     [SPEECH_MODEL_ID]: false,
     [POKKA_MINI_SPEECH_MODEL_ID]: false,
@@ -179,7 +179,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         if (this.#preferences.get().modelId === modelId) this.emit("modelStatus", status);
         const becameReady = status.phase === "ready" && !this.#modelReady[modelId];
         this.#modelReady[modelId] = status.phase === "ready";
-        if (becameReady && this.#preferences.get().modelId === modelId) this.#loadIfKept();
+        if (becameReady && this.#keptModelId === modelId) this.#loadIfKept();
       });
       return service;
     };
@@ -194,10 +194,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#recentReadings = [...this.#recentReadings, Date.now()].slice(-FREQUENT_USE_READINGS);
   }
 
-  setKeepLoaded(keepLoaded: boolean): void {
-    if (this.#keepLoaded === keepLoaded) return;
-    this.#keepLoaded = keepLoaded;
-    if (keepLoaded) this.#loadIfKept();
+  setKeepLoaded(modelId: LocalSpeechModelId | null): void {
+    if (this.#keptModelId === modelId) return;
+    this.#keptModelId = modelId;
+    if (modelId) this.#loadIfKept();
     else if (!this.#pending) this.#scheduleIdleStop();
   }
 
@@ -547,7 +547,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #scheduleIdleStop(): void {
     this.#cancelIdleStop();
-    if (!this.#host || this.#keepLoaded) return;
+    if (!this.#host || this.#keptModelId) return;
     this.#idleTimer = setTimeout(() => this.#stopHost(), this.#usedOften() ? FREQUENT_USE_IDLE_MS : HOST_IDLE_MS);
     this.#idleTimer.unref();
   }
@@ -558,9 +558,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   }
 
   #loadIfKept(): void {
-    const { modelId } = this.#preferences.get();
-    if (this.#keepLoaded && isLocalSpeechModelId(modelId))
-      void Effect.runPromise(this.#load(modelId)).catch(() => undefined);
+    if (this.#keptModelId) void Effect.runPromise(this.#load(this.#keptModelId)).catch(() => undefined);
   }
 
   #cancelIdleStop(): void {

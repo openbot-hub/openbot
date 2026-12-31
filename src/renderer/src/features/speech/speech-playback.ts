@@ -548,8 +548,9 @@ function newReading(reply: boolean, agent: SpeechAgent | null = null): Reading {
 }
 
 async function play(own: Reading, audio: SpeechAudio): Promise<void> {
-  audioContext ??= new AudioContext();
   const length = audio.pcm.byteLength / 2;
+  if (length === 0 || audio.sampleRate <= 0) return;
+  audioContext ??= new AudioContext();
   const buffer = audioContext.createBuffer(1, length, audio.sampleRate);
   const channel = buffer.getChannelData(0);
   const view = new DataView(audio.pcm.buffer, audio.pcm.byteOffset, audio.pcm.byteLength);

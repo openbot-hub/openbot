@@ -469,24 +469,30 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
 
+  let speechSaveGeneration = 0;
+
   function saveSpeech(patch: Partial<SpeechSettings>): Promise<boolean> {
     const current = state.speech.settings;
     if (!current) return Promise.resolve(false);
+    const generation = ++speechSaveGeneration;
     const next = { ...current, ...patch };
     setState((draft) => {
       draft.speech.settings = next;
     });
     return updateSpeechSettings(voicePort().voice, patch)
       .then((saved) => {
+        if (generation !== speechSaveGeneration) return false;
         setState((draft) => {
           draft.speech.settings = saved;
         });
         return true;
       })
       .catch((error: unknown) => {
-        setState((draft) => {
-          draft.speech.settings = current;
-        });
+        if (generation === speechSaveGeneration) {
+          setState((draft) => {
+            draft.speech.settings = current;
+          });
+        }
         fail(error, "settings.voice.saveFailed");
         return false;
       });
@@ -566,11 +572,13 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   }
 
   function setSpeechModel(modelId: SpeechModelId): void {
+    const generation = speechSaveGeneration + 1;
     void saveSpeech({ modelId }).then((saved) => {
-      if (!saved) return;
+      if (!saved || generation !== speechSaveGeneration) return;
       void voicePort()
         .voice.getSpeechModelStatus()
         .then((status) => {
+          if (generation !== speechSaveGeneration) return;
           setSpeechStatus(status);
           if (state.speech.settings?.readReplies && !state.server?.routes.speech && localSpeechMissing())
             downloadSpeech();

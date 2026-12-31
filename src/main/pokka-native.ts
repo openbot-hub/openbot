@@ -6,7 +6,6 @@ const ERROR_BUFFER_BYTES = 512;
 const requireModule = createRequire(import.meta.url);
 
 interface PokkaFfi {
-  koffi: typeof Koffi;
   pokka_load: (bundleDir: string, backend: string, errBuf: Buffer, errLen: number) => unknown;
   pokka_free: (handle: unknown) => void;
   pokka_synthesize: (
@@ -20,6 +19,7 @@ interface PokkaFfi {
     errBuf: Buffer,
     errLen: number,
   ) => unknown;
+  pokka_copy_pcm: (src: unknown, dst: Float32Array, len: bigint) => void;
   pokka_free_pcm: (ptr: unknown, len: bigint) => void;
 }
 
@@ -57,12 +57,12 @@ function loadPokkaLibrary(libraryPath: string): PokkaFfi {
     throw new PokkaFailure("runtime-unavailable", error instanceof Error ? error.message : String(error));
   }
   const ffi: PokkaFfi = {
-    koffi,
     pokka_load: library.func("void* pokka_load(const char*, const char*, char*, size_t)"),
     pokka_free: library.func("void pokka_free(void*)"),
     pokka_synthesize: library.func(
       "void* pokka_synthesize(const void*, const char*, const char*, const char*, const char*, uint64_t*, uint32_t*, char*, size_t)",
     ),
+    pokka_copy_pcm: library.func("void pokka_copy_pcm(const void*, _Out_ float*, uint64_t)"),
     pokka_free_pcm: library.func("void pokka_free_pcm(void*, uint64_t)"),
   };
   loadedLibrary = { path: libraryPath, ffi };
@@ -122,11 +122,9 @@ export function synthesizeWithPokka(options: PokkaSynthesizeOptions): { samples:
   const sampleRate = outSr[0] ?? 24_000;
   try {
     if (len === 0) return { samples: new Float32Array(0), sampleRate };
-    const decoded = model.ffi.koffi.decode(ptr, model.ffi.koffi.array("float", len, "Typed"));
-    if (!(decoded instanceof Float32Array)) {
-      throw new PokkaFailure("inference-failed", "pokka_synthesize returned unexpected audio buffer");
-    }
-    return { samples: new Float32Array(decoded), sampleRate };
+    const samples = new Float32Array(len);
+    model.ffi.pokka_copy_pcm(ptr, samples, rawLen);
+    return { samples, sampleRate };
   } finally {
     model.ffi.pokka_free_pcm(ptr, rawLen);
   }

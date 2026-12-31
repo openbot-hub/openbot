@@ -29,7 +29,17 @@ const ELEVENLABS_MODELS: Partial<Record<CloudSpeechModelId, { modelId: string; l
   "elevenlabs-v4": { modelId: "eleven_v4", languageCode: true },
 };
 
-const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<LocalSpeechLanguage> = new Set(["et", "lt", "lv", "sl", "yue"]);
+const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<LocalSpeechLanguage> = new Set([
+  "bn",
+  "et",
+  "fa",
+  "lt",
+  "lv",
+  "sl",
+  "th",
+  "ur",
+  "yue",
+]);
 
 const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
   alice: "Xb7hH8MSUJpSbSDYk0k2",

@@ -252,7 +252,16 @@ export async function buildPokkaSharedLibrary(outputPath: string, root = process
     );
 
     const targetDir = join(workRoot, "cargo-target");
-    const env = needsDotprodBootstrap ? { ...process.env, RUSTC_BOOTSTRAP: "1" } : process.env;
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    if (needsDotprodBootstrap) env.RUSTC_BOOTSTRAP = "1";
+    if (process.platform === "win32" && process.arch === "x64") {
+      const existingFlags = env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS ?? "";
+      if (!existingFlags.includes("+crt-static")) {
+        env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = [existingFlags, "-C target-feature=+crt-static"]
+          .filter(Boolean)
+          .join(" ");
+      }
+    }
     const stdout = execFileSync(
       "cargo",
       ["build", "--release", "--lib", "--message-format=json-render-diagnostics", "--target-dir", targetDir],

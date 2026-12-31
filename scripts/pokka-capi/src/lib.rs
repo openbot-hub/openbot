@@ -155,9 +155,7 @@ pub extern "C" fn pokka_synthesize(
             pcm.shrink_to_fit();
             let len = pcm.len();
             let ptr_out = if len == 0 {
-                let mut empty = vec![0.0f32; 1].into_boxed_slice();
-                let raw = empty.as_mut_ptr();
-                std::mem::forget(empty);
+                let raw = Box::into_raw(vec![0.0f32; 1].into_boxed_slice()) as *mut f32;
                 unsafe {
                     *out_len = 0;
                     *out_sr = SAMPLE_RATE as u32;
@@ -183,6 +181,16 @@ pub extern "C" fn pokka_synthesize(
             ptr::null_mut()
         }
     }
+}
+
+#[no_mangle]
+pub extern "C" fn pokka_copy_pcm(src: *const f32, dst: *mut f32, len: usize) {
+    if src.is_null() || dst.is_null() || len == 0 {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        ptr::copy_nonoverlapping(src, dst, len);
+    }));
 }
 
 #[no_mangle]
