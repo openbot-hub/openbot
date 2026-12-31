@@ -3472,62 +3472,67 @@ async function run() {
       }
     });
 
-    await step("posts: a voice message has the bars of its sound, and goes out without them (#46800)", async () => {
-      const folder = await mkdtemp(join(tmpdir(), "openbot-wa-waveform-"));
-      const recording = (name: string, bytes: Buffer) => {
-        const path = join(folder, name);
-        writeFileSync(path, bytes);
-        return { name, path, mimeType: "audio/ogg" };
-      };
-      const bars = Uint8Array.from({ length: 64 }, (_, bar) => bar);
-      const reads: string[] = [];
-      const good = recording("good.ogg", opusRecording(600));
-      const damaged = recording("damaged.ogg", opusRecording(5));
-      const silent = recording("silent.ogg", opusRecording(5));
-      const long = recording("long.ogg", opusRecording(601));
-      const large = recording("large.ogg", Buffer.concat([opusRecording(5), Buffer.alloc(4 * 1024 * 1024)]));
-      const values = credentials.get(connectionId(agents));
-      assert.ok(values);
-      const adapter = whatsAppDriver({
-        runtime,
-        waveform: (path) => {
-          reads.push(path);
-          if (path === damaged.path) return Effect.fail(new VoiceNoteUnreadable({ reason: "not-decoded" }));
-          return Effect.succeed(path === silent.path ? null : bars);
-        },
-      }).createAdapter(values, { connectionId: "whatsapp-e2e", rateLimited: () => {} });
-      await runCauseEffect(adapter.identify());
-      const target = { platformChannelId: GROUP, replyThreadId: null };
-      const sentBy = async (file: typeof good) => {
-        const from = phone.sent.length;
-        const uploaded = await runCauseEffect(adapter.upload(target, [file]));
-        assert.deepEqual(uploaded.skipped, [], `${file.name} was not sent.`);
-        const [voice, ...more] = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
-        assert.ok(voice && more.length === 0, `${file.name} is not one message.`);
-        return voice.content;
-      };
-      const flat = (file: typeof good) => ({
-        audio: { url: file.path },
-        ptt: true,
-        mimetype: "audio/ogg; codecs=opus",
-      });
-      try {
-        assert.equal(
-          await runCauseEffect(adapter.postFileWithText?.(target, "Hello", good) ?? Effect.succeed(null)),
-          null,
-        );
-        assert.deepEqual(await sentBy(good), { ...flat(good), waveform: bars });
-        for (const file of [damaged, silent, long, large]) assert.deepEqual(await sentBy(file), flat(file));
-        assert.deepEqual(
-          reads,
-          [good.path, damaged.path, silent.path],
-          "A recording was read twice or over the limit.",
-        );
-        return { reads: reads.length };
-      } finally {
-        await rm(folder, { recursive: true, force: true });
-      }
-    });
+    await step(
+      "posts: a voice message carries the bars that the decoder gives, and goes out without them (#46800)",
+      async () => {
+        const folder = await mkdtemp(join(tmpdir(), "openbot-wa-waveform-"));
+        const recording = (name: string, bytes: Buffer) => {
+          const path = join(folder, name);
+          writeFileSync(path, bytes);
+          return { name, path, mimeType: "audio/ogg" };
+        };
+        const bars = Uint8Array.from({ length: 64 }, (_, bar) => bar);
+        const reads: string[] = [];
+        const good = recording("good.ogg", opusRecording(600));
+        const unknownLength = recording("unknown-length.ogg", oggFile(opusHeader(1)));
+        const damaged = recording("damaged.ogg", opusRecording(5));
+        const silent = recording("silent.ogg", opusRecording(5));
+        const long = recording("long.ogg", opusRecording(601));
+        const large = recording("large.ogg", Buffer.concat([opusRecording(5), Buffer.alloc(4 * 1024 * 1024)]));
+        const values = credentials.get(connectionId(agents));
+        assert.ok(values);
+        const adapter = whatsAppDriver({
+          runtime,
+          waveform: (path) => {
+            reads.push(path);
+            if (path === damaged.path) return Effect.fail(new VoiceNoteUnreadable({ reason: "not-decoded" }));
+            return Effect.succeed(path === silent.path ? null : bars);
+          },
+        }).createAdapter(values, { connectionId: "whatsapp-e2e", rateLimited: () => {} });
+        await runCauseEffect(adapter.identify());
+        const target = { platformChannelId: GROUP, replyThreadId: null };
+        const sentBy = async (file: typeof good) => {
+          const from = phone.sent.length;
+          const uploaded = await runCauseEffect(adapter.upload(target, [file]));
+          assert.deepEqual(uploaded.skipped, [], `${file.name} was not sent.`);
+          const [voice, ...more] = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
+          assert.ok(voice && more.length === 0, `${file.name} is not one message.`);
+          return voice.content;
+        };
+        const flat = (file: typeof good) => ({
+          audio: { url: file.path },
+          ptt: true,
+          mimetype: "audio/ogg; codecs=opus",
+        });
+        try {
+          assert.equal(
+            await runCauseEffect(adapter.postFileWithText?.(target, "Hello", good) ?? Effect.succeed(null)),
+            null,
+          );
+          for (const file of [good, unknownLength])
+            assert.deepEqual(await sentBy(file), { ...flat(file), waveform: bars });
+          for (const file of [damaged, silent, long, large]) assert.deepEqual(await sentBy(file), flat(file));
+          assert.deepEqual(
+            reads,
+            [good.path, unknownLength.path, damaged.path, silent.path],
+            "A recording was read twice or over the limit.",
+          );
+          return { reads: reads.length };
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
+      },
+    );
 
     await step("HD photo: the normal copy gets an answer, and its HD copy gets none (#11764)", async () => {
       const author = `${FRIEND}@s.whatsapp.net`;

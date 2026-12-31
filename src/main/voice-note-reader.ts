@@ -116,7 +116,8 @@ function decodeWith<A>(
 }
 
 const waveformIn = Effect.fnUntraced(function* (contents: WebContents, origin: string) {
-  const { script } = yield* soundIn(contents, origin);
+  const { script, samples } = yield* soundIn(contents, origin);
+  if (samples > VOICE_AUDIO_LIMITS.maximumSeconds * SAMPLE_RATE) return null;
   const bars = yield* script(WAVEFORM_SCRIPT, Waveform);
   return bars && Uint8Array.from(bars);
 });

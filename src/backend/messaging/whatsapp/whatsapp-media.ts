@@ -30,7 +30,7 @@ export const recordingWaveform = Effect.fn("WhatsAppMedia.recordingWaveform")(
       if (size > VOICE_AUDIO_LIMITS.maximumRecordingBytes) return false;
       const { parseFile } = await import("music-metadata");
       const { format } = await parseFile(path, { duration: true, skipCovers: true });
-      return format.duration !== undefined && format.duration <= VOICE_AUDIO_LIMITS.maximumSeconds;
+      return (format.duration ?? 0) <= VOICE_AUDIO_LIMITS.maximumSeconds;
     });
     return short ? yield* read(path) : null;
   },
