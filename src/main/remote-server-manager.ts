@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { open } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
@@ -82,6 +83,7 @@ import {
   type FilePreview,
   filePreviewKindForFile,
   LOCAL_SERVER_ID,
+  type NotificationMute,
   type NotificationRules,
   REMOTE_DESKTOP_SETUP_CAPABILITY,
   type RemoteDesktopTestInput,
@@ -195,6 +197,15 @@ import {
   hostedStartStep,
   WAKE_RECONNECT_STATES,
 } from "@openbot/team-client/hosted-server-wake";
+import {
+  newestNotificationDefaultsOf,
+  nextNotificationMuteEnd,
+  notificationDefaultsForHost,
+  notificationExceptionForHost,
+  notificationsPausedUntil,
+  serverNotificationChoice,
+  silentServerMute,
+} from "@openbot/team-client/notification-rules";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
 import { withoutLocationSuffix } from "../backend/workspace-paths";
@@ -557,6 +568,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     });
     this.#localRules?.subscribe(() => {
       const rules = this.#localRules?.rules();
+      this.#scheduleMuteExpiry();
+      this.#emitChanged();
       if (rules) this.emit("agent", LOCAL_SERVER_ID, { type: "notification-rules-changed", rules });
     });
     this.#client = new RemoteServerClient({
@@ -590,7 +603,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       emit: (serverId, event, bufferedLive) => {
         if (event.type === "agent-notification-levels-changed")
           this.#rememberLevels(serverId, { server: event.server, agents: event.agents });
-        if (event.type === "notification-rules-changed") this.#knownRules.set(serverId, event.rules);
+        if (event.type === "notification-rules-changed") this.#rememberRules(serverId, event.rules);
         if (bufferedLive) this.emit("agent", serverId, event, true);
         else this.emit("agent", serverId, event);
       },
@@ -1056,6 +1069,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   list(): ServerSummary[] {
+    const now = Date.now();
+    const everythingPausedUntil = this.#everythingPausedUntil(now);
     return remoteServerSummaries(
       this.#store.servers,
       this.#store.activeServerId,
@@ -1066,7 +1081,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     )
       .filter((server) => !this.#store.localServerGone || server.kind !== "local")
       .map((server) => {
-        const mute = this.#store.muteState(server.id);
+        const rules = this.knownNotificationRules(server.id);
+        const mute = longestMute([
+          this.#store.muteState(server.id, now),
+          rules && mutedState(silentServerMute(rules, now)),
+          everythingPausedUntil === null ? null : { muted: true, mutedUntil: everythingPausedUntil },
+        ]);
         const hidden = this.#accountHidden.get(server.id);
         const { issue } = server;
         return {
@@ -1080,9 +1100,40 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           notificationsMutedUntil: mute.mutedUntil,
           notificationLevel:
             this.cachedNotificationLevels(server.id).server ?? this.#store.notificationLevel(server.id),
+          ...(rules && (server.kind === "local" || this.supportsCapability(server.id, NOTIFICATION_RULES_CAPABILITY))
+            ? { notificationChoice: { ...serverNotificationChoice(rules, now), everythingPausedUntil } }
+            : {}),
           ...(hidden === undefined ? {} : { hidden }),
         };
       });
+  }
+
+  #rulesServerIds(): string[] {
+    const joined = this.#store.servers.map((server) => server.id).filter((id) => id !== LOCAL_SERVER_ID);
+    return this.#localRules && !this.#store.localServerGone ? [LOCAL_SERVER_ID, ...joined] : joined;
+  }
+
+  #everythingPausedUntil(now: number): number | null {
+    const sources = this.#rulesServerIds().map((serverId) => {
+      const rules = this.knownNotificationRules(serverId);
+      return { defaults: rules?.defaults, keepsOnlyMyAgents: false, keepsPause: rules?.pauses === true };
+    });
+    const defaults = newestNotificationDefaultsOf(sources);
+    return defaults && notificationsPausedUntil({ defaults }, now);
+  }
+
+  #rememberRules(serverId: string, rules: NotificationRules): void {
+    const previous = this.#knownRules.get(serverId);
+    this.#knownRules.set(serverId, rules);
+    const now = Date.now();
+    if (
+      previous &&
+      isDeepStrictEqual(serverNotificationChoice(previous, now), serverNotificationChoice(rules, now)) &&
+      isDeepStrictEqual(silentServerMute(previous, now), silentServerMute(rules, now))
+    )
+      return;
+    this.#scheduleMuteExpiry();
+    this.#emitChanged();
   }
 
   get localServerGone(): boolean {
@@ -1165,7 +1216,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       method: "POST",
       body: {},
     });
-    this.#knownRules.set(serverId, rules);
+    this.#rememberRules(serverId, rules);
     return rules;
   }).bind(this);
 
@@ -1175,7 +1226,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     input: SetNotificationDefaultsInput,
   ) {
     if (serverId === LOCAL_SERVER_ID) return yield* this.#localRulesWrite((local) => local.setDefaults(input));
-    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.defaults, input);
+    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.defaults, {
+      defaults: notificationDefaultsForHost(input.defaults),
+    });
   }).bind(this);
 
   readonly setNotificationException = Effect.fn("RemoteManager.setNotificationException")(function* (
@@ -1184,7 +1237,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     input: SetNotificationExceptionInput,
   ) {
     if (serverId === LOCAL_SERVER_ID) return yield* this.#localRulesWrite((local) => local.setException(input));
-    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.exception, input);
+    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.exception, {
+      exception: notificationExceptionForHost(input.exception),
+    });
   }).bind(this);
 
   readonly removeNotificationException = Effect.fn("RemoteManager.removeNotificationException")(function* (
@@ -1213,7 +1268,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.request(serverId, path, decodeNotificationRulesFromHost, { method: "POST", body }).pipe(
       Effect.tap((rules) =>
         Effect.sync(() => {
-          this.#knownRules.set(serverId, rules);
+          this.#rememberRules(serverId, rules);
         }),
       ),
     );
@@ -1614,8 +1669,15 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #scheduleMuteExpiry(): void {
     if (this.#muteExpiryTimer) clearTimeout(this.#muteExpiryTimer);
     this.#muteExpiryTimer = null;
-    const expiry = this.#store.nextMuteExpiry();
-    if (expiry === null) return;
+    const now = Date.now();
+    const ends = this.#rulesServerIds().flatMap((serverId) => {
+      const rules = this.knownNotificationRules(serverId);
+      return (rules && nextNotificationMuteEnd(rules, now)) ?? [];
+    });
+    const stored = this.#store.nextMuteExpiry(now);
+    if (stored !== null) ends.push(stored);
+    if (ends.length === 0) return;
+    const expiry = Math.min(...ends);
     const delay = Math.min(Math.max(expiry - Date.now(), 0) + 1, 2_147_483_647);
     this.#muteExpiryTimer = setTimeout(() => {
       this.#scheduleMuteExpiry();
@@ -3754,9 +3816,15 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         Effect.sync(() => {
           this.#connections.endCapabilityRead(server.id, capabilityRead);
           this.#emitChanged();
+          this.#readNotificationRules(server.id);
         }),
       ),
     );
+  }
+
+  #readNotificationRules(serverId: string): void {
+    if (serverId === LOCAL_SERVER_ID || !this.supportsCapability(serverId, NOTIFICATION_RULES_CAPABILITY)) return;
+    this.#background(this.#owned(this.notificationRules(serverId)).pipe(Effect.ignore));
   }
 
   #emitChanged(): void {
@@ -3797,6 +3865,24 @@ const trustedInviteFingerprint = Effect.fn("RemoteManager.trustedInviteFingerpri
     });
   return hostFingerprint;
 });
+
+interface ServerMuteState {
+  muted: boolean;
+  mutedUntil: number | null;
+}
+
+function mutedState(mute: NotificationMute | null): ServerMuteState | null {
+  return mute && { muted: true, mutedUntil: mute.until };
+}
+
+function longestMute(mutes: readonly (ServerMuteState | null)[]): ServerMuteState {
+  const active = mutes.filter((mute): mute is ServerMuteState => mute?.muted === true);
+  const ends = active.flatMap((mute) => mute.mutedUntil ?? []);
+  return {
+    muted: active.length > 0,
+    mutedUntil: ends.length === active.length && ends.length > 0 ? Math.max(...ends) : null,
+  };
+}
 
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;

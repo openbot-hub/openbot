@@ -116,6 +116,7 @@ export function createWebNotificationRouting(options: {
 
   function applyRules(hostId: string, rules: NotificationRules | null): void {
     rulesApplied.set(hostId, (rulesApplied.get(hostId) ?? 0) + 1);
+    notifications.setRules(hostId, rules);
     if (rules?.saved) savedRules.set(hostId, rules);
     else savedRules.delete(hostId);
   }
@@ -382,6 +383,9 @@ export function createWebNotificationRouting(options: {
     if (level !== "nothing") requestWebNotificationPermission(true);
     notifications.setLevel(hostId, level);
   }
+  function askPermission(): void {
+    requestWebNotificationPermission(true);
+  }
   window.addEventListener("pointerdown", unlockCompletionSound, true);
   window.addEventListener("keydown", unlockCompletionSound, true);
   onCleanup(() => {
@@ -410,6 +414,7 @@ export function createWebNotificationRouting(options: {
     }),
   );
   return {
+    askPermission,
     setMuted,
     setNotificationLevel,
     notifyChannelReplies,

@@ -16285,6 +16285,47 @@ try {
         summary(onlyMineOff),
       ],
     );
+    const later = Date.now() + 60 * 60_000;
+    const serverMute = (body: Json) =>
+      list(field(body, "exceptions")).find((entry) => field(entry, "scope") === "server");
+    const paused = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: later, phoneOff: true, updatedAt: 500 },
+    });
+    const silent = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "all"), mute: { until: later, silent: true } },
+    });
+    const olderDefaults = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, awayAfterSeconds: 30, updatedAt: 501 },
+    });
+    const olderLevel = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later } },
+    });
+    const olderMute = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later + 1 } },
+    });
+    const wrongPause = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: "later", updatedAt: 502 },
+    });
+    const resumed = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, phoneOff: false, updatedAt: 503 },
+    });
+    check(
+      "A pause and Never are saved, a client that does not send the new fields keeps them, its own mute stays an older mute, and a client that sends them ends them",
+      field(paused.body, "pauses") === true &&
+        field(paused.body, "defaults", "pausedUntil") === later &&
+        field(paused.body, "defaults", "phoneOff") === true &&
+        isDeepStrictEqual(field(serverMute(silent.body) ?? null, "mute"), { until: later, silent: true }) &&
+        field(olderDefaults.body, "defaults", "awayAfterSeconds") === 30 &&
+        field(olderDefaults.body, "defaults", "pausedUntil") === later &&
+        field(olderDefaults.body, "defaults", "phoneOff") === true &&
+        field(serverMute(olderLevel.body) ?? null, "level") === "needs-me" &&
+        isDeepStrictEqual(field(serverMute(olderLevel.body) ?? null, "mute"), { until: later, silent: true }) &&
+        isDeepStrictEqual(field(serverMute(olderMute.body) ?? null, "mute"), { until: later + 1 }) &&
+        wrongPause.status === 400 &&
+        field(resumed.body, "defaults", "pausedUntil") === undefined &&
+        field(resumed.body, "defaults", "phoneOff") === undefined,
+      [paused, silent, olderDefaults, olderLevel, olderMute, wrongPause, resumed].map(summary),
+    );
     const options = { protocol: TEAM_PROTOCOL_V10, capabilities: [FOLLOW_UPS_CAPABILITY] };
     const compat = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const old = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { IPC_ENDPOINTS, LOCAL_SERVER_ID, SERVER_MUTE_DURATIONS_MS, type ServerSummary } from "@openbot/contracts/ipc";
+import { IPC_ENDPOINTS, LOCAL_SERVER_ID, LONGEST_SERVER_MUTE_MS, type ServerSummary } from "@openbot/contracts/ipc";
 import { createFormat, translateFor } from "@openbot/i18n";
 import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
@@ -240,7 +240,12 @@ try {
     const refusals: Record<string, string> = {};
     const attempts: [string, unknown, unknown][] = [
       ["untrusted sender", { serverId: LOCAL_SERVER_ID, muted: true }, UNTRUSTED_SENDER],
-      ["duration not in the menu", { serverId: LOCAL_SERVER_ID, muted: true, durationMs: 5_000 }, TRUSTED_SENDER],
+      ["a duration that is too short", { serverId: LOCAL_SERVER_ID, muted: true, durationMs: 5_000 }, TRUSTED_SENDER],
+      [
+        "a duration that is too long",
+        { serverId: LOCAL_SERVER_ID, muted: true, durationMs: LONGEST_SERVER_MUTE_MS + 1 },
+        TRUSTED_SENDER,
+      ],
       [
         "duration on an unmute",
         { serverId: LOCAL_SERVER_ID, muted: false, durationMs: FIFTEEN_MINUTES },
@@ -290,7 +295,6 @@ try {
   });
 
   const mutedUntil = await step("Timed mute: it records its end, and it survives a restart", async () => {
-    assert.ok(SERVER_MUTE_DURATIONS_MS.includes(FIFTEEN_MINUTES));
     const before = Date.now();
     const returned = localServer(await invoke({ serverId: LOCAL_SERVER_ID, muted: true, durationMs: FIFTEEN_MINUTES }));
     const after = Date.now();

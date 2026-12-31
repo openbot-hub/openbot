@@ -899,6 +899,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     agentIds: (serverId) =>
       (serverId === storyForeignServerId ? [...agents, STORY_FOREIGN_AGENT] : agents).map((agent) => agent.id),
     channelIds: () => (options.channels ?? []).map((seed) => seed.channel.id),
+    onChanged: () => mockTeam.emitServers(),
   });
   const notificationLevelsSnapshot = (levels: ReadonlyMap<string, ServerNotificationLevel>) => ({
     server: null,
@@ -1703,7 +1704,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const mockSkills = createMockSkills(options, (agentId) => emitAgentEvent({ type: "skills-changed", agentId }));
   const { installedSkills, readInstalledSkills } = mockSkills;
   const mockBrowser = createMockBrowser(options, runtime, emitAgentEvent);
-  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents);
+  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents, notificationRules.summaryOf);
   const mockEvents = createMockEvents(({ owner, routineId, limit = 10 }) =>
     owner.kind === "agent"
       ? Promise.resolve(clone((routineRuns.get(routineId) ?? []).slice(0, limit)))

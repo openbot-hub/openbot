@@ -30,7 +30,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "appearance.chat-backdrop": { tab: "appearance", row: "settings.chatBackdrop.title" },
   "appearance.logo-color": { tab: "appearance", row: "settings.logoColor.title" },
   "proactivity.enabled": { tab: "proactivity", row: "followUps.title" },
-  "notifications.desktop": { tab: "notifications", row: "settings.desktopNotifications.title" },
+  "notifications.desktop": { tab: "notifications", row: "settings.notificationRules.notifyAbout" },
   "notifications.preview": { tab: "notifications", row: "settings.notificationPreview.title" },
   "notifications.task-sound": { tab: "notifications", row: "settings.taskSound.title" },
   "notifications.action-sounds": { tab: "notifications", row: "settings.soundFeedback.title" },

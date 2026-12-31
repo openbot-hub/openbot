@@ -227,9 +227,8 @@ export function createWebNotificationSettings(options: {
     });
   }
 
-  async function mute(hostId: string, durationMs: number | null): Promise<void> {
-    if (durationMs === null) options.setMuted(hostId, true);
-    else options.setMuted(hostId, true, durationMs);
+  async function mute(hostId: string, durationMs: number): Promise<void> {
+    options.setMuted(hostId, true, durationMs);
   }
 
   async function unmute(hostId: string): Promise<void> {

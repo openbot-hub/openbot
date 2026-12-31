@@ -175,8 +175,15 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     descriptionKey: "settings.tab.notifications.description",
     icon: Bell,
     rows: [
-      { titleKey: "settings.notifications.whatYouHear" },
-      { titleKey: "settings.desktopNotifications.title", descriptionKey: "settings.desktopNotifications.description" },
+      {
+        titleKey: "settings.notificationRules.notifyAbout",
+        descriptionKey: "settings.notificationRules.notifyAboutDetail",
+        searchKeys: ["settings.desktopNotifications.title", "settings.notificationRules.exceptions"],
+      },
+      {
+        titleKey: "settings.notificationRules.phoneTitle",
+        descriptionKey: "settings.notificationRules.phoneSend",
+      },
       { titleKey: "settings.notificationPreview.title", descriptionKey: "settings.notificationPreview.description" },
       { titleKey: "settings.testNotification.title", descriptionKey: "settings.testNotification.description" },
       { titleKey: "settings.taskSound.title", descriptionKey: "settings.taskSound.description" },

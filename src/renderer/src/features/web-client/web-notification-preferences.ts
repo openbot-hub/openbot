@@ -1,4 +1,14 @@
-import { SERVER_NOTIFICATION_LEVELS, type ServerNotificationLevel } from "@openbot/contracts/ipc";
+import {
+  type NotificationRules,
+  SERVER_NOTIFICATION_LEVELS,
+  type ServerNotificationChoice,
+  type ServerNotificationLevel,
+} from "@openbot/contracts/ipc";
+import {
+  nextNotificationMuteEnd,
+  serverNotificationChoice,
+  silentServerMute,
+} from "@openbot/team-client/notification-rules";
 import { createSignal, onCleanup } from "solid-js";
 import { z } from "zod";
 
@@ -23,6 +33,7 @@ export interface WebServerNotificationState {
   muted: boolean;
   mutedUntil: number | null;
   level: ServerNotificationLevel;
+  choice: ServerNotificationChoice | null;
 }
 
 function storageKey(accountId: string): string {
@@ -41,13 +52,15 @@ function read(accountId: string): Stored {
 export function createWebServerNotifications(accountId: string) {
   const [stored, setStored] = createSignal<Stored>(read(accountId));
   const [synced, setSynced] = createSignal<Readonly<Record<string, ServerNotificationLevel | null>>>({});
+  const [rulesByHost, setRulesByHost] = createSignal<Readonly<Record<string, NotificationRules>>>({});
   const [tick, setTick] = createSignal(0);
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
-  function scheduleExpiry(value: Stored): void {
+  function scheduleExpiry(value: Stored, rules = rulesByHost()): void {
     clearTimeout(expiry);
     const now = Date.now();
     const next = Math.min(
+      ...Object.values(rules).map((entry) => nextNotificationMuteEnd(entry, now) ?? Number.POSITIVE_INFINITY),
       ...Object.values(value).map((entry) =>
         typeof entry.mutedUntil === "number" && entry.mutedUntil > now ? entry.mutedUntil : Number.POSITIVE_INFINITY,
       ),
@@ -86,11 +99,18 @@ export function createWebServerNotifications(accountId: string) {
     state(hostId: string): WebServerNotificationState {
       tick();
       const entry = stored()[hostId];
-      const mutedUntil = entry?.mutedUntil;
-      const muted = mutedUntil === null || (typeof mutedUntil === "number" && mutedUntil > Date.now());
+      const now = Date.now();
+      const rules = rulesByHost()[hostId];
+      const silent = rules && silentServerMute(rules, now);
+      const local = entry?.mutedUntil;
+      const ends = [
+        ...(silent ? [silent.until] : []),
+        ...(local === null || (typeof local === "number" && local > now) ? [local] : []),
+      ];
       return {
-        muted,
-        mutedUntil: muted && typeof mutedUntil === "number" ? mutedUntil : null,
+        muted: ends.length > 0,
+        mutedUntil: ends.length === 0 || ends.includes(null) ? null : Math.max(...ends.map(Number)),
+        choice: rules ? serverNotificationChoice(rules, now) : null,
         level: synced()[hostId] ?? entry?.level ?? "all",
       };
     },
@@ -99,6 +119,13 @@ export function createWebServerNotifications(accountId: string) {
     },
     setLevel(hostId: string, level: ServerNotificationLevel): void {
       update(hostId, { level });
+    },
+    setRules(hostId: string, rules: NotificationRules | null): void {
+      const { [hostId]: previous, ...others } = rulesByHost();
+      if (!rules && !previous) return;
+      const next = rules ? { ...others, [hostId]: rules } : others;
+      setRulesByHost(next);
+      scheduleExpiry(stored(), next);
     },
     setSyncedLevel(hostId: string, level: ServerNotificationLevel | null): void {
       if ((synced()[hostId] ?? null) === level) return;

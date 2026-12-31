@@ -611,6 +611,7 @@ import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@openbot/contracts/team-protoco
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { bytesToBase64 } from "./base64";
+import { notificationDefaultsForHost, notificationExceptionForHost } from "./notification-rules";
 import {
   isOnceSchedule,
   listOnceEventRoutines,
@@ -2917,7 +2918,7 @@ export function setNotificationDefaults(
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", NOTIFICATION_RULES_ROUTES.defaults, decodeNotificationRules, {
-      defaults: { ...input.defaults, kinds: [...input.defaults.kinds] },
+      defaults: { ...notificationDefaultsForHost(input.defaults) },
     }),
   );
 }
@@ -2925,14 +2926,10 @@ export function setNotificationException(
   request: TeamApiRequest,
   input: SetNotificationExceptionInput,
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
+  const { devices, mute, ...exception } = notificationExceptionForHost(input.exception);
   return adminCall(() =>
     request("POST", NOTIFICATION_RULES_ROUTES.exception, decodeNotificationRules, {
-      exception: {
-        ...input.exception,
-        kinds: [...input.exception.kinds],
-        devices: { ...input.exception.devices },
-        mute: input.exception.mute && { ...input.exception.mute },
-      },
+      exception: { ...exception, devices: { ...devices }, mute: mute && { ...mute } },
     }),
   );
 }
