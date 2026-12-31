@@ -546,6 +546,7 @@ import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/stud
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
   CHANNELS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
   CRM_CUSTOMERS_SYNC_COLLECTION,
@@ -1209,6 +1210,7 @@ export class TeamApiServer {
   #syncAgentsLoaded = false;
   #syncAgentShape: string | null = null;
   readonly #channelWaitsMarks = new Map<string, string>();
+  readonly #channelThreadParents = new Map<string, string>();
   readonly #pendingLegacyConversationReads = new Map<string, PendingLegacyConversationRead>();
   #legacyConversationScope = Scope.makeUnsafe();
   #hostRestart: HostRestartEvent = { type: HOST_RESTART_EVENT, state: "none", version: null };
@@ -1524,6 +1526,7 @@ export class TeamApiServer {
     }
     this.#eventClients.clear();
     this.#channelWaitsMarks.clear();
+    this.#channelThreadParents.clear();
     this.#workflowPresence.clear();
     this.#pendingLegacyConversationReads.clear();
     this.#localTypingAgentId = null;
@@ -4571,6 +4574,7 @@ export class TeamApiServer {
     if (event.type === "channels-changed") {
       const parentId = this.#options.channels?.store.parentId(event.channelId);
       if (parentId && parentId !== event.channelId) this.#sync.changed(CHANNELS_SYNC_COLLECTION.name, [parentId]);
+      this.#signalChannelThreads(event.channelId);
     }
     if (!changes.length) return;
     for (const change of changes) {
@@ -4587,6 +4591,25 @@ export class TeamApiServer {
         if (change.log) this.#sync.changedLog(change.log);
       }
     }
+  }
+
+  #signalChannelThreads(channelId: string): void {
+    const store = this.#options.channels?.store;
+    if (!store || !this.#sync.hasBaseSubscriber(CHANNEL_THREADS_SYNC_COLLECTION.name)) {
+      this.#channelThreadParents.clear();
+      return;
+    }
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, [channelId]);
+    const threadIds = store.threadIds(channelId);
+    if (threadIds.length === 0) {
+      this.#channelThreadParents.delete(channelId);
+      return;
+    }
+    const { archived, members } = store.get(channelId);
+    const mark = JSON.stringify([archived, members.map((member) => member.agentId)]);
+    if (this.#channelThreadParents.get(channelId) === mark) return;
+    this.#channelThreadParents.set(channelId, mark);
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, threadIds);
   }
 
   #syncResponse(viewer: TeamSyncViewer, method: string, path: string, value: object | null): unknown {
