@@ -150,7 +150,7 @@ const RUNTIME_UNAVAILABLE_MESSAGE = sourceText("error.voice.runtimeUnavailable")
 interface ManagedVoiceModel {
   readonly directory: string;
   getStatus(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
-  prepare(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
+  prepare(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   cancel(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   remove(endHost: Effect.Effect<void>): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   removeRetiredFiles(): Effect.Effect<void, VoiceOperationError>;
@@ -335,8 +335,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
-    if (modelId === "tinyasr") yield* this.#clearAutoInstallSuppression();
-    return yield* this.#models[modelId].prepare(explicitLanguage);
+    if (modelId === "tinyasr") {
+      yield* this.#clearAutoInstallSuppression();
+      return yield* this.#tinyAsr.prepare(explicitLanguage);
+    }
+    return yield* this.#models[modelId].prepare();
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceTranscription.cancelModelDownload")(function* (

@@ -356,9 +356,15 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
   const applySuggestedUpgrade = (upgrade: VoiceModelUpgrade) => {
     markVoiceModelToastShown(upgrade.fromModelId, upgrade.toModelId);
     const currentStore = store();
-    currentStore.useModel(upgrade.toModelId);
+    const saved = currentStore.state.settings;
+    const preferredLanguages =
+      upgrade.toModelId === "tinyasr" && saved && saved.preferredLanguages === null && upgrade.languages.length > 0
+        ? [...upgrade.languages]
+        : undefined;
     const phase = currentStore.state.statuses[upgrade.toModelId]?.phase;
-    if (phase === "missing" || phase === "error") currentStore.download(upgrade.toModelId);
+    void currentStore.useModel(upgrade.toModelId, preferredLanguages).then((ok) => {
+      if (ok && (phase === "missing" || phase === "error")) currentStore.download(upgrade.toModelId);
+    });
   };
   const dismissSuggestedUpgrade = (upgrade: VoiceModelUpgrade) => {
     dismissVoiceModelBanner(upgrade.fromModelId, upgrade.toModelId);

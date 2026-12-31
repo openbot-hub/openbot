@@ -14,7 +14,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
-import { toast } from "@openbot/ui";
+import { TOAST_DURATION, toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createSignal } from "solid-js";
 import { byLanguageFit, defaultPreferredLanguages, listenModel, weakestGrade } from "./voice-model-catalog";
@@ -43,6 +43,7 @@ export interface VoiceModelUpgrade {
   toName: string;
   reason: VoiceModelUpgradeReason;
   bytes: number;
+  languages: readonly WhisperLanguage[];
 }
 
 export function upgradePairKey(fromModelId: VoiceModelId, toModelId: VoiceModelId): string {
@@ -127,6 +128,7 @@ function makeUpgrade(
     toName: target.name,
     reason,
     bytes: upgradeBytes(toModelId, languages, explicitLanguage),
+    languages: [...languages],
   };
 }
 
@@ -241,28 +243,67 @@ async function applyVoiceModelUpgrade(
   ready: boolean,
 ): Promise<void> {
   const { t, errorMessage } = currentText();
-  const switchSettings = async () => {
+  const preferredFor = (latest: VoiceSettings): WhisperLanguage[] | null =>
+    latest.preferredLanguages !== null
+      ? [...latest.preferredLanguages]
+      : upgrade.toModelId === "tinyasr" && upgrade.languages.length > 0
+        ? [...upgrade.languages]
+        : null;
+  const switchSettings = async (): Promise<boolean> => {
     const latest = await voice.getSettings();
+    if (latest.modelId !== upgrade.fromModelId) return false;
     await voice.setSettings({
       modelId: upgrade.toModelId,
       language: latest.language,
-      preferredLanguages: latest.preferredLanguages ? [...latest.preferredLanguages] : null,
+      preferredLanguages: preferredFor(latest),
       ...(latest.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     });
     announceVoiceSettings();
+    dismissVoiceModelBanner(upgrade.fromModelId, upgrade.toModelId);
+    return true;
   };
   if (ready) {
     try {
-      await switchSettings();
-      toast.success(t("settings.voice.model.ready", { name: upgrade.toName }), {
+      const switched = await switchSettings();
+      if (switched) {
+        toast.success(t("settings.voice.model.ready", { name: upgrade.toName }), {
+          id: PROGRESS_TOAST_ID,
+          duration: READY_TOAST_DURATION_MS,
+          action: null,
+        });
+      } else {
+        toast.dismiss(PROGRESS_TOAST_ID);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings.voice.saveFailed")), {
         id: PROGRESS_TOAST_ID,
-        duration: READY_TOAST_DURATION_MS,
+        duration: TOAST_DURATION,
         action: null,
       });
-    } catch (error) {
-      toast.error(errorMessage(error, t("settings.voice.saveFailed")), { id: PROGRESS_TOAST_ID, action: null });
     }
     return;
+  }
+  if (upgrade.toModelId === "tinyasr" && upgrade.languages.length > 0) {
+    try {
+      const latest = await voice.getSettings();
+      if (latest.modelId !== upgrade.fromModelId) return;
+      if (latest.preferredLanguages === null) {
+        await voice.setSettings({
+          modelId: latest.modelId,
+          language: latest.language,
+          preferredLanguages: [...upgrade.languages],
+          ...(latest.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+        });
+        announceVoiceSettings();
+      }
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings.voice.saveFailed")), {
+        id: PROGRESS_TOAST_ID,
+        duration: TOAST_DURATION,
+        action: null,
+      });
+      return;
+    }
   }
   toast.loading(t("settings.voice.model.progressLabel", { name: upgrade.toName }), {
     id: PROGRESS_TOAST_ID,
@@ -277,22 +318,31 @@ async function applyVoiceModelUpgrade(
   try {
     const status: VoiceModelStatus = await voice.downloadModel({ modelId: upgrade.toModelId });
     if (status.phase === "ready") {
-      await switchSettings();
-      toast.success(t("settings.voice.model.ready", { name: upgrade.toName }), {
-        id: PROGRESS_TOAST_ID,
-        duration: READY_TOAST_DURATION_MS,
-        action: null,
-      });
+      const switched = await switchSettings();
+      if (switched) {
+        toast.success(t("settings.voice.model.ready", { name: upgrade.toName }), {
+          id: PROGRESS_TOAST_ID,
+          duration: READY_TOAST_DURATION_MS,
+          action: null,
+        });
+      } else {
+        toast.dismiss(PROGRESS_TOAST_ID);
+      }
     } else if (status.phase === "error") {
       toast.error(errorMessage(status.message, t("settings.voice.downloadFailed")), {
         id: PROGRESS_TOAST_ID,
+        duration: TOAST_DURATION,
         action: null,
       });
     } else {
       toast.dismiss(PROGRESS_TOAST_ID);
     }
   } catch (error) {
-    toast.error(errorMessage(error, t("settings.voice.downloadFailed")), { id: PROGRESS_TOAST_ID, action: null });
+    toast.error(errorMessage(error, t("settings.voice.downloadFailed")), {
+      id: PROGRESS_TOAST_ID,
+      duration: TOAST_DURATION,
+      action: null,
+    });
   }
 }
 
@@ -328,7 +378,6 @@ export async function maybeShowVoiceModelUpgradeToast(voice: ToastVoicePort): Pr
       action: {
         label: ready ? t("settings.voice.model.use") : t("common.download"),
         onClick: () => {
-          dismissVoiceModelBanner(upgrade.fromModelId, upgrade.toModelId);
           void applyVoiceModelUpgrade(voice, upgrade, ready);
         },
       },

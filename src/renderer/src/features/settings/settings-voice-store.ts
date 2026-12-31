@@ -230,9 +230,9 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
   }
 
-  function save(patch: Partial<VoiceSettings>): void {
+  function save(patch: Partial<VoiceSettings>): Promise<boolean> {
     const current = state.settings;
-    if (!current) return;
+    if (!current) return Promise.resolve(false);
     const keepTinyAsrReady = tinyAsrInstalled(
       current,
       state.statuses.tinyasr?.phase,
@@ -250,10 +250,10 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setState((draft) => {
       draft.settings = next;
     });
-    void voicePort()
+    return voicePort()
       .voice.setSettings(next)
       .then((saved) => {
-        if (generation !== saveGeneration) return;
+        if (generation !== saveGeneration) return false;
         setState((draft) => {
           draft.settings = saved;
         });
@@ -272,6 +272,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             })
             .catch(() => undefined);
         }
+        return true;
       })
       .catch((error: unknown) => {
         if (generation === saveGeneration)
@@ -279,6 +280,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             draft.settings = current;
           });
         fail(error, "settings.voice.saveFailed");
+        return false;
       });
   }
 
@@ -484,11 +486,12 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       });
   }
 
-  function useModel(modelId: VoiceModelId): void {
-    save({ modelId });
+  function useModel(modelId: VoiceModelId, preferredLanguages?: WhisperLanguage[] | null): Promise<boolean> {
+    const result = save(preferredLanguages === undefined ? { modelId } : { modelId, preferredLanguages });
     const server = state.server;
     if (server?.routes.dictation)
       void saveServer({ address: server.address, apiKey: null, routes: { ...server.routes, dictation: false } });
+    return result;
   }
 
   function setCodexLive(codexLive: boolean): void {

@@ -2322,19 +2322,8 @@ export async function createApplicationServices({
   const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  let parakeetDownloaded: boolean | null = null;
-  let parakeetUltraDownloaded: boolean | null = null;
   let qwen3Downloaded: boolean | null = null;
   let whisperTurboDownloaded: boolean | null = null;
-  const isParakeetDownloaded = () => {
-    if (parakeetDownloaded === null) parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
-    return parakeetDownloaded;
-  };
-  const isParakeetUltraDownloaded = () => {
-    if (parakeetUltraDownloaded === null)
-      parakeetUltraDownloaded = hasVoiceModelFiles("parakeet-ultra", parakeetUltraDirectory);
-    return parakeetUltraDownloaded;
-  };
   const isQwen3Downloaded = () => {
     if (qwen3Downloaded === null) qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
     return qwen3Downloaded;
@@ -2348,7 +2337,11 @@ export async function createApplicationServices({
     join(userDataPath, "meet-model.json"),
     () => voice,
     () => voiceServer,
-    !isParakeetUltraDownloaded() && isParakeetDownloaded() ? "parakeet-tdt-0.6b-v3" : DEFAULT_MEET_MODEL_ID,
+    () =>
+      !hasVoiceModelFiles("parakeet-ultra", parakeetUltraDirectory) &&
+      hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory)
+        ? "parakeet-tdt-0.6b-v3"
+        : DEFAULT_MEET_MODEL_ID,
   );
   const modelReleaseCatalog = new ModelReleaseCatalog();
   const modelVisibility = new ModelVisibility({

@@ -240,6 +240,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #triedToReplace = false;
   #stopping = false;
   #cancelled = false;
+  #backgroundOnly = false;
 
   constructor(options: VoiceModelServiceOptions<Id>) {
     super();
@@ -271,10 +272,18 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     for (const path of retired) yield* voiceIO(() => rm(path, { force: true }));
   }).bind(this);
 
-  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (this: VoiceModelService<Id>) {
+  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (
+    this: VoiceModelService<Id>,
+    options?: { background?: boolean | undefined },
+  ) {
+    const background = options?.background === true;
     if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) return yield* Fiber.join(this.#preparation);
+    if (this.#preparation) {
+      if (!background) this.#backgroundOnly = false;
+      return yield* Fiber.join(this.#preparation);
+    }
     this.#cancelled = false;
+    this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete()) {
@@ -283,7 +292,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           return this.#copyStatus();
         }
         if (this.#stopping) {
-          this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
+          if (!this.#backgroundOnly)
+            this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
           return this.#copyStatus();
         }
         if (this.#cancelled) {
@@ -315,12 +325,22 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
           const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn(`Could not download the ${this.modelId} model.`, reason);
-          this.#setStatus({
-            phase: "error",
-            progress: null,
-            message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
-          });
+          if (!stopped)
+            logger.warn(
+              this.#backgroundOnly
+                ? `Could not download the ${this.modelId} model in the background.`
+                : `Could not download the ${this.modelId} model.`,
+              reason,
+            );
+          this.#setStatus(
+            this.#backgroundOnly
+              ? { phase: "missing", progress: null, message: null }
+              : {
+                  phase: "error",
+                  progress: null,
+                  message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
+                },
+          );
         }
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),

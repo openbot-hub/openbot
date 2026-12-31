@@ -501,7 +501,7 @@ function languageScore(model: CatalogModel, languages: readonly WhisperLanguage[
     const grade = model.grade(language);
     return sum + (grade === null ? 0 : GRADE_ORDER.length - GRADE_ORDER.indexOf(grade));
   }, 0);
-  return total * 20 + model.speed * 2 + (model.badge === "recommended" ? 1 : 0);
+  return total * 100 + (model.badge === "recommended" ? 10 : 0) + model.speed;
 }
 
 export function byLanguageFit<Model extends CatalogModel>(

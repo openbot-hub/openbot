@@ -226,7 +226,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       !existsSync(this.#addonPath)
     )
       return;
-    yield* this.#model.prepare().pipe(
+    yield* this.#model.prepare({ background: true }).pipe(
       Effect.catch(() => Effect.void),
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
