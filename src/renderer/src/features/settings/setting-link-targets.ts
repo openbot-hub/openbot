@@ -105,13 +105,15 @@ export function appSettingRowOpener(
     platform: AppInfo["platform"] | undefined;
     chatWindow: boolean;
     proactivity?: boolean;
-    meetEnabled?: boolean;
+    meetEnabled?: boolean | undefined;
+    networkRoute?: boolean;
   },
   openRow: (tab: SettingsTab, row: AppTextKey) => void,
 ): (settingId: AppSettingLinkId) => (() => void) | undefined {
   return (settingId) => {
     const current = surface();
     if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
+    if (settingId === "phones.network-route" && current.networkRoute === false) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
     const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
     const rowShown = row === undefined || settingsRowShown(row, current.platform, current.meetEnabled);

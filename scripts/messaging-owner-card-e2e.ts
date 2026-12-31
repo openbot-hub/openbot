@@ -1012,6 +1012,7 @@ try {
     { query: "server personality natural classic", serverPlace: "Personality: Response style" },
     { query: "shared rules for every agent", serverPlace: "Personality: About me and rules" },
     { query: "server timezone", serverPlace: "Timezone" },
+    { query: "turn off co-author", serverPlace: "Server agent defaults" },
     { query: "app studio experimental", serverPlace: "App Studio", chatPlace: "App Studio" },
     { query: "build interactive web app game share friends", serverPlace: "App Studio", chatPlace: "App Studio" },
     { query: "transfer server ownership", serverPlace: "Transfer ownership" },

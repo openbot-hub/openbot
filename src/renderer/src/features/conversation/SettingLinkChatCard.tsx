@@ -139,6 +139,33 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       const path = [agent?.name ?? "", t("agentSettings.title")].filter(Boolean);
       if (row.page) path.push(t(AGENT_SETTINGS_PAGE_TITLE[row.page]));
       const server = view.props.server;
+      if (!agent) {
+        return {
+          title: t(row.title),
+          path,
+          icon: AGENT_SETTING_ICONS[settingId],
+          open: undefined,
+          note: t("chat.settingLink.agentChatOnly"),
+        };
+      }
+      if (settingId === "agent.delete-history" && !view.props.onDeleteAgentHistory) {
+        return {
+          title: t(row.title),
+          path,
+          icon: AGENT_SETTING_ICONS[settingId],
+          open: undefined,
+          note: t("chat.settingLink.adminOnly"),
+        };
+      }
+      if (settingId === "agent.delete" && !view.props.onDeleteAgent) {
+        return {
+          title: t(row.title),
+          path,
+          icon: AGENT_SETTING_ICONS[settingId],
+          open: undefined,
+          note: platform.chatWindow ? t("agent.dock.openInMain") : t("chat.settingLink.adminOnly"),
+        };
+      }
       const adminOnly =
         server?.kind === "remote" &&
         !serverRoleCanAdminister(server) &&
@@ -147,12 +174,10 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
         title: t(row.title),
         path,
         icon: AGENT_SETTING_ICONS[settingId],
-        open: !agent
-          ? undefined
-          : adminOnly
-            ? () => toast.info(t("chat.settingLink.adminOnly"))
-            : () => props.onOpenAgentSetting(agent.id, settingId),
-        note: agent ? undefined : t("chat.settingLink.agentChatOnly"),
+        open: adminOnly
+          ? () => toast.info(t("chat.settingLink.adminOnly"))
+          : () => props.onOpenAgentSetting(agent.id, settingId),
+        note: undefined,
       };
     }
     if (settingId === "credits.explainer")

@@ -4559,7 +4559,7 @@ export class OpenBotToolRouter {
             : setting === "credits.explainer"
               ? "The card is in the chat. Its Open button shows a short explainer of OpenBot credits, on the desktop app and the web client. The OpenBot phone app shows no setting card and cannot sell credits, so in one or two sentences, answer the user's question about credits, and when they want more credits, tell them to buy them on a computer: the credits button in the narrow bar on the left, in the desktop app or at openbot.run/app. Do not describe the card or show it again."
               : SETTING_LINK_SCOPES[setting] !== "agent"
-                ? `The card is in the chat. On the OpenBot desktop app, its Open button shows the row in OpenBot Settings of the computer that shows the chat; the web client shows only where it is. ${SETTING_CARD_ANSWER_NEXT}`
+                ? `The card is in the chat. On the OpenBot desktop app, its Open button opens the row in OpenBot Settings of the computer that shows the chat; on the web client, its Open button opens the settings that openbot.run/app supports, and desktop-only settings show only where they are. ${SETTING_CARD_ANSWER_NEXT}`
                 : this.#channels.store.channelForThread(executionThreadId)
                   ? `The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. ${SETTING_CARD_ANSWER_NEXT}`
                   : `The card is in the chat. Its Open button shows the row in your agent settings in the side panel. ${SETTING_CARD_ANSWER_NEXT}`,

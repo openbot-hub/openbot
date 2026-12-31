@@ -264,7 +264,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `Desktop app: ${APP} > Voice > Speed.`,
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower speed",
-    phonePlace: `On the phone app: Settings > Voice > Conversation > Speech speed. ${PHONE_VOICE_PATH}`,
+    phonePlace: `On the phone app: Settings > Voice > Conversation > Reply speed. ${PHONE_VOICE_PATH}`,
   },
   "voice.turn-pause": {
     title: "Pause before sending",
@@ -681,7 +681,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "agent.delete-history": {
     title: "Delete history",
-    place: `${AGENT} > Advanced`,
+    place: `${AGENT} > Advanced. On a joined server, only the owner, an admin, or a member who can manage this agent sees this row.`,
     about: "Permanently deletes this agent's chat history (keeps its profile, instructions, skills and setup).",
     words: "delete wipe erase clear chat history messages permanently",
   },
@@ -1299,8 +1299,8 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place: `On a computer: ${SERVER_SETTINGS} > Sites. On the phone app: Server settings > Sites.`,
     about:
       "Any member can view and open static sites and shared App Studio apps published to openbot.site from this server. Only the owner or an admin can delete sites, manage live app credit caps and explore/remix visibility, or buy extra site slots with credits (computer only).",
-    words: "sites hosted site openbot.site publish static web app slots remix live",
-    foundWithoutServerWord: ["sites", "openbot.site"],
+    words: "sites site hosted publish static web app slots remix live",
+    foundWithoutServerWord: ["sites"],
   },
   {
     title: "Calendar feed",
@@ -1561,9 +1561,10 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about:
       "Only the owner or an admin. Set server-wide defaults and Set all for Local scripts (Off/View only/Full + hourly request limit), Agent starts new chats, Show the plan before long tasks (with auto-start delay), Steer agents while they work, Credit OpenBot in git commits (co-author), Agents on this server limit, Credits spending approval (allow credits, spend threshold, ask when needed), remote server Speech recognition and Google Meet STT models, and on computer bulk Model and effort and Agent voices.",
     words:
-      "defaults agent limit max agents co-author coauthor git commits credits approval threshold spend plan auto start steer local scripts hourly rate bulk models voices",
+      "defaults agent limit max agents co author authored coauthor git commits credits approval threshold spend plan auto start steer local scripts hourly rate bulk models voices",
     matchesQuery: (query) =>
-      query.some((term) => hits(term, ["coauthor", "co-author", "coauthored"])) ||
+      query.some((term) => hits(term, ["coauthor", "coauthored"])) ||
+      (query.includes("co") && query.some((term) => hits(term, ["author", "authored"]))) ||
       (query.some((term) => hits(term, ["agent", "agents"])) &&
         query.some((term) => hits(term, ["limit", "defaults", "bulk", "voices", "credits"]))) ||
       (query.some((term) => hits(term, ["credit", "credits"])) &&

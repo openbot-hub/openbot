@@ -358,6 +358,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   let pageRoot: HTMLDivElement | undefined;
 
   function openPage(target: AgentSettingsPage): void {
+    const currentReveal = untrack(() => props.reveal);
+    if (currentReveal) settledRevealNonce = currentReveal.nonce;
     setPage(target);
     queueMicrotask(() =>
       (
@@ -368,20 +370,19 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   }
 
+  let settledRevealNonce: number | null = null;
   let lastRevealKey: string | null = null;
   createEffect(
     () => {
       const reveal = props.reveal;
-      if (!reveal) return null;
+      if (!reveal || reveal.nonce === settledRevealNonce) return null;
       const legacyMemory = reveal.settingId === "agent.builtin-memory" && props.builtinMemoryEditable === true;
       return { reveal, legacyMemory };
     },
     (target) => {
-      if (!target) {
-        lastRevealKey = null;
-        return;
-      }
+      if (!target) return;
       const { reveal, legacyMemory } = target;
+      if (reveal.nonce === settledRevealNonce) return;
       const key = `${reveal.nonce}:${reveal.settingId}:${legacyMemory ? "1" : "0"}`;
       if (key === lastRevealKey) return;
       lastRevealKey = key;
@@ -395,20 +396,35 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           : AGENT_SETTING_LINK_ROWS[reveal.settingId];
       const pageShown = untrack(page) === row.page;
       setPage(row.page);
-      if (untrack(() => props.detailOpen)) return;
+      if (untrack(() => props.detailOpen)) {
+        settledRevealNonce = reveal.nonce;
+        return;
+      }
       const root = pageRoot;
       if (!root) return;
       if (!row.match) {
+        settledRevealNonce = reveal.nonce;
         if (row.page) openPage(row.page);
         return;
       }
       const label = t(row.match);
-      if (pageShown && revealSettingRow(root, label)) return;
-      return waitForSettingRow(root, () => untrack(page) !== row.page || revealSettingRow(root, label));
+      if (pageShown && revealSettingRow(root, label)) {
+        settledRevealNonce = reveal.nonce;
+        return;
+      }
+      return waitForSettingRow(root, () => {
+        if (untrack(page) !== row.page || revealSettingRow(root, label)) {
+          settledRevealNonce = reveal.nonce;
+          return true;
+        }
+        return false;
+      });
     },
   );
 
   function closePage(): void {
+    const currentReveal = untrack(() => props.reveal);
+    if (currentReveal) settledRevealNonce = currentReveal.nonce;
     returnFocusPage = page();
     setPage(null);
   }

@@ -591,6 +591,7 @@ import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/w
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { createWrappedController } from "../wrapped/wrapped-controller";
+import type { WebAccountSettingsTab } from "./WebAccountSettings";
 import { WebAgentSettings } from "./WebAgentSettings";
 import { WebChannel } from "./WebChannel";
 import { WebConnectComputer } from "./WebConnectComputer";
@@ -1327,7 +1328,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
   let liveVoiceFocusNonce = 0;
   const [accountTabFocusRequest, setAccountTabFocusRequest] = createSignal<{
-    tab: "profile" | "preferences" | "referral";
+    tab: WebAccountSettingsTab;
     nonce: number;
   } | null>(null);
   let accountTabFocusNonce = 0;
@@ -1339,7 +1340,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setLiveVoiceFocusRequest(null);
     setAccountTabFocusRequest(null);
   });
-  function openAccountSettingsTab(tab: "profile" | "preferences" | "referral"): void {
+  function openAccountSettingsTab(tab: WebAccountSettingsTab): void {
     setAccountTabFocusRequest({ tab, nonce: ++accountTabFocusNonce });
     openAccountSettings();
   }
@@ -4136,6 +4137,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     showAgents();
     setCreating(true);
   }
+  const openKeyboardSettings = () => {
+    setKeyboardFocusRequest(++keyboardFocusNonce);
+    openAccountSettings();
+  };
   createSettingsShortcut(openAccountSettings);
   useWorkspaceShortcuts({
     canCreateAgent: createSupported,
@@ -4145,10 +4150,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       else if (layout.sidebarClosed()) layout.expandSidebar();
       else closeSidebar();
     },
-    showShortcuts: () => {
-      setKeyboardFocusRequest(++keyboardFocusNonce);
-      openAccountSettings();
-    },
+    showShortcuts: openKeyboardSettings,
   });
   createNeighborAgentShortcuts({
     order: () =>
@@ -4231,10 +4233,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const openLiveVoiceSettings = () => {
     setLiveVoiceFocusRequest(++liveVoiceFocusNonce);
-    openAccountSettings();
-  };
-  const openKeyboardSettings = () => {
-    setKeyboardFocusRequest(++keyboardFocusNonce);
     openAccountSettings();
   };
   const webSettingOpener = (id: string) => {
