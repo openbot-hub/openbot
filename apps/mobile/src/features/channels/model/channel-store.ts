@@ -368,8 +368,9 @@ export class MobileChannelStore {
   }
   private shownDraft(entry: Entry, parent: ChannelSummary, threadId: string) {
     const known = entry.drafts.get(threadId);
-    if (known && known.summary.members === parent.members && known.summary.archived === parent.archived) return known;
-    const summary = draftThreadSummary(parent, threadId, this.threadDrafts?.title() ?? "");
+    const fresh = draftThreadSummary(parent, threadId, this.threadDrafts?.title() ?? "");
+    const summary = known ? replaceEqualDeep(known.summary, fresh) : fresh;
+    if (known && summary === known.summary) return known;
     const shown = { summary, page: emptyThreadPage(summary) };
     entry.drafts.set(threadId, shown);
     return shown;

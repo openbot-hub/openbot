@@ -1169,6 +1169,13 @@ try {
     assert.deepEqual(store.channelView(SERVER, "thread-draft").page?.messages, []);
     await store.refresh(SERVER);
     assert.equal(count(CHANNEL_ROUTES.read), pageReads, "The phone read a thread that the host does not have.");
+    const draftSummary = store.channelView(SERVER, "thread-draft").summary;
+    assert.equal(draftSummary?.leadAgentId, agent.id);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary, draftSummary);
+    const { revision } = channelStore.update({ ...channelStore.get(threadChannelId), leadAgentId: null });
+    service.emit("event", { type: "channels-changed", channelId: threadChannelId, revision });
+    await waitFor(() => store.channelView(SERVER, threadChannelId).summary?.leadAgentId === null);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary?.leadAgentId, null, "A draft kept the old lead.");
     await store.makeDraftThread(SERVER, "thread-draft", "First words");
     const made = store.channelView(SERVER, "thread-draft");
     assert.equal(made.draft, false);
