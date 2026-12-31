@@ -550,6 +550,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "אילו שירותים יש בסביבת העבודה שלי ב-Render?",
   "marketplace.plugin.render.prompt.logs": "אילו שגיאות רשם שירות האינטרנט שלי ב-Render בשעה האחרונה?",
   "marketplace.plugin.render.prompt.deploy": "למה הפריסה האחרונה של השירות שלי ב-Render נכשלה?",
+  "marketplace.plugin.rock8cloud.tagline": "פריסות, מסדי נתונים, יומנים ודפים",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud מאפשר לסוכנים להציג פרויקטים ושירותים, לפרוס אפליקציות ממאגר שמתארח ב-Rock8Cloud או מ-GitHub, להוסיף PostgreSQL, Redis ואחסון S3, להגדיר משתני סביבה, לקרוא יומני בנייה וריצה, לחזור לגרסה קודמת ולפרסם דוחות כדפים בכתובת name.rock8cloud.page. הסוכנים יכולים גם להעביר עבודה על תכונה לסוכן תכנות בענן של Rock8Cloud, שפותח בקשת משיכה. כל משתמש מתחבר לחשבון Rock8Cloud שלו דרך הדפדפן ויכול לכבות הרשאות במסך ההסכמה. עם גישה מלאה, הסוכנים יכולים ליצור שירותים ומסדי נתונים, דבר שעשוי לעלות כסף, לשנות משתני סביבה ולמחוק שירותים לאחר אישור מפורש.",
+  "marketplace.plugin.rock8cloud.app":
+    "פרויקטים, פריסות, מסדי נתונים, יומנים ודפים, דרך שרת ה-MCP של Rock8Cloud עם התחברות בדפדפן.",
+  "marketplace.plugin.rock8cloud.prompt.services": "אילו שירותים פועלים בפרויקטים שלי ב-Rock8Cloud?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "למה הפריסה האחרונה של השירות שלי ב-Rock8Cloud נכשלה?",
+  "marketplace.plugin.rock8cloud.prompt.page": "פרסם את הדוח הזה כדף Rock8Cloud מוגן בסיסמה.",
   "marketplace.plugin.atlassian.tagline": "פריטי עבודה ב-Jira ודפי Confluence",
   "marketplace.plugin.atlassian.description":
     "Atlassian מאפשר לסוכנים לחפש ולקרוא פריטי עבודה ב-Jira, דפי Confluence ובקשות משיכה ב-Bitbucket וליצור או לעדכן פריטי עבודה, דפים והערות. כל משתמש מתחבר לחשבון Atlassian שלו דרך הדפדפן ומאשר את הגישה במסך הסכמה. הסוכנים מקבלים את ההרשאות של המשתמש: הם יכולים לשנות פריטי עבודה ודפים, לשנות הרשאות דפים ולמזג בקשות משיכה. כלים שמוחקים נתונים ב-Jira נשארים כבויים עד שמנהל הארגון מפעיל אותם. כל קריאה לכלי משתמשת בקרדיטים של Rovo.",

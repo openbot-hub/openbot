@@ -513,6 +513,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "我的 Render 工作區裡有哪些服務？",
   "marketplace.plugin.render.prompt.logs": "我的 Render Web 服務在過去一小時記錄了哪些錯誤？",
   "marketplace.plugin.render.prompt.deploy": "我的 Render 服務最近一次部署為什麼失敗？",
+  "marketplace.plugin.rock8cloud.tagline": "部署、資料庫、日誌與頁面",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud 讓助手列出專案和服務，從 Rock8Cloud 託管的儲存庫或 GitHub 部署應用，新增 PostgreSQL、Redis 和 S3 儲存，設定環境變數，讀取建置日誌和執行日誌，回滾版本，並將報告發布為 name.rock8cloud.page 上的頁面。助手還可以把功能開發交給 Rock8Cloud 的雲端程式設計助手，由它建立拉取請求。每位使用者透過瀏覽器登入自己的 Rock8Cloud 帳號，並可以在授權頁面關閉部分權限。擁有完全存取權限時，助手可以建立可能產生費用的服務和資料庫，修改環境變數，並在使用者明確確認後刪除服務。",
+  "marketplace.plugin.rock8cloud.app":
+    "透過 Rock8Cloud 的 MCP 伺服器和瀏覽器登入，提供專案、部署、資料庫、日誌與頁面。",
+  "marketplace.plugin.rock8cloud.prompt.services": "我的 Rock8Cloud 專案中有哪些服務正在執行？",
+  "marketplace.plugin.rock8cloud.prompt.failed": "我的 Rock8Cloud 服務上次部署為什麼失敗？",
+  "marketplace.plugin.rock8cloud.prompt.page": "將這份報告發布為受密碼保護的 Rock8Cloud 頁面。",
   "marketplace.plugin.atlassian.tagline": "Jira 工作項與 Confluence 頁面",
   "marketplace.plugin.atlassian.description":
     "Atlassian 讓助手搜尋和讀取 Jira 工作項、Confluence 頁面和 Bitbucket 拉取請求，並建立或更新工作項、頁面和評論。每位使用者透過瀏覽器登入自己的 Atlassian 帳號，並在授權頁面上批准訪問。助手擁有與該使用者相同的權限：可以修改工作項和頁面、修改頁面權限，以及合併拉取請求。刪除 Jira 資料的工具預設關閉，直到組織管理員將其開啟。每次呼叫工具都會消耗 Rovo 點數。",

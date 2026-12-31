@@ -536,6 +536,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "내 Render 워크스페이스에는 어떤 서비스가 있나요?",
   "marketplace.plugin.render.prompt.logs": "내 Render 웹 서비스가 지난 1시간 동안 기록한 오류는 무엇인가요?",
   "marketplace.plugin.render.prompt.deploy": "내 Render 서비스의 마지막 배포가 왜 실패했나요?",
+  "marketplace.plugin.rock8cloud.tagline": "배포, 데이터베이스, 로그 및 페이지",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud를 사용하면 에이전트가 프로젝트와 서비스를 조회하고, Rock8Cloud에서 호스팅하는 저장소 또는 GitHub에서 앱을 배포하고, PostgreSQL, Redis, S3 스토리지를 추가하고, 환경 변수를 설정하고, 빌드 로그와 런타임 로그를 읽고, 릴리스를 롤백하고, 보고서를 name.rock8cloud.page의 페이지로 게시할 수 있습니다. 기능 개발을 Rock8Cloud 클라우드 코딩 에이전트에 맡길 수도 있으며, 이 에이전트는 풀 리퀘스트를 엽니다. 각 사용자는 브라우저에서 자신의 Rock8Cloud 계정에 로그인하고 동의 화면에서 권한을 끌 수 있습니다. 전체 권한이 있으면 에이전트는 비용이 발생할 수 있는 서비스와 데이터베이스를 만들고, 환경 변수를 변경하고, 명시적인 확인 후 서비스를 삭제할 수 있습니다.",
+  "marketplace.plugin.rock8cloud.app":
+    "브라우저 로그인을 사용하는 Rock8Cloud MCP 서버를 통해 프로젝트, 배포, 데이터베이스, 로그, 페이지를 제공합니다.",
+  "marketplace.plugin.rock8cloud.prompt.services": "내 Rock8Cloud 프로젝트에서 어떤 서비스가 실행 중인가요?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "내 Rock8Cloud 서비스의 마지막 배포는 왜 실패했나요?",
+  "marketplace.plugin.rock8cloud.prompt.page": "이 보고서를 비밀번호로 보호된 Rock8Cloud 페이지로 게시해 줘.",
   "marketplace.plugin.atlassian.tagline": "Jira 업무 항목 및 Confluence 페이지",
   "marketplace.plugin.atlassian.description":
     "Atlassian을 사용하면 에이전트가 Jira 업무 항목, Confluence 페이지, Bitbucket 풀 리퀘스트를 검색하고 읽고, 업무 항목, 페이지, 댓글을 만들거나 업데이트할 수 있어요. 사용자는 각자 브라우저에서 자신의 Atlassian 계정으로 로그인하고 동의 화면에서 접근을 승인해요. 에이전트는 사용자와 같은 권한을 가져요. 업무 항목과 페이지를 변경하고, 페이지 권한을 변경하고, 풀 리퀘스트를 병합할 수 있어요. Jira 데이터를 삭제하는 도구는 조직 관리자가 켤 때까지 꺼져 있어요. 도구를 호출할 때마다 Rovo 크레딧을 사용해요.",

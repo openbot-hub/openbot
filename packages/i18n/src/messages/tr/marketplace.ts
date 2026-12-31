@@ -582,6 +582,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "Render çalışma alanımda hangi servisler var?",
   "marketplace.plugin.render.prompt.logs": "Render web servisim son bir saatte hangi hataları günlüğe yazdı?",
   "marketplace.plugin.render.prompt.deploy": "Render servisimin son dağıtımı neden başarısız oldu?",
+  "marketplace.plugin.rock8cloud.tagline": "Dağıtımlar, veritabanları, günlükler ve sayfalar",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud, ajanların projeleri ve servisleri listelemesini, uygulamaları Rock8Cloud'da barındırılan bir depodan ya da GitHub'dan dağıtmasını, PostgreSQL, Redis ve S3 depolama eklemesini, ortam değişkenlerini ayarlamasını, derleme ve çalışma zamanı günlüklerini okumasını, bir sürümü geri almasını ve raporları name.rock8cloud.page adresinde sayfa olarak yayımlamasını sağlar. Ajanlar bir özelliğin geliştirilmesini, pull request açan bir Rock8Cloud bulut kodlama ajanına da devredebilir. Her kullanıcı tarayıcıdan kendi Rock8Cloud hesabına giriş yapar ve onay ekranında izinleri kapatabilir. Tam erişimle ajanlar ücretli olabilecek servisler ve veritabanları oluşturabilir, ortam değişkenlerini değiştirebilir ve açık bir onaydan sonra servisleri silebilir.",
+  "marketplace.plugin.rock8cloud.app":
+    "Tarayıcıdan giriş yapılan Rock8Cloud MCP sunucusu üzerinden projeler, dağıtımlar, veritabanları, günlükler ve sayfalar.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Rock8Cloud projelerimde hangi servisler çalışıyor?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "Rock8Cloud servisimin son dağıtımı neden başarısız oldu?",
+  "marketplace.plugin.rock8cloud.prompt.page": "Bu raporu parola korumalı bir Rock8Cloud sayfası olarak yayımla.",
   "marketplace.plugin.atlassian.tagline": "Jira iş öğeleri ve Confluence sayfaları",
   "marketplace.plugin.atlassian.description":
     "Atlassian, ajanların Jira iş öğelerini, Confluence sayfalarını ve Bitbucket çekme isteklerini aramasına ve okumasına, iş öğeleri, sayfalar ve yorumlar oluşturmasına veya güncellemesine olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Atlassian hesabında oturum açar ve erişimi bir onay ekranında onaylar. Ajanlar kullanıcıyla aynı yetkilere sahiptir: iş öğelerini ve sayfaları değiştirebilir, sayfa izinlerini değiştirebilir ve çekme isteklerini birleştirebilirler. Jira verilerini silen araçlar, bir kuruluş yöneticisi açana kadar kapalı kalır. Her araç çağrısı Rovo kredisi kullanır.",

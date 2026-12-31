@@ -37,6 +37,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "netlify",
   "railway",
   "render",
+  "rock8cloud",
   "cloud66",
   "context7",
   "huggingface",

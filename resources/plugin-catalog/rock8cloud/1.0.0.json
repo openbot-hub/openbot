@@ -1,0 +1,33 @@
+{
+  "slug": "rock8cloud",
+  "name": "Rock8Cloud",
+  "tagline": "Deploys, databases, logs and pages",
+  "description": "Rock8Cloud lets agents list projects and services, deploy apps from a Rock8Cloud-hosted repository or from GitHub, add PostgreSQL, Redis and S3 storage, set environment variables, read build and runtime logs, roll back a release, and publish reports as pages at name.rock8cloud.page. Agents can also hand feature work to a Rock8Cloud cloud coding agent that opens a pull request. Each user signs in to their own Rock8Cloud account through the browser and can turn permissions off on the consent screen. With full access, agents can create services and databases, which can cost money, change environment variables, and delete services after an explicit confirmation.",
+  "category": "coding",
+  "creatorName": "Rock8Cloud",
+  "iconUrl": "https://raw.githubusercontent.com/rock8-cloud/rock8cloud-plugin/main/assets/logo.png",
+  "version": "1.0.0",
+  "prompts": [
+    { "id": "prompt-services", "text": "Which services are running in my Rock8Cloud projects?" },
+    { "id": "prompt-failed", "text": "Why did the last deploy of my Rock8Cloud service fail?" },
+    { "id": "prompt-page", "text": "Publish this report as a password-protected Rock8Cloud page." }
+  ],
+  "apps": [
+    {
+      "id": "app-rock8cloud-mcp",
+      "name": "Rock8Cloud",
+      "description": "Projects, deployments, databases, logs and pages, over Rock8Cloud's MCP server with browser sign-in.",
+      "iconUrl": "https://raw.githubusercontent.com/rock8-cloud/rock8cloud-plugin/main/assets/logo.png",
+      "server": {
+        "name": "rock8cloud",
+        "transport": "http",
+        "url": "https://app.rock8.cloud/mcp",
+        "auth": [{ "id": "rock8cloud-oauth", "kind": "link", "label": "Sign in" }]
+      }
+    }
+  ],
+  "websiteUrl": "https://rock8.cloud",
+  "privacyPolicyUrl": "https://rock8.cloud/privacy",
+  "termsUrl": "https://rock8.cloud/terms",
+  "skills": []
+}

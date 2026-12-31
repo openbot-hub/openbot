@@ -619,6 +619,16 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "Render ish maydonimda qaysi xizmatlar bor?",
   "marketplace.plugin.render.prompt.logs": "Oxirgi bir soatda Render veb-xizmatim qanday xatolarni yozib qoldirdi?",
   "marketplace.plugin.render.prompt.deploy": "Render xizmatimning oxirgi joylashtiruvi nega muvaffaqiyatsiz tugadi?",
+  "marketplace.plugin.rock8cloud.tagline": "Joylashtirishlar, maʼlumotlar bazalari, jurnallar va sahifalar",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud agentlarga loyihalar va xizmatlar roʻyxatini koʻrish, ilovalarni Rock8Cloud da joylashgan repozitoriydan yoki GitHub dan joylashtirish, PostgreSQL, Redis va S3 xotirasini qoʻshish, muhit oʻzgaruvchilarini sozlash, yigʻish va ishlash vaqti jurnallarini oʻqish, relizni oldingi versiyaga qaytarish hamda hisobotlarni name.rock8cloud.page dagi sahifalar sifatida nashr qilish imkonini beradi. Agentlar funksiya ustidagi ishni pull-request ochadigan Rock8Cloud bulutli dasturlash agentiga ham topshirishi mumkin. Har bir foydalanuvchi brauzer orqali oʻz Rock8Cloud hisobiga kiradi va rozilik ekranida ruxsatlarni oʻchirib qoʻyishi mumkin. Toʻliq kirish bilan agentlar pullik boʻlishi mumkin boʻlgan xizmatlar va maʼlumotlar bazalarini yaratishi, muhit oʻzgaruvchilarini oʻzgartirishi hamda aniq tasdiqlashdan keyin xizmatlarni oʻchirishi mumkin.",
+  "marketplace.plugin.rock8cloud.app":
+    "Brauzer orqali kiriladigan Rock8Cloud MCP serveri orqali loyihalar, joylashtirishlar, maʼlumotlar bazalari, jurnallar va sahifalar.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Rock8Cloud loyihalarimda qaysi xizmatlar ishlayapti?",
+  "marketplace.plugin.rock8cloud.prompt.failed":
+    "Rock8Cloud xizmatimning oxirgi joylashtiruvi nega muvaffaqiyatsiz tugadi?",
+  "marketplace.plugin.rock8cloud.prompt.page":
+    "Ushbu hisobotni parol bilan himoyalangan Rock8Cloud sahifasi sifatida nashr qil.",
   "marketplace.plugin.atlassian.tagline": "Jira ish elementlari va Confluence sahifalari",
   "marketplace.plugin.atlassian.description":
     "Atlassian agentlarga Jira ish elementlari, Confluence sahifalari va Bitbucket pull-requestlarini qidirish va oʻqish hamda ish elementlari, sahifalar va izohlarni yaratish yoki yangilash imkonini beradi. Har bir foydalanuvchi brauzer orqali oʻz Atlassian hisobiga kiradi va rozilik ekranida kirishni tasdiqlaydi. Agentlar foydalanuvchi bilan bir xil ruxsatlarni oladi: ular ish elementlari va sahifalarni oʻzgartirishi, sahifa ruxsatlarini oʻzgartirishi va pull-requestlarni birlashtirishi mumkin. Jira maʼlumotlarini oʻchiruvchi vositalar tashkilot administratori ularni yoqmaguncha oʻchiq qoladi. Har bir vosita chaqiruvi Rovo kreditlarini sarflaydi.",

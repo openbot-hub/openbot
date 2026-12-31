@@ -593,6 +593,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "¿Qué servicios hay en mi espacio de trabajo de Render?",
   "marketplace.plugin.render.prompt.logs": "¿Qué errores registró mi servicio web de Render en la última hora?",
   "marketplace.plugin.render.prompt.deploy": "¿Por qué falló el último despliegue de mi servicio de Render?",
+  "marketplace.plugin.rock8cloud.tagline": "Despliegues, bases de datos, logs y páginas",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud permite a los agentes listar proyectos y servicios, desplegar apps desde un repositorio alojado en Rock8Cloud o desde GitHub, añadir PostgreSQL, Redis y almacenamiento S3, definir variables de entorno, leer logs de compilación y de ejecución, revertir una versión y publicar informes como páginas en name.rock8cloud.page. Los agentes también pueden pasar el trabajo de una funcionalidad a un agente de programación en la nube de Rock8Cloud que abre una pull request. Cada usuario inicia sesión en su propia cuenta de Rock8Cloud desde el navegador y puede desactivar permisos en la pantalla de consentimiento. Con acceso completo, los agentes pueden crear servicios y bases de datos, lo que puede tener coste, cambiar variables de entorno y eliminar servicios tras una confirmación explícita.",
+  "marketplace.plugin.rock8cloud.app":
+    "Proyectos, despliegues, bases de datos, logs y páginas, a través del servidor MCP de Rock8Cloud con inicio de sesión en el navegador.",
+  "marketplace.plugin.rock8cloud.prompt.services": "¿Qué servicios se están ejecutando en mis proyectos de Rock8Cloud?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "¿Por qué falló el último despliegue de mi servicio de Rock8Cloud?",
+  "marketplace.plugin.rock8cloud.prompt.page":
+    "Publica este informe como una página de Rock8Cloud protegida con contraseña.",
   "marketplace.plugin.atlassian.tagline": "Elementos de trabajo de Jira y páginas de Confluence",
   "marketplace.plugin.atlassian.description":
     "Atlassian permite a los agentes buscar y leer elementos de trabajo de Jira, páginas de Confluence y pull requests de Bitbucket, y crear o actualizar elementos de trabajo, páginas y comentarios. Cada usuario inicia sesión en su propia cuenta de Atlassian desde el navegador y aprueba el acceso en una pantalla de consentimiento. Los agentes tienen los mismos permisos que el usuario: pueden cambiar elementos de trabajo y páginas, cambiar los permisos de las páginas y fusionar pull requests. Las herramientas que eliminan datos de Jira siguen desactivadas hasta que un administrador de la organización las activa. Cada llamada a una herramienta consume créditos de Rovo.",

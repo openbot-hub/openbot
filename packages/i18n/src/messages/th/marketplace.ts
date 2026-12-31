@@ -530,6 +530,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "เวิร์กสเปซ Render ของฉันมีบริการอะไรบ้าง",
   "marketplace.plugin.render.prompt.logs": "web service ของ Render ของฉันบันทึกข้อผิดพลาดอะไรในชั่วโมงที่ผ่านมา",
   "marketplace.plugin.render.prompt.deploy": "ทำไมการ deploy ครั้งล่าสุดของบริการ Render ของฉันจึงล้มเหลว",
+  "marketplace.plugin.rock8cloud.tagline": "การ deploy ฐานข้อมูล บันทึก และหน้าเว็บ",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud ช่วยให้เอเจนต์แสดงรายการโปรเจกต์และบริการ deploy แอปจากรีโพสิทอรีที่โฮสต์บน Rock8Cloud หรือจาก GitHub เพิ่ม PostgreSQL, Redis และพื้นที่จัดเก็บ S3 ตั้งค่าตัวแปรสภาพแวดล้อม อ่านบันทึกการบิลด์และบันทึกขณะทำงาน ย้อนกลับรีลีส และเผยแพร่รายงานเป็นหน้าเว็บที่ name.rock8cloud.page นอกจากนี้เอเจนต์ยังส่งต่องานพัฒนาฟีเจอร์ให้เอเจนต์เขียนโค้ดบนคลาวด์ของ Rock8Cloud ซึ่งจะเปิด pull request ได้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Rock8Cloud ของตนเองผ่านเบราว์เซอร์ และปิดสิทธิ์บางส่วนได้ในหน้าขอความยินยอม เมื่อมีสิทธิ์เข้าถึงเต็มรูปแบบ เอเจนต์สามารถสร้างบริการและฐานข้อมูลซึ่งอาจมีค่าใช้จ่าย เปลี่ยนตัวแปรสภาพแวดล้อม และลบบริการหลังจากได้รับการยืนยันอย่างชัดเจน",
+  "marketplace.plugin.rock8cloud.app":
+    "โปรเจกต์ การ deploy ฐานข้อมูล บันทึก และหน้าเว็บ ผ่านเซิร์ฟเวอร์ MCP ของ Rock8Cloud พร้อมการลงชื่อเข้าใช้ในเบราว์เซอร์",
+  "marketplace.plugin.rock8cloud.prompt.services": "โปรเจกต์ Rock8Cloud ของฉันมีบริการอะไรที่กำลังทำงานอยู่บ้าง",
+  "marketplace.plugin.rock8cloud.prompt.failed": "ทำไมการ deploy ครั้งล่าสุดของบริการ Rock8Cloud ของฉันจึงล้มเหลว",
+  "marketplace.plugin.rock8cloud.prompt.page": "เผยแพร่รายงานนี้เป็นหน้า Rock8Cloud ที่ป้องกันด้วยรหัสผ่าน",
   "marketplace.plugin.atlassian.tagline": "Jira work item และหน้า Confluence",
   "marketplace.plugin.atlassian.description":
     "Atlassian ช่วยให้เอเจนต์ค้นหาและอ่าน Jira work item หน้า Confluence และ pull request ใน Bitbucket และสร้างหรืออัปเดต work item หน้า และความคิดเห็น ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Atlassian ของตัวเองผ่านเบราว์เซอร์และอนุมัติการเข้าถึงในหน้าขอความยินยอม เอเจนต์ได้รับสิทธิ์เดียวกับผู้ใช้: เปลี่ยน work item และหน้า เปลี่ยนสิทธิ์ของหน้า และ merge pull request ได้ เครื่องมือที่ลบข้อมูล Jira จะปิดอยู่จนกว่าผู้ดูแลองค์กรจะเปิด การเรียกใช้เครื่องมือแต่ละครั้งใช้เครดิต Rovo",

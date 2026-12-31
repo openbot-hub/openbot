@@ -596,6 +596,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.logs":
     "Kesalahan apa yang dicatat layanan web Render saya dalam satu jam terakhir?",
   "marketplace.plugin.render.prompt.deploy": "Mengapa penerapan terakhir layanan Render saya gagal?",
+  "marketplace.plugin.rock8cloud.tagline": "Penerapan, database, log, dan halaman",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud memungkinkan agen menampilkan daftar proyek dan layanan, menerapkan aplikasi dari repositori yang di-hosting di Rock8Cloud atau dari GitHub, menambahkan PostgreSQL, Redis, dan penyimpanan S3, mengatur variabel lingkungan, membaca log build dan runtime, mengembalikan rilis sebelumnya, serta memublikasikan laporan sebagai halaman di name.rock8cloud.page. Agen juga dapat menyerahkan pengerjaan fitur kepada agen coding cloud Rock8Cloud yang membuka pull request. Setiap pengguna masuk ke akun Rock8Cloud miliknya melalui browser dan dapat menonaktifkan izin di layar persetujuan. Dengan akses penuh, agen dapat membuat layanan dan database, yang dapat dikenai biaya, mengubah variabel lingkungan, dan menghapus layanan setelah konfirmasi yang jelas.",
+  "marketplace.plugin.rock8cloud.app":
+    "Proyek, penerapan, database, log, dan halaman, melalui server MCP Rock8Cloud dengan masuk lewat browser.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Layanan apa saja yang berjalan di proyek Rock8Cloud saya?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "Mengapa penerapan terakhir layanan Rock8Cloud saya gagal?",
+  "marketplace.plugin.rock8cloud.prompt.page":
+    "Publikasikan laporan ini sebagai halaman Rock8Cloud yang dilindungi kata sandi.",
   "marketplace.plugin.atlassian.tagline": "Item kerja Jira dan halaman Confluence",
   "marketplace.plugin.atlassian.description":
     "Atlassian memungkinkan agen mencari dan membaca item kerja Jira, halaman Confluence, dan pull request Bitbucket, serta membuat atau memperbarui item kerja, halaman, dan komentar. Setiap pengguna masuk ke akun Atlassian sendiri melalui browser dan menyetujui akses di layar persetujuan. Agen mendapat izin yang sama dengan pengguna. Agen dapat mengubah item kerja dan halaman, mengubah izin halaman, serta menggabungkan pull request. Alat untuk menghapus data Jira tetap nonaktif hingga admin organisasi mengaktifkannya. Setiap panggilan alat menggunakan kredit Rovo.",

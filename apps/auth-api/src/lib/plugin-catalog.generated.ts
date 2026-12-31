@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "3a0c4ece6880aa8d2f5b7149f2c30110a5f5a4ab44b552768b227dab6c72834c",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -58,6 +58,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "netlify", version: "1.0.0", featured: false },
     { slug: "railway", version: "1.0.0", featured: false },
     { slug: "render", version: "1.0.0", featured: false },
+    { slug: "rock8cloud", version: "1.0.0", featured: false },
     { slug: "cloud66", version: "1.0.0", featured: false },
     { slug: "context7", version: "1.0.0", featured: false },
     { slug: "huggingface", version: "1.0.0", featured: false },
@@ -1737,6 +1738,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://render.com",
     privacyPolicyUrl: "https://render.com/privacy",
     termsUrl: "https://render.com/terms",
+    skills: [],
+  },
+  rock8cloud: {
+    slug: "rock8cloud",
+    name: "Rock8Cloud",
+    tagline: "Deploys, databases, logs and pages",
+    description:
+      "Rock8Cloud lets agents list projects and services, deploy apps from a Rock8Cloud-hosted repository or from GitHub, add PostgreSQL, Redis and S3 storage, set environment variables, read build and runtime logs, roll back a release, and publish reports as pages at name.rock8cloud.page. Agents can also hand feature work to a Rock8Cloud cloud coding agent that opens a pull request. Each user signs in to their own Rock8Cloud account through the browser and can turn permissions off on the consent screen. With full access, agents can create services and databases, which can cost money, change environment variables, and delete services after an explicit confirmation.",
+    category: "coding",
+    creatorName: "Rock8Cloud",
+    iconUrl: "https://raw.githubusercontent.com/rock8-cloud/rock8cloud-plugin/main/assets/logo.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-services", text: "Which services are running in my Rock8Cloud projects?" },
+      { id: "prompt-failed", text: "Why did the last deploy of my Rock8Cloud service fail?" },
+      { id: "prompt-page", text: "Publish this report as a password-protected Rock8Cloud page." },
+    ],
+    apps: [
+      {
+        id: "app-rock8cloud-mcp",
+        name: "Rock8Cloud",
+        description:
+          "Projects, deployments, databases, logs and pages, over Rock8Cloud's MCP server with browser sign-in.",
+        iconUrl: "https://raw.githubusercontent.com/rock8-cloud/rock8cloud-plugin/main/assets/logo.png",
+        server: {
+          name: "rock8cloud",
+          transport: "http",
+          url: "https://app.rock8.cloud/mcp",
+          auth: [{ id: "rock8cloud-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://rock8.cloud",
+    privacyPolicyUrl: "https://rock8.cloud/privacy",
+    termsUrl: "https://rock8.cloud/terms",
     skills: [],
   },
   cloud66: {

@@ -569,6 +569,14 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "ما الخدمات الموجودة في مساحة عمل Render الخاصة بي؟",
   "marketplace.plugin.render.prompt.logs": "ما الأخطاء التي سجّلتها خدمة الويب على Render في الساعة الأخيرة؟",
   "marketplace.plugin.render.prompt.deploy": "لماذا فشل آخر نشر لخدمتي على Render؟",
+  "marketplace.plugin.rock8cloud.tagline": "عمليات النشر وقواعد البيانات والسجلات والصفحات",
+  "marketplace.plugin.rock8cloud.description":
+    "يتيح Rock8Cloud للوكلاء عرض المشاريع والخدمات، ونشر التطبيقات من مستودع مستضاف على Rock8Cloud أو من GitHub، وإضافة PostgreSQL وRedis وتخزين S3، وضبط متغيرات البيئة، وقراءة سجلات البناء والتشغيل، والتراجع عن إصدار، ونشر التقارير كصفحات على name.rock8cloud.page. ويمكن للوكلاء أيضًا إسناد العمل على ميزة إلى وكيل برمجة سحابي من Rock8Cloud يفتح طلب سحب. يسجّل كل مستخدم الدخول إلى حساب Rock8Cloud الخاص به عبر المتصفح ويمكنه إيقاف الأذونات في شاشة الموافقة. مع الوصول الكامل، يمكن للوكلاء إنشاء خدمات وقواعد بيانات قد تترتب عليها تكاليف، وتغيير متغيرات البيئة، وحذف الخدمات بعد تأكيد صريح.",
+  "marketplace.plugin.rock8cloud.app":
+    "المشاريع وعمليات النشر وقواعد البيانات والسجلات والصفحات، عبر خادم MCP الخاص بـ Rock8Cloud مع تسجيل الدخول في المتصفح.",
+  "marketplace.plugin.rock8cloud.prompt.services": "ما الخدمات التي تعمل في مشاريعي على Rock8Cloud؟",
+  "marketplace.plugin.rock8cloud.prompt.failed": "لماذا فشل آخر نشر لخدمتي على Rock8Cloud؟",
+  "marketplace.plugin.rock8cloud.prompt.page": "انشر هذا التقرير كصفحة Rock8Cloud محمية بكلمة مرور.",
   "marketplace.plugin.atlassian.tagline": "عناصر عمل Jira وصفحات Confluence",
   "marketplace.plugin.atlassian.description":
     "يتيح Atlassian للوكلاء البحث في عناصر عمل Jira وصفحات Confluence وطلبات السحب في Bitbucket وقراءتها، وإنشاء عناصر العمل والصفحات والتعليقات أو تحديثها. يسجّل كل مستخدم الدخول إلى حساب Atlassian الخاص به عبر المتصفح ويوافق على الوصول في شاشة الموافقة. يحصل الوكلاء على أذونات المستخدم نفسها: يمكنهم تغيير عناصر العمل والصفحات، وتغيير أذونات الصفحات، ودمج طلبات السحب. تبقى الأدوات التي تحذف بيانات Jira متوقفة حتى يفعّلها مسؤول المؤسسة. يستهلك كل استدعاء أداة أرصدة Rovo.",

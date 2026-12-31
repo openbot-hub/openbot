@@ -587,6 +587,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "自分の Render ワークスペースにはどのサービスがありますか？",
   "marketplace.plugin.render.prompt.logs": "Render の Web サービスが直近 1 時間に記録したエラーは何ですか？",
   "marketplace.plugin.render.prompt.deploy": "Render サービスの最後のデプロイが失敗したのはなぜですか？",
+  "marketplace.plugin.rock8cloud.tagline": "デプロイ、データベース、ログ、ページ",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud を使うと、エージェントはプロジェクトとサービスを一覧表示し、Rock8Cloud がホストするリポジトリまたは GitHub からアプリをデプロイし、PostgreSQL、Redis、S3 ストレージを追加し、環境変数を設定し、ビルドログとランタイムログを読み、リリースをロールバックし、レポートを name.rock8cloud.page のページとして公開できます。機能の開発を Rock8Cloud のクラウドコーディングエージェントに任せることもでき、このエージェントはプルリクエストを作成します。各ユーザーはブラウザーで自分の Rock8Cloud アカウントにサインインし、同意画面で権限をオフにできます。フルアクセスの場合、エージェントは費用が発生する可能性のあるサービスやデータベースを作成し、環境変数を変更し、明示的な確認の後にサービスを削除できます。",
+  "marketplace.plugin.rock8cloud.app":
+    "プロジェクト、デプロイ、データベース、ログ、ページを、ブラウザーでサインインする Rock8Cloud の MCP サーバーで提供します。",
+  "marketplace.plugin.rock8cloud.prompt.services": "自分の Rock8Cloud プロジェクトではどのサービスが動いていますか？",
+  "marketplace.plugin.rock8cloud.prompt.failed": "Rock8Cloud のサービスの前回のデプロイが失敗したのはなぜですか？",
+  "marketplace.plugin.rock8cloud.prompt.page":
+    "このレポートをパスワードで保護された Rock8Cloud ページとして公開してください。",
   "marketplace.plugin.atlassian.tagline": "Jira の作業項目と Confluence のページ",
   "marketplace.plugin.atlassian.description":
     "Atlassian を使うと、エージェントは Jira の作業項目、Confluence のページ、Bitbucket のプルリクエストを検索して読み、作業項目、ページ、コメントを作成または更新できます。各ユーザーはブラウザーで自分の Atlassian アカウントにサインインし、同意画面でアクセスを承認します。エージェントはユーザーと同じ権限を持ちます。作業項目とページの変更、ページの権限の変更、プルリクエストのマージができます。Jira のデータを削除するツールは、組織の管理者がオンにするまでオフのままです。ツールを呼び出すたびに Rovo クレジットを使います。",

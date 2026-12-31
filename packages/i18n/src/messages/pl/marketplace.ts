@@ -594,6 +594,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.logs":
     "Jakie błędy zapisała moja usługa webowa na Render w ciągu ostatniej godziny?",
   "marketplace.plugin.render.prompt.deploy": "Dlaczego ostatnie wdrożenie mojej usługi na Render się nie powiodło?",
+  "marketplace.plugin.rock8cloud.tagline": "Wdrożenia, bazy danych, logi i strony",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud pozwala agentom wyświetlać projekty i usługi, wdrażać aplikacje z repozytorium hostowanego w Rock8Cloud lub z GitHuba, dodawać PostgreSQL, Redis i magazyn S3, ustawiać zmienne środowiskowe, czytać logi kompilacji i działania, wycofywać wydanie oraz publikować raporty jako strony pod adresem name.rock8cloud.page. Agenci mogą też przekazać pracę nad funkcją chmurowemu agentowi programistycznemu Rock8Cloud, który otwiera pull request. Każdy użytkownik loguje się w przeglądarce na własne konto Rock8Cloud i może wyłączyć uprawnienia na ekranie zgody. Przy pełnym dostępie agenci mogą tworzyć usługi i bazy danych, co może generować koszty, zmieniać zmienne środowiskowe i usuwać usługi po wyraźnym potwierdzeniu.",
+  "marketplace.plugin.rock8cloud.app":
+    "Projekty, wdrożenia, bazy danych, logi i strony przez serwer MCP Rock8Cloud z logowaniem w przeglądarce.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Jakie usługi działają w moich projektach Rock8Cloud?",
+  "marketplace.plugin.rock8cloud.prompt.failed":
+    "Dlaczego ostatnie wdrożenie mojej usługi w Rock8Cloud się nie powiodło?",
+  "marketplace.plugin.rock8cloud.prompt.page": "Opublikuj ten raport jako stronę Rock8Cloud chronioną hasłem.",
   "marketplace.plugin.atlassian.tagline": "Elementy pracy w Jira i strony Confluence",
   "marketplace.plugin.atlassian.description":
     "Atlassian pozwala agentom wyszukiwać i czytać elementy pracy w Jira, strony Confluence i pull requesty w Bitbucket oraz tworzyć i aktualizować elementy pracy, strony i komentarze. Każdy użytkownik loguje się na własne konto Atlassian przez przeglądarkę i zatwierdza dostęp na ekranie zgody. Agenci mają takie same uprawnienia jak użytkownik: mogą zmieniać elementy pracy i strony, zmieniać uprawnienia stron i scalać pull requesty. Narzędzia, które usuwają dane Jira, pozostają wyłączone, dopóki administrator organizacji ich nie włączy. Każde wywołanie narzędzia zużywa kredyty Rovo.",

@@ -574,6 +574,14 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.render.prompt.services": "Which services are in my Render workspace?",
   "marketplace.plugin.render.prompt.logs": "Which errors did my Render web service log in the last hour?",
   "marketplace.plugin.render.prompt.deploy": "Why did the last deploy of my Render service fail?",
+  "marketplace.plugin.rock8cloud.tagline": "Deploys, databases, logs and pages",
+  "marketplace.plugin.rock8cloud.description":
+    "Rock8Cloud lets agents list projects and services, deploy apps from a Rock8Cloud-hosted repository or from GitHub, add PostgreSQL, Redis and S3 storage, set environment variables, read build and runtime logs, roll back a release, and publish reports as pages at name.rock8cloud.page. Agents can also hand feature work to a Rock8Cloud cloud coding agent that opens a pull request. Each user signs in to their own Rock8Cloud account through the browser and can turn permissions off on the consent screen. With full access, agents can create services and databases, which can cost money, change environment variables, and delete services after an explicit confirmation.",
+  "marketplace.plugin.rock8cloud.app":
+    "Projects, deployments, databases, logs and pages, over Rock8Cloud's MCP server with browser sign-in.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Which services are running in my Rock8Cloud projects?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "Why did the last deploy of my Rock8Cloud service fail?",
+  "marketplace.plugin.rock8cloud.prompt.page": "Publish this report as a password-protected Rock8Cloud page.",
   "marketplace.plugin.atlassian.tagline": "Jira work items and Confluence pages",
   "marketplace.plugin.atlassian.description":
     "Atlassian lets agents search and read Jira work items, Confluence pages and Bitbucket pull requests, and create or update work items, pages and comments. Each user signs in to their own Atlassian account through the browser and approves the access on a consent screen. Agents get the same permissions as the user: they can change work items and pages, change page permissions, and merge pull requests. Tools that delete Jira data stay off until an organization admin turns them on. Each tool call uses Rovo credits.",

@@ -40,6 +40,7 @@
     { "slug": "netlify", "version": "1.0.0", "featured": false },
     { "slug": "railway", "version": "1.0.0", "featured": false },
     { "slug": "render", "version": "1.0.0", "featured": false },
+    { "slug": "rock8cloud", "version": "1.0.0", "featured": false },
     { "slug": "cloud66", "version": "1.0.0", "featured": false },
     { "slug": "context7", "version": "1.0.0", "featured": false },
     { "slug": "huggingface", "version": "1.0.0", "featured": false },

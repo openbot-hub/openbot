@@ -608,6 +608,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.logs":
     "Welche Fehler hat mein Render-Webdienst in der letzten Stunde protokolliert?",
   "marketplace.plugin.render.prompt.deploy": "Warum ist das letzte Deployment meines Render-Dienstes fehlgeschlagen?",
+  "marketplace.plugin.rock8cloud.tagline": "Deployments, Datenbanken, Logs und Seiten",
+  "marketplace.plugin.rock8cloud.description":
+    "Mit Rock8Cloud können Agenten Projekte und Dienste auflisten, Apps aus einem bei Rock8Cloud gehosteten Repository oder aus GitHub deployen, PostgreSQL, Redis und S3-Speicher hinzufügen, Umgebungsvariablen setzen, Build- und Laufzeit-Logs lesen, ein Release zurückrollen und Berichte als Seiten unter name.rock8cloud.page veröffentlichen. Agenten können Feature-Arbeit auch an einen Cloud-Coding-Agenten von Rock8Cloud übergeben, der einen Pull Request öffnet. Jede Person meldet sich im Browser bei ihrem eigenen Rock8Cloud-Konto an und kann Berechtigungen im Zustimmungsdialog abschalten. Mit vollem Zugriff können Agenten Dienste und Datenbanken anlegen, was Kosten verursachen kann, Umgebungsvariablen ändern und Dienste nach ausdrücklicher Bestätigung löschen.",
+  "marketplace.plugin.rock8cloud.app":
+    "Projekte, Deployments, Datenbanken, Logs und Seiten über den MCP-Server von Rock8Cloud mit Anmeldung im Browser.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Welche Dienste laufen in meinen Rock8Cloud-Projekten?",
+  "marketplace.plugin.rock8cloud.prompt.failed":
+    "Warum ist das letzte Deployment meines Rock8Cloud-Dienstes fehlgeschlagen?",
+  "marketplace.plugin.rock8cloud.prompt.page": "Veröffentliche diesen Bericht als passwortgeschützte Rock8Cloud-Seite.",
   "marketplace.plugin.atlassian.tagline": "Jira-Arbeitselemente und Confluence-Seiten",
   "marketplace.plugin.atlassian.description":
     "Mit Atlassian durchsuchen und lesen Agenten Jira-Arbeitselemente, Confluence-Seiten und Bitbucket-Pull-Requests und erstellen oder aktualisieren Arbeitselemente, Seiten und Kommentare. Jeder Nutzer meldet sich im Browser bei seinem eigenen Atlassian-Konto an und bestätigt den Zugriff auf einer Zustimmungsseite. Agenten haben dieselben Rechte wie der Nutzer: Sie können Arbeitselemente und Seiten ändern, Seitenberechtigungen ändern und Pull-Requests mergen. Tools, die Jira-Daten löschen, bleiben aus, bis ein Organisationsadmin sie einschaltet. Jeder Tool-Aufruf verbraucht Rovo-Credits.",

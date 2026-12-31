@@ -577,6 +577,15 @@ export const messages = {
   "marketplace.plugin.render.prompt.services": "Welke services staan er in mijn Render-werkruimte?",
   "marketplace.plugin.render.prompt.logs": "Welke fouten heeft mijn Render-webservice het afgelopen uur gelogd?",
   "marketplace.plugin.render.prompt.deploy": "Waarom is de laatste deploy van mijn Render-service mislukt?",
+  "marketplace.plugin.rock8cloud.tagline": "Deployments, databases, logs en pagina's",
+  "marketplace.plugin.rock8cloud.description":
+    "Met Rock8Cloud kunnen agents projecten en services weergeven, apps deployen vanuit een door Rock8Cloud gehoste repository of vanuit GitHub, PostgreSQL, Redis en S3-opslag toevoegen, omgevingsvariabelen instellen, build- en runtimelogs lezen, een release terugdraaien en rapporten publiceren als pagina's op name.rock8cloud.page. Agents kunnen ook werk aan een feature overdragen aan een cloud-codeeragent van Rock8Cloud die een pull request opent. Elke gebruiker meldt zich in de browser aan bij het eigen Rock8Cloud-account en kan rechten uitzetten in het toestemmingsscherm. Met volledige toegang kunnen agents services en databases aanmaken, wat geld kan kosten, omgevingsvariabelen wijzigen en services verwijderen na een uitdrukkelijke bevestiging.",
+  "marketplace.plugin.rock8cloud.app":
+    "Projecten, deployments, databases, logs en pagina's, via de MCP-server van Rock8Cloud met aanmelding in de browser.",
+  "marketplace.plugin.rock8cloud.prompt.services": "Welke services draaien er in mijn Rock8Cloud-projecten?",
+  "marketplace.plugin.rock8cloud.prompt.failed": "Waarom is de laatste deployment van mijn Rock8Cloud-service mislukt?",
+  "marketplace.plugin.rock8cloud.prompt.page":
+    "Publiceer dit rapport als een met een wachtwoord beveiligde Rock8Cloud-pagina.",
   "marketplace.plugin.atlassian.tagline": "Jira-werkitems en Confluence-pagina’s",
   "marketplace.plugin.atlassian.description":
     "Met Atlassian kunnen agents Jira-werkitems, Confluence-pagina’s en Bitbucket-pull requests zoeken en lezen, en werkitems, pagina’s en opmerkingen maken of bijwerken. Elke gebruiker logt via de browser in met een eigen Atlassian-account en keurt de toegang goed op een toestemmingsscherm. Agents krijgen dezelfde rechten als de gebruiker: ze kunnen werkitems en pagina’s wijzigen, paginarechten wijzigen en pull requests mergen. Tools die Jira-data verwijderen blijven uit tot een organisatiebeheerder ze aanzet. Elke toolaanroep gebruikt Rovo-credits.",
