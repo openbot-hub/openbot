@@ -388,7 +388,9 @@ export function createLayeredVoiceCall(
       asked = callId;
       lastAsked = text;
       const earlier = unfinished;
-      sent = [earlier, text].filter(Boolean).join(" ");
+      const heardIn = sessionId;
+      const whole = [earlier, text].filter(Boolean).join(" ");
+      sent = whole;
       unfinished = "";
       language = spoken.language;
       const firstSpoken = lines.find((line) => line.type === "say" && line.text);
@@ -397,7 +399,7 @@ export function createLayeredVoiceCall(
         voice.askLayeredVoice({
           sessionId: voiceSessionId,
           callId,
-          text,
+          text: voiceSessionId === heardIn ? text : whole,
           ...(recordingDraftId ? { recordingDraftId } : {}),
           ...(held ? { overReply: true } : {}),
           ...unheard(missed, news),
@@ -421,8 +423,8 @@ export function createLayeredVoiceCall(
         }
         return true;
       } catch {
-        if (disposed && earlier) keepWords(earlier);
-        else unfinished = earlier;
+        if (!disposed && sessionId === heardIn) unfinished = earlier;
+        else if (earlier) keepWords(earlier);
         if (asked === callId) {
           settleReply("answered");
           asked = undefined;
