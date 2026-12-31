@@ -57,6 +57,7 @@ export const messages = {
     other: "{count} solicitações",
   },
   "mobile.marketplace.yours.empty": "Os apps que você conecta aparecem aqui primeiro.",
+  "mobile.marketplace.yours.loadFailed": "Alguns dos seus apps não foram carregados.",
   "mobile.marketplace.yours.addMore": "Adicionar mais",
   "mobile.marketplace.yours.search": "Buscar nos seus apps",
   "mobile.marketplace.yours.moveToFront": "Mover para o início",

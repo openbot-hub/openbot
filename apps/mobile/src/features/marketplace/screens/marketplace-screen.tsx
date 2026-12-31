@@ -104,7 +104,8 @@ function SearchResults({ serverId, catalog, installed, yours, actions }: Content
   const found = settings.length > 0 || own.length > 0;
   return (
     <View className="gap-6">
-      <LoadFailedLine loads={[yours, catalog]} />
+      <LoadFailedLine load={yours} message="mobile.marketplace.yours.loadFailed" />
+      <LoadFailedLine load={catalog} />
       {settings.length > 0 ? (
         <View>
           <MarketplaceHeading title={t("mobile.app.route.settings")} />
@@ -181,7 +182,8 @@ function Overview({ serverId, catalog, installed, yours, actions }: ContentProps
   return (
     <View className="gap-6">
       <YourAppsGrid serverId={serverId} yours={yours} actions={actions} />
-      <LoadFailedLine loads={[yours, catalog]} />
+      <LoadFailedLine load={yours} message="mobile.marketplace.yours.loadFailed" />
+      <LoadFailedLine load={catalog} />
       <View className="gap-3">
         <MarketplaceHeading title={t("mobile.marketplace.yours.addMore")} />
         <View

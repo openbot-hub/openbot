@@ -54,7 +54,7 @@ export function MarketplaceAppsScreen() {
         }
       >
         <View className="gap-6">
-          <LoadFailedLine loads={[yours]} />
+          <LoadFailedLine load={yours} message="mobile.marketplace.yours.loadFailed" />
           {needYou.length > 0 ? (
             <View>
               <MarketplaceHeading title={t("mobile.server.threads.section.needsYou")} />

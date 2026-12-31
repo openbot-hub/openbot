@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { one: "Barcha ilovalar ({count})", other: "Barcha ilovalar ({count})" },
   "mobile.marketplace.yours.requests": { one: "{count} so‘rov", other: "{count} so‘rov" },
   "mobile.marketplace.yours.empty": "Ulagan ilovalaringiz avval shu yerda ko‘rinadi.",
+  "mobile.marketplace.yours.loadFailed": "Ba’zi ilovalaringiz yuklanmadi.",
   "mobile.marketplace.yours.addMore": "Yana qo‘shish",
   "mobile.marketplace.yours.search": "Ilovalaringizdan qidirish",
   "mobile.marketplace.yours.moveToFront": "Boshiga o‘tkazish",

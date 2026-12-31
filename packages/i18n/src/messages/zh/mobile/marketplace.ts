@@ -50,6 +50,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "全部 {count} 个应用" },
   "mobile.marketplace.yours.requests": { other: "{count} 个请求" },
   "mobile.marketplace.yours.empty": "你连接的应用会先显示在这里。",
+  "mobile.marketplace.yours.loadFailed": "部分应用未能加载。",
   "mobile.marketplace.yours.addMore": "添加更多",
   "mobile.marketplace.yours.search": "搜索你的应用",
   "mobile.marketplace.yours.moveToFront": "移到最前",

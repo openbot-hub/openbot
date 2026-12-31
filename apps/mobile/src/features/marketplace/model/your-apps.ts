@@ -4,6 +4,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { CONNECTOR_STATUS_KEYS, isChatConnector } from "@/features/servers/model/connectors";
 import type { ConnectorRow } from "@/features/servers/model/use-connector-rows";
 import type { MarketplaceListing } from "./marketplace-listings";
+import type { MobilePlugin } from "./plugin-catalog.generated";
 import { claimedByPlugin, pluginInstalled } from "./plugin-connect";
 
 type AppListing = Extract<MarketplaceListing, { kind: "app" }>;
@@ -65,14 +66,21 @@ function connectorApp(listing: AppListing, row: ConnectorRow): YourApp {
   };
 }
 
+function worksOnlySignedIn(plugin: MobilePlugin): boolean {
+  return plugin.apps.every(({ server: { auth = [] } }) => auth.length > 0 && auth.every(({ kind }) => kind === "link"));
+}
+
 function mcpApp(
   listing: AppListing,
   servers: readonly McpServerConfig[],
   signedOut: ReadonlySet<string>,
 ): YourApp | null {
+  const signInOnly = listing.source === "plugin" && worksOnlySignedIn(listing.plugin);
   const [server, ...more] = servers;
   if (!server) return null;
-  const refused = servers.find((config) => config.enabled && signedOut.has(config.id));
+  const refused = servers.find(
+    (config) => signInOnly && config.enabled && config.headers.length === 0 && signedOut.has(config.id),
+  );
   const single = more.length === 0;
   return {
     listing,
@@ -94,7 +102,7 @@ export function connectedApps({
   servers: readonly McpServerConfig[];
   signIns: readonly McpSignInState[];
 }): YourApp[] {
-  const signedOut = new Set(signIns.filter((state) => state.needsSignIn === true).map((state) => state.mcpServerId));
+  const signedOut = new Set(signIns.filter((state) => !state.signedIn).map((state) => state.mcpServerId));
   return listings.flatMap((listing): YourApp[] => {
     if (listing.kind !== "app") return [];
     if (listing.source === "connector") {

@@ -50,6 +50,7 @@ export const messages = defineMessages("mobile.marketplace", {
   "mobile.marketplace.yours.all": { one: "All {count} app", other: "All {count} apps" },
   "mobile.marketplace.yours.requests": { one: "{count} request", other: "{count} requests" },
   "mobile.marketplace.yours.empty": "Apps that you connect show here first.",
+  "mobile.marketplace.yours.loadFailed": "Some of your apps did not load.",
   "mobile.marketplace.yours.addMore": "Add more",
   "mobile.marketplace.yours.search": "Search your apps",
   "mobile.marketplace.yours.moveToFront": "Move to front",

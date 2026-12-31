@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "全部 {count} 個應用" },
   "mobile.marketplace.yours.requests": { other: "{count} 個請求" },
   "mobile.marketplace.yours.empty": "你連線的應用會先顯示在這裡。",
+  "mobile.marketplace.yours.loadFailed": "部分應用未能載入。",
   "mobile.marketplace.yours.addMore": "新增更多",
   "mobile.marketplace.yours.search": "搜尋你的應用",
   "mobile.marketplace.yours.moveToFront": "移到最前",

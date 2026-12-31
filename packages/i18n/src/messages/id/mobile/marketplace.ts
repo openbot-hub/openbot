@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "Semua {count} aplikasi" },
   "mobile.marketplace.yours.requests": { other: "{count} permintaan" },
   "mobile.marketplace.yours.empty": "Aplikasi yang Anda hubungkan tampil di sini lebih dulu.",
+  "mobile.marketplace.yours.loadFailed": "Beberapa aplikasi Anda tidak dimuat.",
   "mobile.marketplace.yours.addMore": "Tambah lagi",
   "mobile.marketplace.yours.search": "Cari di aplikasi Anda",
   "mobile.marketplace.yours.moveToFront": "Pindahkan ke depan",

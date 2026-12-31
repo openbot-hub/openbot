@@ -35,7 +35,7 @@ export function MarketplaceCategoryScreen() {
   return (
     <MarketplacePage title={title}>
       <View className="gap-6">
-        <LoadFailedLine loads={[catalog]} />
+        <LoadFailedLine load={catalog} />
         <ListingResults
           catalog={catalog}
           listings={listings}

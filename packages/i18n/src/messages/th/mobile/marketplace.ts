@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "แอปทั้งหมด {count} แอป" },
   "mobile.marketplace.yours.requests": { other: "{count} คำขอ" },
   "mobile.marketplace.yours.empty": "แอปที่คุณเชื่อมต่อจะแสดงที่นี่ก่อน",
+  "mobile.marketplace.yours.loadFailed": "แอปบางส่วนของคุณโหลดไม่สำเร็จ",
   "mobile.marketplace.yours.addMore": "เพิ่มอีก",
   "mobile.marketplace.yours.search": "ค้นหาแอปของคุณ",
   "mobile.marketplace.yours.moveToFront": "ย้ายไปหน้าสุด",

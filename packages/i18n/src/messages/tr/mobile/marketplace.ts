@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { one: "Tüm uygulamalar ({count})", other: "Tüm uygulamalar ({count})" },
   "mobile.marketplace.yours.requests": { one: "{count} istek", other: "{count} istek" },
   "mobile.marketplace.yours.empty": "Bağladığın uygulamalar önce burada görünür.",
+  "mobile.marketplace.yours.loadFailed": "Bazı uygulamaların yüklenmedi.",
   "mobile.marketplace.yours.addMore": "Daha fazla ekle",
   "mobile.marketplace.yours.search": "Uygulamalarında ara",
   "mobile.marketplace.yours.moveToFront": "Başa taşı",

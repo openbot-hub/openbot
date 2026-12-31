@@ -65,6 +65,7 @@ export const messages = {
     other: "{count} طلب",
   },
   "mobile.marketplace.yours.empty": "تظهر هنا أولاً التطبيقات التي تربطها.",
+  "mobile.marketplace.yours.loadFailed": "لم يتم تحميل بعض تطبيقاتك.",
   "mobile.marketplace.yours.addMore": "إضافة المزيد",
   "mobile.marketplace.yours.search": "البحث في تطبيقاتك",
   "mobile.marketplace.yours.moveToFront": "نقل إلى المقدمة",

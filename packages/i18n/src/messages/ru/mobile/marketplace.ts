@@ -61,6 +61,7 @@ export const messages = {
     other: "{count} запроса",
   },
   "mobile.marketplace.yours.empty": "Подключённые приложения появляются здесь первыми.",
+  "mobile.marketplace.yours.loadFailed": "Некоторые из ваших приложений не загрузились.",
   "mobile.marketplace.yours.addMore": "Добавить ещё",
   "mobile.marketplace.yours.search": "Поиск по вашим приложениям",
   "mobile.marketplace.yours.moveToFront": "В начало",

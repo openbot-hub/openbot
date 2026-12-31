@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { one: "Alle {count} app", other: "Alle {count} apps" },
   "mobile.marketplace.yours.requests": { one: "{count} verzoek", other: "{count} verzoeken" },
   "mobile.marketplace.yours.empty": "Apps die je koppelt, staan hier als eerste.",
+  "mobile.marketplace.yours.loadFailed": "Sommige van je apps zijn niet geladen.",
   "mobile.marketplace.yours.addMore": "Meer toevoegen",
   "mobile.marketplace.yours.search": "Zoeken in je apps",
   "mobile.marketplace.yours.moveToFront": "Naar voren",

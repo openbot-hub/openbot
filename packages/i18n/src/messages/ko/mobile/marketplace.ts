@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "앱 {count}개 모두 보기" },
   "mobile.marketplace.yours.requests": { other: "요청 {count}개" },
   "mobile.marketplace.yours.empty": "연결한 앱이 여기에 먼저 표시됩니다.",
+  "mobile.marketplace.yours.loadFailed": "일부 앱을 불러오지 못했습니다.",
   "mobile.marketplace.yours.addMore": "더 추가",
   "mobile.marketplace.yours.search": "내 앱 검색",
   "mobile.marketplace.yours.moveToFront": "맨 앞으로 이동",

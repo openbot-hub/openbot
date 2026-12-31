@@ -55,6 +55,7 @@ export const messages = {
   },
   "mobile.marketplace.yours.requests": { one: "בקשה אחת", two: "שתי בקשות", other: "{count} בקשות" },
   "mobile.marketplace.yours.empty": "אפליקציות שמחברים מופיעות כאן ראשונות.",
+  "mobile.marketplace.yours.loadFailed": "חלק מהאפליקציות שלך לא נטענו.",
   "mobile.marketplace.yours.addMore": "הוספת עוד",
   "mobile.marketplace.yours.search": "חיפוש באפליקציות שלך",
   "mobile.marketplace.yours.moveToFront": "העברה להתחלה",

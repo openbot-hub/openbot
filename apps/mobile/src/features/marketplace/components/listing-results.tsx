@@ -1,3 +1,4 @@
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Button, Spinner } from "heroui-native";
 import { View } from "react-native";
 import { RetryLine } from "@/shared/components/states/state-views";
@@ -30,18 +31,17 @@ function ListingRows({
 
 type LoadState = Pick<MarketplaceCatalog, "failed" | "retrying"> & { refetch: () => Promise<unknown> };
 
-export function LoadFailedLine({ loads }: { loads: readonly LoadState[] }) {
+export function LoadFailedLine({
+  load,
+  message = "mobile.marketplace.loadFailed",
+}: {
+  load: LoadState;
+  message?: MobileTextKey;
+}) {
   const { t } = useText();
-  const failed = loads.filter((load) => load.failed);
-  return failed.length > 0 ? (
+  return load.failed ? (
     <View className="px-5">
-      <RetryLine
-        message={t("mobile.marketplace.loadFailed")}
-        retrying={failed.some((load) => load.retrying)}
-        onRetry={() => {
-          for (const load of failed) void load.refetch();
-        }}
-      />
+      <RetryLine message={t(message)} retrying={load.retrying} onRetry={() => void load.refetch()} />
     </View>
   ) : null;
 }

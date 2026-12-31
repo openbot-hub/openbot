@@ -51,6 +51,7 @@ export const messages = {
   "mobile.marketplace.yours.all": { other: "すべてのアプリ（{count}）" },
   "mobile.marketplace.yours.requests": { other: "リクエスト{count}件" },
   "mobile.marketplace.yours.empty": "接続したアプリがここに最初に表示されます。",
+  "mobile.marketplace.yours.loadFailed": "一部のアプリを読み込めませんでした。",
   "mobile.marketplace.yours.addMore": "さらに追加",
   "mobile.marketplace.yours.search": "使用中のアプリを検索",
   "mobile.marketplace.yours.moveToFront": "先頭に移動",

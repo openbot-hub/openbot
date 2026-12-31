@@ -234,7 +234,7 @@ no promoted card, no install counts and no "popular" shelf.
 - **Your apps** is a grid like the home screen of a phone: a 60 pt icon and the name, 4 in a row. A tap opens
   the settings of the app, not its listing. A state that is not normal shows as a badge and a word under the
   name: a request, "Sign in", "Needs attention", "Paused" or "Off". Color is never the only sign. "Sign in"
-  shows only when the host reports `needsSignIn`.
+  shows only for a catalog app that works with a sign-in only, has no key, and is not signed in on the host.
 - The page shows 12 apps (3 rows). In a wide window it shows 2 longer rows. More apps add one line, "All 27
   apps", with the number that needs the user, and a chevron that opens the Your apps page. Do not unfold the
   list in place: it moves the folders too far down.
