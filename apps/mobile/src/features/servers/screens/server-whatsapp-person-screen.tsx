@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCSSVariable } from "uniwind";
 import { WhatsAppActionError } from "@/features/servers/components/whatsapp-action-error";
@@ -20,6 +20,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
@@ -33,6 +34,7 @@ function PersonPage({ server, query, connection, account }: WhatsAppNumber) {
   const { senderId } = useLocalSearchParams<{ senderId: string }>();
   const { removeWhatsAppSender, setWhatsAppGroupEveryMessage, setWhatsAppSenderReadOnly } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
+  const navigation = useNavigation();
   const { workspaceId } = connection;
   const sender = account?.allowedSenders.find((entry) => entry.id === senderId);
   if (!sender)
@@ -62,8 +64,13 @@ function PersonPage({ server, query, connection, account }: WhatsAppNumber) {
         await removeWhatsAppSender({ workspaceId, senderId: sender.id }, server.id);
       })
       .then((done) => {
-        if (done && router.canGoBack()) router.back();
+        if (done && navigation.isFocused() && router.canGoBack()) router.back();
       });
+  const confirmRemove = () =>
+    showConfirmSheet(whatsappSenderName(sender), undefined, [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("mobile.server.connectors.whatsapp.removeSender"), style: "destructive", onPress: remove },
+    ]);
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: whatsappSenderName(sender) }} />
@@ -89,7 +96,7 @@ function PersonPage({ server, query, connection, account }: WhatsAppNumber) {
         </SettingsSection>
       ) : null}
       <SettingsSection footer={choices.length > 0 ? undefined : details}>
-        <SettingsRow disclosure={false} disabled={action.busy} onPress={remove}>
+        <SettingsRow disclosure={false} disabled={action.busy} onPress={confirmRemove}>
           <Typography.Paragraph className="text-danger-text">
             {t("mobile.server.connectors.whatsapp.removeSender")}
           </Typography.Paragraph>

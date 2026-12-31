@@ -6,7 +6,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { connectionKind, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import { APP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
-import { router, Stack } from "expo-router";
+import { router, Stack, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -76,6 +76,7 @@ function NumberPage({ server, query, overview, connection, account }: WhatsAppNu
     answerWhatsAppRequest,
   } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
+  const navigation = useNavigation();
   const reconnectOffers = useReconnectOffers(overview.connections);
   const serverId = server.id;
   const { workspaceId } = connection;
@@ -125,7 +126,7 @@ function NumberPage({ server, query, overview, connection, account }: WhatsAppNu
         style: "destructive",
         onPress: () =>
           void run(() => disconnectWhatsAppNumber({ workspaceId, keepOrchestrator }, serverId)).then((done) => {
-            if (done && router.canGoBack()) router.back();
+            if (done && navigation.isFocused() && router.canGoBack()) router.back();
           }),
       },
     ]);
@@ -374,15 +375,18 @@ function SendersSection({
           : t("mobile.server.connectors.whatsapp.note")
       }
     >
-      {senders.slice(0, SENDERS_SHOWN).map((sender) => (
-        <WhatsAppSenderRow
-          key={sender.id}
-          serverId={serverId}
-          workspaceId={workspaceId}
-          sender={sender}
-          disabled={busy}
-        />
-      ))}
+      {senders
+        .slice(-SENDERS_SHOWN)
+        .reverse()
+        .map((sender) => (
+          <WhatsAppSenderRow
+            key={sender.id}
+            serverId={serverId}
+            workspaceId={workspaceId}
+            sender={sender}
+            disabled={busy}
+          />
+        ))}
       {senders.length === 0 ? (
         <SettingsRow disclosure={false}>
           <Typography.Paragraph className="text-grouped-secondary">

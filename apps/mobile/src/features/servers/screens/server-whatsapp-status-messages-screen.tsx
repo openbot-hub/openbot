@@ -19,14 +19,37 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 
-export function ServerWhatsAppStatusMessagesScreen() {
-  return <WhatsAppNumberBoundary>{(number) => <StatusMessagesPage {...number} />}</WhatsAppNumberBoundary>;
+type Draft = Partial<MessagingStatusTexts>;
+
+interface StatusMessagesDraft {
+  draft: Draft;
+  action: ReturnType<typeof useConnectorAction>;
+  onChange: (draft: Draft) => void;
+  onSaved: () => void;
 }
 
-function StatusMessagesPage(number: WhatsAppNumber) {
+export function ServerWhatsAppStatusMessagesScreen() {
+  const action = useConnectorAction(() => undefined);
+  const [draft, setDraft] = useState<Draft>({});
+  const leaving = useRef(false);
+  useDiscardGuard(Object.keys(draft).length > 0, { busy: () => action.busy, leaving: () => leaving.current });
+  const onSaved = () => {
+    leaving.current = true;
+    if (router.canGoBack()) router.back();
+  };
+  return (
+    <WhatsAppNumberBoundary>
+      {(number) => (
+        <StatusMessagesPage {...number} draft={draft} action={action} onChange={setDraft} onSaved={onSaved} />
+      )}
+    </WhatsAppNumberBoundary>
+  );
+}
+
+function StatusMessagesPage(props: WhatsAppNumber & StatusMessagesDraft) {
   const { t } = useText();
-  const { query, save } = useWhatsAppStatusMessages(number.server.id, number.connection.workspaceId);
-  if (query.data) return <StatusMessagesForm {...number} settings={query.data} save={save} />;
+  const { query, save } = useWhatsAppStatusMessages(props.server.id, props.connection.workspaceId);
+  if (query.data) return <StatusMessagesForm {...props} settings={query.data} save={save} />;
   return (
     <SettingsContent>
       {query.data === null ? (
@@ -45,20 +68,20 @@ function StatusMessagesPage(number: WhatsAppNumber) {
 function StatusMessagesForm({
   overview,
   account,
+  draft,
+  action,
+  onChange,
+  onSaved,
   settings,
   save,
-}: WhatsAppNumber & {
-  settings: MessagingStatusSettings;
-  save: (texts: Partial<MessagingStatusTexts>) => Promise<void>;
-}) {
+}: WhatsAppNumber &
+  StatusMessagesDraft & {
+    settings: MessagingStatusSettings;
+    save: (texts: Draft) => Promise<void>;
+  }) {
   const { t } = useText();
-  const action = useConnectorAction(() => undefined);
-  const [draft, setDraft] = useState<Partial<MessagingStatusTexts>>({});
-  const leaving = useRef(false);
   const texts = { ...settings.texts, ...draft };
-  const changes = messagingStatusChanges(settings.texts, texts);
-  const dirty = Object.keys(changes).length > 0;
-  useDiscardGuard(dirty, { busy: () => action.busy, leaving: () => leaving.current });
+  const dirty = Object.keys(draft).length > 0;
   const defaults = {
     ...settings.defaults,
     ...messagingNoticeDefaults(account?.failureNotices?.language, overview.noticeLanguageForAll),
@@ -66,12 +89,9 @@ function StatusMessagesForm({
   const submit = () => {
     if (!dirty || action.busy) return;
     void action
-      .perform(async () => {
-        await save(changes);
-        leaving.current = true;
-      })
+      .perform(() => save(draft))
       .then((done) => {
-        if (done && router.canGoBack()) router.back();
+        if (done) onSaved();
       });
   };
   return (
@@ -94,7 +114,7 @@ function StatusMessagesForm({
           value={texts[key]}
           onChangeText={(value) => {
             action.reset();
-            setDraft((previous) => ({ ...previous, [key]: value }));
+            onChange(messagingStatusChanges(settings.texts, { ...texts, [key]: value }));
           }}
         />
       ))}

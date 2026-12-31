@@ -28,7 +28,7 @@ function PeoplePage({ server, connection, account }: WhatsAppNumber) {
   const { t } = useText();
   const [search, setSearch] = useState("");
   const [all, setAll] = useState(false);
-  const senders = account?.allowedSenders ?? [];
+  const senders = [...(account?.allowedSenders ?? [])].reverse();
   const query = search.trim().toLocaleLowerCase();
   const found = query ? senders.filter((sender) => matches(sender, query)) : senders;
   const shown = all ? found : found.slice(0, FIRST_ROWS);
