@@ -53,7 +53,7 @@ export function SpeedSelect(props: {
       value={SPEED_OPTIONS[props.speed]}
       sameWidth={false}
       placement="bottom-end"
-      disabled={props.disabled}
+      disabled={props.disabled === true}
       disallowEmptySelection
       onOpenChange={(next) => {
         open = next;
