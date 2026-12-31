@@ -265,8 +265,12 @@ export class CuaDriverRuntime {
     return this.#state.permissions.filter((permission) => !permission.granted).map((permission) => permission.id);
   }
 
+  needsRestart(): boolean {
+    return this.#state.status === "restart-required";
+  }
+
   problemForAgent(): string | null {
-    if (this.#state.status !== "restart-required") return this.#state.message;
+    if (!this.needsRestart()) return this.#state.message;
     return sourceText(this.#options.extraServer ? "status.computerUse.restartServer" : "status.computerUse.restartApp");
   }
 

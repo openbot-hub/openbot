@@ -3837,6 +3837,7 @@ export async function createApplicationServices({
     computerUseForegroundInput,
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
     computerUseProblem: () => cuaDriver.problemForAgent(),
+    computerUseNeedsRestart: () => cuaDriver.needsRestart(),
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
     providerAccounts,

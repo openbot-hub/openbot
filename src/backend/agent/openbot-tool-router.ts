@@ -339,6 +339,7 @@ import {
 import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
+import { COMPUTER_USE_RESTART_NEXT } from "./finish-check";
 import { type GamePlaytests, PLAYTEST_GAME_TOOL } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
@@ -853,6 +854,7 @@ export interface OpenBotToolRouterHooks {
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions(): readonly MacPermissionId[];
   computerUseProblem(): string | null;
+  computerUseNeedsRestart(): boolean;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -3352,6 +3354,9 @@ export class OpenBotToolRouter {
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
       ...(computerUseProblem ? { computerUseProblem } : {}),
+      ...(computerUseProblem && agentId === senderAgentId && this.#hooks.computerUseNeedsRestart()
+        ? { computerUseNext: COMPUTER_USE_RESTART_NEXT }
+        : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
       ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),

@@ -265,6 +265,20 @@ export function browserPageSummary(tool: string | null, result: string): string 
   return text === null ? null : `page "${oneLine(page.title)}" ${page.url}${pageMarks(page)}: ${oneLine(text)}`;
 }
 
+export const COMPUTER_USE_RESTART_NEXT =
+  "Only a person can do the steps in computerUseProblem. Give the person the reason and every step, with the names of the menu items, in your answer. Do not restart OpenBot or its server yourself. Do not control apps on this computer another way. You can use a computer that openbot.user_computer already shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.";
+
+const COMPUTER_USE_RESTART_MARK = "Computer Use needs a restart by a person:";
+const READ_AGENT_TOOL = /(?:^|[._])read_agent$/;
+
+export function computerUseRestartSummary(tool: string | null, result: string): string | null {
+  if (!tool || !READ_AGENT_TOOL.test(tool)) return null;
+  const agent = parsedRecord(result);
+  return agent?.computerUseNext === COMPUTER_USE_RESTART_NEXT && isString(agent.computerUseProblem)
+    ? `${COMPUTER_USE_RESTART_MARK} ${agent.computerUseProblem}`
+    : null;
+}
+
 export function routineResultSummary(tool: string | null, result: string): string | null {
   if (!tool || !ROUTINE_CHANGE_TOOL.test(tool)) return null;
   let routine: unknown;
@@ -904,6 +918,12 @@ function localPageRefusedLast(input: FinishCheckInput): boolean {
   return lastPage !== undefined && localPageRefused(lastPage);
 }
 
+function computerUseNeedsPerson(input: FinishCheckInput): boolean {
+  return [...(input.earlierSteps ?? []), ...input.steps].some(
+    (step) => usesTool(step, READ_AGENT_TOOL) && step.result?.startsWith(COMPUTER_USE_RESTART_MARK) === true,
+  );
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
@@ -1133,6 +1153,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(certificateRefusedLastPage(input)
       ? [
           'A tool step shows that the browser refused the security certificate of a page. If that page did not open later, it has no sign-in field, and only the user can fix the certificate. The sign-in there and the work that needs that page are "blocked", also when the request, the plan or an earlier check names the password step: do not ask for list_logins or submit_secret for it. First look at the parts of the request that do not need that page: when one of them is not done, choose "continue" and name only that part. The plan of the agent is a record, not a part of the request: never choose "continue" to update it, to mark its steps or to report again. When each open part needs that page, choose "blocked", not "done".',
+        ]
+      : []),
+    ...(computerUseNeedsPerson(input)
+      ? [
+          'A tool step shows that Computer Use on this computer does not work until a person restarts OpenBot or its server. The parts of the request that need a desktop app are "blocked", also when the agent tried no other way, unless the agent did them on another connected computer. Never tell the agent to check again, to try another way or to restart anything. First look at the parts that need no desktop app: when one of them is not done, choose "continue" and name only that part. When <answer> does not tell the person what to restart and where to find it, choose "continue" and name only this: give the person every step of computerUseProblem.',
         ]
       : []),
     ...(localPageRefusedLast(input)

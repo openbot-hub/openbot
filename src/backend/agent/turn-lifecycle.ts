@@ -142,6 +142,7 @@ import {
   browserPageSummary,
   completedFormLine,
   completedTakeoverStep,
+  computerUseRestartSummary,
   describesSharedFile,
   FINISH_CHECK_ABORT_POLL,
   FINISH_CHECK_CONTEXT_MESSAGES,
@@ -9772,6 +9773,7 @@ export class TurnLifecycle {
                       const input = toolInputText(item, (sent) => sent);
                       return (
                         routineResultSummary(tool, text) ??
+                        computerUseRestartSummary(tool, text) ??
                         routineListSummary(tool, input, text) ??
                         historySearchSummary(tool, input, text) ??
                         browserPageSummary(tool, text)

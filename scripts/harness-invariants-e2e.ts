@@ -25,7 +25,11 @@ import {
   SHARED_COMPUTERS_START,
   withoutTurnContext,
 } from "../src/backend/agent/developer-instructions";
-import { finishCheckPrompt } from "../src/backend/agent/finish-check";
+import {
+  COMPUTER_USE_RESTART_NEXT,
+  computerUseRestartSummary,
+  finishCheckPrompt,
+} from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
@@ -822,6 +826,39 @@ const CASES: readonly CheckCase[] = [
 
       assert.ok(prompt.includes("Order Receipt"));
       assert.ok(prompt.includes("Total paid: 42 EUR"));
+    },
+  },
+  {
+    name: "finishCheckPrompt knows when only a person can restart Computer Use, and is the same for other requests",
+    run: () => {
+      const prompt = (tool: string, profile: Record<string, string>) => {
+        const text = JSON.stringify({ description: "x".repeat(4_000), ...profile });
+        return finishCheckPrompt({
+          request: ["Type 12 + 30 in Calculator."],
+          context: [],
+          steps: [
+            {
+              id: "step-1",
+              kind: "tool",
+              toolName: tool,
+              tool,
+              result: computerUseRestartSummary(tool, text) ?? "{}",
+              startedAt: "2026-12-31T10:00:00.000Z",
+              endedAt: "2026-12-31T10:00:01.000Z",
+            },
+          ],
+          plan: null,
+          answer: "Computer Use is not ready.",
+          continuations: 0,
+        });
+      };
+      const rule = "does not work until a person restarts OpenBot or its server";
+      const problem = { computerUseProblem: "macOS blocks clicks." };
+      const blocked = prompt("openbot.read_agent", { ...problem, computerUseNext: COMPUTER_USE_RESTART_NEXT });
+      assert.ok(blocked.includes(rule));
+      assert.ok(blocked.includes("macOS blocks clicks."));
+      assert.ok(!prompt("openbot.read_agent", problem).includes(rule));
+      assert.ok(!prompt("shell.read_file", { ...problem, computerUseNext: COMPUTER_USE_RESTART_NEXT }).includes(rule));
     },
   },
   {

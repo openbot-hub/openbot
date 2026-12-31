@@ -945,6 +945,7 @@ export interface AgentServiceOptions {
   computerUseForegroundInput?: boolean;
   computerUseMissingPermissions?: () => readonly MacPermissionId[];
   computerUseProblem?: () => string | null;
+  computerUseNeedsRestart?: () => boolean;
   codexIdleSessions?: { releaseAfterMs: number; idleLimit: number; retiredAppReleaseMs?: number };
   creditMedia?: CreditMediaGateway | null;
 }
@@ -4301,6 +4302,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
         computerUseProblem: () => options.computerUseProblem?.() ?? null,
+        computerUseNeedsRestart: () => options.computerUseNeedsRestart?.() ?? false,
         computerUseArrival: (agentId, threadId, externalThreadId) =>
           this.#threads.computerUseAwaitsRefresh(agentId, threadId, externalThreadId)
             ? this.#threads

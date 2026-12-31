@@ -3814,6 +3814,9 @@ ready, `computerUseProblem` gives the message of the driver state that Settings 
 and `computerUseMissingPermissions` names the missing macOS permissions. When macOS refuses an action
 although both are granted, that state has no message, because Settings has its own text for it, and
 `computerUseProblem` names what to restart: the extra server or OpenBot (#46841).
+Then `read_agent` for the caller itself also gives `computerUseNext`: only a person can do these steps, so
+the agent gives them in full and does not restart OpenBot. The finish check sees the reason too, and counts the
+parts of the request that need a desktop app as blocked.
 When Computer Use becomes ready
 during a turn, the session of that thread keeps its tools and instructions until the refresh after the
 turn. Then `read_agent` for the caller itself adds `computerUseNext`: the tools arrive with the next
