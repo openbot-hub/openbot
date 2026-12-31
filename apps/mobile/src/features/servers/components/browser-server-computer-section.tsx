@@ -1,8 +1,9 @@
-import type { BrowserServerComputer } from "@openbot/contracts/ipc";
 import { useState } from "react";
 import { useUniwind } from "uniwind";
-import { useBrowserServerComputer } from "@/features/servers/model/use-browser-server-computer";
-import { useBrowserComputerName } from "@/features/servers/model/use-server-browser-proxies";
+import {
+  useBrowserServerComputer,
+  useBrowserServerComputerStatus,
+} from "@/features/servers/model/use-browser-server-computer";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { haptics } from "@/shared/lib/haptics";
@@ -12,19 +13,11 @@ import { useText } from "@/shared/lib/text";
 export function BrowserServerComputerSection({ serverId }: { serverId: string }) {
   const { t, errorMessage } = useText();
   const { theme } = useUniwind();
-  const computerName = useBrowserComputerName();
+  const status = useBrowserServerComputerStatus();
   const { state, stop } = useBrowserServerComputer(serverId);
   const { failure, fail, clear } = useSaveFailure();
   const [stopping, setStopping] = useState(false);
   if (!state) return null;
-
-  function status(computer: BrowserServerComputer | null): string {
-    if (!computer) return t("mobile.agent.browserComputer.desktopOnly");
-    const name = computerName(computer);
-    return computer.online
-      ? t("mobile.agent.browserComputer.online", { computer: name })
-      : t("mobile.agent.browserComputer.offline", { computer: name });
-  }
 
   function turnOff(): void {
     if (stopping) return;

@@ -967,7 +967,11 @@ It differs from a computer that one profile selects: it falls back to the server
 offline, the partitions use `{ mode: "system" }`. `BrowserHost.refreshEveryProfileComputer` runs when a
 channel opens or closes and sets the proxy of the open partitions again, so open tabs stay open. While
 the computer is online, a site that it cannot reach, or refuses because the address is not public,
-goes from the server (`serverFallbackExit`). A profile that selects a computer has no such fallback.
+goes from the server (`serverFallbackExit`). A profile that selects a computer has no such fallback. The
+fallback opens a direct connection: it does not use a system proxy of the server.
+
+"Stop sharing" on the computer also turns the switch off on the host, so a later share for one profile
+does not give the computer to all agents again.
 
 A computer that sleeps or loses its network does not close its channel. When WebRTC reports that the path
 is lost (`pathLost`), `BrowserEgressHost` treats the computer as offline and keeps the channel. The

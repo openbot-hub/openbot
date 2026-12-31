@@ -2123,12 +2123,13 @@ export class BrowserHost {
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
-    yield* this.#applySessionProxy(tabSession).pipe(
-      Effect.timeoutOrElse({
-        duration: PROFILE_PROXY_TIMEOUT_MS,
-        orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
-      }),
-    );
+    if (!privateSession)
+      yield* this.#applySessionProxy(tabSession).pipe(
+        Effect.timeoutOrElse({
+          duration: PROFILE_PROXY_TIMEOUT_MS,
+          orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
+        }),
+      );
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
@@ -5705,7 +5706,10 @@ export class BrowserHost {
       return;
     const target = this.#tabSessions.get(partition) ?? session.fromPartition(`persist:${partition}`, { cache: true });
     this.#tabSessions.delete(partition);
-    yield* this.#dropAppliedProxy(partition);
+    if (this.#appliedProxies.has(partition)) {
+      yield* this.#dropAppliedProxy(partition);
+      yield* browserCall(() => target.setProxy({ mode: "system" }));
+    }
     yield* browserCall(() => target.clearStorageData());
     this.#scriptedCaches.delete(target);
     yield* browserCall(() => target.clearCache());
@@ -5764,7 +5768,11 @@ export class BrowserHost {
         for (const [partition, { tabSession }] of this.#appliedProxies) sessions.set(partition, tabSession);
         for (const { tabSession } of this.#tabs.values())
           if (tabSession) sessions.set(browserTabPartition(tabSession), tabSession);
-        for (const tabSession of sessions.values()) yield* this.#setSessionProxy(tabSession);
+        const results = yield* Effect.forEach(sessions.values(), (tabSession) =>
+          Effect.exit(this.#setSessionProxy(tabSession)),
+        );
+        const failure = results.find(Exit.isFailure);
+        if (failure) return yield* Effect.failCause(failure.cause);
       }),
     );
   }).bind(this);

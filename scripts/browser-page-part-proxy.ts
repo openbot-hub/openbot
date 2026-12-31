@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { BrowserWindow, webContents } from "electron";
+import { BrowserWindow, session, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { RelayAddressRefused, type RelayExit } from "../src/backend/browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "../src/backend/browser-profiles/browser-proxy-store";
@@ -340,6 +340,26 @@ export async function runEveryProfileComputerScenario(root: string): Promise<voi
     online = true;
     await refresh();
     await loadInherited("computer online again", (result) => result === "Computer");
+
+    await runCauseEffect(browser.close(tabs.get("agent") ?? ""));
+    await runCauseEffect(browser.clearAgentSession("agent"));
+    online = false;
+    await refresh();
+    const reopened = await runCauseEffect(browser.open(`http://127.0.0.1:${serverPort}/`, "agent", "agent"));
+    tabs.set("agent", reopened.id);
+    await loadInherited("cleared while online, opened while offline", notFound);
+
+    const sharedSession = session.fromPartition("persist:openbot-browser");
+    const setProxy = sharedSession.setProxy;
+    sharedSession.setProxy = () => Promise.reject(new Error("The proxy was refused."));
+    online = true;
+    await assert.rejects(refresh());
+    sharedSession.setProxy = setProxy;
+    const others = { agent: await load(tabs.get("agent") ?? ""), profile: await load(tabs.get("profile") ?? "") };
+    report["shared session refuses the change"] = others;
+    assert.deepEqual(others, { agent: "Computer", profile: "Computer" });
+    await refresh();
+    await loadInherited("shared session accepts the change", (result) => result === "Computer");
 
     turnedOn = false;
     await refresh();

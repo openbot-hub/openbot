@@ -1510,6 +1510,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         );
       yield* this.#store.setBrowserEgress(serverId, sharing);
       this.#emitChanged();
+      if (sharing || !this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)) return;
+      const { request } = yield* RemoteRequest;
+      const post = (path: string, body: unknown) =>
+        request(serverId, path, decodeBrowserServerComputerState, { method: "POST", body });
+      const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {});
+      if (computer?.mine) yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on: false });
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -1527,10 +1533,14 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const post = <A>(path: string, body: unknown, decode: (value: unknown) => A) =>
         request(serverId, path, decode, { method: "POST", body });
       const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {}, decodeBrowserServerComputerState);
-      yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on }, decodeBrowserServerComputerState);
-      if (on) {
-        if (sharing?.sharing === false) yield* this.#store.setBrowserEgress(serverId, true);
-      } else if (computer?.mine && sharing?.sharing) {
+      const startsSharing = on && sharing?.sharing === false;
+      if (startsSharing) yield* this.#store.setBrowserEgress(serverId, true);
+      yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on }, decodeBrowserServerComputerState).pipe(
+        Effect.onError(() =>
+          startsSharing ? this.#store.setBrowserEgress(serverId, false).pipe(Effect.ignore) : Effect.void,
+        ),
+      );
+      if (!on && computer?.mine && sharing?.sharing) {
         const { computers } = yield* post(BROWSER_PROXIES_ROUTES.list, {}, decodeBrowserProxyList);
         if (!computers.some(({ mine, profileIds }) => mine && profileIds.length > 0))
           yield* this.#store.setBrowserEgress(serverId, false);

@@ -4944,7 +4944,15 @@ export async function createApplicationServices({
   agentBrowserProfiles = browserProfiles;
   browserEgress.on("connected", (memberId) => browser.forgetComputerFailures(memberId));
   browserEgress.on("changed", () => {
-    Effect.runFork(browser.refreshEveryProfileComputer().pipe(Effect.ignore));
+    Effect.runFork(
+      browser
+        .refreshEveryProfileComputer()
+        .pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => logger.warn("Could not change the browser connection.", toLogValue(error))),
+          ),
+        ),
+    );
     service.notifyBrowserProfilesChanged();
   });
   const customProviderChanges = createCustomProviderChanges({

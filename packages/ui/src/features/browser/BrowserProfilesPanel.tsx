@@ -46,7 +46,11 @@ import {
   browserProxyChoices,
   createAfterMenuClose,
 } from "./BrowserProxies";
-import { BrowserServerComputerCard, type BrowserServerComputerOptions } from "./BrowserServerComputer";
+import {
+  BrowserServerComputerCard,
+  type BrowserServerComputerOptions,
+  useBrowserServerComputerText,
+} from "./BrowserServerComputer";
 
 export interface BrowserProfilesPanelProps {
   profiles: readonly BrowserProfileSummary[] | undefined;
@@ -76,6 +80,7 @@ interface BrowserProfilesDraft {
 
 export function BrowserProfilesPanel(props: BrowserProfilesPanelProps) {
   const { t, errorMessage, format } = useText();
+  const serverComputerText = useBrowserServerComputerText();
   const [draft, setDraft] = createStore<BrowserProfilesDraft>({
     newName: "",
     renaming: null,
@@ -227,9 +232,14 @@ export function BrowserProfilesPanel(props: BrowserProfilesPanelProps) {
   };
 
   const deleteProxyDescription = () => {
-    const count = draft.deletingProxy?.profileIds.length ?? 0;
-    if (count === 0) return t("browser.proxies.deleteUnused");
-    return t("browser.proxies.deleteUsed", { count });
+    const proxy = draft.deletingProxy;
+    const count = proxy?.profileIds.length ?? 0;
+    const used = count > 0 ? t("browser.proxies.deleteUsed", { count }) : undefined;
+    const options = props.serverComputer;
+    const computer = props.proxies?.computers.find(({ id }) => id === proxy?.id);
+    if (options?.computer && options.computer.memberId === computer?.memberId)
+      return [serverComputerText.status(options), used].filter(Boolean).join(" ");
+    return used ?? t("browser.proxies.deleteUnused");
   };
 
   const usage = (profile: BrowserProfileSummary) =>
