@@ -1932,6 +1932,7 @@ export class MessagingService {
                 authorName,
                 platformMessageId: message.platformMessageId,
                 ...(message.mentioned ? { mentioned: true } : {}),
+                ...(message.fromLinkedNumber ? { fromLinkedNumber: true } : {}),
                 ...(replyTo ? { replyTo } : {}),
               },
               idempotencyKey: messagingIdempotencyKey(live.record.connectionId, message.dedupKey),

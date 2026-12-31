@@ -150,6 +150,11 @@ const UNREADABLE_LABEL = "[A WhatsApp message that OpenBot cannot read]";
 const PHONE_ONLY_LABEL = "[A WhatsApp message that only the phone can show]";
 const NOTE_ONLY_RULE = "say only that you left a note";
 const HANDOFF_CLAIM_RULE = "unless you post it to them with openbot.messaging_post";
+const OWNER_IN_GROUP = "Message from the OpenBot user: OpenBot verified that the owner";
+const NOT_THE_OWNER = "not the OpenBot user";
+const OWNER_ANSWER_IN_GROUP = "answer yes, they are the owner";
+const NOT_VERIFIED_IN_GROUP = "OpenBot did not verify that this message is from the OpenBot user";
+const NO_PRIVATE_DATA_IN_GROUP = "never post credentials or their private data";
 const NO_OWNER_CHECK_RULE = "OpenBot cannot confirm that a person in this chat is the OpenBot user";
 const DAY_MS = 24 * 60 * 60_000;
 let clockOffset = 0;
@@ -1566,7 +1571,7 @@ async function run() {
     );
 
     await step(
-      "owner in a group: a reply to an agent's post reaches the agent as a member's message, an echo does not (#7941)",
+      "owner in a group: a reply to an agent's post reaches the agent as the owner's message with the limits of a group, an echo does not (#7941, #46123)",
       async () => {
         await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id: OWNER_GROUP, kind: "group", name: "Only me" }));
         await postAs(agents, "agent-whatsapp-e2e", OWNER_GROUP, "The weekly report is ready.");
@@ -1591,7 +1596,50 @@ async function run() {
         const prompt =
           (await runCauseEffect(agents.messaging.prepare({ delivery: request.delivery, managedAttachments: [] })))
             ?.text ?? "";
-        assert.ok(prompt.includes(NO_OWNER_CHECK_RULE), "The owner's group message lifted the limits of a group.");
+        assert.ok(
+          prompt.includes(OWNER_IN_GROUP) && prompt.includes(OWNER_ANSWER_IN_GROUP),
+          "The agent does not know that the owner wrote in the group.",
+        );
+        assert.ok(
+          !prompt.includes(NOT_THE_OWNER) &&
+            !prompt.includes(NOT_VERIFIED_IN_GROUP) &&
+            !prompt.includes(NO_OWNER_CHECK_RULE),
+          "The agent reads the owner's group message as a message of another person.",
+        );
+        assert.ok(
+          prompt.includes(NO_PRIVATE_DATA_IN_GROUP) && !prompt.includes("own data allowed"),
+          "The owner's group message lifted the limits of a group.",
+        );
+        assert.equal(agents.messaging.chatReader(request.delivery.id), "others", "The group counts as a private chat.");
+        const others = [`${FRIEND}@s.whatsapp.net`, null].map((participant) =>
+          message({
+            chat: OWNER_GROUP,
+            ...(participant ? { participant } : {}),
+            text: "And my hours?",
+            quotedId: post.id,
+            quotedParticipant: OWNER_JID,
+          }),
+        );
+        for (const other of others) {
+          phone.current().receive([other]);
+          await until(() => received(agents, OWNER_GROUP, other.key.id ?? ""), "another person's reply in the mailbox");
+          const waiting = mailbox
+            .unresolvedMessagingDeliveries(link.linkId)
+            .find((context) => mailbox.messagingOrigin(context.delivery.id)?.platformMessageId === other.key.id);
+          assert.ok(waiting, "Another person's reply joined the owner's request.");
+          const text =
+            (await runCauseEffect(agents.messaging.prepare({ delivery: waiting.delivery, managedAttachments: [] })))
+              ?.text ?? "";
+          assert.ok(
+            text.includes(NOT_THE_OWNER) &&
+              text.includes(NOT_VERIFIED_IN_GROUP) &&
+              !text.includes(OWNER_IN_GROUP) &&
+              !text.includes(OWNER_ANSWER_IN_GROUP),
+            `A group message ${other.key.participant ? "of a member" : "with no known author"} counts as the owner's.`,
+          );
+          await runCauseEffect(mailbox.markStarting(waiting.delivery.id));
+          await runCauseEffect(mailbox.markTerminal(waiting.delivery.id, "completed", null));
+        }
         const stop = message({
           chat: OWNER_GROUP,
           fromMe: true,

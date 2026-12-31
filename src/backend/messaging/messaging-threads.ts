@@ -1006,11 +1006,14 @@ export class MessagingThreads {
     input: MessagingReceiveInput,
     byAuthor: readonly DeliveryContext[],
   ): Effect.fn.Return<MessagingReceiveResult | null, MessagingThreadFailed> {
-    const target = byAuthor.findLast(
-      (context) =>
+    const target = byAuthor.findLast((context) => {
+      const origin = this.#mailbox.messagingOrigin(context.delivery.id);
+      return (
         context.delivery.status === "queued" &&
-        this.#mailbox.messagingOrigin(context.delivery.id)?.linkId === link.linkId,
-    );
+        origin?.linkId === link.linkId &&
+        origin.fromLinkedNumber === input.origin.fromLinkedNumber
+      );
+    });
     if (!target) return null;
     const quote = input.origin.replyTo;
     const added = [
@@ -1096,6 +1099,7 @@ export class MessagingThreads {
       workspaceName: prompt.workspaceName ?? connection?.workspaceName ?? null,
       isDirect: link.isDirect,
       fromOwner: this.#fromOwner(link, origin),
+      ownerInGroup: !link.isDirect && origin.fromLinkedNumber === true,
       postsAsOwner: this.#ownerPosts?.(link) === true,
       place: prompt.place,
       connectionId: link.connectionId,

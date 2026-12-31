@@ -1025,8 +1025,11 @@ status text (`isOtherOpenBotPost`). Thus two OpenBots do not answer each other. 
 without the check value never starts work for a group message of the linked number.
 `WhatsAppOwnMessageLimit` also limits the linked number's requests in each group as it does in “Message
 yourself”, for other programs that post with the number. A group gets no pause notice, and the messages
-stay in the history. The agent treats the owner in a group as any other
-member: `fromOwner` stays false, so the limits for private data and approvals do not change.
+stay in the history. The prompt of such a request says that the message is from the OpenBot user, that
+other people can read the group, and that private data belongs in “Message yourself” or the OpenBot app
+(`ownerInGroup`, #46123). The request keeps `fromLinkedNumber` for this, because a group message with no
+known author also gets the linked number as its `authorId`. `fromOwner` and `chatReader` stay as for any
+other member, so the limits for private data and approvals do not change.
 
 In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status

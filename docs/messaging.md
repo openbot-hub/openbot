@@ -244,6 +244,9 @@ this change deletes the agent with the last number, and the dialog says so.
 - The same rules apply to messages that you send in the group from the linked number. To give work in a
   group, reply to a message that OpenBot posted there, or set the group to **Every message**. In a
   **Mentions only** group, your reply to another person starts nothing.
+- In a group, the agent knows that a message from the linked number is yours. Other people can read the
+  group, so it does not post your private data there, such as your bills. Ask for it in your "Message
+  yourself" chat or in the OpenBot app.
 - OpenBot tells the agent when a group message mentions the number. This comes from WhatsApp's own
   mention list, not from the text.
 - 👀 on your message means it arrived. "Working on it…" is replaced by the answer within 15 minutes;
