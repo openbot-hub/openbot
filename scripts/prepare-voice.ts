@@ -51,6 +51,11 @@ const RUNTIME_PACKAGES: Readonly<Record<string, RuntimePackage>> = {
     integrity: "sha512-UDPUCNmuhWWC0oNMphHjgdRE0M8bVbUFXk9AyyJUuOtubmxhQBLz2sd2v6RWIAXSDh/7GwPbImLqAWI51ITTNQ==",
     files: [VOICE_RUNTIME_ADDON, "sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"],
   },
+  "win32-arm64": {
+    name: "sherpa-onnx-win-arm64",
+    integrity: "sha512-oRBCmaF705o+LD9gMexG2yUcQRT619xD+HGKpuTTYyxM3BB/4GtNkt5rXrKT9Z9ZzFt8guKeAw29Xob3K6LMlg==",
+    files: [VOICE_RUNTIME_ADDON, "sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"],
+  },
   "linux-x64": {
     name: "sherpa-onnx-linux-x64",
     integrity: "sha512-cORrflhfgu/vD22UAfU4DvwCjKC6cSmVGM2o2fXnM6O9meN8Mpu5enqb/afIi+Nwweo9eS6YmaQcvmT+L6ia2A==",
@@ -69,7 +74,8 @@ const modelRoot = join(buildRoot, TINYASR_MODEL_DIRECTORY);
 const runtimeMarker = join(buildRoot, "runtime-package.txt");
 const tinyAsrMarker = join(buildRoot, "tinyasr-runtime.txt");
 const runtimeOnly = process.argv.includes("--runtime-only");
-const target = `${process.platform}-${process.arch}`;
+const targetArgument = process.argv.find((argument) => argument.startsWith("--target="));
+const target = targetArgument ? targetArgument.slice("--target=".length) : `${process.platform}-${process.arch}`;
 const runtimePackage = RUNTIME_PACKAGES[target];
 
 if (!runtimePackage) {

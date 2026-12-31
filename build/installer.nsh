@@ -8,6 +8,12 @@
 ; files are copied at each install and update, because an update deletes the folder. The installer
 ; makes the folder, so this user owns it and icacls can change it. On a drive with no ACLs, such as
 ; exFAT, icacls fails and the install continues.
+!ifndef APP_64_UNPACKED_SIZE
+  !ifdef APP_ARM64_UNPACKED_SIZE
+    !define APP_64_UNPACKED_SIZE ${APP_ARM64_UNPACKED_SIZE}
+  !endif
+!endif
+
 !macro openBotRestrictInstallDirectory
   Push $0
   Push $1
