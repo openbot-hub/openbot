@@ -59,6 +59,7 @@ import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel"
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import type { JSX } from "@solidjs/web";
 import type { TeammateThreads } from "../../awaiting-replies";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
@@ -146,6 +147,7 @@ export interface ConversationChannelSource {
     onOpenSettings: () => void;
     onOpenChat?: (() => void) | undefined;
     selected?: boolean | undefined;
+    waitsFor?: SidebarWaitReason | undefined;
   }) => JSX.Element;
   SettingsPane: (props: ConversationChannelSettingsPaneProps) => JSX.Element;
   AboveComposer: () => JSX.Element;

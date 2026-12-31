@@ -510,7 +510,7 @@ while this computer has no Signal connection is lost, except for a hosted server
   stops with "locked"; link it as its own device.
 - An owner or admin of a joined server links and manages the host's numbers from their own computer
   or the browser client (`whatsapp-connector-v1`). The host's session gets the QR code or the pairing
-  code, and the client shows it. The phone app shows no WhatsApp page.
+  code, and the client shows it. The phone app links with a pairing code only.
 
 ## Adding a platform
 

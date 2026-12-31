@@ -1013,6 +1013,10 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.speechModelStatus, status);
   }
 
+  function forwardLocalSpeechModelStatus(status: SpeechModelStatus): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.localSpeechModelStatus, status);
+  }
+
   function forwardVoiceServerSettings(settings: VoiceServerSettings | null): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.serverSettings, settings);
   }
@@ -1184,6 +1188,7 @@ export function createRendererForwarders({
     forwardVoiceLiveEvent,
     forwardGeminiLiveEvent,
     forwardSpeechModelStatus,
+    forwardLocalSpeechModelStatus,
     forwardGameEngineStatus,
     forwardVoiceServerSettings,
     forwardProviderRuntimeStatus,

@@ -175,6 +175,7 @@
     "./features/conversation/chat-grouping": "./src/features/conversation/chat-grouping.ts",
     "./features/conversation/threads/AgentThreadView": "./src/features/conversation/threads/AgentThreadView.tsx",
     "./features/conversation/threads/BranchDivider": "./src/features/conversation/threads/BranchDivider.tsx",
+    "./features/conversation/threads/MainTabPicture": "./src/features/conversation/threads/MainTabPicture.tsx",
     "./features/conversation/threads/ThreadHeader": "./src/features/conversation/threads/ThreadHeader.tsx",
     "./features/conversation/threads/ThreadsPane": "./src/features/conversation/threads/ThreadsPane.tsx",
     "./features/conversation/threads/thread-items": "./src/features/conversation/threads/thread-items.ts",

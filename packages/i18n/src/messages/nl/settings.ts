@@ -1052,6 +1052,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Kan de API-sleutel niet verwijderen. Probeer het opnieuw.",
   "settings.voice.speech.section": "Gesproken antwoorden",
   "settings.voice.speech.model.description": "Leest antwoorden voor op deze computer, in 31 talen.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Snelle lokale stem in 14 talen, waaronder Chinees, Perzisch en Arabisch.",
+  "settings.voice.speech.model.pokka.description":
+    "Lokale stem van hogere kwaliteit in 24 talen, waaronder Chinees, Kantonees, Perzisch en Thais.",
   "settings.voice.speech.readReplies.title": "Lees antwoorden voor",
   "settings.voice.speech.readReplies.description":
     "Als je een bericht dicteert, wordt het antwoord voorgelezen. Dicteer opnieuw om het te stoppen.",

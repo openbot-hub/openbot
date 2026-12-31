@@ -1227,6 +1227,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     delivery,
     snapshot.messages,
     agentNames.get(delivery.recipientAgentId) ?? "Agent",
+    referencedMessage,
   );
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   const linkedPictures = new Set(

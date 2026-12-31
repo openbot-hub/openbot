@@ -977,6 +977,8 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "无法移除 API 密钥。请重试。",
   "settings.voice.speech.section": "语音播报",
   "settings.voice.speech.model.description": "在本机朗读回复，支持 31 种语言。",
+  "settings.voice.speech.model.pokkaMini.description": "快速本地语音，支持中文、波斯语、阿拉伯语等 14 种语言。",
+  "settings.voice.speech.model.pokka.description": "更高质量的本地语音，支持中文、粤语、波斯语、泰语等 24 种语言。",
   "settings.voice.speech.readReplies.title": "自动朗读回复",
   "settings.voice.speech.readReplies.description": "你用听写发送消息后，回复会被朗读出来。再次听写即可停止。",
   "settings.voice.speech.codexLive.title": "GPT 实时语音",

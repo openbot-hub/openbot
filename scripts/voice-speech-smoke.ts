@@ -11,6 +11,7 @@ import {
   type SpeechVoice,
   VOICE_TURN_PAUSES,
 } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -20,11 +21,11 @@ import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
 import type { VoiceSpeechHostProcess, VoiceSpeechResponse } from "../src/main/voice-speech-protocol";
 import { VoiceSpeechService } from "../src/main/voice-speech-service";
+import { bundleVoiceSpeechHost } from "./voice-model-support";
 
 const RESOURCES_ROOT = resolve(".openbot-build/voice");
 const NO_CIPHER = { canPersist: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => "" };
 const OUTPUT = resolve(".openbot-build/voice-speech-smoke");
-const HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 
 const logger = createOpenBotLogger("voice-speech-smoke");
@@ -57,10 +58,10 @@ const SAMPLES: readonly {
   },
 ];
 
-function spawnHost(): VoiceSpeechHostProcess {
-  const child = fork(HOST, [], {
+function spawnHost(hostPath: string): VoiceSpeechHostProcess {
+  const child = fork(hostPath, [], {
     execPath: ELECTRON,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: resolve("node_modules") },
     serialization: "json",
     stdio: "inherit",
   });
@@ -118,11 +119,17 @@ async function main(): Promise<void> {
   const preferencesPath = join(preferencesDirectory, "speech-preference.json");
   const preferences = new SpeechPreferenceStore(preferencesPath);
   const freshModel = process.argv.includes("--fresh-model");
+  const hostPath = bundleVoiceSpeechHost(preferencesDirectory);
+  const speechRoot = freshModel ? preferencesDirectory : RESOURCES_ROOT;
   const speech = new VoiceSpeechService({
     resourcesRoot: RESOURCES_ROOT,
-    modelDirectory: join(freshModel ? preferencesDirectory : RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": join(speechRoot, SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": join(speechRoot, POKKA_MINI_MODEL_DIRECTORY),
+      pokka: join(speechRoot, POKKA_MODEL_DIRECTORY),
+    },
     preferences,
-    spawnHost,
+    spawnHost: () => spawnHost(hostPath),
     apiKeys: {
       elevenlabs: new VoiceApiKeyStore({ path: join(preferencesDirectory, "elevenlabs-key.json"), cipher: NO_CIPHER }),
       xai: new VoiceApiKeyStore({ path: join(preferencesDirectory, "xai-key.json"), cipher: NO_CIPHER }),

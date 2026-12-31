@@ -7,21 +7,29 @@ import {
   type ConversationMessage,
   type ConversationPageAnchor,
   isAgentAnswer,
+  isLocalSpeechLanguage,
   isSpeechLanguage,
   LOCAL_SERVER_ID,
+  type LocalSpeechLanguage,
   latestTurnAnswer,
   type QueueDelivery,
   type QueueDeliveryStatus,
   type SpeechLanguage,
   type SpeechVoice,
 } from "@openbot/contracts/ipc";
-import { speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-language";
+import { localSpeechLanguageOf, speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-language";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import type { VoiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { desktopAnalytics } from "../../analytics";
-import { followSpeechModel, localSpeechReady, speechModelFindsLanguage, speechModelMessage } from "./speech-model";
+import {
+  activeLocalSpeechModelId,
+  followSpeechModel,
+  localSpeechReady,
+  speechModelFindsLanguage,
+  speechModelMessage,
+} from "./speech-model";
 import {
   loadRecording,
   pauseSpeech,
@@ -80,7 +88,7 @@ function turnReplyEnd(status: string): DictatedReplyEnd {
 
 interface DictatedMessage {
   dictatedAt: number;
-  language: SpeechLanguage;
+  language: LocalSpeechLanguage;
   turnId: string | undefined;
   startedTurnId: string | undefined;
   sending: boolean;
@@ -187,7 +195,7 @@ function afterReadings(read: () => Promise<void>): Promise<void> {
 function readAfterReadings(
   markdown: string,
   source: SpeechSource,
-  fallback: SpeechLanguage,
+  fallback: LocalSpeechLanguage,
   trigger: SpeechTrigger,
   prepared?: UpcomingReading,
 ): Promise<void> {
@@ -275,7 +283,12 @@ export function noteDictatedMessage(
   lateCardAnswers.delete(key);
   dictated.set(key, {
     dictatedAt: Date.now(),
-    language: speechLanguageOf(transcript, "en") ?? "en",
+    language: (() => {
+      const localModelId = activeLocalSpeechModelId();
+      if (localModelId && !voiceServer()?.routes.speech)
+        return localSpeechLanguageOf(transcript, "en", localModelId) ?? "en";
+      return speechLanguageOf(transcript, "en") ?? "en";
+    })(),
     turnId: undefined,
     startedTurnId: undefined,
     sending: false,
@@ -1075,7 +1088,7 @@ export function toggleReadAloud(source: SpeechSource & { messageId: string }, ma
 
 export async function sayGoodbye(agent: SpeechAgent, ending: VoiceCallEnding): Promise<void> {
   const source = { ...agent, messageId: null };
-  const language = isSpeechLanguage(ending.language) ? ending.language : "en";
+  const language = isLocalSpeechLanguage(ending.language) ? ending.language : "en";
   if (!speechInput(ending.goodbye, language, agentSpeechVoice(source))) return;
   await speak(ending.goodbye, source, language, "voice_conversation");
 }
@@ -1130,15 +1143,25 @@ function startRecording(messageId: string, url: string, from: number): void {
   });
 }
 
-function speechInput(markdown: string, fallback: SpeechLanguage, voice?: SpeechVoice): UpcomingReading | undefined {
+function speechInput(
+  markdown: string,
+  fallback: LocalSpeechLanguage,
+  voice?: SpeechVoice,
+): UpcomingReading | undefined {
   const text = markdown ? speechTextFromMarkdown(markdown) : "";
   if (!text) return undefined;
   const spoken = voice ? { voice } : {};
-  const language = speechLanguageOf(text, fallback);
+  const localModelId = activeLocalSpeechModelId();
+  if (localModelId && !voiceServer()?.routes.speech) {
+    const language = localSpeechLanguageOf(text, fallback, localModelId);
+    return language ? { text, language, ...spoken } : undefined;
+  }
+  const baseFallback: SpeechLanguage = isSpeechLanguage(fallback) ? fallback : "en";
+  const language = speechLanguageOf(text, baseFallback);
   if (language === "da" && cloudSpeechFindsLanguage() && writtenInNorwegian(text))
     return { text, language: null, ...spoken };
   if (language) return { text, language, ...spoken };
-  if (voiceServer()?.routes.speech) return { text, language: fallback, ...spoken };
+  if (voiceServer()?.routes.speech) return { text, language: baseFallback, ...spoken };
   if (speechModelFindsLanguage()) return { text, language: null, ...spoken };
   return undefined;
 }
@@ -1150,7 +1173,7 @@ function cloudSpeechFindsLanguage(): boolean {
 async function speak(
   markdown: string,
   source: SpeechSource,
-  fallback: SpeechLanguage,
+  fallback: LocalSpeechLanguage,
   trigger: SpeechTrigger,
   prepared?: UpcomingReading,
 ): Promise<void> {

@@ -446,7 +446,7 @@
     .agent-threads-tab.ui-sliding-tabs-trigger[aria-selected="true"]:not([data-renaming], [data-dragged=""]),
     .agent-threads-switcher.ui-button:not(:hover, [aria-expanded="true"])
   ) {
-  background: transparent;
+  background-color: transparent;
 }
 
 :root:not([data-openbot-window-glass])

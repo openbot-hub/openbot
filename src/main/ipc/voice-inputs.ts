@@ -7,9 +7,10 @@ import {
   isCodexLiveVoice,
   isDictationKeyProvider,
   isElevenLabsSpeechVoice,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isPreferredVoiceLanguages,
   isSpeechKeyProvider,
-  isSpeechLanguage,
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
@@ -21,6 +22,7 @@ import {
   SPEECH_LIMITS,
   type SpeechApiKeyInput,
   type SpeechInput,
+  type SpeechModelRequest,
   type SpeechSettings,
   VOICE_API_KEY_MAX_LENGTH,
   VOICE_AUDIO_LIMITS,
@@ -139,6 +141,13 @@ function ascii(value: Uint8Array, start: number, end: number): string {
 
 export function parseVoiceModelRequest(input: unknown): VoiceModelRequest {
   if (!isObject(input) || !isVoiceModelId(input.modelId)) throw new Error("A known voice model is required.");
+  return { modelId: input.modelId };
+}
+
+export function parseOptionalSpeechModelRequest(input: unknown): SpeechModelRequest | undefined {
+  if (input === undefined) return undefined;
+  if (!isObject(input) || !isLocalSpeechModelId(input.modelId))
+    throw new Error("A known local speech model is required.");
   return { modelId: input.modelId };
 }
 
@@ -283,7 +292,7 @@ export function parseSpeechInput(input: unknown): SpeechInput {
     !isObject(input) ||
     typeof input.text !== "string" ||
     !input.text.trim() ||
-    !(input.language === null || isSpeechLanguage(input.language))
+    !(input.language === null || isLocalSpeechLanguage(input.language))
   )
     throw new Error("Speech needs text and a known language.");
   if (input.text.length > SPEECH_LIMITS.maximumTextLength) throw new Error("The speech text is too long.");

@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { agentProviderName, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
+import { agentProviderName } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -883,7 +883,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const { item } = params;
     const threadId = getString(params, "threadId");
     const name = getString(item, "server");
-    if (item.type !== "mcpToolCall" || !threadId || !name || name === COMPUTER_USE_MCP_SERVER_NAME) return;
+    if (item.type !== "mcpToolCall" || !threadId || !name) return;
     if (item.status === "completed" || isRecord(item.result)) {
       this.#closedMcpServers.get(threadId)?.delete(name);
       this.#removeFailedMcpServer(threadId, name);

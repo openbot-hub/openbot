@@ -226,25 +226,47 @@ of the selected day below it. The title is the shown month.
   35 runs, and each section loads 80 more on request (`model/schedule-day-items.ts`). The cells and
   rows are memoized. A swipe does not draw the day list again.
 
+### Marketplace
+
+The Marketplace page (drawer → Marketplace) shows the user's own apps first. Nothing is for sale, so it has
+no promoted card, no install counts and no "popular" shelf.
+
+- **Your apps** is a grid like the home screen of a phone: a 60 pt icon and the name, 4 in a row. A tap opens
+  the settings of the app, not its listing. A state that is not normal shows as a badge and a word under the
+  name: a request, "Sign in", "Needs attention", "Paused" or "Off". Color is never the only sign. "Sign in"
+  shows only for a catalog app that works with a sign-in only, has no key, and is not signed in on the host.
+- The page shows 12 apps (3 rows). In a wide window it shows 2 longer rows. More apps add one line, "All 27
+  apps", with the number that needs the user, and a chevron that opens the Your apps page. Do not unfold the
+  list in place: it moves the folders too far down.
+- Apps that need the user come first, then the apps that the user moved to the front, then the usual order. The
+  device keeps the moved apps (`model/app-order.ts`) until sign-out or until the server goes.
+- Hold an app for its menu: Move to front, sign in when it needs it, and a switch for an MCP app with one account
+  or a chat app with one connection.
+- **Your apps page** has rows with its own search field: "Needs you", then the other apps from A to Z.
+- **Add more** has one folder for agents, one for skills and one for each app group. All folders have the same
+  size, shape and label: large icons that open their listing. A folder with more than 4 has three large icons, and
+  four small icons that open the page of the folder. Listings that the user does not have come first in a folder. The page of a folder shows the
+  installed ones first, of the pages that are loaded.
+- The app groups (`model/app-groups.ts`) are smaller than the catalog categories, because Productivity alone has
+  more than 70 apps. A new catalog app goes to the folder of its category. Add its slug to `GROUP_SLUGS` when a
+  different folder fits better.
+- X is an app here, as on the desktop: its page adds the X agent and shares the link of the Chrome extension. The
+  Agents folder does not show that agent.
+- Connector logos use the color of their brand, so they read as app icons beside the catalog icons.
+- The `+` in the header adds a custom app.
+
 ### Marketplace search
 
-The Marketplace page (drawer → Marketplace) has the same bottom field as home, for the same reason:
+The Marketplace page and the Your apps page have the same bottom field as home, for the same reason:
 it is the one control of a page that the thumb reaches, and it rides on the keyboard. It uses the
 shared `GlassCapsule` (`src/shared/components/glass-capsule.tsx`), so the glass, the solid fallback
-and Reduce Transparency behave as on home. `Stack.SearchBar` would put the field at the top and
-leave the filter without a place.
+and Reduce Transparency behave as on home. The folders replace a filter button. A close button comes in
+beside the field while it has focus or text.
 
-The filter is a glass button beside the field, in its own capsule, that opens a native `MenuView`:
-the kind (one inline group), a category submenu, and Installed only. It is not inside the field: on
-iOS the menu grows out of the view it opens from, so a button in the field would take the whole field
-into the menu. Android shows the categories as one more group of the menu, not as a sub-menu: the
-Android menu draws a sub-menu as a layer under its row, which runs off the screen above a bottom field.
-The Android menu opens above a button in the lower half of the screen and fits its height to the room
-there. Each filter that is set shows as a token in the field, and a tap on a token removes it. A filter or a query turns the overview into one grouped list in place;
-there is no results overlay. The skills that the server keeps in its own library, and that the catalog
-does not have, are a group above that list ("Skills on this server") with six rows and See all. They have no
-category, so a category filter hides them. A tap opens
-the agent choice at once, because the host sends no page for them. A close button comes in beside the field while it has focus or text.
+A query turns the page into one list in place; there is no results overlay. Settings of the connected apps come
+first ("Add group", WhatsApp), then the user's apps, then the catalog. The skills that the server keeps in its own
+library, and that the catalog does not have, are a group above the catalog ("Skills on this server"), here and on
+the Skills page. A tap opens the agent choice at once, because the host sends no page for them.
 
 A listing opens as one sheet with a nested stack. The first page shows the listing as the desktop
 page does: one header card on the listing's gradient (`ListingGradient`, the still colours of the
