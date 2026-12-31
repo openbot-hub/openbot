@@ -1503,6 +1503,7 @@ export function runInLoginShell(
     const child = spawn(shell.command, [...shell.args, script], {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
     limitProcessOutputDrain(child);
     const chunks: Buffer[] = [];

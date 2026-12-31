@@ -32,6 +32,7 @@ function probeParentDeathLauncher(): string | null | undefined {
   const probe = spawnSync(launcher, [...PARENT_DEATH_SIGNAL_ARGS, "/bin/sh", "-c", ":"], {
     stdio: "ignore",
     timeout: LAUNCHER_PROBE_TIMEOUT_MS,
+    windowsHide: true,
   });
   if (probe.status === null) return undefined;
   return probe.status === 0 ? launcher : null;
@@ -155,6 +156,7 @@ export function readProcessGroupOutput(
     const child = spawn(file, [...args], {
       env: options.env,
       detached: true,
+      windowsHide: true,
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     });
     const leader = child.pid;
