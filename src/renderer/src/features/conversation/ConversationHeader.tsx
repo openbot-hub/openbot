@@ -60,6 +60,7 @@ export function ConversationHeader() {
   };
   const mainShown = () => (channel ? props.threads?.header.activeId === MAIN_THREAD_ID : !sideThreadOpen());
   const titleSelected = () => (props.threads ? mainShown() : undefined);
+  const mainWaitsFor = () => props.threads?.header.mainWaitsFor;
   const viewTaskId = () => (sideThreadOpen() ? (props.threads?.open?.id ?? DRAFT_THREAD_ID) : undefined);
   let pinOpens = 0;
   async function openPin(key: string): Promise<void> {
@@ -193,6 +194,7 @@ export function ConversationHeader() {
             onOpenSettings={() => setActiveRightPanel("settings")}
             onOpenChat={openMainChat()}
             selected={titleSelected()}
+            waitsFor={mainWaitsFor()}
           />
         ) : undefined
       }
@@ -200,6 +202,7 @@ export function ConversationHeader() {
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}
       titleSelected={titleSelected()}
+      titleWaitsFor={mainWaitsFor()}
       pendingModel={shownPendingModel()}
       switchingModel={!ownModel() && accountPick()?.saving === true}
       modelPicker={{

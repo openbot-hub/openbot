@@ -1052,7 +1052,9 @@ only. A client merges the list into the released overview (`withWhatsAppEveryMes
 “Every message” option only while the host has the capability. Only protocol 10 peers get it.
 
 The phone uses the same routes in Marketplace › Apps › WhatsApp
-(`apps/mobile/src/features/servers/components/whatsapp-connector-page.tsx`). It links only with a
+(`apps/mobile/src/features/servers/components/whatsapp-connector-page.tsx`). The first page lists the
+numbers. Each number has its own page (`server-whatsapp-number-screen.tsx`) with its requests, the
+people who can write, and its reply settings; a setting that the host does not have is not shown. It links only with a
 pairing code, because the WhatsApp app on the same phone cannot scan a QR code on its own screen. The
 link page reads `linkState` every second while it waits, and cancels the link when the person leaves
 the page before `linked`. The phone adds the WhatsApp Orchestrator with no model choice, so the host
@@ -1506,6 +1508,8 @@ keep their place and stay pinned.
   answers the same way and does not run: the agent planned it before it saw the changes of the person.
   When no command waits on the tab for 2 minutes, the bar fades, and the executor detaches and ends
   the control of the person. A navigation shows the bar again.
+  A modal `<dialog>` of the page covers every z-index and makes the rest of the page inert, so the bar
+  goes into the top open dialog as a manual popover, and back to the page when the dialog closes.
   `scripts/browser-extension-take-control-e2e.ts` checks this in Chromium.
   After `open`, `navigate`, `click`, `select`, `press` and `type` with `submit`, the executor does not wait for
   the full `load` (images, ads) or a fixed time. It watches the tab with `Network.enable` (no bodies

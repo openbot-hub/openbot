@@ -498,7 +498,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       canManage: deletesAnyAgentMessage(agent.id),
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      agent: { id: agent.id, threadId: agent.threadId, updatedAt: agent.updatedAt ?? agent.time },
       tasks: agentTasks,
       tabs: agentThreads,
       approvals: approvals(),

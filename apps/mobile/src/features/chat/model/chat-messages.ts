@@ -717,10 +717,21 @@ function sameSkillName(left: string, right: string): boolean {
   return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
 
-function skillSuggestionSaved(later: readonly ConversationMessage[], suggestion: SkillSuggestionEvent): boolean {
+function skillSuggestionSaved(
+  sorted: readonly ConversationMessage[],
+  index: number,
+  suggestion: SkillSuggestionEvent,
+): boolean {
+  const suggestionId = sorted[index]?.id;
+  const answersOtherSuggestion = ({ replyToMessageId }: ConversationMessage) =>
+    Boolean(replyToMessageId) &&
+    sorted.some((message) => message.id === replyToMessageId && skillSuggestionEvent(message) !== null);
   let answers = 0;
-  for (const message of later) {
-    if (message.author === "user") answers += 1;
+  for (const message of sorted.slice(index + 1)) {
+    if (message.author === "user") {
+      if (message.replyToMessageId === suggestionId) answers = 1;
+      else answers += answersOtherSuggestion(message) ? 2 : 1;
+    }
     const event = skillConversationEvent(message);
     if (!event) continue;
     if (
@@ -738,7 +749,7 @@ function projectSkillSuggestion(sorted: readonly ConversationMessage[], index: n
   if (message?.author !== "system") return null;
   const suggestion = skillSuggestionEvent(message);
   if (!suggestion) return null;
-  const saved = skillSuggestionSaved(sorted.slice(index + 1), suggestion);
+  const saved = skillSuggestionSaved(sorted, index, suggestion);
   const cached = projectedSkillSuggestions.get(message);
   if (cached?.saved === saved) return cached;
   const row: SkillSuggestionRow = { id: message.id, kind: "skill-suggestion", suggestion, saved };

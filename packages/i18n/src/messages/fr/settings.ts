@@ -196,6 +196,9 @@ export const messages = {
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
     "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
+  "settings.agentAvatarStyle.description":
+    "Quand tous les agents ont le même style, les nouveaux agents commencent avec ce style. Les agents qui ont leur propre image la gardent.",
+  "settings.agentAvatarStyle.changed": "Style d’avatar changé en {style}",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -1084,6 +1087,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Impossible de supprimer la clé API. Réessayez.",
   "settings.voice.speech.section": "Réponses parlées",
   "settings.voice.speech.model.description": "Lit les réponses à voix haute sur cet ordinateur, en 31 langues.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voix locale rapide en 14 langues, dont le chinois, le persan et l’arabe.",
+  "settings.voice.speech.model.pokka.description":
+    "Voix locale de meilleure qualité en 24 langues, dont le chinois, le cantonais, le persan et le thaï.",
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",

@@ -7,7 +7,7 @@ the [root changelog](../../CHANGELOG.md).
 
 ## [Unreleased]
 
-## [1.4.20] - 2026-12-30 (Android)
+## [1.4.20] - 2026-12-30 (Android), 2026-12-31 (iOS)
 
 ### Added
 

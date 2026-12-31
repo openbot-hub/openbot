@@ -4,12 +4,16 @@ import {
   COHERE_TRANSCRIBE_LANGUAGES,
   ELEVENLABS_SPEECH_VOICES,
   ELEVENLABS_VOICE_MODEL_ID,
+  LOCAL_SPEECH_MODELS,
   type LocalVoiceModelId,
   modelLanguage,
   multilingualVoiceModelId,
   PARAKEET_TDT_LANGUAGES,
+  POKKA_LANGUAGES,
+  POKKA_MINI_LANGUAGES,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  POKKA_SPEECH_MODEL_ID,
   SPEECH_LANGUAGES,
-  SPEECH_MODEL,
   SPEECH_MODEL_ID,
   SPEECH_VOICES,
   type SpeechKeyProvider,
@@ -355,6 +359,27 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
       ["B", SPEECH_LANGUAGES],
     ]),
   },
+  [POKKA_MINI_SPEECH_MODEL_ID]: {
+    description: "settings.voice.speech.model.pokkaMini.description",
+    badge: "fastest",
+    isNew: true,
+    speed: 4,
+    grade: tiers([
+      ["A−", ["en", "zh", "es", "fr", "de", "it", "pt", "ru", "ar", "ko", "hi", "uk", "fa"]],
+      ["B+", POKKA_MINI_LANGUAGES],
+    ]),
+  },
+  [POKKA_SPEECH_MODEL_ID]: {
+    description: "settings.voice.speech.model.pokka.description",
+    badge: null,
+    isNew: true,
+    speed: 3,
+    grade: tiers([
+      ["A", ["zh"]],
+      ["A−", ["en", "yue", "es", "fr", "de", "it", "pt", "ru", "ar", "ko", "hi", "uk", "fa"]],
+      ["B+", POKKA_LANGUAGES],
+    ]),
+  },
   "elevenlabs-flash-v2.5": {
     description: "settings.voice.speech.model.flash.description",
     badge: "fastest",
@@ -439,14 +464,16 @@ export function listenModel(model: VoiceModelInfo): CatalogModel<VoiceModelId> {
 }
 
 export const SPEAK_MODELS: readonly CatalogModel<SpeechModelId>[] = [
-  {
-    id: SPEECH_MODEL_ID,
-    kind: "speak",
-    name: SPEECH_MODEL.name,
-    place: "local",
-    bytes: SPEECH_MODEL.bytes,
-    ...SPEAK_TRAITS[SPEECH_MODEL_ID],
-  },
+  ...LOCAL_SPEECH_MODELS.map(
+    (model): CatalogModel<SpeechModelId> => ({
+      id: model.id,
+      kind: "speak",
+      name: model.name,
+      place: "local",
+      bytes: model.bytes,
+      ...SPEAK_TRAITS[model.id],
+    }),
+  ),
   ...CLOUD_SPEECH_MODELS.map(
     (model): CatalogModel<SpeechModelId> => ({
       id: model.id,

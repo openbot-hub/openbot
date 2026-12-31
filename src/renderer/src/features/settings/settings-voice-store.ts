@@ -5,8 +5,14 @@ import {
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
   type ElevenLabsSpeechVoice,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isSpeechLanguage,
   LOCAL_SERVER_ID,
+  type LocalSpeechModelId,
+  localSpeechModelReads,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  POKKA_SPEECH_MODEL_ID,
   PREFERRED_VOICE_LANGUAGES_LIMIT,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
@@ -26,6 +32,7 @@ import {
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
 import { TINYASR_DEFAULT_PACK_ID, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
+import { translateFor } from "@openbot/i18n";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
@@ -40,10 +47,21 @@ interface SettingsVoiceState {
   statuses: Record<VoiceModelId, VoiceModelStatus | null>;
   tinyAsrPacks: string[];
   settings: VoiceSettings | null;
-  speech: { status: SpeechModelStatus | null; settings: SpeechSettings | null; listening: boolean };
+  speech: {
+    status: SpeechModelStatus | null;
+    statuses: Record<LocalSpeechModelId, SpeechModelStatus | null>;
+    settings: SpeechSettings | null;
+    listening: boolean;
+  };
   server: VoiceServerSettings | null;
   geminiLiveKey: boolean | null;
 }
+
+const EMPTY_SPEECH_STATUSES: Record<LocalSpeechModelId, SpeechModelStatus | null> = {
+  [SPEECH_MODEL_ID]: null,
+  [POKKA_MINI_SPEECH_MODEL_ID]: null,
+  [POKKA_SPEECH_MODEL_ID]: null,
+};
 
 const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
   tinyasr: null,
@@ -79,7 +97,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     statuses: { ...EMPTY_STATUSES },
     tinyAsrPacks: [],
     settings: null,
-    speech: { status: null, settings: null, listening: false },
+    speech: { status: null, statuses: { ...EMPTY_SPEECH_STATUSES }, settings: null, listening: false },
     server: null,
     geminiLiveKey: null,
   });
@@ -107,7 +125,16 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     if (status.modelId === "tinyasr" && status.phase !== "downloading") refreshTinyAsrPacks();
   };
 
+  const setLocalSpeechStatus = (status: SpeechModelStatus) => {
+    if (!isLocalSpeechModelId(status.modelId)) return;
+    const modelId = status.modelId;
+    setState((draft) => {
+      draft.speech.statuses[modelId] = status;
+    });
+  };
+
   const setSpeechStatus = (status: SpeechModelStatus) => {
+    setLocalSpeechStatus(status);
     const chosen = state.speech.settings?.modelId;
     if (chosen && status.modelId !== chosen) return;
     setState((draft) => {
@@ -123,6 +150,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     let closed = false;
     const stopModel = voice.onModelStatus(setStatus);
     const stopSpeechModel = voice.onSpeechModelStatus(setSpeechStatus);
+    const stopLocalSpeechModel = voice.onLocalSpeechModelStatus(setLocalSpeechStatus);
     const stopServer = voice.onServerSettings(setServer);
     const stopSettings = onVoiceSettingsAnnounced(() => {
       const generation = ++settingsRevision;
@@ -143,12 +171,14 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       voice.getTinyAsrPacks(),
       voice.getSettings(),
       voice.getSpeechModelStatus(),
+      voice.getSpeechModelStatuses(),
       voice.getSpeechSettings(),
       voice.getServer(),
     ])
-      .then(([statuses, tinyAsrPacks, settings, speechStatus, speechSettings, server]) => {
+      .then(([statuses, tinyAsrPacks, settings, speechStatus, speechStatuses, speechSettings, server]) => {
         if (closed) return;
         for (const status of statuses) setStatus(status);
+        for (const status of speechStatuses) setLocalSpeechStatus(status);
         setState((draft) => {
           draft.tinyAsrPacks = tinyAsrPacks;
           if (loadedRevision === settingsRevision) draft.settings = settings;
@@ -164,6 +194,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       closed = true;
       stopModel();
       stopSpeechModel();
+      stopLocalSpeechModel();
       stopServer();
       stopSettings();
     };
@@ -402,7 +433,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       });
   }
 
-  function downloadSpeech(): void {
+  function downloadSpeech(modelId?: LocalSpeechModelId): void {
     const analytics = desktopAnalytics.scope();
     const startedAt = performance.now();
     const track = (phase: SpeechModelStatus["phase"]) =>
@@ -414,7 +445,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         ...(phase === "ready" ? {} : { failure_code: phase === "missing" ? "cancelled" : "download_failed" }),
       });
     void voicePort()
-      .voice.downloadSpeechModel()
+      .voice.downloadSpeechModel(modelId ? { modelId } : undefined)
       .then((status) => {
         track(status.phase);
         setSpeechStatus(status);
@@ -425,38 +456,45 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       });
   }
 
-  function cancelSpeech(): void {
+  function cancelSpeech(modelId?: LocalSpeechModelId): void {
     void voicePort()
-      .voice.cancelSpeechModelDownload()
+      .voice.cancelSpeechModelDownload(modelId ? { modelId } : undefined)
       .then(setSpeechStatus)
       .catch((error: unknown) => fail(error, "settings.voice.cancelFailed"));
   }
 
-  function removeSpeech(): void {
+  function removeSpeech(modelId?: LocalSpeechModelId): void {
     void voicePort()
-      .voice.removeSpeechModel()
+      .voice.removeSpeechModel(modelId ? { modelId } : undefined)
       .then(setSpeechStatus)
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
 
+  let speechSaveGeneration = 0;
+
   function saveSpeech(patch: Partial<SpeechSettings>): Promise<boolean> {
     const current = state.speech.settings;
     if (!current) return Promise.resolve(false);
+    const generation = ++speechSaveGeneration;
     const next = { ...current, ...patch };
     setState((draft) => {
       draft.speech.settings = next;
     });
     return updateSpeechSettings(voicePort().voice, patch)
       .then((saved) => {
-        setState((draft) => {
-          draft.speech.settings = saved;
-        });
+        if (generation === speechSaveGeneration) {
+          setState((draft) => {
+            draft.speech.settings = saved;
+          });
+        }
         return true;
       })
       .catch((error: unknown) => {
-        setState((draft) => {
-          draft.speech.settings = current;
-        });
+        if (generation === speechSaveGeneration) {
+          setState((draft) => {
+            draft.speech.settings = current;
+          });
+        }
         fail(error, "settings.voice.saveFailed");
         return false;
       });
@@ -469,7 +507,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       .then((server) => {
         setServer(server);
         if (!spoke && server?.routes.speech && state.speech.settings?.readReplies === false) setReadReplies(true);
-        if (spoke && !server?.routes.speech && state.speech.settings?.readReplies && supertonicMissing())
+        if (spoke && !server?.routes.speech && state.speech.settings?.readReplies && localSpeechMissing())
           downloadSpeech();
         return true;
       })
@@ -530,19 +568,20 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     void saveSpeech({ turnPauseMs });
   }
 
-  function supertonicMissing(): boolean {
+  function localSpeechMissing(): boolean {
     const phase = state.speech.status?.phase;
-    return state.speech.settings?.modelId === SPEECH_MODEL_ID && (phase === "missing" || phase === "error");
+    return isLocalSpeechModelId(state.speech.settings?.modelId) && (phase === "missing" || phase === "error");
   }
 
   function setSpeechModel(modelId: SpeechModelId): void {
     void saveSpeech({ modelId }).then((saved) => {
-      if (!saved) return;
+      if (!saved || state.speech.settings?.modelId !== modelId) return;
       void voicePort()
         .voice.getSpeechModelStatus()
         .then((status) => {
+          if (state.speech.settings?.modelId !== modelId) return;
           setSpeechStatus(status);
-          if (state.speech.settings?.readReplies && !state.server?.routes.speech && supertonicMissing())
+          if (state.speech.settings?.readReplies && !state.server?.routes.speech && localSpeechMissing())
             downloadSpeech();
         })
         .catch((error: unknown) => fail(error, "settings.voice.loadFailed"));
@@ -565,7 +604,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         ...(saved ? {} : { failure_code: "update_failed" }),
       });
       if (state.server?.routes.speech) return;
-      if (saved && readReplies && supertonicMissing()) downloadSpeech();
+      if (saved && readReplies && localSpeechMissing()) downloadSpeech();
     });
   }
 
@@ -575,11 +614,22 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       return;
     }
     const locale = currentText().locale();
+    const shortLocale = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const modelId = state.speech.settings?.modelId;
+    const useLocale =
+      isLocalSpeechModelId(modelId) && !state.server?.routes.speech
+        ? isLocalSpeechLanguage(shortLocale) && localSpeechModelReads(modelId, shortLocale)
+          ? shortLocale
+          : null
+        : isSpeechLanguage(shortLocale)
+          ? shortLocale
+          : null;
+    const text = useLocale ? sample : translateFor("en")("settings.voice.speech.sample");
     setState((draft) => {
       draft.speech.listening = true;
     });
     try {
-      await readAloud(sample, isSpeechLanguage(locale) ? locale : "en");
+      await readAloud(text, useLocale ?? "en");
     } catch (error) {
       fail(error, "settings.voice.speech.listenFailed");
     } finally {

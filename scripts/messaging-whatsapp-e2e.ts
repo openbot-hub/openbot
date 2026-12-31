@@ -1843,11 +1843,26 @@ async function run() {
       turnId: string,
       answer: string,
       fileName?: string,
+      notes: readonly string[] = [],
     ) {
       await runCauseEffect(mailbox.markStarting(deliveryId));
       const scope = Effect.runSync(Scope.make());
       const turn = { agentId: link.agentId, threadId: link.threadId, turnId };
       agents.messaging.event({ type: "turn-started", ...turn }, scope);
+      for (const [index, text] of notes.entries()) {
+        const working = database.readConversation(link.agentId, link.threadId);
+        working.activeTurnId = turnId;
+        working.messages.push({
+          id: `${turnId}:narration:${index}`,
+          turnId,
+          author: "assistant",
+          itemType: "commentary",
+          text,
+          createdAt: new Date().toISOString(),
+          status: "completed",
+        });
+        agents.messaging.event({ type: "conversation", snapshot: working }, scope);
+      }
       const file = fileName
         ? await runCauseEffect(
             mailbox.storeGeneratedAttachment({
@@ -2595,6 +2610,53 @@ async function run() {
       assert.ok(request, "No request waits in the chat.");
       await completeTurn(link, request.delivery.id, turnId, answer);
     }
+
+    await reactionStep(
+      "work notes: a note that is or ends with a quiet token does not go into the “Working on it…” post (#46481)",
+      async () => {
+        const stop = sourceText("status.messaging.whatsappStopMenu");
+        const working = `${sourceText("status.messaging.working")}\n\n${stop}`;
+        const waiting = sourceText("status.messaging.queued");
+        const ask = async (turnId: string, answer: string, notes: readonly string[]) => {
+          const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER_JID, "dm");
+          assert.ok(link, "No conversation for the owner's chat.");
+          await refill(link, `request before ${turnId}`);
+          const request = mailbox.unresolvedMessagingDeliveries(link.linkId)[0];
+          assert.ok(request, "No request waits in the owner's chat.");
+          const sentBefore = phone.sent.length;
+          await completeTurn(link, request.delivery.id, turnId, answer, undefined, notes);
+          return () =>
+            phone.sent
+              .slice(sentBefore)
+              .flatMap(({ jid, content }) =>
+                jid !== OWNER_JID || "react" in content
+                  ? []
+                  : "delete" in content
+                    ? ["deleted"]
+                    : "text" in content && typeof content.text === "string" && content.text !== waiting
+                      ? [content.text]
+                      : [],
+              );
+        };
+        const answer = "The draft waits for your approval.";
+        const answered = await ask("turn-quiet-notes-answer", answer, [
+          "I check the approval rule.",
+          "NO_REPLY",
+          "The owner did not approve this yet.\n\n`[[no-update]]`",
+          "I read the draft.",
+        ]);
+        await until(() => answered().includes(answer), "the answer after the quiet notes", 30_000);
+        assert.deepEqual(
+          answered(),
+          [working, `I check the approval rule.\n\n${stop}`, `I read the draft.\n\n${stop}`, answer],
+          "A quiet note reached the chat, or a normal note or the answer did not.",
+        );
+        const quiet = await ask("turn-quiet-notes-silent", "NO_REPLY", ["NO_REPLY"]);
+        await until(() => quiet().includes("deleted"), "the removed post of the quiet turn", 30_000);
+        assert.deepEqual(quiet(), [working, "deleted"], "A quiet note reached the chat in a quiet turn.");
+        return { answered: answered(), quiet: quiet() };
+      },
+    );
 
     await reactionStep(
       "direct turns: a quiet answer sends no status, and disabled reactions send no removal (#26493, #29272)",

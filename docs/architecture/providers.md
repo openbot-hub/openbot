@@ -163,6 +163,10 @@ The history import uses the same kinds. It leaves out an update that the chat al
 in the thinking group of an older chat. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts` tests this
 with a stand-in CLI, and with `--gateway` for another API address.
 
+Anthropic returns only a summary of an update, and that summary sometimes starts with "Claude writes:".
+`claudeUpdateText` removes this label from the live progress message and from an imported update. The import also ignores
+the label when it compares texts, because an older release stored it.
+
 The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
 OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
 `openbot.show_message` tool for text that the user must read before a card (`claude-show-message.ts`).
@@ -717,7 +721,8 @@ memory-changes line, also when the review changed no memory. Clients that do not
 show it as the agent's message, and it counts as unread. The provider history does not have it, so
 `deliveryPromptInput` puts it, with the skill-writing rules, before the user's first message after
 it (`agent/skill-suggestion.ts`). When the user agrees, the agent saves the skill with
-`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note. When a clear of the context comes between
+`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note, unless it is a reply to the question
+(`replyToMessageId`): then the note belongs to that question, whatever came after it. When a clear of the context comes between
 the reviewed chat and the user's answer, as when the clear started the review, the provider no
 longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
 part first within 24,000 characters, and its tool steps.
@@ -736,12 +741,14 @@ from another window, returns at once; a press after the skill line saves nothing
 above is not added after a suggestion that a later skill line already saved. When the host saves
 nothing (the message is gone, no model, the writer or the save fails, or a joined host does not serve
 `skill-learning-v1`), the call returns `saved: false`, and the card sends a short yes as the user's
-message, which the note turns into the save. The yes goes to the chat of the press, also when the
+message, which the note turns into the save. The yes is a reply to the question, so typed messages,
+routine runs and other questions in between do not matter. A host without this rule still gives the
+agent the question as the referenced message. The yes goes to the chat of the press, also when the
 user opened another chat while the host wrote. On a joined server and in the web client, Save sends
 `POST /v1/skill-suggestions/save` to the host, which runs the same save. The card is busy from the press, and done
 when a skill line for the same skill follows (created for a new skill; revised or installed with the
-same id for an update). After a user message that saved nothing, the card has no action, because a
-later message gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+same id for an update). A new skill with another name counts only after
+the first answer to the question, or after a reply to it; a reply to another question does not count. Dismiss and undo use the local dismissals of Marketplace suggestions.
 
 ### Skill fixes while the agent works
 
@@ -904,7 +911,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   progress and the background commands stay. OpenBot does not repeat the failed call, because it can
   have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
   before it tries again. A passed server test does not wait. An error that a running server relays
-  with the same words does not count. Computer Use does not start a reload (#29907).
+  with the same words does not count (#29907). The same applies to the Computer Use process of a chat
+  (#46562).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends

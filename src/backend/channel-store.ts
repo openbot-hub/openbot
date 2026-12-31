@@ -89,6 +89,9 @@ const CHANNEL_SUMMARY_ROWS_SQL = `${CHANNEL_SUMMARY_SELECT} WHERE ${LISTED_CHANN
 
 const SIDE_THREAD_ROWS_SQL = `${CHANNEL_SUMMARY_SELECT} WHERE NOT ${LISTED_CHANNEL_SQL} ORDER BY c.rowid`;
 
+const SIDE_THREAD_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
+  WHERE c.channel_id IN (SELECT value FROM json_each(?)) AND NOT ${LISTED_CHANNEL_SQL} ORDER BY c.rowid`;
+
 const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
   WHERE c.channel_id IN (SELECT value FROM json_each(?)) AND ${LISTED_CHANNEL_SQL} ORDER BY c.rowid`;
 
@@ -952,9 +955,15 @@ export class ChannelStore {
     memberId: string,
     signedOutMessagesAreTheirs = false,
     hiddenAgentIds: ReadonlySet<string> = NO_HIDDEN_AGENTS,
+    threadIds: readonly string[] | null = null,
   ): ChannelSideThread[] {
     const connection = this.database.connection;
-    const rows = databaseRows(cachedStatement(connection, SIDE_THREAD_ROWS_SQL).all());
+    const wanted = threadIds === null ? null : JSON.stringify(threadIds);
+    const rows = databaseRows(
+      wanted === null
+        ? cachedStatement(connection, SIDE_THREAD_ROWS_SQL).all()
+        : cachedStatement(connection, SIDE_THREAD_ROWS_BY_ID_SQL).all(wanted),
+    );
     if (rows.length === 0) return [];
     const excludedId = signedOutMessagesAreTheirs ? SIGNED_OUT_CHANNEL_MEMBER_ID : memberId;
     const hiddenAgentIdsJson = hiddenAgentIds.size === 0 ? null : JSON.stringify([...hiddenAgentIds].sort());
@@ -962,22 +971,35 @@ export class ChannelStore {
     const names = this.agentNames();
     const parents = new Map<string, Channel>();
     for (const parentRow of databaseRows(
-      cachedStatement(
-        connection,
-        `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
-      ).all(),
+      wanted === null
+        ? cachedStatement(
+            connection,
+            `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
+          ).all()
+        : cachedStatement(
+            connection,
+            `SELECT channel_json FROM projection_channels WHERE channel_id IN (
+              SELECT ${PARENT_CHANNEL_SQL} FROM projection_channels
+              WHERE channel_id IN (SELECT value FROM json_each(?)))`,
+          ).all(wanted),
     )) {
       const parent = decodeChannel(JSON.parse(requiredStringColumn(parentRow, "channel_json")));
       parents.set(parent.id, parent);
     }
     const contextsByChannel = new Map<string, ChannelThread[]>();
     for (const contextRow of databaseRows(
-      cachedStatement(
-        connection,
-        `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
-          WHERE channel_id IN (SELECT channel_id FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NOT NULL)
-          ORDER BY agent_id`,
-      ).all(),
+      wanted === null
+        ? cachedStatement(
+            connection,
+            `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
+              WHERE channel_id IN (SELECT channel_id FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NOT NULL)
+              ORDER BY agent_id`,
+          ).all()
+        : cachedStatement(
+            connection,
+            `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
+              WHERE channel_id IN (SELECT value FROM json_each(?)) ORDER BY agent_id`,
+          ).all(wanted),
     )) {
       const channelId = requiredStringColumn(contextRow, "channel_id");
       const list = contextsByChannel.get(channelId) ?? [];

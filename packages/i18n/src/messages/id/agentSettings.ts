@@ -154,6 +154,7 @@ export const messages = {
   "agentSettings.avatar.style": "Gaya avatar",
   "agentSettings.avatar.stylePlush": "Boneka",
   "agentSettings.avatar.styleFlat": "Datar",
+  "agentSettings.avatar.styleGlow": "Bercahaya",
   "agentSettings.avatar.shapes": "Bentuk avatar",
   "agentSettings.avatar.shapeOption": "Bentuk {number}",
   "agentSettings.avatar.eyes": "Mata",

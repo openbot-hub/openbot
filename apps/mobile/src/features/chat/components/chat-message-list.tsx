@@ -519,7 +519,7 @@ interface ChatMessageListProps {
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
-  onSendCardReply?: (text: string) => boolean;
+  onSendCardReply?: (text: string, replyToMessageId: string) => boolean;
   questionForm?: QuestionPromptController;
   onSelectQuestion?: (messageId: string) => void;
   selectableQuestionIds?: ReadonlySet<string>;
@@ -1423,7 +1423,9 @@ const MessageRow = memo(function MessageRow({
         ? mentionDraft(source.body).text || t("mobile.chat.reply.attachment")
         : source?.kind === "routine" && source.card
           ? source.routineName
-          : t("mobile.chat.reply.unavailable");
+          : source?.kind === "skill-suggestion"
+            ? source.suggestion.question
+            : t("mobile.chat.reply.unavailable");
   return (
     <View
       key={message.id}

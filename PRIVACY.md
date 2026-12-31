@@ -2376,11 +2376,11 @@ Network traffic can also occur when:
   API key in a separate keychain entry. **Remove voice server** deletes both;
 - the user turns on Read replies aloud, starts a voice conversation for the first time, starts
   reading a text selection, or presses Download in the Spoken replies section of
-  **Settings → Voice**. If necessary, OpenBot downloads the Supertonic 3 voice
-  model that it pins from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes`
-  in the application data folder. The request carries no user data. When Supertonic reads a reply
-  aloud, the text and its audio stay on the computer. The setting and the chosen voice are saved in
-  `speech-preference.json` in the same folder. When the user selects an ElevenLabs model (Flash
+  **Settings → Voice**. If necessary, OpenBot downloads the local voice model that it pins
+  (Supertonic 3, Pokka Mini, or Pokka) from `huggingface.co`, checks its size and SHA-256, and keeps it
+  in `runtimes` in the application data folder. The request carries no user data. When a local voice
+  reads a reply aloud, the text and its audio stay on the computer. The setting and the chosen voice are
+  saved in `speech-preference.json` in the same folder. When the user selects an ElevenLabs model (Flash
   v2.5, Multilingual v2 or Eleven v3) or xAI Text to Speech as the spoken replies model, OpenBot
   sends the text of each reply that it reads, the chosen model, the voice and the speech language to
   `api.elevenlabs.io` or `api.x.ai` with the user's own API key, and receives the audio. Listen
@@ -3189,7 +3189,8 @@ computer. These choices apply only to selected text.
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
 does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
-you use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
+you use a cloud voice or a voice server for chat (you can also choose Pokka Mini or Pokka for local
+reading). If the model is missing, OpenBot downloads it
 from `huggingface.co`. The download request contains no selected text. When you select an
 ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
 reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`

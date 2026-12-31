@@ -6988,6 +6988,7 @@
     "zh"
   ],
   "mobile.emailCompose.replyAll": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
+  "mobile.emailCompose.replyOnly": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr", "zh"],
   "mobile.emailCompose.replyTitle": [
     "ar",
     "de",

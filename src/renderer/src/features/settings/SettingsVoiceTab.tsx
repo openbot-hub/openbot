@@ -7,13 +7,13 @@ import {
   ELEVENLABS_VOICE_MODEL_ID,
   GEMINI_LIVE_PROVIDER_NAME,
   isElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
   isSpeechVoice,
   isVoiceModelId,
   isVoiceTurnPause,
   isXaiSpeechVoice,
   LOCAL_SERVER_ID,
-  SPEECH_MODEL,
-  SPEECH_MODEL_ID,
+  LOCAL_SPEECH_MODELS,
   type SpeechKeyProvider,
   type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
@@ -252,26 +252,30 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
         ? [{ id: model.id, name: model.name, progress: status.progress ?? 0, ready: status.phase === "ready" }]
         : [];
     });
-    const status = speech().status;
-    if (status?.modelId === SPEECH_MODEL_ID)
-      local.push({
-        id: SPEECH_MODEL_ID,
-        name: SPEECH_MODEL.name,
-        progress: status.progress ?? 0,
-        ready: status.phase === "ready",
-      });
+    for (const model of LOCAL_SPEECH_MODELS) {
+      const status = speech().statuses[model.id];
+      if (status) {
+        local.push({
+          id: model.id,
+          name: model.name,
+          progress: status.progress ?? 0,
+          ready: status.phase === "ready",
+        });
+      }
+    }
     return local;
   });
   const running = createMemo(() => {
     const ids = VOICE_MODELS.filter((model) => props.store.state.statuses[model.id]?.phase === "downloading").map(
       (model): string => model.id,
     );
-    const status = speech().status;
-    if (status?.modelId === SPEECH_MODEL_ID && status.phase === "downloading") ids.push(SPEECH_MODEL_ID);
+    for (const model of LOCAL_SPEECH_MODELS) {
+      if (speech().statuses[model.id]?.phase === "downloading") ids.push(model.id);
+    }
     return ids;
   });
   const cancelDownload = (id: string) => {
-    if (id === SPEECH_MODEL_ID) props.store.cancelSpeech();
+    if (isLocalSpeechModelId(id)) props.store.cancelSpeech(id);
     else if (isVoiceModelId(id)) props.store.cancel(id);
   };
 
@@ -296,7 +300,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
         : cloud.provider === "elevenlabs" && !elevenLabsKeySaved();
       return { phase: null, progress: null, message: null, chosen, needsKey };
     }
-    const status = chosen ? speechStatus() : null;
+    const status = isLocalSpeechModelId(id) ? (speech().statuses[id] ?? (chosen ? speechStatus() : null)) : null;
     return {
       phase: status?.phase ?? null,
       progress: status?.progress ?? null,
@@ -734,9 +738,15 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
             props.store.setSpeechModel(id);
             closeSheet();
           }}
-          onDownload={() => props.store.downloadSpeech()}
-          onCancel={() => props.store.cancelSpeech()}
-          onRemove={() => props.store.removeSpeech()}
+          onDownload={(id) => {
+            if (isLocalSpeechModelId(id)) props.store.downloadSpeech(id);
+          }}
+          onCancel={(id) => {
+            if (isLocalSpeechModelId(id)) props.store.cancelSpeech(id);
+          }}
+          onRemove={(id) => {
+            if (isLocalSpeechModelId(id)) props.store.removeSpeech(id);
+          }}
           onEditLanguages={() =>
             setPanel((current) => {
               current.languages = true;
