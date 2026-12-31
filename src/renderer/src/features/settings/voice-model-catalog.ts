@@ -138,6 +138,7 @@ const WHISPER_TURBO_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
   "cy",
   "fa",
   "gu",
+  "hi",
   "hy",
   "jw",
   "ka",
@@ -153,6 +154,7 @@ const WHISPER_TURBO_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
   "pa",
   "sr",
   "sw",
+  "ta",
   "te",
   "uz",
   "yue",
@@ -181,6 +183,7 @@ const WHISPER_LARGE_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
   "ne",
   "pa",
   "sw",
+  "ta",
   "te",
   "uz",
 ];
@@ -203,18 +206,23 @@ interface ListenTraits {
 const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
   tinyasr: {
     description: "settings.voice.model.tinyasr.description",
-    badge: "recommended",
+    badge: null,
     isNew: true,
     speed: 4,
     grade: tiers([
-      ["A", ["en", "ru", "uk", "es", "it", "pt", "pl", "ar", "ko", "vi", "id", "tr"]],
-      ["A−", ["de", "fr", "nl", "sv", "no", "da", "cs", "sk", "ja", "zh", "yue", "th", "hi", "ur", "fa", "ms", "ro"]],
-      ["B+", TINYASR_LANGUAGES],
+      ["A−", ["en", "ru", "uk", "es", "pt", "it", "ar", "ko", "fa", "id", "pl", "sk", "sr", "mk", "lv", "vi"]],
+      [
+        "B+",
+        ["de", "fr", "hi", "ja", "zh", "cs", "tr", "ms", "th", "fi", "et", "hr", "bs", "bg", "no", "kk", "km", "my"],
+      ],
+      ["B", ["nl", "bn", "ro", "el", "yue", "hu", "be", "lt", "sl", "uz", "is", "az", "ka", "hy", "ur", "mn", "sq"]],
+      ["B−", ["sv", "da", "ta", "pa", "gu", "am", "lo"]],
+      ["C", TINYASR_LANGUAGES],
     ]),
   },
   "parakeet-ultra": {
     description: "settings.voice.model.parakeetUltra.description",
-    badge: null,
+    badge: "recommended",
     isNew: true,
     speed: 3,
     grade: tiers([
@@ -493,7 +501,7 @@ function languageScore(model: CatalogModel, languages: readonly WhisperLanguage[
     const grade = model.grade(language);
     return sum + (grade === null ? 0 : GRADE_ORDER.length - GRADE_ORDER.indexOf(grade));
   }, 0);
-  return total * 10 + model.speed;
+  return total * 20 + model.speed * 2 + (model.badge === "recommended" ? 1 : 0);
 }
 
 export function byLanguageFit<Model extends CatalogModel>(
@@ -529,7 +537,7 @@ export const FIXED_LANGUAGE: Partial<
 };
 
 export function parakeetLanguageModel(language: VoiceLanguage): LocalVoiceModelId {
-  if (language === AUTOMATIC_VOICE_LANGUAGE) return "parakeet-tdt-0.6b-v3";
+  if (language === AUTOMATIC_VOICE_LANGUAGE) return "parakeet-ultra";
   if (usesTinyAsrBeforeWhisper(language)) return "tinyasr";
   return language === "en" ? "parakeet-unified-en-0.6b" : multilingualVoiceModelId([language]);
 }

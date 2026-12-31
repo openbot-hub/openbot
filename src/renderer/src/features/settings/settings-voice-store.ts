@@ -22,6 +22,7 @@ import {
   type VoiceServerSettings,
   type VoiceSettings,
   type VoiceTurnPause,
+  voiceAutoUpdateEnabled,
   type WhisperLanguage,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
@@ -242,6 +243,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: merged.modelId,
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
+      ...(merged.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -256,9 +258,10 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
           draft.settings = saved;
         });
         if (
+          voiceAutoUpdateEnabled(saved) &&
           keepTinyAsrReady &&
           saved.modelId === "tinyasr" &&
-          (patch.preferredLanguages !== undefined || patch.language !== undefined)
+          (patch.preferredLanguages !== undefined || patch.language !== undefined || patch.autoUpdateModel === true)
         ) {
           void voicePort()
             .voice.getModelStatus()
@@ -290,6 +293,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: current.language,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -359,6 +363,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: nextLanguage,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -601,6 +606,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
     setPreferredLanguages: (languages: WhisperLanguage[]) =>
       save({ preferredLanguages: languages.length > 0 ? languages : null }),
+    setAutoUpdateModel: (autoUpdateModel: boolean) => save({ autoUpdateModel }),
     downloadTinyAsrLanguage,
     removeTinyAsrLanguage,
     downloadSpeech,
@@ -614,6 +620,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setElevenLabsVoice: (elevenLabsVoice: ElevenLabsSpeechVoice) => void saveSpeech({ elevenLabsVoice }),
     setXaiVoice: (xaiVoice: XaiSpeechVoice) => void saveSpeech({ xaiVoice }),
     setReadReplies,
+    setSpeechAutoUpdateModel: (autoUpdateModel: boolean) => void saveSpeech({ autoUpdateModel }),
     setCodexLive,
     setCodexLiveVoice,
     setCodexLiveModel,

@@ -40,10 +40,11 @@ export function createMeetModels(
   path: string,
   voice: () => Pick<VoiceModels, "getModelStatuses">,
   server?: () => Pick<VoiceServerService, "meetModel">,
+  defaultModel: MeetModelId = DEFAULT_MEET_MODEL_ID,
 ) {
   const preference = new PreferenceStore<{ modelId: MeetModelId }>({
     path,
-    defaultValue: { modelId: DEFAULT_MEET_MODEL_ID },
+    defaultValue: { modelId: defaultModel },
     decode: (value) =>
       isDynamicRecord(value) && value.version === 1 && isMeetModelId(value.modelId) ? { modelId: value.modelId } : null,
   });
@@ -59,7 +60,10 @@ export function createMeetModels(
             const available: MeetModelId[] = VOICE_MODELS.filter((model) => {
               if (model.kind === "local" && model.retired) return false;
               const phase = statuses.find((status) => status.modelId === model.id)?.phase;
-              return phase === "ready" || (model.id === DEFAULT_MEET_MODEL_ID && phase === "missing");
+              return (
+                phase === "ready" ||
+                ((model.id === defaultModel || model.id === DEFAULT_MEET_MODEL_ID) && phase === "missing")
+              );
             }).map((model) => model.id);
             const custom = server?.().meetModel();
             if (custom?.name) available.push(custom.id);

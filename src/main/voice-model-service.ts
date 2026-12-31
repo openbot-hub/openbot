@@ -176,6 +176,7 @@ interface VoiceModelServiceOptions<Id extends DownloadedModelId> {
   modelId: Id;
   directory: string;
   fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  autoUpdateEnabled?: (() => boolean) | undefined;
 }
 
 const VERIFIED_CACHE_FILE = ".verified.json";
@@ -225,6 +226,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   readonly #files: readonly VoiceModelFile[];
   readonly #totalBytes: number;
   readonly #fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly #autoUpdateEnabled: () => boolean;
   readonly #verified = new Map<string, VerifiedFile>();
   readonly #persisted = new Map<string, PersistedVerifiedEntry>();
   #persistedLoaded = false;
@@ -246,6 +248,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     this.#files = VOICE_MODEL_FILES[this.modelId];
     this.#totalBytes = this.#files.reduce((total, file) => total + file.bytes, 0);
     this.#fetch = options.fetch ?? fetch;
+    this.#autoUpdateEnabled = options.autoUpdateEnabled ?? (() => true);
   }
 
   get directory(): string {
@@ -386,7 +389,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #replacePreviousFiles(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const previous = this.#files.filter((file) => this.#verified.get(file.name)?.previous);
-      if (this.#triedToReplace || this.#stopping || previous.length === 0) return;
+      if (this.#triedToReplace || this.#stopping || previous.length === 0 || !this.#autoUpdateEnabled()) return;
       this.#triedToReplace = true;
       const controller = new AbortController();
       const fiber = yield* Effect.forkIn(

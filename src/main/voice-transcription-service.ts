@@ -30,6 +30,7 @@ import {
   type VoiceStreamTranscript,
   type VoiceTranscriptionContext,
   type VoiceTranscriptionResult,
+  voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
 import {
   TINYASR_LID_FILE,
@@ -244,6 +245,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       const service = new VoiceModelService<Id>({
         modelId,
         directory: options.modelDirectories[modelId],
+        autoUpdateEnabled: () => voiceAutoUpdateEnabled(this.#preferences.get()),
         ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
       });
       service.on("status", (status) => this.emit("modelStatus", status));
@@ -283,7 +285,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     const selected = yield* this.#status(modelId);
     if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
     const whisper = yield* this.#status("whisper-turbo");
-    return whisper.phase === "ready" ? whisper : selected;
+    if (whisper.phase === "ready") return whisper;
+    if (selected.phase === "ready") return selected;
+    const parakeet = yield* this.#status("parakeet-tdt-0.6b-v3");
+    return parakeet.phase === "ready" ? parakeet : selected;
   }).bind(this);
 
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
@@ -310,6 +315,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       this.#shuttingDown ||
       !this.#autoInstallEnabled?.() ||
       this.#autoInstallSuppressed ||
+      !voiceAutoUpdateEnabled(this.#preferences.get()) ||
       this.#preferences.get().modelId !== "tinyasr" ||
       !this.#hasRuntimeFor("tinyasr")
     )
@@ -382,8 +388,15 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this: VoiceTranscriptionService,
     settings: VoiceSettings,
   ) {
+    const previous = this.#preferences.get();
     const saved = yield* this.#preferences.set(settings);
-    if (saved.modelId === "tinyasr") yield* this.refreshDefaultModelStatus();
+    if (saved.modelId === "tinyasr") {
+      if (!voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
+        yield* this.#clearAutoInstallSuppression();
+        if (this.#autoInstallArmed) yield* this.ensureDefaultModel();
+      }
+      yield* this.refreshDefaultModelStatus();
+    }
     return saved;
   }).bind(this);
 

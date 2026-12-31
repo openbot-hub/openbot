@@ -33,6 +33,7 @@ import {
   type ComputerUseState,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
+  DEFAULT_MEET_MODEL_ID,
   decodeChannel,
   defaultVoiceSettings,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
@@ -47,7 +48,6 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   multilingualVoiceModelId,
-  PARAKEET_TDT_LANGUAGES,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
   type SpeechModelStatus,
@@ -58,7 +58,6 @@ import {
   type VoiceServerSettings,
   type VoiceStreamTranscript,
   WHISPER_LANGUAGE_ALIASES,
-  WHISPER_LANGUAGES,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
@@ -2318,10 +2317,38 @@ export async function createApplicationServices({
     path: join(userDataPath, "gemini-live-key.json"),
     cipher: secretCipher,
   });
+  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
+  const parakeetUltraDirectory = voiceModelDirectory(PARAKEET_ULTRA_MODEL_DIRECTORY);
+  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
+  const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
+  const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
+  let parakeetDownloaded: boolean | null = null;
+  let parakeetUltraDownloaded: boolean | null = null;
+  let qwen3Downloaded: boolean | null = null;
+  let whisperTurboDownloaded: boolean | null = null;
+  const isParakeetDownloaded = () => {
+    if (parakeetDownloaded === null) parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
+    return parakeetDownloaded;
+  };
+  const isParakeetUltraDownloaded = () => {
+    if (parakeetUltraDownloaded === null)
+      parakeetUltraDownloaded = hasVoiceModelFiles("parakeet-ultra", parakeetUltraDirectory);
+    return parakeetUltraDownloaded;
+  };
+  const isQwen3Downloaded = () => {
+    if (qwen3Downloaded === null) qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
+    return qwen3Downloaded;
+  };
+  const isWhisperTurboDownloaded = () => {
+    if (whisperTurboDownloaded === null)
+      whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
+    return whisperTurboDownloaded;
+  };
   const meetModels = createMeetModels(
     join(userDataPath, "meet-model.json"),
     () => voice,
     () => voiceServer,
+    !isParakeetUltraDownloaded() && isParakeetDownloaded() ? "parakeet-tdt-0.6b-v3" : DEFAULT_MEET_MODEL_ID,
   );
   const modelReleaseCatalog = new ModelReleaseCatalog();
   const modelVisibility = new ModelVisibility({
@@ -2347,26 +2374,6 @@ export async function createApplicationServices({
     join(workspaceData, MESSAGING_CREDENTIAL_FILE),
     secretCipher,
   );
-  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
-  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
-  const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
-  const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  let parakeetDownloaded: boolean | null = null;
-  let qwen3Downloaded: boolean | null = null;
-  let whisperTurboDownloaded: boolean | null = null;
-  const isParakeetDownloaded = () => {
-    if (parakeetDownloaded === null) parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
-    return parakeetDownloaded;
-  };
-  const isQwen3Downloaded = () => {
-    if (qwen3Downloaded === null) qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
-    return qwen3Downloaded;
-  };
-  const isWhisperTurboDownloaded = () => {
-    if (whisperTurboDownloaded === null)
-      whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
-    return whisperTurboDownloaded;
-  };
   const voiceLocale = () => {
     const chosen = language.preference.language;
     return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
@@ -2377,12 +2384,6 @@ export async function createApplicationServices({
     const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
     const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
     if (defaults.modelId === "tinyasr") {
-      if (
-        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
-          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage)) &&
-        isParakeetDownloaded()
-      )
-        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
       if (!usesTinyAsrBeforeWhisper(localeLanguage) && isWhisperTurboDownloaded())
@@ -6530,7 +6531,7 @@ export async function createApplicationServices({
       "bark-3.0-plus": voiceModelDirectory(BARK_PLUS_MODEL_DIRECTORY),
       "whisper-turbo": whisperTurboDirectory,
       "cohere-transcribe-03-2026": voiceModelDirectory(COHERE_TRANSCRIBE_MODEL_DIRECTORY),
-      "parakeet-ultra": voiceModelDirectory(PARAKEET_ULTRA_MODEL_DIRECTORY),
+      "parakeet-ultra": parakeetUltraDirectory,
       "qwen3-asr-0.6b": qwen3AsrDirectory,
       "sense-voice-small": voiceModelDirectory(SENSE_VOICE_MODEL_DIRECTORY),
       "zipformer-thai": voiceModelDirectory(ZIPFORMER_THAI_MODEL_DIRECTORY),
@@ -6574,6 +6575,10 @@ export async function createApplicationServices({
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
     modelFetch: voiceModelFetch,
+    autoInstall: {
+      enabled: () => !runsAsServer && voiceServerPreferences.get().server?.routes.speech !== true,
+      suppressedPath: join(userDataPath, "speech-auto-install-disabled"),
+    },
   });
   teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
   speech.on("modelStatus", forwardSpeechModelStatus);
