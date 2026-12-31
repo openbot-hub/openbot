@@ -702,11 +702,12 @@ export class AgentTasks implements TaskLanes {
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    const work = this.#mailbox.taskWork(agentId);
     const threads: OpenThreadNote[] = [];
     for (const task of newestFirst) {
       if (threads.length === OPEN_THREADS_IN_TURN_NOTE) break;
       if (!this.#takesMessages(task)) continue;
-      const hold = this.publicTask(task).hold;
+      const { hold } = this.#publicTask(task, work, []);
       threads.push({
         taskId: task.taskId,
         title: task.title,

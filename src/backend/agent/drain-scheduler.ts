@@ -1805,8 +1805,8 @@ export class DrainScheduler {
         mainLane && !reminder && !compacts
           ? this.#tasks.shownReports(agent.id, snapshot.messages, new Set(batch.map((item) => item.delivery.id)))
           : [];
-      const openThreads = mainLane && !reminder ? this.#tasks.openThreads(agent.id) : [];
       const openThreadsItem = batch.findIndex((item) => item.delivery.sender.kind === "user");
+      const openThreads = mainLane && !reminder && openThreadsItem !== -1 ? this.#tasks.openThreads(agent.id) : [];
       const question = batch[openThreadsItem]?.delivery.text;
       const meetingContext =
         taskThreadId && question !== undefined ? this.meetingContext(agent, taskThreadId, question) : undefined;

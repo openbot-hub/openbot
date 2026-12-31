@@ -6054,7 +6054,7 @@ export class TurnLifecycle {
     if (selfStartedTurn(running, deliveries)) return isNoResponseRequestedAnswer;
     if (!deliveries.some(({ delivery }) => delivery.sender.kind === "agent")) return null;
     if (this.#answeredEachTeammateRequest(deliveries)) return (text) => hasNoWords(text) || isFillerAnswer(text);
-    if (deliveries.every(({ delivery }) => teammateUpdate(delivery)))
+    if (deliveries.every(({ delivery }) => teammateUpdate(delivery)) || this.#ownTaskReports(deliveries))
       return (text) => hasNoWords(text) || isNoResponseRequestedAnswer(text);
     return hasNoWords;
   }

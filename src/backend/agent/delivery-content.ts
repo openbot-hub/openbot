@@ -349,7 +349,7 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
     )
     .join("; ");
   const userThreads = threads.some((thread) => thread.openedByUser)
-    ? " A thread that the user opened is the user's own conversation with you: use it only when this message clearly belongs to its topic, and do not close or archive it unless the user asks."
+    ? " Use a thread opened by the user only when this message clearly belongs to its topic."
     : "";
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.${userThreads}`;
 }

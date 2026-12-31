@@ -364,6 +364,11 @@ interface IdempotencyMark {
   revision: number;
 }
 
+interface ThreadSenders {
+  starterAgentId: string | null;
+  memberIds: Set<string>;
+}
+
 interface KeptIndex<Item, Index> {
   source: readonly Item[];
   length: number;
@@ -599,7 +604,7 @@ export class MailboxStore {
   #keptConversationStructure: ConversationStructure | undefined;
   #keptRequestHolders: KeptIndex<StoredMessage, Map<string, Set<string>>> | undefined;
   #keptAnsweredKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
-  #keptThreadStarters: KeptIndex<StoredMessage, Map<string, string | null>> | undefined;
+  #keptThreadSenders: KeptIndex<StoredMessage, Map<string, ThreadSenders>> | undefined;
   #keptBriefTurns: KeptIndex<StoredMessage, Map<string, string | undefined>> | undefined;
   #keptAgentReplyKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptExecutionMessageIds: KeptIndex<StoredMessage, Set<string>> | undefined;
@@ -862,14 +867,16 @@ export class MailboxStore {
 
   turnServesTaskFollowUp(agentId: string, taskId: string, turnId: string): boolean {
     const messages = this.#messagesById();
-    const requests = this.#deliveriesFor(agentId).flatMap((delivery) => {
+    const servesFollowUp = (delivery: StoredDelivery): boolean | null => {
       const message = messages.get(delivery.messageId);
-      if (message?.taskId !== taskId || delivery.turnId === null) return [];
-      const followUp = message.expectsReply !== false && this.isTaskFollowUp(delivery.messageId);
-      return followUp || message.sender.kind === "user" ? [{ turnId: delivery.turnId, followUp }] : [];
-    });
-    const own = requests.filter((request) => request.turnId === turnId);
-    return own.length > 0 ? own.some(({ followUp }) => followUp) : (requests.at(-1)?.followUp ?? false);
+      if (message?.taskId !== taskId || delivery.turnId === null) return null;
+      if (message.expectsReply !== false && this.isTaskFollowUp(delivery.messageId)) return true;
+      return message.sender.kind === "user" ? false : null;
+    };
+    const own = this.#deliveriesOfTurn(agentId, turnId).map(servesFollowUp);
+    if (own.some((followUp) => followUp !== null)) return own.includes(true);
+    const latest = this.#deliveriesFor(agentId).findLast((delivery) => servesFollowUp(delivery) !== null);
+    return latest !== undefined && servesFollowUp(latest) === true;
   }
 
   taskIdForKey(key: string): string | null {
@@ -979,17 +986,26 @@ export class MailboxStore {
     this.#thread = thread;
   }
 
-  #threadStarter(taskId: string): string | null {
-    this.#keptThreadStarters = extendKeptIndex(
-      this.#keptThreadStarters,
+  #threadSenders(taskId: string): ThreadSenders | undefined {
+    this.#keptThreadSenders = extendKeptIndex(
+      this.#keptThreadSenders,
       this.#state.messages,
       () => new Map(),
-      (starters, { taskId: threadTaskId, sender }) => {
-        if (threadTaskId && !starters.has(threadTaskId))
-          starters.set(threadTaskId, sender.kind === "agent" ? sender.agentId : null);
+      (threads, { taskId: threadTaskId, sender, senderMember }) => {
+        if (!threadTaskId) return;
+        const senders = threads.get(threadTaskId) ?? {
+          starterAgentId: sender.kind === "agent" ? sender.agentId : null,
+          memberIds: new Set(),
+        };
+        if (senderMember) senders.memberIds.add(senderMember.id);
+        threads.set(threadTaskId, senders);
       },
     );
-    const starter = this.#keptThreadStarters.index.get(taskId) ?? null;
+    return this.#keptThreadSenders.index.get(taskId);
+  }
+
+  #threadStarter(taskId: string): string | null {
+    const starter = this.#threadSenders(taskId)?.starterAgentId ?? null;
     return starter !== null && (this.#thread(taskId)?.origin ?? "agent") === "agent" ? starter : null;
   }
 
@@ -2830,7 +2846,7 @@ export class MailboxStore {
         throw new Error(sourceText("error.backend.threadMoveRefused"));
       message.taskId = taskId;
       this.#keptExecutionMessageIds?.index.add(message.id);
-      this.#keptThreadStarters = undefined;
+      this.#keptThreadSenders = undefined;
       if (this.#keptConversationStructure?.entriesBuilt) {
         const entries = this.#keptConversationStructure.entriesByAgent.get(agentId);
         if (entries) {
@@ -2844,7 +2860,7 @@ export class MailboxStore {
       } catch (error) {
         delete message.taskId;
         this.#keptExecutionMessageIds = undefined;
-        this.#keptThreadStarters = undefined;
+        this.#keptThreadSenders = undefined;
         this.#keptConversationStructure = undefined;
         this.#changes.messageIds.delete(message.id);
         throw error;
@@ -2888,7 +2904,7 @@ export class MailboxStore {
         }
         this.#changes.messageIds.add(message.id);
       }
-      this.#keptThreadStarters = undefined;
+      this.#keptThreadSenders = undefined;
       this.#keptRequestHolders = undefined;
       this.#keptBriefTurns = undefined;
       this.#keptConversationStructure = undefined;
@@ -2901,7 +2917,7 @@ export class MailboxStore {
           this.#changes.messageIds.delete(item.message.id);
         }
         this.#keptExecutionMessageIds = undefined;
-        this.#keptThreadStarters = undefined;
+        this.#keptThreadSenders = undefined;
         this.#keptRequestHolders = undefined;
         this.#keptBriefTurns = undefined;
         this.#keptConversationStructure = undefined;
@@ -4434,11 +4450,7 @@ export class MailboxStore {
   }
 
   taskSender(taskId: string, match: (memberId: string) => boolean): string | null {
-    return (
-      this.#state.messages.find(
-        (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
-      )?.senderMember?.id ?? null
-    );
+    return [...(this.#threadSenders(taskId)?.memberIds ?? [])].find(match) ?? null;
   }
 
   deliveriesForMember(memberId: string) {
