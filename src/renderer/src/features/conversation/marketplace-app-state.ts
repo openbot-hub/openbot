@@ -1,5 +1,5 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import type { ComposerApp } from "@openbot/ui/data";
+import type { ComposerApp, ComposerMcpServer } from "@openbot/ui/data";
 import { connectorNeedsAgent, connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
@@ -9,6 +9,7 @@ import { isPluginAppConfig, type MarketplacePluginDetail } from "@openbot/ui/fea
 import type { TextValue } from "@openbot/ui/text";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import { serverMacAppsUnavailable } from "../servers/server-capabilities";
+import { marketplacePlugins } from "../settings/marketplace-plugin-source";
 import { localizedPlugin } from "../settings/marketplace-plugin-text";
 import type { ConversationProps } from "./conversation-types";
 
@@ -28,6 +29,18 @@ export function pluginConnectState(
   const held = apps.map((app) => mcpServers.some((config) => isPluginAppConfig(config, app)));
   if (held.length > 0 && held.every(Boolean)) return "connected";
   return held.some(Boolean) ? "attention" : "available";
+}
+
+export function withMarketplaceApps(mcpServers: readonly McpServerConfig[]): ComposerMcpServer[] {
+  const plugins = marketplacePlugins();
+  return mcpServers.map((server) => {
+    for (const plugin of plugins) {
+      const app = plugin.apps.find((candidate) => isPluginAppConfig(server, candidate));
+      if (!app) continue;
+      return { ...server, appName: server.name === app.server.name ? app.name : undefined, iconUrl: plugin.iconUrl };
+    }
+    return server;
+  });
 }
 
 export function connectorConnectState(entry: ConnectorEntry, t: TextValue["t"]): MarketplaceSuggestionState {

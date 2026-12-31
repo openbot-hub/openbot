@@ -477,6 +477,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
+    composerMcpServers,
     openVoiceChat,
     panelSubagentId,
     panelTeammateThread,
@@ -1071,7 +1072,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           exchanges={sideQuestion().exchanges}
           skills={installedSkills()}
           skillsLoadFailed={installedSkillsLoadFailed()}
-          mcpServers={mcpServers()}
+          mcpServers={composerMcpServers()}
           error={sideQuestion().error}
           draft={sideQuestion().draft}
           focusRequest={sideQuestion().focusRequest}

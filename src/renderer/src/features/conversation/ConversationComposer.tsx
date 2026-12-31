@@ -146,6 +146,7 @@ export function ConversationComposer() {
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
+    composerMcpServers,
     editQueuedMessage,
     cancelQueuedMessageEdit,
     editingDeliveryId,
@@ -1176,7 +1177,7 @@ export function ConversationComposer() {
               everyoneMention={Boolean(channel) && (props.mentionAgents ?? props.agents).length > 1}
               skills={installedSkills()}
               skillsLoadFailed={installedSkillsLoadFailed()}
-              mcpServers={mcpServers()}
+              mcpServers={composerMcpServers()}
               apps={connectableApps()}
               onConnectApp={props.onOpenMarketplaceApp ? connectApp : undefined}
               attachments={currentDraft().attachments}

@@ -1,6 +1,6 @@
 import type { DraftAttachment } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@openbot/ui";
+import { Blocks, Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@openbot/ui";
 import type {
   ComposerAgent,
   ComposerApp,
@@ -22,6 +22,7 @@ export type PickerOption =
   | { type: "everyone" }
   | { type: "skill"; skill: ComposerSkill; showSlug: boolean }
   | { type: "mcp"; server: ComposerMcpServer }
+  | { type: "connected-app"; server: ComposerMcpServer }
   | { type: "app"; app: ComposerApp }
   | { type: "attachment"; attachment: DraftAttachment }
   | { type: "tab"; tab: ComposerBrowserTab }
@@ -40,6 +41,7 @@ export function pickerOptionKey(option: PickerOption): string {
   if (option.type === "tab") return `tab:${option.tab.id}`;
   if (option.type === "thread") return `thread:${option.thread.id}`;
   if (option.type === "app") return `app:${option.app.id}`;
+  if (option.type === "connected-app") return `connected-app:${option.server.id}`;
   return option.type === "mcp" ? `mcp:${option.server.id}` : `attachment:${option.attachment.id}`;
 }
 
@@ -53,6 +55,8 @@ export function pickerOptionText(option: PickerOption, t: TextValue["t"]): strin
   if (option.type === "tab") return t("composer.picker.option.tab", { name: tabTitle(option.tab) });
   if (option.type === "thread") return t("composer.picker.option.thread", { name: option.thread.title });
   if (option.type === "app") return t("marketplace.app.connectNamed", { name: option.app.name });
+  if (option.type === "connected-app")
+    return t("composer.picker.option.app", { name: connectedAppName(option.server) });
   return option.type === "mcp"
     ? t("composer.picker.option.mcp", { name: option.server.name })
     : t("composer.picker.option.file", { name: option.attachment.name });
@@ -65,6 +69,7 @@ export function pickerOptionName(option: PickerOption, t: TextValue["t"]): strin
   if (option.type === "tab") return tabTitle(option.tab);
   if (option.type === "thread") return option.thread.title;
   if (option.type === "app") return option.app.name;
+  if (option.type === "connected-app") return connectedAppName(option.server);
   return option.type === "mcp" ? option.server.name : option.attachment.name;
 }
 
@@ -73,6 +78,7 @@ export function pickerOptionDescription(
   t: TextValue["t"],
   format: TextValue["format"],
 ): string | undefined {
+  if (option.type === "connected-app") return undefined;
   if (option.type === "everyone") return t("composer.picker.everyoneDescription");
   if (option.type === "attachment") return format.fileSize(option.attachment.size);
   if (option.type === "skill") return skillDescription(option.skill);
@@ -136,6 +142,7 @@ export function pickerOptionBadge(
   if (option.type === "attachment") return { label: t("composer.picker.badge.file"), icon: File };
   if (option.type === "mcp") return { label: MCP_BADGE, icon: Plug };
   if (option.type === "app") return { label: t("marketplace.app.connect"), icon: Plug };
+  if (option.type === "connected-app") return { label: t("composer.picker.badge.app"), icon: Blocks };
   switch (option.skill.origin ?? "marketplace") {
     case "local":
       return { label: t("composer.picker.badge.custom"), icon: Folder };
@@ -150,8 +157,12 @@ export function pickerOptionBadge(
 
 const MCP_BADGE = "MCP";
 
-export function appMatchRank(app: ComposerApp, query: string): number | null {
-  const name = app.name.toLocaleLowerCase();
+export function connectedAppName(server: ComposerMcpServer): string {
+  return server.appName ?? server.name;
+}
+
+export function appMatchRank(appName: string, query: string): number | null {
+  const name = appName.toLocaleLowerCase();
   if (name.startsWith(query)) return 0;
   if (name.split(/[\s\-_]+/u).some((word) => word.startsWith(query))) return 1;
   return name.includes(query) ? 2 : null;

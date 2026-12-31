@@ -92,7 +92,7 @@ export function ConversationThread() {
     locationAsked,
     installedSkills,
     installedSkillsLoadFailed,
-    mcpServers,
+    composerMcpServers,
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
@@ -458,7 +458,7 @@ export function ConversationThread() {
             placedPages={placedPages()}
             skills={installedSkills()}
             skillsLoadFailed={installedSkillsLoadFailed()}
-            mcpServers={mcpServers()}
+            mcpServers={composerMcpServers()}
             browserTabs={taggableBrowserTabs()}
             threads={taggableThreads()}
             onOpenTag={openTaggedReference}

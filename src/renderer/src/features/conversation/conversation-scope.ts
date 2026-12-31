@@ -107,6 +107,7 @@ import type {
   SidePanelPane,
   SideThread,
 } from "./conversation-types";
+import { withMarketplaceApps } from "./marketplace-app-state";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -528,6 +529,7 @@ export function createConversationViewScope(props: ConversationProps) {
         : undefined;
     },
   });
+  const composerMcpServers = createMemo(() => withMarketplaceApps(mcpServers()));
   const composer = createComposerStore({
     props,
     drafts,
@@ -4101,6 +4103,7 @@ export function createConversationViewScope(props: ConversationProps) {
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
+    composerMcpServers,
     dropActive,
     editQueuedMessage,
     editingDeliveryId: currentEditingDeliveryId,
