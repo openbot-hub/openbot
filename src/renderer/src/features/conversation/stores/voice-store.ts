@@ -1177,8 +1177,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const modelId = voiceModelForSpokenLanguage(language);
     changeKeptRecording(kept, { otherLanguage: { phase: "downloading", modelId, progress: null } });
     try {
-      const { preferredLanguages } = await kept.voice.getSettings();
-      await kept.voice.setSettings({ modelId, language, preferredLanguages });
+      const { preferredLanguages, autoUpdateModel } = await kept.voice.getSettings();
+      await kept.voice.setSettings({
+        modelId,
+        language,
+        preferredLanguages,
+        ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+      });
     } catch (error) {
       const { t, errorMessage } = currentText();
       changeKeptRecording(kept, {

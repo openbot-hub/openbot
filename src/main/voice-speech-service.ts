@@ -299,6 +299,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       !this.#autoInstallEnabled?.() ||
       this.#autoInstallSuppressed ||
       !voiceAutoUpdateEnabled(settings) ||
+      !settings.readReplies ||
       settings.modelId !== SPEECH_MODEL_ID ||
       this.#runtimeMissing(SPEECH_MODEL_ID) !== null
     )

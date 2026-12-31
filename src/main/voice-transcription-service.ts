@@ -281,12 +281,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly getRecordingModelStatus = Effect.fn("VoiceTranscription.getRecordingModelStatus")(function* (
     this: VoiceTranscriptionService,
   ) {
-    const { modelId, saved } = this.#preferences.get();
+    const { modelId } = this.#preferences.get();
     const selected = yield* this.#status(modelId);
-    if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
+    if (modelId !== "tinyasr" || selected.phase === "ready") return selected;
     const whisper = yield* this.#status("whisper-turbo");
     if (whisper.phase === "ready") return whisper;
-    if (selected.phase === "ready") return selected;
     const parakeet = yield* this.#status("parakeet-tdt-0.6b-v3");
     return parakeet.phase === "ready" ? parakeet : selected;
   }).bind(this);

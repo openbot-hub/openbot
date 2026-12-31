@@ -287,7 +287,8 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     const model = activeModel();
     return model && !model.supportsLanguage && !serverDictates() ? FIXED_LANGUAGE[model.id] : undefined;
   };
-  const parakeetFindsLanguage = () => !serverDictates() && settings()?.modelId === "parakeet-tdt-0.6b-v3";
+  const parakeetFindsLanguage = () =>
+    !serverDictates() && (settings()?.modelId === "parakeet-tdt-0.6b-v3" || settings()?.modelId === "parakeet-ultra");
   const parakeetHearsEnglish = () => !serverDictates() && settings()?.modelId === "parakeet-unified-en-0.6b";
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));

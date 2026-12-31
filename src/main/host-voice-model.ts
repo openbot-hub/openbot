@@ -52,6 +52,7 @@ export function createMeetModels(
   return {
     load: () => preference.load(),
     defaultModel: () => preference.get().modelId ?? resolveDefault(),
+    fallbackModel: () => resolveDefault(),
     save: (modelId: MeetModelId) => preference.set({ modelId }),
     available: () =>
       voice()

@@ -30,7 +30,7 @@ const PROGRESS_TOAST_ID = "voice-model-upgrade-progress";
 const TOAST_DURATION_MS = 10_000;
 const READY_TOAST_DURATION_MS = 5_000;
 
-export type VoiceModelUpgradeReason =
+type VoiceModelUpgradeReason =
   | "retired"
   | "unsupportedLanguage"
   | "newerVersion"
@@ -46,7 +46,7 @@ export interface VoiceModelUpgrade {
   languages: readonly WhisperLanguage[];
 }
 
-export function upgradePairKey(fromModelId: VoiceModelId, toModelId: VoiceModelId): string {
+function upgradePairKey(fromModelId: VoiceModelId, toModelId: VoiceModelId): string {
   return `${fromModelId}->${toModelId}`;
 }
 
