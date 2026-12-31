@@ -50,6 +50,7 @@ const logger = createOpenBotLogger("voice-speech-service");
 
 const SPEECH_TIMEOUT_MS = 120_000;
 const HOST_IDLE_MS = 60_000;
+const KEPT_MODEL_RESTORE_MS = 5 * 60_000;
 const FREQUENT_USE_IDLE_MS = 10 * 60_000;
 const FREQUENT_USE_WINDOW_MS = 10 * 60_000;
 const FREQUENT_USE_READINGS = 3;
@@ -565,7 +566,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#restoreKeptTimer = setTimeout(() => {
       this.#restoreKeptTimer = null;
       this.#loadIfKept();
-    }, HOST_IDLE_MS);
+    }, KEPT_MODEL_RESTORE_MS);
     this.#restoreKeptTimer.unref();
   }
 
