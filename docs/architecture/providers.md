@@ -133,10 +133,10 @@ session through the core tools, a subagent, a skill, a deferred tool, and a comm
 
 The Claude model list is the CLI's own `supportedModels()`. Anthropic sends that list for each account, and for
 some Claude Pro and Claude Max accounts it has no Opus model, although the CLI runs one that is named. When the CLI's
-first answer says "Claude Pro" or "Claude Max" on Anthropic's own API and the list has no Opus model,
-`claude-client.ts` adds the Opus versions of `FALLBACK_MODELS` whose Sonnet version is in the list. It adds nothing for
-another plan (an owner can limit the models of Team and Enterprise), an API key, another API address or a user's
-`availableModels` setting. A refusal of such a model is an ordinary turn error.
+first answer says "Claude Pro", "Claude Max" or "Claude Ultra" (the CLI's name for some Max 20x accounts) on Anthropic's
+own API and the list has no Opus model, `claude-client.ts` adds the Opus versions of `FALLBACK_MODELS` whose Sonnet
+version is in the list. It adds nothing for another plan (an owner can limit the models of Team and Enterprise), an API key, another
+API address or a user's `availableModels` setting. A refusal of such a model is an ordinary turn error.
 
 With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` on, the CLI answers from its saved gateway list and asks the gateway
 in the background. `claude-client.ts` gives the first list at once and keeps that CLI open for the CLI's own limit (3

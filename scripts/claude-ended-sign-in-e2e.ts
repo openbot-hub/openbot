@@ -1286,7 +1286,7 @@ async function listsModels(label: string, service: Service, expected: readonly s
   pass(label, claudeModels(service).join() === wanted, claudeModels(service));
 }
 
-async function opusOnPlan(plan: "Pro" | "Max") {
+async function opusOnPlan(plan: "Pro" | "Max" | "Ultra") {
   const account = { ...FIRST_PARTY_ACCOUNT, subscriptionType: `Claude ${plan}` };
   const mark = plan.toUpperCase();
   const profile = `${plan.toLowerCase()}-plan`;
@@ -2513,6 +2513,7 @@ try {
   await otherRefusals();
   await opusOnPlan("Pro");
   await opusOnPlan("Max");
+  await opusOnPlan("Ultra");
   await plansWithTheirOwnList();
   await addedAccountModels();
   await threadModelOnPoolAccount();

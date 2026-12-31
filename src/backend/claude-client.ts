@@ -1400,7 +1400,7 @@ export const claudeMachineSignIn = Effect.fn("claudeMachineSignIn")(function* (
 });
 
 const CLAUDE_LISTED_MODELS = new Set<string>();
-const CLAUDE_PLANS_WITH_OPUS = ["Claude Pro", "Claude Max"] as const;
+const CLAUDE_PLANS_WITH_OPUS = ["Claude Pro", "Claude Max", "Claude Ultra"] as const;
 
 export type ClaudeEnvironmentSource = (
   inherited?: NodeJS.ProcessEnv,
@@ -2486,7 +2486,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       (address) => isString(address) && customClaudeApiHost(address) !== null,
     );
     if (customAddress || settings.availableModels !== undefined) return [];
-    queryLogger.info("Claude lists no Opus model for a Pro or Max plan. OpenBot offers the versions that it knows.", {
+    queryLogger.info("Claude lists no Opus model for a personal plan. OpenBot offers the versions that it knows.", {
       models: unlisted.map(({ id }) => id),
     });
     return unlisted.map(
