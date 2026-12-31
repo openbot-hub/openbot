@@ -44,7 +44,15 @@ stays:
 | New token set | Replaced | Kept | Kept | Signed in |
 | `invalid_grant` | Dropped | Kept | Kept | Sign-in needed (`lostAt`) |
 | `invalid_client`, `unauthorized_client` | Dropped | Dropped | Kept | Sign-in needed (`lostAt`) |
-| No network, a server error, a timeout | Kept | Kept | Kept | No change |
+| No connection to the sign-in server | Kept | Kept | Kept | No change |
+| A server error, a rate limit, an answer that never comes | Kept | Kept | Kept | Sign-in needed (`renewalFailedAt`) until a renewal works |
+| OpenBot Google app: the host ticket or Signal is not available, a rate limit, a server error, an answer that never comes | Kept | Kept | Kept | No change |
+
+The OpenBot Google app renews through a host ticket of the account service and Signal. A temporary
+failure there is a `GoogleRenewalUnavailable` error, and it does not ask for a sign-in, because a new
+sign-in uses the same two services. A removed host, another account, no account, and the daily and
+monthly limits stay refusals. A rate limit or an error answer of Signal is not repeated in the
+background; the next use tries again.
 
 A dropped token is not handed to an agent: `accessToken` answers `null`. The IPC
 `McpSignInState.needsSignIn` tells the panel to show the sign-in badge and the Sign in button with
