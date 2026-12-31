@@ -255,7 +255,7 @@ export function appendMeetMessage<Line extends MeetMessage>(
       call.modelFallback = false;
     } else if (event.kind === "model-fallback") {
       if (call.modelId !== "parakeet-tdt-0.6b-v3" && call.modelId !== DEFAULT_MEET_MODEL_ID)
-        call.modelId = DEFAULT_MEET_MODEL_ID;
+        call.modelId = "parakeet-tdt-0.6b-v3";
       call.modelFallback = true;
     } else if (event.kind === "interrupted") {
       call.interrupted ??= [];
