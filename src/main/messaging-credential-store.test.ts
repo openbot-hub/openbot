@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redactText } from "@openbot/logging";
+import { redactPostText, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MessagingCredentialStore } from "./messaging-credential-store";
@@ -81,5 +81,27 @@ describe("MessagingCredentialStore redaction", () => {
     expect(redactText("row wa-0123456789abcdef01234567 at 123456789012 for user:50972923564215")).toBe(
       "row wa-0123456789abcdef01234567 at 123456789012 for user:50972923564215",
     );
+  });
+
+  it("keeps the Slack workspace ID readable in a link and redacts the bot token and known key formats (#45615)", async () => {
+    const link = (workspaceId: string) => `https://app.slack.com/client/${workspaceId}/C0CHAN12345`;
+    const saved = { botToken: "saved-slack-token-Hn52cd", appId: "A0SAVED1234", workspaceId: "T0SAVED1234" };
+    const store = new MessagingCredentialStore(path, cipher);
+    await Effect.runPromise(store.load());
+    await Effect.runPromise(store.set("slack-connection", saved));
+
+    const loaded = { botToken: "loaded-slack-token-Wk93fa", appId: "A0LOADED123", workspaceId: "T0LOADED123" };
+    const connections = { connection: cipher.encrypt(JSON.stringify(loaded)).toString("base64") };
+    await writeFile(path, JSON.stringify({ version: 1, connections }));
+    expect(await Effect.runPromise(new MessagingCredentialStore(path, cipher).load())).toBeNull();
+
+    for (const { botToken, appId, workspaceId } of [saved, loaded]) {
+      for (const redact of [redactPostText, redactText]) {
+        expect(redact(link(workspaceId))).toBe(link(workspaceId));
+        expect(redact(`${botToken} and ${appId} and xoxb-1234-5678-abcdefgh`)).toBe(
+          "[redacted] and [redacted] and [redacted]",
+        );
+      }
+    }
   });
 });

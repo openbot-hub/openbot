@@ -23,6 +23,7 @@ const DISPLAY_NAMES = new Set([
   "chatTitle",
   "botUsername",
   "guildName",
+  "workspaceId",
   "whatsappAgentWorkspaceId",
   "whatsappAgentOffset",
   "whatsappAgentOwnerId",
