@@ -32,6 +32,7 @@ const DIRECT_NAMES = new Set([
   "remember",
   "react_to_user_message",
 ]);
+const OPENCODE_DIRECT_NAMES: ReadonlySet<string> = new Set([...DIRECT_NAMES, "list_agents", "send_message"]);
 
 const BROWSER_SCRIPT_TOOL = requireTool(`${OPENBOT_BROWSER_NAMESPACE}.run_script`);
 const LEGACY_BROWSER_ACT_DEFINITION = BROWSER_TOOL_DEFINITIONS.find((definition) => definition.name === "act");
@@ -182,9 +183,9 @@ const kimiCallShape = {
 
 const TOOL_SEARCH_DESCRIPTION = "Search catalog; call via tool_call.";
 
-function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
+function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG, directNames: ReadonlySet<string> = DIRECT_NAMES) {
   return [
-    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
+    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => directNames.has(tool.name)),
     {
       name: "tool_search",
       description: `${TOOL_SEARCH_DESCRIPTION} ${catalogNames(catalog)}`,
@@ -225,6 +226,8 @@ const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
 const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
 const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
 const CODEX_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(CODEX_CATALOG));
+const OPENCODE_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(OWN_WEB_SEARCH_CATALOG, OPENCODE_DIRECT_NAMES));
+const CUSTOM_OPENCODE_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(BUILTIN_TOOL_CATALOG, OPENCODE_DIRECT_NAMES));
 const KIMI_DYNAMIC_TOOLS = dynamicTools(
   visibleToolDefinitions("kimi").map((definition) =>
     definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
@@ -329,7 +332,11 @@ export function visibleToolDefinitions(provider: AgentProviderId, capabilities?:
     : base;
 }
 
-export function visibleDynamicTools(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+export function visibleDynamicTools(
+  provider: AgentProviderId,
+  capabilities?: DirectToolCapabilities,
+  customOpenCode = false,
+) {
   const base =
     provider === "codex"
       ? CODEX_DYNAMIC_TOOLS
@@ -337,9 +344,13 @@ export function visibleDynamicTools(provider: AgentProviderId, capabilities?: Di
         ? KIMI_DYNAMIC_TOOLS
         : provider === "antigravity"
           ? ANTIGRAVITY_DYNAMIC_TOOLS
-          : OWN_WEB_SEARCH_PROVIDERS.has(provider)
-            ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
-            : ALL_DYNAMIC_TOOLS;
+          : provider === "opencode"
+            ? OPENCODE_DYNAMIC_TOOLS
+            : customOpenCode
+              ? CUSTOM_OPENCODE_DYNAMIC_TOOLS
+              : OWN_WEB_SEARCH_PROVIDERS.has(provider)
+                ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
+                : ALL_DYNAMIC_TOOLS;
   if (!hasToolRestrictions(capabilities)) return base;
   return base.flatMap((namespace) => {
     if (namespace.name === OPENBOT_DYNAMIC_TOOLS.name) {

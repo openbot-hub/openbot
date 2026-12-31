@@ -850,7 +850,7 @@ function toolDispatchInstruction(
     agent.provider === "codex"
       ? " In exec, call openbot/openbot_browser/image_gen directly (omitted from ALL_TOOLS); use openbot.read_image for local images (>6 MB); pass absolute paths to mcp__codex_apps__ files."
       : agent.provider === "opencode" || options.openCodeExecute === true
-        ? ` In execute, send plain JS (no fences) and run unlisted tools via tools.openbot.tool_call({name,arguments}). Only when a routine run or teammate update has nothing to report, call tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}) in execute (only there, if OpenCode refuses it with "No tool named", reply only ${ROUTINE_NO_UPDATE_MARKER}). If own media tool hits balance/limit, ask before OpenBot credits (tools.openbot.generate_image/video).${
+        ? ` In execute, send plain JS (no fences) and run unlisted tools via tools.openbot.tool_call({name,arguments}). Only when a routine run or teammate update has nothing to report, call tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}) in execute (only there, if OpenCode refuses it with "No tool named", reply only ${ROUTINE_NO_UPDATE_MARKER}). If own media tool hits balance/limit, ask before OpenBot credits (openbot.generate_image/generate_video via tool_call).${
             platform === "win32"
               ? " Use forward slashes in execute paths and straight quotes/hyphens in shell commands."
               : ""
@@ -1050,7 +1050,7 @@ export function developerInstructionParts(
           'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
-    `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (via tool_call; expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
+    `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? " Find suggest_marketplace_app via tool_search."
         : ""
