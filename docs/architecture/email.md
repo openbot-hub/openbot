@@ -577,6 +577,9 @@ their client sees.
 - The To of a reply stays the person that the user replies to. The thread keeps the Cc and Bcc
   values of its reply (`replyCc`, `replyBcc` in `email-state.ts`) when the user goes to another
   thread and back. Discard and a send clear both rows.
+- The "Reply all" button is at the end of the Cc row of a reply, with its name visible at each width.
+  It shows only when the message has other recipients. A reply starts with no Cc, so a private answer
+  does not go to everyone.
 - "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
   less the user's own addresses and the reply recipient, to the addresses
   that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes

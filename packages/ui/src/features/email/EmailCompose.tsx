@@ -430,6 +430,22 @@ export function Composer(props: {
     }
     changed({});
   };
+  const replyAllButton = () => (
+    <Show when={!props.compose && (props.replyAll?.length ?? 0) > 0}>
+      <Button
+        class="email-reply-all"
+        type="button"
+        size="sm"
+        variant={replyAllVariant()}
+        aria-pressed={replyingAll()}
+        disabled={dictating()}
+        onClick={toggleReplyAll}
+      >
+        <ReplyAll aria-hidden="true" />
+        {t("email.compose.replyAll")}
+      </Button>
+    </Show>
+  );
   const ccRow = () => (
     <RecipientField
       label={t("email.compose.cc")}
@@ -437,6 +453,7 @@ export function Composer(props: {
       placeholder={t("email.compose.toPlaceholder")}
       invalid={hasInvalidChip(cc()) || tooManyRecipients()}
       disabled={dictating()}
+      action={replyAllButton()}
       onChange={setCc}
     />
   );
@@ -637,17 +654,6 @@ export function Composer(props: {
               onClick={() => (untrack(() => suggestion.open) ? closeSuggestions() : setSuggestionsOpen(true))}
             >
               <WandSparkles aria-hidden="true" />
-            </IconButton>
-          </Show>
-          <Show when={!props.compose && (props.replyAll?.length ?? 0) > 0}>
-            <IconButton
-              variant={replyAllVariant()}
-              label={t("email.compose.replyAll")}
-              aria-pressed={replyingAll()}
-              disabled={dictating()}
-              onClick={toggleReplyAll}
-            >
-              <ReplyAll aria-hidden="true" />
             </IconButton>
           </Show>
           <Show when={props.templateModel?.templates ? props.templateModel : undefined}>
