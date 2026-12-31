@@ -339,7 +339,6 @@ import {
 import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
-import { COMPUTER_USE_RESTART_NEXT } from "./finish-check";
 import { type GamePlaytests, PLAYTEST_GAME_TOOL } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
@@ -808,6 +807,9 @@ const MAC_PERMISSION_NAMES: Record<MacPermissionId, string> = {
 
 type ComputerUseArrival = "next-turn" | "after-background-work";
 
+export const COMPUTER_USE_RESTART_NEXT =
+  "When the request does not need a desktop app on this computer, go on with your work and do not mention this. Otherwise: only a person can do the steps in computerUseProblem. Give the person the reason and every step, with the names of the menu items, in your answer. Do not restart OpenBot or its server yourself. Do not control apps on this computer another way. You can use a computer that openbot.user_computer already shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.";
+
 function computerUseNext(arrival: ComputerUseArrival): string {
   const [arrives, ask] =
     arrival === "after-background-work"
@@ -855,6 +857,7 @@ export interface OpenBotToolRouterHooks {
   computerUseMissingPermissions(): readonly MacPermissionId[];
   computerUseProblem(): string | null;
   computerUseNeedsRestart(): boolean;
+  computerUseRestartTold(turnId: string): void;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -4029,6 +4032,7 @@ export class OpenBotToolRouter {
         executionThreadId,
         params.threadId,
       );
+      if (payload.computerUseNext === COMPUTER_USE_RESTART_NEXT) this.#hooks.computerUseRestartTold(params.turnId);
       return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
 

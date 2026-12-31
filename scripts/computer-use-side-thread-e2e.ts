@@ -26,7 +26,7 @@ mkdirSync(home, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { COMPUTER_USE_RESTART_NEXT } = await import("../src/backend/agent/finish-check");
+const { COMPUTER_USE_RESTART_NEXT } = await import("../src/backend/agent/openbot-tool-router");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
