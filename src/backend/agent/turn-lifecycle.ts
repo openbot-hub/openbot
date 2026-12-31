@@ -1213,7 +1213,6 @@ export class TurnLifecycle {
   readonly #shownMessages = new Map<string, readonly string[]>();
   readonly #handledCommandTurns = new Map<string, true>();
   readonly #takeoverTurns = new Map<string, true>();
-  readonly #computerUseRestartTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
   readonly #providerExitTurns = new Map<string, string | null>();
@@ -1920,7 +1919,6 @@ export class TurnLifecycle {
     this.#searchTurns.clear();
     this.#shownMessages.clear();
     this.#takeoverTurns.clear();
-    this.#computerUseRestartTurns.clear();
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
     this.#quietStops.clear();
@@ -2635,9 +2633,6 @@ export class TurnLifecycle {
       ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
       ...(picturesNeedPaidPlan && requestFromUser ? { picturesNeedPaidPlan } : {}),
       ...([...requestTurnIds].some((id) => this.#takeoverTurns.has(id)) ? { takeoverFinished: true } : {}),
-      ...([...requestTurnIds].some((id) => this.#computerUseRestartTurns.has(id))
-        ? { computerUseNeedsPerson: true }
-        : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -3668,10 +3663,6 @@ export class TurnLifecycle {
         provider: agentProviderDescriptor(source.provider).displayName,
       }),
     );
-  }
-
-  computerUseRestartTold(turnId: string): void {
-    keepBounded(this.#computerUseRestartTurns, turnId, true);
   }
 
   toolSucceeded(turnId: string, tool: string, args: unknown): void {

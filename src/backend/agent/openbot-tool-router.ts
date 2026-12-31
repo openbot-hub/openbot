@@ -857,7 +857,6 @@ export interface OpenBotToolRouterHooks {
   computerUseMissingPermissions(): readonly MacPermissionId[];
   computerUseProblem(): string | null;
   computerUseNeedsRestart(): boolean;
-  computerUseRestartTold(turnId: string): void;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -4017,22 +4016,17 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
+      const readAgentId = args.agentId === undefined || args.agentId === "self" ? senderAgentId : args.agentId;
       if (args.path !== undefined) {
         const reader = this.#store.get(senderAgentId);
         return yield* handleGetAgentFiles(
-          { agentId: args.agentId ?? senderAgentId, path: args.path },
+          { agentId: readAgentId, path: args.path },
           reader && this.#hooks.threadAgent(reader, params.threadId),
           this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
           this.#hooks.agentFiles ?? null,
         );
       }
-      const payload = yield* this.#readAgent(
-        args.agentId ?? senderAgentId,
-        senderAgentId,
-        executionThreadId,
-        params.threadId,
-      );
-      if (payload.computerUseNext === COMPUTER_USE_RESTART_NEXT) this.#hooks.computerUseRestartTold(params.turnId);
+      const payload = yield* this.#readAgent(readAgentId, senderAgentId, executionThreadId, params.threadId);
       return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
 

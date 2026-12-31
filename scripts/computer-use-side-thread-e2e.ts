@@ -287,9 +287,14 @@ try {
     JSON.stringify([stopped.body, main.body]),
   );
 
+  const hasSteps = () =>
+    logLines().some((log) => "start" in log && log.instructions.includes(`Reason and steps: "${DRIVER_PROBLEM}"`));
+  const hadSteps = hasSteps();
   computerUseReady = false;
   computerUseNeedsRestart = true;
-  await runCauseEffect(agents.startTask({ agentId: agent.id, text: `${CALL_MARK} <<LABELrestartLABEL>>` }));
+  await runCauseEffect(
+    agents.startTask({ agentId: agent.id, text: `${CALL_MARK} <<LABELrestartLABEL>><<READselfREAD>>` }),
+  );
   const restart = await profileRead("restart");
   computerUseNeedsRestart = false;
   computerUseReady = true;
@@ -299,6 +304,11 @@ try {
       restart.body.computerUseNext === COMPUTER_USE_RESTART_NEXT &&
       stopped.body?.computerUseNext === undefined,
     JSON.stringify([restart.body, stopped.body]),
+  );
+  pass(
+    "When a person must restart OpenBot, the agent has the steps from the start, and read_agent accepts the ID self",
+    restart.body?.computerUse === true && !hadSteps && hasSteps(),
+    JSON.stringify([restart.body, hadSteps, hasSteps()]),
   );
 
   const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));

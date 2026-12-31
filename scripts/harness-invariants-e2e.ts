@@ -9,6 +9,7 @@ import {
   DEFAULT_AGENT_DEFAULTS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schema";
@@ -825,7 +826,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "finishCheckPrompt has the restart rule only after OpenBot told the agent that a person must restart",
+    name: "finishCheckPrompt and the instructions have the exact restart steps only when a person must restart",
     run: () => {
       const input = {
         request: ["Change your model."],
@@ -835,12 +836,34 @@ const CASES: readonly CheckCase[] = [
         answer: "Done.",
         continuations: 0,
       };
-      const without = finishCheckPrompt(input);
-      const told = finishCheckPrompt({ ...input, computerUseNeedsPerson: true });
-      assert.ok(told.includes("does not work until a person restarts OpenBot or its server"));
-      assert.ok(told.includes("When no part needs one, ignore this paragraph"));
-      const added = told.split("\n").filter((line) => !without.split("\n").includes(line));
-      assert.equal(added.length, 1);
+      const instructions = (options: { computerUseNotReady: boolean; computerUseRestartSteps: string | null }) => {
+        const parts = developerInstructionParts(
+          BASE_AGENT,
+          "/shared",
+          [],
+          "/automation",
+          DEFAULT_AGENT_DEFAULTS,
+          options,
+        );
+        return [parts.instructions, ...parts.agentContext].join("\n");
+      };
+      const without = finishCheckPrompt(input).split("\n");
+      for (const key of ["status.computerUse.restartServer", "status.computerUse.restartApp"] as const) {
+        const steps = sourceText(key);
+        assert.ok(steps.includes(". In OpenBot on this Mac, "));
+        const added = finishCheckPrompt({ ...input, computerUseRestartSteps: steps })
+          .split("\n")
+          .filter((line) => !without.includes(line));
+        assert.equal(added.length, 3);
+        assert.ok(added[0]?.includes(steps));
+        assert.ok(added[1]?.includes("When no part needs one, ignore these steps"));
+        assert.ok(added[2]?.includes('starts with "In OpenBot on this Mac"'));
+        assert.ok(instructions({ computerUseNotReady: true, computerUseRestartSteps: steps }).includes(steps));
+        assert.ok(!instructions({ computerUseNotReady: false, computerUseRestartSteps: steps }).includes(steps));
+      }
+      assert.ok(
+        instructions({ computerUseNotReady: true, computerUseRestartSteps: null }).includes("it is not ready on this"),
+      );
     },
   },
   {

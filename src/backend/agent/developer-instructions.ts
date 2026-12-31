@@ -112,6 +112,10 @@ const GAME_STUDIO_INSTRUCTIONS = [
   "Versions: OpenBot saves each version in History. Leave Git to OpenBot. Inspect or restore earlier files with openbot.previous_game_file via openbot.tool_call (versionsBack 1=previous, 0=latest) as data. Rename generic names ('My app'/'My game') once after the first working version via openbot.update_profile({agentId, name}) silently. Publish: run openbot.playtest_game, then tell the person to press Share in App Studio (never call openbot.publish_site; keep passwords and keys out).",
 ];
 
+function computerUseRestartRule(steps: string): string {
+  return `Computer Use is on for you, but macOS blocks it on this computer. Reason and steps: "${steps}" Only a person can do these steps: do not restart OpenBot yourself, do not control apps on this computer another way, and do not look for another cause or setting. When a request needs a desktop app here, your answer must say what you could not do, the reason, the step that starts with "In OpenBot on this Mac" with its place and the name of its control, and then the step for when it happens again, all in the user's language. When these steps name Settings, also call openbot.show_setting with computer-use.permissions; otherwise show no setting for this. You can use a computer that openbot.user_computer shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.`;
+}
+
 function computerUseNotReadyRule(serverHost: boolean): string {
   const place = serverHost ? "server" : "computer";
   const card = serverHost ? "" : " and openbot.show_setting with computer-use.permissions";
@@ -184,7 +188,9 @@ function computerUseStateLine(
   if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
   if (agentComputerUseEnabled(agent) && options.mcpToolsAtHome) return COMPUTER_USE_ON_RUNNER_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
-    return computerUseNotReadyRule(options.serverHost === true);
+    return options.computerUseRestartSteps
+      ? computerUseRestartRule(options.computerUseRestartSteps)
+      : computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
   return "The user turned Computer Use off for you: do not control desktop apps outside the embedded browser; delegate to a teammate or say the user can turn it on in your settings.";
 }
@@ -283,6 +289,7 @@ export interface DeveloperInstructionOptions {
   savedLoginsInTurns?: boolean;
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
+  computerUseRestartSteps?: string | null;
   mcpTask?: boolean;
   mcpTaskApps?: boolean;
   sideThread?: boolean;

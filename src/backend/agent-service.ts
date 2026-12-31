@@ -1154,6 +1154,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #githubConnector: GitHubConnectorSource | null;
   readonly #sharedInstructions: AgentServiceOptions["sharedInstructions"];
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
+  readonly #computerUseRestartSteps: () => string | null;
   readonly #stopComputerUse: (agentId: string) => Effect.Effect<void>;
   readonly #usageReportWorkerPath: string | null;
   readonly #conversationSearch: ConversationSearchHandle;
@@ -1395,6 +1396,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#restartStops = new RestartStops(options.restartStops ?? null, (text) => this.#mcp.redact(text));
     this.#developmentDefaults = developmentDefaults;
     this.#computerUseMcpServer = computerUseMcpServer;
+    this.#computerUseRestartSteps = () =>
+      options.computerUseNeedsRestart?.() ? (options.computerUseProblem?.() ?? null) : null;
     this.#stopComputerUse = stopComputerUse;
     this.#credentials = credentials;
     this.#savedCustomAgents = () => credentials.customAgents?.() ?? [];
@@ -2699,6 +2702,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.agentCursorDrawn ? { agentCursorDrawn: true } : {}),
       ...(options.computerUseOnWayland ? { computerUseOnWayland: true } : {}),
       ...(options.computerUseInputRefused ? { computerUseInputRefused: options.computerUseInputRefused } : {}),
+      computerUseRestartSteps: this.#computerUseRestartSteps,
       ...(options.computerUseForegroundInput ? { computerUseForegroundInput: true } : {}),
       ...(options.responseStyle ? { responseStyle: options.responseStyle } : {}),
       ...(options.sharedInstructions ? { sharedInstructions: options.sharedInstructions } : {}),
@@ -4340,7 +4344,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.showWaitLine(agentId, threadId, turnId, callId, text),
         endWaitLine: (turnId, callId) => this.#turn.endWaitLine(turnId, callId),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
-        computerUseRestartTold: (turnId) => this.#turn.computerUseRestartTold(turnId),
         routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
@@ -5859,8 +5862,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const agent = this.#store.get(agentId);
       if (!agent) return null;
       const file = yield* promptInstructionsFile(agent.workspacePath, []);
+      const steps = agentComputerUseEnabled(agent) ? this.#computerUseRestartSteps() : null;
+      const linkedTask =
+        steps && taskId ? this.#tasks.isMcpTaskThread(this.#tasks.require(agentId, taskId).threadId) : false;
       const prompt = finishCheckPrompt({
         ...input,
+        ...(steps && !linkedTask ? { computerUseRestartSteps: steps } : {}),
         ...(file?.text
           ? { agentInstructions: this.#mcp.redactModelText(file.text), agentInstructionsTruncated: file.truncated }
           : {}),
