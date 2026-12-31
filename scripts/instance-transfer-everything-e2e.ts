@@ -678,7 +678,8 @@ async function checkMissingMessages() {
   };
   const missing = (name: string) => sourceText("error.import.transferMessagesMissing", { name });
   const lostChat = sourceText("error.import.transferChatsSkipped", { name: "Historian", count: 1 });
-  const loss = [missing("Historian"), missing("Archive"), lostChat];
+  const lostChannel = sourceText("error.import.transferHistorySkipped", { name: "Archive" });
+  const loss = [missing("Historian"), missing("Archive"), lostChat, lostChannel];
   const lossIn = (warnings: string[]) => JSON.stringify(warnings.filter((warning) => loss.includes(warning)).sort());
   const expectLoss = (
     name: string,
@@ -730,12 +731,14 @@ async function checkMissingMessages() {
     { chat: 200, channel: 200, preview: [], result: both },
   );
   expectLoss(
-    "a chat without any part is named as not imported",
+    "a chat and a channel without any part are named as not imported",
     await importFrom(
       "missing-chat",
-      await edited("missing-chat.zip", (entry, bytes) => (/\/chat-1-\d\.json$/u.test(entry) ? null : bytes)),
+      await edited("missing-chat.zip", (entry, bytes) =>
+        /\/(?:chat-1|messages)-\d\.json$/u.test(entry) ? null : bytes,
+      ),
     ),
-    { chat: 0, channel: 250, preview: [lostChat], result: [lostChat] },
+    { chat: 0, channel: 0, preview: [lostChat, lostChannel], result: [lostChat, lostChannel] },
   );
   addToChat(Array.from({ length: 2 }, () => "x".repeat(40 * 1024 * 1024)));
   expectLoss("very large messages arrive", await importFrom("missing-large", await exportAs("missing-large.zip")), {

@@ -180,7 +180,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                   input.readerId,
                 )
                 .pipe(Effect.mapError((failure) => archiveFailure(failure.cause)));
-              if (!complete) warnings.push(messagesMissing(chatName(input.agentName, thread)));
+              if (!complete) warnings.unshift(messagesMissing(chatName(input.agentName, thread)));
               if (thread.model && !modelKept)
                 warnings.push(
                   sourceText("error.import.transferThreadModelMissing", {
@@ -194,7 +194,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
           if (Result.isFailure(result)) failed += 1;
         }
         if (failed > 0)
-          warnings.push(sourceText("error.import.transferChatsSkipped", { name: input.agentName, count: failed }));
+          warnings.unshift(sourceText("error.import.transferChatsSkipped", { name: input.agentName, count: failed }));
       }),
     () => archiveCall(() => rm(directory, { recursive: true, force: true })).pipe(Effect.ignore),
   );
@@ -219,12 +219,17 @@ export const missingHistory = Effect.fn("InstanceTransfer.missingHistory")(funct
     for (const thread of damaged) if (!lost.includes(thread)) warnings.push(messagesMissing(chatName(name, thread)));
     if (lost.length > 0) warnings.push(sourceText("error.import.transferChatsSkipped", { name, count: lost.length }));
   }
-  for (const channel of channels) if (channel.messages?.some(isMissing)) warnings.push(messagesMissing(channel.name));
+  for (const { name, messages = [] } of channels)
+    if (messages.some(isMissing)) warnings.push(channelLoss(name, messages.every(isMissing)));
   return warnings;
 });
 
 function messagesMissing(name: string): string {
   return sourceText("error.import.transferMessagesMissing", { name });
+}
+
+function channelLoss(name: string, all: boolean): string {
+  return all ? sourceText("error.import.transferHistorySkipped", { name }) : messagesMissing(name);
 }
 
 function chatName(agentName: string, thread: { main: boolean; title: string }): string {
@@ -512,10 +517,12 @@ const importChannelParts = Effect.fn("InstanceTransfer.importChannelParts")(func
   };
   const ids = new Map<string, string>();
   let complete = true;
+  let empty = true;
   for (const name of input.parts) {
     if (!name.startsWith(input.prefix) || name.includes("..")) continue;
     const part = yield* readPart(archive, name, isChannelMessage);
     if (!part.complete) complete = false;
+    if (part.messages.length > 0) empty = false;
     const batch = part.messages.flatMap((entry): ChannelMessage[] => {
       let author = entry.author;
       if (author.kind === "agent") {
@@ -582,7 +589,7 @@ const importChannelParts = Effect.fn("InstanceTransfer.importChannelParts")(func
       });
     }).pipe(Effect.onError(() => channels.mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   }
-  if (!complete) input.warnings.push(messagesMissing(input.channelName));
+  if (!complete) input.warnings.unshift(channelLoss(input.channelName, empty));
 });
 
 function withMessageFiles(
