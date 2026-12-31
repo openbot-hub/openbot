@@ -131,9 +131,8 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
     if (!(event.target instanceof Node && target?.contains(event.target))) dots.leave();
   };
   const leaveOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
     stopFollowing();
-    dots.leave();
+    if (event.key === "Escape") dots.leave();
   };
   window.addEventListener("wheel", stopFollowing, { capture: true, passive: true, signal: events.signal });
   window.addEventListener("touchmove", stopFollowing, { capture: true, passive: true, signal: events.signal });
