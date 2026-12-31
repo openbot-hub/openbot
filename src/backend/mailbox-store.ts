@@ -81,8 +81,14 @@ const LIMIT_WAIT_NOTE_END = "Do not send the request again. This note needs no r
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const MESSAGE_TASK_KEY_PREFIX = "message-task:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
+export const TASK_REPORT_KEY_PREFIX = "task-report:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 export const SHOWN_TASK_REPORT_KEY_PREFIX = "shown-task-report:";
+const TASK_REPORT_KEY_PREFIXES = [
+  TASK_REPORT_KEY_PREFIX,
+  SKIPPABLE_TASK_REPORT_KEY_PREFIX,
+  SHOWN_TASK_REPORT_KEY_PREFIX,
+];
 export const TEAMMATE_QUESTION_KEY_PREFIX = "teammate-question:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
@@ -113,6 +119,7 @@ export interface TurnWork {
   sender: StoredMessage["sender"];
   senderMemberId: string | null;
   channelId: string | null;
+  channelAnswerTaskId: string | null;
   outside: boolean;
   startedItself: boolean;
   sourceTurnId: string | null;
@@ -202,6 +209,7 @@ interface StoredMessage {
   voiceRecording?: StoredAttachment;
   replyToMessageId: string | null;
   requestTurnId?: string;
+  startedByTurnId?: string;
   expectsReply?: false;
   welcome?: true;
   agentSetup?: true;
@@ -473,6 +481,7 @@ interface EnqueueInput {
   text: string;
   replyToMessageId?: string | null;
   requestTurnId?: string;
+  startedByTurnId?: string;
   expectsReply?: boolean | undefined;
   welcome?: boolean;
   agentSetup?: boolean;
@@ -1223,6 +1232,7 @@ export class MailboxStore {
         ...(voiceRecording ? { voiceRecording } : {}),
         replyToMessageId: input.replyToMessageId ?? null,
         ...(input.requestTurnId ? { requestTurnId: input.requestTurnId } : {}),
+        ...(input.startedByTurnId ? { startedByTurnId: input.startedByTurnId } : {}),
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
@@ -3959,20 +3969,27 @@ export class MailboxStore {
   #workOf(deliveries: readonly (StoredDelivery | undefined)[]): (TurnWork | null)[] {
     const messages = this.#messagesById();
     const sourceTurnIds = this.#sourceTurnIds();
+    const { keysByMessageId } = this.#idempotencyIndex();
     return deliveries.map((delivery) => {
       const message = delivery && messages.get(delivery.messageId);
       if (!delivery || !message) return null;
+      const keys = keysByMessageId.get(message.id) ?? [];
       return {
         deliveryId: delivery.id,
         agentId: delivery.recipientAgentId,
         sender: message.sender,
         senderMemberId: message.senderMember?.id ?? null,
         channelId: message.channelId ?? null,
+        channelAnswerTaskId: textAfterPrefix(keys, [CHANNEL_RETURN_KEY_PREFIX])?.split(":")[0] ?? null,
         outside: Boolean(message.messaging || message.messagingReturn || message.fromScript),
         startedItself:
           Boolean(message.reminder || message.welcome || message.agentSetup || message.workflowRunReport) ||
           (message.takeoverAnswer === true && message.requestTurnId === undefined),
-        sourceTurnId: sourceTurnIds.get(message.id) ?? null,
+        sourceTurnId:
+          message.startedByTurnId ??
+          textAfterPrefix(keys, TASK_REPORT_KEY_PREFIXES) ??
+          sourceTurnIds.get(message.id) ??
+          null,
         continuesTurnId: message.requestTurnId ?? null,
       };
     });
@@ -7580,6 +7597,14 @@ function failedLaterTurnKey(turnId: string, requestId: string): string {
   return `${FAILED_REQUEST_KEY_PREFIX}${turnId.replaceAll(":", "-")}-${requestId}`;
 }
 
+function textAfterPrefix(keys: readonly string[], prefixes: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const prefix = prefixes.find((candidate) => key.startsWith(candidate));
+    if (prefix !== undefined) return key.slice(prefix.length);
+  }
+  return undefined;
+}
+
 function sourceTurnIdOfKey(key: string): string | undefined {
   const parts = key.split(":");
   return parts.length >= 3 ? parts.at(-2) : undefined;
@@ -7640,6 +7665,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.senderTaskId === undefined || isString(value.senderTaskId)) &&
     (value.senderChannelId === undefined || isString(value.senderChannelId)) &&
     (value.requestTurnId === undefined || isString(value.requestTurnId)) &&
+    (value.startedByTurnId === undefined || isString(value.startedByTurnId)) &&
     (value.heldRequestIds === undefined ||
       (Array.isArray(value.heldRequestIds) && value.heldRequestIds.every(isString))) &&
     isString(value.id) &&

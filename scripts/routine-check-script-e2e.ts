@@ -168,6 +168,7 @@ const callTool = (
       agentId,
       () => false,
       () => "not_person",
+      () => false,
     ),
   );
 

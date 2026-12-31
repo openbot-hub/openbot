@@ -66,6 +66,7 @@ import {
   type RoutineRunBrief,
   SHOWN_TASK_REPORT_KEY_PREFIX,
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
+  TASK_REPORT_KEY_PREFIX,
   type TaskWork,
   type UnsavedMessageThread,
 } from "../mailbox-store";
@@ -104,7 +105,6 @@ const DIRECT_REPORTS_KEPT = 200;
 const BRIEF_TURNS_KEPT = 200;
 
 const SHOWN_TASK_REPORT_PREFIX = "task-report:";
-const TASK_REPORT_KEY_PREFIX = "task-report:";
 
 const OPEN_THREADS_IN_TURN_NOTE = 12;
 
@@ -1354,6 +1354,7 @@ export class AgentTasks implements TaskLanes {
         expectsReply: input.expectsReply,
         replyToMessageId: null,
         ...(caller.laneTaskId ? { requestTurnId: params.turnId } : {}),
+        startedByTurnId: params.turnId,
         idempotencyKey,
       })
       .pipe(
@@ -1442,6 +1443,7 @@ export class AgentTasks implements TaskLanes {
         text: input.brief,
         replyToMessageId: null,
         ...(caller.laneTaskId ? { requestTurnId: params.turnId } : {}),
+        startedByTurnId: params.turnId,
         idempotencyKey,
       })
       .pipe(

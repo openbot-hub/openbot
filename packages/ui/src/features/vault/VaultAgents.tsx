@@ -29,6 +29,7 @@ export function VaultAgentsDialog(props: {
     props.onClose();
   };
   let content: HTMLElement | undefined;
+  let opener: HTMLElement | undefined;
   return (
     <Dialog.Root
       open
@@ -46,10 +47,24 @@ export function VaultAgentsDialog(props: {
             content = element;
           }}
           onOpenAutoFocus={(event) => {
+            const focused = document.activeElement;
+            opener = focused instanceof HTMLElement && focused !== document.body ? focused : undefined;
             const search = content?.querySelector<HTMLElement>("input[type=search]");
             if (!search) return;
             event.preventDefault();
             search.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            const target = opener;
+            if (!target?.isConnected) return;
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (target.isConnected && document.activeElement === document.body)
+                  target.focus({ preventScroll: true });
+              }),
+            );
           }}
         >
           <header class="marketplace-skill-dialog-head">

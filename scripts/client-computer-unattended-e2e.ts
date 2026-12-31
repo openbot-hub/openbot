@@ -30,9 +30,11 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { duplicateAgentIntoLayout } = await import("../src/backend/agent/duplication-gate");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 const FAKE_CODEX = fakeCodexProgram({
   models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
@@ -46,6 +48,7 @@ const FAKE_CODEX = fakeCodexProgram({
       const call = step && plan()[step];
       log({ started: turnId, step: step ?? null, note: text.includes("Olga PC") });
       if (!call) return setTimeout(() => finish(params.threadId, turnId), 20);
+      if (call.say) return setTimeout(() => finish(params.threadId, turnId, call.say), 20);
       return callTool(params.threadId, turnId, call.tool, call.args);
     }`,
 });
@@ -79,12 +82,14 @@ function check(name: string, passed: boolean, detail: unknown): void {
   process.stdout.write(`${passed ? "ok" : "FAIL"} ${name}\n`);
 }
 
-const plan: Record<string, { tool: string; args: unknown }> = {};
-function planStep(step: string, tool: string, args: unknown): string {
-  plan[step] = { tool, args };
+const plan: Record<string, { tool: string; args: unknown } | { say: string }> = {};
+function savePlan(step: string, entry: (typeof plan)[string]): string {
+  plan[step] = entry;
   writeFileSync(planFile, JSON.stringify(plan));
   return `STEP:${step}`;
 }
+const planStep = (step: string, tool: string, args: unknown) => savePlan(step, { tool, args });
+const sayStep = (step: string, say: string) => savePlan(step, { say });
 const computerStep = (step: string, args: unknown = RUN) => planStep(step, "user_computer", args);
 
 const entries = () => readJsonLines<FakeEntry>(fakeLog);
@@ -318,10 +323,10 @@ try {
   const outsideDirect = await stepResult("outside-direct");
   await waitForIdle(agents, max.id);
   const outsideRequest = await request("outside-request", outsideChat);
-  const outsideRoutine = await request("outside-routine", async (instruction) => {
+  const scriptEvent = (name: string) => async (instruction: string) => {
     const created = agents.createRoutine({
       agentId: max.id,
-      name: "Script",
+      name,
       instruction,
       active: true,
       timezone: "UTC",
@@ -331,7 +336,8 @@ try {
     await runCauseEffect(
       agents.runRoutineFromAutomation({ agentId: max.id, routineId: created.id, payload: "A script event." }),
     );
-  });
+  };
+  const outsideRoutine = await request("outside-routine", scriptEvent("Script"));
   check(
     "with all agents chosen, an outside chat message and a script event reach no computer, also through another agent",
     commands.length === 0 &&
@@ -341,21 +347,137 @@ try {
     { outsideDirect, outsideRequest, outsideRoutine },
   );
 
-  const routinesBefore = agents.listRoutines(max.id).length;
-  await outsideChat(
-    planStep("outside-create", "create_routine", {
-      name: "Later",
-      instruction: computerStep("later"),
+  const outsideTool = async (step: string, tool: string, args: unknown) => {
+    await outsideChat(planStep(step, tool, args));
+    const result = await stepResult(step);
+    await waitForIdle(agents, max.id);
+    return result;
+  };
+  const adaRoutine = (name: string, step: string) =>
+    agents.createRoutine({
+      agentId: ada.id,
+      name,
+      instruction: computerStep(step),
+      active: true,
       timezone: "UTC",
       schedule: { kind: "daily", time: "09:00" },
-    }),
-  );
-  const outsideCreate = await stepResult("outside-create");
-  await waitForIdle(agents, max.id);
+    });
+  const runs = async (agentId: string, routineId: string, step: string) => {
+    agents.updateRoutine({ agentId, routineId, instruction: computerStep(step) });
+    await runCauseEffect(agents.testRoutine({ agentId, routineId }));
+    const result = await stepResult(step);
+    await waitForIdle(agents, agentId);
+    return result;
+  };
+  const blocked = (result: StepResult) =>
+    !result.success && !result.note && result.text.includes("from outside the OpenBot app");
+
+  share([]);
+  const outsideCreate = await outsideTool("outside-create", "create_routine", {
+    agentId: ada.id,
+    name: "Later",
+    instruction: computerStep("later-planned"),
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  const later = agents.listRoutines(ada.id).find((item) => item.name === "Later");
+  assert.ok(later, "The outside message made no routine.");
+  share([ada.id]);
+  commands.length = 0;
+  const laterRun = await runs(ada.id, later.id, "later-run");
   check(
-    "an outside chat message cannot create a routine that would use the computer later",
-    !outsideCreate.success && agents.listRoutines(max.id).length === routinesBefore,
-    outsideCreate,
+    "a routine that an outside chat made for a chosen agent cannot use the computer, also when the owner chose the agent after it and a person changed it",
+    outsideCreate.success && blocked(laterRun) && commands.length === 0,
+    { outsideCreate, laterRun, commands: [...commands] },
+  );
+
+  const sidebar = new SidebarLayoutStore(join(root, "sidebar-layout.json"));
+  await runCauseEffect(sidebar.initialize());
+  const { agent: copy } = await runCauseEffect(duplicateAgentIntoLayout(agents, sidebar, ada.id));
+  await waitForIdle(agents, copy.id);
+  share("all");
+  const copied = agents.listRoutines(copy.id).find((item) => item.name === "Later");
+  assert.ok(copied, "The copy of the agent has no routine.");
+  const copiedRun = await runs(copy.id, copied.id, "copied-run");
+  check(
+    "a copy of that routine cannot use the computer either",
+    blocked(copiedRun) && commands.length === 0,
+    copiedRun,
+  );
+
+  const changed = adaRoutine("Changed", "changed-before");
+  const changedBefore = await runs(ada.id, changed.id, "changed-first");
+  const outsideChange = await outsideTool("outside-change", "update_routine", {
+    agentId: ada.id,
+    routineId: changed.id,
+    active: true,
+    instruction: computerStep("changed-planned"),
+  });
+  const changedAfter = await runs(ada.id, changed.id, "changed-after");
+  check(
+    "a routine of a person loses the computer when an outside chat changes it",
+    changedBefore.success && outsideChange.success && blocked(changedAfter),
+    { changedBefore, outsideChange, changedAfter },
+  );
+
+  const kept = adaRoutine("Kept", "kept-outside");
+  const outsidePause = await outsideTool("outside-pause", "update_routine", {
+    agentId: ada.id,
+    routineId: kept.id,
+    active: false,
+  });
+  const outsideTest = await outsideTool("outside-test", "test_routine", { agentId: ada.id, routineId: kept.id });
+  const keptOutside = await stepResult("kept-outside");
+  await waitForIdle(agents, ada.id);
+  const keptOwn = await runs(ada.id, kept.id, "kept-own");
+  check(
+    "a run that an outside chat starts cannot use the computer, but the next run of the same routine can, also after an outside chat paused it",
+    outsidePause.success && outsideTest.success && blocked(keptOutside) && keptOwn.success,
+    { outsidePause, outsideTest, keptOutside, keptOwn },
+  );
+
+  const outsideThroughAda = (step: string) => (text: string) =>
+    outsideChat(planStep(`${step}-ask`, "send_message", { recipientAgentIds: [ada.id], text, expectsReply: false }));
+  const sideThread = async (step: string, start: (instruction: string) => Promise<unknown>) => {
+    const back = computerStep(`${step}-back`);
+    await start(
+      planStep(`${step}-start`, "start_task", { title: step, brief: sayStep(`${step}-side`, `Ready. ${back}`) }),
+    );
+    const started = await stepResult(`${step}-start`);
+    const result = await stepResult(`${step}-back`);
+    await waitForIdle(agents, ada.id);
+    await waitForIdle(agents, max.id);
+    return { started, result };
+  };
+  const ownSide = await sideThread("own-side", (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: max.id, text }, OTHER)),
+  );
+  const outsideSide = await sideThread("outside-side", outsideThroughAda("outside-side"));
+  check(
+    "the report of a side thread counts as the work that started the thread",
+    ownSide.result.success && blocked(outsideSide.result),
+    { ownSide, outsideSide },
+  );
+
+  const channelAnswer = async (step: string, start: (instruction: string) => Promise<unknown>) => {
+    const answer = sayStep(`${step}-answer`, `Ready. ${computerStep(`${step}-back`)}`);
+    await start(planStep(`${step}-send`, "send_to_channel", { channelId, text: answer, recipientAgentIds: [ada.id] }));
+    const sent = await stepResult(`${step}-send`);
+    assert.ok(sent.success, sent.text);
+    const result = await stepResult(`${step}-back`);
+    await channelIdle();
+    await waitForIdle(agents, ada.id);
+    await waitForIdle(agents, max.id);
+    return { sent, result };
+  };
+  const ownAnswer = await channelAnswer("own-channel", (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: max.id, text }, OTHER)),
+  );
+  const outsideAnswer = await channelAnswer("outside-channel", scriptEvent("Ask the channel"));
+  check(
+    "the answer of a channel counts as the work that asked the channel",
+    ownAnswer.result.success && blocked(outsideAnswer.result),
+    { ownAnswer, outsideAnswer },
   );
 
   share([]);

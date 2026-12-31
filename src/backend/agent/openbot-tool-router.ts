@@ -518,11 +518,7 @@ import {
 } from "./usage-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
-import {
-  CREATE_WEBHOOK_ROUTINE_TOOL,
-  UPDATE_WEBHOOK_ROUTINE_TOOL,
-  type WebhookRoutineRequester,
-} from "./webhook-routine-tool";
+import type { WebhookRoutineRequester } from "./webhook-routine-tool";
 import { handleWhatsAppReadOnlyTool, isWhatsAppReadOnlyRequest } from "./whatsapp-read-only-tool";
 import type { WorkOrigin } from "./work-origin";
 
@@ -920,29 +916,6 @@ export interface OpenBotToolRouterHooks {
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
   feedbackSent(agentId: string, threadId: string, issue: number): void;
 }
-
-const ROUTINE_START_TOOLS: ReadonlySet<string> = new Set([
-  "create_routine",
-  "update_routine",
-  "test_routine",
-  "connect_routine_agents",
-  CREATE_WEBHOOK_ROUTINE_TOOL,
-  UPDATE_WEBHOOK_ROUTINE_TOOL,
-]);
-
-const ROUTINE_PAUSE_FIELDS: ReadonlySet<string> = new Set(["agentId", "routineId", "active"]);
-
-function routineStartedFor(tool: string, args: unknown, senderAgentId: string): string | null {
-  if (!ROUTINE_START_TOOLS.has(tool)) return null;
-  if (!isRecord(args)) return senderAgentId;
-  const onlyPauses = args.active === false && Object.keys(args).every((field) => ROUTINE_PAUSE_FIELDS.has(field));
-  if (onlyPauses && (tool === "update_routine" || tool === UPDATE_WEBHOOK_ROUTINE_TOOL)) return null;
-  const agentId = tool === "connect_routine_agents" ? args.toAgentId : args.agentId;
-  return isString(agentId) ? agentId : senderAgentId;
-}
-
-const OUTSIDE_ROUTINE_CHANGE =
-  "This work started from, or includes, a message from outside the OpenBot app, such as an email, a webhook, an outside chat or a script. It cannot create, change, connect or start a routine of an agent that can use a person's computer without their message. Ask the person to send this request in their own message in the OpenBot app. Do not try another way.";
 
 export interface OpenBotToolRouterOptions {
   capturedSteps: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
@@ -4222,8 +4195,7 @@ export class OpenBotToolRouter {
     );
     if (sidebarResult) return sidebarResult;
 
-    if (this.#outsideRoutineChange(params, senderAgentId)) return openBotToolFailure(OUTSIDE_ROUTINE_CHANGE);
-
+    const outsideWork = () => this.#workOrigin(senderAgentId, params.turnId) !== "inside";
     const runPause = this.#runRoutinePause(params, senderAgentId);
     const runTurn = this.#routineRunTurns.get(params.turnId);
     if (runPause !== null && runTurn?.ended)
@@ -4237,6 +4209,7 @@ export class OpenBotToolRouter {
       senderAgentId,
       () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
       () => this.#chatRequester(senderAgentId, params.turnId, executionThreadId),
+      outsideWork,
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -4260,6 +4233,10 @@ export class OpenBotToolRouter {
       new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
       (routineId) => this.#routines.answerPlace(routineId),
     );
+    if (flowResult?.success && params.tool === "connect_routine_agents") {
+      const routineId = isRecord(params.arguments) ? params.arguments.routineId : undefined;
+      if (isString(routineId) && outsideWork()) this.#routines.noteOutsideWork(routineId);
+    }
     if (flowResult) return flowResult;
 
     if (CRM_TOOL_NAMES.has(params.tool)) {
@@ -5394,14 +5371,6 @@ export class OpenBotToolRouter {
     if (messages.some((message) => message.turnId === turnId && message.itemType === card.itemType)) return;
     this.#postSystemCard(agentId, threadId, turnId, card);
     this.#hooks.mcpSignInRequested(agentId, threadId, config.name);
-  }
-
-  #outsideRoutineChange(params: DynamicToolCallParams, senderAgentId: string): boolean {
-    const agentId = routineStartedFor(params.tool, params.arguments, senderAgentId);
-    if (agentId === null || !this.#clientComputer) return false;
-    if (this.#clientComputer.granted(agentId).length === 0 && this.#clientComputer.lostGranted(agentId).length === 0)
-      return false;
-    return this.#workOrigin(senderAgentId, params.turnId) === "outside";
   }
 
   #runRoutinePause(

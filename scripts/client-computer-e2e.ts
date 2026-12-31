@@ -345,6 +345,20 @@ async function checkUnattended(): Promise<void> {
       processEnded && !ended.success && !afterwards.success,
       { ended, processEnded, afterwards },
     );
+
+    await announce([AGENT.id]);
+    hub.connectionLost(SESSION_ID);
+    const lost = await until(() => hub.lostGranted(AGENT.id).length > 0);
+    const routineAfterLoss = await work(echo);
+    const memberAfterLoss = await work(echo, { requesters: ["member-other"] });
+    check(
+      "when the shared computer is gone, a routine learns its name; another member in a direct chat does not",
+      lost &&
+        text(routineAfterLoss).includes("bob-mac") &&
+        !memberAfterLoss.success &&
+        !text(memberAfterLoss).includes("bob-mac"),
+      { routineAfterLoss, memberAfterLoss },
+    );
   } finally {
     client.dispose();
     hub.dispose();

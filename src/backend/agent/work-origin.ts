@@ -8,7 +8,13 @@ import { isMcpTaskSender } from "./mcp-task-access";
 export type WorkOrigin = "inside" | "outside" | "unknown";
 
 export interface StartedRoutineRun {
-  source?: RoutineRunSource;
+  source?: RoutineRunSource | undefined;
+  outsideWork?: boolean;
+}
+
+export interface TracedChannelTask {
+  task: ChannelTask;
+  tasks: readonly ChannelTask[];
 }
 
 export interface WorkOriginSources {
@@ -16,12 +22,14 @@ export interface WorkOriginSources {
   deliveryWork(deliveryIds: readonly string[]): readonly (TurnWork | null)[];
   routineRun(runId: string): StartedRoutineRun | null;
   workflowRun(runId: string): { source: WorkflowRunSource; starter: WorkflowRunStarter | null } | null;
-  channelTask(deliveryId: string): { task: ChannelTask; tasks: readonly ChannelTask[] } | null;
+  channelTask(deliveryId: string): TracedChannelTask | null;
+  channelAnswerTask(taskId: string): TracedChannelTask | null;
   channelMessage(channelId: string, messageId: string): ChannelMessage | null;
   channelRoutineRun(requestMessageId: string): StartedRoutineRun | null;
 }
 
 function routineRunOrigin(run: StartedRoutineRun): WorkOrigin {
+  if (run.outsideWork) return "outside";
   return run.source === undefined || run.source === "test" ? "inside" : "outside";
 }
 
@@ -62,7 +70,9 @@ class WorkTrace {
   #work(work: TurnWork): void {
     if (work.outside) this.#found.add("outside");
     else if (work.startedItself) this.#found.add("unknown");
-    else if (work.channelId !== null) this.#channelWork(work.channelId, work.deliveryId);
+    else if (work.channelId !== null) this.#channelWork(this.#sources.channelTask(work.deliveryId));
+    else if (work.channelAnswerTaskId !== null)
+      this.#channelWork(this.#sources.channelAnswerTask(work.channelAnswerTaskId));
     else if (work.sender.kind === "agent") this.turn(work.sender.agentId, work.sourceTurnId);
     else if (work.sender.kind === "routine") this.#run(work.sender.runId);
     else {
@@ -87,16 +97,15 @@ class WorkTrace {
     else this.#found.add(workflow.source === "manual" || workflow.source === "schedule" ? "inside" : "outside");
   }
 
-  #channelWork(channelId: string, deliveryId: string): void {
-    const found = this.#sources.channelTask(deliveryId);
+  #channelWork(found: TracedChannelTask | null): void {
     if (!found) {
       this.#found.add("unknown");
       return;
     }
     for (const task of channelTaskLineage(found.task, found.tasks)) {
-      this.#channelRequest(this.#sources.channelMessage(channelId, task.requestMessageId));
+      this.#channelRequest(this.#sources.channelMessage(task.channelId, task.requestMessageId));
       for (const messageId of task.sourceMessageIds) {
-        const message = this.#sources.channelMessage(channelId, messageId);
+        const message = this.#sources.channelMessage(task.channelId, messageId);
         if (!message || message.author.kind === "member") this.#channelRequest(message);
       }
     }

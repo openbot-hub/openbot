@@ -1189,6 +1189,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const task = assignment && this.channels.store.task(assignment.channelId, assignment.taskId);
       return task ? { task, tasks: this.channels.store.tasks(assignment.channelId) } : null;
     },
+    channelAnswerTask: (taskId) => {
+      const task = this.channels.store.taskById(taskId);
+      return task && { task, tasks: this.channels.store.tasks(task.channelId) };
+    },
     channelMessage: (channelId, messageId) => this.channels.store.message(channelId, messageId),
     channelRoutineRun: (requestMessageId) => this.#channelRoutines.startedRun(requestMessageId),
   };

@@ -124,7 +124,10 @@ export function ServerComputerAccessSetting(
         if (isCurrent()) setAgents(next);
       },
       () => {
-        if (isCurrent()) setAgentsFailed(true);
+        if (!isCurrent()) return;
+        chooseAfterMenu = false;
+        setChoosing(false);
+        setAgentsFailed(true);
       },
     );
   }
