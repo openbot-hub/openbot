@@ -971,7 +971,8 @@ goes from the server (`serverFallbackExit`). A profile that selects a computer h
 fallback opens a direct connection: it does not use a system proxy of the server.
 
 "Stop sharing" on the computer also turns the switch off on the host, so a later share for one profile
-does not give the computer to all agents again.
+does not give the computer to all agents again. When the host did not get that change, the next share turns
+an offline choice of the same member off before it starts, and it does not start when the host refuses.
 
 A computer that sleeps or loses its network does not close its channel. When WebRTC reports that the path
 is lost (`pathLost`), `BrowserEgressHost` treats the computer as offline and keeps the channel. The
@@ -981,7 +982,8 @@ The host serves it as `browser-server-computer-v1` (`route-browser-server-comput
 `browser-proxies-v1`, because an older client reads a computer in that list as strict: no fallback. Only
 the desktop app can carry the connection, so only it can turn the switch on. The web client and the phone
 show the status and can turn it off. On the computer that runs the
-server, the switch shows only while the computer of another member is in use, to turn it off. It applies to the OpenBot browser, not to the commands of agents.
+server, and on the web client and the phone of its owner, the switch shows only while the computer of a
+member is in use, to turn it off. It applies to the OpenBot browser, not to the commands of agents.
 
 When a site blocks a tab on a server host, `challenge.next` tells the agent to call `openbot.show_setting` with
 `agent.browser-computer`. The card in the chat opens the switch in the agent settings.

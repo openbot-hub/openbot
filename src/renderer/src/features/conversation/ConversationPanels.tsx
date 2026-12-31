@@ -82,6 +82,7 @@ import {
   serverCanAdminister,
   serverCanManageMcp,
   serverHidesWebhookRoutines,
+  serverRunsOnOwnDesktop,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
@@ -1316,6 +1317,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               providerHistoryDeleted={serverSupportsCapability(props.server, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY)}
               remoteClient={Boolean(props.runtime)}
               localHost={props.server?.kind === "local"}
+              ownDesktop={serverRunsOnOwnDesktop(props.server)}
               webhookRoutinesHidden={serverHidesWebhookRoutines(props.server)}
               routineCards={serverSupportsCapability(props.server, "routine-cards-v1")}
               routineRunPlace={

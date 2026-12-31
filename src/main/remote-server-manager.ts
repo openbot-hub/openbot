@@ -1501,21 +1501,27 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.browserComputerSharing(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
-      if (sharing)
-        yield* RemoteRequest.use((service) =>
-          service.request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
-            method: "POST",
-            body: {},
-          }),
-        );
+      const { request } = yield* RemoteRequest;
+      const stopServerComputer = Effect.fnUntraced(
+        function* (this: RemoteServerManager, offlineOnly: boolean) {
+          if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)) return;
+          const post = (path: string, body: unknown) =>
+            request(serverId, path, decodeBrowserServerComputerState, { method: "POST", body });
+          const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {});
+          if (computer?.mine && !(offlineOnly && computer.online))
+            yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on: false });
+        }.bind(this),
+      );
+      if (sharing) {
+        yield* request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
+          method: "POST",
+          body: {},
+        });
+        if (!this.#store.sharesBrowserEgress(serverId)) yield* stopServerComputer(true);
+      }
       yield* this.#store.setBrowserEgress(serverId, sharing);
       this.#emitChanged();
-      if (sharing || !this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)) return;
-      const { request } = yield* RemoteRequest;
-      const post = (path: string, body: unknown) =>
-        request(serverId, path, decodeBrowserServerComputerState, { method: "POST", body });
-      const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {});
-      if (computer?.mine) yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on: false });
+      if (!sharing) yield* stopServerComputer(false);
     },
     (operation) => this.#owned(operation),
   ).bind(this);

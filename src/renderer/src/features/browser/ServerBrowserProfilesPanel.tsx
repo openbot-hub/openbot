@@ -13,7 +13,7 @@ export interface ServerBrowserProfilesOptions {
 }
 
 export function ServerBrowserProfilesPanel(
-  props: ServerBrowserProfilesOptions & { localHost: boolean; menuMount: HTMLElement | undefined },
+  props: ServerBrowserProfilesOptions & { ownDesktop: boolean; menuMount: HTMLElement | undefined },
 ) {
   const { t, errorMessage } = useText();
   const [agentNames, setAgentNames] = createSignal<ReadonlyMap<string, string>>(new Map());
@@ -63,7 +63,7 @@ export function ServerBrowserProfilesPanel(
       onDelete={props.store.remove}
       menuMount={props.menuMount}
       proxies={proxies()}
-      serverComputer={serverComputerOptions(props.store, props.localHost, (error) =>
+      serverComputer={serverComputerOptions(props.store, props.ownDesktop, (error) =>
         actionToast.error(errorMessage(error, t("agentSettings.browserComputer.failed"))),
       )}
     />

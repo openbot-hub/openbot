@@ -3,11 +3,11 @@ import type { BrowserProfilesStore } from "./stores/browser-profiles-store";
 
 export function serverComputerOptions(
   store: Pick<BrowserProfilesStore, "state" | "setServerComputer">,
-  localHost: boolean,
+  ownDesktop: boolean,
   onError: (error: unknown) => void,
 ): BrowserServerComputerOptions | undefined {
   const shown = store.state.serverComputer;
-  if (!shown || (localHost && shown.computer === null)) return undefined;
+  if (!shown || (ownDesktop && shown.computer === null && store.state.sharing === undefined)) return undefined;
   const { computer } = shown;
   const stopped = computer?.mine === true && !computer.online && store.state.sharing === false;
   return {

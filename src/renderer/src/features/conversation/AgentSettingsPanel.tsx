@@ -97,6 +97,7 @@ interface AgentSettingsPanelProps
   remoteClient?: boolean;
   skillCatalog?: SkillCatalogCalls | undefined;
   localHost?: boolean;
+  ownDesktop?: boolean;
   sessionSettingsEditable?: boolean;
   emailSendEditable?: boolean;
   memorySourceEditable?: boolean;
@@ -273,7 +274,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const browserComputerOptions = (): BrowserServerComputerOptions | undefined => {
     const store = browserProfiles();
     if (!store) return undefined;
-    return serverComputerOptions(store, props.localHost === true, (error) =>
+    return serverComputerOptions(store, props.ownDesktop === true, (error) =>
       actionToast.error(errorMessage(error, t("agentSettings.browserComputer.failed"))),
     );
   };

@@ -6,6 +6,7 @@ import {
 } from "@/features/servers/model/use-browser-server-computer";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
@@ -15,9 +16,10 @@ export function BrowserServerComputerSection({ serverId }: { serverId: string })
   const { theme } = useUniwind();
   const status = useBrowserServerComputerStatus();
   const { state, stop } = useBrowserServerComputer(serverId);
+  const ownDesktop = useMobileWorkspaceSelector((workspace) => workspace.canCreateLocalServers(serverId));
   const { failure, fail, clear } = useSaveFailure();
   const [stopping, setStopping] = useState(false);
-  if (!state) return null;
+  if (!state || (ownDesktop && state.computer === null)) return null;
 
   function turnOff(): void {
     if (stopping) return;
