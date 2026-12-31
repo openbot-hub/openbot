@@ -807,7 +807,8 @@ export class MobileChannelStore {
     if (parent && !pages.has(threadId))
       pages.set(threadId, emptyThreadPage(draftThreadSummary(parent, threadId, name)));
     this.forgetMadeDrafts(serverId, entry);
-    this.threadDrafts?.forget(serverId, parentChannelId);
+    if (this.threadDrafts?.parentOf(serverId, threadId) === parentChannelId)
+      this.threadDrafts.forget(serverId, parentChannelId);
     if (entry.observed.has(threadId)) this.retainLog(serverId, entry, threadId);
     this.publish(entry, { pages });
   }
@@ -1022,7 +1023,7 @@ export class MobileChannelStore {
       return result;
     }
     if (!entry.valid) return result;
-    this.applyChannel(entry, result);
+    this.applyChannel(entry, result, command.type === "save");
     if (!entry.observed.has(result.id)) return result;
     if (options?.waitForRefresh && command.type === "send") await this.refreshHistory(serverId, result.id);
     else if (
@@ -1060,14 +1061,14 @@ export class MobileChannelStore {
     pages.set(channelId, page);
     this.publish(entry, { pages });
   }
-  private applyChannel(entry: Entry, result: Channel) {
+  private applyChannel(entry: Entry, result: Channel, creates = false) {
     entry.writes += 1;
     if (entry.threads.get(result.id)) {
       if (entry.threads.change(result.id, { title: result.name, archived: result.archived })) this.publish(entry, {});
       return;
     }
     const previous = entry.own.find((channel) => channel.id === result.id);
-    if (previous && result.revision < previous.revision) return;
+    if (previous ? result.revision < previous.revision : !creates) return;
     const summary: ChannelSummary = { unreadCount: 0, activeTasks: 0, lastMessage: null, ...previous, ...result };
     this.publish(entry, {
       channels: previous

@@ -547,14 +547,17 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const sortedItems = useMemo(() => {
     const layout = sidebar?.layout ?? null;
     const listedAgents = unpinnedAgents.filter((agent) => !chatIdsOutOfList.has(agent.id));
-    const unpinnedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
-    const listedChannels = unpinnedChannels.filter((channel) => !chatIdsOutOfList.has(channel.id));
+    const listedChannels = openChannels.filter(
+      (channel) => !pinnedChannelIds.includes(channel.id) && !chatIdsOutOfList.has(channel.id),
+    );
     const aside = chatOrder === "unread-group" ? unreadChatIds : null;
     return [
       ...mobileWaitingItems(
         layout,
         unpinnedAgents.filter((agent) => waitingChatIds.has(agent.id)),
-        unpinnedChannels.filter((channel) => waitingChatIds.has(channel.id)),
+        [...channelsById.values()].filter(
+          (channel) => waitingChatIds.has(channel.id) && !pinnedChannelIds.includes(channel.id),
+        ),
       ),
       ...(aside
         ? mobileUnreadItems(
@@ -576,6 +579,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     waitingChatIds,
     chatIdsOutOfList,
     openChannels,
+    channelsById,
     pinnedChannelIds,
     folderPins,
     chatOrder,

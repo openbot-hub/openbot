@@ -1,6 +1,6 @@
 import { ownChannelTurns, type RespondToPromptInput } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
@@ -31,6 +31,7 @@ import { ChannelStoppedTaskCards } from "../components/channel-stopped-task-card
 import { useChannelTaskCommand } from "../components/use-channel-task-command";
 import { useChannelThreadActions } from "../components/use-channel-thread-actions";
 import { useChannelThreadMenu } from "../components/use-channel-thread-menu";
+import { useThreadParentId } from "../components/use-channel-threads";
 import { useChannelWaitSummary, useChannelWaits } from "../components/use-channel-waits";
 import { useChannel } from "../components/use-channels";
 import { withoutReplacedNoteCopies } from "../model/channel-notes";
@@ -48,6 +49,21 @@ export function ChannelChatScreen() {
     serverId: string;
     questionAgentId?: string;
   }>();
+  const parentId = useThreadParentId(serverId, channelId);
+  if (parentId)
+    return (
+      <Redirect
+        href={{
+          pathname: "/channel-thread/[threadId]",
+          params: {
+            threadId: channelId,
+            channelId: parentId,
+            serverId,
+            ...(questionAgentId ? { questionAgentId } : {}),
+          },
+        }}
+      />
+    );
   return (
     <ChannelChat
       key={`${serverId}:${channelId}`}

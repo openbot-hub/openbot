@@ -13,6 +13,11 @@ export function useChannelThreads(serverId: string, channelId: string): readonly
   return useSyncExternalStore(subscribe, snapshot);
 }
 
+export function useThreadParentId(serverId: string, id: string): string | null {
+  const { channelStore, subscribe } = useChannelSubscription(serverId);
+  return useSyncExternalStore(subscribe, () => channelStore.channelView(serverId, id).parent?.id ?? null);
+}
+
 export function useChannelThreadSupport(serverId: string): { supported: boolean; listed: boolean } {
   const { channelStore, subscribe } = useChannelSubscription(serverId);
   const supported = useSyncExternalStore(subscribe, () => channelStore.get(serverId).canUseThreads);

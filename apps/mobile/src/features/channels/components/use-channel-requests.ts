@@ -1,7 +1,11 @@
 import { openRequestId } from "@openbot/contracts/ipc";
 import type { Href } from "expo-router";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
-import { selectLiveState, useThreadWaits } from "@/features/workspace/components/use-live-workspace";
+import {
+  selectLiveState,
+  useLiveKeySubscription,
+  useThreadWaits,
+} from "@/features/workspace/components/use-live-workspace";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity, MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { type ChannelRequest, channelRequests, heaviestRequest, waitOutsideChannels } from "../model/channel-requests";
@@ -75,13 +79,23 @@ export function useActivityOutsideChannels(
 ): MobileAgentActivity | undefined {
   const { channelStore, subscribe } = useChannelSubscription(agent.serverId);
   const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const subscribeWaits = useLiveKeySubscription(liveState, "threadWaitsByServer");
+  const subscribeBoth = useCallback(
+    (listener: () => void) => {
+      const stops = [subscribe(listener), subscribeWaits(listener)];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [subscribe, subscribeWaits],
+  );
   const threadId = activity?.phase === "waiting" ? activity.threadId : undefined;
   const select = useCallback(() => {
     if (!threadId) return "own";
     const waits = liveState.get().threadWaitsByServer[agent.serverId] ?? [];
     return waitOutsideChannels(channelStore.get(agent.serverId), waits, agent.id, threadId);
   }, [channelStore, liveState, agent.serverId, agent.id, threadId]);
-  const found = useSyncExternalStore(subscribe, select);
+  const found = useSyncExternalStore(subscribeBoth, select);
   return useMemo(() => {
     if (!activity || found === "own") return activity;
     if (found === "none") return { turnId: activity.turnId, phase: "working", detail: null };
