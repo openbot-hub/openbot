@@ -9,6 +9,14 @@ const MAX_SERVERS = 6;
 const orderSchema = z.record(z.string(), z.array(z.string().min(1)));
 
 type AppOrder = Readonly<Record<string, readonly string[]>>;
+type OrderChange = (order: AppOrder) => AppOrder;
+
+export const useMarketplaceAppOrder = create<{ order: AppOrder }>(() => ({ order: {} }));
+
+let state: "loading" | "ready" | "unreadable" = "loading";
+let generation = 0;
+let writes: Promise<void> = Promise.resolve();
+const pendingChanges: OrderChange[] = [];
 
 function decode(raw: string | null): AppOrder {
   try {
@@ -19,38 +27,73 @@ function decode(raw: string | null): AppOrder {
   }
 }
 
-function withFrontApp(order: AppOrder, serverId: string, appId: string): AppOrder {
-  const front = [appId, ...(order[serverId] ?? []).filter((id) => id !== appId)].slice(0, MAX_FRONT_APPS);
-  const others = Object.entries(order).filter(([id]) => id !== serverId);
-  return Object.fromEntries([...others.slice(1 - MAX_SERVERS), [serverId, front]]);
+function enqueueWrite(work: () => Promise<void>): void {
+  writes = writes.then(work, work).catch(() => undefined);
 }
-
-export const useMarketplaceAppOrder = create<{ order: AppOrder }>(() => ({ order: {} }));
-
-let hydrated = false;
-const pendingMoves: { serverId: string; appId: string }[] = [];
 
 function save(order: AppOrder): void {
-  SecureStore.setItemAsync(key, JSON.stringify(order)).catch(() => undefined);
+  const expected = generation;
+  const empty = Object.keys(order).length === 0;
+  enqueueWrite(async () => {
+    if (generation !== expected) return;
+    if (empty) await SecureStore.deleteItemAsync(key);
+    else await SecureStore.setItemAsync(key, JSON.stringify(order));
+  });
 }
 
-void SecureStore.getItemAsync(key)
-  .then((raw) => {
-    hydrated = true;
-    let order = decode(raw);
-    const moves = pendingMoves.splice(0);
-    for (const { serverId, appId } of moves) order = withFrontApp(order, serverId, appId);
+function change(apply: OrderChange): void {
+  const before = useMarketplaceAppOrder.getState().order;
+  const order = apply(before);
+  if (order !== before) useMarketplaceAppOrder.setState({ order });
+  if (state === "loading") pendingChanges.push(apply);
+  else if (state === "ready" && order !== before) save(order);
+}
+
+const started = generation;
+void SecureStore.getItemAsync(key).then(
+  (raw) => {
+    if (generation !== started) return;
+    state = "ready";
+    const saved = decode(raw);
+    const order = pendingChanges.splice(0).reduce((current, apply) => apply(current), saved);
     useMarketplaceAppOrder.setState({ order });
-    if (moves.length > 0) save(order);
-  })
-  .catch(() => {
-    hydrated = true;
-    pendingMoves.length = 0;
-  });
+    if (order !== saved) save(order);
+  },
+  () => {
+    if (generation !== started) return;
+    state = "unreadable";
+    pendingChanges.length = 0;
+  },
+);
 
 export function moveAppToFront(serverId: string, appId: string): void {
-  const order = withFrontApp(useMarketplaceAppOrder.getState().order, serverId, appId);
-  useMarketplaceAppOrder.setState({ order });
-  if (hydrated) save(order);
-  else pendingMoves.push({ serverId, appId });
+  change((order) => {
+    const front = [appId, ...(order[serverId] ?? []).filter((id) => id !== appId)].slice(0, MAX_FRONT_APPS);
+    const others = Object.entries(order).filter(([id]) => id !== serverId);
+    return Object.fromEntries([...others.slice(1 - MAX_SERVERS), [serverId, front]]);
+  });
+}
+
+function keepAppOrders(test: (serverId: string) => boolean): void {
+  change((order) => {
+    const kept = Object.entries(order).filter(([serverId]) => test(serverId));
+    return kept.length === Object.keys(order).length ? order : Object.fromEntries(kept);
+  });
+}
+
+export function forgetMarketplaceAppOrders(serverIds: ReadonlySet<string>): void {
+  keepAppOrders((serverId) => !serverIds.has(serverId));
+}
+
+export function retainMarketplaceAppOrders(serverIds: readonly string[]): void {
+  const kept = new Set(serverIds);
+  keepAppOrders((serverId) => kept.has(serverId));
+}
+
+export function deleteMarketplaceAppOrders(): void {
+  generation += 1;
+  state = "ready";
+  pendingChanges.length = 0;
+  useMarketplaceAppOrder.setState({ order: {} });
+  enqueueWrite(() => SecureStore.deleteItemAsync(key));
 }

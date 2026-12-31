@@ -1,7 +1,7 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 
-const GRID_INSET = 10;
+export const GRID_INSET = 10;
 const TILE_MIN_WIDTH = 116;
 const TILE_COLUMNS = 4;
 const PHONE_ROWS = 3;
@@ -18,7 +18,7 @@ export function useAppGrid() {
   const folderSpace = width - 2 * FOLDER_INSET + FOLDER_GAP;
   const folderColumns = Math.max(FOLDER_COLUMNS, Math.floor(folderSpace / (FOLDER_MIN_WIDTH + FOLDER_GAP)));
   return {
-    columns,
+    tileWidth: Math.floor((width - 2 * GRID_INSET) / columns),
     limit: columns * (columns === TILE_COLUMNS ? PHONE_ROWS : WIDE_ROWS),
     folderColumns,
     folderSize: Math.floor(folderSpace / folderColumns) - FOLDER_GAP,

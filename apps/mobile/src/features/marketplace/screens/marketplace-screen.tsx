@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { HeaderAddAction } from "@/features/servers/components/header-add-action";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { showsOnline } from "@/features/workspace/model/server-status";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
@@ -16,7 +17,7 @@ import { MarketplacePage } from "../components/marketplace-page";
 import { ListingIcon, MarketplaceHeading, MarketplaceNote, PlainRow } from "../components/marketplace-parts";
 import { MarketplaceSearchBar } from "../components/marketplace-search-bar";
 import { YourAppRow, YourAppTile } from "../components/your-app-parts";
-import { FOLDER_GAP, FOLDER_INSET, useAppGrid } from "../model/app-grid";
+import { FOLDER_GAP, FOLDER_INSET, GRID_INSET, useAppGrid } from "../model/app-grid";
 import { APP_GROUP_LABELS, APP_GROUPS } from "../model/app-groups";
 import { findAppSettings } from "../model/app-settings-search";
 import type { MarketplaceListing } from "../model/marketplace-listings";
@@ -55,6 +56,7 @@ export function MarketplaceScreen() {
         <MarketplaceNote>{t("mobile.server.unavailable")}</MarketplaceNote>
       </MarketplacePage>
     );
+  const offline = !showsOnline(server);
   const content = { serverId, catalog, installed, yours, actions };
   return (
     <>
@@ -74,7 +76,10 @@ export function MarketplaceScreen() {
           />
         }
       >
-        {catalog.search ? <SearchResults {...content} /> : <Overview {...content} />}
+        <View className="gap-6">
+          {offline ? <MarketplaceNote>{t("mobile.server.remoteDesktop.offline")}</MarketplaceNote> : null}
+          {catalog.search ? <SearchResults {...content} /> : <Overview {...content} />}
+        </View>
       </MarketplacePage>
     </>
   );
@@ -99,7 +104,7 @@ function SearchResults({ serverId, catalog, installed, yours, actions }: Content
   const found = settings.length > 0 || own.length > 0;
   return (
     <View className="gap-6">
-      <LoadFailedLine catalog={catalog} />
+      <LoadFailedLine loads={[yours, catalog]} />
       {settings.length > 0 ? (
         <View>
           <MarketplaceHeading title={t("mobile.app.route.settings")} />
@@ -144,7 +149,7 @@ function SearchResults({ serverId, catalog, installed, yours, actions }: Content
 function Overview({ serverId, catalog, installed, yours, actions }: ContentProps) {
   const { t } = useText();
   const { folderColumns, folderSize } = useAppGrid();
-  const { agents, apps, skills } = catalog;
+  const { agents, apps, skills, librarySkills } = catalog;
   const isInstalled = useDeferredValue(installed).installed;
   const folders = useMemo((): Folder[] => {
     const newFirst = (listings: readonly MarketplaceListing[]) =>
@@ -158,10 +163,14 @@ function Overview({ serverId, catalog, installed, yours, actions }: ContentProps
     );
     return [
       { id: "agents", title: t("mobile.marketplace.kind.agents"), listings: newFirst(agents) },
-      { id: "skills", title: t("mobile.marketplace.kind.skills"), listings: variedSkills(newFirst(skills)) },
+      {
+        id: "skills",
+        title: t("mobile.marketplace.kind.skills"),
+        listings: variedSkills(newFirst([...skills, ...librarySkills])),
+      },
       ...groups,
     ].filter((folder) => folder.listings.length > 0);
-  }, [agents, apps, skills, isInstalled, t]);
+  }, [agents, apps, skills, librarySkills, isInstalled, t]);
   const firstCount = folderColumns * FIRST_FOLDER_ROWS;
   const shownCount = useDeferredValue(folders.length, firstCount);
   const open = useCallback((listing: MarketplaceListing) => openListing(serverId, listing), [serverId]);
@@ -172,7 +181,7 @@ function Overview({ serverId, catalog, installed, yours, actions }: ContentProps
   return (
     <View className="gap-6">
       <YourAppsGrid serverId={serverId} yours={yours} actions={actions} />
-      <LoadFailedLine catalog={catalog} />
+      <LoadFailedLine loads={[yours, catalog]} />
       <View className="gap-3">
         <MarketplaceHeading title={t("mobile.marketplace.yours.addMore")} />
         <View
@@ -206,18 +215,18 @@ function variedSkills(skills: MarketplaceListing[]): MarketplaceListing[] {
 function YourAppsGrid({ serverId, yours, actions }: { serverId: string; yours: YourApps; actions: AppActions }) {
   const { t } = useText();
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const { columns, limit } = useAppGrid();
+  const { tileWidth, limit } = useAppGrid();
   const { apps, needYou } = yours;
-  if (yours.loading) return <Spinner className="self-center" />;
+  if (apps.length === 0 && yours.loading) return <Spinner className="self-center" />;
   if (apps.length === 0)
     return yours.canManage && !yours.failed ? (
       <MarketplaceNote>{t("mobile.marketplace.yours.empty")}</MarketplaceNote>
     ) : null;
   return (
     <View>
-      <View className="flex-row flex-wrap px-2.5" style={{ rowGap: 12 }}>
+      <View className="flex-row flex-wrap" style={{ rowGap: 12, paddingHorizontal: GRID_INSET }}>
         {apps.slice(0, limit).map((app) => (
-          <View key={app.listing.id} style={{ width: `${100 / columns}%` }}>
+          <View key={app.listing.id} style={{ width: tileWidth }}>
             <YourAppTile app={app} actions={actions} />
           </View>
         ))}

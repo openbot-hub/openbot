@@ -1,11 +1,15 @@
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { useRef } from "react";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { useLockedMutation } from "@/features/servers/model/use-locked-action";
-import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -23,7 +27,10 @@ export function useAppActions(serverId: string) {
   const { setMcpServerEnabled, setMessagingEnabled, setWhatsAppEnabled } = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
-  const { perform } = useLockedMutation();
+  const changing = useRef(new Set<string>());
+  const online = useMobileWorkspaceSelector((workspace) =>
+    showsOnline(workspace.servers.find((item) => item.id === serverId)),
+  );
 
   async function change({ listing, appSwitch }: YourApp): Promise<void> {
     if (!appSwitch) return;
@@ -44,24 +51,24 @@ export function useAppActions(serverId: string) {
     await queryClient.invalidateQueries({ queryKey: queryKeys.serverConnector(queryScope, serverId, connector) });
   }
 
-  function toggle(app: YourApp): void {
-    void perform(
-      async () => {
-        try {
-          await change(app);
-        } catch (cause) {
-          const failed = currentText();
-          showFailureAlert(
-            cause,
-            "settings",
-            failed.t("mobile.server.mcp.toggleFailedTitle", { name: app.listing.name }),
-            failed.errorMessage(cause, failed.t("mobile.server.mcp.actionFailed")),
-          );
-          throw cause;
-        }
-      },
-      { failureSheet: true },
-    );
+  async function toggle(app: YourApp): Promise<void> {
+    const { id, name } = app.listing;
+    if (changing.current.has(id)) return;
+    changing.current.add(id);
+    try {
+      await change(app);
+      void haptics.notification("success");
+    } catch (cause) {
+      const failed = currentText();
+      showFailureAlert(
+        cause,
+        "settings",
+        failed.t("mobile.server.mcp.toggleFailedTitle", { name }),
+        failed.errorMessage(cause, failed.t("mobile.server.mcp.actionFailed")),
+      );
+    } finally {
+      changing.current.delete(id);
+    }
   }
 
   function openServer(mcpServerId: string, signIn: boolean): void {
@@ -79,7 +86,7 @@ export function useAppActions(serverId: string) {
     menu({ state, appSwitch }: YourApp): MenuAction[] {
       const items: MenuAction[] = [];
       if (state === "signIn") items.push({ id: "signIn", title: t("mobile.server.mcp.signIn"), image: "link" });
-      if (appSwitch)
+      if (appSwitch && online)
         items.push({
           id: "toggle",
           title: t(SWITCH_KEYS[appSwitch.kind][appSwitch.on ? "off" : "on"]),
@@ -90,7 +97,7 @@ export function useAppActions(serverId: string) {
     },
     run(app: YourApp, id: string): void {
       if (id === "signIn" && app.mcpServerId) openServer(app.mcpServerId, true);
-      if (id === "toggle") toggle(app);
+      if (id === "toggle") void toggle(app);
       if (id === "front") {
         void haptics.selection();
         moveAppToFront(serverId, app.listing.id);

@@ -1,6 +1,6 @@
 import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import type { InstalledSkill } from "@openbot/contracts/ipc";
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsFetching, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -59,18 +59,21 @@ function useApps(serverId: string) {
       (agent) => agent.serverId === serverId && agent.marketplaceSource?.listingId === X_AGENT_LISTING_ID,
     ),
   );
+  const canAddAgents = useMobileWorkspaceSelector((workspace) => workspace.canAddMarketplaceAgents(serverId));
   const apps = useMemo(
     (): MarketplaceListing[] => [
       ...rows.flatMap(
         (row) => connectorListing(row, t(CONNECTOR_TITLE_KEYS[row.id]), t(CONNECTOR_TAGLINES[row.id])) ?? [],
       ),
-      xAppListing(xAdded, t("mobile.marketplace.x.title"), t("mobile.marketplace.x.tagline")),
+      ...(xAdded || canAddAgents
+        ? [xAppListing(xAdded, t("mobile.marketplace.x.title"), t("mobile.marketplace.x.tagline"))]
+        : []),
       ...(apiUrl ? appListings(apiUrl, plugins) : []),
       ...(mcpServers.data ?? [])
         .filter((server) => !plugins.some((plugin) => claimedByPlugin(server, plugin)))
         .map(customListing),
     ],
-    [rows, mcpServers.data, plugins, apiUrl, xAdded, t],
+    [rows, mcpServers.data, plugins, apiUrl, xAdded, canAddAgents, t],
   );
   return { apiUrl, apps, rows, mcpServers, canManage, loading: loading.length > 0 || mcpServers.isLoading };
 }
@@ -78,6 +81,9 @@ function useApps(serverId: string) {
 export function useYourApps(serverId: string) {
   const { apps: listings, rows, mcpServers, canManage, loading } = useApps(serverId);
   const signIns = useMcpSignIns(serverId, canManage);
+  const queryClient = useQueryClient();
+  const connectorKey = queryKeys.serverConnector(useQueryScope(), serverId, "").slice(0, -1);
+  const readingConnectors = useIsFetching({ queryKey: connectorKey }) > 0;
   const front = useMarketplaceAppOrder((state) => state.order[serverId] ?? NO_APPS);
   const apps = useMemo(
     () =>
@@ -92,9 +98,17 @@ export function useYourApps(serverId: string) {
     loading,
     canManage,
     needYou: apps.filter(appNeedsYou).length,
-    failed: mcpServers.isError && !mcpServers.data,
-    retrying: mcpServers.isFetching,
-    refetch: mcpServers.refetch,
+    failed: mcpServers.isError || rows.some((row) => row.status === "unknown"),
+    retrying: mcpServers.isFetching || readingConnectors,
+    refetch: () =>
+      Promise.all([
+        mcpServers.isError ? mcpServers.refetch() : null,
+        queryClient.refetchQueries({
+          queryKey: connectorKey,
+          type: "active",
+          predicate: (query) => query.state.status === "error",
+        }),
+      ]),
   };
 }
 
@@ -107,7 +121,7 @@ export function useMarketplaceCatalog({
   query?: string;
   kind?: MarketplaceKind | null;
 }) {
-  const { apiUrl, apps, mcpServers } = useApps(serverId);
+  const { apiUrl, apps } = useApps(serverId);
   const library = useSkillLibrary(serverId);
   const search = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const listQuery = {
@@ -172,14 +186,9 @@ export function useMarketplaceCatalog({
     library: { failed: showSkills && library.failed, retrying: library.retrying, refetch: library.refetch },
     search,
     pending,
-    failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
-    retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching,
-    refetch: () =>
-      Promise.all([
-        agents.isError ? agents.refetch() : null,
-        skills.isError ? skills.refetch() : null,
-        mcpServers.isError ? mcpServers.refetch() : null,
-      ]),
+    failed: (showAgents && agents.isError && !agents.data) || (showSkills && skills.isError && !skills.data),
+    retrying: agents.isFetching || skills.isFetching,
+    refetch: () => Promise.all([agents.isError ? agents.refetch() : null, skills.isError ? skills.refetch() : null]),
     hasMore: agentsMore || skillsMore,
     loadingMore: agents.isFetchingNextPage || skills.isFetchingNextPage,
     loadMoreFailed: (showAgents && agents.isFetchNextPageError) || (showSkills && skills.isFetchNextPageError),

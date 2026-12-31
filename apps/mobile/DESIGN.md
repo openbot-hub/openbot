@@ -239,13 +239,14 @@ no promoted card, no install counts and no "popular" shelf.
   apps", with the number that needs the user, and a chevron that opens the Your apps page. Do not unfold the
   list in place: it moves the folders too far down.
 - Apps that need the user come first, then the apps that the user moved to the front, then the usual order. The
-  device keeps the moved apps (`model/app-order.ts`).
-- Hold an app for its menu: sign in, turn it on or off, and Move to front.
+  device keeps the moved apps (`model/app-order.ts`) until sign-out or until the server goes.
+- Hold an app for its menu: Move to front, sign in when it needs it, and a switch for an MCP app with one account
+  or a chat app with one connection.
 - **Your apps page** has rows with its own search field: "Needs you", then the other apps from A to Z.
 - **Add more** has one folder for agents, one for skills and one for each app group. All folders have the same
-  size, shape and label: three large icons that open their listing, and four small icons that open the page of
-  the folder. Listings that the user does not have come first in a folder. The page of a folder shows the
-  installed ones first.
+  size, shape and label: large icons that open their listing. A folder with more than 4 has three large icons, and
+  four small icons that open the page of the folder. Listings that the user does not have come first in a folder. The page of a folder shows the
+  installed ones first, of the pages that are loaded.
 - The app groups (`model/app-groups.ts`) are smaller than the catalog categories, because Productivity alone has
   more than 70 apps. A new catalog app goes to the folder of its category. Add its slug to `GROUP_SLUGS` when a
   different folder fits better.

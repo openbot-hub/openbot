@@ -3,8 +3,8 @@ import { Spinner } from "heroui-native";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { HeaderAddAction } from "@/features/servers/components/header-add-action";
-import { RetryLine } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
+import { LoadFailedLine } from "../components/listing-results";
 import { MarketplacePage } from "../components/marketplace-page";
 import { MarketplaceHeading, MarketplaceNote } from "../components/marketplace-parts";
 import { MarketplaceSearchBar } from "../components/marketplace-search-bar";
@@ -54,15 +54,7 @@ export function MarketplaceAppsScreen() {
         }
       >
         <View className="gap-6">
-          {yours.failed ? (
-            <View className="px-5">
-              <RetryLine
-                message={t("mobile.marketplace.loadFailed")}
-                retrying={yours.retrying}
-                onRetry={() => void yours.refetch()}
-              />
-            </View>
-          ) : null}
+          <LoadFailedLine loads={[yours]} />
           {needYou.length > 0 ? (
             <View>
               <MarketplaceHeading title={t("mobile.server.threads.section.needsYou")} />

@@ -28,14 +28,19 @@ function ListingRows({
   ));
 }
 
-export function LoadFailedLine({ catalog }: { catalog: MarketplaceCatalog }) {
+type LoadState = Pick<MarketplaceCatalog, "failed" | "retrying"> & { refetch: () => Promise<unknown> };
+
+export function LoadFailedLine({ loads }: { loads: readonly LoadState[] }) {
   const { t } = useText();
-  return catalog.failed ? (
+  const failed = loads.filter((load) => load.failed);
+  return failed.length > 0 ? (
     <View className="px-5">
       <RetryLine
         message={t("mobile.marketplace.loadFailed")}
-        retrying={catalog.retrying}
-        onRetry={() => void catalog.refetch()}
+        retrying={failed.some((load) => load.retrying)}
+        onRetry={() => {
+          for (const load of failed) void load.refetch();
+        }}
       />
     </View>
   ) : null;

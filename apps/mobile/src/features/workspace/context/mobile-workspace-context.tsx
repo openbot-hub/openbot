@@ -271,6 +271,7 @@ import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard
 import { expectEmailResync, publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
+import { forgetMarketplaceAppOrders, retainMarketplaceAppOrders } from "@/features/marketplace/model/app-order";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -1014,6 +1015,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetMcpSignInReturns(serverIds);
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
+      forgetMarketplaceAppOrders(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
@@ -1102,6 +1104,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainMcpSignInReturns,
           retainSavedPlanLimits,
           retainDashboardViews,
+          retainMarketplaceAppOrders,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);
