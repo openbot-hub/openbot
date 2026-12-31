@@ -287,6 +287,10 @@ export const messages = {
     "סקריפטים מקומיים יכולים לקרוא את השם, התמונה והמצב של הסוכן הזה. הם אינם יכולים לשלוח הודעות, להריץ שגרות או לאשר בקשות.",
   "agentSettings.automation.noteFull":
     "סקריפטים מקומיים יכולים לקרוא מצב ותמונה, לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות.",
+  "agentSettings.routineMonitoring.title": "ניטור שגרות",
+  "agentSettings.routineMonitoring.description":
+    "לאפשר לאסימון הניטור להציג את השגרות של הסוכן הזה ולקרוא את ההיסטוריה של כל הרצה.",
+  "agentSettings.routineMonitoring.failed": "לא ניתן לשנות את ניטור השגרות. נסה שוב.",
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",

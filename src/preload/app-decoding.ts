@@ -1011,6 +1011,11 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
+export function decodeRoutineMonitoring(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid routine monitoring response.");
+}
+
 export function decodeMicrophoneAllowed(value: unknown): boolean {
   if (isBoolean(value)) return value;
   throw new Error("Invalid microphone access response.");

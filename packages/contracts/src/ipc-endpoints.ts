@@ -203,6 +203,7 @@ import type {
   CreateAgentInput,
   DuplicateAgentResult,
   SetAgentAvatarInput,
+  SetRoutineMonitoringInput,
   UpdateAgentInput,
 } from "./ipc-agents";
 import type {
@@ -1056,6 +1057,8 @@ export const IPC_ENDPOINTS = {
     approvalAutomation: event<ApprovalAutomationPreference>()("app:approval-automation"),
     getBusyMessageModePreference: request<undefined, BusyMessageModePreference>()("app:get-busy-message-mode"),
     getAgentDefaults: request<undefined, AgentDefaults>()("app:get-agent-defaults"),
+    getRoutineMonitoring: request<string, boolean>()("app:get-routine-monitoring"),
+    setRoutineMonitoring: request<SetRoutineMonitoringInput, boolean>()("app:set-routine-monitoring"),
     getAgentMemoryLimitPreference: request<undefined, AgentMemoryLimitPreference>()("app:get-agent-memory-limit"),
     agentMemoryLimitPreference: event<AgentMemoryLimitPreference>()("app:agent-memory-limit"),
     getRemoteSessionReusePreference: request<undefined, RemoteSessionReusePreference>()("app:get-remote-session-reuse"),

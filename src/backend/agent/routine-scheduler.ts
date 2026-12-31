@@ -61,6 +61,7 @@ import type {
   ReceivedWebhookEvent,
   RoutineHoldWindow,
   RoutineRecordInput,
+  RoutineRunPage,
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { answerFields } from "../workflows/workflow-answers";
@@ -1449,6 +1450,10 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!this.#routines.getRecord(agentId, routineId))
       throw new RoutineInputError(sourceText("error.backend.routineGone"));
     return this.#routines.importRuns(agentId, routineId, runs);
+  }
+
+  pageRuns(agentId: string, routineId: string, page: RoutineRunPage): { runs: RoutineRun[]; more: boolean } {
+    return this.#routines.pageRuns(agentId, routineId, page);
   }
 
   listRuns(input: ListRoutineRunsInput, withSkipped = false): RoutineRun[] {

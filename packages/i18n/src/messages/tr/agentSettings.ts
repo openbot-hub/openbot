@@ -277,6 +277,10 @@ export const messages = {
     "Yerel komut dosyaları bu ajanın adını, avatarını ve durumunu okuyabilir. Mesaj gönderemez, rutin çalıştıramaz veya onay veremez.",
   "agentSettings.automation.noteFull":
     "Yerel komut dosyaları durum ve avatarı okuyabilir, mesaj gönderebilir, rutin çalıştırabilir, soruları yanıtlayabilir ve onayları kabul veya reddedebilir.",
+  "agentSettings.routineMonitoring.title": "Rutin izleme",
+  "agentSettings.routineMonitoring.description":
+    "İzleme belirtecinin bu aracının rutinlerini listelemesine ve her çalıştırmanın geçmişini okumasına izin ver.",
+  "agentSettings.routineMonitoring.failed": "Rutin izleme değiştirilemedi. Yeniden deneyin.",
   "agentSettings.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "agentSettings.agentNewChat.description":
     "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",

@@ -28,6 +28,7 @@ import {
   type AutomationTeammateInput,
   type UpdatedAgent,
 } from "../src/main/automation-server";
+import { monitorScenario } from "./automation-monitor-scenario";
 
 const root = mkdtempSync(join(tmpdir(), "automation-service-"));
 const project = resolve(import.meta.dirname, "..");
@@ -169,6 +170,9 @@ const options: AutomationServerOptions = {
   hiddenModels: () => turnedOff,
   providerStatuses: () => [{ id: "opencode", state: "not-installed", message: null }],
   listRoutines: (agentId) => [...routines.values()].filter((routine) => routine.agentId === agentId),
+  pageRoutineRuns: () => ({ runs: [], more: false }),
+  deliveryTurnStarts: () => undefined,
+  routineMonitored: () => false,
   createRoutine: (input) => {
     const id = `routine-${routines.size + 1}`;
     const routine: Routine = {
@@ -1708,6 +1712,7 @@ try {
     }
   }
   await serversOnThisComputer();
+  checks.push(...(await monitorScenario(options)));
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
   );

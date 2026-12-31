@@ -51,8 +51,15 @@ import { ProviderUnavailableError } from "../backend/agent/provider-unavailable"
 import type { ScriptRoutineRun } from "../backend/agent/routine-scheduler";
 import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
-import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
+import {
+  AUTOMATION_HEADERS_FILE,
+  AUTOMATION_MONITOR_HEADERS_FILE,
+  AUTOMATION_TOKEN_FILE,
+  AUTOMATION_URL_FILE,
+} from "../backend/automation-command";
+import type { DeliveryTurnStarts } from "../backend/delivery-turn-start";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
+import type { RoutineRunPage } from "../backend/routine-store";
 import {
   type AgentAvatarIdentity,
   type AgentAvatarRenderOptions,
@@ -68,6 +75,7 @@ import {
   normalizeAvatarState,
 } from "./agent-avatar-version";
 import { AgentInstructionsRefusedError } from "./agent-instructions-files";
+import { monitorCursor, monitorRoutine, monitorRun, monitorRunsQuery } from "./automation-monitor";
 import { readBodyWithin } from "./http-body";
 import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
 import { listenLoopback } from "./listen-loopback";
@@ -80,6 +88,8 @@ const SERVER_NAME_HEADER = "x-openbot-server-name";
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
 const BODY_LIMIT_BYTES = 32 * 1024;
+const MONITOR_AGENTS_PATH = "/v1/monitor/agents";
+const MONITOR_RUNS_PATH = /^\/v1\/monitor\/agents\/([^/]+)\/routines\/([^/]+)\/runs$/;
 const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
 const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
 const LONG_TEXT_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -131,6 +141,9 @@ export interface AutomationServerOptions {
   hiddenModels?: HiddenModels;
   providerStatuses: () => readonly ProviderStatusRow[];
   listRoutines: (agentId: string) => readonly Routine[];
+  pageRoutineRuns: (agentId: string, routineId: string, page: RoutineRunPage) => { runs: RoutineRun[]; more: boolean };
+  deliveryTurnStarts: (deliveryId: string) => DeliveryTurnStarts | undefined;
+  routineMonitored: (agentId: string) => boolean;
   createRoutine: (input: CreateRoutineInput) => Routine;
   updateRoutine: (input: UpdateRoutineInput) => Routine;
   deleteRoutine: (input: DeleteRoutineInput) => Effect.Effect<void, { readonly cause: unknown }>;
@@ -159,6 +172,7 @@ export class AutomationServer {
   #server: Server | null = null;
   #port = 0;
   #token: Buffer = Buffer.alloc(0);
+  #monitorToken: Buffer = Buffer.alloc(0);
   readonly #lock = Semaphore.makeUnsafe(1);
   readonly #scope = Scope.makeUnsafe();
   #stopped = false;
@@ -209,6 +223,8 @@ export class AutomationServer {
   readonly #start = Effect.fn("AutomationServer.start")(function* (this: AutomationServer) {
     const token = randomBytes(32).toString("base64url");
     registerSecretValue(token);
+    const monitorToken = randomBytes(32).toString("base64url");
+    registerSecretValue(monitorToken);
     const server = createServer((request, response) => void this.#handle(request, response));
     const port = yield* automationIO(() =>
       listenLoopback(server, () => new Error("Unable to bind the automation server.")),
@@ -216,6 +232,7 @@ export class AutomationServer {
     this.#server = server;
     this.#port = port;
     this.#token = Buffer.from(token);
+    this.#monitorToken = Buffer.from(monitorToken);
     this.#filesClean = false;
     const { root } = this.#options;
     yield* Effect.gen(function* () {
@@ -223,6 +240,10 @@ export class AutomationServer {
       if (process.platform !== "win32") yield* automationIO(() => chmod(root, 0o700));
       yield* writeAutomationFile(join(root, AUTOMATION_TOKEN_FILE), token);
       yield* writeAutomationFile(join(root, AUTOMATION_HEADERS_FILE), `Authorization: Bearer ${token}\n`);
+      yield* writeAutomationFile(
+        join(root, AUTOMATION_MONITOR_HEADERS_FILE),
+        `Authorization: Bearer ${monitorToken}\n`,
+      );
       yield* writeAutomationFile(join(root, AUTOMATION_URL_FILE), `http://127.0.0.1:${port}`);
     }).pipe(Effect.catch((error) => Effect.andThen(this.#close(), Effect.fail(error))));
     logger.info(`The automation server listens on port ${this.#port}.`);
@@ -233,12 +254,13 @@ export class AutomationServer {
     if (!server && this.#filesClean) return;
     this.#server = null;
     this.#token = Buffer.alloc(0);
+    this.#monitorToken = Buffer.alloc(0);
     this.#runs.clear();
     const { root } = this.#options;
     yield* automationIO(() =>
       Promise.all(
-        [AUTOMATION_URL_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_HEADERS_FILE].map((name) =>
-          rm(join(root, name), { force: true }),
+        [AUTOMATION_URL_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_HEADERS_FILE, AUTOMATION_MONITOR_HEADERS_FILE].map(
+          (name) => rm(join(root, name), { force: true }),
         ),
       ),
     );
@@ -256,9 +278,15 @@ export class AutomationServer {
       if (request.headers.host !== `127.0.0.1:${this.#port}` || request.headers.origin !== undefined) {
         return send(response, 403, { error: "forbidden" });
       }
-      if (!this.#authorized(request.headers.authorization)) return send(response, 401, { error: "unauthorized" });
-      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const fullToken = authorized(request.headers.authorization, this.#token);
+      const monitorToken = authorized(request.headers.authorization, this.#monitorToken);
+      if (!fullToken && !monitorToken) return send(response, 401, { error: "unauthorized" });
+      const url = URL.parse(request.url ?? "/", "http://127.0.0.1");
+      if (!url) return send(response, 404, { error: "not found" });
       const path = url.pathname;
+      const monitoring = path === MONITOR_AGENTS_PATH || MONITOR_RUNS_PATH.test(path);
+      if (monitoring ? !monitorToken : !fullToken) return send(response, 401, { error: "unauthorized" });
+      if (monitoring) return this.#monitorRequest(request, response, url);
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
         const serverName = this.#options.serverName();
@@ -297,6 +325,46 @@ export class AutomationServer {
         error instanceof ProviderUnavailableError ? userErrorMessage(error, INTERNAL_ERROR) : INTERNAL_ERROR;
       if (!response.headersSent) send(response, 500, { error: message });
     }
+  }
+
+  #monitorRequest(request: IncomingMessage, response: ServerResponse, url: URL): void {
+    if (request.method !== "GET") throw new HttpError(405, "method not allowed");
+    const match = MONITOR_RUNS_PATH.exec(url.pathname);
+    if (!match?.[1] || !match[2]) {
+      const asOf = new Date().toISOString();
+      const agents = this.#monitoredAgents().map(({ id }) => ({
+        id,
+        routines: this.#options.listRoutines(id).map(monitorRoutine),
+      }));
+      send(response, 200, { asOf, agents });
+      return;
+    }
+    const agentId = decodePathPart(match[1]);
+    const routineId = decodePathPart(match[2]);
+    if (agentId === null || routineId === null) throw new HttpError(404, "not found");
+    if (!this.#monitoredAgents().some((agent) => agent.id === agentId)) throw new HttpError(404, "not found");
+    const routine = this.#options.listRoutines(agentId).find((candidate) => candidate.id === routineId);
+    if (!routine) throw new HttpError(404, sourceText("error.backend.routineGone"));
+    const query = monitorRunsQuery(url.searchParams, new Date());
+    if (!query) throw new HttpError(400, "limit, since or cursor is invalid.");
+    const { runs, more } = this.#options.pageRoutineRuns(agentId, routineId, query.page);
+    const last = runs.at(-1);
+    send(response, 200, {
+      asOf: query.asOf,
+      recordedSince: routine.createdAt,
+      scheduleSince: routine.updatedAt,
+      runs: runs.map((run) =>
+        monitorRun(run, run.deliveryId === null ? undefined : this.#options.deliveryTurnStarts(run.deliveryId)),
+      ),
+      nextCursor: more && last ? monitorCursor(query, last) : null,
+    });
+  }
+
+  #monitoredAgents() {
+    const defaults = this.#options.agentDefaults();
+    return this.#options
+      .listAgents()
+      .filter((agent) => agentAutomationViewAllowed(agent, defaults) && this.#options.routineMonitored(agent.id));
   }
 
   async #agentRequest(
@@ -627,12 +695,12 @@ export class AutomationServer {
     const index = runs?.indexOf(time) ?? -1;
     if (runs && index >= 0) runs.splice(index, 1);
   }
+}
 
-  #authorized(header: string | undefined): boolean {
-    if (!header?.startsWith("Bearer ") || this.#token.length === 0) return false;
-    const candidate = Buffer.from(header.slice(7));
-    return candidate.length === this.#token.length && timingSafeEqual(candidate, this.#token);
-  }
+function authorized(header: string | undefined, token: Buffer): boolean {
+  if (!header?.startsWith("Bearer ") || token.length === 0) return false;
+  const candidate = Buffer.from(header.slice(7));
+  return candidate.length === token.length && timingSafeEqual(candidate, token);
 }
 
 function writeAutomationFile(path: string, content: string): Effect.Effect<void, AutomationServerFailed> {
@@ -669,6 +737,9 @@ const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
   "runId",
   "providerAccountId",
   "avatarVersion",
+  "routineId",
+  "triggerId",
+  "nextCursor",
 ]);
 
 function avatarRenderOptions(params: URLSearchParams): AgentAvatarRenderOptions {

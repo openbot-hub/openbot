@@ -86,6 +86,12 @@ export interface OwnedRoutine extends RoutineFields {
 
 export type RoutineRunStart = "scheduled" | RoutineRunSource;
 
+export interface RoutineRunPage {
+  limit: number;
+  since?: string;
+  before?: { createdAt: string; runId: string };
+}
+
 export interface ImportedRoutineRun {
   kind: "scheduled" | "manual";
   source?: RoutineRunSource;
@@ -677,6 +683,32 @@ export class RoutineStore {
          WHERE routine_id = ? AND ${this.tables.ownerColumn} = ?${withSkipped ? "" : " AND missed_count IS NULL"}
          ORDER BY created_at DESC, run_id DESC LIMIT ?`,
       ).all(routineId, ownerId, safeLimit),
+    ).map((row) => this.#run(row));
+  }
+
+  protected pageRunRows(ownerId: string, routineId: string, page: RoutineRunPage): OwnedRoutineRun[] {
+    const since = page.since ?? null;
+    const createdAt = page.before?.createdAt ?? null;
+    return databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT ${this.runColumns}
+         FROM ${this.tables.runTable}
+         WHERE routine_id = ? AND ${this.tables.ownerColumn} = ?
+           AND (? IS NULL OR updated_at >= ?)
+           AND created_at <= ? AND (? IS NULL OR (created_at, run_id) < (?, ?))
+         ORDER BY created_at DESC, run_id DESC LIMIT ?`,
+      ).all(
+        routineId,
+        ownerId,
+        since,
+        since,
+        createdAt ?? LAST_TIME,
+        createdAt,
+        createdAt,
+        page.before?.runId ?? null,
+        page.limit + 1,
+      ),
     ).map((row) => this.#run(row));
   }
 
@@ -1812,6 +1844,7 @@ type RunSource = Pick<OwnedRoutine, "id" | "ownerId" | "name" | "instruction">;
 const MISSED_WALK_LIMIT = ROUTINE_MISSED_COUNT_LIMIT + 1;
 const SKIPPED_ROWS_LIMIT = 20;
 const CLOCK_RECHECK_GRACE_MS = 120_000;
+const LAST_TIME = "9999-12-31T23:59:59.999Z";
 const MISSED_AHEAD = `missed_count IS NOT NULL AND (error IS NULL OR error = '${SKIPPED_WHILE_CLOSED}')
   AND COALESCE(missed_until, scheduled_for) > ?`;
 

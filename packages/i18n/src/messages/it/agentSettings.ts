@@ -299,6 +299,10 @@ export const messages = {
     "Gli script locali possono leggere nome, avatar e stato di questo agente. Non possono inviare messaggi, avviare routine o accettare approvazioni.",
   "agentSettings.automation.noteFull":
     "Gli script locali possono leggere stato e avatar, inviare messaggi, avviare routine, rispondere alle domande e accettare o rifiutare approvazioni.",
+  "agentSettings.routineMonitoring.title": "Monitoraggio delle routine",
+  "agentSettings.routineMonitoring.description":
+    "Consenti al token di monitoraggio di elencare le routine di questo agente e leggere la cronologia di ogni esecuzione.",
+  "agentSettings.routineMonitoring.failed": "Impossibile modificare il monitoraggio delle routine. Riprova.",
   "agentSettings.agentNewChat.title": "L'agente avvia nuove chat",
   "agentSettings.agentNewChat.description":
     "L'agente può avviare una nuova chat quando la sua diventa lunga. Prima salva delle note. Anche altri agenti possono avviarla per lui.",

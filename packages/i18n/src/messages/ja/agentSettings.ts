@@ -274,6 +274,10 @@ export const messages = {
     "ローカルスクリプトはこのエージェントの名前、アバター、状態だけを読み取れます。メッセージ送信、ルーティン実行、承認はできません。",
   "agentSettings.automation.noteFull":
     "ローカルスクリプトは状態とアバターの読み取り、メッセージ送信、ルーティン実行、質問への回答、承認の許可・拒否ができます。",
+  "agentSettings.routineMonitoring.title": "ルーティンの監視",
+  "agentSettings.routineMonitoring.description":
+    "監視トークンがこのエージェントのルーティンを一覧表示し、各実行の履歴を読み取れるようにします。",
+  "agentSettings.routineMonitoring.failed": "ルーティンの監視を変更できませんでした。もう一度お試しください。",
   "agentSettings.agentNewChat.title": "エージェントが新しいチャットを開始",
   "agentSettings.agentNewChat.description":
     "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",

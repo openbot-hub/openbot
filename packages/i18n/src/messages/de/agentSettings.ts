@@ -288,6 +288,11 @@ export const messages = {
     "Lokale Skripte können Name, Avatar und Status dieses Agenten lesen. Sie können keine Nachrichten senden, Routinen starten oder Freigaben bestätigen.",
   "agentSettings.automation.noteFull":
     "Lokale Skripte können Status und Avatar lesen, Nachrichten senden, Routinen starten, Fragen beantworten und Freigaben bestätigen oder ablehnen.",
+  "agentSettings.routineMonitoring.title": "Routinenüberwachung",
+  "agentSettings.routineMonitoring.description":
+    "Dem Überwachungstoken erlauben, die Routinen dieses Agenten aufzulisten und den Verlauf jeder Ausführung zu lesen.",
+  "agentSettings.routineMonitoring.failed":
+    "Die Routinenüberwachung konnte nicht geändert werden. Versuchen Sie es erneut.",
   "agentSettings.agentNewChat.title": "Agent startet neue Chats",
   "agentSettings.agentNewChat.description":
     "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",

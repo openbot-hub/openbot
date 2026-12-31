@@ -87,7 +87,7 @@ function bounded(value: unknown, limit: number): value is string {
   return isString(value) && value.length > 0 && value.length <= limit;
 }
 
-function isoTime(value: unknown): string | null {
+export function isoTime(value: unknown): string | null {
   if (!isString(value) || value.length > 64) return null;
   const time = Date.parse(value);
   return Number.isNaN(time) ? null : new Date(time).toISOString();

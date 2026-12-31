@@ -286,6 +286,11 @@ export const messages = {
     "Mahalliy skriptlar ushbu agentning nomi, avatari va holatini oʻqiy oladi. Ular xabar yubora olmaydi, muntazam vazifalarni ishga tushira olmaydi va tasdiqlashlarni qabul qila olmaydi.",
   "agentSettings.automation.noteFull":
     "Mahalliy skriptlar holat va avatarni oʻqishi, xabar yuborishi, muntazam vazifalarni ishga tushirishi, savollarga javob berishi hamda tasdiqlashlarni qabul qilishi yoki rad etishi mumkin.",
+  "agentSettings.routineMonitoring.title": "Muntazam vazifalarni kuzatish",
+  "agentSettings.routineMonitoring.description":
+    "Kuzatuv tokeniga ushbu agentning muntazam vazifalari ro‘yxatini ko‘rish va har bir ishga tushirish tarixini o‘qishga ruxsat berish.",
+  "agentSettings.routineMonitoring.failed":
+    "Muntazam vazifalarni kuzatishni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "agentSettings.agentNewChat.title": "Agent yangi chatlar boshlaydi",
   "agentSettings.agentNewChat.description":
     "Chat uzayib ketganda agentga yangi chat boshlashga ruxsat bering. U avval qaydlarini saqlaydi. Boshqa agentlar ham uning uchun yangi chat boshlashi mumkin.",

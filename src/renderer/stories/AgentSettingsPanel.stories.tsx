@@ -1,4 +1,9 @@
-import { type AgentFolderList, type BrowserProfileSummary, nextBrowserProfileHue } from "@openbot/contracts/ipc";
+import {
+  type AgentFolderList,
+  automationLevelFields,
+  type BrowserProfileSummary,
+  nextBrowserProfileHue,
+} from "@openbot/contracts/ipc";
 import type { AgentFolderCalls } from "@openbot/ui/features/conversation/AgentFolders";
 import AgentSettingsPanel from "@openbot/ui/features/conversation/AgentSettingsPanel";
 import { createStore } from "solid-js";
@@ -58,6 +63,14 @@ export const Default: Story = {};
 export const Working: Story = { args: { working: true } };
 export const SendsEmailWithoutAsking: Story = {
   args: { emailSendWithoutAsking: { checked: true, onChange: fn() } },
+};
+export const RoutineMonitoring: Story = {
+  args: {
+    agent: { ...STORY_AGENT, ...automationLevelFields("view") },
+    automationEditable: true,
+    automationLevelEditable: true,
+    routineMonitoring: { checked: false, onChange: fn() },
+  },
 };
 export const Voices: Story = {
   args: { voiceEditable: true, agent: { ...STORY_AGENT, liveVoice: "juniper", spokenVoice: "F2" } },

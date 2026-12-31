@@ -174,6 +174,7 @@ export interface AgentSettingsPanelProps {
   compactionSizeEditable?: boolean;
   builtinMemoryEditable?: boolean;
   emailSendWithoutAsking?: AgentEmailSendSwitch | undefined;
+  routineMonitoring?: AgentRoutineMonitoringSwitch | undefined;
   voiceEditable?: boolean;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
@@ -224,6 +225,11 @@ export interface AgentSettingsPanelProps {
 }
 
 export interface AgentEmailSendSwitch {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}
+
+export interface AgentRoutineMonitoringSwitch {
   checked: boolean;
   onChange: (next: boolean) => void;
 }
@@ -1648,6 +1654,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
                     {t(AUTOMATION_LEVEL_NOTE[draft.automationLevel])}
                   </Text>
+                  <Show when={draft.automationLevel !== "off" && props.routineMonitoring}>
+                    {(monitoring) => (
+                      <div class="agent-settings-notifications">
+                        <div>
+                          <strong>{t("agentSettings.routineMonitoring.title")}</strong>
+                          <span>{t("agentSettings.routineMonitoring.description")}</span>
+                        </div>
+                        <Switch
+                          size="sm"
+                          aria-label={t("agentSettings.routineMonitoring.title")}
+                          checked={monitoring().checked}
+                          onChange={(next) => monitoring().onChange(next)}
+                        />
+                      </div>
+                    )}
+                  </Show>
                 </Show>
               </Show>
             </Show>

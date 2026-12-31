@@ -477,6 +477,11 @@ export interface CreateAgentInput {
   operationId?: string;
 }
 
+export interface SetRoutineMonitoringInput {
+  agentId: string;
+  monitored: boolean;
+}
+
 export interface UpdateAgentInput {
   agentId: string;
   name?: string;

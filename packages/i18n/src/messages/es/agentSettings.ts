@@ -288,6 +288,10 @@ export const messages = {
     "Los scripts locales pueden leer el nombre, el avatar y el estado de este agente. No pueden enviar mensajes, ejecutar rutinas ni aceptar aprobaciones.",
   "agentSettings.automation.noteFull":
     "Los scripts locales pueden leer el estado y el avatar, enviar mensajes, ejecutar rutinas, responder preguntas y aceptar o rechazar aprobaciones.",
+  "agentSettings.routineMonitoring.title": "Supervisión de rutinas",
+  "agentSettings.routineMonitoring.description":
+    "Permitir que el token de supervisión liste las rutinas de este agente y lea el historial de cada ejecución.",
+  "agentSettings.routineMonitoring.failed": "No se pudo cambiar la supervisión de rutinas. Inténtalo de nuevo.",
   "agentSettings.agentNewChat.title": "El agente inicia chats nuevos",
   "agentSettings.agentNewChat.description":
     "Permite que el agente inicie un chat nuevo cuando su chat sea largo. Antes guarda notas. Otros agentes también pueden iniciar uno para él.",

@@ -701,6 +701,7 @@ import {
   type ClosedPeriod,
   type ImportedRoutineRun,
   type RoutineHoldWindow,
+  type RoutineRunPage,
   readRoutineCalendarRows,
   routineHoldUntilStart,
 } from "./routine-store";
@@ -5070,6 +5071,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   importChannelRoutineRuns(channelId: string, routineId: string, runs: readonly ImportedRoutineRun[]): string[] {
     return this.#channelRoutines.importRuns(channelId, routineId, runs);
+  }
+
+  pageRoutineRuns(agentId: string, routineId: string, page: RoutineRunPage): { runs: RoutineRun[]; more: boolean } {
+    return this.#routines.pageRuns(agentId, routineId, page);
   }
 
   listRoutineRuns(input: ListRoutineRunsInput, withSkipped = false): RoutineRun[] {

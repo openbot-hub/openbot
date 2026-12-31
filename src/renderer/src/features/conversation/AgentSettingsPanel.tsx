@@ -41,6 +41,7 @@ import SharedAgentSettingsPanel, {
   type AgentBrowserProfileOptions,
   type AgentEmailSendSwitch,
   type AgentNotificationLevelOptions,
+  type AgentRoutineMonitoringSwitch,
   type AgentSettingsPanelProps as SharedAgentSettingsPanelProps,
 } from "@openbot/ui/features/conversation/AgentSettingsPanel";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
@@ -67,6 +68,7 @@ import type { AgentEmailSendCalls, AgentNotificationLevelCalls, ConversationRunt
 import type { RoutineSelectionRequest } from "./conversation-types";
 import { type AgentMemoriesApi, agentMemoriesPort, type MemoriesPort } from "./memories-port";
 import { desktopMemorySourceApi, memorySourcePort } from "./memory-source-port";
+import { createRoutineMonitoring } from "./routine-monitoring";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import {
   type AgentRoutinesApi,
@@ -202,6 +204,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           .set(next)
           .catch((error: unknown) =>
             actionToast.error(errorMessage(error, t("agentSettings.emailSendWithoutAsking.failed"))),
+          ),
+    };
+  });
+  const routineMonitoring = createRoutineMonitoring(() =>
+    props.localHost === true && !props.remoteClient ? props.agent.id : undefined,
+  );
+  const routineMonitoringSwitch = createMemo((): AgentRoutineMonitoringSwitch | undefined => {
+    const checked = routineMonitoring.monitored();
+    if (checked === undefined) return undefined;
+    return {
+      checked,
+      onChange: (next) =>
+        void routineMonitoring
+          .set(next)
+          .catch((error: unknown) =>
+            actionToast.error(errorMessage(error, t("agentSettings.routineMonitoring.failed"))),
           ),
     };
   });
@@ -599,6 +617,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       browserProfiles={browserProfileOptions()}
       notificationLevel={notificationLevelOptions()}
       emailSendWithoutAsking={emailSendSwitch()}
+      routineMonitoring={routineMonitoringSwitch()}
       width={panelWidth()}
       onResize={setPanelWidth}
       onResizeEnd={saveSidePanelWidth}

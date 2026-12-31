@@ -110,8 +110,8 @@ and choose a **Local scripts** level:
 | Level | Allowed routes |
 | --- | --- |
 | **Off** | None. The agent does not appear in `GET /v1/agents`. |
-| **View only** | `GET /v1/agents` (with `"access": "view"` and `"routines": []`) and `GET /v1/agents/:agentId/avatar`. All other routes return `403`. |
-| **Full** | All routes below, including sending messages, running routines, reading and answering questions, and accepting or declining approvals. |
+| **View only** | `GET /v1/agents` (with `"access": "view"` and `"routines": []`) and `GET /v1/agents/:agentId/avatar`. All other routes return `403`. The [monitor routes](#monitor-routes) use a separate token. |
+| **Full** | All routes below except the [monitor routes](#monitor-routes), including sending messages, running routines, reading and answering questions, and accepting or declining approvals. |
 
 An owner or administrator can also change this setting from a
 connected desktop, web, or iPhone client when the host supports `agent-host-settings-v1` (and
@@ -134,13 +134,14 @@ so it can start a long command in the background and ask to be woken when it end
 ## Files
 
 While at least one agent has Local scripts set to **View only** or **Full**, OpenBot listens on `127.0.0.1` on a free port and
-writes three files in `<userData>/automation/`:
+writes four files in `<userData>/automation/`:
 
 | File | Contents |
 | --- | --- |
 | `url` | `http://127.0.0.1:<port>` |
 | `token` | The bearer token |
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
+| `monitor-headers` | `Authorization: Bearer <monitor token>`, only for the [monitor routes](#monitor-routes) |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
 makes a new token and a new port at each start. A command reads the files when it runs, so a
@@ -158,11 +159,12 @@ A server that you add with **New server on this computer** has its own `<userDat
 
 ## Routes
 
-Each request needs `Authorization: Bearer <token>`.
+Each request needs `Authorization: Bearer <token>`. The [monitor routes](#monitor-routes) need the
+monitor token instead.
 
 Responses remove secrets from text. These ID fields always have their real values: `id`, `agentId`,
 `recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId`,
-`providerAccountId` and `avatarVersion`.
+`providerAccountId`, `avatarVersion`, `routineId`, `triggerId` and `nextCursor`.
 
 ### `GET /v1/agents`
 
@@ -547,6 +549,137 @@ Requests an hour: 30, 60, 120, 300 or 1,000. Agent creations use the limit too. 
 responses, settings, profile, instruction and routine changes, and new chats do not use that limit.
 Routine runs and routine creations have no retry key; retrying one can do it twice.
 
+## Monitor routes
+
+A script that checks whether routines ran uses these two routes. They only read. Send the token from
+`monitor-headers`:
+
+```sh
+cd "$HOME/Library/Application Support/OpenBot/automation"
+curl -sS -H @monitor-headers "$(cat url)/v1/monitor/agents"
+```
+
+The monitor token works on these two routes only. Each other route returns `401` for it, so a script
+with only this token cannot change anything or read messages. The token of `headers` does not work
+here.
+
+The monitor routes show no agent until you allow it. In the settings of an agent, under **Local
+scripts**, turn on **Routine monitoring**. Each agent has its own switch, and it is off by default.
+**View only** and **Full** do not turn it on, and it does not need **Full**. The switch works only
+while Local scripts is **View only** or **Full**. When you turn it off, the next request cannot read
+that agent. When you set Local scripts to **Off**, the switch keeps its position, and it works again
+when you turn Local scripts back on. An agent without the switch returns `404`, the same as an agent that does not exist.
+
+You change the switch in the OpenBot app on the computer that runs the agent, because it allows
+programs on that computer to read. A joined computer, a web or mobile client and the two tokens cannot
+change it. It does not stop a program that runs under your OS account, such as an agent with full
+access, from changing the files of OpenBot. It does not move with an agent to another computer.
+
+Channel routines and webhook routines are not included. A routine that changes to a webhook trigger
+returns `404`.
+
+The responses have IDs, schedule settings, states and times. They have no names, instructions,
+answers or error text.
+
+### `GET /v1/monitor/agents`
+
+```json
+{
+  "asOf": "2026-12-30T21:00:00.000Z",
+  "agents": [
+    {
+      "id": "agent-1",
+      "routines": [
+        {
+          "id": "routine-1",
+          "active": true,
+          "timezone": "America/Los_Angeles",
+          "triggerId": "trigger-1",
+          "schedule": { "kind": "daily", "time": "09:00" },
+          "nextRunAt": "2026-12-31T17:00:00.000Z",
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+A routine can also have `missedPolicy`, `limitPolicy`, `endsAt`, `ended`, `failureHold` and
+`pausedByRun`. Read them before you report a run as missed: a paused, ended or held routine does not
+run at its schedule.
+
+### `GET /v1/monitor/agents/:agentId/routines/:routineId/runs`
+
+The run records of one routine, newest first.
+
+| Parameter | Meaning |
+| --- | --- |
+| `limit` | Runs in one page, from 1 to 100. The default is 100. |
+| `since` | Only runs that changed at or after this time. Use a time with `Z` or an offset (URL-encode `+`). A time later than now returns `400`. |
+| `cursor` | `nextCursor` of the page before. Send the same `since` with it, or the request returns `400`. |
+
+```json
+{
+  "asOf": "2026-12-30T21:00:00.000Z",
+  "recordedSince": "2026-12-01T10:00:00.000Z",
+  "scheduleSince": "2026-12-01T10:00:00.000Z",
+  "runs": [
+    {
+      "id": "run-1",
+      "routineId": "routine-1",
+      "triggerId": "trigger-1",
+      "kind": "scheduled",
+      "scheduledFor": "2026-12-30T17:00:00.000Z",
+      "status": "succeeded",
+      "startedAt": "2026-12-30T17:00:02.000Z",
+      "createdAt": "2026-12-30T17:00:00.010Z",
+      "updatedAt": "2026-12-30T17:01:30.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- **Coverage.** When `nextCursor` is `null`, you have each stored run that matches `since`, as of
+  `asOf`. OpenBot keeps the runs of a routine until you delete the routine. It cannot prove anything
+  about the time before `recordedSince`, when the routine was created on this computer.
+- **Expected times.** Compute them from the schedule of `GET /v1/monitor/agents`, only while `active`
+  is `true` and there is no `failureHold`. Start at `scheduleSince`, stop at `endsAt`, and leave some
+  minutes before `asOf`, because OpenBot writes a record after its time.
+- **`scheduleSince`.** The last change of the routine: an edit, a pause, a resume, the end of the
+  routine or the run of a one-time routine. These changes leave no record of the earlier schedule, so
+  check expected times soon after they pass. Judge the records of an ended or one-time routine by
+  their own `scheduledFor`.
+- **A time without a record.** A scheduled time can have no record at all. For example, after the
+  computer slept with OpenBot open, OpenBot can write one run for the latest time only. Treat an
+  expected time with no record as not run.
+- **Imported agents.** Runs that came with an agent from another computer can be older than
+  `recordedSince`. Their `triggerId` and `startedAt` are `null`, and OpenBot keeps only the latest 100
+  of them.
+- **Next read.** Use the `asOf` of the last complete read as `since`. A run can come again after it
+  changes, so key your data on `id`. Read a routine without `since` the first time, after the system
+  clock changed, after a `400` for `since`, and from time to time. Only a full read shows that a
+  record is gone: after a clock correction, OpenBot removes `missed` records of times that are ahead.
+- **Status.** `queued`, `running`, `needs-attention`, `succeeded`, `failed`, `interrupted` or
+  `cancelled`.
+- **`startedAt`.** When the agent's first turn for this run started. It is `null` when OpenBot has no
+  recorded start: the run waits, a check script ended it without a turn, it joined a turn that was
+  already running, OpenBot recovered the turn after a restart, its messages were deleted, or it was
+  imported. Do not treat `null` alone as "not started"; read `status`. You cannot compute the delay of
+  a finished run with `null`.
+- **`triggerId`.** `null` for manual and imported runs.
+- **`missed`.** A record with `missed` stands for scheduled times that did not run: `count` of them
+  (`1000` means more than 999), from `scheduledFor` to `missed.until`. `until` is `null` for one time.
+  The causes include a closed OpenBot (the record comes when OpenBot runs again), an earlier run that
+  was still open, a usage limit with the `skip` policy and a failure hold.
+- **`quiet`.** `true` for a successful run that had nothing to report.
+- **Manual runs.** A run with `kind` `manual` does not count for a scheduled time. Its `source` is
+  `script`, `webhook` or `test` when something else than a person started it.
+- **Gaps.** When a request fails or you stop before `nextCursor` is `null`, you do not know the
+  state. Report a monitoring gap, not a missed run.
+
 ## Windows
 
 ```powershell
@@ -561,8 +694,10 @@ Invoke-RestMethod -Method Post `
 - The listener binds only `127.0.0.1`. Other computers cannot reach it.
 - A request with an `Origin` header, or with a `Host` other than `127.0.0.1:<port>`, gets 403 before
   OpenBot reads the token. A web page cannot use it through DNS rebinding.
-- The token is a secret: OpenBot redacts it from logs and never puts it in a prompt. The agent gets
-  only the file paths.
+- The tokens are secrets: OpenBot redacts them from logs and never puts them in a prompt. The agent
+  gets only the paths of `url` and `headers`, not the path of `monitor-headers`.
+- The monitor token limits what a script can do with that token. It does not stop a process that runs
+  under your OS account from reading `headers` too.
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
   `-H @headers`.

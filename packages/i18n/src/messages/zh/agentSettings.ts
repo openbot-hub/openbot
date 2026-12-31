@@ -268,6 +268,9 @@ export const messages = {
     "本地脚本只能读取该助手的名称、头像和状态，不能发送消息、运行自动化任务或同意审批。",
   "agentSettings.automation.noteFull":
     "本地脚本可以读取状态和头像、发送消息、运行自动化任务、回答问题，以及同意或拒绝审批。",
+  "agentSettings.routineMonitoring.title": "例行任务监控",
+  "agentSettings.routineMonitoring.description": "允许监控令牌列出此助手的例行任务，并读取每次运行的记录。",
+  "agentSettings.routineMonitoring.failed": "无法更改例行任务监控。请重试。",
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",
