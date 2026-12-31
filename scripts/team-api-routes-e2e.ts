@@ -4414,6 +4414,15 @@ const geminiApi = createServer((request, response) => {
       );
       return;
     }
+    if (key === "no-speech-language-key" && JSON.stringify(body).includes("speechConfig")) {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({
+          error: { code: 400, message: "Unsupported language code for speech_config.", status: "INVALID_ARGUMENT" },
+        }),
+      );
+      return;
+    }
     if (key === "rejected-key") {
       response.statusCode = 400;
       response.end(
@@ -27370,6 +27379,7 @@ try {
       const setup: Json = JSON.parse(String(field(response.body, "setup") ?? "null"));
       return {
         transcription: field(setup, "setup", "inputAudioTranscription"),
+        generation: field(setup, "setup", "generationConfig"),
         instructions: String(field(setup, "setup", "systemInstruction", "parts", 0, "text")),
       };
     };
@@ -27389,7 +27399,46 @@ try {
     geminiKey = "no-languages-key";
     const refused = await startWith(["ru"]);
     const requestsAfterRefused = geminiTokenRequests.length;
+    geminiKey = "no-speech-language-key";
+    const speechRefused = await startWith(["it", "en"]);
+    const requestsAfterSpeechRefused = geminiTokenRequests.length;
     geminiKey = "gemini-test-key";
+    const spoken: Record<string, Json> = {};
+    for (const list of ["it en", "es", "pt en", "zh", "no", "zh-Hant en", "yue zh-Hant", "en it", "cy en", "it cy"])
+      spoken[list] = setupOf(await startWith(list.split(" "))).generation ?? null;
+    const italianRequest = await startWith(["it", "en"]).then(() => geminiTokenRequests.at(-1));
+    const audioOnly = { responseModalities: ["AUDIO"] };
+    const speaks = (languageCode: string) => ({ ...audioOnly, speechConfig: { languageCode } });
+    check(
+      "the Gemini voice speaks with the first language of the member, and as before for English, no list and a language that Google does not list (#46758)",
+      isDeepStrictEqual(spoken, {
+        "it en": speaks("it"),
+        es: speaks("es"),
+        "pt en": speaks("pt-BR"),
+        zh: speaks("zh-Hans"),
+        no: speaks("nb"),
+        "zh-Hant en": speaks("zh-Hant"),
+        "yue zh-Hant": audioOnly,
+        "en it": audioOnly,
+        "cy en": audioOnly,
+        "it cy": audioOnly,
+      }) &&
+        isDeepStrictEqual(setupOf(started).generation, audioOnly) &&
+        isDeepStrictEqual(setupOf(empty).generation, audioOnly) &&
+        isDeepStrictEqual(
+          field(italianRequest?.body, "bidiGenerateContentSetup", "generationConfig"),
+          spoken["it en"],
+        ),
+      [spoken, setupOf(started).generation],
+    );
+    check(
+      "a call starts without the speech language when Google refuses it, and keeps the languages of the transcript (#46758)",
+      speechRefused.status === 200 &&
+        requestsAfterSpeechRefused === requestsAfterRefused + 2 &&
+        isDeepStrictEqual(setupOf(speechRefused).generation, audioOnly) &&
+        isDeepStrictEqual(setupOf(speechRefused).transcription, { languageCodes: ["it-IT", "en-US"] }),
+      [summary(speechRefused), requestsAfterSpeechRefused - requestsAfterRefused, setupOf(speechRefused)],
+    );
     check(
       "Gemini gets the languages of the member in its instructions and as the tags that Google lists, only the instructions when one is not listed, and nothing for a client that sends none (#40031)",
       isDeepStrictEqual(setupOf(started).transcription, {}) &&
@@ -27421,8 +27470,9 @@ try {
       wrong.every((response) => response.status === 400) &&
         requestsAfterWrong === requestsBeforeWrong &&
         refused.status === 200 &&
-        requestsAfterRefused === requestsAfterWrong + 2 &&
+        requestsAfterRefused === requestsAfterWrong + 3 &&
         isDeepStrictEqual(setupOf(refused).transcription, {}) &&
+        isDeepStrictEqual(setupOf(refused).generation, audioOnly) &&
         setupOf(refused).instructions.includes("most used first: Russian."),
       [wrong.map(summary), summary(refused), requestsAfterRefused - requestsAfterWrong],
     );

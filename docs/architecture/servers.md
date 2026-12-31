@@ -884,8 +884,13 @@ it adds the sentence with the language names to the relay instructions, and it s
 `inputAudioTranscription.languageCodes` for the transcript. The codes are the tags that Google lists for
 live transcription (`googleLanguageTags` in `spoken-languages.ts`), and `zh-Hant` from the list of
 `gemini-4-live`. If Google does not list one of the languages, the host
-sends no codes and keeps the sentence. Google can refuse a code. At the token request, the host asks again
-without codes. At the first connection (close code 1007 or 1008), the client starts the session once more with an empty list.
+sends no codes and keeps the sentence. With the codes, the host also sends the first language as
+`speechConfig.languageCode`, because Google otherwise prepares the voice for `en-US` (#46758). The code is from the
+list of supported languages of `gemini-4-live` (`googleSpeechLanguage`). The list of the client has no region, thus Portuguese is
+always `pt-BR`. When the first language is English or is not in that list, the host sends no speech language. Google can
+refuse a code. At the token request, the host asks again without the speech language, and then without the other codes.
+At the first connection (close code 1007 or 1008), the client starts the session once more with an empty list. It
+does this only when the setup has `languageCodes`, so the host never sends the speech language without them.
 No test with a real call has measured the effect of the codes.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with

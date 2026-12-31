@@ -2449,7 +2449,8 @@ Network traffic can also occur when:
   starts a voice conversation with an agent on this computer, with any provider. OpenBot sends the key
   to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
   `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, the tool that
-  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition:
+  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition and
+  for the pronunciation of the voice:
   the dictation language and the preferred languages in **Settings → Voice**, or the languages of the app
   and the system if they are not only English. The app window then opens a WebSocket to Google with that token: the
   microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
