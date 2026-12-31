@@ -583,10 +583,6 @@ export function Terms() {
         responsible for appropriately configuring access permissions, managing authorisations, and reviewing the scope
         of activities that AI Agents and other authorised Users may perform using Vault.
       </p>
-      <p>
-        Ownership or administrative access to a shared server does not automatically grant access to the personal Vault
-        of other Users. Such permissions apply only to the Vault associated with the relevant server.
-      </p>
 
       <h3>Crypto-Asset Payments</h3>
       <p>
@@ -852,8 +848,10 @@ export function Terms() {
         and other public sharing functionalities.
       </p>
       <p>
-        Reports may be submitted through the electronic reporting mechanism designated by OpenBot:{" "}
-        <a href="/report-site">https://openbot.run/report-site</a>
+        Reports concerning websites and applications available through the openbot.site domain may be submitted through
+        the electronic reporting mechanism designated by OpenBot:{" "}
+        <a href="/report-site">https://openbot.run/report-site</a>. Reports concerning any other materials, including
+        Marketplace content, may be submitted by email to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
       <p>A report should contain sufficient information to identify and assess the allegedly unlawful material.</p>
       <p>
