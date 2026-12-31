@@ -19,6 +19,7 @@ export function useConversationAppLinks() {
         platform: platform.appInfo()?.platform,
         chatWindow: platform.secondaryWindow,
         proactivity: activeServerSupportsCapability("follow-ups-v1"),
+        meetEnabled: platform.appInfo()?.meetEnabled,
       }),
       settings.openAppSettingRow,
     ),

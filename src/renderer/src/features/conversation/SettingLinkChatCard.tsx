@@ -31,7 +31,7 @@ import { CreditIcon } from "@openbot/ui/features/credits/CreditIcon";
 import { CreditsExplainerDialog } from "@openbot/ui/features/credits/CreditsExplainerDialog";
 import { useText } from "@openbot/ui/text";
 import { Dynamic } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { useCreditModels } from "../credits/credits-context";
 import { openCreditPrices } from "../servers/credit-prices";
@@ -131,7 +131,7 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
   const { t } = useText();
   const platform = usePlatform();
   const view = useConversationViewScope();
-  const card = () => {
+  const card = createMemo(() => {
     const settingId = props.settingId;
     if (isAgentSettingLinkId(settingId)) {
       const row = AGENT_SETTING_LINK_ROWS[settingId];
@@ -160,14 +160,6 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
     const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
     const tab = navItem(target.tab);
     const open = props.appSettingOpener?.(settingId);
-    if (settingId === "general.analytics" && view.props.runtime)
-      return {
-        title: t(target.row),
-        path: [t("app.rail.settings"), t("webClient.settings.preferences.title")],
-        icon: tab.icon,
-        open,
-        note: undefined,
-      };
     if (settingId === "proactivity.enabled") {
       const state = view.props.server?.state;
       const tooOld = !open && (state === "online" || state === "incompatible");
@@ -179,6 +171,19 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
         note: tooOld ? t("followUps.updateServer") : undefined,
       };
     }
+    if (view.props.runtime && open) {
+      const webTabTitle =
+        target.tab === "profile" || target.tab === "billing" || target.tab === "referral" || target.tab === "keyboard"
+          ? t(tab.titleKey)
+          : t("webClient.settings.preferences.title");
+      return {
+        title: t(target.row),
+        path: [t("app.rail.settings"), webTabTitle],
+        icon: tab.icon,
+        open,
+        note: undefined,
+      };
+    }
     return {
       title: t(target.row),
       path: [t("app.rail.settings"), t(tab.titleKey)],
@@ -186,7 +191,7 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       open,
       note: open || !view.props.runtime ? undefined : t("chat.settingLink.desktopOnly"),
     };
-  };
+  });
   return (
     <SettingLinkCard
       title={card().title}

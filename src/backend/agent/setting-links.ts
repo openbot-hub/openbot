@@ -1504,7 +1504,6 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about:
       "Only the owner or an admin. Add OpenAI-compatible endpoints (presets for Ollama, LM Studio, or any custom endpoint), choose the harness (OpenCode or Pi), auto-discover models, configure context window/output/reasoning/inputs, and set custom HTTP headers.",
     words: "custom provider ollama lm studio lmstudio openai compatible local endpoint gateway headers opencode pi",
-    foundWithoutServerWord: ["ollama", "lmstudio", "gateway"],
     matchesQuery: (query) =>
       query.some((term) => hits(term, ["ollama", "lmstudio", "gateway"])) ||
       (query.includes("lm") && query.includes("studio")) ||
@@ -1519,7 +1518,6 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about:
       "Only the owner or an admin. Local detection scans for local model servers and CLI agents (with custom server addresses and folders). ACP registry searches, installs and updates external ACP agents (such as Cursor, Goose, Copilot CLI). Custom agents registers a custom ACP CLI command with args, environment variables and optional usage command.",
     words: "acp registry custom agent agents cli local detection scan goose cursor copilot",
-    foundWithoutServerWord: ["acp", "goose"],
     matchesQuery: (query) =>
       query.some((term) => hits(term, ["acp", "goose"])) ||
       (query.some((term) => hits(term, ["custom", "external", "cli"])) &&
@@ -1543,7 +1541,6 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     about:
       "Only the owner or an admin. Default timezone for new routines when no timezone is specified, and the browser timezone after restart on a server.",
     words: "timezone time zone clock utc schedule routine",
-    foundWithoutServerWord: ["timezone", "utc"],
     matchesQuery: (query) =>
       query.some((term) => hits(term, ["timezone", "utc"])) || query.join(" ").includes("time zone"),
     shownBesideOthers: true,
@@ -1737,6 +1734,10 @@ const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
       "Build interactive web apps, tools, and 2D/3D/Godot games with agents without writing code. Includes instant live preview, version History, live multiplayer rooms/polls/leaderboards, and one-click Share links for friends to play or remix.",
     words:
       "app studio game studio build web app interactive game games mini app share friends multiplayer room poll survey leaderboard remix history",
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, ["studio", "game", "games", "interactive", "remix", "godot", "multiplayer"])) ||
+      (query.some((term) => hits(term, ["build", "make", "create", "mini"])) &&
+        query.some((term) => hits(term, ["app", "apps"]))),
   },
   {
     title: "Side questions",

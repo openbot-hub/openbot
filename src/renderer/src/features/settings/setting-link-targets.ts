@@ -101,7 +101,12 @@ export function appSettingLinkTarget(
 }
 
 export function appSettingRowOpener(
-  surface: () => { platform: AppInfo["platform"] | undefined; chatWindow: boolean; proactivity?: boolean },
+  surface: () => {
+    platform: AppInfo["platform"] | undefined;
+    chatWindow: boolean;
+    proactivity?: boolean;
+    meetEnabled?: boolean;
+  },
   openRow: (tab: SettingsTab, row: AppTextKey) => void,
 ): (settingId: AppSettingLinkId) => (() => void) | undefined {
   return (settingId) => {
@@ -109,7 +114,7 @@ export function appSettingRowOpener(
     if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
     const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
-    const rowShown = row === undefined || settingsRowShown(row, current.platform);
+    const rowShown = row === undefined || settingsRowShown(row, current.platform, current.meetEnabled);
     return settingsTabShown(target.tab, current) && rowShown ? () => openRow(target.tab, target.row) : undefined;
   };
 }

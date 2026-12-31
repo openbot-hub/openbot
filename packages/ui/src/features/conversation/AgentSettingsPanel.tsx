@@ -368,10 +368,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   }
 
+  let lastRevealKey: string | null = null;
   createEffect(
-    () => ({ reveal: props.reveal, legacyMemory: props.builtinMemoryEditable === true }),
-    ({ reveal, legacyMemory }) => {
-      if (!reveal) return;
+    () => {
+      const reveal = props.reveal;
+      if (!reveal) return null;
+      const legacyMemory = reveal.settingId === "agent.builtin-memory" && props.builtinMemoryEditable === true;
+      return { reveal, legacyMemory };
+    },
+    (target) => {
+      if (!target) {
+        lastRevealKey = null;
+        return;
+      }
+      const { reveal, legacyMemory } = target;
+      const key = `${reveal.nonce}:${reveal.settingId}:${legacyMemory ? "1" : "0"}`;
+      if (key === lastRevealKey) return;
+      lastRevealKey = key;
       const row =
         reveal.settingId === "agent.builtin-memory" && legacyMemory
           ? {

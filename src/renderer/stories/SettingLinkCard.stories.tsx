@@ -1,4 +1,4 @@
-import { AudioLines, Brain, Bubble, BubbleContent, Mic, SlidersHorizontal, Volume2 } from "@openbot/ui";
+import { AudioLines, Brain, Mic, SlidersHorizontal, Volume2 } from "@openbot/ui";
 import { SettingLinkCard } from "@openbot/ui/features/conversation/SettingLinkCard";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -16,9 +16,6 @@ const meta = {
         padding: "var(--openbot-space-4)",
       }}
     >
-      <Bubble variant="muted">
-        <BubbleContent>I will check the Glide settings first.</BubbleContent>
-      </Bubble>
       <SettingLinkCard
         title="Glide"
         path={["Settings", "Glide"]}
