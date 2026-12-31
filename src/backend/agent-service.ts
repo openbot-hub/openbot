@@ -1464,7 +1464,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
       backupOrder: (agent) => this.#backupOrder(agent),
-      offeredAccount: (choice) => this.#offeredAccount(choice),
+      offeredAccount: (choice, current) => this.#offeredAccount(choice, current),
       mayTryRefused: (agent, choice, chosenAt) =>
         this.#usageLimits.removedBefore(usageLimitOf(choice), agent.id, chosenAt) &&
         !this.#providers.signInRequired(choice.provider),
@@ -4139,7 +4139,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
-        offeredAccount: (choice) => this.#offeredAccount(choice),
+        offeredAccount: (choice, current) => this.#offeredAccount(choice, current),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
@@ -7143,7 +7143,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? [previous?.pendingRuntime, previous].find((choice) => choice?.provider === modelProvider)
             : undefined;
         const chosen: AgentModelChoice | null =
-          input.model && modelProvider && move === null && !input.leaveUsageLimit
+          input.model && modelProvider && modelChosen && queueWhileBusy
             ? {
                 provider: modelProvider,
                 model: input.model,
@@ -8345,7 +8345,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const choice = { provider, model, ...(current ? { providerAccountId: current } : {}) };
     if (!this.#pooled(choice)) return undefined;
     const ready = this.#poolPick(provider, model, current ?? DEFAULT_PROVIDER_ACCOUNT_ID, false, movingAgentId);
-    if (ready !== null) return ready;
+    if (ready !== null) return this.#lacksModel({ provider, model, providerAccountId: ready }) ? undefined : ready;
     return this.#providers
       .poolMembers(provider, model)
       .find((member) => this.#providers.accountModels(provider, member.accountId).some((option) => option.id === model))
@@ -8699,18 +8699,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #offeredAccount(choice: AgentModelChoice): string | undefined {
-    const pooled = this.#pooled(choice);
-    if (this.#modelChoiceReady(choice) && !(pooled && this.#lacksModel(choice)))
-      return choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
-    if (!pooled) return undefined;
+  #offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined {
+    const own = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+    const ready = this.#modelChoiceReady(choice);
+    if (ready && !this.#lacksModel(choice)) return own;
     const { provider, model } = choice;
-    return (
-      this.#poolPick(provider, model, null) ??
-      this.#providers
-        .poolMembers(provider, model)
-        .find(({ accountId }) => this.#modelChoiceReady({ provider, model, providerAccountId: accountId }))?.accountId
-    );
+    const onAccount = (accountId: string) => ({ provider, model, providerAccountId: accountId });
+    const picked = this.#pooled(choice)
+      ? (this.#poolPick(provider, model, null) ??
+        this.#providers
+          .poolMembers(provider, model)
+          .find(({ accountId }) => this.#modelChoiceReady(onAccount(accountId)))?.accountId)
+      : undefined;
+    if (picked !== undefined && !this.#lacksModel(onAccount(picked))) return picked;
+    return ready && sameAgentModelChoice(choice, current) ? own : undefined;
   }
 
   studioHistory(input: StudioHistoryInput, access = { canRestore: true }) {

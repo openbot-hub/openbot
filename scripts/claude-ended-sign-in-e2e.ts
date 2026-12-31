@@ -1511,6 +1511,46 @@ async function addedAccountModels() {
       moved?.providerAccountId === added && older.includes(moved.model),
       moved?.model,
     );
+    const start = (model: string) =>
+      runCauseEffect(
+        service.agents.startTask({ agentId, text: "ADDED-THREAD", model: { provider: "claude", model } }),
+      ).then(
+        () => "accepted",
+        (error) => String(error),
+      );
+    const thread = await start(SONNET);
+    pass(
+      "A thread on the account refuses a model that it does not list",
+      thread.includes(sourceText("error.agent.modelUnavailable")),
+      thread,
+    );
+    const ownThread = await start(OPUS);
+    pass("A thread can use the model that the agent has already", ownThread === "accepted", ownThread);
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", true, [DEFAULT_PROVIDER_ACCOUNT_ID]));
+    const { model: beforePool } = service.store.get(ownId) ?? {};
+    const pooled = await runCauseEffect(
+      service.agents.updateAgent({ agentId: ownId, provider: "claude", model: SONNET }),
+    ).then(
+      () => "accepted",
+      (error) => String(error),
+    );
+    pass(
+      "A pool in which no account lists the model refuses it",
+      pooled.includes(SONNET) && service.store.get(ownId)?.model === beforePool,
+      pooled,
+    );
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", false, []));
+    const releasedSave = (input: { model?: string; providerAccountId?: string }) =>
+      runCauseEffect(service.agents.updateAgent({ agentId: ownId, ...input }, undefined, false));
+    await releasedSave({ model: SONNET });
+    await releasedSave({ providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID });
+    const saved = service.store.get(ownId);
+    pass(
+      "A released phone can save a model of the first account and then the account",
+      saved?.model === SONNET &&
+        (saved.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === DEFAULT_PROVIDER_ACCOUNT_ID,
+      saved,
+    );
 
     const newestLists = { [newestVersion]: { own: newer, added: newer } };
     serveAccounts(newestLists, newestVersion);
