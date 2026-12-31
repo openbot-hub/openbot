@@ -3,7 +3,6 @@ import type { GlowCharacterId } from "@norbert_bodziony/bloub/glow/appearance";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import {
   AVATAR_COLOR_CHOICES,
-  AVATAR_EXPRESSIONS,
   type AvatarStyle,
   type AvatarStyleAgent,
   agentsWithDrawnAvatar,
@@ -90,6 +89,15 @@ const FIRST_AGENT_GLOW_EXPRESSIONS = {
   pumpkin: "attentif",
 } as const satisfies Record<GlowCharacterId, ExpressionId>;
 
+const FRIENDLY_EXPRESSIONS = [
+  "neutre",
+  "attentif",
+  "surpris",
+  "excite",
+  "curieux",
+  "timide",
+] as const satisfies readonly ExpressionId[];
+
 const FIRST_AGENT_ID = "first-bot";
 const GENERATED_FACE_TRIES = 256;
 export const FIRST_AGENT_STYLE_SEEDS: Readonly<Record<AvatarStyle, readonly string[]>> = {
@@ -151,7 +159,7 @@ function faceForKey(key: string, style: AvatarStyle): GeneratedFace {
     return { key, visible: character, look: () => lookForSeed(glowAvatarSeed(FIRST_AGENT_ID, character, expression)) };
   }
   const shape = pickFrom(RANDOM_AVATAR_SILHOUETTES, `${key}|body`);
-  const expression = pickFrom(AVATAR_EXPRESSIONS, `${key}|expression`);
+  const expression = pickFrom(FRIENDLY_EXPRESSIONS, `${key}|expression`);
   const { hue, color, swatch } = pickFrom(AVATAR_COLOR_CHOICES, `${key}|color`);
   return {
     key,
