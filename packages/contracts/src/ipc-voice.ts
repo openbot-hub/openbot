@@ -1,4 +1,5 @@
 import { isBoundedString } from "./ipc-bounded-values";
+import { POKKA_MINI_MODEL_BYTES, POKKA_MODEL_BYTES } from "./pokka-models";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { TINYASR_TYPICAL_BYTES } from "./tinyasr-models";
 
@@ -688,7 +689,14 @@ export function modelLanguage(model: VoiceModelInfo, language: VoiceLanguage): V
 }
 
 export const SPEECH_MODEL_ID = "supertonic-3";
-export type LocalSpeechModelId = typeof SPEECH_MODEL_ID;
+export const POKKA_MINI_SPEECH_MODEL_ID = "pokka-mini";
+export const POKKA_SPEECH_MODEL_ID = "pokka";
+export const LOCAL_SPEECH_MODEL_IDS = [SPEECH_MODEL_ID, POKKA_MINI_SPEECH_MODEL_ID, POKKA_SPEECH_MODEL_ID] as const;
+export type LocalSpeechModelId = (typeof LOCAL_SPEECH_MODEL_IDS)[number];
+
+export function isLocalSpeechModelId(value: unknown): value is LocalSpeechModelId {
+  return isOneOf(LOCAL_SPEECH_MODEL_IDS, value);
+}
 
 export const SPEECH_KEY_PROVIDERS = ["elevenlabs", "xai"] as const;
 export type SpeechKeyProvider = (typeof SPEECH_KEY_PROVIDERS)[number];
@@ -714,7 +722,7 @@ export const CLOUD_SPEECH_MODEL_IDS = [
 ] as const;
 export type CloudSpeechModelId = (typeof CLOUD_SPEECH_MODEL_IDS)[number];
 
-export const SPEECH_MODEL_IDS = [SPEECH_MODEL_ID, ...CLOUD_SPEECH_MODEL_IDS] as const;
+export const SPEECH_MODEL_IDS = [...LOCAL_SPEECH_MODEL_IDS, ...CLOUD_SPEECH_MODEL_IDS] as const;
 export type SpeechModelId = (typeof SPEECH_MODEL_IDS)[number];
 
 export interface CloudSpeechModelInfo {
@@ -749,6 +757,13 @@ export type ElevenLabsSpeechVoice = (typeof ELEVENLABS_SPEECH_VOICES)[number];
 
 export const XAI_SPEECH_VOICES = ["eve", "ara", "leo", "rex", "sal"] as const;
 export type XaiSpeechVoice = (typeof XAI_SPEECH_VOICES)[number];
+
+export interface LocalSpeechModelInfo {
+  readonly id: LocalSpeechModelId;
+  readonly name: string;
+  readonly bytes: number;
+  readonly languages: readonly LocalSpeechLanguage[];
+}
 
 export const SPEECH_MODEL = {
   id: SPEECH_MODEL_ID,
@@ -793,6 +808,70 @@ export const SPEECH_LANGUAGES = [
   "vi",
 ] as const;
 export type SpeechLanguage = (typeof SPEECH_LANGUAGES)[number];
+
+export const POKKA_MINI_LANGUAGES = [
+  "ar",
+  "cs",
+  "de",
+  "en",
+  "es",
+  "fa",
+  "fr",
+  "hi",
+  "it",
+  "ko",
+  "pt",
+  "ru",
+  "uk",
+  "zh",
+] as const;
+
+export const POKKA_LANGUAGES = [
+  ...POKKA_MINI_LANGUAGES,
+  "bn",
+  "id",
+  "nl",
+  "pl",
+  "sv",
+  "th",
+  "tr",
+  "ur",
+  "vi",
+  "yue",
+] as const;
+
+export const LOCAL_SPEECH_LANGUAGES = [...SPEECH_LANGUAGES, "bn", "fa", "th", "ur", "yue", "zh"] as const;
+export type LocalSpeechLanguage = (typeof LOCAL_SPEECH_LANGUAGES)[number];
+
+export const LOCAL_SPEECH_MODELS: readonly LocalSpeechModelInfo[] = [
+  {
+    id: SPEECH_MODEL_ID,
+    name: SPEECH_MODEL.name,
+    bytes: SPEECH_MODEL.bytes,
+    languages: SPEECH_LANGUAGES,
+  },
+  {
+    id: POKKA_MINI_SPEECH_MODEL_ID,
+    name: "Pokka Mini",
+    bytes: POKKA_MINI_MODEL_BYTES,
+    languages: POKKA_MINI_LANGUAGES,
+  },
+  {
+    id: POKKA_SPEECH_MODEL_ID,
+    name: "Pokka",
+    bytes: POKKA_MODEL_BYTES,
+    languages: POKKA_LANGUAGES,
+  },
+];
+
+export function localSpeechModel(id: SpeechModelId): LocalSpeechModelInfo | undefined {
+  return LOCAL_SPEECH_MODELS.find((model) => model.id === id);
+}
+
+export function localSpeechModelReads(id: LocalSpeechModelId, language: LocalSpeechLanguage): boolean {
+  const model = localSpeechModel(id);
+  return model ? model.languages.includes(language) : false;
+}
 
 export const SPEECH_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 export type SpeechSpeed = (typeof SPEECH_SPEEDS)[number];
@@ -951,6 +1030,10 @@ export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {
   modelId: SpeechModelId;
 }
 
+export interface SpeechModelRequest {
+  modelId: LocalSpeechModelId;
+}
+
 export interface SpeechApiKeyInput {
   provider: SpeechKeyProvider;
   key: string | null;
@@ -962,7 +1045,7 @@ export const SPEECH_LIMITS = {
 
 export interface SpeechInput {
   text: string;
-  language: SpeechLanguage | null;
+  language: LocalSpeechLanguage | null;
   voice?: SpeechVoice;
   startOfVoiceReply?: boolean;
   localOnly?: boolean;
@@ -1012,6 +1095,10 @@ export function isVoiceTurnPause(value: unknown): value is VoiceTurnPause {
 
 export function isSpeechLanguage(value: unknown): value is SpeechLanguage {
   return isOneOf(SPEECH_LANGUAGES, value);
+}
+
+export function isLocalSpeechLanguage(value: unknown): value is LocalSpeechLanguage {
+  return isOneOf(LOCAL_SPEECH_LANGUAGES, value);
 }
 
 export const VOICE_SERVER_LIMITS = {

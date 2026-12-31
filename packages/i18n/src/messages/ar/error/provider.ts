@@ -643,6 +643,8 @@ export const messages = {
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على رسالة فارغة. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.duplicateToolResult":
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على نتيجتين لاستدعاء أداة واحد. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.incompleteToolCall":
+    "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على استدعاء أداة غير مكتمل. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexHistoryItemMissing":
     "لم يتمكن Codex من متابعة هذه الدردشة، لأن عنصرًا في سجله المحفوظ مفقود. بدأ OpenBot جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexHistoryStepIncomplete":

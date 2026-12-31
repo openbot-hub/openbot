@@ -129,7 +129,7 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
                   </AlertActions>
                 </Alert>
               </Show>
-              <div class="billing-toolbar">
+              <div class="billing-toolbar" data-settings-row="billing.servers.title">
                 <Text variant="caption" tone="muted">
                   {t("billing.servers.title")}
                 </Text>

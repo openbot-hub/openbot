@@ -36,7 +36,8 @@ then each 24 hours, and after each change of the policy. It stops when the polic
   `deleteDays - archiveDays`, so an item that was archived late keeps the full time to restore it.
   The time when a person made the thread also counts, because a branch copies old messages.
   With the policy off, or with side threads not selected, the hourly 14-day archive stays
-  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay.
+  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay. The provider's own copy of a
+  side thread stays on the computer.
 - Main chat and channel messages go by the age of each message. The sweep also deletes the copies in
   the hidden threads of the channel members. A deleted channel message does not reset the channel summary
   or the reading position of the members (`ChannelStore.expireMessages`), so the summary can still
@@ -805,6 +806,17 @@ view: a main chat call ends when a thread opens in its place, and a thread call 
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call
 stays open then. The host checks the access for each request.
+
+In the main chat, the normal voice conversation reads the reply when the chat shows the request as done,
+before the finish check of the turn ends (`readShownAnswer`, #46256). The call goes back to listening when the
+turn ends. When the check sends the agent back to work, the first reply plays to its end and the next reply comes
+after it. The voice plays on in a new turn only when the queue row of the spoken message has that turn. Each other
+turn stops it, also a turn that the queue does not show, such as a late answer to a browser card. The turn events
+are not sufficient: a joined client gets `turn-completed` with no `continues`, and `turn-started` can come before
+the row. A turn that the queue does not show sends no queue update to a joined client. So there the voice waits
+0.3 seconds for the row, then reads the queue of the host and decides (`settleUnknownTurn`). A late card answer
+stops the voice at once. A side thread keeps its request open until the check ends, so the voice waits there. A
+dictated message outside a voice conversation also waits.
 
 ### Spoken replies
 
@@ -1888,6 +1900,9 @@ and answers with `{ cookies }`, the count that the host set. Some sites refuse a
 data-center address, but accept the session that the member's own computer made. The desktop opens a
 window on this computer (`src/main/local-sign-in-window.ts`) with its own session in memory, the
 sandbox of the embedded browser, and no downloads or permissions other than a clipboard write. The
+window, its popups and their frames load the tab preload (`src/preload/browser-page.ts`), so a passkey
+request gets the same answer as in a browser tab (#46277). In this window the preload does not change
+`window.print()` or the location permission, which stays denied. The
 window has no address bar or back button, so while it is open the sign-in card offers "Start again",
 which loads the first sign-in address again in the same window and session
 (`browser:local-sign-in-restart`). It first loads `about:blank`, because an address with a fragment
@@ -2124,7 +2139,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-speed-v1` | The speed of the agent: standard, fast or ultrafast. Its model list adds the Ultrafast tier ids and the Claude models, which `agent-fast-mode-v1` leaves out. A client that advertises it asks the user to confirm the price before it turns on a faster speed for a Claude agent. The access is that of `agent-fast-mode-v1`. A client uses it in place of `agent-fast-mode-v1` when the host has both. Protocol 9 only | `agentAdmin` |
 | `agent-folders-v1` | The folders that an agent can change besides its workspace, and the folders in them that it must not change: read, add, remove, exclude, include. Lists the folders in one host folder (no files, no hidden folders, at most 500), with the home folder and at most 32 disks, so that a phone or the desktop app of a member can pick one. The host checks each folder as the desktop folder picker does (`src/main/agent-folders.ts`). Protocol 9 only | `agentFolders` |
 | `channel-folders-v1` | The folders of a group chat, which all its member agents can change: read, add, remove, and a list of the folders in one host folder, as `agent-folders-v1` gives. The host checks each folder as the desktop folder picker does (`src/main/channel-folders.ts`). Owner and admin only. Protocol 10 only | `channelFolders` |
-| `channel-threads-v1` | The side threads of the group chats: list, create, rename, archive, restore, delete (`/v1/channel-threads/list`, `/command`). Each member who sees the channel can use them; only an owner or an admin can delete one. Messages use the channel routes with the thread ID. Only the desktop app and the web client advertise it; for another client, the host adds the agent contexts of the threads to the channel (see [Channel side threads](channels-and-messaging.md#channel-side-threads)). Protocol 10 only | none: each member, for a channel they can see |
+| `channel-threads-v1` | The side threads of the group chats: list, create, rename, archive, restore, delete (`/v1/channel-threads/list`, `/command`). Each member who sees the channel can use them; only an owner or an admin can delete one. Messages use the channel routes with the thread ID. The desktop app, the web client and the phone app advertise it; for another client, the host adds the agent contexts of the threads to the channel (see [Channel side threads](channels-and-messaging.md#channel-side-threads)). Protocol 10 only | none: each member, for a channel they can see |
 | `agent-instructions-v1` | Read and save the instruction file at the root of an agent's workspace (`AGENTS.md`, or `CLAUDE.md` in an older workspace). A save sends the text that the edit started from; the host refuses it with 409 when the file changed. The workspace path does not cross the wire, and a client cannot show the file in its file manager. Protocol 9 only | `agentInstructions` |
 | `browser-profiles-v1` | Named browser profiles of the host: list, create, rename, recolor, clear, delete, and the profile of each agent. One route, `/v1/browser/tab-profiles`, also answers a member: the profile label of each tab that the member can see. Cookies and site data stay on the host. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-proxies-v1` | Saved proxies of the host's named browser profiles: list, save, delete, and the proxy of each named profile (`/v1/admin/browser-proxies`, `/save`, `/delete`, `/v1/admin/browser-profiles/proxy`). The list also has the computers of members, and `/computer` adds the computer of the member who sends it; no member can add the computer of another. A password goes to the host only in a save request and never comes back. Advertised when the host has `browserProfiles` | `agentAdmin` |

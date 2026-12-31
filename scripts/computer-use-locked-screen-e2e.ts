@@ -266,6 +266,9 @@ const HELPER_TIMEOUT =
   "the standard-user launch helper did not finish within 12s; a blocking shell dialog likely appeared on the session desktop";
 const ADMIN_LAUNCH_TIMEOUT = `Failed to launch: ${HELPER_TIMEOUT}`;
 const ADMIN_NAME_TIMEOUT = `App "Dynamo" was not found in shell:AppsFolder or by Windows PATH/association lookup: ${HELPER_TIMEOUT}`;
+const HELPER_NO_RESULT = "the standard-user launch helper exited with code 0x0 without a result";
+const ADMIN_LAUNCH_NO_RESULT = `Failed to launch: ${HELPER_NO_RESULT}`;
+const ADMIN_LAUNCH_NO_RESULT_NEW = `the launch failed: ${HELPER_NO_RESULT}.`;
 const LAUNCH_REFUSED = "Failed to launch: The system cannot find the file specified. (0x80070002)";
 const LAUNCH_ADVICE = "Do not launch it again before you call list_windows";
 const FINISH_CHECK_RESULT_CHARS = 240;
@@ -275,6 +278,8 @@ async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecor
     ["a launch with no answer in time can be open already", LAUNCH_TIMEOUT, true],
     ["an administrator launch can be open already too", ADMIN_LAUNCH_TIMEOUT, true],
     ["an administrator launch by name says it too", ADMIN_NAME_TIMEOUT, true],
+    ["an administrator launch with no report can be open already", ADMIN_LAUNCH_NO_RESULT, true],
+    ["the new wording of a launch with no report says it too", ADMIN_LAUNCH_NO_RESULT_NEW, true],
     ["a refused launch keeps the driver answer", LAUNCH_REFUSED, false],
   ];
   const results: DynamicRecord[] = [];
@@ -286,6 +291,7 @@ async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecor
     assert.equal(start.includes(LAUNCH_ADVICE), advised, `${name}: advice comes first`);
     assert.ok(first.includes(reason), `${name}: keeps the driver text`);
     assert.equal(String(answer.structured.message).includes(LAUNCH_ADVICE), advised, `${name}: structured message`);
+    assert.equal(first.includes("kill_app can refuse"), reason.includes(HELPER_NO_RESULT), `${name}: how to close it`);
     const code = advised ? "effect_unconfirmed" : "tool_invocation_failed";
     assert.equal(answer.structured.code, code, `${name}: code`);
     assert.ok(answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error, `${name}: fits a shared computer answer`);
@@ -301,6 +307,7 @@ async function checkRepeatedLaunches(client: LineClient, launches: DynamicRecord
   const cases: Array<[string, string, number]> = [
     ["a changed launch with no answer in time is not sent again", LAUNCH_TIMEOUT, 1],
     ["a changed administrator launch with no answer in time is not sent again", ADMIN_LAUNCH_TIMEOUT, 1],
+    ["a changed administrator launch with no report is not sent again", ADMIN_LAUNCH_NO_RESULT, 1],
     ["a changed launch that started nothing is sent as asked", LAUNCH_REFUSED, 2],
   ];
   const results: DynamicRecord[] = [];

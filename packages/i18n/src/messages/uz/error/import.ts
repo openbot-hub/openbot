@@ -192,6 +192,10 @@ export const messages = {
     one: "{name}: {count} ta chat import qilinmadi.",
     other: "{name}: {count} ta chat import qilinmadi.",
   },
+  "error.import.transferMessagesMissing":
+    "{name}: baʼzi xabarlar faylda yoʻq yoki ularni oʻqib boʻlmaydi. Boshqa xabarlar import qilinadi. Asl nusxani hali oʻchirmang.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: baʼzi xabarlar koʻchirish uchun juda katta, shuning uchun ular faylda yoʻq.",
   "error.import.transferLocalScripts":
     "{name}: bu agent uchun “Mahalliy skriptlar” yoqilgan edi. Faylga ishonsangiz, uni agent sozlamalarida qayta yoqing.",
   "error.import.transferAgentNewChats":

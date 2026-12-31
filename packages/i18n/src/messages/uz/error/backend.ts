@@ -92,6 +92,8 @@ export const messages = {
     "Ixchamlash ushbu chatni kichraytirmayapti: ikki marta ixchamlashdan keyin ham u model kontekst oynasining {percent}% qismini egallab turibdi, shuning uchun OpenBot uni ixchamlashni toʻxtatdi. Oynaning katta qismini vositalar va koʻrsatmalar egallamoqda. Ushbu agentga kerak boʻlmagan MCP serverlari yoki kompyuter boshqaruvini oʻchiring, yoxud kattaroq oynaga ega modelni tanlang. Soʻng yangi chat boshlang.",
   "error.backend.contextCompactionStopped":
     "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Har bir urinish butun chatni modelga yuboradi va tarif chegarangizdan foydalanadi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
   "error.backend.contextCompactionRetrying":
     "Provayder ushbu chatni ixchamlay olmadi va qayta urinmoqda. Ushbu chatdagi yangi xabarlar ixchamlash tugaguncha kutadi. Agar u tez orada tugamasa, OpenBot uni toʻxtatadi va xabarlaringizni yuboradi.",
   "error.backend.contextCompactionFailed":
@@ -509,6 +511,16 @@ export const messages = {
     "{provider} {name} MCP serveriga ulana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching va uning manzili toʻgʻriligini hamda server ishlayotganini tekshiring. Soʻng qayta urinish uchun yangi chat boshlang.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} {name} MCP serveriga ulandi, lekin foydalanishi mumkin boʻlgan vositalar roʻyxatini olmadi. Serverni ishga tushiradigan ilova ochiq, tayyor va yangilanganligini tekshiring. Bir daqiqa kuting, soʻng yangi xabar yuboring.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "Server ruxsat bermagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Uni Marketplace, Ilovalar boʻlimida oching va qayta kiring yoki kalitini tekshiring. Hisobingiz bu serverdan foydalana olmasligi mumkin.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "OpenBot kirishni yangilay olmagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Bu ogohlantirish yana chiqsa, serverni Marketplace, Ilovalar boʻlimida oching, Chiqish bandini tanlang va qayta kiring.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "Manzil yaroqli javob bermagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Serverni Marketplace, Ilovalar boʻlimida oching va manzilini tekshiring.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} {name} MCP serverini ishga tushira olmadi, shuning uchun uning vositalari mavjud emas. {provider} keyingi xabarlardan birida qayta urinadi. Bu ogohlantirish yana chiqsa, undan boshqa provayderdagi agent foydalana olar.",
+  "error.backend.mcpServerLastStartFailed":
+    "Sinov muvaffaqiyatli oʻtdi, lekin {provider} tomonidan oxirgi ishga tushirish amalga oshmadi. Qayta urinish uchun yangi xabar yuboring. Sababi: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} server javobini qabul qilmagani sababli {name} MCP serveridan foydalana olmaydi. Yangi chat yordam bermaydi. Boshqa provayderlardagi agentlar undan foydalana olishi mumkin.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

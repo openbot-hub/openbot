@@ -124,7 +124,7 @@ function openbotGuidance(namespace: string, tool: string): string {
         "Read first; one edit_workflow call. New nodes need ref; add+from connects. Insert: disconnect, add+from, reconnect. Omit at; tidy for layout. Result maps refs->ids; don't reread.",
         `Fields by kind: trigger trigger(manual|schedule|webhook|github|discord|telegram|slack|email connectionId(email_mailboxes id, not address),folder,from(address|@domain),text(subject),files(any|only)), schedule{kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression}; agent agentId(list_agents), task, runIn(chat|thread); llm prompt, system; condition rule|check, edges branch yes|no (llm/rule: provider,model,effort); approval question; output target(notify|chat-channel channelId|channel connectionId,placeId|github|discord|telegram|slack|email connectionId(or trigger's),mode(draft; send only if asked),action reply|send,to,title), message; prompt text; image prompt, media(image|video), model. Max ${INPUT_LIMITS.workflowNodes} nodes. answer: name: text|number|yes/no|list|a|b (name? opt). {{name}} injects earlier field.`,
         TRIGGER_FIELD_RULE,
-        "User turns/workflow reports only; OpenBot confirms deletes. Run only if asked/testing (async); read once. Email sends: save in the user's own turn (a run report turn cannot), never run one to test it.",
+        "Delete/run: user turns/run reports only; OpenBot confirms deletes. Run only if asked/testing (async); read once. Email sends: save in the user's own turn (a run report turn cannot), never test-run.",
       ].join("\n");
     case "email_mailboxes":
     case "email_find":
@@ -168,7 +168,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_feedback":
       return "Help first; OpenBot bugs only (not user/external/quota/sign-in). No invented steps or secrets/paths/chat; note public/anonymous. Once/issue; follow next. Security: https://github.com/openbot-hub/openbot/security/advisories/new; Q&A: https://github.com/openbot-hub/openbot/discussions.";
     case "show_setting":
-      return "Search settings before filing feedback; show best match and follow next.";
+      return "Search OpenBot features/settings first; show card and follow next.";
     case "suggest_marketplace_app":
       return "Follow result.next; else name needed sign-in or Computer Use setting.";
     case "messaging_remember":

@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.98.1 versiyasiga yangilang.",
+      "Agar ish jarayoni ishga tushirish ochiq boʻlganda yangi hodisalarni tashlab yuborishi kerak boʻlsa, uning ishga tushirish sozlamalarida “Yangi hodisani oʻtkazib yuborish”ni yana tanlang. Bu qadamsiz yangi hodisalar endi navbatda kutadi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chatda ish jarayoni oʻzgarishlarini tasdiqlang. Agent ularni hisobotda yoki muntazam vazifada taklif qilishi mumkin, “Tasdiqlash”ni bir marta bosish esa faqat kartadagi oʻzgarishlarni saqlaydi.",
+          "Wisperʼni bir joyda sozlang. Sozlamalar > Wisper boʻlimida mikrofon, tillaringiz va nutq modellarini tanlashingiz mumkin. Macʼda fn tugmasini gapirish tugmasi sifatida ishlatishingiz mumkin.",
+          "Mahalliy skriptlarga faqat agentning nomi, rasmi va holatini oʻqishga ruxsat bering. Agent ruxsatlarida mahalliy skriptlar uchun “Faqat koʻrish”ni tanlang.",
+          "OpenBotʼdan oʻzbek tilida foydalaning."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Elektron pochta xabari, webhook yoki chat xabari bilan boshlanadigan ish jarayoni endi har bir hodisani qayta ishlaydi. Ishga tushirish hali ochiq boʻlsa, keyingi hodisa navbatda kutadi va uni “Ishga tushirishlar” boʻlimida “Kutmoqda” ostida koʻrasiz."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Mahalliy MCP serveri boʻlgan ChatGPT (Codex) agenti, boshqa agent bir vaqtda oʻz chatini boshlaganda ham ishlashda davom etadi. 0.98.0 versiyasida u javobining oʻrtasida toʻxtab qolishi mumkin edi.",
+          "macOS va Linuxʼdagi Gemini agentlari, tanaffusdan keyin chat qayta ochilganda OpenBot vositalarini saqlab qoladi.",
+          "Yangilanish beqaror internet aloqasida ham oʻrnatiladi. Shuningdek, yangilanish oʻrnatilmasa, OpenBot eng yangi versiyani yana taklif qiladi.",
+          "Windowsʼdagi agentlar OpenBotʼning ularni ishga tushiradigan qismi qotib qolganda oʻzi qayta ishlay boshlaydi. Avval OpenBotʼni qayta ishga tushirish kerak edi.",
+          "OpenBot tizimga kirishni qisqa vaqt davomida yangilay olmaganda ham Google ilovalari tizimga kirgan holatda qoladi.",
+          "Koʻp agent, kanal va tarmoq boʻlgan katta serverlar tezroq yuklanadi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

@@ -192,7 +192,10 @@ export function planLimitListedWindowLabel(window: PlanLimitListedWindow, t: Tra
       return t("mobile.server.planLimits.window.otherModels");
   }
   const label = planLimitWindowLabel(window.durationMins, t);
-  if (window.group === null) return label;
+  if (window.group === null)
+    return planLimitWindowKind(window.durationMins).kind === "limit"
+      ? label
+      : t("mobile.agent.runtime.usageLimitWindow", { window: label });
   if (window.group.windowCount === 1) return window.group.name;
   return t("mobile.server.planLimits.window.group", { group: window.group.name, window: label });
 }

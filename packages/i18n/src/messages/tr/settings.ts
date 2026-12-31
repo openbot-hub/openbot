@@ -560,6 +560,10 @@ export const messages = {
     "Konuşurken tuşu basılı tutmayı ya da başlatıp durdurmak için bir kez basmayı seçin.",
   "settings.wisper.mode.hold": "Konuşmak için basılı tut",
   "settings.wisper.mode.toggle": "Açıp kapatmak için bas",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wisper’ın kayıt yapacağı mikrofonu seçin.",
+  "settings.wisper.inputDevice.systemDefault": "Sistem varsayılanı",
+  "settings.wisper.inputDevice.unavailable": "Kullanılamayan mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofonu hazır tut",
   "settings.wisper.keepMicWarm.description":
     "İlk kelimenin kesilmemesi için ses yakalamayı kısa bir ön arabellekle hazır tutar.",
@@ -1042,6 +1046,9 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "API anahtarı kaldırılamadı. Tekrar deneyin.",
   "settings.voice.speech.section": "Sesli yanıtlar",
   "settings.voice.speech.model.description": "Yanıtları bu bilgisayarda 31 dilde sesli okur.",
+  "settings.voice.speech.model.pokkaMini.description": "Çince, Farsça ve Arapça dahil 14 dilde hızlı yerel ses.",
+  "settings.voice.speech.model.pokka.description":
+    "Çince, Kantonca, Farsça ve Tayca dahil 24 dilde daha yüksek kaliteli yerel ses.",
   "settings.voice.speech.readReplies.title": "Yanıtları sesli oku",
   "settings.voice.speech.readReplies.description":
     "Bir mesajı dikte ettiğinizde yanıt sesli okunur. Durdurmak için yeniden dikte edin.",

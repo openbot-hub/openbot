@@ -28,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Hozir muntazam vazifa bajarilmoqda, shuning uchun xabar navbatda kutmoqda.",
   "queue.item.steerFallback.agentRequest":
     "Hozir boshqa agentning soʻrovi bajarilmoqda, shuning uchun xabar navbatda kutmoqda.",
+  "queue.item.steerFallback.agentReport": "Agent hozir hisobotni oʻqimoqda, shuning uchun xabar navbatda kutmoqda.",
   "queue.item.runAsTask": "Yangi tarmoqda bajarish",
   "queue.item.runAsTaskLabel": "Navbatdagi {position}-xabarni yangi tarmoqda bajarish",
   "queue.item.deleteLabel": "Navbatdagi {position}-xabarni oʻchirish",

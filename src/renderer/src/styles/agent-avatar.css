@@ -48,17 +48,6 @@
     drop-shadow(0 calc(-1 * var(--agent-avatar-ring-width)) 0 var(--agent-avatar-ring-color));
 }
 
-:root[data-openbot-color-scheme="light"] {
-  --bloub-glow: 0.55;
-  --bloub-rim: 0.7;
-}
-
-.agent-avatar:has(+ .agent-avatar) > svg,
-.agent-avatar + .agent-avatar > svg,
-.channel-avatar-cluster .agent-avatar > svg {
-  --bloub-glow: 0;
-}
-
 .agent-avatar-custom {
   overflow: hidden;
 }

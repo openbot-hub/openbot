@@ -597,6 +597,10 @@ export const messages = {
     "Выберите: удерживать клавишу во время речи или нажимать один раз для запуска и остановки.",
   "settings.wisper.mode.hold": "Удерживать для речи",
   "settings.wisper.mode.toggle": "Нажать для переключения",
+  "settings.wisper.inputDevice.title": "Микрофон",
+  "settings.wisper.inputDevice.description": "Выберите микрофон, с которого записывает Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "По умолчанию",
+  "settings.wisper.inputDevice.unavailable": "Недоступный микрофон",
   "settings.wisper.keepMicWarm.title": "Держать микрофон готовым",
   "settings.wisper.keepMicWarm.description":
     "Держит захват звука наготове с коротким предбуфером, чтобы начало первого слова не обрезалось.",
@@ -1109,6 +1113,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Не удалось удалить API-ключ. Повторите попытку.",
   "settings.voice.speech.section": "Озвучивание ответов",
   "settings.voice.speech.model.description": "Читает ответы вслух на этом компьютере, на 31 языке.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Быстрый локальный голос на 14 языках, включая китайский, персидский и арабский.",
+  "settings.voice.speech.model.pokka.description":
+    "Более качественный локальный голос на 24 языках, включая китайский, кантонский, персидский и тайский.",
   "settings.voice.speech.readReplies.title": "Читать ответы вслух",
   "settings.voice.speech.readReplies.description":
     "Когда вы диктуете сообщение, ответ читается вслух. Чтобы остановить его, начните диктовать снова.",

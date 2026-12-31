@@ -12,6 +12,7 @@
     "./approval-command": "./src/approval-command.ts",
     "./approval-tool": "./src/approval-tool.ts",
     "./skill-edits-approval": "./src/skill-edits-approval.ts",
+    "./workflow-change-approval": "./src/workflow-change-approval.ts",
     "./host-key-handover": "./src/host-key-handover.ts",
     "./remote-directory": "./src/remote-directory.ts",
     "./listed-owner-transfers": "./src/listed-owner-transfers.ts",

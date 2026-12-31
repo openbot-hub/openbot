@@ -280,6 +280,21 @@ try {
     "The click reached the shadow button.",
   );
   await page.evaluate(() => delete document.body.dataset.shadow);
+  await page.evaluate(() => {
+    const editor = document.createElement("slotted-editor");
+    editor.contentEditable = "true";
+    editor.textContent = "Slotted text";
+    editor.style.cssText = "position:fixed;left:0;top:0;display:block;background:white";
+    editor.attachShadow({ mode: "open" }).innerHTML = "<div><slot></slot></div>";
+    document.body.append(editor);
+  });
+  await command({ kind: "type", tabId, target: { x: 20, y: 8 }, text: "By place", submit: false });
+  assert.equal(
+    await page.locator("slotted-editor").textContent(),
+    "By place",
+    "Text typed at a place goes into the web component there.",
+  );
+  await page.evaluate(() => document.querySelector("slotted-editor")?.remove());
   report.shadowTextClick = await command({ kind: "click", tabId, target: { text: "Shadow continue" } });
   assert.equal(
     await page.evaluate(() => document.body.dataset.shadow),

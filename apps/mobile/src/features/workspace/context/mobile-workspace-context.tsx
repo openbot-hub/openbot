@@ -89,6 +89,7 @@ import {
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
   TEAM_WEB_CLIENT_PROTOCOL,
 } from "@openbot/contracts/team-protocol/current";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
@@ -133,6 +134,7 @@ import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pe
 import { PHONE_FEEDBACK_CAPABILITY } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "@openbot/contracts/team-protocol/plugin-catalog-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import {
@@ -257,7 +259,7 @@ import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { CarPlaySync } from "@/features/car-play/car-play-sync";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerChatMedia, retainChatMediaServers } from "@/features/chat/model/chat-media-folder";
-import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
+import { deleteServerDrafts, draftThreadParent, forgetDraftThread } from "@/features/chat/model/composer-drafts";
 import { forgetHealthAlwaysAllowed, retainHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
 import {
   forgetLocationAlwaysAllowed,
@@ -269,6 +271,7 @@ import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard
 import { expectEmailResync, publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
+import { forgetMarketplaceAppOrders, retainMarketplaceAppOrders } from "@/features/marketplace/model/app-order";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -1012,6 +1015,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetMcpSignInReturns(serverIds);
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
+      forgetMarketplaceAppOrders(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
@@ -1100,6 +1104,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainMcpSignInReturns,
           retainSavedPlanLimits,
           retainDashboardViews,
+          retainMarketplaceAppOrders,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);
@@ -1461,6 +1466,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         },
         serverSync,
         (serverId, channelId) => hydrateCachedPageRef.current(serverId, "channel", channelId),
+        {
+          parentOf: draftThreadParent,
+          forget: forgetDraftThread,
+          title: () => currentText().t("mobile.chat.threads.new"),
+        },
       ),
     [request, preferenceStore, queryClient, queryScope, serverSync],
   );
@@ -1611,6 +1621,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         remoteChatContent,
         drawerSnapshot(serverId),
         channels?.channels,
+        channels?.threads,
         channels?.pages,
         ...agents.map((agent) => {
           const current = conversationStore.get(agent.id);
@@ -1738,7 +1749,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       restored.push({ id, readPages: cached.readPages });
       replaceServerAgents(id, cached.agents);
       perfMarks.cacheStage("agents");
-      if (cached.channels && cached.capabilities) channelStore.restore(id, cached.capabilities, cached.channels);
+      if (cached.channels && cached.capabilities)
+        channelStore.restore(id, cached.capabilities, cached.channels, cached.channelThreads);
       const connection = connections.current.get(id);
       if (connection) connection.quietStart();
       else quietStarts.current.add(id);
@@ -4098,6 +4110,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canDeleteHostedSites: (serverId) => administers(serverId, HOSTED_SITES_CAPABILITY),
         canManageEmail: (serverId) => administers(serverId, EMAIL_CAPABILITY),
         canManageProviders: (serverId) => administers(serverId, PROVIDERS_ADMIN_CAPABILITY),
+        canReadHostDefaultModel: (serverId) =>
+          hasCapability(capabilities, serverId, DEFAULT_MODEL_CAPABILITY) ||
+          administers(serverId, PROVIDER_DEFAULT_CAPABILITY),
         canManageOpenBotMcp: (serverId) => administers(serverId, OPENBOT_MCP_CAPABILITY),
         canManageMcpServers: managesMcp,
         canRelayMcpSignIn: (serverId) =>

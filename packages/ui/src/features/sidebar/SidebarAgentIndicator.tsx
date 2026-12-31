@@ -32,7 +32,7 @@ function glowBadgeKind(state: SidebarAgentState): GlowBadgeKind {
     case "limited":
       return "queued";
     case "routine":
-      return state.phase === "failed" ? "failed" : "queued";
+      return state.phase === "running" ? "working" : state.phase;
   }
 }
 
@@ -286,7 +286,7 @@ export function SidebarAgentIndicator(props: {
               routinePhase(current()) && !props.glow ? `agent-row-agent-status-routine-${routinePhase(current())}` : "",
               {
                 "agent-row-agent-status-glow-long": props.glow === true && isLongCount(current(), props.small),
-                "agent-row-agent-status-glow-working": props.glow === true && current().kind === "working",
+                "agent-row-agent-status-glow-working": props.glow === true && glowBadgeKind(current()) === "working",
                 "agent-row-agent-status-entering": phase() === "in",
                 "agent-row-agent-status-bumping": phase() === "bump",
                 "agent-row-agent-status-bumping-b": phase() === "bump-b",
