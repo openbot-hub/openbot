@@ -20,7 +20,7 @@ interface GlowStreamEye {
   stroke: number;
 }
 
-export interface AvatarFace<Eye> {
+interface AvatarFace<Eye> {
   center: number[];
   frames: Eye[][];
 }
