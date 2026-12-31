@@ -20,6 +20,8 @@ const LABEL_LENGTH = 160;
 
 const UNLOADED_AFTER_PX = 10_000;
 
+const POINTER_REST_PX = 4;
+
 const CARD_CLOSE_FALLBACK_MS = 380;
 
 export interface ChatScrollSection {
@@ -282,6 +284,7 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   let jump: { from: number; startedAt: number } | undefined;
   let update = () => {};
   let opened: string | undefined;
+  let restingAt: { x: number; y: number } | undefined;
   let cachedPitch = 0;
   let cardCloseTimer: number | undefined;
   const clearCardCloseTimer = () => {
@@ -513,6 +516,11 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
     const top = box.top + padding + (index + 0.5) * viewport.pitch - track.scrollTop;
     setCard({ key, top, left: box.left, right: box.right });
   };
+  const pointAt = (event: PointerEvent, key: string) => {
+    if (restingAt && Math.hypot(event.clientX - restingAt.x, event.clientY - restingAt.y) < POINTER_REST_PX) return;
+    restingAt = undefined;
+    if (card()?.key !== key) placeCard(key);
+  };
   const closeCard = (key: string) => {
     if (card()?.key === key) setCard(undefined);
   };
@@ -527,6 +535,7 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   };
   const leaveRail = () => {
     setHeld(false);
+    restingAt = undefined;
     const key = props.sections()[focusedIndex()]?.key;
     if (key !== undefined && nav?.querySelector(":focus-visible")) placeCard(key);
     else setCard(undefined);
@@ -672,7 +681,8 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
                             class="chat-scroll-rail-link"
                             aria-label={current().label}
                             aria-current={markerAriaCurrent()}
-                            onPointerEnter={() => placeCard(current().key)}
+                            onPointerEnter={(event) => pointAt(event, current().key)}
+                            onPointerMove={(event) => pointAt(event, current().key)}
                             onFocus={() => {
                               setFocusedIndex(index);
                               placeCard(current().key);
@@ -684,8 +694,12 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
                               if (!windowLeft && !staysInRail) setFocusedIndex(-1);
                               closeCard(current().key);
                             }}
-                            onClick={() => {
+                            onClick={(event) => {
                               opened = current().key;
+                              if (current().row === undefined) {
+                                restingAt = { x: event.clientX, y: event.clientY };
+                                setCard(undefined);
+                              }
                               jump =
                                 drawn === undefined || prefersReducedMotion()
                                   ? undefined
