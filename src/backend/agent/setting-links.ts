@@ -565,7 +565,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Agent profile",
     place: `${AGENT} (top of the side panel). On the phone app: tap the agent's name > Edit.`,
     about:
-      "Edit this agent's Name, Title, Description and Avatar (photo upload, Plush/Flat style, shape, eyes, avatar color). Also in agent settings: Files, Tables, Usage, Apps (desktop/web), Publish template, Provider settings and Working directory.",
+      "Edit this agent's Name, Title, Description and Avatar (photo upload, Plush/Flat/Glow style (the phone app has only Plush and Flat), shape, eyes, avatar color). Also in agent settings: Files, Tables, Usage, Apps (desktop/web), Publish template, Provider settings and Working directory.",
     words: "name title description avatar rename photo icon picture profile edit",
   },
   "agent.model": {
