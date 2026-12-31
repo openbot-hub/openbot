@@ -91,8 +91,8 @@ export function savedKeyFlow(
   const stdio = config.transport === "stdio";
   const pairs = stdio ? config.env : config.headers;
   const holds = (field: McpAuthField) => {
-    const key = stdio ? field.env : field.header;
-    return Boolean(key) && pairs.some((pair) => pair.key === key);
+    if (stdio) return pairs.some((pair) => pair.key === field.env);
+    return pairs.some((pair) => pair.key.trim().toLowerCase() === field.header?.toLowerCase());
   };
   return (flows ?? []).find((flow): flow is McpKeyFlow => flow.kind === "key" && flow.fields.some(holds)) ?? null;
 }

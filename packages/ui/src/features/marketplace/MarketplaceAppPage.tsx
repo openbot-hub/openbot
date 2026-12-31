@@ -420,9 +420,9 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
           ? t("mcp.status.signedIn")
           : t("marketplace.app.setup.account", { name });
       case "key":
-        return held
-          ? t("marketplace.app.setup.keySaved", { field: keyField(), host: host() })
-          : t("marketplace.app.setup.key", { name });
+        if (!held || connection().withoutKey === "missing") return t("marketplace.app.setup.key", { name });
+        if (connection().keySaved) return t("marketplace.app.setup.keySaved", { field: keyField(), host: host() });
+        return connection().withoutKey === "signed-in" ? t("mcp.status.signedIn") : undefined;
       case "desktop":
         return held
           ? t("marketplace.app.setup.desktopConnected", { address: localAddress(props.entry) })
@@ -437,7 +437,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       case "account":
         return "provider.account.signInAgain";
       case "key":
-        return "provider.settings.changeKey";
+        return connection().keySaved ? "provider.settings.changeKey" : "provider.settings.addKey";
       case "desktop":
         return "marketplace.app.connectAgain";
       default:
@@ -451,7 +451,10 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.entry.name}</ItemTitle>
-        <Show when={reason()} fallback={<ItemDescription>{description()}</ItemDescription>}>
+        <Show
+          when={reason()}
+          fallback={<Show when={description()}>{(text) => <ItemDescription>{text()}</ItemDescription>}</Show>}
+        >
           {(text) => <ItemDescription class="marketplace-app-reason">{text()}</ItemDescription>}
         </Show>
       </ItemContent>
