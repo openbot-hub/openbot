@@ -11,6 +11,7 @@ import type { EmailMessage, EmailMessageRef } from "@openbot/contracts/ipc";
 import { Button, Image } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { labelMissingPictures, MISSING_PICTURE_STYLE } from "./email-missing-pictures";
 
 export interface EmailHtmlHost {
   pictureUrl(ref: EmailMessageRef, part: string): string | null;
@@ -31,6 +32,8 @@ export function EmailHtmlBody(props: {
   const [frameDocument, setFrameDocument] = createSignal<Document | null>(null);
   const [height, setHeight] = createSignal<number | null>(null);
   const content = createMemo(() => cleanEmailHtml(props.html, showRemote()));
+  const frameSource = () =>
+    emailHtmlDocument({ ...content(), html: MISSING_PICTURE_STYLE + content().html }, showRemote());
   const inlineParts = createMemo(
     () => new Map((props.message.inline ?? []).map((part) => [emailContentIdKey(part.contentId), part.part])),
   );
@@ -74,6 +77,7 @@ export function EmailHtmlBody(props: {
     const page = target.contentDocument;
     const view = page?.defaultView;
     if (!page || !view) return;
+    labelMissingPictures(page, view);
     const open = follow(view);
     page.addEventListener("click", open);
     page.addEventListener("auxclick", open);
@@ -106,7 +110,7 @@ export function EmailHtmlBody(props: {
         title={t("email.thread.content")}
         sandbox="allow-same-origin"
         referrerpolicy="no-referrer"
-        srcdoc={emailHtmlDocument(content(), showRemote())}
+        srcdoc={frameSource()}
         style={frameStyle()}
         onLoad={(event) => loaded(event.currentTarget)}
       />

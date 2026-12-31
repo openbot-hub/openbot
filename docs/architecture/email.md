@@ -665,6 +665,11 @@ their client sees.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
   "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
   to `https`. On mobile, collapsing the message resets the choice.
+- On desktop and web, `packages/ui/src/features/email/email-missing-pictures.ts` replaces a picture
+  that does not load with its alternative text. A picture at most 32 px wide keeps its space and shows
+  nothing, so that its text does not stretch the layout. When it is the only content of a link, its
+  text shows, so that the user can open the link. The text of an attached picture shows after 1 second
+  and goes away when the picture loads.
 - `cid:` pictures load through `email:inline-picture` (desktop) or `EMAIL_ROUTES.attachment` (web
   and mobile), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
   bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
@@ -1112,6 +1117,10 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   saved password and no mail address.
 - `packages/ui/src/features/email/email-html.dom.test.ts` tests the HTML cleanup and the frame
   policy.
+- `bun scripts/email-missing-pictures-e2e.ts --storybook=<url>` opens an email with blocked and
+  attached pictures in the desktop reader: the layout, the text of the pictures, a link, no request
+  for a blocked picture, and "Show pictures". It writes the report and screenshots to
+  `.openbot-build/email-missing-pictures-e2e/`.
 - `bun run test:mobile-email-reader` checks the included reader script, the layout of a
   newsletter, links, embedded pictures and permission to load remote pictures. It writes the report
   and a screenshot to `.openbot-build/mobile-email-reader/`.

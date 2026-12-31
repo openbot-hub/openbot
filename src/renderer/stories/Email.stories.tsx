@@ -133,6 +133,30 @@ function longInboxSeed(): MockEmailSeed {
   return { ...demo, messages: [...newest, ...older.flat()] };
 }
 
+const MISSING_PICTURES_HTML = [
+  '<table width="560" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;color:#1f2937">',
+  '<tr><td style="padding:16px 0"><img src="https://pictures.example.com/logo.png" width="160" height="40" alt="Acme Security"></td></tr>',
+  '<tr><td style="padding:16px;border:1px solid #d1d5db"><h2 style="margin:0 0 12px;font-size:18px">A key was found in your code</h2>',
+  '<table cellpadding="0" cellspacing="0" style="table-layout:fixed;width:400px"><tr>',
+  '<td width="12" style="width:12px"><img src="https://pictures.example.com/repo.png" width="12" alt="repository-icon-icon"></td>',
+  '<td style="padding-left:8px">example/website</td></tr></table>',
+  '<p style="margin:12px 0">Check the key and replace it.</p>',
+  '<a href="https://example.com/incident/1"><img src="https://pictures.example.com/button.png" width="180" height="44" alt="View the incident" style="display:block"></a>',
+  "</td></tr>",
+  '<tr><td style="padding:16px 0;font-size:0;line-height:0"><a href="https://example.com/news"><img src="https://pictures.example.com/news.png" width="24" height="24" alt="News"></a>',
+  '<a href="https://example.com/help"><img src="https://pictures.example.com/help.png" width="24" height="24" alt="Help"></a></td></tr>',
+  '<tr><td><img src="cid:fieldnotes-logo@fieldnotes.io" width="48" height="48" alt="Attached badge">',
+  '<img src="cid:not-in-the-mail@example.com" width="200" alt="Signature logo"></td></tr></table>',
+].join("");
+
+function missingPicturesSeed(): MockEmailSeed {
+  const demo = mockEmailDemo();
+  const messages = (demo.messages ?? [])
+    .filter((message) => message.html !== undefined)
+    .map((message) => ({ ...message, subject: "A key was found in your code", html: MISSING_PICTURES_HTML }));
+  return { ...demo, messages };
+}
+
 const meta = {
   title: "Features/Email",
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
@@ -142,6 +166,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Inbox: Story = { render: () => <EmailStory seed={mockEmailDemo()} /> };
+export const MissingPictures: Story = { render: () => <EmailStory seed={missingPicturesSeed()} /> };
 export const TwoAccounts: Story = { render: () => <EmailStory seed={mockEmailTwoAccounts()} /> };
 export const AccountsWithoutNames: Story = { render: () => <EmailStory seed={mockEmailWithoutNames()} /> };
 export const LongInbox: Story = { render: () => <EmailStory seed={longInboxSeed()} /> };
