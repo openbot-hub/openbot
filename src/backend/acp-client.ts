@@ -9673,6 +9673,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#reportPromptUsage(thread, turn, reply.success);
     }
     const sdkHarness = this.#flavor.sdkHarness;
+    if (turn.failedRunOpen && turn.stopped) return yield* this.#completeTurn(thread, turn, "interrupted", null);
     if (turn.failedRunOpen && turn.runFailure && sdkHarness) {
       const failureAt = turn.sdkFailureAt ?? Math.max(0, turn.text.lastIndexOf(turn.runFailure.text));
       this.#noteSdkFailure(thread, turn, sdkHarness, failureAt, turn.runFailure.text);
