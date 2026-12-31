@@ -18,8 +18,13 @@ interface AgentLookProps {
 export function AgentLookFigure(props: AgentLookProps & { paused: boolean; followPointer: boolean }) {
   let figure: HTMLSpanElement | undefined;
 
+  const shownLook = createMemo(() => [props.look.avatarSeed, props.look.avatarHue, props.look.avatarColor].join("|"));
+  const moves = createMemo(() => props.awake && !documentReducedMotion());
+  const mood = () => (props.awake ? "idle" : "asleep");
+  const followsPointer = () => props.awake && props.followPointer;
+
   createEffect(
-    () => ({ seed: props.look.avatarSeed, moves: props.awake && !documentReducedMotion() }),
+    () => ({ look: shownLook(), moves: moves() }),
     ({ moves }) => {
       if (!moves) return;
       figure?.animate(
@@ -41,10 +46,10 @@ export function AgentLookFigure(props: AgentLookProps & { paused: boolean; follo
           seed={props.look.avatarSeed}
           hue={props.look.avatarHue}
           color={props.look.avatarColor ?? null}
-          mood={props.awake ? "idle" : "asleep"}
+          mood={mood()}
           motion="always"
           transition="cut"
-          followPointer={props.awake && props.followPointer}
+          followPointer={followsPointer()}
           paused={props.paused}
         />
       </span>

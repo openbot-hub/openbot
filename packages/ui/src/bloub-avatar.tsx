@@ -12,6 +12,7 @@ export {
   AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarStyle,
+  type AvatarStyleAgent,
   type AvatarStyleChange,
   agentsWithDrawnAvatar,
   avatarDefaultSeed,

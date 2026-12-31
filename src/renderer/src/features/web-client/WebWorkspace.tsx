@@ -660,7 +660,7 @@ const THREAD_DELETE_WAIT_MS = 3000;
 
 function newAgentAvatar(
   style: AvatarStyle | null = null,
-): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
+): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor" | "facePicked" | "faceKey"> {
   const { avatarSeed, avatarHue, avatarColor = null } = createFirstAgentDraft(style);
   return { avatarSeed, avatarHue, avatarColor };
 }
@@ -5587,8 +5587,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   accountChoice={agentAccountChoice()}
                   accountUsage={agentAccountUsage()}
                   initialDraft={{ ...createFirstAgentDraft(), ...untrack(agentAvatar) }}
-                  onDraftChange={({ avatarSeed, avatarHue, avatarColor }) =>
-                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor })
+                  onDraftChange={({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey }) =>
+                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey })
                   }
                   onClose={() => setCreating(false)}
                   onSave={() => {

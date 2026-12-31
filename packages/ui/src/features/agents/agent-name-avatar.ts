@@ -5,6 +5,8 @@ import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
   type AvatarStyle,
+  type AvatarStyleAgent,
+  agentsWithDrawnAvatar,
   avatarSeedForFace,
   avatarStyleForSeed,
   bloubAvatarProfile,
@@ -28,7 +30,7 @@ export interface NamedAgentLook extends AgentLook {
   faceKey?: string | undefined;
 }
 
-export type AgentWithLook = AgentLook & { avatarUrl?: string | null | undefined };
+export type AgentWithLook = AvatarStyleAgent;
 
 const FIRST_AGENT_FACES: ReadonlyArray<{
   shape: SupportedAvatarSilhouetteId;
@@ -120,6 +122,7 @@ function nameKey(name: string): string {
 }
 
 interface GeneratedFace {
+  key: string;
   visible: string;
   look: () => AgentLook;
 }
@@ -131,7 +134,7 @@ function visibleLook(look: AgentLook): string {
 }
 
 function takenLooks(style: AvatarStyle, agents: readonly AgentWithLook[]): ReadonlySet<string> {
-  const drawn = agents.filter((agent) => !agent.avatarUrl && avatarStyleForSeed(agent.avatarSeed) === style);
+  const drawn = agentsWithDrawnAvatar(agents).filter((agent) => avatarStyleForSeed(agent.avatarSeed) === style);
   return new Set(drawn.map(visibleLook));
 }
 
@@ -145,12 +148,13 @@ function faceForKey(key: string, style: AvatarStyle): GeneratedFace {
   if (style === "glow") {
     const character = pickFrom(GLOW_AVATAR_CHARACTERS, `${key}|body`);
     const expression = FIRST_AGENT_GLOW_EXPRESSIONS[character];
-    return { visible: character, look: () => lookForSeed(glowAvatarSeed(FIRST_AGENT_ID, character, expression)) };
+    return { key, visible: character, look: () => lookForSeed(glowAvatarSeed(FIRST_AGENT_ID, character, expression)) };
   }
   const shape = pickFrom(RANDOM_AVATAR_SILHOUETTES, `${key}|body`);
   const expression = pickFrom(AVATAR_EXPRESSIONS, `${key}|expression`);
   const { hue, color, swatch } = pickFrom(AVATAR_COLOR_CHOICES, `${key}|color`);
   return {
+    key,
     visible: `${shape}:${swatch}`,
     look: () => ({
       avatarSeed: avatarSeedForFace(FIRST_AGENT_ID, { shape, expression }, style),
@@ -163,7 +167,7 @@ function faceForKey(key: string, style: AvatarStyle): GeneratedFace {
 function generatedFace(key: string, style: AvatarStyle, taken: ReadonlySet<string>, shown?: string): GeneratedFace {
   let fallback: GeneratedFace | undefined;
   for (let attempt = 0; attempt < GENERATED_FACE_TRIES; attempt += 1) {
-    const next = faceForKey(`${key}|${attempt}`, style);
+    const next = faceForKey(attempt === 0 ? key : `${key}|${attempt}`, style);
     if (next.visible === shown) continue;
     if (!taken.has(next.visible)) return next;
     fallback ??= next;
@@ -182,19 +186,15 @@ export function lookForName(name: string, style: AvatarStyle, agents: readonly A
   return face.look();
 }
 
-export function lookForKey(
-  key: string,
-  style: AvatarStyle,
+export function lookForKey(key: string, style: AvatarStyle, agents: readonly AgentWithLook[] = []): AgentLook {
+  return generatedFace(key, style, takenLooks(style, agents)).look();
+}
+
+export function randomAgentLook(
+  style: AvatarStyle = "plush",
   agents: readonly AgentWithLook[] = [],
   shown?: AgentLook,
-): AgentLook {
-  return generatedFace(key, style, takenLooks(style, agents), shown && visibleLook(shown)).look();
-}
-
-export function randomFaceKey(): string {
-  return `random:${Math.random()}`;
-}
-
-export function randomAgentLook(): AgentLook {
-  return lookForKey(randomFaceKey(), "plush");
+): AgentLook & { faceKey: string } {
+  const face = generatedFace(`random:${Math.random()}`, style, takenLooks(style, agents), shown && visibleLook(shown));
+  return { ...face.look(), faceKey: face.key };
 }

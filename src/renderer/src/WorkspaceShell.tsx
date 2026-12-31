@@ -120,8 +120,15 @@ export function WorkspaceShell(props: {
   const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
-  const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled, openAgentSetup } =
-    useAgents();
+  const {
+    agentSetupOpen,
+    agentSetupPage,
+    serverOnboardingOpen,
+    activeAgent,
+    agentList,
+    agentListSettled,
+    openAgentSetup,
+  } = useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const conversationMissing = () => {
@@ -129,9 +136,6 @@ export function WorkspaceShell(props: {
     return middlePane() === "agent" && Boolean(activeAgent()) && !conversation?.loaded && !conversation?.loadError;
   };
   const { activeDirectMember } = useDirectMessages();
-  const agentSetupPage = createMemo(
-    (open?: boolean) => agentSetupOpen() && (open === true || agentList().length === 0),
-  );
   const agentSetupDialog = () => agentSetupOpen() && !agentSetupPage() && !windowPage.conversationCovered();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";

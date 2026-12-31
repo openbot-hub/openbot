@@ -67,6 +67,9 @@ const Agents = createSimpleContext({
     const [agentChatOpenRevision, setAgentChatOpenRevision] = createSignal(0);
     const agentListStyle = createMemo(() => sharedAvatarStyle(agentList()));
     const [agentSetupOpen, setAgentSetupOpen] = createSignal(false);
+    const agentSetupPage = createMemo(
+      (open?: boolean) => agentSetupOpen() && (open === true || agentList().length === 0),
+    );
     const [setupDraft, setAgentSetupDraft] = createSignal<FirstAgentDraft>();
     const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft(agentListStyle()));
     const [agentSetupModelTouched, setAgentSetupModelTouched] = createSignal(false);
@@ -270,7 +273,7 @@ const Agents = createSimpleContext({
       setDirectTyping(false);
       resetAgentSetupDraft();
       setAgentSetupError(null);
-      openedAgentChatId = null;
+      if (agentList().length === 0) openedAgentChatId = null;
       setAgentSetupOpen(true);
     }
 
@@ -380,6 +383,7 @@ const Agents = createSimpleContext({
       setUiErrors,
       appendUiError,
       agentSetupOpen,
+      agentSetupPage,
       serverOnboardingOpen,
       creationPreference,
       setServerSetupChoice,

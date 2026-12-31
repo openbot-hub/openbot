@@ -27,7 +27,7 @@ import {
   lookForName,
   lookForSeed,
   type NamedAgentLook,
-  randomFaceKey,
+  randomAgentLook,
   seedInStyle,
 } from "./agent-name-avatar";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
@@ -108,7 +108,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
     host.kind === "server" ? t("agent.setup.runsOn", { name: host.name }) : t(HOST_LABEL_KEY[host.kind]);
   const shownHost = () => (props.dialog && props.host?.kind !== "server" ? undefined : props.host);
   const typedName = () => props.value.name.trim();
-  const started = () => Boolean(typedName() || props.value.purpose.trim());
+  const started = () => awake() || Boolean(props.value.purpose.trim());
   const canSubmit = () => Boolean(typedName()) && !instructionsTooLong(props.value.purpose) && !props.submitting;
   const awake = () => Boolean(typedName()) || props.value.facePicked === true;
   const title = () => (props.mode === "additional" ? t("agent.setup.titleAdditional") : t("agent.setup.titleFirst"));
@@ -152,8 +152,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const changeStyle = (next: AvatarStyle) => updateDraft(lookInStyle(next));
 
   function shuffle(): void {
-    const faceKey = randomFaceKey();
-    updateDraft({ ...lookForKey(faceKey, style(), props.agents, props.value), facePicked: true, faceKey });
+    updateDraft({ ...randomAgentLook(style(), props.agents, props.value), facePicked: true });
   }
 
   const modelOption = (provider: AgentProviderId, model: AgentModelId) =>
