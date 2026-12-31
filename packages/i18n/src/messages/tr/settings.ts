@@ -980,6 +980,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Daha yavaş. Yaklaşık 100 dil; konuşulan dili belirleyebilirsiniz.",
   "settings.voice.model.cohere.description":
     "Daha yavaş. 14 dil; konuşulan dili siz belirlersiniz. Yaklaşık 4 GB bellek kullanır.",
+  "settings.voice.model.cohereNano.description":
+    "Hızlı. 14 dil; konuşulan dili siz belirlersiniz. Cohere Transcribe'dan daha küçük bir indirme.",
   "settings.voice.model.size": "İndirme boyutu: {size}",
   "settings.voice.model.failed": "İndirme durdu. Bağlantıyı kontrol edip tekrar deneyin.",
   "settings.voice.model.progressLabel": "{name} indiriliyor",

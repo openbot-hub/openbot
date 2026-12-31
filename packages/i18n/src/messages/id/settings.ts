@@ -965,6 +965,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Lebih lambat. Sekitar 100 bahasa. Anda dapat menetapkan bahasa lisan.",
   "settings.voice.model.cohere.description":
     "Lebih lambat. 14 bahasa. Anda menetapkan bahasa lisan. Menggunakan memori sekitar 4 GB.",
+  "settings.voice.model.cohereNano.description":
+    "Cepat. 14 bahasa. Anda menetapkan bahasa lisan. Ukuran unduhan lebih kecil daripada Cohere Transcribe.",
   "settings.voice.model.size": "Ukuran unduhan: {size}",
   "settings.voice.model.failed": "Unduhan terhenti. Periksa koneksi dan coba lagi.",
   "settings.voice.model.progressLabel": "Mengunduh {name}",

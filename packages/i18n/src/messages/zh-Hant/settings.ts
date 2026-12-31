@@ -909,6 +909,8 @@ export const messages = {
   "settings.voice.model.bark.description": "速度快。僅支援英語。輸出大多為小寫，標點很少。",
   "settings.voice.model.whisper.description": "速度較慢。支援約 100 種語言，可以設定所說的語言。",
   "settings.voice.model.cohere.description": "速度較慢，支援 14 種語言，需手動指定語言。約佔用 4 GB 記憶體。",
+  "settings.voice.model.cohereNano.description":
+    "速度快，支援 14 種語言，需手動指定語言。下載檔案比 Cohere Transcribe 小。",
   "settings.voice.model.size": "需下載 {size}",
   "settings.voice.model.failed": "下載已中止。請檢查網路連線後重試。",
   "settings.voice.model.progressLabel": "{name} 下載中",

@@ -1055,6 +1055,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Медленнее. Около 100 языков, и вы можете задать язык речи.",
   "settings.voice.model.cohere.description":
     "Медленнее. 14 языков. Язык речи вы задаёте сами. Использует около 4 ГБ памяти.",
+  "settings.voice.model.cohereNano.description":
+    "Быстрая. 14 языков. Язык речи вы задаёте сами. Объём загрузки меньше, чем у Cohere Transcribe.",
   "settings.voice.model.size": "Размер загрузки: {size}",
   "settings.voice.model.failed": "Загрузка прервана. Проверьте подключение и повторите попытку.",
   "settings.voice.model.progressLabel": "Загрузка {name}",

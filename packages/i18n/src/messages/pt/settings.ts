@@ -1010,6 +1010,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Mais lento. Cerca de 100 idiomas, e você pode definir o idioma falado.",
   "settings.voice.model.cohere.description":
     "Mais lento. 14 idiomas. Você define o idioma falado. Usa cerca de 4 GB de memória.",
+  "settings.voice.model.cohereNano.description":
+    "Rápido. 14 idiomas. Você define o idioma falado. Download menor que o do Cohere Transcribe.",
   "settings.voice.model.size": "Tamanho do download: {size}",
   "settings.voice.model.failed": "O download parou. Verifique a conexão e tente de novo.",
   "settings.voice.model.progressLabel": "Baixando {name}",

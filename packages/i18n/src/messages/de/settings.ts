@@ -1007,6 +1007,8 @@ export const messages = {
     "Langsamer. Etwa 100 Sprachen, und du kannst die gesprochene Sprache festlegen.",
   "settings.voice.model.cohere.description":
     "Langsamer. 14 Sprachen. Du legst die gesprochene Sprache fest. Braucht etwa 4 GB Arbeitsspeicher.",
+  "settings.voice.model.cohereNano.description":
+    "Schnell. 14 Sprachen. Du legst die gesprochene Sprache fest. Kleinerer Download als Cohere Transcribe.",
   "settings.voice.model.size": "Downloadgröße: {size}",
   "settings.voice.model.failed": "Der Download wurde unterbrochen. Prüfe die Verbindung und versuche es erneut.",
   "settings.voice.model.progressLabel": "{name} wird geladen",

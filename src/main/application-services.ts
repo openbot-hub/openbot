@@ -771,6 +771,7 @@ import { openScribeSocket } from "./voice-cloud-stream";
 import { spawnVoiceHost } from "./voice-host-process";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
+  COHERE_NANO_MODEL_DIRECTORY,
   COHERE_TRANSCRIBE_MODEL_DIRECTORY,
   hasVoiceModelFiles,
   removeLegacyWhisperCache,
@@ -6661,6 +6662,7 @@ export async function createApplicationServices({
       "sense-voice-small": voiceModelDirectory(SENSE_VOICE_MODEL_DIRECTORY),
       "zipformer-thai": voiceModelDirectory(ZIPFORMER_THAI_MODEL_DIRECTORY),
       "lomasub-open": voiceModelDirectory(LOMASUB_OPEN_MODEL_DIRECTORY),
+      "cohere-transcribe-2-nano": voiceModelDirectory(COHERE_NANO_MODEL_DIRECTORY),
     },
     preferences: voicePreferences,
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },

@@ -1004,6 +1004,8 @@ export const messages = {
     "Sekinroq. Taxminan 100 ta til, soʻzlangan tilni oʻzingiz belgilashingiz mumkin.",
   "settings.voice.model.cohere.description":
     "Sekinroq. 14 ta til. Soʻzlangan tilni oʻzingiz belgilaysiz. Taxminan 4 GB xotira ishlatadi.",
+  "settings.voice.model.cohereNano.description":
+    "Tez. 14 ta til. Soʻzlangan tilni oʻzingiz belgilaysiz. Cohere Transcribe modelidan kichikroq yuklama.",
   "settings.voice.model.size": "Yuklab olish hajmi: {size}",
   "settings.voice.model.failed": "Yuklab olish toʻxtadi. Aloqani tekshiring va qayta urinib koʻring.",
   "settings.voice.model.progressLabel": "{name} yuklab olinmoqda",

@@ -987,6 +987,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Trager. Ongeveer 100 talen, en je kunt de gesproken taal instellen.",
   "settings.voice.model.cohere.description":
     "Trager. 14 talen. Je stelt de gesproken taal zelf in. Gebruikt ongeveer 4 GB geheugen.",
+  "settings.voice.model.cohereNano.description":
+    "Snel. 14 talen. Je stelt de gesproken taal zelf in. Kleinere download dan Cohere Transcribe.",
   "settings.voice.model.size": "Downloadgrootte: {size}",
   "settings.voice.model.failed": "De download is gestopt. Controleer de verbinding en probeer het opnieuw.",
   "settings.voice.model.progressLabel": "{name} downloaden",
