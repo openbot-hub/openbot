@@ -366,22 +366,25 @@ export const ChatComposer = memo(function ChatComposer({
   }, [isFocused, disabled, handoffFocusVersion]);
   const keyboardFieldUsable = useRef(false);
   keyboardFieldUsable.current = !disabled && !voiceOpen && !dictationBusy;
+  const keyboardShown = useRef(false);
+  const typedWithoutKeyboard = useRef(false);
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   useEffect(() => {
     if (!isIOS) return;
-    let keyboardShown = Keyboard.isVisible();
+    keyboardShown.current = Keyboard.isVisible();
     const willShow = Keyboard.addListener("keyboardWillShow", () => {
-      keyboardShown = true;
+      keyboardShown.current = true;
+      typedWithoutKeyboard.current = false;
     });
     const didHide = Keyboard.addListener("keyboardDidHide", () => {
-      keyboardShown = false;
+      keyboardShown.current = false;
     });
     let opened = false;
     const stopListening = navigation.addListener("transitionEnd", (event) => {
       if (event.data.closing || opened) return;
       opened = true;
       const input = inputRef.current;
-      if (keyboardShown || !keyboardFieldUsable.current || !input?.isFocused()) return;
+      if (keyboardShown.current || !keyboardFieldUsable.current || !input?.isFocused()) return;
       input.blur();
       input.focus();
     });
@@ -391,6 +394,20 @@ export const ChatComposer = memo(function ChatComposer({
       stopListening();
     };
   }, [navigation]);
+  const keyboardMissing = () =>
+    isIOS &&
+    keyboardFieldUsable.current &&
+    !keyboardShown.current &&
+    !typedWithoutKeyboard.current &&
+    Boolean(inputRef.current?.isFocused());
+  const pressedWithoutKeyboard = useRef(false);
+  const reopenKeyboard = () => {
+    if (!pressedWithoutKeyboard.current || !keyboardMissing()) return;
+    inputRef.current?.blur();
+    requestAnimationFrame(() => {
+      if (keyboardFieldUsable.current) inputRef.current?.focus();
+    });
+  };
   const pasteFiles = (pasted: PastedFiles) => addPastedFiles(inFlight.current ? undefined : attachments, pasted);
   const pendingCursor = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -1167,6 +1184,13 @@ export const ChatComposer = memo(function ChatComposer({
                         if (inlinePrediction.current && caret !== inlinePrediction.current.start)
                           keepInlinePrediction(null);
                         setCursor(caret);
+                      }}
+                      onPressIn={() => {
+                        pressedWithoutKeyboard.current = keyboardMissing();
+                      }}
+                      onPress={reopenKeyboard}
+                      onKeyPress={() => {
+                        if (!keyboardShown.current) typedWithoutKeyboard.current = true;
                       }}
                       onFocus={() => {
                         sendGate.focus();
