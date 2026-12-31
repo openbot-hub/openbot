@@ -601,7 +601,9 @@ try {
 
     const long = `long-turn-${day}`;
     current = long;
-    working = "Actually, research three different suppliers.";
+    working = primary
+      ? "Actually, research three different suppliers."
+      : "Build the landing page and deploy it when finished.";
     await start(long);
     await until("09:59");
     assert.deepEqual(reviews, []);

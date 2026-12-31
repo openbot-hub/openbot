@@ -509,10 +509,11 @@ export function closesPlan(text: string) {
   return finished(text) && !rejected.test(text);
 }
 
+const closingNote =
+  /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:never ?mind\b|(?:cancel|forget|scratch) (?:it|that|this)\b|(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|did|done|finished|handled|paid|signed|submitted|completed) (?:it|that|this)\b|(?:it|that|this)(?:['’]s| is| was| has been) (?:already |now )?(?:sent|done|finished|handled|paid|signed|submitted|completed|cancell?ed)\b)/iu;
+
 export function closesByReference(text: string) {
-  return (
-    text.length <= 80 && (/\bnever ?mind\b/iu.test(text) || (closesPlan(text) && /\b(?:it|that|this)\b/iu.test(text)))
-  );
+  return closingNote.test(text);
 }
 
 export function withdrawsApproval(text: string) {
