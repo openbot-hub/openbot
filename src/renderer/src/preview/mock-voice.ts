@@ -11,8 +11,6 @@ import {
   type LocalSpeechModelId,
   type OpenBotDesktopApi,
   POKKA_MINI_SPEECH_MODEL_ID,
-  POKKA_SPEECH_MODEL_ID,
-  SPEECH_MODEL_ID,
   type SpeechDefaults,
   type SpeechKeyProvider,
   type SpeechModelStatus,
@@ -92,7 +90,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const transfers = new Map<VoiceModelId, { settle: (status: VoiceModelStatus) => void }>();
   const speechDefaults: SpeechDefaults = {
     modelId: POKKA_MINI_SPEECH_MODEL_ID,
-    candidates: [POKKA_MINI_SPEECH_MODEL_ID, POKKA_SPEECH_MODEL_ID, SPEECH_MODEL_ID],
+    recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID,
   };
   let speechSettings: SpeechSettings = clone(
     options.speechSettings ?? { ...DEFAULT_SPEECH_SETTINGS, modelId: speechDefaults.modelId },

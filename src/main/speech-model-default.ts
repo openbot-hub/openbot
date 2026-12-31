@@ -32,6 +32,6 @@ export function createSpeechDefaults(options: SpeechModelDefaultOptions): () => 
   return () => {
     const recommended = recommendedLocalSpeechModelId(candidates, options.languages());
     const keepsSupertonic = installedAtStart.includes(SPEECH_MODEL_ID) && !installedAtStart.includes(recommended);
-    return { modelId: keepsSupertonic ? SPEECH_MODEL_ID : recommended, candidates: [...candidates] };
+    return { modelId: keepsSupertonic ? SPEECH_MODEL_ID : recommended, recommendedModelId: recommended };
   };
 }

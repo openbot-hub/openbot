@@ -25,7 +25,7 @@ export class SpeechPreferenceStore {
 
   constructor(
     path: string,
-    defaults: () => SpeechDefaults = () => ({ modelId: SPEECH_MODEL_ID, candidates: [SPEECH_MODEL_ID] }),
+    defaults: () => SpeechDefaults = () => ({ modelId: SPEECH_MODEL_ID, recommendedModelId: SPEECH_MODEL_ID }),
   ) {
     this.#path = path;
     this.#defaults = defaults;

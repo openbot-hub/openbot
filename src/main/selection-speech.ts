@@ -101,6 +101,7 @@ export class SelectionSpeech {
   readonly #followed = new WeakSet<ReaderWindow>();
   #active: ActiveSelection | null = null;
   #controls: SelectionSpeechControls | null = null;
+  #keepLoaded = false;
   #nextId = 0;
   #destroyed = false;
 
@@ -133,7 +134,8 @@ export class SelectionSpeech {
     if (!config) {
       this.#enabled = false;
       this.#shortcutKey = null;
-      this.#options.speech.setKeepLoaded(null);
+      this.#keepLoaded = false;
+      this.refreshKeptModel();
       this.#popup?.disable();
       this.stop();
       return this.#shortcut.configure(null);
@@ -141,8 +143,8 @@ export class SelectionSpeech {
     const window = this.#options.getMainWindow();
     if (!window || window.isDestroyed()) return "unavailable";
     this.#controls = config.controls;
-    const activeModelId = this.#currentControls().modelId;
-    this.#options.speech.setKeepLoaded(config.keepLoaded && isLocalSpeechModelId(activeModelId) ? activeModelId : null);
+    this.#keepLoaded = config.keepLoaded;
+    this.refreshKeptModel();
     if (this.#active) this.#changeControls(this.#active, this.#currentControls());
     if (!this.#followed.has(window)) {
       this.#followed.add(window);
@@ -161,6 +163,11 @@ export class SelectionSpeech {
     const status = this.#shortcut.configure(this.#shortcutSuspended ? null : config.shortcut);
     if (status !== "taken") this.#shortcutKey = config.shortcut;
     return status;
+  }
+
+  refreshKeptModel(): void {
+    const { modelId } = this.#currentControls();
+    this.#options.speech.setKeepLoaded(this.#keepLoaded && isLocalSpeechModelId(modelId) ? modelId : null);
   }
 
   setShortcutSuspended(suspended: boolean): void {
@@ -372,7 +379,8 @@ export class SelectionSpeech {
   destroy(): void {
     this.#destroyed = true;
     this.#enabled = false;
-    this.#options.speech.setKeepLoaded(null);
+    this.#keepLoaded = false;
+    this.refreshKeptModel();
     this.#popup?.disable();
     this.stop();
     this.#shortcut.destroy();

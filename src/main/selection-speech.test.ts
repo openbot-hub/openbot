@@ -62,7 +62,7 @@ function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
     },
     shortcutInUse: () => false,
     speech: {
-      getDefaults: () => ({ modelId: POKKA_MINI_SPEECH_MODEL_ID, candidates: [POKKA_MINI_SPEECH_MODEL_ID] }),
+      getDefaults: () => ({ modelId: POKKA_MINI_SPEECH_MODEL_ID, recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID }),
       getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS, modelId: "elevenlabs-v3" }),
       prepareLocalModel: () => Effect.succeed("ready" as const),
       savedKeys: () => ({ elevenlabs: keySaved, xai: false }),

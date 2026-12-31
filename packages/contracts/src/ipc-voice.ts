@@ -904,7 +904,7 @@ export function localSpeechModelReads(id: LocalSpeechModelId, language: LocalSpe
 
 export interface SpeechDefaults {
   modelId: LocalSpeechModelId;
-  candidates: LocalSpeechModelId[];
+  recommendedModelId: LocalSpeechModelId;
 }
 
 export function recommendedLocalSpeechModelId(

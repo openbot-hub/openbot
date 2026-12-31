@@ -5,7 +5,6 @@ import {
   isElevenLabsSpeechVoice,
   isSpeechVoice,
   isXaiSpeechVoice,
-  recommendedLocalSpeechModelId,
   type SelectionSpeechControls,
   type SelectionSpeechKeys,
   type SpeechKeyProvider,
@@ -87,10 +86,6 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
     return current && chosenSpeechVoice(current);
   };
   const modelId = () => controls()?.modelId;
-  const recommendedId = () => {
-    const defaults = props.store.state.speech.defaults;
-    return defaults ? recommendedLocalSpeechModelId(defaults.candidates, languages()) : undefined;
-  };
   const provider = () => {
     const id = modelId();
     return id && cloudSpeechModel(id)?.provider;
@@ -190,7 +185,7 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
           kind="read"
           models={SPEAK_MODELS}
           languages={languages()}
-          recommendedId={recommendedId()}
+          recommendedId={props.store.state.speech.defaults?.recommendedModelId}
           state={modelState}
           onUse={(id) => {
             change({ modelId: id });

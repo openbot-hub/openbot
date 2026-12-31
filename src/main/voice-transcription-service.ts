@@ -139,6 +139,7 @@ const MAXIMUM_STREAM_BYTES = VOICE_AUDIO_LIMITS.maximumSeconds * BYTES_PER_SECON
 interface VoiceTranscriptionEvents {
   modelStatus: [status: VoiceModelStatus];
   streamTranscript: [transcript: VoiceStreamTranscript];
+  settings: [settings: VoiceSettings];
 }
 
 interface ActiveStream {
@@ -395,6 +396,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   ) {
     const previous = this.#preferences.get();
     const saved = yield* this.#preferences.set(settings);
+    this.emit("settings", saved);
     if (saved.modelId === "tinyasr") {
       if (!voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
         yield* this.#clearAutoInstallSuppression();

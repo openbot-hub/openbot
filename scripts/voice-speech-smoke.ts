@@ -26,6 +26,7 @@ import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { parseSpeechInput, parseSpeechSettings } from "../src/main/ipc/voice-inputs";
+import { SelectionSpeech } from "../src/main/selection-speech";
 import { createSpeechDefaults } from "../src/main/speech-model-default";
 import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
@@ -181,7 +182,7 @@ async function checkDefaultModel(root: string): Promise<number> {
     SUPERTONIC_MODEL_FILES.map((file) => file.name),
   );
   const upgraded = defaultsFor(appleMac, ["en"], { models: "installed" });
-  assert.equal(upgraded().modelId, "supertonic-3");
+  assert.deepEqual(upgraded(), { modelId: "supertonic-3", recommendedModelId: "pokka-mini" });
   await writeEmptyFiles(
     installed["pokka-mini"],
     POKKA_MINI_MODEL_FILES.map((file) => file.name),
@@ -216,6 +217,59 @@ async function checkDefaultModel(root: string): Promise<number> {
   assert.equal(older.modelId, "supertonic-3");
   assert.equal(older.voice, "M3");
   return expected.length;
+}
+
+function checkKeptReaderModel(): (LocalSpeechModelId | null)[] {
+  let defaultModelId: LocalSpeechModelId = "pokka-mini";
+  const kept: (LocalSpeechModelId | null)[] = [];
+  const unused = () => assert.fail("The kept model check does not read text.");
+  const webContents = {
+    getURL: unused,
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
+    mainFrame: { detached: false, isDestroyed: () => false },
+    on: () => undefined,
+    send: unused,
+  };
+  const reader = new SelectionSpeech({
+    available: true,
+    getMainWindow: () => ({ webContents, once: () => undefined, isDestroyed: () => false }),
+    presentMainWindow: unused,
+    read: unused,
+    popup: null,
+    locale: () => "en",
+    shortcuts: { isRegistered: () => false, register: () => true, unregister: () => undefined },
+    shortcutInUse: () => false,
+    speech: {
+      getDefaults: () => ({ modelId: defaultModelId, recommendedModelId: defaultModelId }),
+      getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS }),
+      noteSelectionReading: unused,
+      prepareLocalModel: unused,
+      savedKeys: unused,
+      setKeepLoaded: (modelId) => kept.push(modelId),
+      speakCloud: unused,
+      speakLocal: unused,
+    },
+    notify: unused,
+  });
+  const keptAfter = (modelId: LocalSpeechModelId) => {
+    defaultModelId = modelId;
+    reader.refreshKeptModel();
+    return kept.at(-1);
+  };
+  assert.equal(keptAfter("pokka"), null, "the reader is off");
+  reader.configure({ shortcut: null, controls: null, keepLoaded: true });
+  assert.equal(kept.at(-1), "pokka", "the reader is on");
+  assert.equal(keptAfter("pokka-mini"), "pokka-mini", "the default model changed");
+  const { speed, voice, elevenLabsVoice, xaiVoice } = DEFAULT_SPEECH_SETTINGS;
+  const controls = { modelId: "supertonic-3", speed, voice, elevenLabsVoice, xaiVoice } as const;
+  reader.configure({ shortcut: null, controls, keepLoaded: true });
+  assert.equal(keptAfter("pokka"), "supertonic-3", "the person chose a model");
+  reader.configure({ shortcut: null, controls: null, keepLoaded: false });
+  assert.equal(keptAfter("pokka-mini"), null, "Keep the model loaded is off");
+  reader.destroy();
+  assert.equal(keptAfter("pokka"), null, "the reader is closed");
+  return kept;
 }
 
 async function checkAutoInstall(root: string): Promise<LocalSpeechModelId[]> {
@@ -314,6 +368,7 @@ async function main(): Promise<void> {
   try {
     const defaultModelCases = await checkDefaultModel(join(preferencesDirectory, "default-model"));
     const autoInstalled = await checkAutoInstall(join(preferencesDirectory, "auto-install"));
+    const keptReaderModels = checkKeptReaderModel();
     const defaultPauseMs = preferences.get().turnPauseMs;
     if (defaultPauseMs !== 1_500) throw new Error("The default pause changed.");
     const savedPauses: number[] = [];
@@ -414,7 +469,7 @@ async function main(): Promise<void> {
     }
     await writeFile(
       join(OUTPUT, "report.json"),
-      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultModelCases, autoInstalled, defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
+      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultModelCases, autoInstalled, keptReaderModels, defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
     );
     logger.info(`Report: ${join(OUTPUT, "report.json")}`);
   } finally {

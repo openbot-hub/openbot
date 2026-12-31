@@ -840,9 +840,11 @@ function decodeLocalSpeechModelId(value: unknown): LocalSpeechModelId {
 }
 
 export function decodeSpeechDefaults(value: unknown): SpeechDefaults {
-  const { modelId, candidates } = decodeRecord(value, "speech defaults");
-  if (!Array.isArray(candidates)) throw new Error("Invalid speech default candidates.");
-  return { modelId: decodeLocalSpeechModelId(modelId), candidates: candidates.map(decodeLocalSpeechModelId) };
+  const { modelId, recommendedModelId } = decodeRecord(value, "speech defaults");
+  return {
+    modelId: decodeLocalSpeechModelId(modelId),
+    recommendedModelId: decodeLocalSpeechModelId(recommendedModelId),
+  };
 }
 
 export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {

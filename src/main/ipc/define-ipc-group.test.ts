@@ -101,7 +101,7 @@ function registerVoice(
     cancelStream: payloadHandler(parseVoiceStream, () => undefined),
     getSpeechSettings: handler(() => DEFAULT_SPEECH_SETTINGS),
     setSpeechSettings: payloadHandler(parseSpeechSettings, (settings) => settings),
-    getSpeechDefaults: handler((): SpeechDefaults => ({ modelId: "supertonic-3", candidates: ["supertonic-3"] })),
+    getSpeechDefaults: handler((): SpeechDefaults => ({ modelId: "supertonic-3", recommendedModelId: "supertonic-3" })),
     getSpeechModelStatus: handler(() => SPEECH_READY),
     getSpeechModelStatuses: handler(() => [SPEECH_READY]),
     setSpeechApiKey: payloadHandler(parseSpeechApiKey, () => SPEECH_READY),

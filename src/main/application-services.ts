@@ -6805,7 +6805,14 @@ export async function createApplicationServices({
       })
     : null;
   if (selectionSpeech) {
-    teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => selectionSpeech.destroy());
+    const refreshKeptModel = () => selectionSpeech.refreshKeptModel();
+    const stopReaderLanguage = language.subscribe(refreshKeptModel);
+    voice.on("settings", refreshKeptModel);
+    teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => {
+      stopReaderLanguage();
+      voice.off("settings", refreshKeptModel);
+      selectionSpeech.destroy();
+    });
   }
   const wisper: WisperController | null = desktop
     ? new desktop.WisperController({
