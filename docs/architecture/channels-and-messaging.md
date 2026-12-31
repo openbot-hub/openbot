@@ -1368,6 +1368,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
   session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
   (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  A work note that the same rule (`isQuietAnswer`) makes quiet does not go into the "Working on it…" post:
+  the post keeps the earlier text and its Stop, and the next normal note shows again (#46481).
   Some models write a note about their own silence in place of the token, such as "I ended the turn with
   no text, as instructed." In a direct chat on a personal number, where the answer shows as a message from
   the owner, an answer is also quiet when it is only one short line of a known form: such a note, an
