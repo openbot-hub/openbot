@@ -66,7 +66,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #abortController: AbortController | null = null;
   readonly #languageDownloads = Semaphore.makeUnsafe(1);
   #languageAbort: AbortController | null = null;
-  #languagesRetryAt = 0;
+  readonly #languageRetryAt = new Map<string, number>();
+  #languageRemovals = 0;
   #stopping = false;
   #cancelled = false;
   #backgroundOnly = false;
@@ -204,29 +205,38 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     this: TinyAsrModelService,
     languages: readonly string[],
   ) {
+    const removals = this.#languageRemovals;
     const files = tinyAsrFilesForLanguages([TINYASR_DEFAULT_LANGUAGE, ...languages]);
-    const missing = Effect.filter(files, (file) => this.#isVerified(file).pipe(Effect.map((verified) => !verified)));
+    const wanted = Effect.filter(files, (file) =>
+      Date.now() < (this.#languageRetryAt.get(file.name) ?? 0)
+        ? Effect.succeed(false)
+        : this.#isVerified(file).pipe(Effect.map((verified) => !verified)),
+    );
+    if ((yield* wanted).length === 0) return;
     const download = Effect.gen({ self: this }, function* () {
-      const wanted = yield* missing;
-      if (this.#stopping || wanted.length === 0 || Date.now() < this.#languagesRetryAt) return;
+      const missing = yield* wanted;
       if (!(yield* this.#isComplete(tinyAsrPacksForLanguages([TINYASR_DEFAULT_LANGUAGE])))) return;
       const controller = new AbortController();
       this.#languageAbort = controller;
-      for (const file of wanted) yield* this.#downloadAndUnpack(file, controller.signal);
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          if (this.#languageAbort?.signal.aborted) return;
-          this.#languagesRetryAt = Date.now() + LANGUAGES_RETRY_MS;
-          logger.warn("Could not download the languages of a dictation.", downloadFailureReason(error.cause));
-        }),
-      ),
-    );
+      for (const file of missing) {
+        if (this.#stopping || removals !== this.#languageRemovals) return;
+        yield* this.#downloadAndUnpack(file, controller.signal).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (controller.signal.aborted) return;
+              this.#languageRetryAt.set(file.name, Date.now() + LANGUAGES_RETRY_MS);
+              logger.warn(`Could not download ${file.name} for a dictation.`, downloadFailureReason(error.cause));
+            }),
+          ),
+        );
+      }
+    });
     yield* this.#languageDownloads.withPermit(Effect.uninterruptible(download));
   }).bind(this);
 
   #withoutLanguageDownload<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
     return Effect.suspend(() => {
+      this.#languageRemovals += 1;
       this.#languageAbort?.abort();
       return this.#languageDownloads.withPermit(work);
     });

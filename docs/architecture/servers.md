@@ -993,16 +993,18 @@ a local model that is not on the host, the request starts its download and answe
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
 only. The browser extension uses it for the mic of its composer; the desktop on a joined server
-transcribes on its own computer, and the web client and the phone do not use it yet.
+transcribes on its own computer, the web client uses it when the browser cannot recognize the speech
+itself, and the phone does not use it yet.
 
 The optional query `languages` of this route gives up to three language codes that TinyASR knows,
 without English. It has no capability, because the protocol 10 list of a host has no free place (256
 names): a released host reads only the path and ignores the query. The browser extension and the web
-client send the languages of the browser. They count for that request only, and only when the host uses TinyASR and its
-language is Automatic: TinyASR then finds the language among English, the languages of the host and
-these. The host downloads a missing language without a change to the status of its model. A request
-waits 30 seconds for the download and then gets 409 `error.voice.host.preparing`. When a download
-fails, the host uses the languages that it has and tries again after 10 minutes.
+client send the languages of the browser. They count for that request only, and only when the host uses
+TinyASR and its language is Automatic: TinyASR then finds the language among English, the languages of
+the host and these. The host downloads a missing language without a change to the status of its model. A
+request waits at most 30 seconds for the download, then the host uses the languages that it has. When
+that gives no text, the answer is 409 `error.voice.host.preparing`. The host tries a file that failed
+again after 10 minutes.
 
 ### Agent import from a joined server
 

@@ -5549,7 +5549,9 @@ export async function createApplicationServices({
             if (status.phase === "ready" && (local || isGroqVoiceModelId(status.modelId)))
               return languagesReady.pipe(
                 Effect.flatMap((ready) =>
-                  ready ? voice.transcribe(audio, undefined, undefined, undefined, spokenLanguages) : refusal,
+                  voice
+                    .transcribe(audio, undefined, undefined, undefined, spokenLanguages)
+                    .pipe(Effect.flatMap((heard) => (heard.text || ready ? Effect.succeed(heard) : refusal))),
                 ),
               );
             return download

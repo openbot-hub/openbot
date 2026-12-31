@@ -340,7 +340,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       return true;
     const fiber = yield* this.#tinyAsr
       .addLanguages(languages)
-      .pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
+      .pipe(Effect.ignore, Effect.forkIn(this.#scope, { startImmediately: true }));
     return yield* Fiber.join(fiber).pipe(
       Effect.as(true),
       Effect.timeoutOrElse({ duration: SPOKEN_LANGUAGES_WAIT_MS, orElse: () => Effect.succeed(false) }),
