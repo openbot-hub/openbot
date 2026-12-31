@@ -1,5 +1,24 @@
 import type { SettingLinkId } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
+import {
+  Bell,
+  Brain,
+  CalendarClock,
+  FileText,
+  Folder,
+  Globe2,
+  Mail,
+  MousePointer2,
+  Palette,
+  Puzzle,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  toast,
+  UserRound,
+  Volume2,
+} from "@openbot/ui";
 import type { AgentMessage } from "@openbot/ui/data";
 import {
   AGENT_SETTING_LINK_ROWS,
@@ -11,6 +30,7 @@ import { SettingLinkCard } from "@openbot/ui/features/conversation/SettingLinkCa
 import { CreditIcon } from "@openbot/ui/features/credits/CreditIcon";
 import { CreditsExplainerDialog } from "@openbot/ui/features/credits/CreditsExplainerDialog";
 import { useText } from "@openbot/ui/text";
+import { Dynamic } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { useCreditModels } from "../credits/credits-context";
@@ -23,6 +43,7 @@ import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
 
 const ADMIN_ONLY_REMOTE_AGENT_SETTINGS: ReadonlySet<AgentSettingLinkId> = new Set([
+  "agent.instructions",
   "agent.access",
   "agent.computer-use",
   "agent.local-scripts",
@@ -32,10 +53,41 @@ const ADMIN_ONLY_REMOTE_AGENT_SETTINGS: ReadonlySet<AgentSettingLinkId> = new Se
   "agent.starts-new-chats",
   "agent.plan-card",
   "agent.auto-continue",
+  "agent.email-send",
   "agent.compaction-size",
   "agent.builtin-memory",
   "agent.backup-models",
+  "agent.delete",
 ]);
+
+const AGENT_SETTING_ICONS: Record<AgentSettingLinkId, typeof Settings> = {
+  "agent.profile": UserRound,
+  "agent.model": Sparkles,
+  "agent.backup-models": Sparkles,
+  "agent.chat-color": Palette,
+  "agent.voice": Volume2,
+  "agent.instructions": FileText,
+  "agent.memories": Brain,
+  "agent.skills": Puzzle,
+  "agent.routines": CalendarClock,
+  "agent.check-in": CalendarClock,
+  "agent.notification-level": Bell,
+  "agent.access": ShieldCheck,
+  "agent.computer-use": MousePointer2,
+  "agent.local-scripts": ShieldCheck,
+  "agent.folders": Folder,
+  "agent.busy-message": SlidersHorizontal,
+  "agent.browser-profile": Globe2,
+  "agent.new-chat": SlidersHorizontal,
+  "agent.delete-history": Trash2,
+  "agent.starts-new-chats": SlidersHorizontal,
+  "agent.plan-card": SlidersHorizontal,
+  "agent.auto-continue": SlidersHorizontal,
+  "agent.email-send": Mail,
+  "agent.compaction-size": SlidersHorizontal,
+  "agent.builtin-memory": Brain,
+  "agent.delete": Trash2,
+};
 
 export interface SettingLinkChatCardProps {
   settingId: SettingLinkId;
@@ -94,6 +146,7 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       return {
         title: t(row.title),
         path,
+        icon: AGENT_SETTING_ICONS[settingId],
         open: !agent
           ? undefined
           : adminOnly
@@ -102,13 +155,16 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
         note: agent ? undefined : t("chat.settingLink.agentChatOnly"),
       };
     }
-    if (settingId === "credits.explainer") return { title: "", path: [], open: undefined, note: undefined };
+    if (settingId === "credits.explainer")
+      return { title: "", path: [], icon: Settings, open: undefined, note: undefined };
     const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
+    const tab = navItem(target.tab);
     const open = props.appSettingOpener?.(settingId);
     if (settingId === "general.analytics" && view.props.runtime)
       return {
         title: t(target.row),
         path: [t("app.rail.settings"), t("webClient.settings.preferences.title")],
+        icon: tab.icon,
         open,
         note: undefined,
       };
@@ -117,19 +173,29 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       const tooOld = !open && (state === "online" || state === "incompatible");
       return {
         title: t(target.row),
-        path: [t("app.settingsPage.title")],
+        path: [t("app.rail.settings")],
+        icon: tab.icon,
         open,
         note: tooOld ? t("followUps.updateServer") : undefined,
       };
     }
     return {
       title: t(target.row),
-      path: [t("app.settingsPage.title"), t(navItem(target.tab).titleKey)],
+      path: [t("app.rail.settings"), t(tab.titleKey)],
+      icon: tab.icon,
       open,
       note: open || !view.props.runtime ? undefined : t("chat.settingLink.desktopOnly"),
     };
   };
-  return <SettingLinkCard title={card().title} path={card().path} onOpen={card().open} note={card().note} />;
+  return (
+    <SettingLinkCard
+      title={card().title}
+      path={card().path}
+      icon={<Dynamic component={card().icon} aria-hidden="true" />}
+      onOpen={card().open}
+      note={card().note}
+    />
+  );
 }
 
 export function useThreadSettingLinkCard() {

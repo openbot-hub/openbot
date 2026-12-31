@@ -61,6 +61,9 @@ import {
   workspaceExcludedFolders,
 } from "./workspace-sandbox";
 
+const OPENBOT_FEATURES_HELP =
+  "OpenBot features & settings (call openbot.show_setting before answering or asking for clarification whenever the user asks how to configure/set up/turn on/use OpenBot or names any of these): desktop (Glide [voice/screen overlay over other apps], Wisper [hold-key dictation into any app], Read aloud, Ask about the screen, Dynamic Island, Agent dock [floating screen-edge agent bar], Keyboard shortcuts, Voice/Dictation/Smart Turn/GPT & Gemini live voice, Proactivity, Notification rules, Mobile Connect/Tailscale, App behavior, Computer Use, Profile/Billing/License/Credits/Referral, Updates), server (Personality/Response style/Shared rules, Agent defaults, Memory/Hindsight/Mem0/Skill learning, Vault/Link/Crypto, Browser profiles/proxy, Custom providers/Ollama/ACP, Providers/accounts/pooling, Members/Permissions/SSO/SCIM, MCP access/Server links, Audit log, Storage/Data retention/Background processes, Sites, Calendar feed, Remote desktop, Transfer/Import, Email, CRM, Google apps, WhatsApp/Discord/Slack/Telegram), chats/apps (App Studio [build & share interactive web apps/games], Threads, Side questions, Channels/Handoffs, Google Meet, Workflows, Dashboards, Tables, Schedule, Library/Terminal, Browser extension, Obsidian plugin, Wrapped), phone (App lock, Gestures, Low power mode, Shortcuts/Android Assistant, Widgets/Quick actions, Apple Watch/Wear OS, CarPlay, Share extension, Live Activities, Only my voice). OpenBot bugs: openbot.send_feedback (found_by=agent).";
+
 const OUTPUT_GUIDANCE =
   "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
 
@@ -1025,7 +1028,7 @@ export function developerInstructionParts(
       agentContextInTurns ? undefined : agent.name,
       agentContextInTurns ? undefined : agent.title,
     ),
-    `${toolDispatchInstruction(agent, options, platform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. Help: openbot.show_setting; OpenBot bugs: openbot.send_feedback (found_by=agent). Check openbot.history_search/history_read before memory search.`,
+    `${toolDispatchInstruction(agent, options, platform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. ${OPENBOT_FEATURES_HELP} Check openbot.history_search/history_read before memory search.`,
     OPENBOT_REMIT_RULE,
     openBotInstructionPrecedenceRule(staticInstructionsFileName),
     openBotInitiativeRule(agent.provider === "claude" ? "AskUserQuestion" : "openbot.ask_user"),

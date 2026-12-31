@@ -985,9 +985,9 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "show_setting",
     description:
-      "Find an OpenBot/agent setting by keywords, then call again with one id to show a card that opens it (only user changes it).",
+      "Search OpenBot features, settings, and setup steps (desktop, web, server, agent, channel, phone, voice, shortcuts, billing); call again with one setting id to show its card (only user changes it).",
     shape: {
-      setting: z.string().min(1).max(200).describe("Setting id or feature keywords."),
+      setting: z.string().min(1).max(200).describe("Setting id or feature/configuration keywords."),
     },
   },
   {

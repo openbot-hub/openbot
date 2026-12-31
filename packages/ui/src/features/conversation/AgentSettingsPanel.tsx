@@ -369,10 +369,17 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   }
 
   createEffect(
-    () => props.reveal,
-    (reveal) => {
+    () => ({ reveal: props.reveal, legacyMemory: props.builtinMemoryEditable === true }),
+    ({ reveal, legacyMemory }) => {
       if (!reveal) return;
-      const row = AGENT_SETTING_LINK_ROWS[reveal.settingId];
+      const row =
+        reveal.settingId === "agent.builtin-memory" && legacyMemory
+          ? {
+              title: "agentSettings.builtinMemory.title" as const,
+              page: "advanced" as const,
+              match: "agentSettings.builtinMemory.title" as const,
+            }
+          : AGENT_SETTING_LINK_ROWS[reveal.settingId];
       const pageShown = untrack(page) === row.page;
       setPage(row.page);
       if (untrack(() => props.detailOpen)) return;

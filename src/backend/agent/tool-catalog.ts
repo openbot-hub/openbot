@@ -125,6 +125,7 @@ const OPENBOT_CATALOG_DOMAINS = [
   "health",
   "keys",
   "settings",
+  "features",
 ];
 
 function catalogNames(catalog: typeof BUILTIN_TOOL_CATALOG): string {

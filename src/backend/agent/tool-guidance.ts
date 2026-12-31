@@ -168,7 +168,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_feedback":
       return "Help first; OpenBot bugs only (not user/external/quota/sign-in). No invented steps or secrets/paths/chat; note public/anonymous. Once/issue; follow next. Security: https://github.com/openbot-hub/openbot/security/advisories/new; Q&A: https://github.com/openbot-hub/openbot/discussions.";
     case "show_setting":
-      return "Search settings before filing feedback; show best match and follow next.";
+      return "Search OpenBot features, settings, and server/channel/phone options before answering how to configure OpenBot or filing feedback; show best matching setting id card and follow next.";
     case "suggest_marketplace_app":
       return "Follow result.next; else name needed sign-in or Computer Use setting.";
     case "messaging_remember":
