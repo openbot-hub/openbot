@@ -117,8 +117,8 @@ export function Composer(props: {
   label: string;
   initial: string;
   initialTo?: readonly string[];
-  initialCc?: readonly string[];
-  initialBcc?: readonly string[];
+  initialCc?: readonly string[] | undefined;
+  initialBcc?: readonly string[] | undefined;
   inheritedCc?: readonly string[];
   inheritedBcc?: readonly string[];
   canBcc?: boolean;

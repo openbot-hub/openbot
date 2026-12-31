@@ -42,7 +42,7 @@ const ENCODED_HTML_LIMIT = Math.ceil(EMAIL_LIMITS.html * 1.4);
 export interface ReadMessage {
   message: EmailMessage;
   messageId: string | null;
-  parents?: string[];
+  parents?: string[] | undefined;
   at: number;
   onlyFormattingLost?: boolean;
 }
@@ -725,7 +725,7 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
     );
   const listed = [...(hints.listed ?? [])].reverse();
   const listedIds = [...new Set(listed.flatMap((item) => (item.messageId ? [item.messageId] : [])))];
-  const parentsWith = (items: readonly { parents?: readonly string[] }[]) =>
+  const parentsWith = (items: readonly { parents?: readonly string[] | undefined }[]) =>
     hints.confirmNoReply ? [] : [...listed, ...items].flatMap((item) => item.parents ?? []);
   const guessed = listedIds.length === 0 ? null : threadSearch(listedIds, parentsWith([]));
   const [groups, early] = yield* Effect.all(
