@@ -1603,7 +1603,9 @@ a paused workflow.
   (`email-matching.ts`): folder, sender (addresses or `@domain`), a word of the subject, and only
   mail with files. The watcher finds the mail on its own connection, and a second connection reads it.
   When that read finds nothing or has a temporary error, `email-arrivals.ts` opens the folder again and
-  reads again, up to 7 times in 9 minutes. The watcher gives only mail of the last 24 hours and skips mail
+  reads again, up to 7 times in 9 minutes. When the watcher's own connection does not return a new email, the
+  watcher asks again at each check for about 10 minutes, and later emails do not wait.
+  The watcher gives only mail of the last 24 hours and skips mail
   from the mailbox's own addresses. It also skips automatic replies (`Auto-Submitted: auto-replied`,
   `Precedence: auto_reply`) and other automatic mail from a mailbox of the same server, so two
   workflows cannot answer each other without end. The folder choice shows only the inbox and the
