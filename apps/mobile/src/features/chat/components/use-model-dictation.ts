@@ -518,6 +518,7 @@ export function useModelDictation({
         cutShort: false,
       };
       session.current = current;
+      const startedAt = performance.now();
       update("starting");
       const stillCurrent = () => owner === id && session.current === current && phaseRef.current === "starting";
       void (async () => {
@@ -580,7 +581,7 @@ export function useModelDictation({
             }
           };
           if (isIOS && retriesFirstStart && !listenedOnce.current)
-            await retryMicrophoneStart(startMicrophone, stillCurrent);
+            await retryMicrophoneStart(startMicrophone, stillCurrent, startedAt);
           else await startMicrophone();
           if (!stillCurrent()) return;
           listenedOnce.current = true;

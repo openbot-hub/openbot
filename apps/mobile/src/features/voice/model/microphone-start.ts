@@ -10,8 +10,12 @@ export function microphoneRefused(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ERR_CAPTURE";
 }
 
-export async function retryMicrophoneStart(start: () => Promise<void>, wanted: () => boolean): Promise<void> {
-  const lastTryAt = performance.now() + MICROPHONE_RETRY_LIMIT_MS - MICROPHONE_RETRY_MS;
+export async function retryMicrophoneStart(
+  start: () => Promise<void>,
+  wanted: () => boolean,
+  startedAt: number,
+): Promise<void> {
+  const lastTryAt = startedAt + MICROPHONE_RETRY_LIMIT_MS - MICROPHONE_RETRY_MS;
   for (let tries = 1; ; tries += 1) {
     try {
       await start();
