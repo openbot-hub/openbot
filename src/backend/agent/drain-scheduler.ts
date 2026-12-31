@@ -2979,7 +2979,7 @@ export class DrainScheduler {
   }
 
   readonly #openMainChat = Effect.fn("DrainScheduler.openMainChat")(function* (this: DrainScheduler, agentId: string) {
-    if (this.#store.get(agentId)?.threadId) return;
+    if (this.#store.get(agentId)?.threadId !== null) return;
     yield* this.#store.ensureThreadId(agentId).pipe(toDeliveryStartFailed);
     const agent = this.#store.get(agentId);
     if (agent) yield* drainStep(() => this.#mailboxSync.reconcilePersistedMailboxMessages(agent));
