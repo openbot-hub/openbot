@@ -1488,11 +1488,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                                                             {(link) => (
                                                               <SettingLinkChatCard
                                                                 settingId={link().settingId}
-                                                                agent={
-                                                                  channel || !props.agent
-                                                                    ? null
-                                                                    : { id: props.agent.id, name: props.agent.name }
-                                                                }
+                                                                agent={channel ? null : (props.agent ?? null)}
                                                                 onOpenAgentSetting={openAgentSettingRow}
                                                                 appSettingOpener={props.appSettingOpener}
                                                               />

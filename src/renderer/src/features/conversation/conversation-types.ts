@@ -65,7 +65,7 @@ import type { TeammateThreads } from "../../awaiting-replies";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { FirstTask } from "../onboarding/first-run-specialist-tasks";
 import type { HostGoogleAppsUsageCalls } from "../servers/google-apps-usage-store";
-import type { AppSettingLinkId } from "../settings/setting-link-targets";
+import type { AppSettingOpener } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
@@ -177,7 +177,7 @@ export interface ConversationProps {
   onOpenMarketplace?: (() => void) | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
   onOpenMarketplaceApp?: ((request: { appId: string; connect: boolean }) => void) | undefined;
-  appSettingOpener?: ((settingId: AppSettingLinkId) => (() => void) | undefined) | undefined;
+  appSettingOpener?: AppSettingOpener | undefined;
   onOpenDashboardPage?: ((pageId: string, trigger: HTMLElement | null) => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   onOpenMcpSignIn?: ((mcpServerId: string, trigger: HTMLElement | null) => void) | undefined;
