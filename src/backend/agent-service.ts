@@ -3639,18 +3639,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         modelTextMask: () => this.#mcp.modelTextMask(),
         ...(options.finishCheck === true
           ? {
-              checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
-              checkRoutineReport: (agentId: string, input: RoutineReportCheckInput) =>
-                this.#checkRoutineReport(agentId, input),
-              skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
+              checkFinish: (agentId: string, taskId: string | null, input: FinishCheckInput) =>
+                this.#checkFinish(agentId, taskId, input),
+              checkRoutineReport: (agentId: string, taskId: string | null, input: RoutineReportCheckInput) =>
+                this.#checkRoutineReport(agentId, taskId, input),
+              skipsFinishCheck: (agentId: string, taskId: string | null) =>
+                this.#sideRequestsShareEndpointCache(agentId, taskId),
               repeatsSpokenPart: (deliveryId: string) =>
                 this.#liveVoiceRelayed.get(deliveryId)?.repeats === "sent-part",
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
               activeRoutines: (agentId: string) => this.#routines.workingRoutines(agentId),
-              checkRoutineRest: (agentId: string, input: RoutineRestCheckInput) =>
-                this.#checkRoutineRest(agentId, input),
-              checkUnclearMessage: (agentId: string, input: UnclearMessageCheckInput) =>
-                this.#checkUnclearMessage(agentId, input),
+              checkRoutineRest: (agentId: string, taskId: string | null, input: RoutineRestCheckInput) =>
+                this.#checkRoutineRest(agentId, taskId, input),
+              checkUnclearMessage: (agentId: string, taskId: string | null, input: UnclearMessageCheckInput) =>
+                this.#checkUnclearMessage(agentId, taskId, input),
             }
           : {}),
         awaitsChannelResult: (agentId, taskId, turnIds) =>
@@ -5627,7 +5629,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, toLifecycleFailed("ask side question")).bind(this);
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(
-    function* (this: AgentService, agentId: string, input: FinishCheckInput) {
+    function* (this: AgentService, agentId: string, taskId: string | null, input: FinishCheckInput) {
       const agent = this.#store.get(agentId);
       if (!agent) return null;
       const file = yield* promptInstructionsFile(agent.workspacePath, []);
@@ -5637,7 +5639,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? { agentInstructions: this.#mcp.redactModelText(file.text), agentInstructionsTruncated: file.truncated }
           : {}),
       });
-      const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
+      const answer = yield* this.#backgroundJson(agentId, taskId, "finish-check", prompt, () => true);
       if (!answer) return null;
       const result = yield* decodeFinishCheckResult(answer.json);
       const source = stepSource(result);
@@ -5660,9 +5662,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkRoutineRest = Effect.fn("AgentService.checkRoutineRest")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: RoutineRestCheckInput,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "finish-check", routineRestCheckPrompt(input), () => true);
+    const answer = yield* this.#backgroundJson(
+      agentId,
+      taskId,
+      "finish-check",
+      routineRestCheckPrompt(input),
+      () => true,
+    );
     if (!answer) return false;
     const result = yield* decodeRoutineRestCheckResult(answer.json);
     const doesRest = routineDoesRest(result);
@@ -5673,9 +5682,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkUnclearMessage = Effect.fn("AgentService.checkUnclearMessage")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: UnclearMessageCheckInput,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "finish-check", unclearMessageCheckPrompt(input), () => true);
+    const answer = yield* this.#backgroundJson(
+      agentId,
+      taskId,
+      "finish-check",
+      unclearMessageCheckPrompt(input),
+      () => true,
+    );
     if (!answer) return null;
     const result = yield* decodeUnclearMessageCheckResult(answer.json);
     logger.info("A message check answered.", { agentId, hasMistake: result.hasMistake, model: answer.modelId });
@@ -5685,10 +5701,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkRoutineReport = Effect.fn("AgentService.checkRoutineReport")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: RoutineReportCheckInput,
   ) {
     const answer = yield* this.#backgroundJson(
       agentId,
+      taskId,
       "routine-report-check",
       routineReportCheckPrompt(input),
       () => true,
@@ -5722,7 +5740,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     taskId: string,
     request: string,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "thread-title", threadTitlePrompt(request), () =>
+    const answer = yield* this.#backgroundJson(agentId, taskId, "thread-title", threadTitlePrompt(request), () =>
       this.#tasks.isNaming(taskId),
     );
     if (!answer) return null;
@@ -5733,11 +5751,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #backgroundJson = Effect.fn("AgentService.backgroundJson")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     kind: "finish-check" | "routine-report-check" | "thread-title",
     prompt: string,
     stillWanted: () => boolean,
   ) {
-    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const agent = this.#sideRequestAgent(agentId, taskId);
     if (!agent || this.#stopping) return null;
     yield* this.#providers.ensureProvider(agent.provider);
     const models = this.agentModels(agent);
@@ -5761,8 +5780,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return model.id === agent.model && this.#endpoints.isEndpointModel(model.id, model.provider);
   }
 
-  #sideRequestsShareEndpointCache(agentId: string): boolean {
+  #sideRequestAgent(agentId: string, taskId: string | null): AgentSummary | undefined {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const lane = this.#laneOfTask(taskId);
+    const run = agent && lane ? lane.models.lastRunAgent(agent, lane.key, lane.threadId) : agent;
+    return run && this.#takesSideRequests(run) ? run : agent;
+  }
+
+  #takesSideRequests(run: AgentSummary): boolean {
+    const model = checkModel(run, this.agentModels(run));
+    return model !== null && providerRunsToolless(run.provider) && !this.#sharesAgentEndpointCache(run, model);
+  }
+
+  #sideRequestsShareEndpointCache(agentId: string, taskId: string | null): boolean {
+    const agent = this.#sideRequestAgent(agentId, taskId);
     const model = agent && checkModel(agent, this.agentModels(agent));
     return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
   }

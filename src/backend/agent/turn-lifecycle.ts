@@ -756,18 +756,28 @@ export interface TurnHooks {
   redactMcpKeepingUnscanned(text: string): string;
   modelTextMask(): ModelTextMask;
   finishGame(agent: AgentSummary, messageId: string | undefined): Effect.Effect<void>;
-  checkFinish?(agentId: string, input: FinishCheckInput): Effect.Effect<FinishCheckResult | null>;
+  checkFinish?(
+    agentId: string,
+    taskId: string | null,
+    input: FinishCheckInput,
+  ): Effect.Effect<FinishCheckResult | null>;
   checkRoutineReport?(
     agentId: string,
+    taskId: string | null,
     input: RoutineReportCheckInput,
   ): Effect.Effect<RoutineReportCheckResult | null, unknown>;
-  skipsFinishCheck?(agentId: string): boolean;
+  skipsFinishCheck?(agentId: string, taskId: string | null): boolean;
   repeatsSpokenPart?(deliveryId: string): boolean;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   activeRoutines?(agentId: string): readonly ActiveRoutine[];
-  checkRoutineRest?(agentId: string, input: RoutineRestCheckInput): Effect.Effect<boolean, unknown>;
+  checkRoutineRest?(
+    agentId: string,
+    taskId: string | null,
+    input: RoutineRestCheckInput,
+  ): Effect.Effect<boolean, unknown>;
   checkUnclearMessage?(
     agentId: string,
+    taskId: string | null,
     input: UnclearMessageCheckInput,
   ): Effect.Effect<UnclearMessageCheckResult | null, unknown>;
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
@@ -2278,7 +2288,7 @@ export class TurnLifecycle {
   ): boolean {
     return (
       this.#hooks.checkFinish !== undefined &&
-      this.#hooks.skipsFinishCheck?.(agentId) !== true &&
+      this.#hooks.skipsFinishCheck?.(agentId, taskId) !== true &&
       routineRunTurn(deliveries) &&
       deliveries.every(({ delivery }) => this.#openRoutineRun(delivery.id)) &&
       !this.#otherRequestWorkOpen(agentId, taskId) &&
@@ -2609,7 +2619,7 @@ export class TurnLifecycle {
     );
     return Effect.raceFirst(
       withScripts.pipe(
-        Effect.flatMap((complete) => check(agentId, complete)),
+        Effect.flatMap((complete) => check(agentId, taskId, complete)),
         Effect.timeoutOption(FINISH_CHECK_DEADLINE_MS),
         Effect.map((result) => (result._tag === "None" ? null : result.value)),
       ),
@@ -2681,7 +2691,7 @@ export class TurnLifecycle {
       Effect.flatMap((outcome) =>
         outcome.kind === "gap" && requestFromUser
           ? Effect.raceFirst(
-              this.#gapAfterMessageCheck(agentId, { request, answer: input.answer, openWork: outcome.gap }),
+              this.#gapAfterMessageCheck(agentId, taskId, { request, answer: input.answer, openWork: outcome.gap }),
               aborted,
             ).pipe(
               Effect.map(
@@ -2693,7 +2703,7 @@ export class TurnLifecycle {
       Effect.flatMap((outcome) => {
         const openWork = outcome.kind === "gap" ? [outcome.gap] : outcome.kind === "noVerdict" ? outcome.openWork : [];
         if (!requestFromUser || !openWork?.length) return Effect.succeed(outcome);
-        return Effect.raceFirst(this.#routineDoesRest(agentId, input, openWork), aborted).pipe(
+        return Effect.raceFirst(this.#routineDoesRest(agentId, taskId, input, openWork), aborted).pipe(
           Effect.map((ends) => (ends || !mayContinue() ? CHECK_ENDS : outcome)),
         );
       }),
@@ -2707,16 +2717,16 @@ export class TurnLifecycle {
   }
 
   readonly #gapAfterMessageCheck = Effect.fn("TurnLifecycle.gapAfterMessageCheck")(
-    function* (this: TurnLifecycle, agentId: string, input: UnclearMessageCheckInput) {
+    function* (this: TurnLifecycle, agentId: string, taskId: string | null, input: UnclearMessageCheckInput) {
       const check = this.#hooks.checkUnclearMessage;
       const result = check
-        ? yield* check(agentId, input).pipe(
+        ? yield* check(agentId, taskId, input).pipe(
             Effect.timeoutOrElse({ duration: UNCLEAR_MESSAGE_CHECK_DEADLINE_MS, orElse: () => Effect.succeed(null) }),
           )
         : null;
       return result === null ? input.openWork : openWorkAfterMessageCheck(result, input);
     },
-    (effect, agentId, input) =>
+    (effect, agentId, _taskId, input) =>
       effect.pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
@@ -2734,6 +2744,7 @@ export class TurnLifecycle {
     function* (
       this: TurnLifecycle,
       agentId: string,
+      taskId: string | null,
       { request, earlierAnswers, answer, clock }: FinishCheckInput,
       openWork: readonly string[],
     ) {
@@ -2746,7 +2757,7 @@ export class TurnLifecycle {
         name: redact(routine.name),
         task: redact(routine.task),
       }));
-      return yield* check(agentId, {
+      return yield* check(agentId, taskId, {
         request,
         ...(earlierAnswers ? { earlierAnswers } : {}),
         answer,
@@ -2798,7 +2809,7 @@ export class TurnLifecycle {
       });
     this.#reportChecks.set(turnId, { taskId, stopped: false });
     const result = yield* Effect.raceFirst(
-      Effect.suspend(() => check(agentId, input)).pipe(
+      Effect.suspend(() => check(agentId, taskId, input)).pipe(
         Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS),
         Effect.map(Option.getOrNull),
       ),
@@ -4369,14 +4380,14 @@ export class TurnLifecycle {
     deliveries: readonly DeliveryContext[],
     unfinished: { reply: string; notice: string },
   ): boolean {
+    const taskId = this.#taskForThread(agentId, threadId);
     if (
       this.#hooks.checkFinish === undefined ||
-      this.#hooks.skipsFinishCheck?.(agentId) === true ||
+      this.#hooks.skipsFinishCheck?.(agentId, taskId) === true ||
       !this.#continuesAlone(agentId) ||
       !this.#noAnswerNoticeThread(agentId, threadId)
     )
       return false;
-    const taskId = this.#taskForThread(agentId, threadId);
     if (
       routineRunTurn(deliveries) ||
       this.#planContinues(agentId, taskId, turnId, deliveries, unfinished.reply) === "no"
@@ -7333,7 +7344,7 @@ export class TurnLifecycle {
       const finishCheck: FinishCheckMode =
         checkedAnswer === undefined ||
         this.#hooks.checkFinish === undefined ||
-        this.#hooks.skipsFinishCheck?.(agentId) === true ||
+        this.#hooks.skipsFinishCheck?.(agentId, laneTaskId) === true ||
         (toolSteps.length === 0 &&
           instructionsChange === null &&
           !leavesWorkUndone(checkedAnswer) &&
@@ -7342,7 +7353,8 @@ export class TurnLifecycle {
           !continuesRecentWork)
           ? "no"
           : continueMode;
-      const canCheckFinish = this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId) !== true;
+      const canCheckFinish =
+        this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId, laneTaskId) !== true;
       const eventWaitOpen = this.#hooks.openWaitsInChat(agentId, laneTaskId).length > 0;
       const proposed =
         mayContinueRoutineRun && latestAssistant

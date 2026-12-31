@@ -3064,7 +3064,9 @@ restrict or block a number that it sees as automated.
   OpenBot sends the notice, the group name and the failure time to the linked number's “Message
   yourself” chat. The notice does not quote the group message. A custom notice also applies to
   direct chats that get failure notices. OpenBot marks the message ID of a failure notice so that
-  another OpenBot host can ignore the notice.
+  another OpenBot host can ignore the notice. One time a day, OpenBot shows the linked device as
+  online for 5 seconds, so that WhatsApp does not remove it. People who can see when the number is
+  online or was last seen can see this.
 
 Anyone whom the owner allowed can give the agents work. The agents run on the host with the access
 the user gave them. A hosted server that sleeps does not start for a WhatsApp message; WhatsApp keeps
