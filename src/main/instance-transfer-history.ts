@@ -142,7 +142,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
 ) {
   const index = yield* readIndex(archive, input.index, input.prefix);
   if (!index) {
-    warnings.push(sourceText("error.import.transferHistorySkipped", { name: input.agentName }));
+    warnings.unshift(sourceText("error.import.transferHistorySkipped", { name: input.agentName }));
     return;
   }
   const directory = join(input.scratch, randomUUID());

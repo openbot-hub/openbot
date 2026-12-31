@@ -1260,7 +1260,7 @@ export class InstanceTransferService {
       else warnings.push(sourceText("error.import.avatarSkipped", { name: agent.name }));
     }
     const histories = agents.map(({ key, name, history }) => ({ name, index: history, prefix: agentPrefix(key) }));
-    warnings.push(...(yield* missingHistory(archive, histories, manifest.channels)));
+    warnings.unshift(...(yield* missingHistory(archive, histories, manifest.channels)));
     const existing = new Set(this.options.agents.listAgents().map((agent) => agent.name.toLowerCase()));
     const staged: StagedTransfer = {
       token: randomUUID(),
@@ -1423,7 +1423,7 @@ export class InstanceTransferService {
           },
           warnings,
         ),
-        () => warnings.push(sourceText("error.import.transferHistorySkipped", { name: agent.name })),
+        () => warnings.unshift(sourceText("error.import.transferHistorySkipped", { name: agent.name })),
       );
     }
     const channelIds = new Map<string, string>();
