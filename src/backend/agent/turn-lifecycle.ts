@@ -2110,7 +2110,8 @@ export class TurnLifecycle {
       taskId !== null &&
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === agentId) &&
-      this.#hooks.startedThread(agentId, taskId)
+      (this.#hooks.startedThread(agentId, taskId) ||
+        deliveries.every(({ delivery }) => this.#mailbox.isTaskFollowUp(delivery.messageId)))
     );
   }
 

@@ -852,6 +852,26 @@ export class MailboxStore {
     return this.#queuedWithKeyPrefix(messageId, MESSAGE_TASK_KEY_PREFIX);
   }
 
+  hasOpenTaskFollowUp(agentId: string, taskId: string): boolean {
+    const messages = this.#messagesById();
+    return this.#openDeliveriesOf(agentId).some((delivery) => {
+      const message = messages.get(delivery.messageId);
+      return message?.taskId === taskId && message.expectsReply !== false && this.isTaskFollowUp(delivery.messageId);
+    });
+  }
+
+  turnServesTaskFollowUp(agentId: string, taskId: string, turnId: string): boolean {
+    const messages = this.#messagesById();
+    const requests = this.#deliveriesFor(agentId).flatMap((delivery) => {
+      const message = messages.get(delivery.messageId);
+      if (message?.taskId !== taskId || delivery.turnId === null) return [];
+      const followUp = message.expectsReply !== false && this.isTaskFollowUp(delivery.messageId);
+      return followUp || message.sender.kind === "user" ? [{ turnId: delivery.turnId, followUp }] : [];
+    });
+    const own = requests.filter((request) => request.turnId === turnId);
+    return own.length > 0 ? own.some(({ followUp }) => followUp) : (requests.at(-1)?.followUp ?? false);
+  }
+
   taskIdForKey(key: string): string | null {
     const messageId = this.#state.idempotency[key];
     return messageId ? (this.#messageById(messageId)?.taskId ?? null) : null;

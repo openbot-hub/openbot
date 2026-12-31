@@ -2763,6 +2763,15 @@ memory only: a restart before the next prompt loses it, and the interrupted requ
 Before this change, the stop queued a message for the target. `INTERRUPT_NOTICE_END` in `mailbox-store.ts`
 still finds the messages that an older version stored.
 
+The main chat of an agent can continue a thread that the user opened, also a branch (#7481). The note of open
+threads in a main chat turn lists these threads with "opened by the user", and `message_task` accepts them
+(`AgentTasks.#openedByUser`). The thread keeps its owner: `close_task` refuses it, automatic archive does not
+change, and the agent closes it only when the user asks. Threads of a routine, a workflow, an MCP app or a
+teammate are not in the note and `message_task` refuses them. A turn in a thread of the user reports to the main
+chat only when it serves a `message_task` that expects a reply (`MailboxStore.turnServesTaskFollowUp`). A turn
+that the agent started itself follows the last request in the thread, so the answers to the user's own messages
+stay in the thread. A thread of the user counts as work of the main chat only while it serves such a message.
+
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
 limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
