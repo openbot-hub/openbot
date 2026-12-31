@@ -119,7 +119,7 @@ export class DesktopMemory implements HostMemory {
   }
 }
 
-export function windowsPressure(freeBytes: number): number {
+export function windowsPressure(freeBytes: number): 1 | 2 | 4 {
   if (freeBytes <= 0 || freeBytes >= WINDOWS_NORMAL_BYTES) return PRESSURE_NORMAL;
   return freeBytes < WINDOWS_CRITICAL_BYTES ? PRESSURE_CRITICAL : PRESSURE_WARNING;
 }
