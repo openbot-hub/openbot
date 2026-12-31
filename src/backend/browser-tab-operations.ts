@@ -873,6 +873,7 @@ export const runTabFillFields = Effect.fn("BrowserTab.fillFields")(function* (
       active.diagnostics.action({ action: "fill_fields", outcome: "error", detail });
     };
     return run.pipe(
+      failWhenTabCloses(active),
       Effect.onInterrupt(() => Effect.sync(() => reportError("interrupted"))),
       Effect.match({
         onFailure(error) {

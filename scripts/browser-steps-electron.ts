@@ -184,8 +184,18 @@ async function main(): Promise<void> {
       recordCases(`closed-tab-ends-${wait}-wait`);
     }
 
+    const fieldsSchema = z.object({
+      revision: z.number(),
+      elements: z.array(z.object({ ref: z.string(), name: z.string() })),
+    });
     const closeAfterReply = async (reply: number, tool: string, args: { deltaY?: number; script?: string }) => {
       const { tab, contents } = await open("/form");
+      const page = fieldsSchema.parse(
+        parseBrowserToolText(toolText(await call("snapshot", { tabId: tab.id, image: "never", full: true }))),
+      );
+      const ref = page.elements.find((element) => element.name === "Query")?.ref;
+      assert(ref, "The form has no Query field.");
+      const fields = tool === "fill_fields" ? { revision: page.revision, fields: [{ ref, text: "shoes" }] } : {};
       const send = contents.debugger.sendCommand.bind(contents.debugger);
       let replies = 0;
       let closed = false;
@@ -201,13 +211,14 @@ async function main(): Promise<void> {
         if (answer.status === "rejected") throw answer.reason;
         return answer.value;
       };
-      const result = await call(tool, { tabId: tab.id, ...args });
+      const result = await call(tool, { tabId: tab.id, ...fields, ...args });
       if (!closed) await close(tab.id);
       return { closed, result };
     };
     for (const [tool, args, kept] of [
       ["screenshot", {}, undefined],
       ["scroll", { deltaY: 10 }, /"closed":true/u],
+      ["fill_fields", {}, /"inputCompleted":true.*"reason":"tab_closed"/u],
       ["run_script", { script: "return 'kept';" }, /"status":"completed","value":"kept"/u],
     ] as const) {
       let keptResults = 0;
@@ -215,6 +226,7 @@ async function main(): Promise<void> {
         const { closed, result } = await closeAfterReply(reply, tool, args);
         if (!closed) break;
         if (kept?.test(toolText(result))) keptResults += 1;
+        else assert.equal(keptResults, 0, `${tool} lost its result at reply ${reply}: ${toolText(result)}`);
       }
       assert(!kept || keptResults > 0, `${tool} lost its result when the tab closed.`);
       recordCases(`closed-tab-ends-${tool}`);
