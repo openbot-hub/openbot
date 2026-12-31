@@ -38,8 +38,11 @@ async function checkBlocked(page: Page) {
     .waitFor();
   await page.screenshot({ path: resolve(OUT, "blocked.png") });
   assert.deepEqual(await brokenPictures(page), [], "A blocked picture shows as a broken picture.");
-  const row = await mail.getByRole("cell", { name: "example/website", exact: true }).boundingBox();
-  assert.ok(row && row.height <= 32, `The row of the small icon is ${row?.height} px high.`);
+  for (const name of ["example/website", "example-branch"]) {
+    const row = await mail.getByRole("cell", { name, exact: true }).boundingBox();
+    assert.ok(row && row.height <= 32, `The row "${name}" with a small icon is ${row?.height} px high.`);
+  }
+  assert.equal(await mail.getByText("-icon-icon").count(), 0);
   checks.push("Blocked pictures show no broken picture, and a small icon does not stretch its row.");
 
   for (const label of [...LABELS, "Signature logo"]) {
@@ -49,6 +52,11 @@ async function checkBlocked(page: Page) {
   }
   assert.equal(await mail.getByText("Attached badge").count(), 1);
   assert.equal(await mail.getByText("Attached badge").isVisible(), false);
+  assert.equal(
+    await mail.getByText("Acme Security dark").count(),
+    0,
+    "A picture that the sender hides shows its text.",
+  );
   assert.deepEqual(requests, [], "A blocked picture was requested.");
   checks.push("The text of a logo, of links with only a picture and of an attached picture that fails is on one line.");
   checks.push("No blocked picture was requested.");
@@ -68,7 +76,7 @@ async function checkLink(page: Page) {
 async function checkShown(page: Page) {
   await page.getByRole("button", { name: "Show pictures" }).click();
   const mail = mailOf(page);
-  for (const name of ["repository-icon-icon", "Attached badge", ...LABELS])
+  for (const name of ["repository-icon-icon", "branch-icon-icon", "Attached badge", ...LABELS])
     await mail.getByRole("img", { name, exact: true }).waitFor();
   await page.waitForFunction(() =>
     [...(document.querySelector<HTMLIFrameElement>("iframe.email-html-frame")?.contentDocument?.images ?? [])].every(
@@ -78,7 +86,9 @@ async function checkShown(page: Page) {
   await page.screenshot({ path: resolve(OUT, "shown.png") });
   assert.deepEqual(
     [...new Set(requests)].sort(),
-    ["button", "help", "logo", "news", "repo"].map((name) => `${PICTURE_SITE}${name}.png`),
+    ["arrow", "branch", "button", "help", "logo-dark", "logo", "news", "pixel", "repo"].map(
+      (name) => `${PICTURE_SITE}${name}.png`,
+    ),
   );
   for (const label of LABELS) assert.equal(await mail.getByText(label, { exact: true }).count(), 0);
   checks.push("Show pictures loads each picture and removes its text.");
@@ -90,7 +100,7 @@ const browser = await chromium.launch({
   ...(browserExecutable ? { executablePath: browserExecutable } : { channel: "chrome" }),
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1300 } });
   page.setDefaultTimeout(15_000);
   await page.route(`${PICTURE_SITE}**`, (route) => {
     requests.push(route.request().url());
