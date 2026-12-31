@@ -95,6 +95,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "Okunmadı olarak işaretle",
   "sidebar.agentMenu.mute": "Ajanı sessize al",
   "sidebar.agentMenu.unmute": "Ajanın sesini aç",
+  "sidebar.agentMenu.unmuteForEveryone": "Herkes için sesi aç",
+  "sidebar.agentMenu.mutedForEveryone": "Herkes için sessizde",
   "sidebar.agentMenu.delete": "Ajanı kaldır",
   "sidebar.agentMenu.hide": "Ajanı gizle",
   "sidebar.agentMenu.restore": "Geri yükle",

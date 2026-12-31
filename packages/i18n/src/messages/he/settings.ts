@@ -313,6 +313,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "יש לעדכן את OpenBot בשרת הזה כדי לבחור סוכנים",
   "settings.notificationMatrix.loading": "טוען סוכנים…",
   "settings.notificationMatrix.loadFailed": "לא ניתן לטעון את הסוכנים של השרת הזה.",
+  "settings.notificationMatrix.offForEveryone": "כבוי לכולם בשרת הזה",
+  "settings.notificationMatrix.turnOn": "הפעלה",
+  "settings.notificationMatrix.turnOnFor": "הפעלת התראות של {name} לכולם בשרת הזה",
   "settings.notificationRules.defaultsDescription":
     "הפעילו כל סוג התראה שאתם רוצים. זו ברירת המחדל לכל השרתים, הסוכנים והערוצים.",
   "settings.notificationRules.groupNeedsMe": "כשסוכן צריך אותי",

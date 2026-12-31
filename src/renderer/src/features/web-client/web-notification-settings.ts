@@ -1,4 +1,5 @@
 import {
+  type AgentAccessSnapshot,
   type AgentNotificationLevelsSnapshot,
   agentNotificationLevelMap,
   type ClientAgentSummary,
@@ -12,6 +13,7 @@ import type {
 } from "@openbot/ui/features/settings/NotificationMatrix";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore } from "solid-js";
+import { agentIdsToTurnOn } from "../servers/agent-manage-access";
 import { createNotificationRulesModel, serverKeepsOnlyMyAgents } from "../settings/notification-rules-store";
 import { isHostAgentPicture, shownAgentPicture } from "./web-agent-pictures";
 import type { createWebServerNotifications } from "./web-notification-preferences";
@@ -22,6 +24,7 @@ interface HostLevelsEntry {
   agents: ClientAgentSummary[];
   levels: AgentNotificationLevelsSnapshot | null;
   pictures: Record<string, string>;
+  turnOnAgentIds: string[];
 }
 
 export function createWebNotificationSettings(options: {
@@ -32,7 +35,6 @@ export function createWebNotificationSettings(options: {
     | "notificationSettings"
     | "setHostAgentNotificationLevel"
     | "setOwnServerNotificationLevel"
-    | "updateAgent"
     | "notificationRulesSettings"
     | "setNotificationDefaults"
     | "setNotificationException"
@@ -40,6 +42,8 @@ export function createWebNotificationSettings(options: {
     | "hostAgentPicture"
   >;
   openHostId: () => string | null;
+  readAgentAccess: (hostId: string) => Promise<AgentAccessSnapshot>;
+  turnOnAgent: (agentId: string) => Promise<void>;
   notifications: ReturnType<typeof createWebServerNotifications>;
   setLocalLevel: (hostId: string, level: ServerNotificationLevel) => void;
   setMuted: (hostId: string, muted: boolean, durationMs?: number) => void;
@@ -48,7 +52,19 @@ export function createWebNotificationSettings(options: {
 }) {
   const [entries, setEntries] = createStore<Record<string, HostLevelsEntry>>({});
   const generations = new Map<string, number>();
+  const turnOnIds = async (hostId: string, agents: readonly ClientAgentSummary[]): Promise<string[]> =>
+    hostId === options.openHostId()
+      ? agentIdsToTurnOn(
+          agents,
+          options.servers().find((server) => server.id === hostId),
+          options.readAgentAccess,
+        )
+      : [];
   const unsupported = () => new Error(currentText().t("error.team.notificationRulesUnsupported"));
+  const turnOn = async (hostId: string, agentId: string): Promise<void> => {
+    if (hostId !== options.openHostId()) throw unsupported();
+    await options.turnOnAgent(agentId);
+  };
   const rules = createNotificationRulesModel({
     visible: options.visible,
     servers: () =>
@@ -63,7 +79,9 @@ export function createWebNotificationSettings(options: {
     io: {
       read: async (hostId) => {
         const read = options.runtime.notificationRulesSettings;
-        return read ? read(hostId) : { rules: null, agents: [], channels: [] };
+        if (!read) return { rules: null, agents: [], channels: [], turnOnAgentIds: [] };
+        const settings = await read(hostId);
+        return { ...settings, turnOnAgentIds: await turnOnIds(hostId, settings.agents) };
       },
       setDefaults: async (hostId, defaults) => {
         const write = options.runtime.setNotificationDefaults;
@@ -80,6 +98,7 @@ export function createWebNotificationSettings(options: {
         if (!write) throw unsupported();
         return write(hostId, { scope, id });
       },
+      turnOnAgent: turnOn,
     },
     onRules: options.onRulesWritten,
   });
@@ -103,14 +122,16 @@ export function createWebNotificationSettings(options: {
         agents: draft[hostId]?.agents ?? [],
         levels: draft[hostId]?.levels ?? null,
         pictures: draft[hostId]?.pictures ?? {},
+        turnOnAgentIds: [],
       };
     });
     try {
       if (!read) return markFailed(hostId, generation);
       const { agents, levels } = await read(hostId);
+      const turnOnAgentIds = await turnOnIds(hostId, agents);
       if (generations.get(hostId) !== generation) return;
       setEntries((draft) => {
-        draft[hostId] = { status: "ready", agents, levels, pictures: draft[hostId]?.pictures ?? {} };
+        draft[hostId] = { status: "ready", agents, levels, pictures: draft[hostId]?.pictures ?? {}, turnOnAgentIds };
       });
       options.notifications.setSyncedLevel(hostId, levels?.server ?? null);
       void loadPictures(hostId, generation, agents);
@@ -172,20 +193,18 @@ export function createWebNotificationSettings(options: {
     const levels = entry.levels;
     if (!levels) return { status: "unsupported" };
     const own = agentNotificationLevelMap(levels);
-    const open = hostId === options.openHostId();
     return {
       status: "ready",
-      agents: entry.agents
-        .filter((agent) => agent.notifications || open)
-        .map((agent) => ({
-          id: agent.id,
-          name: agent.name,
-          detail: agent.title,
-          avatarSeed: agent.avatarSeed,
-          avatarHue: agent.avatarHue,
-          avatarUrl: shownAgentPicture(agent.avatarUrl, entry.pictures[`${agent.id} ${agent.avatarUrl}`]),
-          level: own.get(agent.id) ?? null,
-        })),
+      agents: entry.agents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        detail: agent.title,
+        avatarSeed: agent.avatarSeed,
+        avatarHue: agent.avatarHue,
+        avatarUrl: shownAgentPicture(agent.avatarUrl, entry.pictures[`${agent.id} ${agent.avatarUrl}`]),
+        level: own.get(agent.id) ?? null,
+        offForEveryone: agent.notifications ? undefined : { canTurnOn: entry.turnOnAgentIds.includes(agent.id) },
+      })),
     };
   }
 
@@ -218,9 +237,10 @@ export function createWebNotificationSettings(options: {
     const levels = await write(hostId, { agentId, level });
     rememberLevels(hostId, levels);
     options.onLevelsWritten(hostId, levels);
-    const agent = entries[hostId]?.agents.find((candidate) => candidate.id === agentId);
-    if (level === null || !agent || agent.notifications || hostId !== options.openHostId()) return;
-    await options.runtime.updateAgent({ agentId, notifications: true });
+  }
+
+  async function turnOnAgent(hostId: string, agentId: string): Promise<void> {
+    await turnOn(hostId, agentId);
     setEntries((draft) => {
       const turnedOn = draft[hostId]?.agents.find((candidate) => candidate.id === agentId);
       if (turnedOn) turnedOn.notifications = true;
@@ -240,6 +260,7 @@ export function createWebNotificationSettings(options: {
     matrixServers,
     setServerLevel,
     setAgentLevel,
+    turnOnAgent,
     mute,
     unmute,
     retry: (hostId: string) => void load(hostId),

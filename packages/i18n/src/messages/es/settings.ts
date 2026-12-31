@@ -321,6 +321,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Actualiza OpenBot en este servidor para elegir agentes",
   "settings.notificationMatrix.loading": "Cargando agentes…",
   "settings.notificationMatrix.loadFailed": "No se pudieron cargar los agentes de este servidor.",
+  "settings.notificationMatrix.offForEveryone": "Desactivado para todos en este servidor",
+  "settings.notificationMatrix.turnOn": "Activar",
+  "settings.notificationMatrix.turnOnFor": "Activar las notificaciones de {name} para todos en este servidor",
   "settings.notificationRules.defaultsDescription":
     "Activa cada tipo de notificación que quieras. Es lo predeterminado para todos los servidores, agentes y canales.",
   "settings.notificationRules.groupNeedsMe": "Cuando un agente me necesita",

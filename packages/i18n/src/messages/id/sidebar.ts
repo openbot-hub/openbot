@@ -92,6 +92,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "Tandai belum dibaca",
   "sidebar.agentMenu.mute": "Bisukan agen",
   "sidebar.agentMenu.unmute": "Bunyikan agen",
+  "sidebar.agentMenu.unmuteForEveryone": "Bunyikan untuk semua",
+  "sidebar.agentMenu.mutedForEveryone": "Dibisukan untuk semua",
   "sidebar.agentMenu.delete": "Hapus agen",
   "sidebar.agentMenu.hide": "Sembunyikan agen",
   "sidebar.agentMenu.restore": "Pulihkan",

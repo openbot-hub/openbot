@@ -92,6 +92,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "标为未读",
   "sidebar.agentMenu.mute": "静音助手",
   "sidebar.agentMenu.unmute": "取消静音",
+  "sidebar.agentMenu.unmuteForEveryone": "为所有人取消静音",
+  "sidebar.agentMenu.mutedForEveryone": "已对所有人静音",
   "sidebar.agentMenu.delete": "删除智能体",
   "sidebar.agentMenu.hide": "隐藏智能体",
   "sidebar.agentMenu.restore": "还原",

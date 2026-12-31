@@ -22,6 +22,7 @@ import {
 } from "@openbot/team-client/notification-rules";
 import type { NotificationRulesServer } from "@openbot/ui/features/settings/NotificationRules";
 import { createEffect, createMemo, createStore, onSettled } from "solid-js";
+import { agentIdsToTurnOn } from "../servers/agent-manage-access";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { settingsPort } from "./settings-port";
 
@@ -29,6 +30,7 @@ interface NotificationRulesRead {
   rules: NotificationRules | null;
   agents: readonly ClientAgentSummary[];
   channels: readonly ChannelSummary[];
+  turnOnAgentIds: readonly string[];
 }
 
 export interface NotificationRulesIo {
@@ -36,6 +38,7 @@ export interface NotificationRulesIo {
   setDefaults: (serverId: string, defaults: NotificationDefaults) => Promise<NotificationRules>;
   setException: (serverId: string, exception: NotificationException) => Promise<NotificationRules>;
   removeException: (serverId: string, scope: NotificationScope, id: string) => Promise<NotificationRules>;
+  turnOnAgent: (serverId: string, agentId: string) => Promise<void>;
 }
 
 export interface NotificationRulesServerInfo {
@@ -52,6 +55,7 @@ interface ServerRulesEntry {
   rules: NotificationRules | null;
   agents: ClientAgentSummary[];
   channels: ChannelSummary[];
+  turnOnAgentIds: string[];
 }
 
 export function serverKeepsNotificationRules(server: ServerSummary): boolean {
@@ -129,6 +133,7 @@ export function createNotificationRulesModel(options: {
           rules: previous?.rules ?? null,
           agents: previous?.agents ?? [],
           channels: previous?.channels ?? [],
+          turnOnAgentIds: previous?.turnOnAgentIds ?? [],
         };
       });
     try {
@@ -140,6 +145,7 @@ export function createNotificationRulesModel(options: {
           rules: read.rules ? withPending(serverId, read.rules) : null,
           agents: [...read.agents],
           channels: [...read.channels],
+          turnOnAgentIds: [...read.turnOnAgentIds],
         };
       });
       if (read.rules) options.onRules?.(serverId, read.rules);
@@ -307,6 +313,14 @@ export function createNotificationRulesModel(options: {
     );
   }
 
+  async function turnOnAgent(serverId: string, agentId: string): Promise<void> {
+    await options.io.turnOnAgent(serverId, agentId);
+    setEntries((draft) => {
+      const agent = draft[serverId]?.agents.find((candidate) => candidate.id === agentId);
+      if (agent) agent.notifications = true;
+    });
+  }
+
   function applyRules(serverId: string, rules: NotificationRules): void {
     if (!entries[serverId]) return;
     setRules(serverId, rules);
@@ -338,6 +352,9 @@ export function createNotificationRulesModel(options: {
             avatarSeed: agent.avatarSeed,
             avatarHue: agent.avatarHue,
             avatarUrl: agent.avatarUrl,
+            offForEveryone: agent.notifications
+              ? undefined
+              : { canTurnOn: entry?.turnOnAgentIds.includes(agent.id) ?? false },
           })),
           channels: (entry?.channels ?? [])
             .filter((channel) => !channel.archived)
@@ -353,6 +370,7 @@ export function createNotificationRulesModel(options: {
     setDefaults,
     setException,
     removeException,
+    turnOnAgent,
     applyRules,
     reloadQuietly,
     retry: (serverId: string) => void load(serverId),
@@ -395,12 +413,17 @@ export function createNotificationRulesStore(options: {
           port.listAgents(serverId).then(withoutStudioProjects),
           port.listChannels(serverId).catch((): ChannelSummary[] => []),
         ]);
-        return { rules, agents, channels };
+        const server = options.servers().find((candidate) => candidate.id === serverId);
+        const turnOnAgentIds = await agentIdsToTurnOn(agents, server, settingsPort().hostAdmin.getAgentAccess);
+        return { rules, agents, channels, turnOnAgentIds };
       },
       setDefaults: (serverId, defaults) => settingsPort().agent.setNotificationDefaults({ defaults }, serverId),
       setException: (serverId, exception) => settingsPort().agent.setNotificationException({ exception }, serverId),
       removeException: (serverId, scope, id) =>
         settingsPort().agent.removeNotificationException({ scope, id }, serverId),
+      turnOnAgent: async (serverId, agentId) => {
+        await settingsPort().agent.updateAgent({ agentId, notifications: true }, serverId);
+      },
     },
   });
 

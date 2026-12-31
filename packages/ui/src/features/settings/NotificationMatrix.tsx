@@ -21,7 +21,7 @@ import {
   X,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentFace } from "../agents/AgentFace";
@@ -33,6 +33,11 @@ export interface NotificationMatrixAgent extends Pick<AgentProfile, "avatarSeed"
   name: string;
   detail: string;
   level: ServerNotificationLevel | null;
+  offForEveryone?: AgentOffForEveryone | undefined;
+}
+
+export interface AgentOffForEveryone {
+  canTurnOn: boolean;
 }
 
 export type NotificationMatrixAgents =
@@ -58,6 +63,7 @@ export interface NotificationMatrixProps {
   device: "computer" | "browser";
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
   onSetAgentLevel: (serverId: string, agentId: string, level: ServerNotificationLevel | null) => Promise<void>;
+  onTurnOnAgent: (serverId: string, agentId: string) => Promise<void>;
   onMute: (serverId: string, durationMs: number | null) => Promise<void>;
   onUnmute: (serverId: string) => Promise<void>;
   onRetry?: ((serverId: string) => void) | undefined;
@@ -99,6 +105,27 @@ export function createNotificationChange() {
   }
 
   return { showFailure, run };
+}
+
+export function TurnOnAgentButton(props: { name: string; onTurnOn: () => Promise<void> }) {
+  const { t } = useText();
+  const { run } = createNotificationChange();
+  const [pending, setPending] = createSignal(false);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending()}
+      aria-label={t("settings.notificationMatrix.turnOnFor", { name: props.name })}
+      onClick={() => {
+        setPending(true);
+        run(() => props.onTurnOn().finally(() => setPending(false)));
+      }}
+    >
+      {t("settings.notificationMatrix.turnOn")}
+    </Button>
+  );
 }
 
 export function NotificationMatrix(props: NotificationMatrixProps) {
@@ -193,8 +220,10 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
           onCleanup(() => serverCards.delete(serverId));
           const agents = () => readyAgents(server().agents) ?? [];
           const agentsOpen = () => !server().offline && serverLevel(server()) !== "nothing";
-          const ownLevels = () => agents().filter((agent) => agentLevel(server(), agent) !== null);
-          const serverLevelAgents = () => agents().filter((agent) => agentLevel(server(), agent) === null);
+          const offAgents = () => agents().filter((agent) => agent.offForEveryone);
+          const onAgents = () => agents().filter((agent) => !agent.offForEveryone);
+          const ownLevels = () => onAgents().filter((agent) => agentLevel(server(), agent) !== null);
+          const serverLevelAgents = () => onAgents().filter((agent) => agentLevel(server(), agent) === null);
           return (
             <ItemGroup
               class="settings-modal-card"
@@ -234,6 +263,27 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                 </ItemActions>
               </Item>
               <Show when={agentsOpen()}>
+                <For each={offAgents()} keyed={(agent) => agent.id}>
+                  {(agent) => (
+                    <Item class="settings-modal-row notification-matrix-agent" size="compact">
+                      <ItemMedia>
+                        <AgentFace agent={agent()} size="sm" />
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>{agent().name}</ItemTitle>
+                        <ItemDescription>{t("settings.notificationMatrix.offForEveryone")}</ItemDescription>
+                      </ItemContent>
+                      <Show when={agent().offForEveryone?.canTurnOn}>
+                        <ItemActions>
+                          <TurnOnAgentButton
+                            name={agent().name}
+                            onTurnOn={() => props.onTurnOnAgent(server().id, agent().id)}
+                          />
+                        </ItemActions>
+                      </Show>
+                    </Item>
+                  )}
+                </For>
                 <For each={ownLevels()} keyed={(agent) => agent.id}>
                   {(agent) => (
                     <Item class="settings-modal-row notification-matrix-agent" size="compact">

@@ -67,6 +67,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",
   "mobile.agent.menu.mute": "ปิดเสียง",
   "mobile.agent.menu.unmute": "เปิดเสียง",
+  "mobile.agent.menu.unmuteForEveryone": "เปิดเสียงสำหรับทุกคน",
+  "mobile.agent.menu.mutedForEveryone": "ปิดเสียงสำหรับทุกคนแล้ว",
   "mobile.agent.menu.hide": "ซ่อน",
   "mobile.agent.menu.info": "ข้อมูล",
   "mobile.agent.menu.more": "เพิ่มเติม",

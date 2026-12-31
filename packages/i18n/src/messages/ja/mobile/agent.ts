@@ -68,6 +68,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "未読にする",
   "mobile.agent.menu.mute": "ミュート",
   "mobile.agent.menu.unmute": "ミュートを解除",
+  "mobile.agent.menu.unmuteForEveryone": "全員のミュートを解除",
+  "mobile.agent.menu.mutedForEveryone": "全員に対してミュート中",
   "mobile.agent.menu.hide": "非表示",
   "mobile.agent.menu.info": "情報",
   "mobile.agent.menu.more": "その他",

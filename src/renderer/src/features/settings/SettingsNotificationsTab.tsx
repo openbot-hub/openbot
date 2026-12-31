@@ -69,6 +69,7 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
           onSetDefaults={props.rules.setDefaults}
           onSetException={props.rules.setException}
           onRemoveException={props.rules.removeException}
+          onTurnOnAgent={props.rules.turnOnAgent}
           onRetry={props.rules.retry}
           focusRequest={rulesFocus()}
           menuMount={props.menuMount}
@@ -90,6 +91,7 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
             device="computer"
             onSetServerLevel={props.onSetServerLevel}
             onSetAgentLevel={props.levels.setAgentLevel}
+            onTurnOnAgent={props.levels.turnOnAgent}
             onMute={(serverId, durationMs) =>
               durationMs === null
                 ? props.onSetServerMuted(serverId, true)

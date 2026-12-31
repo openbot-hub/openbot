@@ -276,6 +276,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อเลือกเอเจนต์",
   "settings.notificationMatrix.loading": "กำลังโหลดเอเจนต์…",
   "settings.notificationMatrix.loadFailed": "ไม่สามารถโหลดเอเจนต์ของเซิร์ฟเวอร์นี้",
+  "settings.notificationMatrix.offForEveryone": "ปิดสำหรับทุกคนบนเซิร์ฟเวอร์นี้",
+  "settings.notificationMatrix.turnOn": "เปิด",
+  "settings.notificationMatrix.turnOnFor": "เปิดการแจ้งเตือนของ {name} สำหรับทุกคนบนเซิร์ฟเวอร์นี้",
   "settings.notificationRules.defaultsDescription":
     "เปิดการแจ้งเตือนแต่ละประเภทที่คุณต้องการ นี่คือค่าเริ่มต้นของทุกเซิร์ฟเวอร์ เอเจนต์ และช่อง",
   "settings.notificationRules.groupNeedsMe": "เมื่อเอเจนต์ต้องการฉัน",

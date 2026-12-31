@@ -12,6 +12,7 @@ import { agentDeleteBodyKey } from "@/features/agents/model/agent-delete-text";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useAgentThreadUnread, useMarkAgentThreadsRead } from "@/features/chat/components/use-agent-thread-reads";
 import { usePrimaryAgentAction } from "@/features/servers/model/use-primary-agent";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import {
   setSyncedNotificationLevels,
   showAgentNotificationLevel,
@@ -30,7 +31,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 
-type AgentMenuTarget = Pick<MobileAgent, "id" | "serverId" | "name">;
+type AgentMenuTarget = Pick<MobileAgent, "id" | "serverId" | "name" | "notifications">;
 
 function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) {
   const workspace = useMobileWorkspaceReader();
@@ -56,6 +57,12 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     useMobileWorkspaceSelector(({ canSetAgentNotificationLevel }) => canSetAgentNotificationLevel(agent.serverId)) &&
     levels !== undefined;
   const isMuted = levels ? agentNotificationLevelMap(levels).get(agent.id) === "nothing" : false;
+  const offForEveryone = agent.notifications === false;
+  const access = useAgentAccessLevels(agent.serverId, offForEveryone);
+  const online = useMobileWorkspaceSelector(
+    ({ servers }) => servers.find((server) => server.id === agent.serverId)?.state === "online",
+  );
+  const canTurnOn = online && (!access.limited || access.level(agent.id) === "manage");
   const { canMakePrimary, makePrimary } = usePrimaryAgentAction(agent);
   const actionPending = useRef(false);
   const { t } = useText();
@@ -135,6 +142,20 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
         );
       });
   }, [isMuted, serverId, agentId, workspace]);
+  const handleTurnOn = useCallback(() => {
+    workspace()
+      .updateAgent({ agentId, notifications: true }, serverId)
+      .then(() => haptics.notification("success"))
+      .catch((error: unknown) => {
+        const text = currentText();
+        showFailureAlert(
+          error,
+          "agent",
+          text.t("mobile.agent.notifications.failed"),
+          text.errorMessage(error, text.t("mobile.agent.notifications.failedBody")),
+        );
+      });
+  }, [serverId, agentId, workspace]);
   const handleHide = useCallback(() => {
     workspace().hideAgent(agentId);
     void haptics.impact();
@@ -157,6 +178,8 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     folderPinShown,
     folderPinned,
     toggleFolderPin,
+    offForEveryone,
+    canTurnOn,
     canMute,
     isMuted,
     canMakePrimary,
@@ -164,6 +187,7 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     sectionMenu,
     handleRead,
     handlePin,
+    handleTurnOn,
     handleMute,
     handleHide,
     handleInfo,
@@ -184,6 +208,8 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean, light: boolea
     folderPinShown,
     folderPinned,
     toggleFolderPin,
+    offForEveryone,
+    canTurnOn,
     canMute,
     isMuted,
     canMakePrimary,
@@ -191,6 +217,7 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean, light: boolea
     sectionMenu,
     handleRead,
     handlePin,
+    handleTurnOn,
     handleMute,
     handleHide,
     handleInfo,
@@ -220,6 +247,11 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean, light: boolea
           {t(isPinned ? "mobile.agent.pin.unpin" : "mobile.agent.pin.pin")}
         </Link.MenuAction>
       )}
+      {offForEveryone ? (
+        <Link.MenuAction icon="bell" onPress={handleTurnOn} disabled={!canTurnOn}>
+          {t(canTurnOn ? "mobile.agent.menu.unmuteForEveryone" : "mobile.agent.menu.mutedForEveryone")}
+        </Link.MenuAction>
+      ) : null}
       {canMute ? (
         <Link.MenuAction icon={isMuted ? "bell" : "bell.slash"} onPress={handleMute}>
           {t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute")}
@@ -359,6 +391,8 @@ function OpenAgentMenu({
     folderPinShown,
     folderPinned,
     toggleFolderPin,
+    offForEveryone,
+    canTurnOn,
     canMute,
     isMuted,
     canMakePrimary,
@@ -366,6 +400,7 @@ function OpenAgentMenu({
     sectionMenu,
     handleRead,
     handlePin,
+    handleTurnOn,
     handleMute,
     handleHide,
     handleInfo,
@@ -375,6 +410,12 @@ function OpenAgentMenu({
     handleDuplicate,
     handleDelete,
   } = useAgentMenuActions(agent);
+  const turnOnAction: MenuAction = {
+    id: "turn-on",
+    title: t(canTurnOn ? "mobile.agent.menu.unmuteForEveryone" : "mobile.agent.menu.mutedForEveryone"),
+    image: "bell",
+    attributes: { disabled: !canTurnOn },
+  };
   const muteAction: MenuAction = {
     id: "mute",
     title: t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute"),
@@ -419,6 +460,7 @@ function OpenAgentMenu({
           image: isPinned ? "pin.slash" : "pin",
           attributes: { disabled: !canPin },
         },
+    ...(offForEveryone ? [turnOnAction] : []),
     ...(canMute ? [muteAction] : []),
     ...(canMakePrimary ? [primaryAction] : []),
     { id: "hide", title: t("mobile.agent.menu.hide"), image: "eye.slash" },
@@ -440,6 +482,7 @@ function OpenAgentMenu({
     read: handleRead,
     pin: handlePin,
     "folder-pin": toggleFolderPin,
+    "turn-on": handleTurnOn,
     mute: handleMute,
     primary: makePrimary,
     hide: handleHide,

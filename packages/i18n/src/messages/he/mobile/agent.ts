@@ -67,6 +67,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "סימון כלא נקרא",
   "mobile.agent.menu.mute": "השתקה",
   "mobile.agent.menu.unmute": "ביטול השתקה",
+  "mobile.agent.menu.unmuteForEveryone": "ביטול השתקה לכולם",
+  "mobile.agent.menu.mutedForEveryone": "מושתק לכולם",
   "mobile.agent.menu.hide": "הסתרה",
   "mobile.agent.menu.info": "מידע",
   "mobile.agent.menu.more": "עוד",

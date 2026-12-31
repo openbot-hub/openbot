@@ -541,6 +541,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               onSetDefaults={props.notifications.rules.setDefaults}
               onSetException={props.notifications.rules.setException}
               onRemoveException={props.notifications.rules.removeException}
+              onTurnOnAgent={props.notifications.rules.turnOnAgent}
               onRetry={props.notifications.rules.retry}
               focusRequest={rulesFocus()}
               menuMount={modalElement}
@@ -565,6 +566,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 device="browser"
                 onSetServerLevel={props.notifications.setServerLevel}
                 onSetAgentLevel={props.notifications.setAgentLevel}
+                onTurnOnAgent={props.notifications.turnOnAgent}
                 onMute={props.notifications.mute}
                 onUnmute={props.notifications.unmute}
                 onRetry={props.notifications.retry}

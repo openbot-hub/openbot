@@ -105,7 +105,10 @@ export function useAgentAccessLevel(serverId: string, agentId: string): AgentAcc
   return useAgentAccessLevels(serverId).level(agentId);
 }
 
-export function useAgentAccessLevels(serverId: string): {
+export function useAgentAccessLevels(
+  serverId: string,
+  needed = true,
+): {
   limited: boolean;
   level: (agentId: string) => AgentAccessLevel | null;
 } {
@@ -117,7 +120,7 @@ export function useAgentAccessLevels(serverId: string): {
   const queryScope = useQueryScope();
   const access = useQuery({
     queryKey: queryKeys.serverRoles(queryScope, serverId),
-    enabled: limited,
+    enabled: limited && needed,
     gcTime: Number.POSITIVE_INFINITY,
     queryFn: () => loadServerRoles(serverId),
   });

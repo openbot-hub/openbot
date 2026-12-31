@@ -67,6 +67,7 @@ const AgentActions = createSimpleContext({
       applyUserHiddenAgents,
       ownAgentLevels,
       applyOwnAgentLevels,
+      updateAgent,
     } = useAgents();
     const { initializeConversation, removeConversation } = useConversation();
     const threads = useAgentThreads();
@@ -455,6 +456,18 @@ const AgentActions = createSimpleContext({
       }
     }
 
+    async function turnOnAgentNotifications(agentId: string): Promise<void> {
+      try {
+        await updateAgent(agentId, { notifications: true });
+      } catch (error) {
+        const { t, errorMessage } = currentText();
+        actionToast.error(t("agent.error.muteFailed"), {
+          description: errorMessage(error, t("agent.error.hiddenFailed")),
+          report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
+        });
+      }
+    }
+
     return {
       createAgent,
       editAgent,
@@ -464,6 +477,7 @@ const AgentActions = createSimpleContext({
       deleteAgent,
       setAgentHiddenByUser,
       setAgentMuted,
+      turnOnAgentNotifications,
     };
   },
 });

@@ -92,6 +92,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "읽지 않음으로 표시",
   "sidebar.agentMenu.mute": "에이전트 음소거",
   "sidebar.agentMenu.unmute": "음소거 해제",
+  "sidebar.agentMenu.unmuteForEveryone": "모두에게 음소거 해제",
+  "sidebar.agentMenu.mutedForEveryone": "모두에게 음소거됨",
   "sidebar.agentMenu.delete": "에이전트 삭제",
   "sidebar.agentMenu.hide": "에이전트 숨기기",
   "sidebar.agentMenu.restore": "복원",

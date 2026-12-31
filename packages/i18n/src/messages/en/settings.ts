@@ -298,6 +298,9 @@ export const messages = defineMessages("settings", {
   "settings.notificationMatrix.updateServer": "Update OpenBot on this server to choose agents",
   "settings.notificationMatrix.loading": "Loading agents…",
   "settings.notificationMatrix.loadFailed": "Could not load the agents of this server.",
+  "settings.notificationMatrix.offForEveryone": "Off for everyone on this server",
+  "settings.notificationMatrix.turnOn": "Turn on",
+  "settings.notificationMatrix.turnOnFor": "Turn on notifications of {name} for everyone on this server",
   "settings.notificationRules.defaultsDescription":
     "Turn on each kind of notification that you want. This is the default for all servers, agents and channels.",
   "settings.notificationRules.groupNeedsMe": "When an agent needs me",

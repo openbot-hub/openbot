@@ -293,6 +293,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Perbarui OpenBot di server ini untuk memilih agen",
   "settings.notificationMatrix.loading": "Memuat agen…",
   "settings.notificationMatrix.loadFailed": "Gagal memuat agen di server ini.",
+  "settings.notificationMatrix.offForEveryone": "Nonaktif untuk semua orang di server ini",
+  "settings.notificationMatrix.turnOn": "Aktifkan",
+  "settings.notificationMatrix.turnOnFor": "Aktifkan notifikasi {name} untuk semua orang di server ini",
   "settings.notificationRules.defaultsDescription":
     "Aktifkan jenis notifikasi yang Anda inginkan. Ini menjadi pengaturan bawaan untuk semua server, agen, dan saluran.",
   "settings.notificationRules.groupNeedsMe": "Saat agen memerlukan saya",

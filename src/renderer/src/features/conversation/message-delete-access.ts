@@ -3,6 +3,7 @@ import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import type { AgentMessage } from "@openbot/ui/data";
 import { createEffect, createSignal } from "solid-js";
+import { limitedAccessServerId } from "../servers/agent-manage-access";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { conversationPort } from "./conversation-port";
 import { PENDING_SEND_ID_PREFIX } from "./stores/pending-send-store";
@@ -55,6 +56,18 @@ export function createAgentLevels(source: AgentLevelsSource) {
     const known = levels();
     return known !== null && known.serverId === source.levelsServerId() ? known.mine[agentId] : undefined;
   };
+}
+
+export function createAgentTurnOnAccess(
+  source: Pick<AgentLevelsSource, "readLevels" | "onLevelsChanged"> & {
+    agents: () => readonly { notifications: boolean }[];
+    server: () => ServerSummary | undefined;
+  },
+): (agentId: string) => boolean {
+  const levelsServerId = () =>
+    source.agents().some((agent) => !agent.notifications) ? limitedAccessServerId(source.server()) : null;
+  const level = createAgentLevels({ ...source, levelsServerId });
+  return (agentId) => source.server() !== undefined && (levelsServerId() === null || level(agentId) === "manage");
 }
 
 export function createAgentConversationAccess(source: AgentMessageDeleteAccessSource) {

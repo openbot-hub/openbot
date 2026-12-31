@@ -96,6 +96,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "סימון כלא נקרא",
   "sidebar.agentMenu.mute": "השתקת הסוכן",
   "sidebar.agentMenu.unmute": "ביטול השתקת הסוכן",
+  "sidebar.agentMenu.unmuteForEveryone": "ביטול השתקה לכולם",
+  "sidebar.agentMenu.mutedForEveryone": "מושתק לכולם",
   "sidebar.agentMenu.delete": "מחיקת הסוכן",
   "sidebar.agentMenu.hide": "הסתרת הסוכן",
   "sidebar.agentMenu.restore": "שחזור",

@@ -68,6 +68,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "標記為未讀",
   "mobile.agent.menu.mute": "靜音",
   "mobile.agent.menu.unmute": "取消靜音",
+  "mobile.agent.menu.unmuteForEveryone": "為所有人取消靜音",
+  "mobile.agent.menu.mutedForEveryone": "已對所有人靜音",
   "mobile.agent.menu.hide": "先隱藏",
   "mobile.agent.menu.info": "詳情",
   "mobile.agent.menu.more": "更多選項",

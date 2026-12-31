@@ -67,6 +67,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "Okunmadı işaretle",
   "mobile.agent.menu.mute": "Sessize al",
   "mobile.agent.menu.unmute": "Sesi aç",
+  "mobile.agent.menu.unmuteForEveryone": "Herkes için sesi aç",
+  "mobile.agent.menu.mutedForEveryone": "Herkes için sessizde",
   "mobile.agent.menu.hide": "Sakla",
   "mobile.agent.menu.info": "Ayrıntılar",
   "mobile.agent.menu.more": "Diğer işlemler",

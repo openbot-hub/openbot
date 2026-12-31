@@ -68,6 +68,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "Markeer als ongelezen",
   "mobile.agent.menu.mute": "Dempen",
   "mobile.agent.menu.unmute": "Niet meer dempen",
+  "mobile.agent.menu.unmuteForEveryone": "Inschakelen voor iedereen",
+  "mobile.agent.menu.mutedForEveryone": "Gedempt voor iedereen",
   "mobile.agent.menu.hide": "Verbergen",
   "mobile.agent.menu.info": "Info",
   "mobile.agent.menu.more": "Meer",

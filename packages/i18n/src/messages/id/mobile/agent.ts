@@ -67,6 +67,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "Tandai belum dibaca",
   "mobile.agent.menu.mute": "Bisukan",
   "mobile.agent.menu.unmute": "Bunyikan",
+  "mobile.agent.menu.unmuteForEveryone": "Bunyikan untuk semua",
+  "mobile.agent.menu.mutedForEveryone": "Dibisukan untuk semua",
   "mobile.agent.menu.hide": "Sembunyikan",
   "mobile.agent.menu.info": "Info",
   "mobile.agent.menu.more": "Lainnya",

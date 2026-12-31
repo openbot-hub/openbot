@@ -31,6 +31,7 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
   const ref = (): SidebarPinnedItem => ({ kind: "agent", id: menuProps.agent.id });
   const unread = () => props.unreadAgentIds?.has(menuProps.agent.id) ?? false;
   const muted = () => props.mutedAgentIds?.has(menuProps.agent.id) ?? false;
+  const canTurnOn = () => props.agentOffForEveryone?.canTurnOn(menuProps.agent.id) ?? false;
   const hasOpenActions = () =>
     !menuProps.userHidden && (props.onNewAgentThread !== undefined || props.onOpenAgentWindow !== undefined);
   const restoreLabel = () => {
@@ -76,6 +77,15 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
               <span>{t("sidebar.agentMenu.markUnread")}</span>
             </ContextMenu.Item>
           )}
+        </Show>
+        <Show when={!menuProps.agent.notifications && props.agentOffForEveryone}>
+          <ContextMenu.Item
+            disabled={!canTurnOn()}
+            onSelect={() => props.agentOffForEveryone?.turnOn(menuProps.agent.id)}
+          >
+            <Bell class="agent-context-icon size-4" aria-hidden="true" />
+            <span>{t(canTurnOn() ? "sidebar.agentMenu.unmuteForEveryone" : "sidebar.agentMenu.mutedForEveryone")}</span>
+          </ContextMenu.Item>
         </Show>
         <Show when={props.onSetAgentMuted}>
           {(setMuted) => (

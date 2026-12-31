@@ -346,6 +346,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "حدّث OpenBot على هذا الخادم لاختيار الوكلاء",
   "settings.notificationMatrix.loading": "جارٍ تحميل الوكلاء…",
   "settings.notificationMatrix.loadFailed": "تعذّر تحميل وكلاء هذا الخادم.",
+  "settings.notificationMatrix.offForEveryone": "متوقف للجميع على هذا الخادم",
+  "settings.notificationMatrix.turnOn": "تشغيل",
+  "settings.notificationMatrix.turnOnFor": "تشغيل إشعارات {name} للجميع على هذا الخادم",
   "settings.notificationRules.defaultsDescription":
     "شغّل كل نوع من الإشعارات تريده. هذا هو الافتراضي لكل الخوادم والوكلاء والقنوات.",
   "settings.notificationRules.groupNeedsMe": "عندما يحتاج إليّ وكيل",

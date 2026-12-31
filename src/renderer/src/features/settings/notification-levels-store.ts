@@ -16,6 +16,7 @@ import type {
   NotificationMatrixServer,
 } from "@openbot/ui/features/settings/NotificationMatrix";
 import { createEffect, createMemo, createStore, onSettled } from "solid-js";
+import { agentIdsToTurnOn } from "../servers/agent-manage-access";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { settingsPort } from "./settings-port";
 
@@ -23,6 +24,7 @@ interface ServerLevelsEntry {
   status: "loading" | "failed" | "ready";
   agents: ClientAgentSummary[];
   levels: AgentNotificationLevelsSnapshot | null;
+  turnOnAgentIds: string[];
 }
 
 function serverOffline(server: ServerSummary): boolean {
@@ -66,7 +68,12 @@ export function createNotificationLevelsStore(options: {
     generations.set(serverId, generation);
     if (showLoading)
       setEntries((draft) => {
-        draft[serverId] = { status: "loading", agents: draft[serverId]?.agents ?? [], levels: null };
+        draft[serverId] = {
+          status: "loading",
+          agents: draft[serverId]?.agents ?? [],
+          levels: null,
+          turnOnAgentIds: [],
+        };
       });
     const port = settingsPort().agent;
     try {
@@ -74,14 +81,15 @@ export function createNotificationLevelsStore(options: {
         port.listAgents(serverId).then(withoutStudioProjects),
         serverKeepsLevels(server) ? port.listAgentNotificationLevels(serverId) : Promise.resolve(null),
       ]);
+      const turnOnAgentIds = await agentIdsToTurnOn(agents, server, settingsPort().hostAdmin.getAgentAccess);
       if (generations.get(serverId) !== generation) return;
       setEntries((draft) => {
-        draft[serverId] = { status: "ready", agents, levels };
+        draft[serverId] = { status: "ready", agents, levels, turnOnAgentIds };
       });
     } catch {
       if (generations.get(serverId) !== generation || !showLoading) return;
       setEntries((draft) => {
-        draft[serverId] = { status: "failed", agents: [], levels: null };
+        draft[serverId] = { status: "failed", agents: [], levels: null, turnOnAgentIds: [] };
       });
     }
   }
@@ -121,6 +129,7 @@ export function createNotificationLevelsStore(options: {
         avatarHue: agent.avatarHue,
         avatarUrl: agent.avatarUrl,
         level: own.get(agent.id) ?? null,
+        offForEveryone: agent.notifications ? undefined : { canTurnOn: entry.turnOnAgentIds.includes(agent.id) },
       })),
     };
   }
@@ -153,9 +162,10 @@ export function createNotificationLevelsStore(options: {
       const entry = draft[serverId];
       if (entry) entry.levels = levels;
     });
-    const agent = entries[serverId]?.agents.find((candidate) => candidate.id === agentId);
-    if (level === null || !agent || agent.notifications) return;
-    await port.updateAgent({ agentId, notifications: true }, serverId);
+  }
+
+  async function turnOnAgent(serverId: string, agentId: string): Promise<void> {
+    await settingsPort().agent.updateAgent({ agentId, notifications: true }, serverId);
     setEntries((draft) => {
       const turnedOn = draft[serverId]?.agents.find((candidate) => candidate.id === agentId);
       if (turnedOn) turnedOn.notifications = true;
@@ -167,7 +177,7 @@ export function createNotificationLevelsStore(options: {
     if (server) void load(server);
   }
 
-  return { matrixServers, setAgentLevel, retry };
+  return { matrixServers, setAgentLevel, turnOnAgent, retry };
 }
 
 export type NotificationLevelsStore = ReturnType<typeof createNotificationLevelsStore>;

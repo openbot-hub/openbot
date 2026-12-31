@@ -931,10 +931,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
-  const notificationLevelLabel = (options: AgentNotificationLevelOptions) =>
-    options.current === null
+  const notificationLevelLabel = (options: AgentNotificationLevelOptions) => {
+    if (!props.agent.notifications) return t("settings.notificationMatrix.offForEveryone");
+    return options.current === null
       ? t("agentSettings.notificationLevel.server", { level: t(SERVER_NOTIFICATION_LEVEL_LABELS[options.serverLevel]) })
       : t(SERVER_NOTIFICATION_LEVEL_LABELS[options.current]);
+  };
 
   async function saveBusyMessage(next: BusyMessageChoice): Promise<void> {
     const agentId = props.agent.id;

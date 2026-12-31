@@ -68,6 +68,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "Oznacz jako nieprzeczytane",
   "mobile.agent.menu.mute": "Wycisz",
   "mobile.agent.menu.unmute": "Wyłącz wyciszenie",
+  "mobile.agent.menu.unmuteForEveryone": "Odcisz dla wszystkich",
+  "mobile.agent.menu.mutedForEveryone": "Wyciszony dla wszystkich",
   "mobile.agent.menu.hide": "Ukryj",
   "mobile.agent.menu.info": "Informacje",
   "mobile.agent.menu.more": "Więcej",

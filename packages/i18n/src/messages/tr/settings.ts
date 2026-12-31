@@ -295,6 +295,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Ajan seçmek için bu sunucudaki OpenBot'u güncelle",
   "settings.notificationMatrix.loading": "Ajanlar yükleniyor…",
   "settings.notificationMatrix.loadFailed": "Bu sunucunun ajanları yüklenemedi.",
+  "settings.notificationMatrix.offForEveryone": "Bu sunucudaki herkes için kapalı",
+  "settings.notificationMatrix.turnOn": "Aç",
+  "settings.notificationMatrix.turnOnFor": "Bu sunucudaki herkes için {name} bildirimlerini aç",
   "settings.notificationRules.defaultsDescription":
     "İstediğin her bildirim türünü aç. Bu, tüm sunucular, ajanlar ve kanallar için varsayılandır.",
   "settings.notificationRules.groupNeedsMe": "Bir ajan bana ihtiyaç duyunca",

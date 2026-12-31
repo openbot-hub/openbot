@@ -67,6 +67,8 @@ export const messages = {
   "mobile.agent.menu.markUnread": "تعليم كغير مقروء",
   "mobile.agent.menu.mute": "كتم",
   "mobile.agent.menu.unmute": "إلغاء الكتم",
+  "mobile.agent.menu.unmuteForEveryone": "إلغاء الكتم للجميع",
+  "mobile.agent.menu.mutedForEveryone": "مكتوم للجميع",
   "mobile.agent.menu.hide": "إخفاء",
   "mobile.agent.menu.info": "معلومات",
   "mobile.agent.menu.more": "المزيد",

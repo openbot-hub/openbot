@@ -49,6 +49,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { createAgentTurnOnAccess, desktopAgentLevels } from "../conversation/message-delete-access";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useServerActions } from "../servers/server-actions";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
@@ -127,7 +128,16 @@ export function WorkspaceSidebar(props: {
     deleteAgent,
     setAgentHiddenByUser,
     setAgentMuted,
+    turnOnAgentNotifications,
   } = useAgentActions();
+  const canTurnOnAgent = createAgentTurnOnAccess({
+    agents: agentList,
+    server: () => {
+      const server = activeServer();
+      return server?.kind === "remote" && server.state !== "online" ? undefined : server;
+    },
+    ...desktopAgentLevels,
+  });
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
@@ -473,6 +483,10 @@ export function WorkspaceSidebar(props: {
         }
         mutedAgentIds={muteSupported() ? mutedAgentIds() : undefined}
         onSetAgentMuted={muteSupported() ? (agentId, muted) => void setAgentMuted(agentId, muted) : undefined}
+        agentOffForEveryone={{
+          canTurnOn: canTurnOnAgent,
+          turnOn: (agentId) => void turnOnAgentNotifications(agentId),
+        }}
         primaryAgent={props.primaryAgent}
         onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}
         onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}

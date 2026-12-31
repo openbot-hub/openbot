@@ -291,6 +291,9 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "エージェントを選ぶには、このサーバーの OpenBot を更新してください",
   "settings.notificationMatrix.loading": "エージェントを読み込み中…",
   "settings.notificationMatrix.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
+  "settings.notificationMatrix.offForEveryone": "このサーバーの全員に対してオフ",
+  "settings.notificationMatrix.turnOn": "オンにする",
+  "settings.notificationMatrix.turnOnFor": "このサーバーの全員に対して {name} の通知をオンにする",
   "settings.notificationRules.defaultsDescription":
     "受け取りたい通知の種類をオンにします。すべてのサーバー、エージェント、チャンネルの既定になります。",
   "settings.notificationRules.groupNeedsMe": "エージェントが私を必要とするとき",

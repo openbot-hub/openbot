@@ -107,6 +107,7 @@ export interface SidebarProps {
   onMarkAgentUnread?: ((agentId: string) => void) | undefined;
   mutedAgentIds?: ReadonlySet<string> | undefined;
   onSetAgentMuted?: ((agentId: string, muted: boolean) => void) | undefined;
+  agentOffForEveryone?: { canTurnOn: (agentId: string) => boolean; turnOn: (agentId: string) => void } | undefined;
   primaryAgent?: SidebarPrimaryAgent | undefined;
   onHideAgent?: ((agentId: string) => void) | undefined;
   onRestoreAgent?: ((agentId: string) => void) | undefined;

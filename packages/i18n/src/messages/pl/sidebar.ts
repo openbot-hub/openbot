@@ -112,6 +112,8 @@ export const messages = {
   "sidebar.agentMenu.markUnread": "Oznacz jako nieprzeczytane",
   "sidebar.agentMenu.mute": "Wycisz agenta",
   "sidebar.agentMenu.unmute": "Wyłącz wyciszenie",
+  "sidebar.agentMenu.unmuteForEveryone": "Odcisz dla wszystkich",
+  "sidebar.agentMenu.mutedForEveryone": "Wyciszony dla wszystkich",
   "sidebar.agentMenu.delete": "Usuń agenta",
   "sidebar.agentMenu.hide": "Ukryj agenta",
   "sidebar.agentMenu.restore": "Przywróć",
