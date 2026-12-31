@@ -35,7 +35,6 @@ the [root changelog](../../CHANGELOG.md).
 
 - The text for a WhatsApp group that is set to "Every message" now says which messages get no answer, and that a mention
   always gets one.
-- The options of a WhatsApp contact or group now open in the same sheet as the other questions of the app.
 - Plan limits now names each limit in full, for example "5-hour limit" and "Weekly limit". Before, some languages showed
   only a length of time, such as "5 godz." in Polish, which looked like the time left until the reset.
 - A reply to an email now starts with the same people in Cc, and in Bcc when you used Bcc earlier in
