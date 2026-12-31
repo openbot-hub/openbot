@@ -13254,7 +13254,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const waitsForTurn = fromScript || openWelcome || compacts || continuesStep;
     const busyMessageMode = waitsForTurn ? "queue" : relayed?.steers ? "steer" : agent.busyMessageMode;
     yield* this.#steerWhenBusy(
-      { ...agent, busyMessageMode },
+      busyMessageMode ? { ...agent, busyMessageMode } : agent,
       task,
       snapshot,
       delivery.delivery.id,

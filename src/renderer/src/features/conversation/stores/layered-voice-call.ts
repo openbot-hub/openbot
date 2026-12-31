@@ -26,7 +26,7 @@ const HEARD_MINIMUM_LENGTH = 20;
 type LayeredVoiceLine = Extract<LayeredVoiceEvent, { type: "say" }>;
 type LayeredVoiceAnswer = Exclude<LayeredVoiceEvent, { type: "ended" }>;
 
-export interface HeldReply {
+interface HeldReply {
   answered(): void;
   ignored(): void;
 }
@@ -109,7 +109,7 @@ export function createLayeredVoiceCall(
   async function open(): Promise<string> {
     const languages = await savedVoiceLanguages(voice);
     const session = await voice.startLayeredVoice(
-      { agentId: target.agentId, taskId: target.taskId, languages },
+      { agentId: target.agentId, languages, ...(target.taskId === undefined ? {} : { taskId: target.taskId }) },
       target.serverId,
     );
     if (disposed) {
