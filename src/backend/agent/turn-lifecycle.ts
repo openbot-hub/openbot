@@ -4631,7 +4631,10 @@ export class TurnLifecycle {
         const turnId = getString(params, "turnId");
         const reported = withShortItemId(getRecord(params, "item"));
         if (!turnId || !reported) return;
-        const showsText = reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId);
+        const sentDuringWork =
+          reported.beforeWake === true ||
+          (source.provider === "codex" && reported.type === "agentMessage" && reported.delivery === "async");
+        const showsText = sentDuringWork && this.#showsTextBeforeWake(agentId, threadId, turnId);
         if (reported.keptNote === true && !showsText) return;
         const item: DynamicRecord = showsText
           ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }

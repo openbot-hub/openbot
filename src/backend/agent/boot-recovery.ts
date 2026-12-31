@@ -275,11 +275,12 @@ export class BootRecovery {
 
   #answeredTurn(agentId: string, threadId: string, turnId: string): boolean {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    const wakesInTurn = agent !== undefined && agent.provider === "antigravity";
+    const writesDuringWork = agent?.provider === "antigravity" || agent?.provider === "codex";
     return this.#conversation
       .ensureSnapshot(agentId, threadId)
       .messages.some(
-        (message) => message.turnId === turnId && isAgentAnswer(message) && !(wakesInTurn && isTextBeforeWake(message)),
+        (message) =>
+          message.turnId === turnId && isAgentAnswer(message) && !(writesDuringWork && isTextBeforeWake(message)),
       );
   }
 

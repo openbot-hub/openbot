@@ -3274,6 +3274,11 @@ means that the turn still runs: restart recovery does not count it as an answer,
 request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
 answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
 
+Codex can also send a message while it works, for example in the Persistent effort (`send_message_to_user_async`). It
+reports this message as a `final_answer` with `delivery: "async"`, but the turn stays open. `TurnLifecycle` saves it as
+`agentMessage` under the same conditions, so restart recovery continues the request. It stays an `agentMessage` after
+the turn. `scripts/codex-restart-stuck-turn-stop-e2e.ts` checks this.
+
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
 CLI reports it and replies by itself, with no prompt open. That reply is the rest of the turn: it ends
