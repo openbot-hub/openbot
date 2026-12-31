@@ -769,7 +769,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const distance = Math.abs(bounds.top + bounds.height / 2 - (view.top + view.height / 2));
     const behavior = distance <= view.height * NEAR_SCROLL_VIEWS ? preferredMessageScrollBehavior() : "auto";
     row.scrollIntoView({ behavior, block: "center", inline: "nearest" });
-    spotlightMessage(() => scroller?.querySelector<HTMLElement>(selector), props.agent);
+    spotlightMessage(
+      () => scroller?.querySelector<HTMLElement>(selector),
+      untrack(() => props.agent),
+    );
     return true;
   }
   const revealSteps = (steps: HTMLElement) =>
