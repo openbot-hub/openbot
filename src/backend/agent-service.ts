@@ -4762,7 +4762,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#mailbox.taskBusy(agentId, taskId) ||
           this.#mailbox.queuedTaskMessages(agentId, taskId).length > 0,
         deleteThread: ({ agentId, taskId }, expired) =>
-          this.deleteTask({ agentId, taskId }, { keepFiles: true, onlyWhile: expired }),
+          this.deleteTask({ agentId, taskId }, { keepFiles: true, onlyWhile: expired, providerHistory: "keep" }),
         archiveMemory: (agentId, memoryId) => this.#memories.archive({ agentId, memoryId }),
         deleteMemory: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
         expireMessages: (input) => this.#messageDeletion.expire(input),
@@ -12106,7 +12106,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteTask = Effect.fn("AgentService.deleteTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
-    options: MessageRemovalOptions & { onlyWhile?: () => boolean } = {},
+    options: MessageRemovalOptions & { onlyWhile?: () => boolean; providerHistory?: ProviderHistoryChoice } = {},
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const requireAllowed = () => {
       if (options.onlyWhile?.() === false) throw new Error(sourceText("error.backend.threadStillRunning"));
@@ -12143,11 +12143,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.backend.threadStillRunning"));
     });
     yield* this.#forgetExecutionThread(task.threadId);
-    yield* lifecycleStep("delete task", () => {
+    const sessions = yield* lifecycleStep("delete task", () => {
       if (this.#mailbox.taskBusy(task.agentId, task.taskId))
         throw new Error(sourceText("error.backend.threadStillRunning"));
+      const recorded = this.#store.database.listProviderSessions(task.threadId);
       this.#tasks.delete(task);
+      return recorded.filter((session) => session.provider !== "codex");
     });
+    if (options.providerHistory !== "keep" && sessions.length > 0)
+      yield* this.#removal
+        .deleteChatHistory([{ agentId: task.agentId, sessions }])
+        .pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
     this.#messagePins.messagesDeleted(task.agentId);
     this.#browser.unshareThread(task.threadId);
     this.#drain.scheduleDrain(task.agentId);

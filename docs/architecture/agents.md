@@ -2136,7 +2136,13 @@ does not change the thread. Archive is the task close; opening or sending to an 
 restores it. Rename sets a `user` title, which later messages do not change. Delete hides the thread
 at once and shows an Undo toast; when the toast ends, `AgentService.deleteTask` cancels the queued
 messages and deletes the thread with its conversation, attachments, event history and provider
-session. It refuses a thread with a running turn. The main thread has no archive, rename or delete.
+session. The provider's own copy goes last, in the background (`AgentRemoval.deleteChatHistory`, #46473),
+because a provider can need up to 15 seconds and a remote request stops at 15 seconds. A copy that the
+provider cannot delete stays, and the log gives the provider and the count. A Codex session is not in this
+step: the archive of the thread already archives it, and after the delete of the rows OpenBot cannot see
+its last own turn. Data retention also uses `deleteTask`, but keeps the provider's copy
+(`providerHistory: "keep"`). `deleteTask` refuses a thread with a running turn. The main thread has no
+archive, rename or delete.
 
 An agent reads its other conversations with `openbot.history_search` and `openbot.history_read`
 (`src/backend/agent/history-tools.ts`). Memory keeps facts, not a log of work, so these tools answer

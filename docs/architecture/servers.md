@@ -36,7 +36,8 @@ then each 24 hours, and after each change of the policy. It stops when the polic
   `deleteDays - archiveDays`, so an item that was archived late keeps the full time to restore it.
   The time when a person made the thread also counts, because a branch copies old messages.
   With the policy off, or with side threads not selected, the hourly 14-day archive stays
-  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay.
+  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay. The provider's own copy of a
+  side thread stays on the computer.
 - Main chat and channel messages go by the age of each message. The sweep also deletes the copies in
   the hidden threads of the channel members. A deleted channel message does not reset the channel summary
   or the reading position of the members (`ChannelStore.expireMessages`), so the summary can still

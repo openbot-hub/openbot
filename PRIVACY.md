@@ -1799,6 +1799,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 - "Delete history" of an agent chat or a channel deletes the same provider history, only for that chat
   or for the members' sessions in that channel. Side threads and tasks keep theirs. From an older app
   that is connected to a server, the server keeps this history.
+- When you delete a side thread, OpenBot also deletes the same provider history of that thread, with the
+  same limits. Automatic cleanup of old side threads keeps the provider history, and so did the delete of
+  a side thread in earlier versions. OpenBot cannot delete those copies later.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or
