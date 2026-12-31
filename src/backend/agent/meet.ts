@@ -261,6 +261,10 @@ function showThinking(page: WebContents, path: string, active: boolean) {
   return evaluate(page, path, `openbotListener.thinking(${active})`).pipe(Effect.ignore);
 }
 
+function showAnswered(page: WebContents, path: string) {
+  return evaluate(page, path, "openbotListener.answered()").pipe(Effect.ignore);
+}
+
 const inCall = "!!document.querySelector('[aria-label=\"Leave call\"]')";
 const waitingForHost =
   "/wait until.{0,30}host|asking to join|let you in|waiting for (?:the |a )?host|request to join has been sent|sent to the waiting room/is.test(document.body.innerText)";
@@ -846,6 +850,7 @@ export class AgentMeet {
               name: guest,
               clean: this.#chat.clean,
               thinking: (active) => showThinking(page, path, active),
+              answered: () => showAnswered(page, path),
               generate: work.answer,
               beforeCommit,
               active: stillWanted,
