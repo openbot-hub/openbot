@@ -215,6 +215,10 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
   const [contentElement, setContentElement] = createSignal<HTMLElement | undefined>();
   let nav: HTMLElement | undefined;
 
+  const clearSearchMatch = (root: HTMLElement) => {
+    for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
+  };
+
   const openResult = (row: SearchRow) => {
     setQuery("");
     if ("app" in row) {
@@ -234,7 +238,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
     else settings.openAppSettings(null, row.tab);
     flush();
     if (!content) return;
-    for (const marked of content.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
+    clearSearchMatch(content);
     if (row.anchor) {
       showSettingsRow(content, { tab: row.tab, anchor: row.anchor }, (target) =>
         target.setAttribute("data-search-match", ""),
@@ -248,6 +252,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
     ({ request, root }) => {
       if (props.kind !== "personal" || !request || !root || request.nonce === handledRowNonce) return;
       handledRowNonce = request.nonce;
+      clearSearchMatch(root);
       return spotlightSettingsRow(root, request, request.suggestedBy);
     },
   );

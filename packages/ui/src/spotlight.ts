@@ -31,6 +31,7 @@ const GRID_DOT = 2;
 const BAND_SHARE = 0.34;
 const BAND_MAX = 44;
 const TINT = 0.03;
+const OPEN_MENU = '[aria-haspopup][aria-expanded="true"]';
 
 let endCurrent: (() => void) | undefined;
 
@@ -71,9 +72,11 @@ function visibleArea(scroller: HTMLElement | null): Box {
   };
 }
 
-function covered(target: HTMLElement, rect: DOMRect): boolean {
+function covered(target: HTMLElement, rect: DOMRect, area: Box): boolean {
+  if (target.matches(OPEN_MENU) || target.querySelector(OPEN_MENU)) return true;
+  const middle = (Math.max(rect.top, area.y) + Math.min(rect.bottom, area.y + area.height)) / 2;
   const hits = [0.1, 0.5, 0.9]
-    .map((share) => document.elementFromPoint(rect.left + rect.width * share, rect.top + rect.height / 2))
+    .map((share) => document.elementFromPoint(rect.left + rect.width * share, middle))
     .filter((hit) => hit !== null);
   return hits.length > 0 && !hits.some((hit) => target.contains(hit) || hit.contains(target));
 }
@@ -257,7 +260,7 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
     root.style.top = `${area.y}px`;
     root.style.width = `${area.width}px`;
     root.style.height = `${area.height}px`;
-    root.toggleAttribute("data-empty", covered(target, rect));
+    root.toggleAttribute("data-empty", covered(target, rect, area));
     const ratio = window.devicePixelRatio || 1;
     const pixelWidth = Math.ceil((width + BLEED * 2) * ratio);
     const pixelHeight = Math.ceil((height + BLEED * 2) * ratio);
@@ -269,7 +272,7 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
       canvas.style.height = `${pixelHeight / ratio}px`;
     }
     canvas.style.translate = `${x - BLEED}px ${y - BLEED}px`;
-    if (!resized && now - paintedAt < PAINT_MS) return;
+    if (!resized && paintedAt && (still || now - paintedAt < PAINT_MS)) return;
     paintedAt = now;
 
     const shown = still ? 1 : smooth(elapsed / ENTER_MS) * (1 - smooth(left));
@@ -285,14 +288,17 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
     drawCorners(context, width, height, shown);
   };
 
+  const stopFollowing = () => {
+    following = false;
+  };
   const leaveOnOutsidePress = (event: PointerEvent) => {
+    stopFollowing();
     if (!(event.target instanceof Node && target?.contains(event.target))) leave = true;
   };
   const leaveOnEscape = (event: KeyboardEvent) => {
-    if (event.key === "Escape") leave = true;
-  };
-  const stopFollowing = () => {
-    following = false;
+    if (event.key !== "Escape") return;
+    stopFollowing();
+    leave = true;
   };
   window.addEventListener("wheel", stopFollowing, { capture: true, passive: true, signal: events.signal });
   window.addEventListener("touchmove", stopFollowing, { capture: true, passive: true, signal: events.signal });

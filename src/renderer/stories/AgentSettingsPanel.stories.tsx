@@ -1,9 +1,7 @@
 import { type AgentFolderList, type BrowserProfileSummary, nextBrowserProfileHue } from "@openbot/contracts/ipc";
 import type { AgentFolderCalls } from "@openbot/ui/features/conversation/AgentFolders";
 import AgentSettingsPanel from "@openbot/ui/features/conversation/AgentSettingsPanel";
-import type { AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
-import { SettingLinkCard } from "@openbot/ui/features/conversation/SettingLinkCard";
-import { createSignal, createStore } from "solid-js";
+import { createStore } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
@@ -162,33 +160,9 @@ export const NewBrowserProfile: Story = {
   },
 };
 export const SuggestedSetting: Story = {
-  render: (args) => {
-    const [reveal, setReveal] = createSignal<AgentSettingReveal | null>(null);
-    const open = (settingId: AgentSettingReveal["settingId"]) =>
-      setReveal((current) => ({ settingId, nonce: (current?.nonce ?? 0) + 1 }));
-    const agent = () => ({ ...args.agent, avatarColor: "#ff4d14" });
-    return (
-      <main class="agent-memories-story-stage files-story-chat">
-        <div
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            gap: "var(--openbot-space-2)",
-            padding: "var(--openbot-space-4)",
-          }}
-        >
-          <SettingLinkCard title="Model" path={["Chief", "Settings"]} onOpen={() => open("agent.model")} />
-          <SettingLinkCard title="Chat color" path={["Chief", "Settings"]} onOpen={() => open("agent.chat-color")} />
-          <SettingLinkCard title="Access" path={["Chief", "Settings"]} onOpen={() => open("agent.access")} />
-          <SettingLinkCard
-            title="Continue automatically after a short pause"
-            path={["Chief", "Settings", "Advanced"]}
-            onOpen={() => open("agent.auto-continue")}
-          />
-        </div>
-        <AgentSettingsPanel {...args} agent={agent()} reveal={reveal()} />
-      </main>
-    );
+  args: {
+    agent: { ...STORY_AGENT, avatarColor: "#ff4d14" },
+    reveal: { settingId: "agent.model", nonce: 1 },
   },
 };
 export const BrowserComputerOff: Story = {
