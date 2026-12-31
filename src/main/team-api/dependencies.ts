@@ -839,7 +839,10 @@ export type TeamApiLiveVoice = Pick<AgentService, "prepareVoiceAgent" | "startLi
 };
 
 export interface TeamApiVoiceTranscription {
-  transcribe(audio: Uint8Array): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
+  transcribe(
+    audio: Uint8Array,
+    spokenLanguages: readonly string[],
+  ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
 }
 
 export type TeamApiClientBrowser = Pick<

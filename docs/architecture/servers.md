@@ -995,6 +995,15 @@ is not valid is 400, and a longer one is 413. The host advertises the capability
 only. The browser extension uses it for the mic of its composer; the desktop on a joined server
 transcribes on its own computer, and the web client and the phone do not use it yet.
 
+The optional query `languages` of this route gives up to three language codes that TinyASR knows,
+without English. It has no capability, because the protocol 10 list of a host has no free place (256
+names): a released host reads only the path and ignores the query. The browser extension and the web
+client send the languages of the browser. They count for that request only, and only when the host uses TinyASR and its
+language is Automatic: TinyASR then finds the language among English, the languages of the host and
+these. The host downloads a missing language without a change to the status of its model. A request
+waits 30 seconds for the download and then gets 409 `error.voice.host.preparing`. When a download
+fails, the host uses the languages that it has and tries again after 10 minutes.
+
 ### Agent import from a joined server
 
 `agent-import-v1` lets any member, not only an owner or admin, import a Grok Bot export into the host.

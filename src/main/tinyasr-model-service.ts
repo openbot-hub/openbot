@@ -11,10 +11,11 @@ import {
   type TinyAsrGzFile,
   tinyAsrFilesForLanguages,
   tinyAsrPackById,
+  tinyAsrPacksForLanguages,
 } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Scope } from "effect";
+import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
   downloadFailureMessage,
   downloadFailureReason,
@@ -24,6 +25,8 @@ import {
 } from "./voice-model-service";
 
 const logger = createOpenBotLogger("tinyasr-model-service");
+const TINYASR_DEFAULT_LANGUAGE = "en";
+const LANGUAGES_RETRY_MS = 600_000;
 
 type TinyAsrModelStatus = Omit<VoiceModelStatus, "modelId"> & { modelId: "tinyasr" };
 
@@ -61,6 +64,9 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #packRemoval: Fiber.Fiber<string[], VoiceOperationError> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #abortController: AbortController | null = null;
+  readonly #languageDownloads = Semaphore.makeUnsafe(1);
+  #languageAbort: AbortController | null = null;
+  #languagesRetryAt = 0;
   #stopping = false;
   #cancelled = false;
   #backgroundOnly = false;
@@ -146,7 +152,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
               let downloadedAny = false;
               for (const file of currentFiles) {
                 if (!(yield* this.#isVerified(file))) {
-                  yield* this.#downloadAndUnpack(file, controller.signal, completedBytes, batchBytes);
+                  yield* this.#downloadAndUnpack(file, controller.signal, { completedBytes, totalBytes: batchBytes });
                   downloadedAny = true;
                 }
                 completedBytes += file.bytes;
@@ -194,6 +200,38 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     return yield* Fiber.join(fiber);
   }).bind(this);
 
+  readonly addLanguages = Effect.fn("TinyAsrModel.addLanguages")(function* (
+    this: TinyAsrModelService,
+    languages: readonly string[],
+  ) {
+    const files = tinyAsrFilesForLanguages([TINYASR_DEFAULT_LANGUAGE, ...languages]);
+    const missing = Effect.filter(files, (file) => this.#isVerified(file).pipe(Effect.map((verified) => !verified)));
+    const download = Effect.gen({ self: this }, function* () {
+      const wanted = yield* missing;
+      if (this.#stopping || wanted.length === 0 || Date.now() < this.#languagesRetryAt) return;
+      if (!(yield* this.#isComplete(tinyAsrPacksForLanguages([TINYASR_DEFAULT_LANGUAGE])))) return;
+      const controller = new AbortController();
+      this.#languageAbort = controller;
+      for (const file of wanted) yield* this.#downloadAndUnpack(file, controller.signal);
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (this.#languageAbort?.signal.aborted) return;
+          this.#languagesRetryAt = Date.now() + LANGUAGES_RETRY_MS;
+          logger.warn("Could not download the languages of a dictation.", downloadFailureReason(error.cause));
+        }),
+      ),
+    );
+    yield* this.#languageDownloads.withPermit(Effect.uninterruptible(download));
+  }).bind(this);
+
+  #withoutLanguageDownload<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return Effect.suspend(() => {
+      this.#languageAbort?.abort();
+      return this.#languageDownloads.withPermit(work);
+    });
+  }
+
   readonly cancel = Effect.fn("TinyAsrModel.cancel")(function* (this: TinyAsrModelService) {
     const preparation = this.#preparation;
     if (!preparation) return yield* this.getStatus();
@@ -228,8 +266,9 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
         yield* endHost;
         const unpackedPath = join(this.#directory, entry.unpackedName);
         const markerPath = `${unpackedPath}.sha256`;
-        yield* tinyAsrIO(() => rm(unpackedPath, { force: true }));
-        yield* tinyAsrIO(() => rm(markerPath, { force: true }));
+        yield* this.#withoutLanguageDownload(
+          tinyAsrIO(() => Promise.all([rm(unpackedPath, { force: true }), rm(markerPath, { force: true })])),
+        );
         this.#verified.delete(entry.unpackedName);
         yield* this.#readStatus();
         return yield* this.downloadedPackIds();
@@ -254,7 +293,9 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
         if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
         if (this.#preparation) yield* this.cancel();
         yield* endHost;
-        const removed = yield* Effect.result(tinyAsrIO(() => rm(this.#directory, { recursive: true, force: true })));
+        const removed = yield* Effect.result(
+          this.#withoutLanguageDownload(tinyAsrIO(() => rm(this.#directory, { recursive: true, force: true }))),
+        );
         if (Result.isFailure(removed)) {
           yield* this.#readStatus();
           return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeFailed")) });
@@ -279,19 +320,20 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     if (this.#preparation) yield* Fiber.await(this.#preparation);
     if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
     if (this.#removal) yield* Fiber.await(this.#removal);
+    yield* this.#withoutLanguageDownload(Effect.void);
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
 
   #downloadAndUnpack(
     file: TinyAsrGzFile,
     signal: AbortSignal,
-    completedBytes: number,
-    totalBytes: number,
+    batch?: { completedBytes: number; totalBytes: number },
   ): Effect.Effect<void, VoiceOperationError> {
     const unpackedPath = join(this.#directory, file.unpackedName);
     const markerPath = `${unpackedPath}.sha256`;
-    const partialGzPath = `${unpackedPath}.gz.part`;
-    const partialUnpackedPath = `${unpackedPath}.part`;
+    const partial = batch ? "part" : "language.part";
+    const partialGzPath = `${unpackedPath}.gz.${partial}`;
+    const partialUnpackedPath = `${unpackedPath}.${partial}`;
     let stall: StallDeadline | undefined;
     return Effect.gen({ self: this }, function* () {
       yield* tinyAsrIO(() => rm(partialGzPath, { force: true }));
@@ -330,7 +372,11 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
                     writtenBytes += result.bytesWritten;
                   }
                   deadline.extend();
-                  const progress = Math.min(99, Math.round(((completedBytes + receivedBytes) / totalBytes) * 100));
+                  if (!batch) continue;
+                  const progress = Math.min(
+                    99,
+                    Math.round(((batch.completedBytes + receivedBytes) / batch.totalBytes) * 100),
+                  );
                   if (progress !== lastProgress) {
                     lastProgress = progress;
                     this.#setStatus({ phase: "downloading", progress, message: null });

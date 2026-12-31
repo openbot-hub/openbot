@@ -5532,23 +5532,30 @@ export async function createApplicationServices({
     clientBrowser,
     clientComputer,
     voiceTranscription: {
-      transcribe: (audio) => {
+      transcribe: (audio, spokenLanguages) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
         return voice.getModelStatus().pipe(
           Effect.flatMap((status) => {
-            if (status.phase === "ready" && (isLocalVoiceModelId(status.modelId) || isGroqVoiceModelId(status.modelId)))
-              return voice.transcribe(audio);
+            const languagesReady = voice.addSpokenLanguages(spokenLanguages);
             const local = isLocalVoiceModelId(status.modelId);
             const download =
               local && (status.phase === "missing" || (status.phase === "error" && voice.hasLocalRuntime()));
-            const preparing = download || (local && status.phase === "downloading");
+            const preparing = download || (local && (status.phase === "downloading" || status.phase === "ready"));
             const refusal = Effect.fail(
               new VoiceOperationError({
                 cause: new Error(sourceText(preparing ? "error.voice.host.preparing" : "error.voice.host.notSetUp")),
               }),
             );
+            if (status.phase === "ready" && (local || isGroqVoiceModelId(status.modelId)))
+              return languagesReady.pipe(
+                Effect.flatMap((ready) =>
+                  ready ? voice.transcribe(audio, undefined, undefined, undefined, spokenLanguages) : refusal,
+                ),
+              );
             return download
-              ? Effect.forkDetach(Effect.ignore(voice.prepareModel())).pipe(Effect.andThen(refusal))
+              ? Effect.forkDetach(Effect.ignore(voice.prepareModel()).pipe(Effect.andThen(languagesReady))).pipe(
+                  Effect.andThen(refusal),
+                )
               : refusal;
           }),
         );

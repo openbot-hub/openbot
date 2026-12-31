@@ -1079,6 +1079,7 @@ import {
 import {
   VOICE_TRANSCRIPTION_CAPABILITY,
   VOICE_TRANSCRIPTION_ROUTES,
+  voiceTranscriptionPath,
 } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import {
   WEBHOOK_AGENT_SECRET_CAPABILITY,
@@ -4292,8 +4293,8 @@ const machineMetrics = {
 };
 const machineAlertStore = new MachineAlertPreferenceStore(join(root, "machine-alerts.json"));
 const voiceTranscription: TeamApiVoiceTranscription = {
-  transcribe: (audio) => {
-    record("transcribe", audio.byteLength);
+  transcribe: (audio, spokenLanguages) => {
+    record("transcribe", audio.byteLength, spokenLanguages);
     if (audio.byteLength === 44)
       return Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.host.preparing")) }));
     if (audio.byteLength === 46)
@@ -31710,6 +31711,29 @@ try {
           [3_244, 44, 46],
         ),
       [summary(heard), summary(preparing), summary(notSetUp), callsOf("transcribe")],
+    );
+    const recording = { ...options, bytes: wav(1_600) };
+    const browserPath = voiceTranscriptionPath(["pt-BR", "pt", "en-US", "en"]);
+    const languageAnswers = [
+      await call("POST", browserPath, recording),
+      await call("POST", route, recording),
+      await call("POST", `${route}?languages=xx,../etc,de,de-AT,en,fr,it,pl`, recording),
+      await call("POST", `${route}?languages=${"pt,".repeat(200)}`, recording),
+    ];
+    check(
+      "the languages of the browser reach the speech model without English, unknown and extra ones, and a client that sends none gets text as before",
+      browserPath === `${route}?languages=pt` &&
+        voiceTranscriptionPath(["en-US", "en"]) === route &&
+        languageAnswers.every(
+          (answer) => answer.status === 200 && isDeepStrictEqual(answer.body, { text: "heard 3200 bytes" }),
+        ) &&
+        isDeepStrictEqual(
+          callsOf("transcribe")
+            .slice(-languageAnswers.length)
+            .map((args) => args[1]),
+          [["pt"], [], ["de", "fr", "it"], []],
+        ),
+      [browserPath, languageAnswers.map(summary), callsOf("transcribe")],
     );
   }
 

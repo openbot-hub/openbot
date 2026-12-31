@@ -131,6 +131,7 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
 const RECOGNIZER_IDLE_MS = 300_000;
 const TINYASR_IDLE_MS = 1_800_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
+const SPOKEN_LANGUAGES_WAIT_MS = 30_000;
 const HOST_THREADS = transcriptionHostThreads();
 const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = 32_000;
@@ -330,6 +331,22 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     );
   }).bind(this);
 
+  readonly addSpokenLanguages = Effect.fn("VoiceTranscription.addSpokenLanguages")(function* (
+    this: VoiceTranscriptionService,
+    languages: readonly string[],
+  ) {
+    const { modelId, language } = this.#preferences.get();
+    if (this.#shuttingDown || modelId !== "tinyasr" || language !== AUTOMATIC_VOICE_LANGUAGE || !languages.length)
+      return true;
+    const fiber = yield* this.#tinyAsr
+      .addLanguages(languages)
+      .pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
+    return yield* Fiber.join(fiber).pipe(
+      Effect.as(true),
+      Effect.timeoutOrElse({ duration: SPOKEN_LANGUAGES_WAIT_MS, orElse: () => Effect.succeed(false) }),
+    );
+  }).bind(this);
+
   readonly downloadModel = Effect.fn("VoiceTranscription.downloadModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,
@@ -441,6 +458,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       meetModel?: VoiceModelId,
       context?: VoiceTranscriptionContext,
       recordingModel?: VoiceModelId,
+      spokenLanguages: readonly string[] = [],
     ): Effect.Effect<HeardTranscript, VoiceOperationError> =>
       this.#whileBusy(() =>
         Effect.gen({ self: this }, function* () {
@@ -468,7 +486,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           const pcm = meetModel ? audio : audio.slice(WAV_HEADER_BYTES);
           const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
           return yield* Effect.gen({ self: this }, function* () {
-            const heard = yield* this.#request(pcm, modelId, language, context ? { context } : undefined);
+            const heard = yield* this.#request(pcm, modelId, language, { context, spokenLanguages });
             if (heard.text.length > INPUT_LIMITS.messageText)
               return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
             logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
@@ -862,8 +880,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return [...new Set(selected.filter(Boolean))];
   }
 
-  #tinyAsrCandidates(language: VoiceSettings["language"]): readonly TinyAsrCandidate[] {
-    const requested = language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : this.#tinyAsrTargetLanguages();
+  #tinyAsrCandidates(
+    language: VoiceSettings["language"],
+    spokenLanguages: readonly string[],
+  ): readonly TinyAsrCandidate[] {
+    const requested =
+      language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [...this.#tinyAsrTargetLanguages(), ...spokenLanguages];
     const candidates: TinyAsrCandidate[] = [];
     const seen = new Set<string>();
     for (const entry of requested) {
@@ -891,13 +913,13 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-    options?: { context?: VoiceTranscriptionContext | undefined },
+    options?: { context?: VoiceTranscriptionContext | undefined; spokenLanguages?: readonly string[] },
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
     const tinyAsrFields =
       modelId === "tinyasr"
         ? {
             tinyAsrLibraryPath: this.#tinyAsrLibraryPath,
-            tinyAsrCandidates: this.#tinyAsrCandidates(language),
+            tinyAsrCandidates: this.#tinyAsrCandidates(language, options?.spokenLanguages ?? []),
             tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
             tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
           }
