@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "8abeed8400f21dc4b665613320eeca9e64613e3e08b7720bc293eddba3fb0044",
+  catalogSha256: "bf8cba7e35fb337b7e1e71b30b3cc6e4a1918e27a623185eb917e40b86966e30",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1620,7 +1620,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "easycoexistence",
       version: "1.0.0",
       featured: false,
-      detailSha256: "6f74e6a92a367462996d8226ef405a26bde6a5080a53e9a1b0e4c19ca5f159a9",
+      detailSha256: "c1292ea8a6aebc7e471233c0208a2568b4fb6d799314e1db48452dfd2aaad1fa",
     },
   ],
 };
@@ -11287,7 +11287,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "easyCoexistence",
     tagline: "Business numbers and social channels",
     description:
-      "easyCoexistence lets agents work with a business's channels on their official APIs: WhatsApp Business app numbers in Coexistence, Instagram, Facebook Pages, TikTok, YouTube, Google Business Profile, Telegram, Discord, iCloud Mail, Calendar and Contacts, Google Analytics, Search Console and more. Agents check connection health, answer messages, comments and reviews, send approved templates, publish and schedule posts, work with email and calendar, read reports, and set up automations. Each user signs in to their own easyCoexistence account through the browser. Agents get the same permissions as the user. They can message real customers, send email, publish and delete posts and change automations. Needs an easyCoexistence plan, with a 3-day trial.",
+      "easyCoexistence lets agents work with a business's channels on their official APIs: WhatsApp Business app numbers in Coexistence, Instagram, Facebook Pages, TikTok, YouTube, Google Business Profile, Telegram, Discord, iCloud Mail, Calendar and Contacts, Google Analytics, Search Console, Meta Ads, TikTok Ads and more. Agents check connection health, answer messages, comments and reviews, send approved templates, publish and schedule posts, work with email and calendar, read reports, see ad campaigns and change their budgets, and set up automations. Each user signs in to their own easyCoexistence account through the browser. Agents get the same permissions as the user. They can message real customers, send email, publish and delete posts, and change automations and ad budgets. Needs an easyCoexistence plan, with a 3-day trial.",
     category: "productivity",
     creatorName: "easyCoexistence",
     iconUrl: "https://easycoexistence.com/icon.png",
