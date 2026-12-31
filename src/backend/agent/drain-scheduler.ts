@@ -62,7 +62,7 @@ import type { StoredStateFailure } from "../stored-state-effects";
 import { WindowsBlockedStartError } from "../windows-file-block";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
-import { userComputerTurnNote } from "./client-computer-tools";
+import { computersTurnNote } from "./client-computer-tools";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -175,6 +175,7 @@ export interface TurnInputHooks {
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
   sendsVoiceAudio(provider: string): boolean;
   sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
+  grantedComputers(agentId: string, deliveryIds: readonly string[]): readonly ClientComputerInfo[];
   bigFiles(agent: AgentSummary): Effect.Effect<string | undefined>;
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
@@ -1820,6 +1821,10 @@ export class DrainScheduler {
           ? this.#routines.forgottenWaits(agent.id, taskId)
           : [];
       let forgottenWaitsSent = false;
+      const grantedComputers = this.#hooks.grantedComputers(
+        agent.id,
+        batch.map(({ delivery: item }) => item.id),
+      );
       const externalChatPlatforms =
         question !== undefined &&
         !isSlashCommand(question) &&
@@ -1918,6 +1923,7 @@ export class DrainScheduler {
                     sharedComputers: this.#hooks.sharedComputers(
                       this.#mailbox.senderMember(item.delivery.messageId)?.id,
                     ),
+                    grantedComputers: index === 0 ? grantedComputers : [],
                   }),
               sender: this.#mailbox.senderMember(item.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(item.delivery.messageId)?.id),
@@ -2112,9 +2118,11 @@ export class DrainScheduler {
               )
             : null;
           const sharedComputersNote = client.turnContext
-            ? sharedComputersEntry
-              ? userComputerTurnNote(sharedComputersEntry.computers, sharedComputersEntry.senderName)
-              : ""
+            ? computersTurnNote(
+                sharedComputersEntry?.computers ?? [],
+                grantedComputers,
+                sharedComputersEntry?.senderName,
+              )
             : undefined;
           const bigFiles = client.onRunner ? yield* this.#hooks.bigFiles(threadAgent) : undefined;
           const input = yield* drainStep(() => inputForThread(providerThreadId));

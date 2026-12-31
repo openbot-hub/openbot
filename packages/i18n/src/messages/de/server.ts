@@ -979,8 +979,12 @@ export const messages = {
   "server.settings.computerAccess": "Diesen Computer mit Agenten teilen",
   "server.settings.computerAccessDescription":
     "Agenten auf diesem Server können dann auf diesem Computer Befehle ausführen, Dateien lesen und schreiben, Seiten öffnen und Screenshots erstellen, wenn du sie darum bittest. Nur deine eigenen Nachrichten können das nutzen, und nur solange OpenBot hier geöffnet ist.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Agenten auf diesem Server können dann auf diesem Computer Befehle ausführen, Dateien lesen und schreiben, Seiten öffnen und Screenshots erstellen, wenn du sie darum bittest. Agenten, denen du es unten erlaubst, können ihn auch ohne deine Nachricht nutzen. Das geht nur, solange OpenBot hier geöffnet ist.",
   "server.settings.computerAccessComputerUseDescription":
     "Agenten auf diesem Server können dann auf diesem Computer Befehle ausführen, Dateien lesen und schreiben, Seiten öffnen, Screenshots erstellen und mit Computer Use deine Apps mit Maus und Tastatur bedienen, wenn du sie darum bittest. Nur deine eigenen Nachrichten können das nutzen, und nur solange OpenBot hier geöffnet ist.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Agenten auf diesem Server können dann auf diesem Computer Befehle ausführen, Dateien lesen und schreiben, Seiten öffnen, Screenshots erstellen und mit Computer Use deine Apps mit Maus und Tastatur bedienen, wenn du sie darum bittest. Agenten, denen du es unten erlaubst, können ihn auch ohne deine Nachricht nutzen. Das geht nur, solange OpenBot hier geöffnet ist.",
   "server.settings.computerAccessMode": "Bestätigung",
   "server.settings.computerAccessAsk": "Jedes Mal fragen",
   "server.settings.computerAccessFull": "Voller Zugriff",
@@ -988,9 +992,20 @@ export const messages = {
     "OpenBot fragt dich vor jeder Aktion. Du kannst einem Agenten alles erlauben, bis du das Teilen ausschaltest oder OpenBot beendest.",
   "server.settings.computerAccessFullDescription":
     "Agenten führen Aktionen ohne Rückfrage aus. Nutze das nur auf einem Server, dem du vertraust: Wer ihn steuert, kann dann auch diesen Computer steuern.",
+  "server.settings.computerUnattended": "Ohne meine Nachricht nutzen",
+  "server.settings.computerUnattendedNone": "Keine Agenten",
+  "server.settings.computerUnattendedChosen": "Ausgewählte Agenten",
+  "server.settings.computerUnattendedNoneDescription":
+    "Agenten nutzen diesen Computer nur, wenn du ihnen selbst schreibst.",
+  "server.settings.computerUnattendedOnDescription":
+    "Diese Agenten können diesen Computer auch in Routinen, in Kanälen und auf Anfrage eines anderen Agenten nutzen. Jede Person, die ihnen Arbeit geben kann, kann diesen Computer über sie nutzen, und Kanalmitglieder können die Ergebnisse lesen. Arbeit, die durch eine E-Mail, einen Webhook oder einen externen Chat beginnt, bleibt blockiert.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot fragt dich weiterhin vor jeder Aktion. Damit Agenten in deiner Abwesenheit arbeiten können, stelle Bestätigung auf „Voller Zugriff“.",
   "server.settings.computerAccessLoadFailed": "Die Einstellung zum Teilen des Computers konnte nicht geladen werden.",
   "server.computer.approve.title": "Agent möchte diesen Computer verwenden",
   "server.computer.approve.message": "{agent} auf {server} möchte auf deinem Computer Folgendes tun:",
+  "server.computer.approve.messageUnattended":
+    "{agent} auf {server} möchte auf deinem Computer Folgendes tun. Diese Arbeit wurde nicht durch eine Nachricht von dir gestartet:",
   "server.computer.approve.run": "Befehl in {folder} ausführen:\n\n{command}",
   "server.computer.approve.readFile": "Datei {path} lesen",
   "server.computer.approve.writeFile": "Datei {path} schreiben:\n\n{text}",

@@ -963,8 +963,12 @@ export const messages = {
   "server.settings.computerAccess": "이 컴퓨터를 에이전트와 공유",
   "server.settings.computerAccessDescription":
     "요청하면 이 서버의 에이전트가 이 컴퓨터에서 명령을 실행하고, 파일을 읽고 쓰고, 페이지를 열고, 스크린샷을 찍을 수 있어요. 내 메시지만 이 기능을 쓸 수 있고, 이 컴퓨터에서 OpenBot이 열려 있을 때만 쓸 수 있어요.",
+  "server.settings.computerAccessUnattendedDescription":
+    "요청하면 이 서버의 에이전트가 이 컴퓨터에서 명령을 실행하고, 파일을 읽고 쓰고, 페이지를 열고, 스크린샷을 찍을 수 있어요. 아래에서 허용한 에이전트는 내 메시지 없이도 사용할 수 있어요. 이 컴퓨터에서 OpenBot이 열려 있을 때만 작동해요.",
   "server.settings.computerAccessComputerUseDescription":
     "이 서버의 에이전트는 요청할 때 이 컴퓨터에서 명령 실행, 파일 읽기와 쓰기, 페이지 열기, 스크린샷 촬영, 그리고 Computer Use로 마우스와 키보드를 사용해 앱을 조작할 수 있습니다. 내 메시지만 이 기능을 사용할 수 있으며, OpenBot이 여기에서 열려 있는 동안에만 가능합니다.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "이 서버의 에이전트는 요청할 때 이 컴퓨터에서 명령 실행, 파일 읽기와 쓰기, 페이지 열기, 스크린샷 촬영, 그리고 Computer Use로 마우스와 키보드를 사용해 앱을 조작할 수 있습니다. 아래에서 허용한 에이전트는 내 메시지 없이도 사용할 수 있어요. 이 컴퓨터에서 OpenBot이 열려 있을 때만 작동해요.",
   "server.settings.computerAccessMode": "승인",
   "server.settings.computerAccessAsk": "매번 묻기",
   "server.settings.computerAccessFull": "전체 접근",
@@ -972,9 +976,19 @@ export const messages = {
     "OpenBot이 작업마다 먼저 물어봐요. 공유를 끄거나 OpenBot을 종료할 때까지 에이전트를 항상 허용할 수도 있어요.",
   "server.settings.computerAccessFullDescription":
     "에이전트가 묻지 않고 작업해요. 신뢰하는 서버에서만 사용하세요. 그 서버를 제어하는 사람이 이 컴퓨터도 제어할 수 있게 돼요.",
+  "server.settings.computerUnattended": "내 메시지 없이 사용",
+  "server.settings.computerUnattendedNone": "에이전트 없음",
+  "server.settings.computerUnattendedChosen": "선택한 에이전트",
+  "server.settings.computerUnattendedNoneDescription": "내가 직접 메시지를 보낼 때만 에이전트가 이 컴퓨터를 사용해요.",
+  "server.settings.computerUnattendedOnDescription":
+    "이 에이전트들은 루틴, 채널, 다른 에이전트의 요청에서도 이 컴퓨터를 사용할 수 있어요. 이 에이전트들에게 작업을 맡길 수 있는 사람은 누구나 에이전트를 통해 이 컴퓨터를 사용할 수 있고, 채널 멤버는 결과를 읽을 수 있어요. 이메일, 웹훅, 외부 채팅에서 시작된 작업은 계속 차단돼요.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot은 계속 작업마다 먼저 물어봐요. 자리를 비운 동안에도 작업하게 하려면 승인을 전체 접근으로 설정하세요.",
   "server.settings.computerAccessLoadFailed": "컴퓨터 공유 설정을 불러오지 못했어요.",
   "server.computer.approve.title": "에이전트가 이 컴퓨터를 사용하려고 해요",
   "server.computer.approve.message": "{server}의 {agent}이(가) 내 컴퓨터에서 다음 작업을 하려고 해요:",
+  "server.computer.approve.messageUnattended":
+    "{server}의 {agent}이(가) 내 컴퓨터에서 다음 작업을 하려고 해요. 이 작업은 내 메시지로 시작되지 않았어요:",
   "server.computer.approve.run": "{folder}에서 명령 실행:\n\n{command}",
   "server.computer.approve.readFile": "{path} 파일 읽기",
   "server.computer.approve.writeFile": "{path} 파일 쓰기:\n\n{text}",

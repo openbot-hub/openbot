@@ -162,7 +162,11 @@ import { CLAUDE_API_KEY_CAPABILITY } from "./claude-api-key-v1";
 import { CLAUDE_COMPACT_WINDOW_CAPABILITY } from "./claude-compact-window-v1";
 import { CLAUDE_USER_SETUP_CAPABILITY } from "./claude-user-setup-v1";
 import { CLIENT_BROWSER_CAPABILITY } from "./client-browser-v1";
-import { CLIENT_COMPUTER_CAPABILITY, CLIENT_COMPUTER_USE_CAPABILITY } from "./client-computer-v1";
+import {
+  CLIENT_COMPUTER_CAPABILITY,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
+  CLIENT_COMPUTER_USE_CAPABILITY,
+} from "./client-computer-v1";
 import { CODEX_API_KEY_CAPABILITY } from "./codex-api-key-v1";
 import { COMPUTER_ACTIVITY_CAPABILITY } from "./computer-activity-v1";
 import { CONDITIONAL_READ_CAPABILITY, SYNC_ONLY_RELOAD_CAPABILITY } from "./conditional-read-v1";
@@ -1433,6 +1437,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [SEARCH_CONSOLE_MCP_CAPABILITY, V10],
   [GLIDE_SPEED_CAPABILITY, V10],
   [WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY, V10],
+  [CLIENT_COMPUTER_UNATTENDED_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1474,6 +1479,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   ROUTINE_LINKED_FAILURES_CAPABILITY,
   TEAM_TURN_STARTED_AT_CAPABILITY,
   USAGE_READING_MARKERS_CAPABILITY,
+  ROUTINE_THREAD_TURN_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1505,6 +1511,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   BROWSER_SERVER_COMPUTER_CAPABILITY,
   PROVIDER_SIGN_OUT_KEEPS_ACCOUNTS_CAPABILITY,
   VAULT_MEMBER_SAVE_CAPABILITY,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

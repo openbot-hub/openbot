@@ -10,8 +10,9 @@ export type VaultAgentScope = readonly string[] | null;
 
 const allows = (scope: VaultAgentScope, agentId: string) => scope === null || scope.includes(agentId);
 
-function VaultAgentsDialog(props: {
+export function VaultAgentsDialog(props: {
   name: string;
+  title?: string;
   agents: readonly VaultAgentChoice[];
   scope: VaultAgentScope;
   onSave: (scope: VaultAgentScope) => void;
@@ -53,7 +54,7 @@ function VaultAgentsDialog(props: {
         >
           <header class="marketplace-skill-dialog-head">
             <Dialog.Title as="h2" class="ui-heading" data-size="md" data-tone="primary">
-              {props.name}
+              {props.title ?? props.name}
             </Dialog.Title>
             <IconButton label={t("common.close")} variant="ghost" onClick={props.onClose}>
               <X />
@@ -101,6 +102,7 @@ function VaultAgentsDialog(props: {
 
 export function VaultAgentsButton(props: {
   name: string;
+  title?: string;
   agents: readonly VaultAgentChoice[];
   scope: VaultAgentScope;
   onChange: (scope: VaultAgentScope) => void | Promise<void>;
@@ -130,6 +132,7 @@ export function VaultAgentsButton(props: {
       <Show when={open()}>
         <VaultAgentsDialog
           name={props.name}
+          title={props.title}
           agents={props.agents}
           scope={props.scope}
           onSave={(scope) => void props.onChange(scope)}

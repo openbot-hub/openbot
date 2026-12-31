@@ -34,7 +34,7 @@ import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { OPEN_CHROME_PANEL } from "./client-browser-tools";
-import { userComputerTurnNote } from "./client-computer-tools";
+import { computersTurnNote } from "./client-computer-tools";
 import { deliveryObservations, shownFailureReason } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
 import { canLeaveOutEarlierTask, promptCall } from "./live-voice-lines";
@@ -271,6 +271,7 @@ export interface DeliveryPromptSources {
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
+  grantedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
@@ -1321,8 +1322,13 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
-  if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
-    text = `${userComputerTurnNote(sources.sharedComputers, sources.sender?.name, true)}\n\n${text}`;
+  const computersNote = computersTurnNote(
+    delivery.sender.kind === "user" ? (sources.sharedComputers ?? []) : [],
+    isSlashCommand(delivery.text) ? [] : (sources.grantedComputers ?? []),
+    sources.sender?.name,
+    true,
+  );
+  if (computersNote) text = `${computersNote}\n\n${text}`;
   if (sources.answeredWorkflowStep)
     text = `${answeredWorkflowStepNote(sources.answeredWorkflowStep, snapshot.messages, agentNames)}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;

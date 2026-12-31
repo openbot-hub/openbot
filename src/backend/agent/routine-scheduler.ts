@@ -64,6 +64,7 @@ import type {
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { answerFields } from "../workflows/workflow-answers";
+import type { WorkflowRunStarter } from "../workflows/workflow-run-starter";
 import { type StoredWorkflowStep, WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
@@ -523,6 +524,15 @@ export class RoutineScheduler implements RoutineDueSource {
       complete,
       reasons: [...new Set(rows.map((row) => (row.error ? redactText(row.error) : SKIPPED_WITHOUT_KNOWN_CAUSE)))],
     };
+  }
+
+  startedRun(runId: string): RoutineRun | null {
+    return this.#routines.run(runId);
+  }
+
+  startedWorkflowRun(runId: string): { source: WorkflowRunSource; starter: WorkflowRunStarter | null } | null {
+    const source = this.#workflowRuns.handoffSource(runId);
+    return source === null ? null : { source, starter: this.#workflowRuns.starterOf(runId) };
   }
 
   workflowRunSource(deliveryId: string): WorkflowRunSource | null {

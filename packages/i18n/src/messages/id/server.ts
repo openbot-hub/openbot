@@ -1099,8 +1099,12 @@ export const messages = {
   "server.settings.computerAccess": "Bagikan komputer ini dengan agen",
   "server.settings.computerAccessDescription":
     "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, serta mengambil tangkapan layar di komputer ini. Fitur ini hanya dapat digunakan melalui pesan Anda sendiri dan hanya saat OpenBot terbuka di sini.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, serta mengambil tangkapan layar di komputer ini. Agen yang Anda izinkan di bawah juga dapat menggunakannya tanpa pesan Anda. Ini hanya berfungsi saat OpenBot terbuka di sini.",
   "server.settings.computerAccessComputerUseDescription":
     "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, mengambil tangkapan layar, serta menggunakan aplikasi Anda dengan mouse dan papan ketik melalui Kendali Komputer di komputer ini. Fitur ini hanya dapat digunakan melalui pesan Anda sendiri dan hanya saat OpenBot terbuka di sini.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, mengambil tangkapan layar, serta menggunakan aplikasi Anda dengan mouse dan papan ketik melalui Kendali Komputer di komputer ini. Agen yang Anda izinkan di bawah juga dapat menggunakannya tanpa pesan Anda. Ini hanya berfungsi saat OpenBot terbuka di sini.",
   "server.settings.computerAccessMode": "Persetujuan",
   "server.settings.computerAccessAsk": "Tanya setiap kali",
   "server.settings.computerAccessFull": "Akses penuh",
@@ -1108,9 +1112,20 @@ export const messages = {
     "OpenBot meminta izin sebelum setiap tindakan. Anda dapat selalu mengizinkan agen hingga Anda menonaktifkan berbagi atau keluar dari OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Agen bertindak tanpa bertanya. Gunakan hanya di server yang Anda percayai. Orang yang mengendalikan server itu juga dapat mengendalikan komputer ini.",
+  "server.settings.computerUnattended": "Gunakan tanpa pesan saya",
+  "server.settings.computerUnattendedNone": "Tidak ada agen",
+  "server.settings.computerUnattendedChosen": "Agen yang dipilih",
+  "server.settings.computerUnattendedNoneDescription":
+    "Agen menggunakan komputer ini hanya saat Anda sendiri menulis kepada mereka.",
+  "server.settings.computerUnattendedOnDescription":
+    "Agen ini juga dapat menggunakan komputer ini dalam rutinitas, di saluran, dan saat agen lain memintanya. Setiap orang yang dapat memberi mereka pekerjaan dapat menggunakan komputer ini melalui mereka, dan anggota saluran dapat membaca hasilnya. Pekerjaan yang dimulai dari email, webhook, atau obrolan luar tetap diblokir.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot tetap meminta izin Anda sebelum setiap tindakan. Untuk pekerjaan saat Anda pergi, atur Persetujuan ke Akses penuh.",
   "server.settings.computerAccessLoadFailed": "Gagal memuat pengaturan berbagi komputer.",
   "server.computer.approve.title": "Agen ingin menggunakan komputer ini",
   "server.computer.approve.message": "{agent} di {server} ingin melakukan tindakan ini di komputer Anda:",
+  "server.computer.approve.messageUnattended":
+    "{agent} di {server} ingin melakukan tindakan ini di komputer Anda. Pekerjaan ini tidak dimulai dari pesan Anda:",
   "server.computer.approve.run": "Jalankan perintah di {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Baca file {path}",
   "server.computer.approve.writeFile": "Tulis ke file {path}:\n\n{text}",

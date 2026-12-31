@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Tous les agents",
+  "vault.agents.some": "{chosen} sur {total}",
+  "vault.agents.choose": "Choisir les agents pour {name} : {agents}",
+  "vault.agents.list": "Agents qui peuvent utiliser {name}",
   "vault.unreadableTitle": "OpenBot ne peut pas lire le Vault",
   "vault.unreadableDescription":
     "Le fichier du Vault est toujours là, mais OpenBot ne peut pas le déchiffrer. Cela peut arriver quand le trousseau du système est verrouillé ou a changé. Sur l’ordinateur qui conserve ce Vault, déverrouillez le trousseau, puis quittez OpenBot et rouvrez-le. Réinitialisez le Vault seulement si cela ne suffit pas.",

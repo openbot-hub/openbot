@@ -2,9 +2,29 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/runner";
 
 export const messages = {
+  "error.runner.off":
+    "Bu kompyuter hozir qoʻshilgan kompyuterlaringiz orasida yoʻq. Uni Server sozlamalari > Ulashish boʻlimida qoʻshing yoki boshqa kompyuterni tanlang.",
+  "error.runner.providerMissing": "Bu kompyuterda AI provayderi oʻrnatilmagan yoki unga kirilmagan.",
+  "error.runner.processGone": "Boshqa kompyuter agent jarayonini toʻxtatdi.",
+  "error.runner.launchTooLarge": "Agent koʻrsatmalari bu kompyuter uchun juda uzun.",
+  "error.runner.offline": "{name} oflayn. Uni yoqing yoki bu chat uchun boshqa kompyuterni tanlang.",
+  "error.runner.unsupported":
+    "{name} kompyuteridagi OpenBot bu kompyuter uchun agentlarni ishga tushirishga juda eski. Uni yangilang.",
+  "error.runner.removed": "Bu chat ishlagan kompyuter olib tashlandi. Bu chat uchun boshqa kompyuterni tanlang.",
+  "error.runner.providerUnsupported":
+    "{provider} hali boshqa kompyuterda ishlay olmaydi. Claude yoki ChatGPT dan foydalaning.",
+  "error.runner.providerSignIn": "{provider} {name} kompyuterida tayyor emas. Uni oʻsha yerda oʻrnating va kiring.",
+  "error.runner.repositoriesIncomplete":
+    "Boshqa kompyuterga nusxalanmagan Git repozitoriylari: {count}. Ularda havola, 100 MB dan katta fayl yoki yoʻqolmaydigan Git qulfi bor.",
+  "error.runner.signInExpired":
+    "Bu chat ishlayotgan kompyuterda {provider} hisobiga kirilmagan. Oʻsha yerda kiring, soʻng xabarni qayta yuboring.",
+  "error.runner.throughLink": "{path} havola orqali oʻtadi. OpenBot uni nusxalamaydi.",
+  "error.runner.tooManyFiles":
+    "{folder} jildida {limit} tadan koʻp fayl bor, shuning uchun OpenBot uni nusxalay olmaydi.",
+  "error.runner.tooManyLinks": "Jildda nusxalash uchun havolalar juda koʻp.",
+  "error.runner.choicesUnsupported": "Bu serverdagi chatlar boshqa kompyuterda ishlay olmaydi.",
   "error.runner.chatBusy":
     "Agent ishlamoqda. U tugatguncha kuting yoki uni toʻxtating, soʻng kompyuterni oʻzgartiring.",
-  "error.runner.choicesUnsupported": "Bu serverdagi chatlar boshqa kompyuterda ishlay olmaydi.",
   "error.runner.computerBusy":
     "Hozir {name} kompyuterida agent ishlamoqda. U tugatguncha kuting yoki uni toʻxtating, soʻng kompyuterni olib tashlang.",
   "error.runner.fileMissing": "Agentda {path} manzilida fayl yoki jild yoʻq.",
@@ -15,23 +35,9 @@ export const messages = {
     "Boshqa kompyuterga yetib bormagan fayllar: {count}. OpenBot har bir navbatda qayta urinadi.",
   "error.runner.installScript":
     "OpenBot oʻrnatish skripti yuklab olinmadi. Bir necha daqiqadan soʻng qayta urinib koʻring.",
-  "error.runner.launchTooLarge": "Agent koʻrsatmalari bu kompyuter uchun juda uzun.",
   "error.runner.linkLost":
     "Hozir {name} bilan aloqa yoʻq. Agent u yerda ishlashda davom etadi va OpenBot avtomatik ravishda qayta ulanadi.",
-  "error.runner.off":
-    "Bu kompyuter hozir qoʻshilgan kompyuterlaringiz orasida yoʻq. Uni Server sozlamalari > Ulashish boʻlimida qoʻshing yoki boshqa kompyuterni tanlang.",
-  "error.runner.offline": "{name} oflayn. Uni yoqing yoki bu chat uchun boshqa kompyuterni tanlang.",
   "error.runner.ownerOnly": "Bu kompyuterda agentlarni faqat egasi ishga tushira oladi.",
-  "error.runner.processGone": "Boshqa kompyuter agent jarayonini toʻxtatdi.",
-  "error.runner.providerMissing": "Bu kompyuterda AI provayderi oʻrnatilmagan yoki unga kirilmagan.",
-  "error.runner.providerSignIn": "{provider} {name} kompyuterida tayyor emas. Uni oʻsha yerda oʻrnating va kiring.",
-  "error.runner.providerUnsupported":
-    "{provider} hali boshqa kompyuterda ishlay olmaydi. Claude yoki ChatGPT dan foydalaning.",
-  "error.runner.removed": "Bu chat ishlagan kompyuter olib tashlandi. Bu chat uchun boshqa kompyuterni tanlang.",
-  "error.runner.repositoriesIncomplete":
-    "Boshqa kompyuterga nusxalanmagan Git repozitoriylari: {count}. Ularda havola, 100 MB dan katta fayl yoki yoʻqolmaydigan Git qulfi bor.",
-  "error.runner.signInExpired":
-    "Bu chat ishlayotgan kompyuterda {provider} hisobiga kirilmagan. Oʻsha yerda kiring, soʻng xabarni qayta yuboring.",
   "error.runner.sshAddress": "root@203.0.113.7 kabi SSH manzilini yoki SSH sozlamalaringizdagi nomni yozing.",
   "error.runner.sshFailed": "{address} bilan SSH ulanishi amalga oshmadi. {detail}",
   "error.runner.sshHostKey":
@@ -54,10 +60,4 @@ export const messages = {
   "error.runner.sshUnknownHost": "Hech bir kompyuterda {address} manzili yoʻq. Uni tekshiring.",
   "error.runner.sshUnreachable":
     "{address} SSH orqali javob bermayapti. Kompyuter yoqilganini va uning SSH porti ochiqligini tekshiring.",
-  "error.runner.throughLink": "{path} havola orqali oʻtadi. OpenBot uni nusxalamaydi.",
-  "error.runner.tooManyFiles":
-    "{folder} jildida {limit} tadan koʻp fayl bor, shuning uchun OpenBot uni nusxalay olmaydi.",
-  "error.runner.tooManyLinks": "Jildda nusxalash uchun havolalar juda koʻp.",
-  "error.runner.unsupported":
-    "{name} kompyuteridagi OpenBot bu kompyuter uchun agentlarni ishga tushirishga juda eski. Uni yangilang.",
 } as const satisfies PartialTranslation<typeof source>;

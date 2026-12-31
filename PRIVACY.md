@@ -2244,8 +2244,14 @@ The desktop app can let the agents of a joined server use this computer: run com
 read, write and list files, open links and files in your apps, and take a screenshot of the main
 display. It is off by default, and you turn it on for each server in Server Settings > General. While
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
-the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
-a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
+the approval mode, through the same encrypted connection, when they change and every 30 seconds. At
+first, only a message that you send yourself can make an agent use your computer. "Use without my
+message" is off by default. When you choose agents there, the app also tells the server which agents
+you chose, and these agents can use your computer in routines, in channels, for other agents and for
+other members of the server. Each person who can give work to such an agent can then use your computer
+through it, and members of a channel can read the results. Work that starts from an email, a webhook, an
+outside chat, a script or a connected MCP app cannot use your computer, but an agent can still read
+such text itself while it does other work. In "Ask each time" mode, the app
 asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command

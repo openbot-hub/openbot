@@ -186,6 +186,10 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return run !== null && quietRoutineRun(run);
   }
 
+  startedRun(requestMessageId: string): ChannelRoutineRun | null {
+    return this.#routines.runForRequest(requestMessageId);
+  }
+
   scheduledRun(requestMessageId: string): boolean {
     return this.#routines.runForRequest(requestMessageId)?.kind === "scheduled";
   }

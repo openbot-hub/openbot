@@ -6368,6 +6368,7 @@ export async function createApplicationServices({
         sharedServerIds: () => remoteServers.sharedComputerServerIds(),
         computerUseHost: (serverId) => remoteServers.supportsCapability(serverId, CLIENT_COMPUTER_USE_CAPABILITY),
         access: (serverId) => remoteServers.computerSharingAccess(serverId),
+        unattended: (serverId) => remoteServers.computerSharingUnattended(serverId),
         serverName: (serverId) => remoteServers.list().find((server) => server.id === serverId)?.name ?? serverId,
         post: (serverId, route, body) => remoteServers.postClientComputer(serverId, route, body),
       },

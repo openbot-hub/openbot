@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "모든 에이전트",
+  "vault.agents.some": "{total}개 중 {chosen}개",
+  "vault.agents.choose": "{name}의 에이전트 선택: {agents}",
+  "vault.agents.list": "{name}을(를) 사용할 수 있는 에이전트",
   "vault.unreadableTitle": "OpenBot이 Vault를 읽을 수 없어요",
   "vault.unreadableDescription":
     "Vault 파일은 그대로 있지만 OpenBot이 복호화할 수 없어요. 시스템 키링이 잠겨 있거나 변경되면 이런 일이 생길 수 있어요. 이 Vault를 보관하는 컴퓨터에서 키링의 잠금을 해제한 다음 OpenBot을 종료하고 다시 여세요. 그래도 해결되지 않을 때만 Vault를 초기화하세요.",

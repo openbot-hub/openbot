@@ -487,6 +487,7 @@ import {
 import {
   CLIENT_COMPUTER_CAPABILITY,
   CLIENT_COMPUTER_ROUTES,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   CLIENT_COMPUTER_USE_CAPABILITY,
   clientComputerEvent,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -32569,6 +32570,75 @@ try {
         toolText(listed).startsWith('"Work Mac" (macOS, home folder /Users/bob') &&
         bobSocket.events.length === renameFrom + 1,
       [renameEvent, renameResult, listed],
+    );
+
+    const announce = (unattended: unknown) =>
+      call("POST", CLIENT_COMPUTER_ROUTES.presence, {
+        token: bobToken,
+        ...v10,
+        json: { sharing: true, computer: { ...computer, name: "Work Mac", unattended } },
+      });
+    const runWork = (origin: "inside" | "outside") =>
+      Effect.runPromise(
+        runUserComputerTool(
+          clientComputer,
+          "unknown",
+          agent,
+          { action: "screenshot" },
+          "chat",
+          false,
+          undefined,
+          undefined,
+          () => origin,
+        ),
+      );
+    const workFrom = bobSocket.events.length;
+    const withoutChoice = await runWork("inside");
+    const badChoices = await Promise.all(["some", 1, null, [1], [""], { all: true }].map(announce));
+    const afterBadChoices = await runWork("inside");
+    check(
+      "the host advertises client-computer-unattended-v1 to a protocol 10 peer only, and a bad list of agents is refused and gives nothing",
+      decodeTeamProtocolSupportExpanded(compatibility.body).capabilities.includes(
+        CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
+      ) &&
+        !list(field(older.body, "capabilities")).includes(CLIENT_COMPUTER_UNATTENDED_CAPABILITY) &&
+        !withoutChoice.success &&
+        badChoices.every((response) => response.status === 400) &&
+        !afterBadChoices.success &&
+        bobSocket.events.length === workFrom,
+      [withoutChoice, badChoices.map(summary), afterBadChoices],
+    );
+    const chosen = await announce([agent.id]);
+    const chosenOnHost = sharedComputer(bobId)?.unattended;
+    const outsideWork = await runWork("outside");
+    const insideWork = runWork("inside");
+    await bobSocket.until(() => bobSocket.events.length === workFrom + 1);
+    const workEvent = bobSocket.events[workFrom];
+    await call("POST", CLIENT_COMPUTER_ROUTES.result, {
+      token: bobToken,
+      ...v10,
+      json: { id: workEvent?.id, ok: true, result: { text: "Done.", image: null } },
+    });
+    const insideResult = await insideWork;
+    const pendingWork = runWork("inside");
+    await bobSocket.until(() => bobSocket.events.length === workFrom + 2);
+    const takenAway = await announce([]);
+    const endedWork = await pendingWork;
+    const afterTakenAway = await runWork("inside");
+    check(
+      "a chosen agent reaches the member's session with no message from the member, the command says so, work from outside does not, and taking the choice away ends a waiting command",
+      chosen.status === 200 &&
+        isDeepStrictEqual(chosenOnHost, [agent.id]) &&
+        !outsideWork.success &&
+        workEvent?.unattended === true &&
+        insideResult.success &&
+        takenAway.status === 200 &&
+        !endedWork.success &&
+        !afterTakenAway.success &&
+        bobSocket.events.length === workFrom + 2 &&
+        bobOld.events.length === 0 &&
+        adaSocket.events.length === 0,
+      [chosenOnHost, outsideWork, workEvent, insideResult, endedWork, afterTakenAway],
     );
 
     const computerUseFrom = bobSocket.events.length;

@@ -138,8 +138,10 @@ import { CHAT_COLORS_CAPABILITY, CHAT_COLORS_ROUTES } from "@openbot/contracts/t
 import {
   CLIENT_COMPUTER_CAPABILITY,
   CLIENT_COMPUTER_LIMITS,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   type ClientComputerAccess,
   type ClientComputerEvent,
+  type ClientComputerUnattended,
   clientComputerName,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
@@ -1560,7 +1562,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     if (serverId === LOCAL_SERVER_ID || !this.#store.find(serverId)) return null;
     if (!this.supportsCapability(serverId, CLIENT_COMPUTER_CAPABILITY)) return null;
     const access = this.#store.computerSharing(serverId);
-    return { sharing: access !== null, access: access ?? "ask", name: this.computerName() };
+    return {
+      sharing: access !== null,
+      access: access ?? "ask",
+      name: this.computerName(),
+      unattended: this.#store.computerUnattended(serverId),
+    };
   }
 
   computerId(): string {
@@ -1594,6 +1601,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.computerAccess(serverId)?.sharing ? this.#store.computerSharing(serverId) : null;
   }
 
+  computerSharingUnattended(serverId: string): ClientComputerUnattended | null {
+    if (this.computerSharingAccess(serverId) === null) return null;
+    if (!this.supportsCapability(serverId, CLIENT_COMPUTER_UNATTENDED_CAPABILITY)) return null;
+    const unattended = this.#store.computerUnattended(serverId);
+    return unattended.length > 0 ? unattended : null;
+  }
+
   readonly setComputerAccess = Effect.fn("RemoteManager.setComputerAccess")(
     function* (
       this: RemoteServerManager,
@@ -1602,7 +1616,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.computerAccess(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.clientComputerUnsupported")) });
-      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null);
+      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null, setting.unattended);
       if (setting.name !== this.computerName()) yield* this.renameComputer(setting.name);
       this.#emitChanged();
     },

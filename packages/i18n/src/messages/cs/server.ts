@@ -1188,8 +1188,12 @@ export const messages = {
   "server.settings.computerAccess": "Sdílet tento počítač s agenty",
   "server.settings.computerAccessDescription":
     "Agenti na tomto serveru pak mohou na vaši žádost spouštět příkazy, číst a zapisovat soubory, otevírat stránky a pořizovat snímky obrazovky na tomto počítači. Mohou to používat jen vaše vlastní zprávy a jen dokud je zde OpenBot otevřený.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Agenti na tomto serveru pak mohou na vaši žádost spouštět příkazy, číst a zapisovat soubory, otevírat stránky a pořizovat snímky obrazovky na tomto počítači. Agenti, které níže povolíte, jej mohou používat i bez vaší zprávy. Funguje to jen dokud je zde OpenBot otevřený.",
   "server.settings.computerAccessComputerUseDescription":
     "Agenti na tomto serveru pak mohou na vaši žádost spouštět příkazy, číst a zapisovat soubory, otevírat stránky, pořizovat snímky obrazovky a používat vaše aplikace myší a klávesnicí přes Ovládání počítače. Mohou to používat jen vaše vlastní zprávy a jen dokud je zde OpenBot otevřený.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Agenti na tomto serveru pak mohou na vaši žádost spouštět příkazy, číst a zapisovat soubory, otevírat stránky, pořizovat snímky obrazovky a používat vaše aplikace myší a klávesnicí přes Ovládání počítače. Agenti, které níže povolíte, jej mohou používat i bez vaší zprávy. Funguje to jen dokud je zde OpenBot otevřený.",
   "server.settings.computerAccessMode": "Schvalování",
   "server.settings.computerAccessAsk": "Zeptat se pokaždé",
   "server.settings.computerAccessFull": "Plný přístup",
@@ -1197,9 +1201,20 @@ export const messages = {
     "OpenBot se vás před každou akcí zeptá. Agentovi můžete udělit povolení, dokud sdílení nevypnete nebo OpenBot neukončíte.",
   "server.settings.computerAccessFullDescription":
     "Agenti provádějí akce bez dotazu. Používejte to jen na serveru, kterému důvěřujete: lidé, kteří jej ovládají, pak mohou ovládat tento počítač.",
+  "server.settings.computerUnattended": "Používat bez mé zprávy",
+  "server.settings.computerUnattendedNone": "Žádní agenti",
+  "server.settings.computerUnattendedChosen": "Vybraní agenti",
+  "server.settings.computerUnattendedNoneDescription":
+    "Agenti používají tento počítač jen tehdy, když jim sami napíšete.",
+  "server.settings.computerUnattendedOnDescription":
+    "Tito agenti mohou tento počítač používat také v rutinách, v kanálech a na žádost jiného agenta. Každý, kdo jim může zadat práci, může přes ně tento počítač používat a členové kanálu si mohou přečíst výsledky. Práce, která začne e-mailem, webhookem nebo externím chatem, zůstává zablokovaná.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot se vás i tak před každou akcí zeptá. Pro práci v době, kdy jste pryč, nastavte Schvalování na Plný přístup.",
   "server.settings.computerAccessLoadFailed": "Nastavení sdílení počítače se nepodařilo načíst.",
   "server.computer.approve.title": "Agent chce použít tento počítač",
   "server.computer.approve.message": "{agent} na serveru {server} chce na vašem počítači provést tuto akci:",
+  "server.computer.approve.messageUnattended":
+    "{agent} na serveru {server} chce na vašem počítači provést tuto akci. Tuto práci nezačala vaše zpráva:",
   "server.computer.approve.run": "Spustit příkaz ve složce {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Přečíst soubor {path}",
   "server.computer.approve.writeFile": "Zapsat soubor {path}:\n\n{text}",

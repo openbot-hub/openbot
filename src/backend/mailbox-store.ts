@@ -107,6 +107,18 @@ export interface TurnTrace {
   untraced: boolean;
 }
 
+export interface TurnWork {
+  deliveryId: string;
+  agentId: string;
+  sender: StoredMessage["sender"];
+  senderMemberId: string | null;
+  channelId: string | null;
+  outside: boolean;
+  startedItself: boolean;
+  sourceTurnId: string | null;
+  continuesTurnId: string | null;
+}
+
 export interface MessagingMergeInput {
   agentId: string;
   deliveryId: string;
@@ -3934,6 +3946,36 @@ export class MailboxStore {
     };
     collect(agentId, turnId, true);
     return trace;
+  }
+
+  turnWork(agentId: string, turnId: string): (TurnWork | null)[] {
+    return this.#workOf(this.#deliveriesOfTurn(agentId, turnId));
+  }
+
+  deliveryWork(deliveryIds: readonly string[]): (TurnWork | null)[] {
+    return this.#workOf(deliveryIds.map((id) => this.#deliveryById(id)));
+  }
+
+  #workOf(deliveries: readonly (StoredDelivery | undefined)[]): (TurnWork | null)[] {
+    const messages = this.#messagesById();
+    const sourceTurnIds = this.#sourceTurnIds();
+    return deliveries.map((delivery) => {
+      const message = delivery && messages.get(delivery.messageId);
+      if (!delivery || !message) return null;
+      return {
+        deliveryId: delivery.id,
+        agentId: delivery.recipientAgentId,
+        sender: message.sender,
+        senderMemberId: message.senderMember?.id ?? null,
+        channelId: message.channelId ?? null,
+        outside: Boolean(message.messaging || message.messagingReturn || message.fromScript),
+        startedItself:
+          Boolean(message.reminder || message.welcome || message.agentSetup || message.workflowRunReport) ||
+          (message.takeoverAnswer === true && message.requestTurnId === undefined),
+        sourceTurnId: sourceTurnIds.get(message.id) ?? null,
+        continuesTurnId: message.requestTurnId ?? null,
+      };
+    });
   }
 
   findDeliveriesByTurn(agentId: string, turnId: string): DeliveryContext[] {

@@ -748,13 +748,23 @@ const accountStore = new RemoteServerStore({ path: accountServersFile, cipher })
 await runCauseEffect(accountStore.load());
 assert.equal(accountStore.accountId, "account-a");
 assert.equal(accountStore.require("a-1").publicKey, "key-a-1", "the pinned host key must survive a switch");
-const sharingSaved = runCauseEffect(accountStore.setComputerSharing("a-1", "ask"));
+const sharingSaved = runCauseEffect(accountStore.setComputerSharing("a-1", "ask", ["agent-1"]));
 accountStore.openAccount("account-b");
 await Promise.all([sharingSaved, runCauseEffect(accountStore.persist())]);
 assert.equal(accountStore.computerSharing("a-1"), null, "computer sharing must not move to another account");
+assert.deepEqual(accountStore.computerUnattended("a-1"), [], "the agents of computer sharing must not move either");
 await runCauseEffect(accountStore.load());
 accountStore.openAccount("account-a");
 assert.equal(accountStore.computerSharing("a-1"), "ask", "a switch during a write must keep computer sharing");
+assert.deepEqual(
+  accountStore.computerUnattended("a-1"),
+  ["agent-1"],
+  "a switch during a write must keep the agents of computer sharing",
+);
+await runCauseEffect(accountStore.setComputerSharing("a-1", null, ["agent-1"]));
+assert.deepEqual(accountStore.computerUnattended("a-1"), [], "sharing off must delete the agents of computer sharing");
+await runCauseEffect(accountStore.setComputerSharing("a-1", "ask", []));
+assert.deepEqual(accountStore.computerUnattended("a-1"), [], "a new share must start with no agents");
 accountStore.openAccount("account-b");
 accountStore.keepAccounts(new Set());
 accountStore.openAccount("account-a");
