@@ -355,6 +355,7 @@ export async function checkProviderAccountReload(): Promise<void> {
     const claudeRows = async () =>
       (await runCauseEffect(pushRuntime.usage())).limits
         .filter((limit) => limit.id === "claude")
+        .sort((left, right) => Number(left.accountId !== undefined) - Number(right.accountId !== undefined))
         .map((limit) => [limit.accountId ?? "default", limit.primary?.usedPercent, limit.secondary?.usedPercent]);
     const ownClient = await runCauseEffect(pushRuntime.ensureAgentClient({ ...agent, provider: "claude" }));
     const addedAgent = { ...agent, provider: "claude", providerAccountId: claudeAccount.id } as const;
