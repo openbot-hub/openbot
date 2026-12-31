@@ -1097,6 +1097,7 @@ export function ChatView({
       setDraft("");
       const submitted = questionForm.answerText(mentionDraft(body).text);
       for (const id of takeEditedMessages()) void outbox.cancel(id);
+      attachments.clear();
       return submitted;
     }
 

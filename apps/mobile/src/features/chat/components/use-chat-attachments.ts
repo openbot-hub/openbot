@@ -22,6 +22,7 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
+import { keptFileName } from "../model/composer-draft-files";
 import {
   type ChatDraftTarget,
   type DraftScreen,
@@ -143,27 +144,34 @@ export function useChatAttachments(
   const scanCrops = useRef(new Map<string, ScanCrop>());
   const sequence = useRef(initialItems.reduce((max, item) => Math.max(max, Number(item.id.split("-").at(-1)) || 0), 0));
   function replace(next: ChatAttachment[]) {
+    for (const item of itemsRef.current) {
+      const name = next.includes(item) ? undefined : keptFileName(item);
+      if (name) removedFiles.current.add(name);
+    }
     itemsRef.current = next;
     setItems(next);
     saveDraft();
   }
+  const removedFiles = useRef(new Set<string>());
   const draftScreen = useRef<DraftScreen>(Symbol());
   const draftOpen = useRef(false);
   const draftOpening = useRef<Promise<void>>(Promise.resolve());
   function saveDraft() {
-    if (draft && draftOpen.current && !draft.editing())
-      saveComposerDraftFiles(draft.chat, draftScreen.current, itemsRef.current);
+    if (!draft || !draftOpen.current || draft.editing()) return;
+    saveComposerDraftFiles(draft.chat, draftScreen.current, itemsRef.current, removedFiles.current);
+    removedFiles.current.clear();
   }
   async function openDraft() {
-    if (!draft || draft.editing()) return;
-    const opening = openComposerDraftFiles(draft.chat, draftScreen.current, () => itemsRef.current);
+    if (!draft) return;
+    const opening = openComposerDraftFiles(draft.chat, draftScreen.current, () => itemsRef.current, draft.editing());
     if (opening) {
       draftOpen.current = false;
       beginPreparing();
       const { sent, restored, missing } = await opening.finally(endPreparing);
       replace([...restored, ...itemsRef.current.filter((item) => !sent.has(item))]);
-      if (missing.length > 0)
-        showFailureAlert(undefined, "turn", missing.join("\n"), t("mobile.chat.attachment.missing"));
+      for (const { fileName } of missing) removedFiles.current.add(fileName);
+      const names = missing.map(({ name }) => name).join("\n");
+      if (names) showFailureAlert(undefined, "turn", names, t("mobile.chat.attachment.missing"));
     }
     draftOpen.current = true;
     saveDraft();
@@ -171,9 +179,13 @@ export function useChatAttachments(
   const latestDraft = useRef({ draft, openDraft });
   latestDraft.current = { draft, openDraft };
   const draftFocused = draft?.focused ?? false;
+  const [queueOpenDraft] = useState(() => () => {
+    if (latestDraft.current.draft?.focused)
+      draftOpening.current = draftOpening.current.then(() => latestDraft.current.openDraft());
+  });
   useEffect(() => {
-    if (draftFocused) draftOpening.current = draftOpening.current.then(() => latestDraft.current.openDraft());
-  }, [draftFocused]);
+    if (draftFocused) queueOpenDraft();
+  }, [draftFocused, queueOpenDraft]);
   useEffect(
     () => () => {
       if (latestDraft.current.draft?.editing()) draftScreen.current = Symbol();
@@ -508,7 +520,10 @@ export function useChatAttachments(
       void report(() => persistItems(itemsRef.current.filter((item) => item.id !== id)));
       mobileAnalytics.track("attachment_action", { action: "remove", result: "succeeded", attachment_count: 1 });
     },
-    clear: () => replace([]),
+    clear: () => {
+      replace([]);
+      queueOpenDraft();
+    },
     restore: (files: readonly ChatAttachment[]) =>
       replace([
         ...itemsRef.current,

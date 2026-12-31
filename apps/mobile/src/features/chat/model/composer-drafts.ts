@@ -280,12 +280,15 @@ export function saveComposerDraftFiles(
   chat: ChatDraftTarget,
   screen: DraftScreen,
   items: readonly ChatAttachment[],
+  removed: ReadonlySet<string>,
 ): void {
   const key = outboxChatKey(chat);
   if (fileScreens.get(key) !== screen) return;
+  const without = (names: ReadonlySet<string>) =>
+    (useComposerDrafts.getState().drafts[key]?.files ?? []).filter(({ fileName }) => !names.has(fileName));
+  writeDraftFiles(chat.serverId, key, without(removed));
   if (!items.length) {
     filesSaves.delete(key);
-    writeDraftFiles(chat.serverId, key, []);
     return;
   }
   const save: FilesSave = { serverId: chat.serverId, cancelled: false, done: Promise.resolve() };
@@ -294,7 +297,7 @@ export function saveComposerDraftFiles(
     if (save.cancelled) return deleteDraftFiles(files);
     if (filesSaves.get(key) !== save) return;
     filesSaves.delete(key);
-    writeDraftFiles(chat.serverId, key, files);
+    writeDraftFiles(chat.serverId, key, [...without(new Set(files.map(({ fileName }) => fileName))), ...files]);
   });
   filesSaves.set(key, save);
 }
@@ -302,13 +305,14 @@ export function saveComposerDraftFiles(
 export interface OpenedDraftFiles {
   sent: ReadonlySet<ChatAttachment>;
   restored: ChatAttachment[];
-  missing: string[];
+  missing: OutboxFile[];
 }
 
 export function openComposerDraftFiles(
   chat: ChatDraftTarget,
   screen: DraftScreen,
   items: () => readonly ChatAttachment[],
+  editing: boolean,
 ): Promise<OpenedDraftFiles> | null {
   const key = outboxChatKey(chat);
   fileScreens.set(key, screen);
@@ -323,7 +327,7 @@ export function openComposerDraftFiles(
           return name !== undefined && !names.has(name);
         }),
       ),
-      absent: files.filter(({ fileName }) => !held.has(fileName)),
+      absent: editing ? [] : files.filter(({ fileName }) => !held.has(fileName)),
     };
   };
   const running = filesSaves.get(key);
@@ -333,11 +337,11 @@ export function openComposerDraftFiles(
     await running?.done;
     const { sent, absent } = compare();
     const restored: ChatAttachment[] = [];
-    const missing: string[] = [];
+    const missing: OutboxFile[] = [];
     for (const file of absent) {
       const item = await restoreDraftFile(file);
       if (item) restored.push(item);
-      else missing.push(file.name);
+      else missing.push(file);
     }
     return { sent, restored, missing };
   })();
