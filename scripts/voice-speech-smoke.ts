@@ -3,12 +3,15 @@ import { fork } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import {
   DEFAULT_SPEECH_SETTINGS,
+  isLocalSpeechModelId,
   type LocalSpeechModelId,
   type SpeechAudio,
   type SpeechLanguage,
   type SpeechModelStatus,
+  type SpeechSettings,
   type SpeechVoice,
   VOICE_TURN_PAUSES,
   type WhisperLanguage,
@@ -215,6 +218,76 @@ async function checkDefaultModel(root: string): Promise<number> {
   return expected.length;
 }
 
+async function checkAutoInstall(root: string): Promise<LocalSpeechModelId[]> {
+  await mkdir(root, { recursive: true });
+  const languages: readonly WhisperLanguage[] = ["en"];
+  const modelDirectories: Record<LocalSpeechModelId, string> = {
+    "supertonic-3": join(root, SUPERTONIC_MODEL_DIRECTORY),
+    "pokka-mini": join(root, POKKA_MINI_MODEL_DIRECTORY),
+    pokka: join(root, POKKA_MODEL_DIRECTORY),
+  };
+  const preferences = new SpeechPreferenceStore(
+    join(root, "speech-preference.json"),
+    createSpeechDefaults({
+      platform: "darwin",
+      arch: "arm64",
+      resourcesRoot: RESOURCES_ROOT,
+      modelDirectories,
+      languages: () => languages,
+    }),
+  );
+  const speech = new VoiceSpeechService({
+    resourcesRoot: RESOURCES_ROOT,
+    modelDirectories,
+    preferences,
+    spawnHost: () => {
+      throw new Error("The download check does not read text.");
+    },
+    apiKeys: {
+      elevenlabs: new VoiceApiKeyStore({ path: join(root, "elevenlabs-key.json"), cipher: NO_CIPHER }),
+      xai: new VoiceApiKeyStore({ path: join(root, "xai-key.json"), cipher: NO_CIPHER }),
+    },
+    modelFetch: () => Promise.reject(new Error("No network in this check.")),
+    autoInstall: { enabled: () => true, suppressedPath: join(root, "speech-auto-install-disabled") },
+  });
+  const started: LocalSpeechModelId[] = [];
+  let ended = Promise.withResolvers<void>();
+  speech.on("localModelStatus", (status) => {
+    if (status.phase === "downloading" && isLocalSpeechModelId(status.modelId)) started.push(status.modelId);
+    if (status.phase === "missing") ended.resolve();
+  });
+  const save = (change: Partial<SpeechSettings>) =>
+    Effect.runPromise(speech.setSettings({ ...speech.getSettings(), ...change }));
+  const ensure = async (expected: LocalSpeechModelId | null, reason: string) => {
+    started.length = 0;
+    ended = Promise.withResolvers<void>();
+    await Effect.runPromise(speech.ensureDefaultModel());
+    await (expected ? ended.promise : setTimeout(100));
+    assert.deepEqual(started, expected ? [expected] : [], reason);
+    if (expected) installed.push(expected);
+  };
+  const installed: LocalSpeechModelId[] = [];
+  try {
+    await ensure(null, "Read replies aloud is off");
+    await save({ readReplies: true });
+    await ensure("pokka-mini", "the default model of this computer");
+    await save({ autoUpdateModel: false });
+    await ensure(null, "automatic updates are off");
+    await save({ autoUpdateModel: true, modelId: "pokka" });
+    await ensure(null, "a chosen model that is not the default");
+    await save({ modelId: "supertonic-3" });
+    await ensure("supertonic-3", "the default of earlier versions");
+    await save({ modelId: "pokka-mini" });
+    await Effect.runPromise(speech.removeModel("supertonic-3"));
+    await ensure("pokka-mini", "the removed model is not the selected model");
+    await Effect.runPromise(speech.removeModel("pokka-mini"));
+    await ensure(null, "the person removed the default model");
+  } finally {
+    await Effect.runPromise(speech.shutdown());
+  }
+  return installed;
+}
+
 async function main(): Promise<void> {
   await mkdir(OUTPUT, { recursive: true });
   const preferencesDirectory = await mkdtemp(join(tmpdir(), "openbot-speech-smoke-"));
@@ -240,6 +313,7 @@ async function main(): Promise<void> {
   const results: unknown[] = [];
   try {
     const defaultModelCases = await checkDefaultModel(join(preferencesDirectory, "default-model"));
+    const autoInstalled = await checkAutoInstall(join(preferencesDirectory, "auto-install"));
     const defaultPauseMs = preferences.get().turnPauseMs;
     if (defaultPauseMs !== 1_500) throw new Error("The default pause changed.");
     const savedPauses: number[] = [];
@@ -340,7 +414,7 @@ async function main(): Promise<void> {
     }
     await writeFile(
       join(OUTPUT, "report.json"),
-      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultModelCases, defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
+      `${JSON.stringify({ ok: true, at: new Date().toISOString(), defaultModelCases, autoInstalled, defaultPauseMs, savedPauses, downloadMs, selection, results }, null, 2)}\n`,
     );
     logger.info(`Report: ${join(OUTPUT, "report.json")}`);
   } finally {
