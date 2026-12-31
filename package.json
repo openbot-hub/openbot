@@ -382,6 +382,7 @@
     "test:gmail-attachments": "bun scripts/gmail-attachments-e2e.ts",
     "test:gmail-send-draft": "bun scripts/gmail-send-draft-e2e.ts",
     "test:outlook-mcp": "bun scripts/outlook-mcp-e2e.ts",
+    "test:search-console-mcp": "bun scripts/search-console-mcp-e2e.ts",
     "test:email-agent-tools": "bun scripts/email-agent-tools-e2e.ts",
     "test:email-microsoft-sign-in": "bun scripts/email-microsoft-sign-in-e2e.ts",
     "test:antigravity-start": "bun scripts/antigravity-start-e2e.ts",

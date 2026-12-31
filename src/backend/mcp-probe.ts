@@ -33,6 +33,7 @@ import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerC
 import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isSearchConsoleMcpUrl } from "@openbot/contracts/search-console-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
@@ -42,6 +43,7 @@ import { forgetWindowsRegistryPath } from "./cli";
 import { type CodexMcpRefusal, codexToolsPageRefusal } from "./codex-mcp-refusal";
 import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
+import { withSearchConsoleMcpFetch } from "./google-search-console-mcp";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
 import { forgetRememberedServers } from "./mcp-http-lists";
@@ -1317,7 +1319,7 @@ function challengeRecordingFetch(
   const request = signIn
     ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
     : failureRecordingFetch(fetchAgainWhenNotConnected);
-  const run = withMicrosoftGraphMcpFetch(request, resource);
+  const run = withSearchConsoleMcpFetch(withMicrosoftGraphMcpFetch(request, resource), resource);
   const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
     const response = await send(input, init);
@@ -1433,7 +1435,7 @@ function signInMetadata(url: string): string[] {
 }
 
 const advertisesOAuth = Effect.fnUntraced(function* (url: string, remainingMs: number, paths: readonly string[]) {
-  if (isOutlookMcpUrl(url)) return true;
+  if (isOutlookMcpUrl(url) || isSearchConsoleMcpUrl(url)) return true;
   if (remainingMs <= 0) return null;
   const { origin } = new URL(url);
   const lookups = paths.map((path) =>
