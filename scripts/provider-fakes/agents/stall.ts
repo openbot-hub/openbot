@@ -15,10 +15,11 @@ interface HeldPrompt {
   onCancel: HeldOnCancel;
 }
 
-type HeldOnCancel = "answer" | "confirm" | "tool" | "notice" | "translated-notice" | "retry-notice";
+type HeldOnCancel = "answer" | "code-calls" | "confirm" | "tool" | "notice" | "translated-notice" | "retry-notice";
 
 const HELD_PROMPTS: Readonly<Record<string, HeldOnCancel>> = {
   "answer-after-cancel": "answer",
+  "code-calls-hang": "code-calls",
   "confirm-cancel": "confirm",
   "tool-after-cancel": "tool",
   "notice-after-cancel": "notice",
@@ -62,6 +63,19 @@ function openStep(
   rawInput: Readonly<Record<string, string | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
+}
+
+function interruptedCodeCalls(toolCallId: string, interrupted: readonly string[]): SessionUpdate {
+  const toolCalls = [
+    { tool: "apple-apps.list-calendars", status: "completed" },
+    ...interrupted.map((tool) => ({ tool, status: "interrupted" })),
+  ];
+  return {
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "failed",
+    rawOutput: { metadata: { toolCalls }, error: "Tool execution interrupted" },
+  };
 }
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
@@ -216,6 +230,11 @@ serveFakeAcpAgent(
       }
       const onCancel = HELD_PROMPTS[text];
       if (onCancel) {
+        if (onCancel === "code-calls") {
+          peer.update(sessionId, openStep("code-calls-1", "execute", "other"));
+          peer.update(sessionId, interruptedCodeCalls("code-calls-1", ["figma.get_file"]));
+          peer.update(sessionId, openStep("code-calls-2", "execute", "other"));
+        }
         held.set(sessionId, { request, peer, onCancel });
         return;
       }
@@ -416,6 +435,14 @@ serveFakeAcpAgent(
       if (prompt.onCancel === "translated-notice") {
         prompt.peer.say(sessionId, TRANSLATED_INTERRUPTED_NOTICE);
         prompt.peer.reply(prompt.request, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt.onCancel === "code-calls") {
+        prompt.peer.update(
+          sessionId,
+          interruptedCodeCalls("code-calls-2", ["apple-apps.list-reminders", "apple-apps.list-notes"]),
+        );
+        prompt.peer.reply(prompt.request, { stopReason: "cancelled" });
         return;
       }
       if (prompt.onCancel === "tool")

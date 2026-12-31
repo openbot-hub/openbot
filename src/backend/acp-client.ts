@@ -134,7 +134,7 @@ import {
   stopSubagents,
   subagentFor,
 } from "./agent/subagent-updates";
-import { toolProgressText } from "./agent/thread-items";
+import { interruptedCallText, toolProgressText } from "./agent/thread-items";
 import {
   dynamicToolsKey,
   visibleDynamicTools,
@@ -8278,12 +8278,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
     turn.stallCancel = "waiting";
+    const openSteps = new Set(turn.toolItems.keys());
     yield* this.#cancelSession(thread).pipe(Effect.ignore);
     if (turn.task) yield* Fiber.await(turn.task).pipe(Effect.timeoutOption(Math.min(ACP_STOP_GRACE_MS, limit)));
     if (thread.activeTurn !== turn || turn.completing || turn.stopped) return;
     turn.failureCause = cause;
     turn.stoppedByOpenBot = true;
-    yield* this.#abandonTurn(thread, turn, "failed", failure);
+    yield* this.#abandonTurn(thread, turn, "failed", this.#interruptedCallFailure(turn, openSteps) ?? failure);
   });
 
   #modelStallMs(thread: AcpThread, agentLimit: number): number {
@@ -8318,6 +8319,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return step
       ? sourceText("error.agent.stepStalled", { detail: step })
       : sourceText("error.agent.turnStalled", { provider: this.#providerName(thread) });
+  }
+
+  #interruptedCallFailure(turn: AcpTurn, openSteps: ReadonlySet<string>): string | null {
+    for (const item of turn.messages) {
+      const step =
+        item.id !== undefined && openSteps.has(item.id)
+          ? interruptedCallText(item, (text) => this.#redact(text))
+          : null;
+      if (step) return sourceText("error.agent.stepStalled", { detail: step });
+    }
+    return null;
   }
 
   #turnStallLimit(thread: AcpThread): number {

@@ -289,6 +289,7 @@ import {
 import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
   cancelledImageRequestFailure,
+  codeModeCalls,
   codexMcpCallResult,
   continuesInNewSession,
   isCodexCompactionError,
@@ -10329,11 +10330,6 @@ function channelNoteStep(item: DynamicRecord): "result" | "other" | null {
   const called = calledToolName(args) ?? getString(args, "tool_name");
   if (called === null) return null;
   return CHANNEL_RESULT_NAME.test(called) ? "result" : "other";
-}
-
-function codeModeCalls(item: ThreadItem): readonly unknown[] {
-  if (item.type !== "toolCall" || getString(item, "name") !== "execute") return [];
-  return getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls");
 }
 
 function outcomeOfItem(item: ThreadItem): RoutineRunOutcome | null {

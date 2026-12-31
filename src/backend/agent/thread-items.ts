@@ -1234,12 +1234,27 @@ function namedToolProgress(item: ThreadItem, openBot: string | null, redact: (te
   if (!bridged && usage?.kind === "mcp" && usage.server && usage.tool)
     return appToolLabel(usage.server, usage.tool, redact);
   const name = bridged ?? acpCalledToolName(item);
-  if (!name) return null;
+  return name ? calledToolLabel(name, redact) : null;
+}
+
+function calledToolLabel(name: string, redact: (text: string) => string): string | null {
   if (ACP_OPENBOT_TOOL_DESCRIBE.test(name)) return sourceText("status.agent.toolsReading");
   const dot = name.indexOf(".");
   const server = name.slice(0, Math.max(dot, 0));
   const tool = name.slice(dot + 1);
   return server && server !== "openbot" ? appToolLabel(server, tool, redact) : toolLabel(tool, redact);
+}
+
+export function codeModeCalls(item: ThreadItem): readonly unknown[] {
+  if (item.type !== "toolCall" || getString(item, "name") !== "execute") return [];
+  return getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls");
+}
+
+export function interruptedCallText(item: ThreadItem, redact: (text: string) => string): string | null {
+  const call = codeModeCalls(item).find((entry) => getString(entry, "status") === "interrupted");
+  const tool = getString(call, "tool");
+  const name = tool && ACP_OPENBOT_TOOL_CALL.test(tool) ? calledToolName(getRecord(call, "input")) : tool;
+  return name ? calledToolLabel(qualifiedToolName(name), redact) : null;
 }
 
 const ACP_OPENBOT_TOOL_CALL = /^openbot[._]tool_call$/u;
