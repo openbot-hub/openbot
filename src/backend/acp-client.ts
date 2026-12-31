@@ -5852,7 +5852,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (turn.stoppedAtUsageLimit || turn.toolItems.size > 0 || turn.waitingOnUser > 0) continue;
       if (turn.openbotToolCalls > 0 || (thread.workHold?.commands.size ?? 0) > 0) continue;
       if (thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0) continue;
-      if ((this.#selfWakes.get(thread)?.left ?? 0) > 0) continue;
       return null;
     }
   });
@@ -9444,11 +9443,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
     thread.activeTurn = null;
     if (this.#threads.get(thread.id) !== thread) return;
+    const startedSubagents = thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0;
     thread.subagentsMayRun =
-      status === "failed" &&
       !turn.stopped &&
       !turn.abandoned &&
-      (thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0);
+      (status === "failed" ? startedSubagents : this.#selfWakesLeft(thread, turn) > 0);
     const earlier = this.#selfWakes.get(thread);
     const kept = earlier && Date.now() < earlier.until ? earlier : null;
     const keptWakes = Math.max(0, (kept?.left ?? 0) - endedCommandWake);

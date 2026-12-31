@@ -155,6 +155,7 @@ function startHelper(peer: AcpPeer, sessionId: string): void {
 }
 
 function failRun(peer: AcpPeer, request: AcpRequest, sessionId: string, text: string): void {
+  waking.delete(sessionId);
   open.set(sessionId, request);
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
   if (text === "then answer") peer.say(sessionId, "The answer to the message.");
@@ -183,6 +184,7 @@ function wakeLater(peer: AcpPeer, sessionId: string): void {
   });
   setTimeout(() => {
     waking.add(sessionId);
+    logEntry({ event: "build-ended", sessionId });
     peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-build", status: "completed" });
     peer.update(sessionId, {
       sessionUpdate: "tool_call",
