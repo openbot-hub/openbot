@@ -879,6 +879,8 @@ export const messages = {
     "{provider} 워크스페이스 “{workspace}”은(는) 이미 연결되어 있어요. 다른 워크스페이스를 추가하려면 계정 추가를 다시 클릭하고 로그인 페이지에서 다른 워크스페이스를 선택하세요. 페이지에서 워크스페이스를 묻지 않으면 먼저 브라우저에서 chatgpt.com에서 로그아웃하세요.",
   "error.provider.codexAccountAlreadyAdded":
     "이 {provider} 계정은 이미 연결되어 있어요. 다른 워크스페이스를 추가하려면 계정 추가를 다시 클릭하고 로그인 페이지에서 다른 워크스페이스를 선택하세요. 페이지에서 워크스페이스를 묻지 않으면 먼저 브라우저에서 chatgpt.com에서 로그아웃하세요.",
+  "error.provider.codexAccountHomeIgnored":
+    "이 컴퓨터의 Codex는 모든 행에 같은 ChatGPT 계정을 쓰는 스크립트로 시작돼서 OpenBot이 이 계정을 멈췄어요. 그 스크립트를 삭제한 다음 제공자를 새로 고쳐 주세요.",
   "error.provider.accountDefault": "첫 번째 {provider} 계정은 제거할 수 없어요.",
   "error.provider.accountUsesKey":
     "이 {provider} 계정은 저장된 API 키를 사용하므로 로그인이 없어요. 키는 서버 설정 → 제공자에서 변경하세요.",

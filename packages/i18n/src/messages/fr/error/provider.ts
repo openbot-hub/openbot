@@ -909,6 +909,8 @@ export const messages = {
     "L'espace de travail {provider} « {workspace} » est déjà connecté. Pour ajouter un autre espace de travail, cliquez de nouveau sur Ajouter un compte et choisissez l'autre espace de travail sur la page de connexion. Si la page ne demande pas d'espace de travail, déconnectez-vous d'abord de chatgpt.com dans votre navigateur.",
   "error.provider.codexAccountAlreadyAdded":
     "Ce compte {provider} est déjà connecté. Pour ajouter un autre espace de travail, cliquez de nouveau sur Ajouter un compte et choisissez l'autre espace de travail sur la page de connexion. Si la page ne demande pas d'espace de travail, déconnectez-vous d'abord de chatgpt.com dans votre navigateur.",
+  "error.provider.codexAccountHomeIgnored":
+    "Sur cet ordinateur, Codex démarre avec un script qui utilise le même compte ChatGPT pour chaque ligne, OpenBot a donc arrêté ce compte. Supprimez ce script, puis actualisez les fournisseurs.",
   "error.provider.accountDefault": "Le premier compte {provider} ne peut pas être supprimé.",
   "error.provider.accountUsesKey":
     "Ce compte {provider} utilise la clé API enregistrée et n'a pas de connexion. Changez la clé dans Réglages du serveur → Fournisseurs.",

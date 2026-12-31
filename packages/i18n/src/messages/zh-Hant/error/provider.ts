@@ -796,6 +796,8 @@ export const messages = {
     "{provider} 工作區「{workspace}」已連線。要新增其他工作區，請再次點選「新增帳戶」，並在登入頁面選擇另一個工作區。如果頁面沒有讓你選擇工作區，請先在瀏覽器中登出 chatgpt.com。",
   "error.provider.codexAccountAlreadyAdded":
     "此 {provider} 帳戶已連線。要新增其他工作區，請再次點選「新增帳戶」，並在登入頁面選擇另一個工作區。如果頁面沒有讓你選擇工作區，請先在瀏覽器中登出 chatgpt.com。",
+  "error.provider.codexAccountHomeIgnored":
+    "這台電腦上的 Codex 透過一個指令碼啟動，該指令碼讓每一行都使用同一個 ChatGPT 帳戶，因此 OpenBot 停用了此帳戶。請移除該指令碼，然後重新整理供應商。",
   "error.provider.accountDefault": "無法移除第一個 {provider} 帳戶。",
   "error.provider.accountUsesKey":
     "此 {provider} 帳號使用已儲存的 API 金鑰，沒有登入。請在伺服器設定 → 供應商中更改金鑰。",

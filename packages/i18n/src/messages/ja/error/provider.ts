@@ -905,6 +905,8 @@ export const messages = {
     "{provider} のワークスペース「{workspace}」はすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
   "error.provider.codexAccountAlreadyAdded":
     "この {provider} アカウントはすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
+  "error.provider.codexAccountHomeIgnored":
+    "このコンピューターの Codex は、すべての行で同じ ChatGPT アカウントを使うスクリプトから起動するため、OpenBot はこのアカウントを停止しました。そのスクリプトを削除してから、プロバイダーを更新してください。",
   "error.provider.accountDefault": "最初の {provider} アカウントは削除できません。",
   "error.provider.accountUsesKey":
     "この {provider} アカウントは保存された API キーを使うため、サインインはありません。キーはサーバーの設定 → プロバイダーで変更してください。",

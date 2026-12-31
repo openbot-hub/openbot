@@ -63,6 +63,7 @@ import {
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
 import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCliCodeLogin } from "./cli-code-login";
 import { signInCodexAccountWithAppServer } from "./codex-account-login";
+import { initializeLoginClient } from "./codex-login";
 import { lightModelId } from "./model-choice";
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
 import {
@@ -422,6 +423,7 @@ export class ProviderAccounts {
     const signIn = Effect.scoped(
       Effect.gen({ self: this }, function* () {
         if (code && codeSignIn) {
+          yield* this.#requireOwnHome(account, cli);
           const { argv, closeInput, pipedInput, failureText } = codeSignIn.command;
           const env = {
             ...cliPathEnvironment(cli),
@@ -495,6 +497,7 @@ export class ProviderAccounts {
             openExternal,
             command.timeoutMs,
           ).pipe(Effect.mapError((error) => signInCause(error) ?? new ProviderAccountFailed({ cause: error.cause })));
+        yield* this.#requireOwnHome(account, cli);
         const browser = signInPageByOpenBot(onHost, command) ? yield* captureBrowser(openExternal) : {};
         const child = yield* accountProcess(
           cli.executable,
@@ -1740,7 +1743,8 @@ export class ProviderAccounts {
     const command = homeSupport(account.provider)?.signOut;
     const cli = this.#host.cli(account.provider);
     if (!command || !cli || isKeyAccount(account) || this.#ownKey(account)) return;
-    yield* this.#runSignOut(account.provider, cli, command, this.environment(account)).pipe(
+    yield* this.#requireOwnHome(account, cli).pipe(
+      Effect.andThen(this.#runSignOut(account.provider, cli, command, this.environment(account))),
       Effect.catch((error) =>
         Effect.sync(() =>
           logger.warn("A provider account did not sign out.", {
@@ -1751,6 +1755,19 @@ export class ProviderAccounts {
       ),
     );
   });
+
+  #requireOwnHome(account: StoredProviderAccount, cli: AgentCliInfo): Effect.Effect<void, ProviderAccountFailed> {
+    if (account.provider !== "codex" || cli.source === "managed") return Effect.void;
+    return Effect.acquireUseRelease(
+      Effect.try({
+        try: () => this.#host.loginClient(account.provider, cli, this.environment(account)),
+        catch: (cause) => new ProviderAccountFailed({ cause }),
+      }),
+      (client) =>
+        initializeLoginClient(client).pipe(Effect.mapError(({ cause }) => new ProviderAccountFailed({ cause }))),
+      (client) => this.#host.stopClient(client),
+    );
+  }
 
   #usesKey(account: StoredProviderAccount): boolean {
     return isKeyAccount(account) || this.#usesKeyLogin(account);
@@ -1807,7 +1824,7 @@ export class ProviderAccounts {
     account: StoredProviderAccount,
     command: NonNullable<ProviderHomeAccountSupport["keySignIn"]>["command"],
     key: string,
-  ): Effect.Effect<void, ProviderProcessFailed> {
+  ): Effect.Effect<void, ProviderProcessFailed | ProviderAccountFailed> {
     const cli = this.#host.cli(account.provider);
     if (!cli)
       return Effect.fail(
@@ -1825,7 +1842,8 @@ export class ProviderAccounts {
       ...this.#host.signInVariables(account.provider),
     };
     return Effect.scoped(
-      Effect.gen(function* () {
+      Effect.gen({ self: this }, function* () {
+        yield* this.#requireOwnHome(account, cli);
         const child = yield* accountProcess(cli.executable, command.argv, () => env, "key");
         child.stdin?.on("error", () => undefined);
         child.stdin?.end(`${key}\n`);
@@ -1993,7 +2011,9 @@ export class ProviderAccounts {
       refusedLogin: patch.refusedLogin !== undefined ? patch.refusedLogin : (current?.refusedLogin ?? null),
       usesApiKey: patch.usesApiKey ?? current?.usesApiKey ?? false,
       checkFailed: patch.checkFailed ?? false,
-      checkedAt: patch.checkedAt ?? (patch.state === "signed-out" ? Date.now() : (current?.checkedAt ?? 0)),
+      checkedAt:
+        patch.checkedAt ??
+        (patch.state === "signed-out" ? Date.now() : patch.state === "error" ? 0 : (current?.checkedAt ?? 0)),
     });
     this.#host.changed(provider);
   }

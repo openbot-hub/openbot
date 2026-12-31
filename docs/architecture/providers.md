@@ -4322,6 +4322,19 @@ protocol 10 capability list of the web client is full. A host before v0.96.2 doe
 its clients show no note. The account pool and the account choice of an agent keep the two accounts separate.
 `scripts/provider-account-sign-in-again-e2e.ts` covers both.
 
+### A launcher that sets its own Codex folder
+
+OpenBot gives each added ChatGPT account its own folder in `CODEX_HOME`. A user's launcher script can replace
+that variable, and then each account reads the login of the launcher's folder (issue #26168). Codex names the
+folder that it uses in `codexHome` of its `initialize` reply. `CodexAppServerClient` compares it with the folder
+of the account and stops the start with `error.provider.codexAccountHomeIgnored` when they are two different
+folders. It compares the file IDs, so a link to the same folder is accepted. A reply with no `codexHome`, or with a
+folder that OpenBot cannot read, is accepted too. A `codex login` or `codex logout` for an added account has no such
+reply, so `#requireOwnHome` in `src/backend/agent/provider-accounts.ts` starts an app server first, but not for
+OpenBot's own copy. When that app server does not answer, the command does not run. Without this check, the sign-out of an added account ends the login of the launcher's folder.
+The own sign-in has no account folder, so a launcher can still choose its folder.
+`scripts/provider-account-sign-in-again-e2e.ts` covers it.
+
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,

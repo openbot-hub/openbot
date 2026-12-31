@@ -887,6 +887,8 @@ export const messages = {
     "{provider} çalışma alanı “{workspace}” zaten bağlı. Başka bir çalışma alanı eklemek için Hesap ekle'ye yeniden tıklayın ve oturum açma sayfasında diğer çalışma alanını seçin. Sayfa bir çalışma alanı sormazsa önce tarayıcınızda chatgpt.com oturumunu kapatın.",
   "error.provider.codexAccountAlreadyAdded":
     "Bu {provider} hesabı zaten bağlı. Başka bir çalışma alanı eklemek için Hesap ekle'ye yeniden tıklayın ve oturum açma sayfasında diğer çalışma alanını seçin. Sayfa bir çalışma alanı sormazsa önce tarayıcınızda chatgpt.com oturumunu kapatın.",
+  "error.provider.codexAccountHomeIgnored":
+    "Bu bilgisayardaki Codex, her satır için aynı ChatGPT hesabını kullanan bir betikle başlıyor, bu yüzden OpenBot bu hesabı durdurdu. O betiği kaldırın, ardından sağlayıcıları yenileyin.",
   "error.provider.accountDefault": "İlk {provider} hesabı kaldırılamaz.",
   "error.provider.accountUsesKey":
     "Bu {provider} hesabı kayıtlı API anahtarını kullanır ve oturum açma içermez. Anahtarı Sunucu ayarları → Sağlayıcılar bölümünde değiştirin.",

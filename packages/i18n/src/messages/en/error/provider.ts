@@ -868,6 +868,8 @@ export const messages = defineMessages("error.provider", {
     "The {provider} workspace “{workspace}” is already connected. To add a different workspace, click Add account again and select the other workspace on the sign-in page. If the page does not ask for a workspace, first sign out of chatgpt.com in your browser.",
   "error.provider.codexAccountAlreadyAdded":
     "This {provider} account is already connected. To add a different workspace, click Add account again and select the other workspace on the sign-in page. If the page does not ask for a workspace, first sign out of chatgpt.com in your browser.",
+  "error.provider.codexAccountHomeIgnored":
+    "The Codex on this computer starts with a script that uses the same ChatGPT account for each row, so OpenBot stopped this account. Remove that script, then refresh the providers.",
   "error.provider.accountDefault": "The first {provider} account cannot be removed.",
   "error.provider.accountUsesKey":
     "This {provider} account uses the saved API key and has no sign-in. Change the key in Server settings → Providers.",

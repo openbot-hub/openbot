@@ -888,6 +888,8 @@ export const messages = {
     "Ruang kerja {provider} “{workspace}” sudah terhubung. Untuk menambahkan ruang kerja lain, klik Tambah akun lagi dan pilih ruang kerja yang lain di halaman masuk. Jika halaman itu tidak meminta ruang kerja, keluar dulu dari chatgpt.com di browser Anda.",
   "error.provider.codexAccountAlreadyAdded":
     "Akun {provider} ini sudah terhubung. Untuk menambahkan ruang kerja lain, klik Tambah akun lagi dan pilih ruang kerja yang lain di halaman masuk. Jika halaman itu tidak meminta ruang kerja, keluar dulu dari chatgpt.com di browser Anda.",
+  "error.provider.codexAccountHomeIgnored":
+    "Codex di komputer ini dimulai lewat skrip yang memakai akun ChatGPT yang sama untuk setiap baris, jadi OpenBot menghentikan akun ini. Hapus skrip itu, lalu segarkan daftar penyedia.",
   "error.provider.accountDefault": "Akun {provider} pertama tidak dapat dihapus.",
   "error.provider.accountUsesKey":
     "Akun {provider} ini menggunakan kunci API yang tersimpan dan tidak memiliki sesi masuk. Ubah kunci di Pengaturan server → Penyedia.",

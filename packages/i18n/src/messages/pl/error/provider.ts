@@ -885,6 +885,8 @@ export const messages = {
     "Obszar roboczy {provider} „{workspace}” jest już połączony. Aby dodać inny obszar roboczy, kliknij ponownie Dodaj konto i wybierz inny obszar roboczy na stronie logowania. Jeśli strona nie pyta o obszar roboczy, najpierw wyloguj się z chatgpt.com w przeglądarce.",
   "error.provider.codexAccountAlreadyAdded":
     "To konto {provider} jest już połączone. Aby dodać inny obszar roboczy, kliknij ponownie Dodaj konto i wybierz inny obszar roboczy na stronie logowania. Jeśli strona nie pyta o obszar roboczy, najpierw wyloguj się z chatgpt.com w przeglądarce.",
+  "error.provider.codexAccountHomeIgnored":
+    "Codex na tym komputerze uruchamia się przez skrypt, który używa tego samego konta ChatGPT w każdym wierszu, więc OpenBot zatrzymał to konto. Usuń ten skrypt, a potem odśwież dostawców.",
   "error.provider.accountDefault": "Nie można usunąć pierwszego konta {provider}.",
   "error.provider.accountUsesKey":
     "To konto {provider} używa zapisanego klucza API i nie ma logowania. Zmień klucz w Ustawienia serwera → Dostawcy.",

@@ -909,6 +909,8 @@ export const messages = {
     "Der {provider}-Workspace „{workspace}“ ist bereits verbunden. Um einen anderen Workspace hinzuzufügen, klicke erneut auf Konto hinzufügen und wähle auf der Anmeldeseite den anderen Workspace. Fragt die Seite nicht nach einem Workspace, melde dich zuerst in deinem Browser bei chatgpt.com ab.",
   "error.provider.codexAccountAlreadyAdded":
     "Dieses {provider}-Konto ist bereits verbunden. Um einen anderen Workspace hinzuzufügen, klicke erneut auf Konto hinzufügen und wähle auf der Anmeldeseite den anderen Workspace. Fragt die Seite nicht nach einem Workspace, melde dich zuerst in deinem Browser bei chatgpt.com ab.",
+  "error.provider.codexAccountHomeIgnored":
+    "Codex startet auf diesem Computer über ein Skript, das für jede Zeile dasselbe ChatGPT-Konto verwendet. Deshalb hat OpenBot dieses Konto angehalten. Entferne das Skript und aktualisiere dann die Anbieter.",
   "error.provider.accountDefault": "Das erste {provider}-Konto kann nicht entfernt werden.",
   "error.provider.accountUsesKey":
     "Dieses {provider}-Konto verwendet den gespeicherten API-Schlüssel und hat keine Anmeldung. Ändere den Schlüssel in Servereinstellungen → Anbieter.",

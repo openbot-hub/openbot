@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, decodeHostProviderAccounts } from "@openbot/contracts/ipc";
@@ -92,7 +92,7 @@ const answer = (message) => {
   const params = message.params || {};
   const result = (value) => write({ id: message.id, result: value });
   switch (message.method) {
-    case "initialize": return result({});
+    case "initialize": return result({ codexHome: home });
     case "account/login/start": {
       saveLogin();
       result({ type: "chatgpt", loginId: "login", authUrl: "https://auth.openai.com/oauth/authorize" });
@@ -527,6 +527,63 @@ try {
   assert.equal(await signInOnHostPage(EXPIRED_LOGIN, other.id), alreadyConnected);
   assert.equal(row(other.id)?.state, "signed-out");
   pass("A third row cannot take a login that the first account and another row have", rows());
+
+  const homeIgnored = sourceText("error.provider.codexAccountHomeIgnored");
+  const ownLoginFile = join(codexHome, "auth.json");
+  const program = `${fakeCodex}-program`;
+  await writeFile(ownLoginFile, JSON.stringify({ email: OWN_LOGIN }));
+  const addLauncher = async () => {
+    await rename(fakeCodex, program);
+    await writeFile(fakeCodex, `#!/bin/sh\nexport CODEX_HOME='${codexHome}'\nexec '${program}' "$@"\n`, {
+      mode: 0o755,
+    });
+  };
+  await addLauncher();
+  await checkAccountsLater();
+  await waitFor("the added account to stop", () => row(expired.id)?.message === homeIgnored);
+  assert.equal(row(expired.id)?.state, "error");
+  assert.equal(row(expired.id)?.email, EXPIRED_LOGIN);
+  assert.equal(row("default")?.state, "connected");
+  assert.equal(row("default")?.email, OWN_LOGIN);
+  pass("A launcher that sets its own CODEX_HOME does not show the first login on an added account", rows());
+
+  const stoppedDelivery = await send(agent.id, "Work through the launcher.");
+  await waitFor(
+    "a turn through the launcher",
+    () => !["queued", "starting", "running"].includes(mailbox.getDelivery(stoppedDelivery)?.delivery.status ?? ""),
+  );
+  assert.notEqual(mailbox.getDelivery(stoppedDelivery)?.delivery.status, "completed");
+  assert.equal(row("default")?.state, "connected");
+  pass("An agent on the added account does not work with the first login", mailbox.getDelivery(stoppedDelivery));
+
+  assert.equal(await signInOnHostPage(OTHER_LOGIN), homeIgnored);
+  await assert.rejects(runCauseEffect(agents.connectProviderAccountKey("codex", null, "sk-made-up")), {
+    message: homeIgnored,
+  });
+  await assert.rejects(startCode(OTHER_LOGIN), (error) => String(error).includes(homeIgnored));
+  await runCauseEffect(agents.removeProviderAccount("codex", other.id));
+  assert.equal(row(other.id), undefined);
+  assert.equal(await signInOnHostPage(OTHER_LOGIN, expired.id), homeIgnored);
+  assert.deepEqual(JSON.parse(await readFile(ownLoginFile, "utf8")), { email: OWN_LOGIN });
+  pass("Sign-in and removal of an added account keep the first login behind the launcher", rows());
+
+  await rename(program, fakeCodex);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the added account to connect", () => row(expired.id)?.state === "connected");
+  assert.equal(row(expired.id)?.email, EXPIRED_LOGIN);
+  assert.equal(row(expired.id)?.message, null);
+  pass("The added account connects again with its own login when the launcher is gone", rows());
+
+  await addLauncher();
+  await assert.rejects(runCauseEffect(agents.connectProviderAccountKey("codex", expired.id, "sk-made-up")), {
+    message: homeIgnored,
+  });
+  await waitFor("the refused key change", () => row(expired.id)?.message === homeIgnored);
+  await rename(program, fakeCodex);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the account after a refused key change", () => row(expired.id)?.state === "connected");
+  assert.equal(row(expired.id)?.email, EXPIRED_LOGIN);
+  pass("A refused key change keeps the login, and a refresh reads the account at once", row(expired.id));
 
   const languages: Record<string, string> = {};
   for (const locale of TRANSLATED_LOCALES) {
