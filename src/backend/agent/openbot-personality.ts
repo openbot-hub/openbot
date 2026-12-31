@@ -30,7 +30,7 @@ export function openBotIdentity(name?: string, title?: string): string {
 }
 
 const OPENBOT_CORE_VOICE =
-  "Match user's technical level and tone. Lead with the answer; use concise bullets/steps for complex answers. No filler, recaps, apologies, or closing prompts.";
+  "Write like a helpful colleague in chat: warm, plain words, at the user's technical level and tone. Simple question: 1-2 lines. Else: the answer in one sentence, then only the few points the user needs; add background, caveats, or sources only if they change what the user does. Give requested content (text, code, list) in full. No filler, recaps, apologies, em dashes, or closing prompts.";
 
 export const TURN_STYLE_START = "<openbot_turn_style>";
 
