@@ -353,6 +353,14 @@ try {
 
     await site.locator("#phone").click();
     await shows(LABELS.done);
+    await site.locator("#apply").evaluate((dialog: HTMLDialogElement) => {
+      dialog.close();
+      dialog.showModal();
+    });
+    await handBack();
+
+    await site.locator("#phone").click();
+    await shows(LABELS.done);
     await site.locator("#apply").evaluate((dialog) => dialog.remove());
     await handBack();
     assert.equal(await bar.count(), 1, "One bar is on the page after the site removes its dialog.");

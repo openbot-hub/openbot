@@ -1805,6 +1805,7 @@ function pageOverlay(input: {
   done: string;
 }) {
   const TAG = "openbot-agent-overlay";
+  const END = "openbot-overlay-end";
   const ACCENT = "214 173 242";
   const EDGE = "217 138 201";
   const INK = "#040007";
@@ -1818,14 +1819,11 @@ function pageOverlay(input: {
   const FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", sans-serif';
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let host = globalThis.openbotOverlayHost ?? null;
-  const left = document.querySelector<HTMLElement>(TAG);
-  if (left !== host) left?.remove();
-  clearInterval(globalThis.openbotOverlayRaise);
-  if (input.step === "remove") {
-    host?.remove();
-    globalThis.openbotOverlayHost = undefined;
-    return { done: true };
+  if (!host || input.step === "remove") {
+    window.dispatchEvent(new Event(END));
+    document.querySelector(TAG)?.remove();
   }
+  if (input.step === "remove") return { done: true };
   const queue = globalThis.openbotControlQueue ?? [];
   globalThis.openbotControlQueue = queue;
   const ask = (action: "take" | "release") => {
@@ -1838,7 +1836,7 @@ function pageOverlay(input: {
       "pointerdown",
       (event) => {
         const current = globalThis.openbotOverlayHost;
-        if (!event.isTrusted || !current?.isConnected || current.dataset.control !== "agent") return;
+        if (!event.isTrusted || !current || current.dataset.control !== "agent") return;
         if (current.style.display === "none" || event.composedPath().includes(current)) return;
         if (current.getAnimations().some((animation) => animation.id === "life" && animation.playState === "finished"))
           return;
@@ -1989,31 +1987,18 @@ function pageOverlay(input: {
     arrow.setAttribute("stroke-linejoin", "round");
     cursor.append(arrow);
     root.append(glow, island, cursor);
+    window.addEventListener(
+      END,
+      () => {
+        clearInterval(globalThis.openbotOverlayRaise);
+        created.remove();
+        globalThis.openbotOverlayHost = undefined;
+      },
+      { once: true },
+    );
     if (!reduced) created.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
   }
-  const bar = host;
-  const raise = () => {
-    const at = (root: DocumentOrShadowRoot) =>
-      root.elementFromPoint(window.innerWidth / 2, window.innerHeight - BAR_MIDDLE_PX);
-    let hit = at(document);
-    while (hit?.shadowRoot && hit !== bar) {
-      const inner = at(hit.shadowRoot);
-      if (!inner || inner === hit) break;
-      hit = inner;
-    }
-    if (hit === bar) return;
-    let over: Node | null = hit;
-    while (over && !(over instanceof HTMLDialogElement && over.matches(":modal")))
-      over = over instanceof ShadowRoot ? over.host : over.parentNode;
-    const modal = over ?? [...document.querySelectorAll("dialog:modal")].at(-1);
-    const parent = modal instanceof HTMLDialogElement ? modal : document.documentElement;
-    if (bar.parentNode === parent) return;
-    parent.append(bar);
-    bar.popover = modal ? "manual" : null;
-    if (modal) bar.showPopover();
-  };
-  raise();
-  globalThis.openbotOverlayRaise = setInterval(raise, RAISE_MS);
+  if (!host.isConnected) document.documentElement.append(host);
   const root = host.shadowRoot;
   if (!root) return { done: false };
   host.style.display = input.step === "hide" ? "none" : "block";
@@ -2066,6 +2051,46 @@ function pageOverlay(input: {
     input.y >= box.top - ISLAND_SLOP_PX &&
     input.y <= box.bottom + ISLAND_SLOP_PX;
   island.style.visibility = !user && input.step !== "show" && underBar ? "hidden" : "visible";
+  const bar = host;
+  const isModal = (node: Node | null | undefined) => node instanceof HTMLDialogElement && node.matches(":modal");
+  const openModals = (): Node[] => {
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (const top of roots)
+      for (const element of top.querySelectorAll("*"))
+        if (element.shadowRoot && element !== bar) roots.push(element.shadowRoot);
+    return roots.flatMap((top) => [...top.querySelectorAll("dialog:modal")]);
+  };
+  const raise = () => {
+    if (!bar.isConnected) document.documentElement.append(bar);
+    if (bar.style.display === "none" || island.style.visibility === "hidden") return;
+    const at = (top: DocumentOrShadowRoot) =>
+      top.elementFromPoint(window.innerWidth / 2, window.innerHeight - BAR_MIDDLE_PX);
+    let hit = at(document);
+    while (hit?.shadowRoot && hit !== bar) {
+      const inner = at(hit.shadowRoot);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    if (hit === bar) return;
+    let over: Node | null | undefined = hit;
+    while (over && !isModal(over))
+      over =
+        (over instanceof Element ? over.assignedSlot : null) ??
+        (over instanceof ShadowRoot ? over.host : over.parentNode);
+    if (!over && (!hit || hit === document.documentElement)) {
+      const modals = openModals();
+      over = modals[(modals.indexOf(bar.parentNode ?? bar) + 1) % modals.length];
+    }
+    const parent = over ?? document.documentElement;
+    if (!over && bar.parentNode === parent) return;
+    if (bar.parentNode !== parent) parent.appendChild(bar);
+    if (bar.matches(":popover-open")) bar.hidePopover();
+    bar.popover = over ? "manual" : null;
+    if (over) bar.showPopover();
+  };
+  raise();
+  clearInterval(globalThis.openbotOverlayRaise);
+  globalThis.openbotOverlayRaise = setInterval(raise, RAISE_MS);
   if (user) {
     cursor.style.display = "none";
     return { done: true };
