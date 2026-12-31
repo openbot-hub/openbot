@@ -6,6 +6,7 @@ const FRAME_LIMIT = 6;
 const RING_SIZE = 54;
 const SMALLEST_FRAME = 28;
 const SCREEN_ROOM = 7;
+const LEAVE_MS = 320;
 
 type Drawing = readonly ScreenInkMark[];
 
@@ -50,7 +51,7 @@ export function createPlaceFrames(host: HTMLElement, accent: () => string) {
   const add = (mark: ScreenInkMark) => {
     const canvas = document.createElement("canvas");
     host.append(canvas);
-    const dots = createDottedFrame(canvas, mark.color ?? accent(), prefersReducedMotion());
+    const dots = createDottedFrame(canvas, mark.color ?? accent(), prefersReducedMotion(), LEAVE_MS);
     const entry = { mark, leave: dots.leave };
     const draw = (now: number) => {
       if (canvas.isConnected && dots.paint(keepOnScreen(placeBox(entry.mark)), now)) requestAnimationFrame(draw);

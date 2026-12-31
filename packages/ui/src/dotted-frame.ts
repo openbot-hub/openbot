@@ -10,9 +10,13 @@ export interface DottedFrame {
   leave: () => void;
 }
 
-export function createDottedFrame(canvas: HTMLCanvasElement, color: string, still: boolean): DottedFrame {
+export function createDottedFrame(
+  canvas: HTMLCanvasElement,
+  color: string,
+  still: boolean,
+  leaveMs = 800,
+): DottedFrame {
   const ENTER_MS = 900;
-  const LEAVE_MS = 800;
   const PAINT_MS = 30;
   const OUTSET = 4;
   const BLEED = 6;
@@ -133,7 +137,7 @@ export function createDottedFrame(canvas: HTMLCanvasElement, color: string, stil
     if (leaving && startedAt === undefined) return false;
     startedAt ??= now;
     if (leaving) leavingAt ??= now;
-    const left = leavingAt === undefined ? 0 : (now - leavingAt) / LEAVE_MS;
+    const left = leavingAt === undefined ? 0 : (now - leavingAt) / leaveMs;
     if (!context || left >= 1 || (still && leaving)) return false;
     const width = box.width + OUTSET * 2;
     const height = box.height + OUTSET * 2;
