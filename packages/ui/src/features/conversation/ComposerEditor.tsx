@@ -847,7 +847,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       value = truncateComposerValue(value, INPUT_LIMITS.messageText);
       setAttachmentTooltip(null);
       renderEditorValue(editor, value, tagSources(), attachmentTokenActions);
-      placeCaretAtEnd(editor);
+      if (editor.ownerDocument.activeElement === editor) placeCaretAtEnd(editor);
       shownContent = serializeEditor(editor);
     }
     noteShownContent(shownContent);
@@ -1392,6 +1392,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         }}
         onCompositionEnd={() => {
           isComposing = false;
+          takeOutsideEdit();
           setCompositionRevision((revision) => revision + 1);
         }}
         onPaste={handlePaste}
@@ -1399,6 +1400,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         onCut={copySelection}
         onBlur={() => {
           isComposing = false;
+          takeOutsideEdit();
           window.setTimeout(() => {
             const ownerDocument = editor?.ownerDocument;
             if (!ownerDocument?.hasFocus() || ownerDocument.activeElement !== editor) setMention(null);
