@@ -879,6 +879,7 @@
     "zod": "catalog:"
   },
   "patchedDependencies": {
+    "@norbert_bodziony/bloub@0.10.0": "patches/@norbert_bodziony%2Fbloub@0.10.0.patch",
     "@kobalte/core@2.0.0-alpha.0": "patches/@kobalte%2Fcore@2.0.0-alpha.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",

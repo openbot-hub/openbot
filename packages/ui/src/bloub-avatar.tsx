@@ -27,6 +27,8 @@ export {
   glowAvatarSeed,
   glowCharacterForSeed,
   isAvatarColorChoice,
+  mixedStableIndex,
+  RANDOM_AVATAR_SILHOUETTES,
   randomAvatarFace,
   randomGlowAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,

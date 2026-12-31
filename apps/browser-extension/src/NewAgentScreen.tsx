@@ -3,7 +3,6 @@ import { sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import { resolveCreationModel } from "@openbot/ui/features/agents/agent-creation-model";
 import {
   createFirstAgentDraft,
-  FIRST_AGENT_SUGGESTIONS,
   type FirstAgentDraft,
   type FirstAgentHost,
   FirstAgentSetup,
@@ -91,8 +90,8 @@ export function NewAgentScreen(props: {
     <div class="ext-form-screen ext-new-agent">
       <FirstAgentSetup
         value={state.draft}
+        agents={props.workspace.state.agents}
         host={props.host}
-        suggestions={FIRST_AGENT_SUGGESTIONS}
         mode="additional"
         submitting={state.busy}
         error={state.error}

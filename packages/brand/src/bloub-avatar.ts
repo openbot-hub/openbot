@@ -30,6 +30,9 @@ function isSupportedSilhouette<Silhouette extends ShapeId>(
   return silhouette !== UNSUPPORTED_AVATAR_SILHOUETTE;
 }
 export const SUPPORTED_AVATAR_SILHOUETTES = SHAPES.map((option) => option.id).filter(isSupportedSilhouette);
+export const RANDOM_AVATAR_SILHOUETTES = SUPPORTED_AVATAR_SILHOUETTES.filter(
+  (shape) => shape !== "capsule" && shape !== "galet",
+);
 const SEEDED_AVATAR_SILHOUETTES = [
   "cercle",
   "galet",
@@ -312,7 +315,7 @@ const FACE_SEED_TRIES = 10_000;
 
 export type AvatarStyle = "plush" | "flat" | "glow";
 
-export const AVATAR_STYLES: readonly AvatarStyle[] = ["plush", "flat", "glow"];
+export const AVATAR_STYLES: readonly AvatarStyle[] = ["plush", "glow", "flat"];
 
 const STYLE_SEED_SEGMENT: Readonly<Record<AvatarStyle, string>> = { plush: "face", flat: "flat", glow: "glow" };
 
@@ -339,7 +342,7 @@ export function randomAvatarFace(current: { shape: SupportedAvatarSilhouetteId; 
   expression: ExpressionId;
 } {
   return {
-    shape: randomOther(SUPPORTED_AVATAR_SILHOUETTES, current.shape),
+    shape: randomOther(RANDOM_AVATAR_SILHOUETTES, current.shape),
     expression: randomOther(AVATAR_EXPRESSIONS, current.expression),
   };
 }
@@ -479,13 +482,27 @@ export function avatarHueForColor(color: string): AvatarHue | null {
   return AVATAR_HUE_CHOICES.find((option) => HUE_COLORS[option.hue] === color)?.hue ?? null;
 }
 
+export function mixedStableIndex(value: string, length: number): number {
+  let hash = stableHash(value);
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  hash ^= hash >>> 16;
+  return (hash >>> 0) % length;
+}
+
 function stableIndex(value: string, length: number): number {
+  return stableHash(value) % length;
+}
+
+function stableHash(value: string): number {
   let hash = 0x811c9dc5;
   for (let index = 0; index < value.length; index += 1) {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) % length;
+  return hash >>> 0;
 }
 
 function colorHex(color: ColorId): string {

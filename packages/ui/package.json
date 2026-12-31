@@ -92,6 +92,7 @@
     "./features/agents/AgentTemplateInstallDialog": "./src/features/agents/AgentTemplateInstallDialog.tsx",
     "./features/agents/FirstAgentSetup": "./src/features/agents/FirstAgentSetup.tsx",
     "./features/agents/agent-creation-model": "./src/features/agents/agent-creation-model.ts",
+    "./features/agents/agent-name-avatar": "./src/features/agents/agent-name-avatar.ts",
     "./features/agents/agent-initial-message": "./src/features/agents/agent-initial-message.ts",
     "./features/agents/agent-profile": "./src/features/agents/agent-profile.ts",
     "./features/agents/agent-tint": "./src/features/agents/agent-tint.ts",

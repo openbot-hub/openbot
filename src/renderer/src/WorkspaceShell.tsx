@@ -129,10 +129,14 @@ export function WorkspaceShell(props: {
     return middlePane() === "agent" && Boolean(activeAgent()) && !conversation?.loaded && !conversation?.loadError;
   };
   const { activeDirectMember } = useDirectMessages();
+  const agentSetupPage = createMemo(
+    (open?: boolean) => agentSetupOpen() && (open === true || agentList().length === 0),
+  );
+  const agentSetupDialog = () => agentSetupOpen() && !agentSetupPage() && !windowPage.conversationCovered();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
     if (windowPage.page() === "tasks") return "tasks";
-    if (agentSetupOpen()) return "agent-setup";
+    if (agentSetupPage()) return "agent-setup";
     if (channelOpen()) return "channel";
     if (activeDirectMember()) return "direct";
     return "agent";
@@ -603,6 +607,9 @@ export function WorkspaceShell(props: {
           after={
             <>
               <WorkspaceOverlays account={props.account} followUpSettings={followUps.settings()} />
+              <Show when={agentSetupDialog()}>
+                <WorkspaceAgentSetup dialog />
+              </Show>
               <Show when={!secondaryWindow}>
                 <ServerUpdateDialogHost hosts={remoteHosts()} />
                 <AgentDockHost />

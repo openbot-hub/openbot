@@ -661,8 +661,8 @@ const THREAD_DELETE_WAIT_MS = 3000;
 function newAgentAvatar(
   style: AvatarStyle | null = null,
 ): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
-  const { avatarSeed, avatarHue } = createFirstAgentDraft(style);
-  return { avatarSeed, avatarHue, avatarColor: null };
+  const { avatarSeed, avatarHue, avatarColor = null } = createFirstAgentDraft(style);
+  return { avatarSeed, avatarHue, avatarColor };
 }
 
 async function reportedFailure(send: () => Promise<unknown>, options: PromptAnswerOptions | undefined) {
@@ -5576,6 +5576,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <WebAgentSettings
                   runtime={workspace.runtime}
                   capabilities={workspace.state.capabilities}
+                  agents={workspace.state.agents}
                   first={firstAgent()}
                   host={agentHost()}
                   preference={creationPreference()}
