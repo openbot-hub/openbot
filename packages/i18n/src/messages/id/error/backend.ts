@@ -511,6 +511,8 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} karena alamatnya tidak memberi jawaban yang dapat dipakai. Buka server di Marketplace > Aplikasi, lalu periksa alamatnya.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} gagal memulai server MCP {name}, jadi alatnya tidak tersedia. {provider} mencoba lagi pada pesan berikutnya. Jika peringatan ini muncul lagi, agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerLastStartFailed":
+    "Tes berhasil, tetapi upaya mulai terakhir oleh {provider} gagal. Kirim pesan baru untuk mencoba lagi. Alasannya: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

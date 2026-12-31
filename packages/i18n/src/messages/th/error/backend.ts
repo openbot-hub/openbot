@@ -446,6 +446,8 @@ export const messages = {
     "{provider} เริ่มเซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะที่อยู่ไม่ได้ให้คำตอบที่ใช้งานได้ เปิดเซิร์ฟเวอร์ใน มาร์เก็ตเพลส, แอป แล้วตรวจสอบที่อยู่",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} เริ่มเซิร์ฟเวอร์ MCP {name} ไม่ได้ เครื่องมือของเซิร์ฟเวอร์จึงใช้ไม่ได้ {provider} จะลองอีกครั้งในข้อความถัดๆ ไป หากคำเตือนนี้กลับมาอีก เอเจนต์ที่ใช้ผู้ให้บริการรายอื่นอาจใช้ได้",
+  "error.backend.mcpServerLastStartFailed":
+    "การทดสอบผ่าน แต่การเริ่มครั้งล่าสุดโดย {provider} ล้มเหลว ส่งข้อความใหม่เพื่อลองอีกครั้ง สาเหตุคือ: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะไม่ยอมรับคำตอบของเซิร์ฟเวอร์ การเริ่มแชตใหม่ไม่ช่วย เอเจนต์ที่ใช้ผู้ให้บริการรายอื่นอาจใช้ได้",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

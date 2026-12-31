@@ -491,6 +491,8 @@ export const messages = {
     "주소에서 사용할 수 있는 응답이 오지 않아 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 마켓플레이스, 앱에서 서버를 열고 주소를 확인하세요.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 시작할 수 없어서 서버의 도구를 사용할 수 없어요. {provider}이(가) 이후 메시지에서 다시 시도해요. 이 경고가 다시 나타나면 다른 제공업체의 에이전트는 사용할 수도 있어요.",
+  "error.backend.mcpServerLastStartFailed":
+    "테스트는 성공했지만 {provider}의 마지막 시작은 실패했어요. 다시 시도하려면 새 메시지를 보내세요. 이유: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider}이(가) 서버의 응답을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

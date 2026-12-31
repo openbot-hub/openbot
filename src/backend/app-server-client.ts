@@ -857,7 +857,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   mcpStartError(threadId: string, serverKey: string): string | null {
-    return this.#failedMcpServers.get(threadId)?.get(serverKey) ?? null;
+    return this.#failedMcpServers.get(threadId)?.get(serverKey) || null;
   }
 
   #addFailedMcpServer(threadId: string, name: string, error: string): void {

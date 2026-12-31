@@ -508,6 +508,8 @@ export const messages = {
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ jego adres nie zwrócił użytecznej odpowiedzi. Otwórz serwer w Marketplace, Aplikacje i sprawdź adres.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} nie może uruchomić serwera MCP {name}, więc jego narzędzia są niedostępne. {provider} spróbuje ponownie przy późniejszej wiadomości. Jeśli to ostrzeżenie wróci, być może użyje go agent z innym dostawcą.",
+  "error.backend.mcpServerLastStartFailed":
+    "Test się powiódł, ale ostatnie uruchomienie przez {provider} się nie udało. Wyślij nową wiadomość, aby spróbować ponownie. Powód: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} nie może użyć serwera MCP {name}, bo nie akceptuje odpowiedzi serwera. Nowy czat nie pomoże. Agenci z innymi dostawcami mogą być w stanie go użyć.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

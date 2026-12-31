@@ -519,6 +519,8 @@ export const messages = {
     "Manzil yaroqli javob bermagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Serverni Marketplace, Ilovalar boʻlimida oching va manzilini tekshiring.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} {name} MCP serverini ishga tushira olmadi, shuning uchun uning vositalari mavjud emas. {provider} keyingi xabarlardan birida qayta urinadi. Bu ogohlantirish yana chiqsa, undan boshqa provayderdagi agent foydalana olar.",
+  "error.backend.mcpServerLastStartFailed":
+    "Sinov muvaffaqiyatli oʻtdi, lekin {provider} tomonidan oxirgi ishga tushirish amalga oshmadi. Qayta urinish uchun yangi xabar yuboring. Sababi: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} server javobini qabul qilmagani sababli {name} MCP serveridan foydalana olmaydi. Yangi chat yordam bermaydi. Boshqa provayderlardagi agentlar undan foydalana olishi mumkin.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

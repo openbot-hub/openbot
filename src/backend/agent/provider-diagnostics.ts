@@ -59,7 +59,7 @@ const SIGN_IN_PROXY_FAILURES = [
   ["error.backend.mcpOAuthRenewalFailed", "sign_in_not_renewed"],
   ["error.backend.mcpOAuthRequestRefused", "access_refused"],
   ["error.backend.mcpOAuthScopeNeeded", "access_refused"],
-  ["error.backend.mcpOAuthScopeUnavailable", "access_refused"],
+  ["error.backend.mcpOAuthScopeUnavailable", "failed"],
 ] as const;
 
 export function codexMcpFailureKind(message: string): CodexMcpFailureKind {

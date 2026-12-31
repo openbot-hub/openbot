@@ -359,7 +359,9 @@ export class McpGateway {
   #startNote(config: McpServerConfig): { providerNote?: string } {
     const start = this.#codexRefusals.get(config.id);
     if (!start || !CODEX_START_REASONS.has(start.kind) || start.config !== savedFingerprint(config)) return {};
-    return { providerNote: this.redact(codexMcpFailureText(start.kind, config.name)) };
+    const reason = codexMcpFailureText(start.kind, config.name);
+    const provider = agentProviderName("codex");
+    return { providerNote: this.redact(sourceText("error.backend.mcpServerLastStartFailed", { provider, reason })) };
   }
 
   recordCodexStart(config: McpServerConfig): void {
@@ -876,13 +878,13 @@ export class McpGateway {
             .listEnabled()
             .filter((config) => config.transport === "http" && mcpOAuthAccountKey(config.url) === resource);
     if (result.error === null && signedIn.length > 0) {
-      for (const config of signedIn) this.#reconnect(config.id);
-      yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
-      const signedInAt = performance.now();
       for (const config of signedIn) {
-        this.#signedInAt.set(config.id, signedInAt);
+        this.#reconnect(config.id);
         this.#forgetStartReason(config.id);
       }
+      yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
+      const signedInAt = performance.now();
+      for (const config of signedIn) this.#signedInAt.set(config.id, signedInAt);
     }
     if (resource !== null) {
       if (result.error === null) this.#signInFailures.delete(resource);

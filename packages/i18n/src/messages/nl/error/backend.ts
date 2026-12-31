@@ -525,6 +525,8 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten, omdat het adres geen bruikbaar antwoord gaf. Open de server in Marktplaats, Apps, en controleer het adres.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} kon de MCP-server {name} niet starten, dus de tools zijn niet beschikbaar. {provider} probeert het bij een later bericht opnieuw. Komt deze waarschuwing terug, dan kan een agent met een andere provider dat mogelijk wel.",
+  "error.backend.mcpServerLastStartFailed":
+    "De test is geslaagd, maar de laatste start door {provider} is mislukt. Stuur een nieuw bericht om het opnieuw te proberen. De reden was: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

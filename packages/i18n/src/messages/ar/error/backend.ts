@@ -477,6 +477,8 @@ export const messages = {
     "تعذّر على {provider} تشغيل خادم MCP {name}، لأن عنوانه لم يُرجع إجابة صالحة. افتح الخادم في المتجر، التطبيقات، وتحقق من عنوانه.",
   "error.backend.mcpServerNotStartedInProvider":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لذا أدواته غير متاحة. سيحاول {provider} مرة أخرى مع رسالة لاحقة. إذا ظهر هذا التحذير مجددًا، فقد يتمكن وكيل يستخدم مزوّدًا آخر من استخدام الخادم.",
+  "error.backend.mcpServerLastStartFailed":
+    "نجح الاختبار، لكن آخر تشغيل بواسطة {provider} فشل. أرسل رسالة جديدة للمحاولة مرة أخرى. كان السبب: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل إحدى إجابات الخادم. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

@@ -498,6 +498,8 @@ export const messages = {
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü adresi kullanılabilir bir yanıt vermedi. Sunucuyu Pazar yeri, Uygulama listesi bölümünde açın ve adresini kontrol edin.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider}, {name} MCP sunucusunu başlatamadı, bu yüzden araçları kullanılamıyor. {provider} sonraki bir mesajda yeniden dener. Bu uyarı yine çıkarsa başka bir sağlayıcıyı kullanan bir ajan sunucuyu kullanabilir.",
+  "error.backend.mcpServerLastStartFailed":
+    "Test başarılı oldu, ancak {provider} tarafından yapılan son başlatma başarısız oldu. Yeniden denemek için yeni bir mesaj gönderin. Nedeni: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider}, sunucunun bir yanıtını kabul etmediği için {name} MCP sunucusunu kullanamıyor. Yeni bir sohbet işe yaramaz. Diğer sağlayıcıları kullanan ajanlar onu kullanabilir.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

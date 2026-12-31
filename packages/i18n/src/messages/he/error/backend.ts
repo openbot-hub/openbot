@@ -472,6 +472,8 @@ export const messages = {
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי הכתובת שלו לא החזירה תשובה שמישה. יש לפתוח את השרת בחנות, אפליקציות, ולבדוק את הכתובת שלו.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן הכלים שלו לא זמינים. {provider} ינסה שוב בהודעה מאוחרת יותר. אם האזהרה חוזרת, ייתכן שסוכן עם ספק אחר יכול להשתמש בשרת.",
+  "error.backend.mcpServerLastStartFailed":
+    "הבדיקה הצליחה, אבל ההפעלה האחרונה על ידי {provider} נכשלה. יש לשלוח הודעה חדשה כדי לנסות שוב. הסיבה הייתה: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

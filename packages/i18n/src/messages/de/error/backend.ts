@@ -542,6 +542,8 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht starten, weil seine Adresse keine brauchbare Antwort gab. Öffne den Server unter Marketplace, Apps und prüfe die Adresse.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} konnte den MCP-Server {name} nicht starten, daher fehlen seine Tools. {provider} versucht es bei einer späteren Nachricht erneut. Kommt diese Warnung wieder, kann ihn womöglich ein Agent eines anderen Anbieters nutzen.",
+  "error.backend.mcpServerLastStartFailed":
+    "Der Test war erfolgreich, aber der letzte Start durch {provider} ist fehlgeschlagen. Sende eine neue Nachricht, um es erneut zu versuchen. Der Grund war: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kann den MCP-Server {name} nicht nutzen, weil es eine Antwort des Servers nicht akzeptiert. Ein neuer Chat hilft nicht. Agenten anderer Anbieter können ihn womöglich nutzen.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

@@ -442,6 +442,8 @@ export const messages = {
     "{provider} 無法啟動 MCP 伺服器 {name}，因為其地址沒有返回可用的響應。請在 市場、應用 中開啟該伺服器並檢查地址。",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，因此其工具不可用。{provider} 會在之後的訊息中重試。如果此警告再次出現，使用其他供應商的智慧體或許可以使用該伺服器。",
+  "error.backend.mcpServerLastStartFailed":
+    "測試已通過，但 {provider} 上次啟動失敗。請傳送新訊息重試。原因是：{reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為它不接受該伺服器的某個響應。新建聊天無法解決此問題。使用其他供應商的智慧體或許可以使用它。",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

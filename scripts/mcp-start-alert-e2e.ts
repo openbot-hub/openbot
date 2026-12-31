@@ -459,6 +459,7 @@ try {
     [`MCP startup failed: ${proxied(sourceText("error.backend.mcpOAuthSignInNeeded"))}`, "sign_in"],
     [`MCP startup failed: ${proxied(sourceText("error.backend.mcpOAuthRenewalFailed"))}`, "sign_in_not_renewed"],
     [`${handshake}${proxied(sourceText("error.backend.mcpOAuthRequestRefused"))}`, "access_refused"],
+    [`${handshake}${proxied(sourceText("error.backend.mcpOAuthScopeUnavailable"))}`, "failed"],
     ["MCP startup failed: Transport closed", "failed"],
   ] as const) {
     assert.equal(codexMcpFailureKind(cause), kind, `Codex says "${cause}".`);
@@ -471,7 +472,11 @@ try {
     }
   }
   const accessRefused = codexMcpFailureText("access_refused", "Design");
-  assert.deepEqual(await codexStartReasons(opened), { refused: accessRefused, slow: undefined, started: undefined });
+  const lastStart = sourceText("error.backend.mcpServerLastStartFailed", {
+    provider: "ChatGPT",
+    reason: accessRefused,
+  });
+  assert.deepEqual(await codexStartReasons(opened), { refused: lastStart, slow: undefined, started: undefined });
   const missing = { state: "missing" as const, tools: ["check"], allTools: true };
   const reader = { person: true, waitsForBackground: false };
   const told = missingChatToolsNote(server("Design"), { ...missing, startReason: accessRefused }, reader).text;

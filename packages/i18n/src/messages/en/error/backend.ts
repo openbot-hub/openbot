@@ -494,6 +494,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start the MCP server {name}, because its address did not give a usable answer. Open the server in Marketplace, Apps, and check its address.",
   "error.backend.mcpServerNotStartedInProvider":
     "{provider} could not start the MCP server {name}, so its tools are not available. {provider} tries again with a later message. If this warning comes back, an agent with another provider can possibly use the server.",
+  "error.backend.mcpServerLastStartFailed":
+    "The test passed, but the last start by {provider} failed. Send a new message to try again. The reason was: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} cannot use the MCP server {name}, because it does not accept an answer of the server. A new chat does not help. Agents with other providers can possibly use it.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
