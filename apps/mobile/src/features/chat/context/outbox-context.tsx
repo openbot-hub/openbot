@@ -1,3 +1,5 @@
+import { channelThreadTitle } from "@openbot/contracts/ipc";
+import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
 import { classifyFailure } from "@openbot/telemetry";
 import * as Crypto from "expo-crypto";
 import {
@@ -187,6 +189,11 @@ async function deliverOutboxMessage(
     discard: (id) => channelStore.discard(target.serverId, id),
     send: async (ids) => {
       await delivery.beforeStore(true);
+      await channelStore.makeDraftThread(
+        target.serverId,
+        target.channelId,
+        channelThreadTitle(plainTaskTitle(message.text)),
+      );
       try {
         await channelStore.command(
           target.serverId,

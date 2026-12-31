@@ -158,6 +158,7 @@ export const messages = {
   "agentSettings.avatar.style": "아바타 스타일",
   "agentSettings.avatar.stylePlush": "봉제 인형",
   "agentSettings.avatar.styleFlat": "플랫",
+  "agentSettings.avatar.styleGlow": "글로우",
   "agentSettings.avatar.shapes": "아바타 모양",
   "agentSettings.avatar.shapeOption": "모양 {number}",
   "agentSettings.avatar.eyes": "눈",

@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "대기열의 메시지를 수정하는 중이에요. 수정을 저장하거나 취소해야 실행돼요.",
   "composer.queueEdit.cancel": "수정 취소",
+  "composer.queueEdit.discardBody":
+    "대기열의 다른 메시지를 수정하는 중이에요. 그 메시지에서 저장하지 않은 변경 사항이 사라져요.",
   "composer.feedbackFix.body":
     "보고서 #{number}을(를) 수정하는 중입니다. 요청을 보내거나, 취소해서 보고서를 그대로 두세요.",
   "composer.feedbackFix.cancel": "취소",

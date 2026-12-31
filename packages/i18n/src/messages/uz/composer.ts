@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Siz navbatdagi xabarni tahrirlayapsiz. U ishlashi uchun tahrirni saqlang yoki bekor qiling.",
   "composer.queueEdit.cancel": "Tahrirni bekor qilish",
+  "composer.queueEdit.discardBody":
+    "Siz navbatdagi boshqa xabarni tahrirlayapsiz. Undagi saqlanmagan oʻzgarishlaringiz yoʻqoladi.",
   "composer.feedbackFix.body":
     "#{number} hisobot tuzatilmoqda. Soʻrovni yuboring yoki hisobotni oʻzgarishsiz qoldirish uchun bekor qiling.",
   "composer.feedbackFix.cancel": "Bekor qilish",

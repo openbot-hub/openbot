@@ -204,7 +204,7 @@ import {
   cliPathEnvironment,
   cliSpawnTarget,
 } from "./cli";
-import { LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
+import { claudeUpdateText, LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { skillFolderNames } from "./home-skills";
@@ -5945,7 +5945,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     turn.heldUpdate = null;
     turn.updateBlocks.add(key);
-    this.#showMessage(runtime, turn, text.trim());
+    this.#showMessage(runtime, turn, claudeUpdateText(text));
   }
 
   #showMessage(runtime: ThreadRuntime, turn: ActiveTurn, text: string, shownByTool = false): void {

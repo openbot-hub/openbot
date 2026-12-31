@@ -4844,7 +4844,7 @@ export class BrowserHost {
                 ),
           currentUrl: () => {
             const tab = this.#tabs.get(tabId);
-            return tab ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
+            return tab && !tab.contents.isDestroyed() ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
           },
         });
         const crashKept = run.status === "page_crashed" && this.#tabs.get(tabId)?.pendingRestore === undefined;
@@ -4885,7 +4885,7 @@ export class BrowserHost {
               ...boundedScriptValue(result.value),
               ...(result.error === undefined ? {} : { error: redactText(result.error) }),
               ...(snapshotError === undefined ? {} : { snapshotError }),
-              ...(tab ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
+              ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
               ...(snapshot ? { snapshot } : {}),
             }),
             success: result.status === "completed",
@@ -7663,6 +7663,7 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserJsonValue, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     const markScripted = () => {
+      if (tab.contents.isDestroyed()) return;
       for (const origin of new Set([urlOrigin(currentTabUrl(tab)), frameOrigins(tab.contents)[0]])) {
         if (!origin) continue;
         markScriptedOrigin(tab, origin);

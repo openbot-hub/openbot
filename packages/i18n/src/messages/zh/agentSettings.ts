@@ -156,6 +156,7 @@ export const messages = {
   "agentSettings.avatar.style": "头像风格",
   "agentSettings.avatar.stylePlush": "毛绒",
   "agentSettings.avatar.styleFlat": "扁平",
+  "agentSettings.avatar.styleGlow": "光晕",
   "agentSettings.avatar.shapes": "头像形状",
   "agentSettings.avatar.shapeOption": "形状 {number}",
   "agentSettings.avatar.eyes": "眼睛",

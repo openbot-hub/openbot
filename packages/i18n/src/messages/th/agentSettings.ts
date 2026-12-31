@@ -156,6 +156,7 @@ export const messages = {
   "agentSettings.avatar.style": "สไตล์รูปโปรไฟล์",
   "agentSettings.avatar.stylePlush": "ตุ๊กตา",
   "agentSettings.avatar.styleFlat": "แบน",
+  "agentSettings.avatar.styleGlow": "เรืองแสง",
   "agentSettings.avatar.shapes": "รูปทรงรูปโปรไฟล์",
   "agentSettings.avatar.shapeOption": "รูปทรง {number}",
   "agentSettings.avatar.eyes": "ตา",

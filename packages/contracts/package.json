@@ -92,6 +92,7 @@
     "./selection-instruction": "./src/selection-instruction.ts",
     "./speech-language": "./src/speech-language.ts",
     "./speech-models": "./src/speech-models.ts",
+    "./pokka-models": "./src/pokka-models.ts",
     "./tinyasr-models": "./src/tinyasr-models.ts",
     "./voice-server": "./src/voice-server.ts",
     "./live-voice-stop": "./src/live-voice-stop.ts",

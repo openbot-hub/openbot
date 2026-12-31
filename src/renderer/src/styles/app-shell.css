@@ -989,8 +989,7 @@ textarea {
   isolation: isolate;
 }
 
-.app-frame-edge-layout .conversation-header,
-.app-frame-edge-layout .first-agent-setup-header {
+.app-frame-edge-layout .conversation-header {
   border-bottom: 0;
   background: transparent;
 }

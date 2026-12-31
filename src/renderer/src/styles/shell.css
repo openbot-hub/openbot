@@ -19,6 +19,7 @@
 @import "@openbot/ui/features/account/app-loading-layers.css";
 @import "@openbot/ui/features/account/language-wheel.css";
 @import "./agent-avatar.css";
+@import "@openbot/ui/features/agents/glow-avatar.css";
 @import "../features/onboarding/onboarding.css";
 
 @source "..";

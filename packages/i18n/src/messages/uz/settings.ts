@@ -192,6 +192,9 @@ export const messages = {
   "settings.busyMessage.title": "Agentlar ishlayotganda yoʻnaltirish",
   "settings.busyMessage.description":
     "Yangi xabarlar navbatga emas, agentning joriy ishiga qoʻshiladi. Buni bajara olmaydigan agentlar yangi xabarlarni navbatda saqlaydi. Agent boshqa agent soʻrovi ustida ishlayotganida xabaringiz navbatda kutadi.",
+  "settings.agentAvatarStyle.description":
+    "Barcha agentlar bir xil uslubda boʻlsa, yangi agentlar shu uslub bilan boshlanadi. Oʻz rasmi bor agentlar rasmini saqlab qoladi.",
+  "settings.agentAvatarStyle.changed": "Avatar uslubi oʻzgartirildi: {style}",
   "settings.agentDefaults.title": "Standart sozlamalar",
   "settings.agentDefaults.description":
     "Agent uchun alohida oʻzgartirmasangiz, agentlar ushbu standart sozlamalarga amal qiladi.",
@@ -1090,6 +1093,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Ovozli javoblarni ovoz serveringiz yaratadi.",
   "settings.voice.speech.section": "Ovozli javoblar",
   "settings.voice.speech.model.description": "Javoblarni ushbu kompyuterda 31 tilda ovoz chiqarib oʻqiydi.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Xitoy, fors va arab tillarini oʻz ichiga olgan 14 tilda tezkor mahalliy ovoz.",
+  "settings.voice.speech.model.pokka.description":
+    "Xitoy, kanton, fors va tay tillarini oʻz ichiga olgan 24 tilda yuqori sifatli mahalliy ovoz.",
   "settings.voice.speech.readReplies.title": "Javoblarni ovoz chiqarib oʻqish",
   "settings.voice.speech.readReplies.description":
     "Xabarni ovoz bilan kiritganingizda javob ovoz chiqarib oʻqiladi. Toʻxtatish uchun yana ovozli kiritishni boshlang.",

@@ -2089,6 +2089,14 @@ export class MailboxStore {
     );
   }
 
+  #sentUnlinkedMessage(agentId: string, turnId: string, recipientAgentId: string): boolean {
+    const turnIds = this.attemptTurnIds(agentId, turnId);
+    const requestIds = new Set(
+      turnIds.flatMap((id) => this.#deliveriesOfTurn(agentId, id).map(({ messageId }) => messageId)),
+    );
+    return turnIds.some((id) => this.hasAgentMessageFromTurnTo(agentId, id, recipientAgentId, requestIds));
+  }
+
   #requestsBehindRequest(request: AgentRequest, askedAgentId: string): AgentRequest[] {
     return this.#requestsOfTurn(request.sender.agentId, this.#sourceTurnIds().get(request.id)).filter(
       ({ sender }) => sender.agentId !== askedAgentId,
@@ -4643,19 +4651,26 @@ export class MailboxStore {
     const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
     const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
     const answered = handedOnRequestId !== undefined && this.hasReplyFrom(teammateId, handedOnRequestId);
-    const laterTurn =
-      answered &&
+    const sentMessage =
+      recovered &&
+      handedOnRequestId === undefined &&
+      !failedHandoff &&
+      turnId !== null &&
+      this.#sentUnlinkedMessage(teammateId, turnId, requesterId);
+    const unfinished =
       !stoppedByUser &&
       !steered &&
-      unfinishedLaterTurnNote(outcome === "failed" ? reason : "OpenBot or its provider restarted.");
+      (answered
+        ? unfinishedLaterTurnNote(outcome === "failed" ? reason : "OpenBot or its provider restarted.")
+        : sentMessage && stoppedAfterMessageNote(outcome === "failed" ? reason : null));
     const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
       recipientAgentIds: [requesterId],
       text:
-        laterTurn || (failedHandoff && !workEvidence)
-          ? laterTurn || failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
+        unfinished || (failedHandoff && !workEvidence)
+          ? unfinished || failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
           : [
               "Status: blocked",
               workEvidence
@@ -7752,6 +7767,15 @@ function unfinishedLaterTurnNote(reason: string): string {
     `Result: OpenBot note, not written by this teammate: the teammate sent you an earlier message for this request. Its later turn for the same request did not finish. ${reason}`,
     "Evidence: none",
     "Unblock: If the earlier message does not have the result that you need, ask the teammate for it. Do not send the whole request again.",
+  ].join("\n");
+}
+
+function stoppedAfterMessageNote(cause: string | null): string {
+  return [
+    "Status: partial",
+    `Result: OpenBot note, not written by this teammate: the teammate sent you a message in the same turn as this request, then its turn stopped before it finished. That message can have the result.${cause === null ? "" : ` Cause of the stop: ${cause}`}`,
+    "Evidence: none",
+    `Unblock: Read that message first. If it does not have the result that you need, ask the teammate for the rest. Do not send the whole request again${cause === null ? "" : ", also when the cause says so"}.`,
   ].join("\n");
 }
 

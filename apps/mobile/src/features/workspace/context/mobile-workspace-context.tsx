@@ -259,7 +259,7 @@ import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { CarPlaySync } from "@/features/car-play/car-play-sync";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerChatMedia, retainChatMediaServers } from "@/features/chat/model/chat-media-folder";
-import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
+import { deleteServerDrafts, draftThreadParent, forgetDraftThread } from "@/features/chat/model/composer-drafts";
 import { forgetHealthAlwaysAllowed, retainHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
 import {
   forgetLocationAlwaysAllowed,
@@ -271,6 +271,7 @@ import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard
 import { expectEmailResync, publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
+import { forgetMarketplaceAppOrders, retainMarketplaceAppOrders } from "@/features/marketplace/model/app-order";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -1014,6 +1015,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetMcpSignInReturns(serverIds);
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
+      forgetMarketplaceAppOrders(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
@@ -1102,6 +1104,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainMcpSignInReturns,
           retainSavedPlanLimits,
           retainDashboardViews,
+          retainMarketplaceAppOrders,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);
@@ -1463,6 +1466,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         },
         serverSync,
         (serverId, channelId) => hydrateCachedPageRef.current(serverId, "channel", channelId),
+        {
+          parentOf: draftThreadParent,
+          forget: forgetDraftThread,
+          title: () => currentText().t("mobile.chat.threads.new"),
+        },
       ),
     [request, preferenceStore, queryClient, queryScope, serverSync],
   );
@@ -1613,6 +1621,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         remoteChatContent,
         drawerSnapshot(serverId),
         channels?.channels,
+        channels?.threads,
         channels?.pages,
         ...agents.map((agent) => {
           const current = conversationStore.get(agent.id);
@@ -1740,7 +1749,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       restored.push({ id, readPages: cached.readPages });
       replaceServerAgents(id, cached.agents);
       perfMarks.cacheStage("agents");
-      if (cached.channels && cached.capabilities) channelStore.restore(id, cached.capabilities, cached.channels);
+      if (cached.channels && cached.capabilities)
+        channelStore.restore(id, cached.capabilities, cached.channels, cached.channelThreads);
       const connection = connections.current.get(id);
       if (connection) connection.quietStart();
       else quietStarts.current.add(id);
