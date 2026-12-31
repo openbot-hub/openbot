@@ -88,6 +88,8 @@ export const messages = {
     "Het gekozen model “{model}” van de agent is niet beschikbaar: {provider} biedt het niet aan. Gebruik een van deze waarden die {provider} voor dit model aanbiedt: {models}.",
   "error.agent.modelProviderMismatch": "Het gekozen model hoort niet bij die aanbieder.",
   "error.agent.modelNotListed": "Model “{model}” is niet beschikbaar. Beschikbare modellen: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Verbonden accounts die het kunnen uitvoeren: {accounts}. Roep start_task opnieuw aan met de provider en providerAccountId van een account om het te gebruiken.",
   "error.agent.modelEndpointLoading": "Model “{model}” is nog niet beschikbaar. {reason} Probeer het daarna opnieuw.",
   "error.agent.endpointLoading": "{runner} leest de laatste wijziging van dit endpoint wanneer de huidige taak stopt.",
   "error.agent.endpointWaitsForAgents":

@@ -93,6 +93,8 @@ export const messages = {
     "Das gewählte Agentenmodell „{model}“ ist nicht verfügbar: {provider} führt es nicht auf. Nutze einen dieser Werte, die {provider} für dieses Modell aufführt: {models}.",
   "error.agent.modelProviderMismatch": "Das gewählte Modell gehört nicht zu diesem Anbieter.",
   "error.agent.modelNotListed": "Das Modell „{model}“ ist nicht verfügbar. Verfügbare Modelle: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Verbundene Konten, die es ausführen können: {accounts}. Um eines zu verwenden, rufe start_task erneut mit dessen provider und providerAccountId auf.",
   "error.agent.modelEndpointLoading":
     "Das Modell „{model}“ ist noch nicht verfügbar. {reason} Versuche es dann noch einmal.",
   "error.agent.endpointLoading":

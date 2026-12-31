@@ -502,7 +502,9 @@ none, #35206), or the provider no longer lists it, the agent's model answers. Be
 server with one loaded model changed the model or the check ended with no answer.
 
 A person makes the choice when the thread starts or later. An agent makes it with the optional
-model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+model parameters of `openbot.start_task`. `providerAccountId` names the account, an id from `list_models` (#46453).
+Without it, OpenBot uses the default account of another provider or an account of its pool, and a refusal names the
+connected accounts that have the model. OpenBot does not choose one of them by itself. Follow-ups and restarts keep the choice. A routine's thread
 refuses a choice, because the routine owns its model.
 
 Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined

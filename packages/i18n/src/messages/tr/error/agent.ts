@@ -82,6 +82,8 @@ export const messages = {
     'Seçilen ajan modeli "{model}" kullanılamıyor: {provider} bu modeli listelemiyor. {provider} bu model için şu değerleri listeliyor: {models}.',
   "error.agent.modelProviderMismatch": "Seçilen model bu sağlayıcıya ait değil.",
   "error.agent.modelNotListed": "“{model}” modeli kullanılamıyor. Kullanılabilir modeller: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Bunu çalıştırabilen bağlı hesaplar: {accounts}. Birini kullanmak için start_task aracını o hesabın provider ve providerAccountId değerleriyle yeniden çağırın.",
   "error.agent.modelEndpointLoading": "“{model}” modeli henüz kullanılamıyor. {reason} Sonra yeniden deneyin.",
   "error.agent.endpointLoading": "{runner}, bu uç noktanın son değişikliğini geçerli görevi bitince okur.",
   "error.agent.endpointWaitsForAgents":

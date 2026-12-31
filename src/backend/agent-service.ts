@@ -4063,6 +4063,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
+        offeredAccount: (choice) => this.#offeredAccount(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),

@@ -75,6 +75,8 @@ export const messages = {
     'מודל הסוכן שנבחר "{model}" אינו זמין: {provider} אינו מפרסם אותו. יש להשתמש באחד מהערכים ש-{provider} מפרסם עבור המודל הזה: {models}.',
   "error.agent.modelProviderMismatch": "המודל שנבחר אינו שייך לספק הזה.",
   "error.agent.modelNotListed": 'המודל "{model}" אינו זמין. המודלים הזמינים: {models}.',
+  "error.agent.modelOnOtherAccounts":
+    "{reason} חשבונות מחוברים שיכולים להריץ אותו: {accounts}. כדי להשתמש באחד מהם, יש לקרוא שוב ל-start_task עם ה-provider וה-providerAccountId שלו.",
   "error.agent.modelEndpointLoading": "המודל ״{model}״ עדיין אינו זמין. {reason} לאחר מכן יש לנסות שוב.",
   "error.agent.endpointLoading": "{runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהמשימה הנוכחית שלו מסתיימת.",
   "error.agent.endpointWaitsForAgents":

@@ -80,6 +80,8 @@ export const messages = {
     "Выбранная модель агента «{model}» недоступна: {provider} её не перечисляет. Используйте одно из значений, которые {provider} перечисляет для этой модели: {models}.",
   "error.agent.modelProviderMismatch": "Выбранная модель принадлежит другому провайдеру.",
   "error.agent.modelNotListed": "Модели «{model}» нет. Доступны модели: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Подключённые аккаунты, которые могут её запустить: {accounts}. Чтобы использовать один из них, вызовите start_task ещё раз с его provider и providerAccountId.",
   "error.agent.modelEndpointLoading": "Модель «{model}» пока недоступна. {reason} Затем попробуйте снова.",
   "error.agent.endpointLoading":
     "{runner} прочитает последнее изменение этого эндпоинта, когда закончит текущую задачу.",

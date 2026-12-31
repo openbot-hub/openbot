@@ -90,6 +90,8 @@ export const messages = {
     "Il modello dell'agente selezionato «{model}» non è disponibile: {provider} non lo elenca. Usa uno di questi valori che {provider} elenca per questo modello: {models}.",
   "error.agent.modelProviderMismatch": "Il modello scelto non è di quel provider.",
   "error.agent.modelNotListed": "Il modello “{model}” non è disponibile. Modelli disponibili: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Account connessi che possono eseguirlo: {accounts}. Per usarne uno, chiama di nuovo start_task con il suo provider e il suo providerAccountId.",
   "error.agent.modelEndpointLoading": "Il modello “{model}” non è ancora disponibile. {reason} Poi riprova.",
   "error.agent.endpointLoading":
     "{runner} legge l’ultima modifica di questo endpoint quando finisce l’attività in corso.",

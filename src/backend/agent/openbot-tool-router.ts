@@ -80,6 +80,7 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
+  AGENT_PROVIDERS,
   type AgentApprovalPermissions,
   type AgentBackupModelChoice,
   type AgentMemorySource,
@@ -96,6 +97,7 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   channelAllowsBrowser,
   channelBrowserAgent,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   dashboardPageEvent,
   dashboardPageEventItemType,
   isContextCompactionSizeProvider,
@@ -794,6 +796,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
   poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
+  offeredAccount(choice: AgentModelChoice): string | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
   recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
@@ -5896,21 +5899,92 @@ export class OpenBotToolRouter {
   #requestedTaskModel(agentId: string, request: TaskModelRequest): AgentBackupModelChoice | null {
     const agent = this.#requireAgent(agentId);
     const statuses = this.#hooks.providerStatuses();
-    const runtime = requestedRuntime(
-      agent,
-      request,
-      requestModels(agent, request, this.#hooks),
-      statuses,
-      (provider) => this.#hooks.hiddenModels(provider),
-      () => this.#hooks.customEndpoints(),
-    );
+    const accountProvider = request.provider ?? agent.provider;
+    const accountId =
+      request.providerAccountId === undefined
+        ? undefined
+        : requireListedAccount(
+            accountProvider,
+            request.providerAccountId,
+            this.#hooks.providerAccounts(accountProvider),
+          );
+    const omitsModel = request.provider === undefined && request.model === undefined;
+    const asked =
+      accountId === undefined
+        ? request
+        : { ...request, provider: accountProvider, model: omitsModel ? agent.model : request.model };
+    let runtime: ReturnType<typeof requestedRuntime>;
+    try {
+      runtime = requestedRuntime(
+        agent,
+        asked,
+        accountId === undefined
+          ? requestModels(agent, asked, this.#hooks)
+          : this.#hooks.namedAccountModels(accountProvider, accountId),
+        statuses,
+        (provider) => this.#hooks.hiddenModels(provider),
+        () => this.#hooks.customEndpoints(),
+      );
+    } catch (error) {
+      throw error instanceof AgentSettingsRefused ? this.#withUsableAccounts(agent, asked, accountId, error) : error;
+    }
     if (Object.keys(runtime).length === 0) return null;
     requireRunnableChange(agent, runtime, statuses);
+    const provider = runtime.provider ?? agent.provider;
+    const model = runtime.model ?? agent.model;
+    const triedAccount = accountId ?? (provider === agent.provider ? agent.providerAccountId : undefined);
+    const offered = this.#hooks.offeredAccount({
+      provider,
+      model,
+      ...(triedAccount && triedAccount !== DEFAULT_PROVIDER_ACCOUNT_ID ? { providerAccountId: triedAccount } : {}),
+    });
+    const accessRefused = workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(provider);
+    if (!accessRefused && (offered === undefined || (accountId !== undefined && offered !== accountId)))
+      throw this.#withUsableAccounts(
+        agent,
+        { provider, model },
+        accountId,
+        new AgentSettingsRefused(sourceText("error.agent.modelUnavailable")),
+      );
     return {
-      provider: runtime.provider ?? agent.provider,
-      model: runtime.model ?? agent.model,
+      provider,
+      model,
+      ...(accountId === undefined ? {} : { providerAccountId: accountId }),
       ...(runtime.reasoningEffort ? { reasoningEffort: runtime.reasoningEffort } : {}),
     };
+  }
+
+  #withUsableAccounts(
+    agent: AgentSummary,
+    { provider, model }: Pick<TaskModelRequest, "provider" | "model">,
+    accountId: string | undefined,
+    refusal: AgentSettingsRefused,
+  ): AgentSettingsRefused {
+    const statuses = this.#hooks.providerStatuses();
+    const usable = (provider ? [provider] : AGENT_PROVIDERS).flatMap((id) => {
+      const leftOut = statuses.find((row) => row.id === id)?.accountPool?.leftOut ?? [];
+      const accountIds = (this.#hooks.providerAccounts(id) ?? [])
+        .filter(
+          ({ id: account, state, usesApiKey }) => state === "connected" && !usesApiKey && !leftOut.includes(account),
+        )
+        .map((account) => account.id)
+        .filter((account) =>
+          this.#hooks
+            .namedAccountModels(id, account)
+            .some((option) => option.provider === id && (model === undefined || option.id === model)),
+        );
+      const tried = accountId ?? (id === agent.provider ? agent.providerAccountId : undefined);
+      return accountIds.length > 0
+        ? [{ provider: id, accountIds, hasTried: accountIds.includes(tried ?? DEFAULT_PROVIDER_ACCOUNT_ID) }]
+        : [];
+    });
+    if (usable.length === 0 || usable.some(({ hasTried }) => hasTried)) return refusal;
+    return new AgentSettingsRefused(
+      sourceText("error.agent.modelOnOtherAccounts", {
+        reason: refusal.message,
+        accounts: usable.map((row) => `${row.provider} (${row.accountIds.join(", ")})`).join(", "),
+      }),
+    );
   }
 
   readonly #createAgent = Effect.fn("OpenBotToolRouter.createAgent")(

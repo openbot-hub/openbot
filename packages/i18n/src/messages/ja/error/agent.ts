@@ -88,6 +88,8 @@ export const messages = {
     "選択したエージェントのモデル「{model}」を使用できません: {provider} のモデル一覧にありません。{provider} がこのモデルに用意している値を使ってください: {models}",
   "error.agent.modelProviderMismatch": "選択したモデルはそのプロバイダーのものではありません。",
   "error.agent.modelNotListed": "モデル「{model}」は使用できません。使用できるモデル: {models}。",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} 実行できる接続済みアカウント: {accounts}。使用するには、そのアカウントの provider と providerAccountId を指定して start_task をもう一度呼び出してください。",
   "error.agent.modelEndpointLoading":
     "モデル「{model}」はまだ使用できません。{reason} その後でもう一度試してください。",
   "error.agent.endpointLoading":

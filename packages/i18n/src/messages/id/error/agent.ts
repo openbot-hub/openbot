@@ -87,6 +87,8 @@ export const messages = {
     "Model agen “{model}” yang dipilih tidak tersedia karena tidak tercantum di {provider}. Gunakan salah satu nilai yang dicantumkan {provider} untuk model ini: {models}.",
   "error.agent.modelProviderMismatch": "Model yang dipilih bukan milik penyedia itu.",
   "error.agent.modelNotListed": "Model “{model}” tidak tersedia. Model yang tersedia: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Akun terhubung yang dapat menjalankannya: {accounts}. Untuk memakai salah satunya, panggil start_task lagi dengan provider dan providerAccountId akun itu.",
   "error.agent.modelEndpointLoading": "Model “{model}” belum tersedia. {reason} Setelah itu, coba lagi.",
   "error.agent.endpointLoading": "{runner} membaca perubahan terakhir endpoint ini setelah tugasnya saat ini selesai.",
   "error.agent.endpointWaitsForAgents":

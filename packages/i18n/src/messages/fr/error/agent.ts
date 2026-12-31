@@ -88,6 +88,8 @@ export const messages = {
     "Le modèle d’agent sélectionné « {model} » est indisponible : {provider} ne le liste pas. Utilisez une de ces valeurs que {provider} liste pour ce modèle : {models}.",
   "error.agent.modelProviderMismatch": "Le modèle sélectionné n’appartient pas à ce fournisseur.",
   "error.agent.modelNotListed": "Le modèle « {model} » n’est pas disponible. Modèles disponibles : {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Comptes connectés qui peuvent l’exécuter : {accounts}. Pour en utiliser un, appelez de nouveau start_task avec son provider et son providerAccountId.",
   "error.agent.modelEndpointLoading": "Le modèle « {model} » n’est pas encore disponible. {reason} Réessayez ensuite.",
   "error.agent.endpointLoading":
     "{runner} lit la dernière modification de ce point de terminaison quand sa tâche en cours se termine.",

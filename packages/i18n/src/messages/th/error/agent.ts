@@ -73,6 +73,8 @@ export const messages = {
     "โมเดลของเอเจนต์ที่เลือก “{model}” ใช้ไม่ได้: {provider} ไม่ได้แสดงโมเดลนี้ ใช้ค่าใดค่าหนึ่งที่ {provider} แสดงไว้สำหรับโมเดลนี้: {models}",
   "error.agent.modelProviderMismatch": "โมเดลที่เลือกไม่ได้เป็นของผู้ให้บริการนั้น",
   "error.agent.modelNotListed": "โมเดล “{model}” ใช้ไม่ได้ โมเดลที่ใช้ได้: {models}",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} บัญชีที่เชื่อมต่อซึ่งใช้โมเดลนี้ได้: {accounts} หากต้องการใช้บัญชีใด ให้เรียก start_task อีกครั้งพร้อม provider และ providerAccountId ของบัญชีนั้น",
   "error.agent.modelEndpointLoading": "ยังใช้โมเดล “{model}” ไม่ได้ {reason} แล้วลองอีกครั้ง",
   "error.agent.endpointLoading": "{runner} จะอ่านการเปลี่ยนแปลงล่าสุดของปลายทางนี้เมื่องานปัจจุบันจบ",
   "error.agent.endpointWaitsForAgents":
