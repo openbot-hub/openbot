@@ -105,6 +105,7 @@ import {
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   type ComputerUseState,
   type ContextCompactionSizes,
+  type ConversationHistoryDate,
   type ConversationMessage,
   type ConversationReadState,
   type ConversationSnapshot,
@@ -165,6 +166,7 @@ import {
   type FilePreview,
   folderInside,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  HISTORY_DATES_LIMIT,
   hostAgentMemoryLimit,
   hostAgentSkillLimit,
   hostMemoryReview,
@@ -420,6 +422,18 @@ export interface MockSentMessage {
   text: string;
   turnId: string;
   delivery: QueueDelivery;
+}
+
+function mockHistoryDates(messages: readonly ConversationMessage[]): ConversationHistoryDate[] {
+  const days = new Map<string, ConversationHistoryDate>();
+  for (const { id, author, createdAt } of messages) {
+    if (author !== "user" || !createdAt) continue;
+    const day = new Date(createdAt).toDateString();
+    if (!days.has(day)) days.set(day, { at: createdAt, messageId: id });
+  }
+  const dates = [...days.values()];
+  const step = Math.ceil(dates.length / HISTORY_DATES_LIMIT);
+  return dates.filter((_, index) => index % step === 0);
 }
 
 function mockTurnTrace(turnId: string, endedAt: Date): ConversationTurnTrace {
@@ -3979,7 +3993,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           ...snapshot,
           messages,
           references: {},
-          pageInfo: { hasOlder: start > 0, olderCursor: start > 0 ? (messages[0]?.id ?? null) : null },
+          pageInfo: {
+            hasOlder: start > 0,
+            olderCursor: start > 0 ? (messages[0]?.id ?? null) : null,
+            ...(start > 0 ? { olderCount: start } : {}),
+            ...(start > 0 && snapshot.messages[0] ? { oldestAt: snapshot.messages[0].createdAt } : {}),
+            ...(anchor?.type === "around" ? { dates: mockHistoryDates(snapshot.messages) } : {}),
+          },
           readState: conversationReadState(input.agentId),
         };
       },

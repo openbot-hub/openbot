@@ -3,6 +3,7 @@ import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
 import {
   type AgentApproval,
+  type ConversationHistoryDate,
   type ConversationMessageSender,
   LOCAL_SERVER_ID,
   type MessageReaction,
@@ -148,6 +149,7 @@ import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routin
 import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
+import { createHistoryDatesStore } from "./stores/history-dates-store";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds, sameMap } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
@@ -870,6 +872,11 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     hidden: sideThreadOpen,
   });
   const currentAgentName = (agentId: string) => props.agents.find((agent) => agent.id === agentId)?.name;
+  const openHistoryDate = async ({ at, messageId }: ConversationHistoryDate) => {
+    if (await replyJump.jumpTo(messageId)) return;
+    const index = timelineMessages().findIndex(({ createdAt }) => createdAt && Date.parse(createdAt) >= Date.parse(at));
+    if (index > 0) messageVirtualizer.scrollToIndex(index);
+  };
   const rail = createChatScrollRail({
     rows: timelineMessages,
     question: (message) =>
@@ -882,8 +889,10 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
         : undefined,
     storedCount: () => props.messages.length,
     unloaded: () => props.unloadedHistory,
+    dates: createHistoryDatesStore(props),
     virtualizer: messageVirtualizer,
     onLoadOlder: () => props.onLoadOlder?.(),
+    onOpenDate: (date) => void openHistoryDate(date),
     onJump: () => setStickToLatest(false),
   });
   const revealSteps = (steps: HTMLElement) =>

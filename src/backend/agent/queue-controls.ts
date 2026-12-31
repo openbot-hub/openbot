@@ -421,6 +421,7 @@ export class QueueControls {
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
               taskReport: this.#drain.taskReport(context),
+              continuesUserThread: this.#drain.continuesUserThread(context),
               taskReportWaiting: this.#drain.taskReportWaiting(context),
               shownTaskReport: this.#mailbox.isShownTaskReport(input.deliveryId),
               teammateQuestion: this.#mailbox.isTeammateQuestion(input.deliveryId),

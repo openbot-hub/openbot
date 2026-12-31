@@ -2763,6 +2763,15 @@ memory only: a restart before the next prompt loses it, and the interrupted requ
 Before this change, the stop queued a message for the target. `INTERRUPT_NOTICE_END` in `mailbox-store.ts`
 still finds the messages that an older version stored.
 
+The main chat of an agent can continue a thread that the user opened, also a branch (#7481). The note of open
+threads in a main chat turn lists these threads with "opened by the user", and `message_task` accepts them
+(`AgentTasks.#openedByUser`). The thread keeps its owner: `close_task` refuses it, automatic archive does not
+change, and the agent closes it only when the user asks. Threads of a routine, a workflow, an MCP app or a
+teammate are not in the note and `message_task` refuses them. A turn in a thread of the user reports to the main
+chat only when it serves a `message_task` that expects a reply (`MailboxStore.turnServesTaskFollowUp`). A turn
+that the agent started itself follows the last request in the thread, so the answers to the user's own messages
+stay in the thread. A thread of the user counts as work of the main chat only while it serves such a message.
+
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
 limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
@@ -3273,6 +3282,13 @@ opens by itself has no message, so there the last request in the chat must be fr
 means that the turn still runs: restart recovery does not count it as an answer, and continues the
 request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
 answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
+
+Codex can also send a message while it works, for example in the Persistent effort (`send_message_to_user_async`). It
+reports this message as a `final_answer` with `delivery: "async"`, but the turn stays open. `TurnLifecycle` saves it as
+`agentMessage` under the same conditions, so restart recovery continues the request. A completed Codex message with no
+`phase` is an answer, so `TurnLifecycle` saves it as a `final_answer`. The history import at boot can change an
+`agentMessage` back to a `final_answer`, but only after restart recovery made its decision.
+`scripts/codex-restart-stuck-turn-stop-e2e.ts` checks this.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current

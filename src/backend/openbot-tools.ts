@@ -847,7 +847,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: MESSAGE_TASK_TOOL,
-    description: "Follow up on your task; expectsReply false: FYI.",
+    description: "Follow up in a thread; expectsReply false = FYI.",
     shape: messageTaskToolSchema.shape,
   },
   {
