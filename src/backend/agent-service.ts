@@ -14661,16 +14661,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = yield* this.#store.existing(input.agentId).pipe(toLifecycleFailed("retryTurn"));
     if (this.#turn.silentRetryAsked(input.turnId)) return;
     if (this.#turn.turnStartedAt(input.turnId) !== null) return yield* this.#retrySilentTurn(agent.id, input.turnId);
-    if (this.#mailbox.failedDeliveriesOfTurn(agent.id, input.turnId).length === 0)
+    const failed = this.#mailbox.failedDeliveriesOfTurn(agent.id, input.turnId);
+    if (failed.length === 0)
       return yield* new AgentLifecycleFailed({
         operation: "retryTurn",
         cause: new Error(sourceText("error.agent.retryUnavailable")),
       });
     const model = input.model;
+    const option = model
+      ? this.agentModels(model).find(
+          (candidate) => candidate.provider === model.provider && candidate.id === model.model,
+        )
+      : undefined;
     if (model) {
-      const option = this.agentModels(model).find(
-        (candidate) => candidate.provider === model.provider && candidate.id === model.model,
-      );
       const offered = this.#turn.offersSignInRetry(input.turnId)
         ? this.#otherSignInModels(agent)
         : this.#retryModels(agent);
@@ -14679,6 +14682,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           operation: "retryTurn",
           cause: new Error(sourceText("error.agent.retryModelUnavailable")),
         });
+    }
+    const reopened = yield* lifecycleStep("retryTurn", () =>
+      this.#tasks.reopenForRetry(failed.map(({ delivery }) => delivery.id)),
+    );
+    yield* this.#requeueFailedTurn(agent, input, option).pipe(
+      Effect.onError(() =>
+        Effect.sync(() => {
+          if (reopened) this.#tasks.archiveAfterFailedRetry(reopened);
+        }),
+      ),
+    );
+  });
+
+  readonly #requeueFailedTurn = Effect.fn("AgentService.requeueFailedTurn")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    { turnId, model }: RetryTurnInput,
+    option: AgentModelOption | undefined,
+  ) {
+    if (model && option)
       yield* this.updateAgent({
         agentId: agent.id,
         provider: model.provider,
@@ -14688,9 +14711,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : option.defaultReasoningEffort,
         providerAccountId: model.providerAccountId ?? null,
       });
-    }
     const requeued = yield* this.#turn
-      .requeueFailedTurn(agent.id, agent.threadId, input.turnId)
+      .requeueFailedTurn(agent.id, agent.threadId, turnId)
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "retryTurn", cause: failure })));
     if (!requeued)
       return yield* new AgentLifecycleFailed({
