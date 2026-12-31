@@ -601,6 +601,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.models.noSuggested": "No model here knows all your languages well.",
   "mobile.settings.voice.models.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT live voice is on. Where a server supports it, voice conversations with an agent use GPT live voice and not this reply voice. To use the reply voice there, turn off GPT live voice in Settings > Voice.",
   "mobile.settings.voice.models.gradeUnknown": "depends on the server",
   "mobile.settings.voice.models.notSupported": "not supported",
   "mobile.settings.voice.models.allLanguages": "All",
@@ -644,10 +646,13 @@ export const messages = defineMessages("mobile.settings", {
     "Fewer errors than Parakeet v3, in the same 25 European languages.",
   "mobile.settings.voice.models.description.zipformerThai": "Thai only. Small and fast.",
   "mobile.settings.voice.models.description.lomasubOpen": "Thai only. Fewer errors than Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 languages with a small download for each. Finds the spoken language, or you can set one.",
   "mobile.settings.voice.models.description.senseVoice": "Chinese, Cantonese, Japanese, Korean and English. Fast.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "More than 90 languages. Sends your speech to ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Runs on your own voice server, such as Whisper.",
@@ -677,6 +682,12 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Needs a newer OpenBot on its computer",
   "mobile.settings.voice.gptLive.status.signIn": "Sign in to Codex with ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini live voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "In a voice conversation with an agent, Gemini live voice listens and speaks instead of this phone. It uses the Gemini API key of the server, and Google bills the owner of the key. Your voice goes between this phone and Google, and Google speaks the agent's replies. Other servers use the voice of this phone.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "An owner or admin saves the Gemini API key in Server Settings in OpenBot on a computer.",
+  "mobile.settings.voice.geminiLive.status.key": "Needs a Gemini API key",
   "mobile.settings.voice.server.title": "Voice server",
   "mobile.settings.voice.server.footer":
     "Your own server with the OpenAI /v1/audio routes, such as Speaches or Kokoro-FastAPI, as on the desktop. OpenBot sends your recordings and the reply text only to its address, and the phone must be able to reach it, for example on the same network.",
@@ -706,6 +717,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.defaults": "Defaults",
   "mobile.settings.agents.on": "On",
   "mobile.settings.agents.off": "Off",
+  "mobile.settings.agents.viewOnly": "View only",
+  "mobile.settings.agents.full": "Full",
   "mobile.settings.agents.count": "{on} of {total} on",
   "mobile.settings.agents.followDefault": "Default ({value})",
   "mobile.settings.agents.default": "Default",
@@ -791,6 +804,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.card.message": "Message {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Message to {name}",
   "mobile.settings.shortcuts.card.talk": "Talk to {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dictate to {name}",
   "mobile.settings.shortcuts.changeAgent": "Change agent",
   "mobile.settings.shortcuts.chooseAgent": "Choose the agent that the shortcuts use.",
   "mobile.settings.shortcuts.unavailable": "Agent not available",
@@ -799,6 +813,9 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.talk.title": "Talk to Agent",
   "mobile.settings.shortcuts.talk.detail": "Starts a voice conversation with {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Starts a voice conversation",
+  "mobile.settings.shortcuts.dictate.title": "Dictate to Agent",
+  "mobile.settings.shortcuts.dictate.detail": "Records a message for {name}. Press again to send.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Records a message. Press again to send.",
   "mobile.settings.shortcuts.message.title": "Send Message",
   "mobile.settings.shortcuts.message.detail": "Sends to {name} without opening the app",
   "mobile.settings.shortcuts.message.detailAny": "Sends a message without opening the app",
@@ -809,6 +826,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.list.detail": "All agents, with voice and message buttons",
   "mobile.settings.shortcuts.talk.description":
     "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.",
   "mobile.settings.shortcuts.message.description":
     "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.",
   "mobile.settings.shortcuts.open.description":
@@ -832,6 +851,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.send.openChat": "Open chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot could not start the voice conversation.",
   "mobile.settings.shortcuts.voice.noVoice": "Set up the voice conversation in OpenBot Settings > Voice.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot could not start dictation.",
+  "mobile.settings.shortcuts.dictate.inCall": "End the voice conversation first, then dictate.",
   "mobile.settings.invite.title": "Invite friends",
   "mobile.settings.invite.heading": "One ticket. One friend.",
   "mobile.settings.invite.subtitle": "Tear the stub along the line to share your invite.",
@@ -892,7 +913,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.carPlay.needsProfile":
     "Voice conversations in {car} stay off until you record your voice with the car microphone. The car microphone hears your voice differently from the phone, so OpenBot keeps a separate recording for the car.",
   "mobile.settings.voice.carPlay.connect":
-    "Connect this phone to {car} to record with the car microphone. Do it while the car is parked.",
+    "Connect this phone to {car} and open OpenBot on the car screen. Then record here with the car microphone while the car is parked.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Voice conversations in {car} stay off until you record your voice in the car again.",
 });

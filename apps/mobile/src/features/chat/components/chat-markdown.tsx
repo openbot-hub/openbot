@@ -31,8 +31,9 @@ import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { Token, Tokens } from "marked";
-import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   type ColorValue,
   Platform,
   Pressable,
@@ -85,6 +86,7 @@ import {
   streamingChatChart,
 } from "../model/chat-chart-table";
 import {
+  clearParsedChatMarkdownCache,
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
   parseStreamingChatMarkdown,
@@ -103,6 +105,7 @@ import { useOpenMessageFile } from "./chat-file-actions";
 import { ChatMath } from "./chat-math";
 import { useOpenTaggedTab } from "./chat-tag-actions";
 import { CHAT_CODE_STYLES, CHAT_HEADING_RAMP, CHAT_TEXT_STYLES, type ChatTextType } from "./chat-text-styles";
+import { MarkdownActionButton } from "./markdown-action-button";
 import { copyToClipboard } from "./use-copy-message";
 import { useHistoryShown } from "./use-history-shown";
 import { usePreviewReady } from "./use-list-settled";
@@ -137,6 +140,7 @@ interface TextPresentation {
   selectable: boolean;
   type: ChatTextType;
   style: TextStyle;
+  paddedStyle: TextStyle;
   codeColor: ColorValue;
   animateTail: boolean;
   streaming: boolean;
@@ -199,7 +203,41 @@ function textSize(presentation: TextPresentation): number {
   return CHAT_TEXT_STYLES[presentation.type].fontSize * presentation.fontScale;
 }
 
-function textContainerStyle(source: string, presentation: TextPresentation): TextStyle {
+function paddedTextStyle(style: TextStyle, mentionOffset: number): TextStyle {
+  return { ...style, paddingBottom: mentionOffset, overflow: "visible" };
+}
+
+function withPresentationStyle(presentation: TextPresentation, style: TextStyle): TextPresentation {
+  return { ...presentation, style, paddedStyle: paddedTextStyle(style, presentation.mentionOffset) };
+}
+
+function tokensNeedPadding(tokens: readonly Token[], agents: readonly MobileAgent[], math: boolean): boolean {
+  for (const token of tokens) {
+    if (
+      token.type === "agentMention" ||
+      token.type === "skillMention" ||
+      token.type === "tabMention" ||
+      token.type === "codespan" ||
+      (math && token.type === "inlineMath")
+    ) {
+      return true;
+    }
+    if (tokenIs(token, "text")) {
+      if (token.tokens) {
+        if (tokensNeedPadding(token.tokens, agents, math)) return true;
+      } else if (agents.length > 0 && token.text.includes("@")) {
+        if (plainMentionParts(decodeHtmlEntities(token.text), agents).some((part) => part.agent)) return true;
+      }
+    } else if (tokenIs(token, "strong") || tokenIs(token, "em") || tokenIs(token, "del")) {
+      if (tokensNeedPadding(token.tokens, agents, math)) return true;
+    } else if (tokenIs(token, "link")) {
+      if (tokensNeedPadding(token.tokens, NO_AGENTS, math)) return true;
+    }
+  }
+  return false;
+}
+
+function sourceNeedsPadding(source: string, presentation: TextPresentation): boolean {
   const hasMention =
     source.includes("@") &&
     (chatTagReferences(source).some(
@@ -209,10 +247,16 @@ function textContainerStyle(source: string, presentation: TextPresentation): Tex
         reference.kind === "mcp" ||
         reference.kind === "tab",
     ) ||
-      plainMentionParts(source, presentation.agents).some((part) => part.agent));
-  return hasMention || source.includes("`") || (presentation.math && chatMathStart(source) !== undefined)
-    ? { ...presentation.style, paddingBottom: presentation.mentionOffset, overflow: "visible" }
-    : presentation.style;
+      (presentation.agents.length > 0 && plainMentionParts(source, presentation.agents).some((part) => part.agent)));
+  return hasMention || source.includes("`") || (presentation.math && chatMathStart(source) !== undefined);
+}
+
+function textContainerStyle(source: string, presentation: TextPresentation, tokens?: readonly Token[]): TextStyle {
+  const padded =
+    tokens !== undefined
+      ? tokensNeedPadding(tokens, presentation.agents, presentation.math)
+      : sourceNeedsPadding(source, presentation);
+  return padded ? presentation.paddedStyle : presentation.style;
 }
 
 function codeChipLineHeight(presentation: TextPresentation): number {
@@ -504,7 +548,9 @@ function AgentMention({ agent, presentation }: { agent: MobileAgent; presentatio
         seed={agent.avatarSeed}
         size={chip.mark}
       />
-      <Text style={chip.label}>{agent.name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {agent.name}
+      </Text>
     </View>
   );
 }
@@ -518,7 +564,9 @@ function SkillMention({ name, app, presentation }: { name: string; app: boolean;
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </View>
   );
 }
@@ -549,7 +597,9 @@ function DashboardPageLink({
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </Pressable>
   );
 }
@@ -572,7 +622,7 @@ function MarkdownAction({
   return (
     <Pressable
       collapsable={false}
-      className={chip.className}
+      className="max-w-full flex-row items-center rounded-full"
       style={[
         chip.style,
         { paddingHorizontal: 8 * presentation.fontScale, opacity: state === "other" ? 0.5 : 1 },
@@ -589,6 +639,97 @@ function MarkdownAction({
   );
 }
 
+interface LinkAction {
+  action: string;
+  label: string;
+}
+
+interface ActionLine {
+  tokens: Token[];
+  actions: LinkAction[];
+}
+
+function linkAction(token: Token): LinkAction | null {
+  if (!tokenIs(token, "link")) return null;
+  const action = dashboardPageActionId(token.href);
+  return action ? { action, label: decodeHtmlEntities(markdownInlinePlainText(token.text)) } : null;
+}
+
+function lineActions(tokens: readonly Token[]): LinkAction[] {
+  const filled = tokens.filter((token) => token.raw.trim() !== "");
+  const actions = filled.flatMap((token) => linkAction(token) ?? []);
+  return actions.length === filled.length ? actions : [];
+}
+
+function actionLines(tokens: readonly Token[]): ActionLine[] {
+  const lines: Token[][] = [[]];
+  for (const token of tokens) {
+    if (token.type === "br") lines.push([]);
+    else lines.at(-1)?.push(token);
+  }
+  const blocks: ActionLine[] = [];
+  for (const line of lines) {
+    const actions = lineActions(line);
+    const last = blocks.at(-1);
+    if (actions.length === 0 && last?.actions.length === 0) {
+      last.tokens.push({ type: "br", raw: "\n" }, ...line);
+    } else {
+      blocks.push({ tokens: line, actions });
+    }
+  }
+  return blocks.filter((block) => markdownRaw(block.tokens).trim() !== "");
+}
+
+function MarkdownActionLines({
+  token,
+  tokens,
+  presentation,
+  inList,
+}: {
+  token: Tokens.Paragraph | Tokens.Text;
+  tokens: Token[];
+  presentation: TextPresentation;
+  inList: boolean;
+}) {
+  const actions = useMarkdownActions();
+  if (!actions || actions.disabled) return textParagraph(token, presentation, inList);
+  return (
+    <View className="min-w-0 gap-2">
+      {sourceEntries(actionLines(tokens), (line) => markdownRaw(line.tokens)).map(({ value: line, offset }) => {
+        if (line.actions.length === 0) {
+          const raw = markdownRaw(line.tokens);
+          return (
+            <Fragment key={offset}>
+              {textParagraph({ ...token, raw, text: raw, tokens: line.tokens }, presentation, inList)}
+            </Fragment>
+          );
+        }
+        const labels = line.actions.map(({ label }) => label).join(" ");
+        return (
+          <View
+            key={offset}
+            className="flex-row flex-wrap gap-2"
+            style={{ direction: textDirection(labels, presentation.direction) }}
+          >
+            {sourceEntries(line.actions, ({ action }) => action).map(({ value: { action, label }, offset: place }) => (
+              <MarkdownActionButton
+                key={place}
+                label={label}
+                state={actions.state(action)}
+                onPress={() => actions.choose(action, label)}
+              />
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function markdownRaw(tokens: readonly Token[]): string {
+  return tokens.map((token) => token.raw).join("");
+}
+
 function TabMention({ id, name, presentation }: { id: string; name: string; presentation: TextPresentation }) {
   const openTab = useOpenTaggedTab();
   const chip = mentionChip(presentation);
@@ -598,7 +739,9 @@ function TabMention({ id, name, presentation }: { id: string; name: string; pres
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </>
   );
   const { className } = chip;
@@ -835,7 +978,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
                 selectable={presentation.selectable}
                 style={[
                   blockTextStyle(presentation.type, presentation),
-                  textContainerStyle(source(run), presentation),
+                  textContainerStyle(source(run), presentation, run),
                   textDirectionStyle(direction, direction),
                   { maxWidth: "100%" },
                 ]}
@@ -981,7 +1124,7 @@ const TableCells = memo(function TableCells({
         selectable={presentation.selectable && !header}
         style={[
           blockTextStyle(presentation.type, cellText),
-          textContainerStyle(item.text, presentation),
+          textContainerStyle(item.text, presentation, item.tokens),
           {
             writingDirection: textDirection(item.text, direction),
             textAlign: cellAlignment(item.align, direction),
@@ -1098,8 +1241,14 @@ function MarkdownTable({
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
   const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
   const cellPresentation = withDirection(presentation, tableDirection);
-  const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
-  const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
+  const header = withPresentationStyle(cellPresentation, {
+    ...cellPresentation.style,
+    color: tone?.muted ?? headerText,
+  });
+  const body = withPresentationStyle(cellPresentation, {
+    ...cellPresentation.style,
+    color: tone?.foreground ?? text,
+  });
   const tableCard = (
     <View
       onLayout={(event) => setFrameWidth(Math.floor(event.nativeEvent.layout.width))}
@@ -1384,6 +1533,12 @@ function textRun(token: Tokens.Paragraph | Tokens.Text, run: Token[]): Token[] {
 const displayMathSplits = new WeakMap<Token, Token[]>();
 
 function withDisplayMathBlocks(tokens: Token[]): Token[] {
+  if (
+    !tokens.some(
+      (token) => (tokenIs(token, "paragraph") || tokenIs(token, "text")) && token.tokens?.some(isDisplayMath),
+    )
+  )
+    return tokens;
   return tokens.flatMap((token) => {
     if (!(tokenIs(token, "paragraph") || tokenIs(token, "text")) || !token.tokens?.some(isDisplayMath)) return [token];
     const cached = displayMathSplits.get(token);
@@ -1404,7 +1559,7 @@ function withDisplayMathBlocks(tokens: Token[]): Token[] {
   });
 }
 
-function MarkdownBlocks({
+const MarkdownBlocks = memo(function MarkdownBlocks({
   tokens,
   presentation,
   inList = false,
@@ -1415,7 +1570,8 @@ function MarkdownBlocks({
 }) {
   const blocks = useMemo(() => withDisplayMathBlocks(tokens), [tokens]);
   const className = inList ? "min-w-0 gap-1.5" : "min-w-0 gap-2.5";
-  const entries = sourceEntries(blocks, (token) => token.raw);
+  const entries = useMemo(() => sourceEntries(blocks, (token) => token.raw), [blocks]);
+  const extraGroups = useMemo(() => childGroups(entries.slice(CHILD_GROUP_SIZE)), [entries]);
   const blockViews = (group: typeof entries) =>
     group.map(({ value: token, offset }) => (
       <MarkdownBlock key={offset} token={token} presentation={presentation} inList={inList} />
@@ -1423,16 +1579,23 @@ function MarkdownBlocks({
   return (
     <View className={className}>
       {blockViews(entries.slice(0, CHILD_GROUP_SIZE))}
-      {childGroups(entries.slice(CHILD_GROUP_SIZE)).map((group) => (
+      {extraGroups.map((group) => (
         <View key={group[0]?.offset} collapsable={false} className={className}>
           {blockViews(group)}
         </View>
       ))}
     </View>
   );
+});
+
+function paragraph(token: Tokens.Paragraph | Tokens.Text, presentation: TextPresentation, inList: boolean) {
+  const { tokens } = token;
+  if (tokens?.some(linkAction) && actionLines(tokens).some((line) => line.actions.length > 0))
+    return <MarkdownActionLines token={token} tokens={tokens} presentation={presentation} inList={inList} />;
+  return textParagraph(token, presentation, inList);
 }
 
-function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
+function textParagraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
   const presentation = withTallScript(blockPresentation, token.raw);
   if (
     inList &&
@@ -1448,7 +1611,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
       textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, presentation),
-        textContainerStyle(token.raw, presentation),
+        textContainerStyle(token.raw, presentation, token.tokens),
         textDirectionStyle(direction, presentation.direction),
       ]}
     >
@@ -1518,7 +1681,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
         dynamicTypeRamp={CHAT_HEADING_RAMP[level]}
         style={[
           blockTextStyle(level, heading),
-          textContainerStyle(token.raw, presentation),
+          textContainerStyle(token.raw, presentation, token.tokens),
           blockDirectionStyle(token.text, presentation),
         ]}
       >
@@ -1734,6 +1897,36 @@ function isClosedChart(token: Token): boolean {
   return closedChatChart(token) !== null;
 }
 
+AppState.addEventListener("memoryWarning", clearParsedChatMarkdownCache);
+
+function sameTokens(left: readonly Token[], right: readonly Token[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function stabilizeBlockGroups(previous: BlockGroup[], next: BlockGroup[]): BlockGroup[] {
+  if (previous.length === 0) return next;
+  let reusedAll = previous.length === next.length;
+  const merged = next.map((group, index) => {
+    const prior = previous[index];
+    if (
+      prior &&
+      prior.offset === group.offset &&
+      prior.table === group.table &&
+      prior.page === group.page &&
+      sameTokens(prior.tokens, group.tokens)
+    ) {
+      return prior;
+    }
+    reusedAll = false;
+    return group;
+  });
+  return reusedAll ? previous : merged;
+}
+
 function blockGroups(tokens: Token[]): BlockGroup[] {
   const groups: BlockGroup[] = [];
   for (const { value: token, offset } of sourceEntries(tokens, (entry) => entry.raw)) {
@@ -1775,6 +1968,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   pageIds,
   renderPage,
   tableFrame,
+  footer,
   chartWidth,
   align = "start",
   literalWordStars = false,
@@ -1791,6 +1985,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   pageIds?: ReadonlySet<string>;
   renderPage?: (messageId: string) => ReactNode;
   tableFrame?: (card: ReactNode) => ReactNode;
+  footer?: ReactNode;
   chartWidth?: number;
   align?: "start" | "end";
   literalWordStars?: boolean;
@@ -1837,14 +2032,17 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const chipBackground = tone?.chip ?? withAlpha(textColor, "14");
   const codeColor = tone?.foreground ?? themeForeground;
   const animateTail = (streaming || playing) && !flushed && animationEnabled && textReveal;
-  const presentation = useMemo<TextPresentation>(
-    () => ({
+  const presentation = useMemo<TextPresentation>(() => {
+    const style: TextStyle = fontWeight ? { color: color ?? codeColor, fontWeight } : { color: color ?? codeColor };
+    const mentionOffset = 4 * fontScale;
+    return {
       selectable,
       type: compact ? "body-sm" : "body",
-      style: fontWeight ? { color: color ?? codeColor, fontWeight } : { color: color ?? codeColor },
+      style,
+      paddedStyle: paddedTextStyle(style, mentionOffset),
       codeColor,
       agents,
-      mentionOffset: 4 * fontScale,
+      mentionOffset,
       fontScale,
       t,
       streaming,
@@ -1865,52 +2063,64 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       tallScript: false,
       linkLabel: false,
       codeAsText: false,
-    }),
-    [
-      linkFavicons,
-      remoteContent,
-      selectable,
-      compact,
-      color,
-      fontWeight,
-      codeColor,
-      agents,
-      fontScale,
-      t,
-      streaming,
-      finished,
-      agentReply,
-      animateTail,
-      tone,
-      chipBackground,
-      align,
-      literalWordStars,
-      math,
-    ],
-  );
-  const screenPresentation = useMemo<TextPresentation>(
-    () => ({
+    };
+  }, [
+    linkFavicons,
+    remoteContent,
+    selectable,
+    compact,
+    color,
+    fontWeight,
+    codeColor,
+    agents,
+    fontScale,
+    t,
+    streaming,
+    finished,
+    agentReply,
+    animateTail,
+    tone,
+    chipBackground,
+    align,
+    literalWordStars,
+    math,
+  ]);
+  const screenPresentation = useMemo<TextPresentation>(() => {
+    const style: TextStyle = fontWeight ? { color: themeForeground, fontWeight } : { color: themeForeground };
+    return {
       ...presentation,
-      style: fontWeight ? { color: themeForeground, fontWeight } : { color: themeForeground },
+      style,
+      paddedStyle: paddedTextStyle(style, presentation.mentionOffset),
       codeColor: themeForeground,
       tone: undefined,
       chipBackground: withAlpha(textColor, "14"),
       outside: true,
-    }),
-    [presentation, fontWeight, themeForeground, textColor],
-  );
+    };
+  }, [presentation, fontWeight, themeForeground, textColor]);
   const outsidePresentation = useMemo(
     () => ({ ...presentation, outside: true, tableFrame }),
     [presentation, tableFrame],
   );
-  const groups = useMemo(() => (renderText ? blockGroups(visibleTokens) : []), [renderText, visibleTokens]);
+  const previousGroupsRef = useRef<BlockGroup[]>([]);
+  const groups = useMemo(() => {
+    if (!renderText) {
+      previousGroupsRef.current = [];
+      return [];
+    }
+    const next = stabilizeBlockGroups(previousGroupsRef.current, blockGroups(visibleTokens));
+    previousGroupsRef.current = next;
+    return next;
+  }, [renderText, visibleTokens]);
   if (!renderText) {
     return (
       <StreamRevealProvider>
         <MarkdownBlocks tokens={visibleTokens} presentation={presentation} />
+        {footer}
       </StreamRevealProvider>
     );
   }
+  const lastText = groups.at(-1);
+  const footerInText = lastText && !lastText.table && lastText.page === undefined;
   return (
     <StreamRevealProvider>
       {groups.map((group) =>
@@ -1941,9 +2151,16 @@ export const ChatMarkdown = memo(function ChatMarkdown({
             </View>
           )
         ) : (
-          renderText(<MarkdownBlocks tokens={group.tokens} presentation={presentation} />, `text-${group.offset}`)
+          renderText(
+            <>
+              <MarkdownBlocks tokens={group.tokens} presentation={presentation} />
+              {group === lastText ? footer : null}
+            </>,
+            `text-${group.offset}`,
+          )
         ),
       )}
+      {footer && !footerInText ? renderText(footer, "footer") : null}
     </StreamRevealProvider>
   );
 });

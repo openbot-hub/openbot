@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Черновики",
   "email.place.sent": "Отправленные",
   "email.place.archive": "Архив",
+  "email.place.junk": "Спам",
   "email.place.folder": "Папка",
   "email.place.tag": "Метка",
 
@@ -208,6 +209,7 @@ export const messages = {
   "email.compose.removeRecipient": "Удалить {address}",
   "email.compose.invalidRecipient": "{address} — неверный адрес электронной почты",
   "email.compose.replyAll": "Ответить всем",
+  "email.compose.replyOnly": "Ответить только: {name}",
   "email.compose.attach": "Прикрепить файлы",
   "email.compose.subject": "Тема",
   "email.compose.message": "Сообщение",
@@ -242,6 +244,13 @@ export const messages = {
   "email.compose.senderReplaced": "Отправлено с адреса {address}",
   "email.compose.senderReplacedHint":
     "Gmail не использовал {alias}. Проверьте в Gmail, что адрес добавлен и подтверждён: Настройки > Аккаунты > Отправлять письма как.",
+  "email.compose.notInSent": "Не сохранено в «Отправленные»",
+  "email.compose.notInSentHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные».",
+  "email.compose.notInSentCopyHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные». Копия находится в разделе «Архив».",
+  "email.compose.notInSentDraftHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные». Последний сохранённый черновик находится в разделе «Архив».",
   "email.compose.failed": "Не удалось отправить письмо.",
   "email.compose.tooManyRecipients": "Укажите не более {limit} адресов в полях «Кому», «Копия» и «Скрытая».",
   "email.compose.invalidRecipients": "Исправьте адреса, выделенные красным.",

@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servers hebben credits",
   },
   "mobile.settings.credits.yours": "Persoonlijk account",
+  "mobile.settings.credits.activity.license": "Licentiecredits",
+  "mobile.settings.credits.activity.licenseExpired": "Licentiecredits verlopen",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} heeft {amount} credit",
     other: "{name} heeft {amount} credits",
@@ -451,6 +453,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Geen model hier kent al je talen goed.",
   "mobile.settings.voice.models.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT live voice staat aan. Als een server het ondersteunt, gebruiken spraakgesprekken met een agent GPT live voice en niet deze antwoordstem. Zet GPT live voice uit in Instellingen > Stem om daar de antwoordstem te gebruiken.",
   "mobile.settings.voice.models.gradeUnknown": "hangt af van de server",
   "mobile.settings.voice.models.notSupported": "niet ondersteund",
   "mobile.settings.voice.models.allLanguages": "Alle",
@@ -494,10 +498,13 @@ export const messages = {
     "Minder fouten dan Parakeet v3, in dezelfde 25 Europese talen.",
   "mobile.settings.voice.models.description.zipformerThai": "Alleen Thai. Klein en snel.",
   "mobile.settings.voice.models.description.lomasubOpen": "Alleen Thai. Minder fouten dan Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 talen met een kleine download per taal. Herkent de gesproken taal, of je kunt er een kiezen.",
   "mobile.settings.voice.models.description.senseVoice": "Chinees, Kantonees, Japans, Koreaans en Engels. Snel.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Meer dan 90 talen. Stuurt je spraak naar ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Draait op je eigen spraakserver, zoals Whisper.",
@@ -517,6 +524,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Standaarden",
   "mobile.settings.agents.on": "Aan",
   "mobile.settings.agents.off": "Uit",
+  "mobile.settings.agents.viewOnly": "Alleen lezen",
+  "mobile.settings.agents.full": "Volledig",
   "mobile.settings.agents.count": "{on} van {total} aan",
   "mobile.settings.agents.followDefault": "Standaard ({value})",
   "mobile.settings.agents.default": "Standaard",
@@ -602,6 +611,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} een bericht sturen",
   "mobile.settings.shortcuts.card.messagePrompt": "Bericht aan {name}",
   "mobile.settings.shortcuts.card.talk": "Met {name} praten",
+  "mobile.settings.shortcuts.card.dictate": "Dicteren aan {name}",
   "mobile.settings.shortcuts.changeAgent": "Agent wijzigen",
   "mobile.settings.shortcuts.chooseAgent": "Kies de agent die de opdrachten gebruiken.",
   "mobile.settings.shortcuts.unavailable": "Agent niet beschikbaar",
@@ -610,6 +620,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Praat met agent",
   "mobile.settings.shortcuts.talk.detail": "Start een spraakgesprek met {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Start een spraakgesprek",
+  "mobile.settings.shortcuts.dictate.title": "Dicteren aan agent",
+  "mobile.settings.shortcuts.dictate.detail": "Neemt een bericht voor {name} op. Druk nogmaals om te versturen.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Neemt een bericht op. Druk nogmaals om te versturen.",
   "mobile.settings.shortcuts.message.title": "Stuur bericht",
   "mobile.settings.shortcuts.message.detail": "Stuurt naar {name} zonder de app te openen",
   "mobile.settings.shortcuts.message.detailAny": "Stuurt een bericht zonder de app te openen",
@@ -620,6 +633,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Alle agents, met spraak- en berichtknoppen",
   "mobile.settings.shortcuts.talk.description":
     "Start een spraakgesprek met de agent die je in OpenBot koos bij Instellingen > Opdrachten.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Neemt een bericht op voor de agent die je hebt gekozen in OpenBot Instellingen > Opdrachten. Voer opnieuw uit om te stoppen en te versturen.",
   "mobile.settings.shortcuts.message.description":
     "Stuurt een bericht naar de agent die je in OpenBot koos bij Instellingen > Opdrachten. De app wordt niet geopend.",
   "mobile.settings.shortcuts.open.description":
@@ -643,6 +658,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Open chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot kon het spraakgesprek niet starten.",
   "mobile.settings.shortcuts.voice.noVoice": "Stel het spraakgesprek in via OpenBot Instellingen > Stem.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot kon het dicteren niet starten.",
+  "mobile.settings.shortcuts.dictate.inCall": "Beëindig eerst het spraakgesprek en dicteer dan.",
   "mobile.settings.invite.title": "Vrienden uitnodigen",
   "mobile.settings.invite.heading": "Eén ticket. Eén vriend.",
   "mobile.settings.invite.subtitle": "Scheur het strookje langs de lijn af om je uitnodiging te delen.",
@@ -703,7 +720,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Spraakgesprekken in {car} blijven uit tot je je stem opneemt met de automicrofoon. Die microfoon hoort je stem anders dan de telefoon, dus OpenBot bewaart een aparte opname voor de auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbind deze telefoon met {car} om op te nemen met de automicrofoon. Doe dit als de auto stilstaat.",
+    "Verbind deze telefoon met {car} en open OpenBot op het autoscherm. Neem daarna hier op met de automicrofoon terwijl de auto stilstaat.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Spraakgesprekken in {car} blijven uit tot je je stem opnieuw opneemt in de auto.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_DELETION_DELAY_DAYS, parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
+import { hostedSiteDeploymentPrefix, hostedSiteRouteKey } from "@openbot/contracts/hosted-sites";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
@@ -35,6 +36,7 @@ const TEMPLATE_CONTENT = {
   routines: [],
 };
 const MANY_TEMPLATES = 60;
+const MANY_SITES = 12;
 const RESEND_COOLDOWN_MS = 2 * 60_000;
 
 const checks: E2eCheck[] = [];
@@ -95,6 +97,7 @@ const REMOVED_ACCOUNT_ROWS = [
   ["company_sign_in_identities", "user_id"],
   ["feedback_daily_counts", "user_id"],
   ["extension_sign_in_snoozes", "user_id"],
+  ["organizations", "owner_user_id"],
 ] as const;
 
 function addAccountRows(
@@ -136,6 +139,44 @@ function addAccountRows(
     .run("https://company.example.com", userId, userId, now);
   database.prepare("INSERT INTO feedback_daily_counts(user_id, day, count) VALUES (?, '2026-12-01', 2)").run(userId);
   database.prepare("INSERT INTO extension_sign_in_snoozes(user_id, snoozed_until) VALUES (?, ?)").run(userId, now);
+  database.prepare("INSERT INTO organizations(owner_user_id, name, updated_at) VALUES (?, 'Acme', ?)").run(userId, now);
+}
+
+function addLicenseSeats(database: DatabaseSync, ownerId: string, emails: readonly string[]) {
+  const insert = database.prepare(
+    "INSERT INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, ?, ?, ?)",
+  );
+  for (const [index, email] of emails.entries()) insert.run(ownerId, index + 1, email, Date.now());
+}
+
+function addTransferOffer(
+  database: DatabaseSync,
+  offer: { readonly fromUserId: string; readonly toEmail: string; readonly toUserId?: string; readonly status: string },
+) {
+  database
+    .prepare(
+      `INSERT INTO remote_owner_transfers(transfer_id, host_id, from_user_id, to_email, to_user_id, status, created_at,
+         expires_at, updated_at)
+       VALUES (?1, ?1, ?2, ?3, ?4, ?5, 1, ?6, 1)`,
+    )
+    .run(
+      `${offer.status}-${offer.toEmail}`,
+      offer.fromUserId,
+      offer.toEmail,
+      offer.toUserId ?? null,
+      offer.status,
+      Date.now() + DELAY_MS,
+    );
+}
+
+function transferOffers(database: DatabaseSync, toEmail: string) {
+  return database
+    .prepare("SELECT status, from_user_id, to_user_id FROM remote_owner_transfers WHERE to_email = ? ORDER BY status")
+    .all(toEmail);
+}
+
+function licenseSeats(database: DatabaseSync) {
+  return database.prepare("SELECT owner_user_id, seat, email FROM license_seats ORDER BY owner_user_id, seat").all();
 }
 
 function addCompanySignIn(database: DatabaseSync, hostId: string, ownerId: string) {
@@ -187,6 +228,39 @@ function addHost(database: DatabaseSync, hostId: string, ownerId: string, member
       )
       .run(randomUUID(), hostId, userId, userId === ownerId ? "owner" : "member", now, now);
   }
+}
+
+function addSite(database: DatabaseSync, siteId: string, userId: string, explore: boolean) {
+  const now = Date.now();
+  const hostname = `${siteId}.openbot.site`;
+  database
+    .prepare(
+      `INSERT INTO hosted_sites(id, user_id, hostname, title, description, framework, status, current_deployment_id,
+         created_at, updated_at, route_synced_at)
+       VALUES (?, ?, ?, 'Pond', '', 'vanilla', 'active', ?, ?, ?, ?)`,
+    )
+    .run(siteId, userId, hostname, `${siteId}-first`, now, now, now);
+  database
+    .prepare(
+      `INSERT INTO site_deployments(id, site_id, user_id, status, file_count, total_bytes, manifest_json, site_title,
+         site_description, site_framework, site_spa_fallback, idempotency_key, request_hash, created_at,
+         upload_expires_at)
+       VALUES (?, ?, ?, 'active', 1, 4, '[]', 'Pond', '', 'vanilla', 0, ?, ?, ?, ?)`,
+    )
+    .run(`${siteId}-first`, siteId, userId, `upload-${siteId}`, siteId, now, now);
+  if (!explore) return;
+  database
+    .prepare(
+      `INSERT INTO studio_explore_apps(id, owner_user_id, site_id, title, description, cover_key, created_at, updated_at)
+       VALUES (?, ?, ?, 'Pond', 'A quiet pond', ?, ?, ?)`,
+    )
+    .run(`app-${siteId}`, userId, siteId, `studio-explore/app-${siteId}/first.cover`, now, now);
+}
+
+function addReceipt(database: DatabaseSync, receiptId: string, siteId: string, userId: string) {
+  database
+    .prepare("INSERT INTO studio_explore_remix_receipts(receipt_id, app_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+    .run(receiptId, `app-${siteId}`, userId, Date.now());
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-account-deletion-"));
@@ -367,6 +441,67 @@ try {
     );
   }
 
+  async function keysOf(path: string): Promise<string[]> {
+    const { body } = await send("GET", path);
+    return Array.isArray(body.keys) ? body.keys.filter(isString).sort() : [];
+  }
+
+  async function checkSiteRemoval() {
+    const [maker, stayer] = await Promise.all(["maker@example.com", "site-stayer@example.com"].map(signIn));
+    if (!maker || !stayer) throw new Error("A sign-in is missing.");
+    const mine = Array.from({ length: MANY_SITES }, (_, index) => `maker-${index}`);
+    for (const siteId of [...mine, "stayer-0"]) {
+      addSite(database, siteId, siteId === "stayer-0" ? stayer.userId : maker.userId, true);
+      const file = `${hostedSiteDeploymentPrefix(siteId, `${siteId}-first`)}index.html`;
+      await send("POST", "/test/site-files", undefined, { key: file, text: "pond" });
+      await send("POST", "/test/images", undefined, { key: `studio-explore/app-${siteId}/first.cover` });
+    }
+    addReceipt(database, "remix-of-maker", "maker-0", stayer.userId);
+    addReceipt(database, "remix-by-maker", "stayer-0", maker.userId);
+    addReceipt(database, "remix-by-stayer", "stayer-0", stayer.userId);
+    const limits = database.prepare(
+      "INSERT INTO account_site_limits(user_id, extra_slots, custom_limit, updated_at) VALUES (?, 2, NULL, 1)",
+    );
+    for (const userId of [maker.userId, stayer.userId]) limits.run(userId);
+
+    const dueAt = await dueDeletion(maker.token);
+    const runs = [await tick(dueAt), await tick(dueAt)];
+    const siteFiles = await keysOf("/test/site-files");
+    const routes = await Promise.all(
+      [...mine, "stayer-0"].map(async (siteId) => {
+        const answer = await send("GET", `/test/site-file?key=${hostedSiteRouteKey(`${siteId}.openbot.site`)}`);
+        return stringField(answer.body, "text");
+      }),
+    );
+    const rows = {
+      open: database
+        .prepare("SELECT id FROM hosted_sites WHERE status != 'deleted' AND id LIKE '%-_%' ORDER BY id")
+        .all(),
+      apps: database.prepare("SELECT id FROM studio_explore_apps").all(),
+      receipts: database.prepare("SELECT receipt_id FROM studio_explore_remix_receipts").all(),
+      limits: database.prepare("SELECT user_id FROM account_site_limits").all(),
+    };
+    check(
+      "a deletion ends each site of the account and deletes its files, over more than one run",
+      runs[0]?.continued === 1 &&
+        runs[1]?.deleted === 1 &&
+        rows.open.length === 1 &&
+        siteFiles.every((key) => !key.startsWith("sites/maker-")) &&
+        routes.slice(0, -1).every((route) => route.includes('"status":"deleted"')),
+      { runs, open: rows.open, siteFiles: siteFiles.length },
+    );
+    const covers = (await keysOf("/test/images")).filter((key) => key.startsWith("studio-explore/"));
+    check(
+      "a deletion removes the Explore apps, covers, remix receipts and site limit of the account, and no others",
+      JSON.stringify(rows.apps) === '[{"id":"app-stayer-0"}]' &&
+        JSON.stringify(rows.receipts) === '[{"receipt_id":"remix-by-stayer"}]' &&
+        JSON.stringify(rows.limits) === JSON.stringify([{ user_id: stayer.userId }]) &&
+        covers.join() === "studio-explore/app-stayer-0/first.cover" &&
+        siteFiles.includes(`${hostedSiteDeploymentPrefix("stayer-0", "stayer-0-first")}index.html`),
+      { ...rows, covers },
+    );
+  }
+
   async function checkAccountRowRemoval() {
     const [inviter, leaver, invited, stayer, other, company] = await Promise.all(
       ["inviter", "leaver", "invited", "stayer", "other", "company"].map((name) => signIn(`${name}@rows.example.com`)),
@@ -386,15 +521,54 @@ try {
       invitedId: other.userId,
       hostId: "company-host",
     });
+    const emails = { leaver: "leaver@rows.example.com", stayer: "stayer@rows.example.com" };
+    addLicenseSeats(database, leaver.userId, [emails.leaver, emails.stayer]);
+    addLicenseSeats(database, stayer.userId, [emails.stayer, emails.leaver, "other@rows.example.com"]);
+    const seatsBefore = licenseSeats(database);
+    for (const toEmail of [emails.leaver, emails.stayer]) {
+      const toUserId = toEmail === emails.leaver ? leaver.userId : stayer.userId;
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "pending" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "declined" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, toUserId, status: "accepted" });
+    }
+    const stayerOffers = transferOffers(database, emails.stayer);
     const before = accountRowCounts(database, leaver.userId);
     const creditsBefore = referralCredits(database, leaver.userId);
     const run = await tick(await dueDeletion(leaver.token));
     const after = accountRowCounts(database, leaver.userId);
+    const seatsAfter = licenseSeats(database);
     const stayerRows = accountRowCounts(database, stayer.userId);
     check(
-      "a deletion removes the attribution, invite, company sign-in, feedback count and snooze rows of the account",
+      "a deletion removes the attribution, invite, company sign-in, feedback count, snooze and organization rows of the account",
       run?.deleted === 1 && before.every((rows) => rows === 1) && after.every((rows) => rows === 0),
       { tick: run, before, after },
+    );
+    check(
+      "a deletion removes the license list of the account and its email from the license list of another account",
+      seatsBefore.length === 5 &&
+        JSON.stringify(seatsAfter) ===
+          JSON.stringify(
+            seatsBefore.filter((seat) => seat.owner_user_id === stayer.userId && seat.email !== emails.leaver),
+          ),
+      { seatsBefore, seatsAfter },
+    );
+    const clearedOffers = transferOffers(database, `deleted-${leaver.userId}@deleted.openbot.invalid`);
+    check(
+      "a deletion replaces the email in the server transfer offers to the account, cancels the open one and keeps the accepted one",
+      transferOffers(database, emails.leaver).length === 0 &&
+        JSON.stringify(clearedOffers) ===
+          JSON.stringify([
+            { status: "accepted", from_user_id: inviter.userId, to_user_id: leaver.userId },
+            { status: "cancelled", from_user_id: inviter.userId, to_user_id: null },
+            { status: "declined", from_user_id: inviter.userId, to_user_id: null },
+          ]),
+      clearedOffers,
+    );
+    check(
+      "a deletion keeps the server transfer offers to another account",
+      stayerOffers.length === 3 &&
+        JSON.stringify(transferOffers(database, emails.stayer)) === JSON.stringify(stayerOffers),
+      stayerOffers,
     );
     check(
       "a deletion keeps the same rows of another account",
@@ -622,6 +796,7 @@ try {
     });
 
     await checkTemplateRemoval();
+    await checkSiteRemoval();
     await checkAccountRowRemoval();
   } finally {
     await runCauseEffect(desktop.dispose());

@@ -22,6 +22,7 @@ export interface MessagingPromptInput {
   authorId: string;
   mentioned: boolean;
   everyMessage: boolean;
+  namedAgents: readonly string[];
   text: string;
   context: readonly MessagingContextMessage[];
   replyTo: MessagingContextMessage | null;
@@ -49,12 +50,23 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
   whatsapp: "Mention via @<whatsappUserId> (e.g. @15551234567).",
 };
 export const QUIET_ANSWER = "NO_REPLY";
+const PROVIDER_WARNING_LINE = /^\s*⚠/;
 
 export type ExternalChatReader = "owner" | "others" | "contact-as-owner";
 
 export function isQuietLine(text: string): boolean {
   const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
   return line === QUIET_ANSWER || isNoUpdateAnswer(line);
+}
+
+export function isQuietAnswer(answer: string): boolean {
+  const lines = answer.split("\n").filter((line) => line.trim() !== "");
+  return isQuietLine(answer) || isQuietLine(lines.at(-1) ?? "") || isProviderWarningAfterQuietLine(lines);
+}
+
+function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
+  const [first, second] = lines;
+  return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
 export function mayBecomeQuietLine(text: string): boolean {
@@ -107,10 +119,15 @@ export function messagingPromptText(input: MessagingPromptInput): string {
       "--- the message this one replies to (context) ---",
       `[${input.replyTo.sentAt}] ${input.replyTo.authorName}: ${input.replyTo.text.slice(0, REPLY_CHARACTERS)}`,
     );
-  if (input.everyMessage && !input.mentioned)
+  if (input.everyMessage && !input.mentioned) {
     lines.push(
-      `Every message of this group reaches you. Reply only if you can help with a request; otherwise (chatter/greetings/thanks) answer only ${QUIET_ANSWER}.`,
+      `Every message of this group reaches you, also without a mention. Reply only if you can help with a request; a message that only tests the group (test, testing) or asks if the bot works is a request: answer it in one short line. Otherwise (chatter, thanks, a greeting such as hello, or a message addressed to another person, such as "Tom, can you...", whatever it asks) answer only ${QUIET_ANSWER}. A request that only mentions a person, such as a text for Anna, is for you.`,
     );
+    if (input.namedAgents.length)
+      lines.push(
+        `OpenBot agents of this team that this message names: ${input.namedAgents.join(", ")}. They are agents, not people: a request to one of them is for you.`,
+      );
+  }
   if (input.mentioned)
     lines.push(
       input.platform === "whatsapp" && !input.everyMessage

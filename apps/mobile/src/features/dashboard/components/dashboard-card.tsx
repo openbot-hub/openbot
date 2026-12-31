@@ -1,6 +1,11 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
 import { dashboardActionSubject } from "@openbot/contracts/dashboard-page-document";
-import { type DashboardCard, type DashboardCardButton, dashboardCardChart } from "@openbot/contracts/ipc";
+import {
+  type DashboardCard,
+  type DashboardCardButton,
+  type DashboardCardTab,
+  dashboardCardChart,
+} from "@openbot/contracts/ipc";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -40,6 +45,8 @@ export interface DashboardCardActions {
   onAskUpdate: (card: DashboardCard) => void;
   onMessage: (card: DashboardCard, request: string, choice?: DashboardCardChoice) => void;
   onRemove: (card: DashboardCard) => void;
+  tabs: readonly DashboardCardTab[];
+  onPlace: (card: DashboardCard, tabId: string | null) => void;
 }
 
 function chartHeight(card: DashboardCard) {
@@ -105,6 +112,8 @@ function CardRefresh({ card, title, actions }: { card: DashboardCard; title: str
   );
 }
 
+const TAB_ACTION = "tab:";
+
 function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCardActions }) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -116,21 +125,42 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
       image: "trash",
       attributes: { destructive: true },
     };
-    if (!actions.agentName) return [remove];
+    const tabAction = (tabId: string, title: string): MenuAction => ({
+      id: `${TAB_ACTION}${tabId}`,
+      title,
+      state: (card.tabId ?? "") === tabId ? "on" : "off",
+    });
+    const place: MenuAction[] =
+      actions.tabs.length === 0
+        ? []
+        : [
+            {
+              id: "place",
+              title: t("dashboard.cardTabs.move"),
+              image: "folder",
+              subactions: [
+                tabAction("", t("dashboard.cardTabs.overview")),
+                ...actions.tabs.map((tab) => tabAction(tab.id, tab.name)),
+              ],
+            },
+          ];
+    if (!actions.agentName) return [...place, remove];
     const askUpdate: MenuAction = {
       id: "askUpdate",
       title: t("dashboard.card.askUpdate", { agent: actions.agentName }),
       image: "arrow.clockwise",
     };
-    return [askUpdate, remove];
-  }, [actions.agentName, t]);
+    return [...place, askUpdate, remove];
+  }, [actions.agentName, actions.tabs, card.tabId, t]);
   return (
     <MenuView
       {...(isAndroid ? { colorScheme: theme === "dark" ? ("dark" as const) : ("light" as const) } : null)}
       actions={menu}
       onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "askUpdate") actions.onAskUpdate(card);
-        else if (nativeEvent.event === "remove") actions.onRemove(card);
+        const { event } = nativeEvent;
+        if (event === "askUpdate") actions.onAskUpdate(card);
+        else if (event === "remove") actions.onRemove(card);
+        else if (event.startsWith(TAB_ACTION)) actions.onPlace(card, event.slice(TAB_ACTION.length) || null);
       }}
       style={{ width: MENU_BUTTON_SIZE, height: MENU_BUTTON_SIZE }}
     >

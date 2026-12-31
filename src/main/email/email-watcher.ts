@@ -30,6 +30,7 @@ export interface EmailArrival {
   at: string;
   files: boolean;
   automatic: EmailAutoSubmitted | null;
+  labels?: string[];
 }
 
 export interface EmailWatcherOptions {
@@ -153,6 +154,7 @@ function arrivalOf(
     at: new Date(messageTime(message) || Date.now()).toISOString(),
     files: hasAttachments(message.bodyStructure),
     automatic: automaticOf(message),
+    ...(message.labels ? { labels: [...message.labels].filter((label) => !label.startsWith("\\")) } : {}),
   };
 }
 
@@ -194,6 +196,7 @@ const applyRules = Effect.fn("EmailWatcher.applyRules")(function* (
                   envelope: true,
                   bodyStructure: true,
                   internalDate: true,
+                  labels: true,
                   headers: ["auto-submitted", "precedence"],
                 }
               : { uid: true, envelope: true },
@@ -263,6 +266,9 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
           if (signals.closed) break;
           if (!woke) {
             yield* session.call((current) => current.noop());
+            const before = inbox.seen?.uid;
+            yield* check();
+            if (inbox.seen?.uid !== before) options.onMail(accountId);
             continue;
           }
           yield* Effect.sleep(SETTLE_MS);

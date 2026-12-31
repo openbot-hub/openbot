@@ -63,9 +63,16 @@ export function withoutAttention(
 export function attentionByAgent(
   prompts: PendingAttentionPrompts,
   agents: readonly { id: string; threadId: string | null }[],
+  turnRuns: (agentId: string, turnId: string) => boolean,
 ): PendingAttentionPrompts {
   const byAgent: PendingAttentionPrompts = {};
-  for (const event of Object.values(prompts)) if (event) byAgent[attentionAgentId(event)] = event;
+  for (const event of Object.values(prompts)) {
+    if (!event) continue;
+    const agentId = attentionAgentId(event);
+    const waitsAfterItsTurn = event.type === "browser-takeover-requested" && !turnRuns(agentId, event.request.turnId);
+    if (waitsAfterItsTurn && byAgent[agentId]?.type === "prompt") continue;
+    byAgent[agentId] = event;
+  }
   for (const agent of agents) {
     const own = prompts[attentionKey(agent.id, agent.threadId)];
     if (own) byAgent[agent.id] = own;
@@ -196,7 +203,11 @@ export function channelTurnsByAgent(
   turns: readonly AgentRuntimeChannelTurn[] = [],
 ): Record<string, AgentRuntimeChannelTurn[]> {
   const byAgent: Record<string, AgentRuntimeChannelTurn[]> = {};
-  for (const turn of turns) byAgent[turn.agentId] = [...(byAgent[turn.agentId] ?? []), turn];
+  for (const turn of turns) {
+    const list = byAgent[turn.agentId];
+    if (list) list.push(turn);
+    else byAgent[turn.agentId] = [turn];
+  }
   return byAgent;
 }
 

@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot laadt langzamer dan normaal",
   "webClient.slowLoad.body": "Controleer je internetverbinding en laad de pagina daarna opnieuw.",
   "webClient.slowLoad.reload": "Opnieuw laden",
+  "webClient.oldBrowser.title": "Deze browser is te oud voor OpenBot",
+  "webClient.oldBrowser.body":
+    "Werk je browser of apparaat bij en open deze pagina daarna opnieuw. Is er geen update, gebruik OpenBot dan op een nieuwer apparaat.",
   "webClient.login.failed": "Inloggen mislukt.",
   "webClient.login.requestFailed": "Het accountverzoek is mislukt.",
   "webClient.login.sessionFailed": "Kan deze sessie niet controleren.",
@@ -59,7 +62,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot kon deze opname niet verstaan. Spreek opnieuw. Gebeurt dit vaker, dan kan de eigenaar of een beheerder van deze server een ander model kiezen in Serverinstellingen → Agents → Spraakherkenning.",
   "webClient.voice.liveTimedOut":
-    "Codex live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw.",
+    "GPT live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI kon live spraak niet starten. De oorzaak kan het ChatGPT-account van deze server of een probleem bij OpenAI zijn. Probeer het later opnieuw, of gebruik een ander ChatGPT-account op deze server.",
   "webClient.settings.preferences.title": "Voorkeuren",
   "webClient.settings.preferences.description": "Kies de taal en geluiden van OpenBot in deze browser.",
   "webClient.error.checkConversation": "Controleer het gesprek voordat je opnieuw verstuurt.",

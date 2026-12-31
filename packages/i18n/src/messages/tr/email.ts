@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Taslaklar",
   "email.place.sent": "Gönderilen",
   "email.place.archive": "Arşiv",
+  "email.place.junk": "Spam",
   "email.place.folder": "Klasör",
   "email.place.tag": "Etiket",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} adresini kaldır",
   "email.compose.invalidRecipient": "{address} geçerli bir e-posta adresi değil",
   "email.compose.replyAll": "Tümünü yanıtla",
+  "email.compose.replyOnly": "Yalnızca {name} kişisine yanıt ver",
   "email.compose.attach": "Dosya ekle",
   "email.compose.subject": "Konu",
   "email.compose.message": "İleti",
@@ -230,6 +232,13 @@ export const messages = {
   "email.compose.senderReplaced": "{address} adresinden gönderildi",
   "email.compose.senderReplacedHint":
     "Gmail {alias} adresini kullanmadı. Gmail'de Ayarlar > Hesaplar > Postayı şu adresten gönder bölümünde adresin ekli ve doğrulanmış olduğunu kontrol et.",
+  "email.compose.notInSent": "Gönderilen klasörüne kaydedilmedi",
+  "email.compose.notInSentHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi.",
+  "email.compose.notInSentCopyHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Bir kopyası Arşiv bölümünde.",
+  "email.compose.notInSentDraftHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Son kaydedilen taslağı Arşiv bölümünde.",
   "email.compose.failed": "E-posta gönderilemedi.",
   "email.compose.tooManyRecipients": "Alıcı, Bilgi ve Gizli alanlarında en fazla {limit} adres kullanın.",
   "email.compose.invalidRecipients": "Kırmızı adresleri düzeltin.",

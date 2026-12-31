@@ -123,6 +123,8 @@ export const messages = {
     "يجب أن يكون ملف النقل أقل من 64 GB وأقل من 500,000 ملف. أوقف ملفات مساحة العمل، أو صدّر عددًا أقل من الوكلاء.",
   "error.import.transferHostUpdate":
     "يقبل هذا الخادم ملفات نقل أقل من 2 GB وأقل من 50,000 ملف. حدّث الخادم لإرسال ملف أكبر.",
+  "error.import.transferCopyHistoryUnavailable":
+    "لا يمكن لأحد هذين الخادمين نسخ سجل الدردشات. حدّث OpenBot عليه، أو أوقف «سجل الدردشات».",
   "error.import.transferMessagesHostUpdate":
     "يعمل هذا الخادم بإصدار أقدم من OpenBot لا يمكنه استيراد رسائل الدردشات والقنوات. للاحتفاظ بها، حدّث الخادم قبل استيراد هذا الملف.",
   "error.import.transferAgentInvalid": "الوكيل {number} في الملف غير صالح، لذا يُتخطى.",
@@ -193,6 +195,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "تعذّر استيراد بعض أجزاء الملف. الأجزاء الأخرى موجودة على هذا الخادم، لذا لا تستورد الملف مرة أخرى.",
+  "error.import.transferMessagesMissing":
+    "{name}: بعض الرسائل غير موجودة في الملف أو تتعذّر قراءتها. تُستورد الرسائل الأخرى. لا تحذف الأصل بعد.",
+  "error.import.transferMessagesTooLarge": "{name}: بعض الرسائل أكبر من أن تُنقل، لذا فهي ليست في الملف.",
   "error.import.transferStalled": "توقف الرفع لأن الخادم لم يستجب. تحقّق من الاتصال، ثم حاول مرة أخرى.",
   "error.import.transferDiskFull":
     "لا توجد مساحة خالية كافية على قرص الخادم لملف النقل. أفرغ مساحة على الخادم، ثم حاول مرة أخرى.",

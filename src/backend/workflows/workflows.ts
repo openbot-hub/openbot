@@ -186,7 +186,7 @@ import {
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
 } from "./workflow-answers";
-import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
+import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubAccess, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
 import { publicQueuedEvent, type QueuedTriggerSource, type StoredQueuedEvent } from "./workflow-queue-store";
@@ -215,6 +215,7 @@ import {
   agentFileInputs,
   agentHandoffText,
   agentStepText,
+  approvedInputNote,
   blankTextMeansSilence,
   conditionAnswer,
   conditionPrompt,
@@ -252,7 +253,7 @@ const SUBSCRIPTION_MEDIA_AT_ONCE = 2;
 const paysWithCredits = (provider: WorkflowMediaProvider) =>
   provider === "sunra" || provider === "higgsfield" || provider === "openbot";
 
-class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
+export class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
   cause: Schema.Defect(),
 }) {}
 
@@ -361,7 +362,7 @@ type WorkflowToolAnswer =
   | { kind: "saved" }
   | { kind: "problems"; text: string };
 
-export type WorkflowEmailFailure = MessagingPostFailure | "email-off";
+export type WorkflowEmailFailure = MessagingPostFailure | "email-off" | "secret-in-drafts" | "secret-no-draft";
 
 export type WorkflowEmailResult = { posted: true } | { failure: WorkflowEmailFailure };
 
@@ -440,6 +441,7 @@ export interface WorkflowsDependencies {
   githubApp(): string | null;
   watchGitHub?: (repositories: string[]) => void;
   githubApi?: WorkflowGitHubApi;
+  githubAccess?: (repositories: readonly string[]) => Effect.Effect<WorkflowGitHubAccess | null>;
   now?: () => Date;
 }
 
@@ -532,6 +534,7 @@ interface WorkflowsShape {
   githubHistory(workflowId: string): Effect.Effect<WorkflowGitHubHistory, WorkflowFailed>;
   githubLastEvent(input: WorkflowGitHubLastEventInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   githubRepositories(): Effect.Effect<string[], WorkflowFailed>;
+  githubAccess(repositories: readonly string[]): Effect.Effect<WorkflowGitHubAccess | null>;
   keepPicture(draftId: string): Effect.Effect<string, WorkflowFailed>;
   mediaProviders(): WorkflowMediaProviders;
   mediaCredits(only?: WorkflowCatalogSource): Effect.Effect<WorkflowMediaCredits>;
@@ -610,6 +613,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           summary.concurrency?.mode === "parallel"
             ? (summary.concurrency.limit ?? WORKFLOW_CONCURRENCY_DEFAULT_LIMIT)
             : 1;
+        const capsGitHub = (summary: WorkflowSummary): boolean =>
+          concurrencyMode(summary) !== "skip" && store.concurrencyChosen(summary.id);
+        const scheduledRunLimit = (summary: WorkflowSummary): number =>
+          store.concurrencyChosen(summary.id) ? runLimit(summary) : 1;
         const openRunCount = (workflowId: string) => runs.openRuns(workflowId).length;
         const runItemText = (run: StoredWorkflowRun): string | undefined => {
           const gh = github.runItem(run.id);
@@ -1688,6 +1695,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               ? `${task.trim() || "Do this step of the workflow with the input below."}\n\n${agentAnswerAsk(fields)}`
               : task,
             text,
+            approvedInputNote(graph, node.id, latest),
           );
         };
 
@@ -2074,6 +2082,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (removed && dependencies.removed) yield* dependencies.removed(workflowId);
         });
 
+        const drainAfterGraphChange = (workflowId: string): Effect.Effect<void, WorkflowFailed> =>
+          runs.queue.count(workflowId) > 0 ? locked(drainTriggerQueue(workflowId)) : Effect.void;
+
         const saveGraph = Effect.fn("Workflows.saveGraph")(function* (input: SaveWorkflowGraphInput, agentId?: string) {
           const result = yield* attempt(() =>
             store.saveGraph(input.workflowId, input.baseRevision, prepareGraph(input.graph), now()),
@@ -2082,6 +2093,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             changed(input.workflowId, agentId);
             rearm();
             watchGitHub();
+            yield* drainAfterGraphChange(input.workflowId);
           }
           return result;
         });
@@ -2098,6 +2110,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           changed(input.workflowId);
           rearm();
           watchGitHub();
+          yield* drainAfterGraphChange(input.workflowId);
           return detail;
         });
 
@@ -2215,7 +2228,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               const trigger = detail?.graph.nodes.find((node) => node.id === input.nodeId);
               if (!detail || trigger?.kind !== "trigger" || trigger.fields.trigger !== "schedule") return;
               if (detail.summary.paused) return;
-              if (openRunCount(input.workflowId) >= runLimit(detail.summary)) return;
+              if (openRunCount(input.workflowId) >= scheduledRunLimit(detail.summary)) return;
               const scheduledFor = yield* attempt(input.claim);
               if (!scheduledFor) return;
               yield* begin(detail, trigger, {
@@ -2633,8 +2646,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const startWaiting = Effect.fn("Workflows.startWaiting")(function* (workflowId: string) {
           const detail = store.detail(workflowId);
           if (detail?.summary.paused) return;
-          const capped =
-            detail?.summary.concurrency?.mode === "queue" || detail?.summary.concurrency?.mode === "parallel";
+          const capped = detail !== null && capsGitHub(detail.summary);
           for (const delivery of github.waiting(workflowId)) {
             if (github.runOpen(workflowId, delivery.item)) continue;
             if (capped && detail && openRunCount(workflowId) >= runLimit(detail.summary)) break;
@@ -2705,8 +2717,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 }
                 const payload = workflowGitHubPayload(node.id, input.deliveryId, event, facts, delivery.receivedAt);
                 const detail = yield* attempt(() => store.detail(workflowId));
-                const capped =
-                  detail?.summary.concurrency?.mode === "queue" || detail?.summary.concurrency?.mode === "parallel";
+                const capped = detail !== null && (yield* attempt(() => capsGitHub(detail.summary)));
                 if (
                   github.itemBusy(workflowId, facts.item) ||
                   (capped && detail && openRunCount(workflowId) >= runLimit(detail.summary))
@@ -2982,6 +2993,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),
+                    ...(node.kind === "condition" ? { sources: failed.sources } : {}),
                   },
                   now(),
                 ),
@@ -3288,6 +3300,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           githubHistory,
           githubLastEvent,
           githubRepositories,
+          githubAccess: (repositories) => dependencies.githubAccess?.(repositories) ?? Effect.succeed(null),
           keepPicture,
           mediaProviders,
           mediaCredits,
@@ -3332,6 +3345,10 @@ function emailOutputError(reason: WorkflowEmailFailure): string {
   switch (reason) {
     case "email-off":
       return sourceText("error.workflow.emailDisabled");
+    case "secret-in-drafts":
+      return sourceText("error.workflow.emailSecretDraft");
+    case "secret-no-draft":
+      return sourceText("error.workflow.emailSecretNoDraft");
     case "gone":
       return sourceText("error.workflow.emailMailboxGone");
     case "not-running":

@@ -12,7 +12,9 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { isPathInside } from "../backend/path-containment";
 import {
   attachmentDocumentHeaders,
+  backdropPauseHead,
   chatVisualResponse,
+  isBackdropBridgeUrl,
   isStandaloneChatVisual,
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
@@ -45,11 +47,22 @@ const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
+export const PAGE_ASSET_EXTENSIONS: ReadonlySet<string> = new Set(
+  Object.entries(PAGE_ASSET_TYPES).flatMap(([extension, type]) => (isChatVisualMimeType(type) ? [] : [extension])),
+);
+
 const STANDALONE_QUERY = new URL(chatVisualStandaloneUrl("openbot-visual://preview/")).search;
+
+export interface RemotePageFiles {
+  folder: string;
+  prepare: (path: string) => Promise<boolean>;
+  stop: () => void;
+}
 
 interface PageView {
   standalone: boolean;
   staticOptions: ChatVisualDocumentOptions | null;
+  pauseHead?: string;
 }
 
 interface FilePreviewPage {
@@ -57,6 +70,7 @@ interface FilePreviewPage {
   pdf: boolean;
   folder?: string;
   name?: string;
+  remoteFiles?: RemotePageFiles;
   shownAs?: PageView;
 }
 
@@ -81,11 +95,8 @@ function pdfResponse(bytes: Uint8Array, name = ""): Response {
 }
 
 function pageResponse(bytes: Uint8Array, view: PageView, base?: string): Response {
-  return chatVisualResponse(
-    bytes,
-    { standalone: view.standalone, ...(base ? { head: base } : {}) },
-    view.staticOptions,
-  );
+  const head = `${base ?? ""}${view.pauseHead ?? ""}`;
+  return chatVisualResponse(bytes, { standalone: view.standalone, ...(head ? { head } : {}) }, view.staticOptions);
 }
 
 function shownOnlyByOpenBot(response: Response): Response {
@@ -99,7 +110,7 @@ function pageAssetType(path: string): string | undefined {
 }
 
 function knowsPreviewQuery(url: URL): boolean {
-  return staticChatVisualOptions(url) !== null || url.search === STANDALONE_QUERY;
+  return staticChatVisualOptions(url) !== null || url.search === STANDALONE_QUERY || isBackdropBridgeUrl(url);
 }
 
 function rendererPages(generation: number) {
@@ -116,14 +127,23 @@ export class FilePreviewPages {
   }
 
   clear(): void {
+    for (const page of this.#renderer.entries.values()) page.remoteFiles?.stop();
     this.#renderer = rendererPages(this.generation + 1);
   }
 
   release(address: string): void {
+    this.#renderer.entries.get(address)?.remoteFiles?.stop();
     this.#renderer.entries.delete(address);
   }
 
-  add(mimeType: string, bytes: Uint8Array, generation: number, folder?: string, name?: string): string | undefined {
+  add(
+    mimeType: string,
+    bytes: Uint8Array,
+    generation: number,
+    folder?: string,
+    name?: string,
+    remoteFiles?: RemotePageFiles,
+  ): string | undefined {
     const { entries } = this.#renderer;
     if (generation !== this.generation || entries.size >= this.capacity) return undefined;
     if (bytes.byteLength > pageByteLimit(mimeType)) return undefined;
@@ -134,6 +154,7 @@ export class FilePreviewPages {
       pdf: isPdfMimeType(mimeType),
       ...(folder ? { folder } : {}),
       ...(name ? { name } : {}),
+      ...(remoteFiles ? { folder: remoteFiles.folder, remoteFiles } : {}),
     });
     return url.href;
   }
@@ -156,7 +177,13 @@ export class FilePreviewPages {
         page.folder && !/<base\b[^>]*\bhref\s*=/iu.test(new TextDecoder().decode(page.bytes))
           ? `<base href="${url.protocol}//${url.host}${url.pathname}/">`
           : undefined;
-      const view = { standalone: isStandaloneChatVisual(url), staticOptions: staticChatVisualOptions(url) };
+      const staticOptions = staticChatVisualOptions(url);
+      const pauseHead = backdropPauseHead(url, staticOptions !== null);
+      const view: PageView = {
+        standalone: isStandaloneChatVisual(url),
+        staticOptions,
+        ...(pauseHead ? { pauseHead } : {}),
+      };
       page.shownAs = view;
       return pageResponse(page.bytes, view, base);
     }
@@ -176,7 +203,10 @@ export class FilePreviewPages {
     } catch {
       return undefined;
     }
-    if (!pageAssetType(path)) return undefined;
+    const askedType = pageAssetType(path);
+    if (!askedType) return undefined;
+    if (page.remoteFiles && (isChatVisualMimeType(askedType) || !(await page.remoteFiles.prepare(path))))
+      return undefined;
     try {
       const file = await realpath(join(folder, ...path.split("/")));
       const inside = relative(folder, file);

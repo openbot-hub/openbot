@@ -101,6 +101,8 @@ export const messages = {
     "Ukuran file transfer harus kurang dari 64 GB dan isinya kurang dari 500.000 file. Nonaktifkan file ruang kerja atau kurangi jumlah agen yang diekspor.",
   "error.import.transferHostUpdate":
     "Server ini menerima file transfer berukuran kurang dari 2 GB dengan isi kurang dari 50.000 file. Perbarui server untuk mengirim file yang lebih besar.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Salah satu server ini tidak dapat menyalin riwayat obrolan. Perbarui OpenBot di server itu, atau matikan “Riwayat obrolan”.",
   "error.import.transferMessagesHostUpdate":
     "Server ini menjalankan versi OpenBot lama yang tidak dapat mengimpor pesan obrolan dan saluran. Agar pesan tetap ada, perbarui server sebelum mengimpor file ini.",
   "error.import.transferAgentInvalid": "Agen nomor {number} dalam file tidak valid sehingga dilewati.",
@@ -173,6 +175,10 @@ export const messages = {
   "error.import.transferWorkflowPaused": "Alur kerja yang diimpor dijeda. Periksa setiap alur kerja, lalu lanjutkan.",
   "error.import.transferHistorySkipped": "{name}: riwayat obrolan dalam file tidak valid sehingga tidak diimpor.",
   "error.import.transferChatsSkipped": { other: "{name}: {count} obrolan tidak diimpor." },
+  "error.import.transferMessagesMissing":
+    "{name}: beberapa pesan tidak ada dalam file atau tidak dapat dibaca. Pesan lainnya diimpor. Jangan hapus yang asli dulu.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: beberapa pesan terlalu besar untuk dipindahkan, sehingga tidak ada dalam file.",
   "error.import.transferLocalScripts":
     "{name}: “Skrip lokal” sebelumnya aktif untuk agen ini. Aktifkan kembali di pengaturan agen jika Anda memercayai file ini.",
   "error.import.transferAgentNewChats":

@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "임시보관함",
   "email.place.sent": "보낸편지함",
   "email.place.archive": "보관함",
+  "email.place.junk": "스팸함",
   "email.place.folder": "폴더",
   "email.place.tag": "태그",
 
@@ -194,6 +195,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} 삭제",
   "email.compose.invalidRecipient": "{address}은(는) 올바른 이메일 주소가 아닙니다",
   "email.compose.replyAll": "전체 답장",
+  "email.compose.replyOnly": "{name}에게만 답장",
   "email.compose.attach": "파일 첨부",
   "email.compose.subject": "제목",
   "email.compose.message": "메시지",
@@ -228,6 +230,13 @@ export const messages = {
   "email.compose.senderReplaced": "{address}에서 보냈어요",
   "email.compose.senderReplacedHint":
     "Gmail이 {alias} 주소를 사용하지 않았어요. Gmail의 설정 > 계정 > 다른 주소에서 메일 보내기에서 주소가 추가되고 인증되었는지 확인하세요.",
+  "email.compose.notInSent": "보낸편지함에 저장되지 않음",
+  "email.compose.notInSentHint":
+    "{recipient} 주소로 이메일을 보냈습니다. 다시 보내지 마세요. OpenBot이 보낸편지함에 사본을 저장하지 못했습니다.",
+  "email.compose.notInSentCopyHint":
+    "{recipient} 주소로 이메일을 보냈습니다. 다시 보내지 마세요. OpenBot이 보낸편지함에 사본을 저장하지 못했습니다. 사본은 보관함에 있습니다.",
+  "email.compose.notInSentDraftHint":
+    "{recipient} 주소로 이메일을 보냈습니다. 다시 보내지 마세요. OpenBot이 보낸편지함에 사본을 저장하지 못했습니다. 마지막으로 저장된 임시본은 보관함에 있습니다.",
   "email.compose.failed": "이메일을 보낼 수 없어요.",
   "email.compose.tooManyRecipients": "받는 사람, 참조, 숨은 참조에 주소를 {limit}개 이하로 입력하세요.",
   "email.compose.invalidRecipients": "빨간색 주소를 수정하세요.",

@@ -29,6 +29,7 @@ export const messages = {
   "email.place.drafts": "Draf",
   "email.place.sent": "Terkirim",
   "email.place.archive": "Arsipkan",
+  "email.place.junk": "Spam",
   "email.place.folder": "Folder",
   "email.place.tag": "Tag",
   "email.scope.label": "{place}, {scope}",
@@ -178,6 +179,7 @@ export const messages = {
   "email.compose.removeRecipient": "Hapus {address}",
   "email.compose.invalidRecipient": "{address} bukan alamat email yang valid",
   "email.compose.replyAll": "Balas semua",
+  "email.compose.replyOnly": "Balas hanya {name}",
   "email.compose.attach": "Lampirkan file",
   "email.compose.subject": "Subjek",
   "email.compose.message": "Pesan",
@@ -212,6 +214,13 @@ export const messages = {
   "email.compose.senderReplaced": "Dikirim dari {address}",
   "email.compose.senderReplacedHint":
     "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
+  "email.compose.notInSent": "Tidak tersimpan di Terkirim",
+  "email.compose.notInSentHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "email.compose.notInSentCopyHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Salinannya ada di Arsip.",
+  "email.compose.notInSentDraftHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Draf terakhir yang tersimpan ada di Arsip.",
   "email.compose.failed": "Email tidak dapat dikirim.",
   "email.compose.tooManyRecipients": "Gunakan maksimal {limit} alamat di Kepada, Cc, dan Bcc.",
   "email.compose.invalidRecipients": "Perbaiki alamat berwarna merah.",

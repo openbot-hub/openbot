@@ -43,7 +43,12 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       },
     },
     optimizeDeps: {
-      exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
+      exclude: [
+        "@betteroffice/xlsx",
+        "@norbert_bodziony/bloub",
+        "@norbert_bodziony/bloub/glow",
+        "@norbert_bodziony/bloub/plush",
+      ],
     },
     esbuild: { legalComments: "eof" },
     build: {
@@ -184,7 +189,7 @@ function accountFiles(): Plugin {
   };
 }
 
-const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex"]);
+const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex", "katex/contrib/copy-tex"]);
 
 const BROWSER_ONLY_STUB = "\0openbot-browser-only-stub";
 
@@ -203,7 +208,11 @@ function browserOnlyServerStubs(): Plugin {
   };
 }
 
-const BLOUB_ENTRIES = ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"] as const;
+const BLOUB_ENTRIES = [
+  "@norbert_bodziony/bloub",
+  "@norbert_bodziony/bloub/glow",
+  "@norbert_bodziony/bloub/plush",
+] as const;
 
 const BLOUB_ASSET_URL = /new URL\(`(\.\/assets\/[\w.-]+\.webp)`,\s*import\.meta\.url\)\.href/g;
 

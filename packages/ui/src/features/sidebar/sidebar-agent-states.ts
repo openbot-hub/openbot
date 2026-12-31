@@ -17,6 +17,7 @@ export interface SidebarAgentStatesInput {
   activeTurns: Record<string, string | null>;
   queues: Record<string, QueueSnapshot>;
   workingAgentIds?: ReadonlySet<string>;
+  threadRoutineRuns?: Record<string, number>;
   unreadReplies: Record<string, number>;
   unreadThreadReplies?: Record<string, number>;
   recentReplies: Record<string, boolean>;
@@ -108,11 +109,14 @@ function routineBadge(
   input: SidebarAgentStatesInput,
   working: boolean,
 ): SidebarAgentState | undefined {
-  const deliveries = (input.queues[agentId]?.deliveries ?? []).filter((delivery) => delivery.sender.kind === "routine");
+  const queue = input.queues[agentId]?.deliveries ?? [];
+  const active = queue.filter((delivery) => delivery.status === "starting" || delivery.status === "running");
+  const deliveries = queue.filter((delivery) => delivery.sender.kind === "routine");
+  const running = active.filter((delivery) => delivery.sender.kind === "routine");
+  const inThreads = input.threadRoutineRuns?.[agentId] ?? 0;
+  if (running.length > 0) return routineState("running", running.length + inThreads);
+  if (inThreads > 0 && active.length === 0) return routineState("running", inThreads);
   if (deliveries.length === 0) return undefined;
-
-  const running = deliveries.filter((delivery) => delivery.status === "starting" || delivery.status === "running");
-  if (running.length > 0) return routineState("running", running.length);
 
   const failedTurnId = input.failedTurns[agentId];
   const failed = deliveries.filter((delivery) => delivery.status === "failed" && delivery.turnId === failedTurnId);
@@ -193,6 +197,15 @@ export function sidebarChannelWaits(input: SidebarChannelWaitsInput): Record<str
 
 function threadKey(agentId: string, threadId: string): string {
   return `${agentId}\n${threadId}`;
+}
+
+const CHANNEL_WORKING: SidebarAgentState = { kind: "working" };
+
+export function sidebarChannelBadge(
+  channel: Pick<ChannelSummary, "activeTasks" | "unreadCount">,
+  wait?: SidebarChannelWait,
+): SidebarAgentState | undefined {
+  return wait ?? (channel.activeTasks > 0 ? CHANNEL_WORKING : sidebarUnreadBadge(channel.unreadCount));
 }
 
 export function sidebarUnreadBadge(unreadCount: number, wait?: SidebarAgentState): SidebarAgentState | undefined {

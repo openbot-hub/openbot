@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Avatar-Stil",
   "mobile.agent.appearance.stylePlush": "Plüsch",
   "mobile.agent.appearance.styleFlat": "Flach",
+  "mobile.agent.appearance.look": "Aussehen",
   "mobile.agent.appearance.styleHeading": "Stil",
   "mobile.agent.appearance.shape": "Form",
   "mobile.agent.appearance.shapeOption": "Form {number}",
@@ -79,6 +80,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} belegt {size}",
   "mobile.agent.files.chatsBySize": "Chats nach Größe",
   "mobile.agent.files.fileCount": { one: "{count} Datei", other: "{count} Dateien" },
+  "mobile.agent.files.fileCountMore": { one: "{count}+ Datei", other: "{count}+ Dateien" },
   "mobile.agent.files.messageCount": { one: "{count} Nachricht", other: "{count} Nachrichten" },
   "mobile.agent.files.files": "Dateien",
   "mobile.agent.files.empty":
@@ -101,7 +103,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Dieses Foto konnte nicht geöffnet werden. Versuche es erneut.",
   "mobile.agent.photo.change": "Foto ändern",
   "mobile.agent.photo.add": "Foto hinzufügen",
-  "mobile.agent.photo.remove": "Foto entfernen",
   "mobile.agent.usage.oneYear": "1 Jahr",
   "mobile.agent.usage.custom": "Benutzerdefiniert",
   "mobile.agent.usage.days": { one: "{count} Tag", other: "{count} Tage" },
@@ -268,6 +269,16 @@ export const messages = {
   "mobile.agent.webhook.giveFailed":
     "Das Signaturgeheimnis konnte nicht an den Agenten weitergegeben werden. Versuche es erneut.",
   "mobile.agent.webhook.given": "{name} hat das neue Signaturgeheimnis.",
+  "mobile.agent.webhook.verifyNotion": "Notion-Webhook verifizieren",
+  "mobile.agent.webhook.notionWaiting": "Warten auf Notion… Erstelle das Webhook-Abo in Notion mit dem Endpunkt oben.",
+  "mobile.agent.webhook.notionReady":
+    "Füge dieses Token in Notion zur Verifizierung ein. OpenBot hat es als Signaturgeheimnis gespeichert.",
+  "mobile.agent.webhook.notionToken": "Notion-Bestätigungstoken",
+  "mobile.agent.webhook.copyNotionToken": "Bestätigungstoken kopieren",
+  "mobile.agent.webhook.notionFailed": "Die Notion-Verifizierung konnte nicht gestartet werden.",
+  "mobile.agent.webhook.notionExpired":
+    "Zeitüberschreitung bei der Verifizierung. Starte erneut, um auf Notion zu warten.",
+  "mobile.agent.webhook.notionCancel": "Verifizierung abbrechen",
   "mobile.agent.webhook.activity": "Aktivität",
   "mobile.agent.webhook.activityFailed": "Die Aktivität konnte nicht geladen werden. Versuche es erneut.",
   "mobile.agent.webhook.activity.ignored": "Ignoriert",
@@ -372,7 +383,9 @@ export const messages = {
   "mobile.agent.advanced.title": "Erweitert",
   "mobile.agent.runtime.unavailable": "Nicht verfügbar",
   "mobile.agent.runtime.updateToUse": "Aktualisieren Sie OpenBot, um {name} zu verwenden",
-  "mobile.agent.runtime.hostDefault": "Host-Standard",
+  "mobile.agent.runtime.hostDefault": "Serverstandard",
+  "mobile.agent.runtime.useHostDefault": "Serverstandard verwenden",
+  "mobile.agent.runtime.hostDefaultUnknown": "Aktualisiere OpenBot auf dem Server, um seinen Standard hier zu sehen.",
   "mobile.agent.runtime.provider": "Anbieter",
   "mobile.agent.runtime.customProvider": "Benutzerdefiniert",
   "mobile.agent.runtime.account": "Konto",
@@ -436,6 +449,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokale Skripte",
   "mobile.agent.host.automationFooter":
     "Skripten auf dem Host erlauben, Nachrichten zu senden, Routinen auszuführen, Fragen zu beantworten und Anfragen zu genehmigen oder abzulehnen",
+  "mobile.agent.host.automationOff": "Aus",
+  "mobile.agent.host.automationView": "Nur Ansicht",
+  "mobile.agent.host.automationFull": "Voll",
+  "mobile.agent.host.automationFooterOff": "Lokale Skripte können diesen Agenten weder sehen noch steuern.",
+  "mobile.agent.host.automationFooterView":
+    "Lokale Skripte können Name, Avatar und Status dieses Agenten lesen. Sie können keine Nachrichten senden, Routinen starten oder Freigaben bestätigen.",
   "mobile.agent.host.failed": "Diese Einstellung konnte nicht geändert werden.",
   "mobile.agent.host.unsupported": "Dieser Host kann diese Einstellungen nicht von einem Remote-Gerät aus ändern.",
   "mobile.agent.backupModels.title": "Ersatzmodelle",
@@ -724,7 +743,7 @@ export const messages = {
   "mobile.agent.add.create": "Agent erstellen",
   "mobile.agent.add.creating": "Wird erstellt…",
   "mobile.agent.form.name": "Name",
-  "mobile.agent.add.namePlaceholder": "Gib deinem Agenten einen Namen",
+  "mobile.agent.add.namePlaceholder": "Reiseplaner",
   "mobile.agent.add.descriptionLabel": "Wobei soll dieser Agent helfen?",
   "mobile.agent.add.descriptionPlaceholder":
     "Reisen planen, Optionen vergleichen oder bei der täglichen Arbeit helfen.",

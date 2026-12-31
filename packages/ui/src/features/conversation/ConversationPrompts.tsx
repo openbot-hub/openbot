@@ -11,10 +11,13 @@ import type {
   MediaApprovalRead,
 } from "@openbot/contracts/ipc";
 import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import type { AppTextKey } from "@openbot/i18n";
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
+import type { WholeApprovalControls, WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
+import { workflowChangeApproval } from "@openbot/team-client/workflow-change-approval";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Bug,
@@ -30,6 +33,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   toast,
+  Workflow,
 } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
 import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
@@ -48,6 +52,7 @@ import { CreditsHoldCard } from "./CreditsHoldCard";
 import { ResultWave } from "./ResultWave";
 import { type AnswerStep, answerTransition } from "./result-waves";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
+import { WorkflowChangeList } from "./WorkflowChangeList";
 
 export function ApprovalCard(props: {
   approval: AgentApproval;
@@ -59,6 +64,7 @@ export function ApprovalCard(props: {
   sending?: boolean | undefined;
   media?: MediaApprovalControls | undefined;
   mediaProgress?: MediaApprovalProgress | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onHold?: HoldAnswer;
 }) {
   const { t, format, errorMessage, sourceText } = useText();
@@ -68,10 +74,20 @@ export function ApprovalCard(props: {
   let alwaysAllowButton: HTMLButtonElement | undefined;
   const report = createMemo(() => feedbackApproval(props.approval));
   const cut = () => approvalIsCut(props.approval);
+  const wholeRead = createMemo(() => (cut() ? props.wholeApproval?.state(props.approval) : undefined));
+  const retryWhole = () => {
+    props.wholeApproval?.retry(props.approval);
+  };
   const appTool = createMemo(() => appToolCall(props.approval));
   const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
   const skillEdits = createMemo(() => skillEditsApproval(props.approval));
+  const workflow = createMemo(() => (cut() ? null : workflowChangeApproval(props.approval)));
   const cardTitle = () => {
+    const change = workflow();
+    if (change)
+      return change.creates
+        ? t("prompt.approval.workflow.createTitle", { title: change.title })
+        : t("prompt.approval.workflow.changeTitle", { title: change.title });
     const edits = skillEdits();
     if (edits)
       return edits.replaceWith === null
@@ -83,12 +99,21 @@ export function ApprovalCard(props: {
   const cardSubtitle = () => {
     const edits = skillEdits();
     if (edits) return t("prompt.approval.skill.editsLost", { files: format.list(edits.files) });
+    if (workflow()) return undefined;
     if (!appTool()) return props.approval.reason ? sourceText(props.approval.reason) : undefined;
     const agent = props.agentName;
     return agent ? t("prompt.approval.appTool.agentAsks", { agent }) : t("prompt.approval.appTool.asks");
   };
-  const denyLabel = () => (skillEdits() ? t("prompt.approval.skill.keepEdits") : t("prompt.approval.deny"));
+  const denyLabel = () => {
+    if (workflow()) return t("prompt.approval.report.dontSend");
+    return skillEdits() ? t("prompt.approval.skill.keepEdits") : t("prompt.approval.deny");
+  };
   const allowLabel = () => {
+    const change = workflow();
+    if (change)
+      return change.creates
+        ? t("prompt.approval.workflow.create")
+        : t("prompt.approval.workflow.approve", { count: change.changes.length });
     const edits = skillEdits();
     if (!edits) return t("prompt.approval.allow");
     return edits.replaceWith === null ? t("skill.confirm.remove") : t("skill.confirm.replace");
@@ -224,7 +249,14 @@ export function ApprovalCard(props: {
             <UiBlockCard
               class="approval-card"
               status="pending"
-              icon={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
+              icon={
+                <Show
+                  when={workflow()}
+                  fallback={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
+                >
+                  <Workflow />
+                </Show>
+              }
               title={cardTitle()}
               subtitle={cardSubtitle()}
               busy={submitting()}
@@ -265,6 +297,9 @@ export function ApprovalCard(props: {
                       {t("prompt.approval.allowForRequest")}
                     </Button>
                   </Show>
+                  <Show when={wholeRead() === "failed"}>
+                    <RetryWholeButton disabled={submitting()} onRetry={retryWhole} />
+                  </Show>
                   <Show when={!cut()}>
                     <Button
                       variant="default"
@@ -280,21 +315,28 @@ export function ApprovalCard(props: {
               }
             >
               <Show
-                when={appToolFields()}
+                when={workflow()}
                 fallback={
-                  <Show when={props.approval.command}>
-                    {(command) => (
-                      <div class="approval-command-block">
-                        <Show when={props.approval.cwd}>
-                          <div class="approval-cwd">{props.approval.cwd}</div>
-                        </Show>
-                        <code>{command()}</code>
-                      </div>
-                    )}
+                  <Show
+                    when={appToolFields()}
+                    fallback={
+                      <Show when={props.approval.command}>
+                        {(command) => (
+                          <div class="approval-command-block">
+                            <Show when={props.approval.cwd}>
+                              <div class="approval-cwd">{props.approval.cwd}</div>
+                            </Show>
+                            <code>{command()}</code>
+                          </div>
+                        )}
+                      </Show>
+                    }
+                  >
+                    {(fields) => <AppToolInput fields={fields()} />}
                   </Show>
                 }
               >
-                {(fields) => <AppToolInput fields={fields()} />}
+                {(change) => <WorkflowChangeList changes={change().changes} />}
               </Show>
               <Show when={props.approval.kind === "file-change"}>
                 <dl class="ui-block-fields">
@@ -302,11 +344,11 @@ export function ApprovalCard(props: {
                   <dd>{props.approval.grantRoot ?? t("prompt.approval.agentWorkspace")}</dd>
                 </dl>
               </Show>
-              <Show when={props.approval.kind === "permissions"}>
+              <Show when={props.approval.kind === "permissions" && !workflow()}>
                 <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>
-                <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+                <CutApprovalNote read={wholeRead()} />
               </Show>
             </UiBlockCard>
             <StandingApprovalConfirmation
@@ -324,6 +366,8 @@ export function ApprovalCard(props: {
         <FeedbackOffer
           report={offer()}
           cut={cut()}
+          wholeRead={wholeRead()}
+          onRetryWhole={retryWhole}
           submitting={submitting()}
           sending={(submitting() && accepting()) || props.sending === true}
           onSend={() => void submit("accept")}
@@ -334,9 +378,35 @@ export function ApprovalCard(props: {
   );
 }
 
+const CUT_NOTE = {
+  loading: "prompt.approval.loadingWhole",
+  failed: "prompt.approval.wholeFailed",
+  unsupported: "prompt.approval.cut",
+} as const satisfies Record<WholeApprovalRead, AppTextKey>;
+
+function CutApprovalNote(props: { read: WholeApprovalRead | undefined }) {
+  const { t } = useText();
+  return (
+    <p class="approval-cut-note" role="status">
+      {t(props.read ? CUT_NOTE[props.read] : "prompt.approval.wholeInChat")}
+    </p>
+  );
+}
+
+function RetryWholeButton(props: { disabled: boolean; onRetry: () => void }) {
+  const { t } = useText();
+  return (
+    <Button variant="outline" size="sm" type="button" disabled={props.disabled} onClick={() => props.onRetry()}>
+      {t("common.tryAgain")}
+    </Button>
+  );
+}
+
 function FeedbackOffer(props: {
   report: FeedbackApproval;
   cut: boolean;
+  wholeRead: WholeApprovalRead | undefined;
+  onRetryWhole: () => void;
   submitting: boolean;
   sending: boolean;
   onSend: () => void;
@@ -375,6 +445,9 @@ function FeedbackOffer(props: {
           >
             {t("prompt.approval.report.dontSend")}
           </Button>
+          <Show when={props.wholeRead === "failed"}>
+            <RetryWholeButton disabled={busy()} onRetry={props.onRetryWhole} />
+          </Show>
           <Show when={!props.cut && !props.report.phone}>
             <Button variant="default" size="sm" type="button" disabled={busy()} onClick={() => props.onSend()}>
               {t("prompt.approval.report.send")}
@@ -388,7 +461,7 @@ function FeedbackOffer(props: {
         <Show when={text()}>{(body) => <p>{body()}</p>}</Show>
       </blockquote>
       <Show when={props.cut}>
-        <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+        <CutApprovalNote read={props.wholeRead} />
       </Show>
       <Show when={props.report.phone}>
         <p class="approval-cut-note">{t("prompt.approval.report.phoneOnly")}</p>

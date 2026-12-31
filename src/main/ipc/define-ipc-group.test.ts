@@ -18,9 +18,11 @@ import {
   parseGeminiLiveKey,
   parseGeminiLiveStart,
   parseGeminiLiveStop,
+  parseOptionalSpeechModelRequest,
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
+  parseTinyAsrPackRequest,
   parseVoiceApiKey,
   parseVoiceLiveStart,
   parseVoiceLiveStop,
@@ -31,6 +33,7 @@ import {
   parseVoiceSpeechCheck,
   parseVoiceStream,
   parseVoiceStreamAudio,
+  parseVoiceTurn,
 } from "./voice-inputs";
 
 const { registrations } = vi.hoisted(() => ({
@@ -76,11 +79,16 @@ function registerVoice(
     getModelStatus: handler(() => READY),
     getModelStatuses: handler(() => [READY]),
     prepareModel: handler(() => READY),
+    ensureDefaultModel: handler(() => undefined),
     downloadModel: payloadHandler(parseVoiceModelRequest, () => READY),
     cancelModelDownload: payloadHandler(parseVoiceModelRequest, () => READY),
     removeModel: payloadHandler(parseVoiceModelRequest, () => READY),
+    getTinyAsrPacks: handler(() => ["en-ru-uk"]),
+    removeTinyAsrPack: payloadHandler(parseTinyAsrPackRequest, () => ["en-ru-uk"]),
     getSettings: handler(() => ({ ...SETTINGS, saved: true })),
     setSettings: payloadHandler(parseVoiceSettings, (settings) => settings),
+    predictTurnEnd: payloadHandler(parseVoiceTurn, () => 0.9),
+    detectSpeech: payloadHandler(parseVoiceTurn, () => true),
     transcribe: withEvent
       ? eventPayloadHandler(decodeNote, (event, input) => transcribe(input, event))
       : payloadHandler(decodeNote, (input) => transcribe(input)),
@@ -93,10 +101,11 @@ function registerVoice(
     getSpeechSettings: handler(() => DEFAULT_SPEECH_SETTINGS),
     setSpeechSettings: payloadHandler(parseSpeechSettings, (settings) => settings),
     getSpeechModelStatus: handler(() => SPEECH_READY),
+    getSpeechModelStatuses: handler(() => [SPEECH_READY]),
     setSpeechApiKey: payloadHandler(parseSpeechApiKey, () => SPEECH_READY),
-    downloadSpeechModel: handler(() => SPEECH_READY),
-    cancelSpeechModelDownload: handler(() => SPEECH_READY),
-    removeSpeechModel: handler(() => SPEECH_READY),
+    downloadSpeechModel: payloadHandler(parseOptionalSpeechModelRequest, () => SPEECH_READY),
+    cancelSpeechModelDownload: payloadHandler(parseOptionalSpeechModelRequest, () => SPEECH_READY),
+    removeSpeechModel: payloadHandler(parseOptionalSpeechModelRequest, () => SPEECH_READY),
     speak: payloadHandler(parseSpeechInput, () => ({ pcm: new Uint8Array(2), sampleRate: 44_100 })),
     warmSpeech: handler(() => undefined),
     prepareAgent: payloadHandler(agentRequest(parseAgentId), () => undefined),
@@ -125,6 +134,18 @@ describe("IPC group registration", () => {
     expect(registrations.get("voice:get-model-status")?.(TRUSTED_EVENT)).toBe(READY);
     expect(registrations.get("voice:transcribe")?.(TRUSTED_EVENT, "a note")).toEqual({ text: "heard a note" });
     expect(registrations.has("voice:model-status")).toBe(false);
+  });
+
+  it.each([
+    ["Smart Turn", "voice:predict-turn-end", 0.9],
+    ["the speech check", "voice:detect-speech", true],
+  ])("only sends bounded PCM from a trusted renderer to %s", (_name, channel, answer) => {
+    registerVoice(() => ({ text: "" }));
+    const predict = registrations.get(channel);
+    expect(predict?.(TRUSTED_EVENT, new Uint8Array(256_000))).toBe(answer);
+    expect(() => predict?.(UNTRUSTED_EVENT, new Uint8Array(2))).toThrow("untrusted renderer");
+    for (const invalid of [null, [], new Uint8Array(), new Uint8Array(3), new Uint8Array(256_002)])
+      expect(() => predict?.(TRUSTED_EVENT, invalid)).toThrow("Invalid Smart Turn audio.");
   });
 
   it("keeps a bound handler behind the sender check", () => {
@@ -159,18 +180,23 @@ describe("IPC group registration", () => {
 it("only accepts browser profile access changes from the main frame of the main window", async () => {
   const state = { status: "ready", permissions: [], message: null, browserProfileAccess: false } as const;
   const change = vi.fn((browserProfileAccess: boolean) => Effect.succeed({ ...state, browserProfileAccess }));
+  const reset = vi.fn(() => Effect.void);
+  const openExternal = vi.fn(async () => undefined);
+  const onPermissionReset = vi.fn();
   registerIpcGroup(
     "computerUse",
     computerUseIpcHandlers({
       cuaDriver: { state: () => Effect.succeed(state), setBrowserProfileAccess: change },
       mainRendererIds: () => new Set([7]),
       hasScreenRecordingAccess: () => true,
-      openExternal: async () => undefined,
+      openExternal,
+      onPermissionReset,
       permissionHelp: {
-        rendererId: null,
+        rendererId: 19,
         show: () => Effect.void,
         close: () => undefined,
         permissionApp: () => Effect.succeed(null),
+        resetPermission: reset,
         startDrag: () => Effect.void,
         reveal: () => undefined,
         setGuideVisible: () => undefined,
@@ -187,4 +213,17 @@ it("only accepts browser profile access changes from the main frame of the main 
   expect(change).not.toHaveBeenCalled();
   await invoke(event, true);
   expect(change).toHaveBeenCalledWith(true);
+
+  const resetInvoke = registrations.get("computer-use:reset-permission");
+  if (!resetInvoke) throw new Error("Missing reset permission handler.");
+  expect(() => resetInvoke({ ...event, sender: { mainFrame, id: 8 } }, "accessibility")).toThrow(
+    "Expected the main or permission help window.",
+  );
+  expect(() => resetInvoke(event, "microphone")).toThrow("Unknown macOS permission.");
+  await resetInvoke({ senderFrame: mainFrame, sender: { mainFrame, id: 19 } }, "accessibility");
+  expect(reset).toHaveBeenCalledWith("accessibility", 19);
+  expect(openExternal).toHaveBeenCalled();
+  expect(onPermissionReset).toHaveBeenCalledWith(
+    expect.objectContaining({ permission: "accessibility", source: "help", result: "succeeded" }),
+  );
 });

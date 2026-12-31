@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,6 +29,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -56,6 +57,8 @@ const claudeSubagent = (folder: string, id: string) =>
   file(join(claudeConfig, "projects", folder, id, "subagents", "agent-1.jsonl"));
 const piFile = (name: string) => file(join(piAgent, "sessions", "--workspace--", name));
 
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -70,6 +73,7 @@ const agents = new AgentService({
   timezone: () => "UTC",
   studioShare: {
     request: unused,
+    explore: unused,
     removeAgent: (agentId) =>
       Effect.suspend(() => {
         removedShares.push(agentId);
@@ -92,6 +96,19 @@ const agents = new AgentService({
 
 function bind(threadId: string, provider: AgentProviderId, externalSessionId: string) {
   store.database.bindProviderSession({ threadId, provider, externalSessionId, model: "model", effort: "medium" });
+}
+
+function openBotCopies(threadId: string) {
+  const paths = store.database
+    .listProviderSessions(threadId)
+    .flatMap((session) => [
+      join(userData, "provider-handoffs", sha256(session.externalSessionId)),
+      join(userData, "provider-work-steps", sha256(session.externalSessionId)),
+      join(userData, "provider-work-steps", "v2", sha256(session.id)),
+    ])
+    .map((path) => file(path, "SECRET"));
+  assert.ok(paths.length > 0, "The thread has no session.");
+  return () => paths.filter((path) => existsSync(path)).length;
 }
 
 function extraThread(agentId: string, threadId: string) {
@@ -265,7 +282,11 @@ try {
   };
   const chatImport = stage(chattyThread);
   pass("the test stages one provider item of the chat", chatImport().items === 1);
+  const chatCopies = openBotCopies(chattyThread);
+  const sideCopies = openBotCopies("chatty-side-thread");
   await runCauseEffect(agents.deleteAgentHistory(chatty.id));
+  pass("Delete history of a chat deletes OpenBot's handoff and work-step files of each session", chatCopies() === 0);
+  pass("Delete history of a chat keeps the handoff and work-step files of a side thread", sideCopies() === 3);
   pass("Delete history of a chat deletes its active Claude transcript", !existsSync(chatFiles.active));
   pass("Delete history of a chat deletes the transcript of its earlier session", !existsSync(chatFiles.old));
   pass("Delete history of a chat keeps the transcript of a side thread", existsSync(chatFiles.side));
@@ -280,7 +301,9 @@ try {
   );
   bind(chattyThread, "claude", keptChat);
   const keptImport = stage(chattyThread);
+  const keptCopies = openBotCopies(chattyThread);
   await runCauseEffect(agents.deleteAgentHistory(chatty.id, "keep"));
+  pass("Delete history for an older client deletes OpenBot's handoff and work-step files", keptCopies() === 0);
   pass("Delete history for an older client keeps the Claude transcript", existsSync(chatFiles.kept));
   pass("Delete history for an older client deletes the staged provider items", keptImport().items === 0);
 
@@ -305,6 +328,36 @@ try {
     newSession.externalSessionId === newClaude && newSession.state === "active" && existsSync(newTurnFile),
   );
 
+  const threads = new AgentThreadStore(database);
+  const sideThread = (title: string) =>
+    threads.create({ agentId: chatty.id, origin: "user", title, titleSource: "agent" });
+  const removedThread = sideThread("Removed");
+  const keptThread = sideThread("Kept");
+  const threadFile = (index: number) => {
+    const id = `8888888${index}-8888-4888-8888-888888888888`;
+    return { id, path: chatFile(id) };
+  };
+  const [earlier, current, other] = [threadFile(0), threadFile(1), threadFile(2)];
+  const threadPi = piFile("2026-12-31T00-00-00-000Z_cccc.jsonl");
+  bind(removedThread.threadId, "claude", earlier.id);
+  bind(removedThread.threadId, "claude", current.id);
+  bind(removedThread.threadId, "pi", threadPi);
+  bind(removedThread.threadId, "codex", "codex-side-thread");
+  bind(keptThread.threadId, "claude", other.id);
+  await runCauseEffect(agents.deleteTask({ agentId: chatty.id, taskId: removedThread.taskId }));
+  const deadline = Date.now() + 10_000;
+  while ([earlier.path, current.path, threadPi].some((path) => existsSync(path)) && Date.now() < deadline)
+    await new Promise((done) => setTimeout(done, 20));
+  pass("the side thread is deleted", threads.task(removedThread.taskId) === null);
+  pass("the delete of a side thread deletes its active Claude transcript", !existsSync(current.path));
+  pass("the delete of a side thread deletes the transcript of its earlier session", !existsSync(earlier.path));
+  pass("the delete of a side thread deletes its Pi session file", !existsSync(threadPi));
+  pass("the delete of a side thread keeps the transcript of another side thread", existsSync(other.path));
+  pass(
+    "the delete of a side thread keeps the archive request of its Codex session",
+    readFileSync(join(userData, "provider-archive-retries.json"), "utf8").includes('"codex-side-thread":"archived-at:'),
+  );
+
   const channelId = randomUUID();
   const person = { id: "local", name: "Alex" };
   await runCauseEffect(
@@ -327,7 +380,9 @@ try {
   const channelThread = agents.channels.store.context(channelId, chatty.id).threadId;
   bind(channelThread, "claude", channelClaude);
   const channelImport = stage(channelThread);
+  const channelCopies = openBotCopies(channelThread);
   await runCauseEffect(agents.deleteChannelHistory(channelId));
+  pass("Delete history of a channel deletes OpenBot's handoff and work-step files", channelCopies() === 0);
   pass("Delete history of a channel deletes the member's Claude transcript", !existsSync(chatFiles.channel));
   pass("Delete history of a channel deletes the staged provider items", channelImport().items === 0);
   pass("Delete history of a channel keeps the transcript of the member's side thread", existsSync(chatFiles.side));

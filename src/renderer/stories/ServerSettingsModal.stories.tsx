@@ -1,3 +1,4 @@
+import { AVATAR_COLOR_PRESETS, avatarDefaultSeed } from "@openbot/brand/bloub-avatar";
 import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
@@ -21,6 +22,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { ServerBrowserProfilesOptions } from "../src/features/browser/ServerBrowserProfilesPanel";
 import { desktopEmailHost } from "../src/features/email/email-port";
+import { createHostedSiteApps } from "../src/features/servers/hosted-site-apps";
 import { OwnerTransferPrompt } from "../src/features/servers/OwnerTransferPrompt";
 import type { ServerAuditOptions } from "../src/features/servers/ServerAuditSection";
 import type { OwnerTransferCalls } from "../src/features/servers/ServerOwnerTransferSection";
@@ -30,11 +32,12 @@ import {
   STORY_AGENT_STATUS,
   STORY_AGENT_SUMMARIES,
   STORY_HOST_STATUS,
-  STORY_HOSTED_SITES,
   STORY_MODELS,
   STORY_PRESENCE,
   STORY_SERVER_AUDIT_ENTRIES,
+  STORY_SHARED_SITES,
 } from "../src/preview/fixtures";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { MANY_AGENTS } from "./marketplace-story-support";
 import {
   ServerSettingsStory,
@@ -177,14 +180,18 @@ export const RemoteMember: Story = {
   },
 };
 
+const sitesMock = createMockOpenBot({ sharedSites: STORY_SHARED_SITES }).api;
+
 export const Sites: Story = {
   args: {
     initialSection: "sites",
     hostedSites: {
-      api: {
-        list: async () => ({ sites: STORY_HOSTED_SITES.map((site) => ({ ...site })), limit: 3, used: 2 }),
-        delete: fn(async () => undefined),
-      },
+      api: sitesMock.hostedSites,
+      apps: createHostedSiteApps(() => STORY_SHARED_SITES[0]?.agentId, true, "local", {
+        share: sitesMock.gameStudio.share,
+        exploreHost: sitesMock.gameStudio.exploreHost,
+        app: sitesMock.gameStudio.app,
+      }),
       onOpenSite: fn(),
     },
   },
@@ -789,10 +796,23 @@ const STORY_MODEL_MIX: ReadonlyArray<Pick<ClientAgentSummary, "provider" | "mode
   { provider: "grok", model: "grok-4.7", reasoningEffort: "medium" },
 ];
 
-function storyAgentModels(): NonNullable<ServerSettingsModalProps["agentDefaults"]> {
-  const agents = MANY_AGENTS.map((agent, index) => ({
+const STORY_AGENT_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2f6f5e"/><circle cx="32" cy="32" r="16" fill="#f4d58d"/></svg>',
+)}`;
+
+const STORY_AVATAR_MIX: ReadonlyArray<(agentId: string) => Partial<ClientAgentSummary>> = [
+  (agentId) => ({ avatarSeed: avatarDefaultSeed(agentId, "glow"), avatarHue: null }),
+  () => ({ avatarHue: null, avatarColor: AVATAR_COLOR_PRESETS.grey }),
+  (agentId) => ({ avatarSeed: avatarDefaultSeed(agentId, "flat") }),
+  () => ({ avatarUrl: STORY_AGENT_PICTURE }),
+  () => ({ avatarHue: null }),
+];
+
+function storyAgentModels(mixedAvatars = false): NonNullable<ServerSettingsModalProps["agentDefaults"]> {
+  const agents = MANY_AGENTS.slice(0, mixedAvatars ? 20 : undefined).map((agent, index) => ({
     ...agent,
     ...STORY_MODEL_MIX[index % STORY_MODEL_MIX.length],
+    ...(mixedAvatars ? STORY_AVATAR_MIX[index % STORY_AVATAR_MIX.length]?.(agent.id) : {}),
   }));
   return {
     listAgents: async () => agents.map((agent) => ({ ...agent })),
@@ -801,9 +821,15 @@ function storyAgentModels(): NonNullable<ServerSettingsModalProps["agentDefaults
         getStatus: async () => STORY_AGENT_STATUS,
         listModels: async () => [STORY_NEWEST_MODEL, ...STORY_MODELS],
         listAgents: async () => agents.map((agent) => ({ ...agent })),
-        updateAgent: async ({ agentId, provider, model, reasoningEffort }) => {
-          const agent = agents.find((item) => item.id === agentId);
+        updateAgent: async (change) => {
+          const agent = agents.find((item) => item.id === change.agentId);
           if (!agent) return;
+          if ("avatarSeed" in change) {
+            const { avatarSeed, avatarHue = agent.avatarHue } = change;
+            Object.assign(agent, { avatarSeed, avatarHue });
+            return;
+          }
+          const { provider, model, reasoningEffort } = change;
           if (provider && model) Object.assign(agent, { provider, model });
           if (reasoningEffort) agent.reasoningEffort = reasoningEffort;
         },
@@ -816,6 +842,15 @@ export const AgentModels: Story = {
   render: (args) => (
     <>
       <ServerSettingsStory settings={{ ...args, initialSection: "agents", agentDefaults: storyAgentModels() }} />
+      <Toaster />
+    </>
+  ),
+};
+
+export const MixedAvatarStyles: Story = {
+  render: (args) => (
+    <>
+      <ServerSettingsStory settings={{ ...args, initialSection: "agents", agentDefaults: storyAgentModels(true) }} />
       <Toaster />
     </>
   ),

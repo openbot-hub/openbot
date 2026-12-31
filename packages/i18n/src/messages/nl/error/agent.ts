@@ -88,6 +88,8 @@ export const messages = {
     "Het gekozen model “{model}” van de agent is niet beschikbaar: {provider} biedt het niet aan. Gebruik een van deze waarden die {provider} voor dit model aanbiedt: {models}.",
   "error.agent.modelProviderMismatch": "Het gekozen model hoort niet bij die aanbieder.",
   "error.agent.modelNotListed": "Model “{model}” is niet beschikbaar. Beschikbare modellen: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Verbonden accounts die het kunnen uitvoeren: {accounts}. Roep start_task opnieuw aan met de provider en providerAccountId van een account om het te gebruiken.",
   "error.agent.modelEndpointLoading": "Model “{model}” is nog niet beschikbaar. {reason} Probeer het daarna opnieuw.",
   "error.agent.endpointLoading": "{runner} leest de laatste wijziging van dit endpoint wanneer de huidige taak stopt.",
   "error.agent.endpointWaitsForAgents":
@@ -119,11 +121,17 @@ export const messages = {
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je een nieuwe chat start.",
   "error.agent.stopBeforeClearContext":
     "De agent is bezig, of er wachten berichten in de wachtrij. Stop de agent en verwijder de wachtende berichten, of wacht tot hij klaar is. Start daarna een nieuwe chat.",
+  "error.agent.compactWhileWorking":
+    "De agent is bezig. Wacht tot hij klaar is of stop hem om de context te comprimeren.",
+  "error.agent.stopBeforeCompactContext":
+    "De agent is bezig of comprimeert zijn context, of er wachten berichten in de wachtrij. Stop de agent en verwijder de wachtende berichten, of wacht tot hij klaar is. Comprimeer daarna de context.",
   "error.agent.waitBeforeCompactContext":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de context comprimeert.",
   "error.agent.waitBeforeDeleteHistory":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de geschiedenis wist.",
   "error.agent.compactContextUnavailable": "Deze agent kan de context nu niet comprimeren.",
+  "error.agent.compactProviderUnavailable":
+    "De aanbieder van deze agent werkt nu niet. Vernieuw de aanbieders en comprimeer de context daarna opnieuw.",
   "error.agent.unknown": "Onbekende agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Alleen de gebruiker kan een agent Volledige toegang geven of Computerbesturing aanzetten. Vraag de gebruiker om dit te wijzigen in de instellingen van de agent.",
@@ -259,6 +267,8 @@ export const messages = {
     "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
+  "error.agent.localScriptsViewOnly":
+    "Deze agent staat lokale scripts alleen toe om naam, avatar en status te bekijken.",
   "error.agent.localScriptsRateLimited":
     "Lokale scripts hebben deze agent het afgelopen uur {limit} verzoeken voor berichten of routines gestuurd. Probeer het later opnieuw.",
   "error.agent.automationOff": "Deze agent staat niet toe dat lokale scripts de routines uitvoeren.",
@@ -328,6 +338,8 @@ export const messages = {
     "Het gebied valt niet binnen één beeldscherm. Gebruik bureaubladpunten binnen de grenzen van één beeldscherm uit list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot heeft geen toestemming voor schermopname. Vraag de gebruiker om Systeeminstellingen > Privacy en beveiliging > Scherm- en systeemaudio-opname te openen, OpenBot aan te zetten en OpenBot daarna te stoppen en opnieuw te openen.",
+  "error.agent.screenPermissionForUser":
+    "Sta in Systeeminstellingen toe dat OpenBot het scherm opneemt. Sluit OpenBot af en open het opnieuw.",
   "error.agent.screenCaptureListPermission":
     "OpenBot heeft nog geen toestemming voor schermopname en kan de vensters daarom niet tonen. Roep capture_screen aan met target screen om een scherm vast te leggen. De gebruiker keurt de opname eerst goed, daarna kan macOS de gebruiker om toestemming vragen.",
   "error.agent.screenCaptureEmptyWindows":

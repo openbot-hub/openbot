@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "טיוטות",
   "email.place.sent": "נשלחו",
   "email.place.archive": "ארכיון",
+  "email.place.junk": "ספאם",
   "email.place.folder": "תיקייה",
   "email.place.tag": "תגית",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "הסרת {address}",
   "email.compose.invalidRecipient": "{address} אינה כתובת אימייל תקינה",
   "email.compose.replyAll": "השב לכולם",
+  "email.compose.replyOnly": "מענה רק ל-{name}",
   "email.compose.attach": "צירוף קבצים",
   "email.compose.subject": "נושא",
   "email.compose.message": "הודעה",
@@ -230,6 +232,13 @@ export const messages = {
   "email.compose.senderReplaced": "נשלח מ-{address}",
   "email.compose.senderReplacedHint":
     "Gmail לא השתמש בכתובת {alias}. ב-Gmail, יש לבדוק שהיא נוספה ואומתה בהגדרות > חשבונות > שליחת דואר בתור.",
+  "email.compose.notInSent": "לא נשמר בנשלחו",
+  "email.compose.notInSentHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו.",
+  "email.compose.notInSentCopyHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו. יש עותק בארכיון.",
+  "email.compose.notInSentDraftHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו. הטיוטה האחרונה שנשמרה נמצאת בארכיון.",
   "email.compose.failed": "לא ניתן היה לשלוח את האימייל.",
   "email.compose.tooManyRecipients": "השתמשו בעד {limit} כתובות בשדות „אל”, „עותק” ו„עותק מוסתר”.",
   "email.compose.invalidRecipients": "יש לתקן את הכתובות באדום.",

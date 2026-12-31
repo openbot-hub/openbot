@@ -104,6 +104,8 @@ export const messages = {
     "קובץ העברה חייב להיות קטן מ-64 GB ומ-500,000 קבצים. יש לכבות את קובצי סביבת העבודה, או לייצא פחות סוכנים.",
   "error.import.transferHostUpdate":
     "שרת זה מקבל קובצי העברה קטנים מ-2 GB ומ-50,000 קבצים. יש לעדכן את השרת כדי לשלוח קובץ גדול יותר.",
+  "error.import.transferCopyHistoryUnavailable":
+    "אחד מהשרתים האלה לא יכול להעתיק היסטוריית צ'אטים. יש לעדכן בו את OpenBot, או לכבות את ״היסטוריית צ'אטים״.",
   "error.import.transferMessagesHostUpdate":
     "בשרת הזה פועלת גרסה ישנה יותר של OpenBot שלא יכולה לייבא הודעות של צ'אטים וערוצים. כדי לשמור אותן, יש לעדכן את השרת לפני ייבוא הקובץ הזה.",
   "error.import.transferAgentInvalid": "סוכן {number} בקובץ אינו תקין, ולכן הוא מדולג.",
@@ -164,6 +166,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
+  "error.import.transferMessagesMissing":
+    "{name}: חלק מההודעות חסרות בקובץ או שלא ניתן לקרוא אותן. שאר ההודעות מיובאות. אין למחוק עדיין את המקור.",
+  "error.import.transferMessagesTooLarge": "{name}: חלק מההודעות גדולות מדי להעברה, ולכן אינן בקובץ.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",
   "error.import.transferDiskFull": "אין מספיק מקום פנוי בדיסק של השרת עבור קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
   "error.import.transferQuotaReached":

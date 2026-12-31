@@ -28,10 +28,29 @@ export const messages = {
   "prompt.approval.deny": "Weigeren",
   "prompt.approval.cut":
     "Deze kaart toont alleen het begin van het verzoek en biedt daarom alleen Weigeren. Verschijnt Toestaan niet snel, werk OpenBot dan bij op de server.",
+  "prompt.approval.loadingWhole": "Volledig verzoek laden…",
+  "prompt.approval.wholeFailed":
+    "OpenBot kon het volledige verzoek niet laden. Het is misschien te lang om te tonen. Probeer het opnieuw, of weiger het en vraag de agent om een korter verzoek.",
+  "prompt.approval.wholeInChat":
+    "Deze kaart toont alleen het begin van het verzoek, dus je kunt het alleen weigeren. Open de chat van de agent om het volledige verzoek te laden.",
   "prompt.approval.skill.replaceTitle": "De vaardigheid {skill} vervangen door v{version}?",
   "prompt.approval.skill.removeTitle": "De vaardigheid {skill} verwijderen?",
   "prompt.approval.skill.editsLost": "Je wijzigingen in {files} gaan verloren.",
   "prompt.approval.skill.keepEdits": "Wijzigingen houden",
+  "prompt.approval.workflow.createTitle": "{title} maken?",
+  "prompt.approval.workflow.changeTitle": "{title} wijzigen?",
+  "prompt.approval.workflow.create": "Workflow maken",
+  "prompt.approval.workflow.approve": { one: "{count} wijziging goedkeuren", other: "{count} wijzigingen goedkeuren" },
+  "prompt.approval.workflow.added": "Toegevoegd",
+  "prompt.approval.workflow.changed": "Gewijzigd",
+  "prompt.approval.workflow.removed": "Verwijderd",
+  "prompt.approval.workflow.before": "Voor:",
+  "prompt.approval.workflow.after": "Na:",
+  "prompt.approval.workflow.name": "Naam",
+  "prompt.approval.workflow.connections": "Verbindingen",
+  "prompt.approval.workflow.layout": "Plaats van de stappen",
+  "prompt.approval.workflow.showAll": "Alle wijzigingen tonen",
+  "prompt.approval.workflow.showLess": "Minder tonen",
   "prompt.approval.report.bugHeadline": "Een bug gevonden? Laten we hem oplossen.",
   "prompt.approval.report.ideaHeadline": "Een idee? Laten we het waarmaken.",
   "prompt.approval.report.dontSend": "Niet nu",
@@ -111,6 +130,8 @@ export const messages = {
     other: "Deze {count} video's kosten {cost}. Je hebt {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Deze afbeeldingen en video's kosten {cost}. Je hebt {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Gratis credits ({free}) gelden niet voor {model}.",
+  "prompt.creditsHold.freeNotForModels": "Gratis credits ({free}) gelden niet voor deze modellen.",
   "prompt.creditsHold.agentsOffAdmin":
     "Agents op deze server kunnen geen credits gebruiken. Zet dit aan om door te gaan.",
   "prompt.creditsHold.agentsOffMember":

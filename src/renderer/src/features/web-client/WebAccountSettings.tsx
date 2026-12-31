@@ -1,4 +1,14 @@
 import { type AppAppearance, isAppAppearance } from "@openbot/contracts/app-appearance";
+import "../settings/settings-mobile-connect.css";
+import "@openbot/ui/features/settings/profile.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
+import "@openbot/ui/features/settings/sound-choice-select.css";
+import "@openbot/ui/features/settings/agent-voices.css";
+import "@openbot/ui/features/settings/talk-key-recorder.css";
+import "@openbot/ui/features/settings/keyboard-shortcuts.css";
+import "@openbot/ui/features/settings/notification-matrix.css";
+import "@openbot/ui/features/settings/notification-rules.css";
+import "@openbot/ui/features/referral/referral.css";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { AvatarColor, CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
@@ -62,22 +72,26 @@ import { MotionSwitches } from "../settings/MotionSwitches";
 import { createProfileActivityStore } from "../settings/profile-activity-store";
 import { renderProfileShareImage } from "../settings/profile-share-image";
 import { SettingsKeyboardTab } from "../settings/SettingsKeyboardTab";
+import { PreferredLanguagesRow } from "../settings/VoiceLanguageRow";
+import { VoiceLanguagesDialog } from "../settings/VoiceLanguagesDialog";
 import type { UsagePort } from "../usage/usage-port";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
 import { setWebChatBackground, useWebChatBackground } from "./web-chat-background";
 import {
   setWebGeminiLive,
+  setWebLiveLanguages,
   setWebLiveModel,
   setWebLiveVoice,
   useWebGeminiLive,
   useWebLiveVoice,
+  webLiveLanguages,
   webLiveModel,
 } from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
 
 const TABS = ["profile", "preferences", "proactivity", "keyboard", "referral"] as const;
-type WebAccountSettingsTab = (typeof TABS)[number];
+export type WebAccountSettingsTab = (typeof TABS)[number];
 
 const TAB_ITEMS = {
   profile: {
@@ -116,6 +130,8 @@ export interface WebAccountSettingsProps {
   onOpenChange: (open: boolean) => void;
   page: SettingsPagePlacement | undefined;
   account: CentralAuthUser;
+  licensed: boolean;
+  licenseOrganizations: readonly string[];
   calls: WebAccountCalls;
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   language: AppLanguage;
@@ -129,6 +145,8 @@ export interface WebAccountSettingsProps {
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
   keyboardFocusRequest?: number | null | undefined;
   followUpsFocusRequest?: number | null | undefined;
+  liveVoiceFocusRequest?: number | null | undefined;
+  tabFocusRequest?: { tab: WebAccountSettingsTab; nonce: number } | null | undefined;
   extensionSignInReloadKey?: unknown;
   server: ServerSummary | undefined;
   usage: UsagePort;
@@ -159,6 +177,8 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const textStyle = useTextStyle();
   const webLiveVoice = useWebLiveVoice();
   const webGeminiLive = useWebGeminiLive();
+  const spokenLanguages = () => webLiveLanguages() ?? [];
+  const [editsLanguages, setEditsLanguages] = createSignal(false);
   const talkKey = useVoiceTalkKey();
   const [soundChoice, setSoundChoice] = createSignal(readActionSoundChoice());
   const readSoundSettings = () => {
@@ -192,6 +212,10 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => props.referral,
     () => props.open && activeTab() === "referral",
   );
+  const openBilling = () => {
+    props.onOpenChange(false);
+    props.onOpenBilling();
+  };
   const navItem = () => TAB_ITEMS[activeTab()];
   const visibleTabs = () => TABS.filter((tab) => tab !== "proactivity" || props.followUpSettings !== undefined);
   const openFocusRequest = () => (props.open ? (props.notificationFocusRequest ?? null) : null);
@@ -205,6 +229,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     const request = openFocusRequest();
     return request && !focusOnRules(request.serverId) ? request : null;
   };
+  createEffect(
+    () => (props.open ? props.tabFocusRequest : null),
+    (request) => {
+      if (request) setActiveTab(request.tab);
+    },
+  );
   createEffect(
     () => (props.open ? props.notificationFocusRequest : null),
     (request) => {
@@ -221,6 +251,16 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => (props.open ? props.followUpsFocusRequest : null),
     (request) => {
       if (request) setActiveTab("proactivity");
+    },
+  );
+  let liveVoiceCard: HTMLDivElement | undefined;
+  createEffect(
+    () => (props.open ? props.liveVoiceFocusRequest : null),
+    (request) => {
+      if (!request) return;
+      setActiveTab("preferences");
+      const frame = requestAnimationFrame(() => liveVoiceCard?.scrollIntoView({ block: "center" }));
+      return () => cancelAnimationFrame(frame);
     },
   );
   createEffect(
@@ -268,15 +308,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               })}
             </Tabs.List>
             <div class="settings-modal-nav">
-              <Button
-                variant="ghost"
-                type="button"
-                class="settings-modal-nav-item"
-                onClick={() => {
-                  props.onOpenChange(false);
-                  props.onOpenBilling();
-                }}
-              >
+              <Button variant="ghost" type="button" class="settings-modal-nav-item" onClick={openBilling}>
                 <CreditCard aria-hidden="true" />
                 <span>{t("account.menu.billing")}</span>
               </Button>
@@ -288,10 +320,13 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            licensed={props.licensed}
+            licenseOrganizations={props.licenseOrganizations}
             activity={props.server ? profileActivity : undefined}
             canListSessions
             canRevokeSession
             onSignOut={props.onSignOut}
+            onOpenBilling={openBilling}
             accountDeletion={props.calls.accountDeletion}
             extensionSignIn={extensionSignIn}
             extensionSignInReloadKey={props.extensionSignInReloadKey}
@@ -443,7 +478,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             </ItemGroup>
           </SettingsSection>
           <SettingsSection title={t("settings.voice.live.section")}>
-            <ItemGroup class="settings-modal-card">
+            <ItemGroup
+              ref={(element: HTMLDivElement) => {
+                liveVoiceCard = element;
+              }}
+              class="settings-modal-card"
+            >
               <SwitchField
                 checked={webLiveVoice()}
                 onChange={(checked) => setWebLiveVoice(checked)}
@@ -456,6 +496,22 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 selectMount={modalElement}
                 onChange={setWebLiveModel}
               />
+              <Show when={webGeminiLive() || spokenLanguages().length > 0}>
+                <PreferredLanguagesRow
+                  languages={spokenLanguages()}
+                  description={t("settings.voice.languages.liveDescription")}
+                  disabled={!webLiveVoice() && !webGeminiLive()}
+                  onEdit={() => setEditsLanguages(true)}
+                />
+                <Show when={editsLanguages()}>
+                  <VoiceLanguagesDialog
+                    chosen={spokenLanguages()}
+                    canBeAutomatic={webGeminiLive()}
+                    onChange={setWebLiveLanguages}
+                    onClose={() => setEditsLanguages(false)}
+                  />
+                </Show>
+              </Show>
               <Show when={props.liveVoiceAccount}>
                 {(choice) => (
                   <LiveVoiceAccountRow choice={choice()} disabled={!webLiveVoice()} selectMount={modalElement} />

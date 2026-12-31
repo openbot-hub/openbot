@@ -468,7 +468,7 @@ and restart recovery use the explicit execution thread. These internal execution
 create extra navigation entries. The per-agent drain scheduler remains the authority for work.
 
 `ChannelService` selects the owners of a request. A selected recipient has priority, followed by the
-task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
+member whose words a reply quotes, the task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
 open task or to the open root tasks that several members own for one request, and a channel with one
 available member. These selections use no model. Other requests use
 the lead's provider, model, and reasoning setting in a separate session with no work tools. The
@@ -527,7 +527,9 @@ parser does not change. A routine run reads its text in the same way. A request 
 member does not continue the task of the message it replies to. A reply that names one member does not
 move a task that another member works on (`workForRecipient`): the named member gets the message in its own
 open part of that task, or in a new task, and the other member goes on. A stopped or failed task, and
-a task that waits for a retry or for a usage limit, moves to the named member. "continue" (or "resume", "go on",
+a task that waits for a retry or for a usage limit, moves to the named member. A reply that names nobody and quotes the
+words of a member names that member (`answerAuthor`), also when another member owns the task now. It goes to the owner
+of the task when the quoted member cannot take work, or when the quoted message gives work to a member. "continue" (or "resume", "go on",
 "keep going") continues each stopped root task of the newest request that has one. A failed root
 task continues only when no root task is stopped. When the message has a recipient, that member's
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
@@ -593,6 +595,10 @@ message. Inside a channel task, `send_to_channel` is refused; use `channel_assig
 `channel_transfer`. It is also refused in an external chat thread and in a turn that answers a
 teammate request from one (`answersMessagingRequest`): the channel result comes back to the agent,
 not to the external chat, so the person would get no answer (#6160).
+
+An ID that no channel has, but that is almost the ID of one open channel, posts nothing: the error names
+that channel and its ID (`nearChannelMessage`, #45430). `update_channel` does the same, also for an
+archived channel. The tools never act on the near match.
 
 With `note: true`, `send_to_channel` posts a note, not a request (`ChannelService.postAgentNote`,
 #29803): a progress update or a notice that needs no work. A note is a finished message of the agent
@@ -789,7 +795,8 @@ a resource are read again, so the note stays current.
 
 A running task gets the wait `service-silent` when its model service sent nothing for the time after
 which the agent's own chat shows "No answer yet" (#43602): a third of the time limit of the turn, and
-at least 2 minutes (`turn-silence.ts`), so 10 minutes for a custom provider that runs in OpenCode. `service` is the name of the custom provider, or of the provider. An open
+at least 2 minutes (`turn-silence.ts`), so 10 minutes for a custom provider that runs in OpenCode. While Grok
+compacts its context, the time is 5 minutes (`ACP_COMPACTION_SILENCE_NOTICE_MS`, #44248). `service` is the name of the custom provider, or of the provider. An open
 tool, a question, a retry or subagent work is not silence. `SilentTurns` checks each 5 seconds and
 publishes the channel when the silence starts or ends. The turn does not go in `silentTurns` of the
 runtime snapshot, which is only for the agent's own chat. The desktop, the web client and the phone show
@@ -885,8 +892,16 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   channels. `readChannelThreadPages` reads all of them.
 - A client without the capability never gets a thread as a channel. The host puts the agent contexts of
   the threads in `ChannelSummary.threads` of the parent, so the client shows their approvals and questions
-  in the channel. A change of a thread also sends the sync row of its channel to these clients. The phone app, the watch and the browser extension have no thread view, so the capability
-  is in `TEAM_COMPUTER_ONLY_CAPABILITIES`.
+  in the channel. A change of a thread also sends the sync row of its channel to these clients. The
+  watch and the browser extension have no thread view, so the capability is in
+  `TEAM_THREAD_VIEW_CAPABILITIES`: only the web client, the desktop and the phone app offer it.
+- The phone app reads the threads from the `channel-threads.v1` sync collection, so a busy host sends
+  only the rows that change. A host without the collection answers `sync-unavailable`, and the phone
+  then reads the pages of `/v1/channel-threads/list`, at most once each 3 seconds. The host marks all
+  threads of a channel only when its members or its archived state change. `MobileChannelStore` adds
+  the unread count, the running tasks and the agent contexts of the threads to `ChannelState.channels`,
+  so the home list, the badge, the watch and CarPlay show work in a thread as work in its channel.
+  `channelView` gives the channel or the thread without this sum.
 - An instance transfer does not carry the threads. The export says so for each channel that has some.
 
 `bun run test:channel-threads` checks the store, the service and the old-client view.
@@ -905,8 +920,9 @@ refused erases nothing, and no thread can be made while the channel is deleted.
 | `channel_history` page | 24,000 characters (`HISTORY_PAGE_CHARACTERS`); a longer message is cut at 16,000 | `boundedHistoryPage` |
 | Handoff of an agent in the packet | 24,000 characters (`HANDOFF_INSTRUCTION_CHARACTERS`): 18,000 first and 6,000 last | `cutInstruction` |
 | Instruction of a task this task waits for | 500 characters (`DEPENDENCY_INSTRUCTION_CHARACTERS`) | `channel-history.ts` |
-| Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again. Not for a provider that reports usage only at turn end (`usageOnlyAtTurnEnd`, OpenCode) | `ContextCompaction` |
-| Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again | `ContextCompaction` |
+| Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again. Not for a provider that reports usage only at turn end (`usageOnlyAtTurnEnd`, OpenCode). Pi reports the size after the first model call that follows a compaction | `ContextCompaction` |
+| Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again. A compaction that a Pi extension cancels does not count and shows no notice, except as the answer to **Compact now**. OpenBot asks again after the chat grows by 5% (#44720) | `ContextCompaction` |
+| Turn stops after repeated compactions | at the 3rd compaction that the provider starts, when the chat grew by less than 5% after each of the 2 before it. ChatGPT also reports the removal of old audio (more than 64 MB decoded, about 23 minutes) as a compaction. Such a compaction does not count when the model hears audio, it took less than 2 seconds, and the last size is under 70% of the known Codex limit (#45584) | `ContextCompaction`, `TurnLifecycle` |
 | New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403 or a `cyberPolicy` safety block) the compaction that Codex runs in the turn of that message. A `misalignmentPolicyViolation` stops the chat: no new session. The session stays when it refuses a compaction that OpenBot started | `TurnLifecycle` |
 | Retry notice | at the 3rd provider retry; at 50% or more, a compaction before the next turn | `TurnLifecycle` |
 
@@ -1049,8 +1065,10 @@ would hold the next messages and a provider change. A turn that answers a messag
 does a turn whose known origin is another open task. A known origin in another task that is no
 longer open also keeps the turn, unless a stopped message of the same agent waits behind it. A peer
 cannot end the work of an agent that they have no chat access to, or that left the channel. The
-clients show Cancel without a confirmation, once for each run, and only on a host that advertises
-`channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart recovery checks
+clients show Cancel once for each run, and only on a host that advertises `channel-task-cancel-v1`; a
+host rejects `cancel` from a peer without it. The desktop app and the web client always ask before a
+cancel. When other work of the run is open (`cancelEndsOtherChannelWork`), their dialog says that the
+whole request ends, and the phone app asks too. Restart recovery checks
 accepted provider work before retrying. Unknown outcomes require attention. Command, assignment, and
 result IDs prevent duplicate dispatch and visible results; external side effects do not have an
 exactly-once guarantee.
@@ -1122,8 +1140,10 @@ channel then shows the approvals and browser steps of those threads, and the age
 not. An older host gives no threads: the channel shows the approvals of the members that run one of
 its tasks, as before. A member with a request in the channel shows as waiting there, with the reason
 of the request. The agent's own chat does not show a turn of another thread (the activity keeps the
-`threadId` of its events); for a channel thread, a card under the chat names the channel and opens it. Its home row says that it waits
-in that channel in place of its last message (`useWaitingChannel`).
+`threadId` of its events); for a channel thread, a card under the chat names the channel and opens it. The phone home
+shows such a request under the channel in "Needs you" (`useChannelRequests`), with the agent and the thread
+on each item, as the desktop sidebar does. The agent's own row does not wait for it: it shows as working
+and opens the agent's chat (`useActivityOutsideChannels`).
 The channel header always has the browser button. It opens the browser of the member that asks for
 a browser step, else of the lead, else of the first member. In a channel with more than one member,
 the agent in the browser header is a glass button with a menu that switches to the browser of any
@@ -1358,6 +1378,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
   session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
   (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  A work note that the same rule (`isQuietAnswer`) makes quiet does not go into the "Working on it…" post:
+  the post keeps the earlier text and its Stop, and the next normal note shows again (#46481).
   Some models write a note about their own silence in place of the token, such as "I ended the turn with
   no text, as instructed." In a direct chat on a personal number, where the answer shows as a message from
   the owner, an answer is also quiet when it is only one short line of a known form: such a note, an
@@ -1550,9 +1572,10 @@ is one linked number (`workspace_id` is the number in digits).
   arrives late is in the agent's context and a reply to it reaches the agent. OpenBot does not send it
   again by itself, so a post that arrives late is not doubled. File uploads and other posts still count
   as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
-  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
-  nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
-  only some of the devices. When the answer lists the number of the recipient with an empty device list
+  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient
+  (in the "Message yourself" chat: no device of this number other than OpenBot), nothing goes out and
+  the send fails with `WhatsAppNoDeviceList` (`no_device_list`). When there is no answer, it never goes
+  to only some of the devices. When the answer lists the number of the recipient with an empty device list
   and no LID, the number has no WhatsApp account, for example because the contact was saved without its
   country code. The send then fails with `no_account`, as the account check before the post does: it is
   refused, not tried again, and the agent tells the user to correct the number. For `no_device_list`,

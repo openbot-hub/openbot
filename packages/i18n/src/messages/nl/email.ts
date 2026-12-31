@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Concepten",
   "email.place.sent": "Verzonden",
   "email.place.archive": "Archief",
+  "email.place.junk": "Spam",
   "email.place.folder": "Map",
   "email.place.tag": "Tag",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} verwijderen",
   "email.compose.invalidRecipient": "{address} is geen geldig e-mailadres",
   "email.compose.replyAll": "Allen antwoorden",
+  "email.compose.replyOnly": "Alleen {name} beantwoorden",
   "email.compose.attach": "Bestanden bijvoegen",
   "email.compose.subject": "Onderwerp",
   "email.compose.message": "Bericht",
@@ -230,6 +232,13 @@ export const messages = {
   "email.compose.senderReplaced": "Verstuurd vanaf {address}",
   "email.compose.senderReplacedHint":
     "Gmail heeft {alias} niet gebruikt. Controleer in Gmail of het adres is toegevoegd en geverifieerd via Instellingen > Accounts > E-mail verzenden als.",
+  "email.compose.notInSent": "Niet bewaard in Verzonden",
+  "email.compose.notInSentHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden.",
+  "email.compose.notInSentCopyHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Er staat een kopie in Archief.",
+  "email.compose.notInSentDraftHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Het laatst bewaarde concept staat in Archief.",
   "email.compose.failed": "Kan de e-mail niet versturen.",
   "email.compose.tooManyRecipients": "Gebruik maximaal {limit} adressen in Aan, Cc en Bcc.",
   "email.compose.invalidRecipients": "Corrigeer de rode adressen.",

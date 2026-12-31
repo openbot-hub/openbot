@@ -28,10 +28,32 @@ export const messages = {
   "prompt.approval.deny": "Refuser",
   "prompt.approval.cut":
     "Cette carte n’affiche que le début de la demande : elle propose donc seulement Refuser. Si Autoriser n’apparaît pas bientôt, mettez à jour OpenBot sur le serveur.",
+  "prompt.approval.loadingWhole": "Chargement de la demande complète…",
+  "prompt.approval.wholeFailed":
+    "OpenBot n'a pas pu charger la demande complète. Elle est peut-être trop longue à afficher. Réessayez, ou refusez-la et demandez à l'agent une demande plus courte.",
+  "prompt.approval.wholeInChat":
+    "Cette carte n'affiche que le début de la demande et ne permet donc que de la refuser. Ouvrez le chat de l'agent pour charger la demande complète.",
   "prompt.approval.skill.replaceTitle": "Remplacer la compétence {skill} par la v{version} ?",
   "prompt.approval.skill.removeTitle": "Retirer la compétence {skill} ?",
   "prompt.approval.skill.editsLost": "Vos modifications dans {files} seront perdues.",
   "prompt.approval.skill.keepEdits": "Garder mes modifications",
+  "prompt.approval.workflow.createTitle": "Créer {title} ?",
+  "prompt.approval.workflow.changeTitle": "Modifier {title} ?",
+  "prompt.approval.workflow.create": "Créer le workflow",
+  "prompt.approval.workflow.approve": {
+    one: "Approuver {count} modification",
+    other: "Approuver {count} modifications",
+  },
+  "prompt.approval.workflow.added": "Ajouté",
+  "prompt.approval.workflow.changed": "Modifié",
+  "prompt.approval.workflow.removed": "Supprimé",
+  "prompt.approval.workflow.before": "Avant :",
+  "prompt.approval.workflow.after": "Après :",
+  "prompt.approval.workflow.name": "Nom",
+  "prompt.approval.workflow.connections": "Connexions",
+  "prompt.approval.workflow.layout": "Position des étapes",
+  "prompt.approval.workflow.showAll": "Afficher toutes les modifications",
+  "prompt.approval.workflow.showLess": "Afficher moins",
   "prompt.approval.report.bugHeadline": "Un bug ? Corrigeons-le.",
   "prompt.approval.report.ideaHeadline": "Une idée ? Concrétisons-la.",
   "prompt.approval.report.dontSend": "Pas maintenant",
@@ -111,6 +133,8 @@ export const messages = {
     other: "Ces {count} vidéos coûtent {cost}. Vous avez {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Ces images et vidéos coûtent {cost}. Vous avez {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Les crédits gratuits ({free}) ne sont pas valables pour {model}.",
+  "prompt.creditsHold.freeNotForModels": "Les crédits gratuits ({free}) ne sont pas valables pour ces modèles.",
   "prompt.creditsHold.agentsOffAdmin":
     "Les agents de ce serveur ne peuvent pas utiliser de crédits. Activez cette option pour continuer.",
   "prompt.creditsHold.agentsOffMember":

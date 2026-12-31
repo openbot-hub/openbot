@@ -30,6 +30,7 @@ export const messages = defineMessages("email", {
   "email.place.drafts": "Drafts",
   "email.place.sent": "Sent",
   "email.place.archive": "Archive",
+  "email.place.junk": "Spam",
   "email.place.folder": "Folder",
   "email.place.tag": "Tag",
 
@@ -195,6 +196,7 @@ export const messages = defineMessages("email", {
   "email.compose.removeRecipient": "Remove {address}",
   "email.compose.invalidRecipient": "{address} is not a valid email address",
   "email.compose.replyAll": "Reply all",
+  "email.compose.replyOnly": "Reply only to {name}",
   "email.compose.attach": "Attach files",
   "email.compose.subject": "Subject",
   "email.compose.message": "Message",
@@ -229,6 +231,13 @@ export const messages = defineMessages("email", {
   "email.compose.senderReplaced": "Sent from {address}",
   "email.compose.senderReplacedHint":
     "Gmail did not use {alias}. In Gmail, check that it is added and verified in Settings > Accounts > Send mail as.",
+  "email.compose.notInSent": "Not saved in Sent",
+  "email.compose.notInSentHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent.",
+  "email.compose.notInSentCopyHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. A copy is in Archive.",
+  "email.compose.notInSentDraftHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. Its last saved draft is in Archive.",
   "email.compose.failed": "The email could not be sent.",
   "email.compose.tooManyRecipients": "Use {limit} addresses or fewer in To, Cc and Bcc.",
   "email.compose.invalidRecipients": "Correct the addresses in red.",

@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "草稿",
   "email.place.sent": "已发送",
   "email.place.archive": "归档",
+  "email.place.junk": "垃圾邮件",
   "email.place.folder": "文件夹",
   "email.place.tag": "标签",
 
@@ -193,6 +194,7 @@ export const messages = {
   "email.compose.removeRecipient": "移除 {address}",
   "email.compose.invalidRecipient": "{address} 不是有效的邮箱地址",
   "email.compose.replyAll": "全部回复",
+  "email.compose.replyOnly": "仅回复 {name}",
   "email.compose.attach": "附加文件",
   "email.compose.subject": "主题",
   "email.compose.message": "正文",
@@ -227,6 +229,12 @@ export const messages = {
   "email.compose.senderReplaced": "已从 {address} 发送",
   "email.compose.senderReplacedHint":
     "Gmail 没有使用 {alias}。请在 Gmail 的“设置 > 账号 > 用这个地址发送邮件”中检查它是否已添加并通过验证。",
+  "email.compose.notInSent": "未保存到已发送",
+  "email.compose.notInSentHint": "您发给 {recipient} 的邮件已发送。请勿再次发送。OpenBot 无法在已发送中保存副本。",
+  "email.compose.notInSentCopyHint":
+    "您发给 {recipient} 的邮件已发送。请勿再次发送。OpenBot 无法在已发送中保存副本。归档中有一份副本。",
+  "email.compose.notInSentDraftHint":
+    "您发给 {recipient} 的邮件已发送。请勿再次发送。OpenBot 无法在已发送中保存副本。最后保存的草稿在归档中。",
   "email.compose.failed": "无法发送邮件。",
   "email.compose.tooManyRecipients": "收件人、抄送和密送中最多使用 {limit} 个地址。",
   "email.compose.invalidRecipients": "请更正标为红色的地址。",

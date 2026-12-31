@@ -45,6 +45,7 @@ import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository
 import { gc } from "bun";
 import { Effect, Scope } from "effect";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
+import { HistoryTools } from "../src/backend/agent/history-tools";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -198,6 +199,8 @@ class FakeSocket implements WhatsAppSocket {
   readonly #phone: FakePhone;
   readonly config: UserFacingSocketConfig;
   ended = false;
+  readonly presences: string[] = [];
+  failUnavailable = false;
   user: { id: string } | undefined;
   readonly ev = {
     on: <T extends keyof BaileysEventMap>(event: T, listener: (arg: BaileysEventMap[T]) => void) => {
@@ -270,6 +273,12 @@ class FakeSocket implements WhatsAppSocket {
 
   receive(messages: WAMessage[], type: "notify" | "append" = "notify"): void {
     this.emit("messages.upsert", { messages, type });
+  }
+
+  async sendPresenceUpdate(type: "available" | "unavailable"): Promise<void> {
+    if (this.ended) throw new Error("socket closed");
+    if (type === "unavailable" && this.failUnavailable) throw new Error("not sent");
+    this.presences.push(type);
   }
 
   async sendMessage(jid: string, content: AnyMessageContent, options?: MiscMessageGenerationOptions) {
@@ -461,6 +470,34 @@ function message(input: {
   };
 }
 
+function opusHeader(channels: number): Buffer {
+  const header = Buffer.alloc(19);
+  header.write("OpusHead");
+  header.writeUInt8(1, 8);
+  header.writeUInt8(channels, 9);
+  header.writeUInt32LE(48_000, 12);
+  return header;
+}
+
+function vorbisHeader(): Buffer {
+  const header = Buffer.alloc(30);
+  header.writeUInt8(1, 0);
+  header.write("vorbis", 1);
+  header.writeUInt8(1, 11);
+  header.writeUInt32LE(48_000, 12);
+  header.writeUInt8(1, 29);
+  return header;
+}
+
+function oggFile(streamHeader: Buffer): Buffer {
+  const page = Buffer.alloc(28);
+  page.write("OggS");
+  page.writeUInt8(2, 5);
+  page.writeUInt8(1, 26);
+  page.writeUInt8(streamHeader.length, 27);
+  return Buffer.concat([page, streamHeader]);
+}
+
 type InboundContext = Parameters<typeof whatsAppInbound>[1];
 
 function inboundContext({
@@ -519,8 +556,8 @@ const makeSignalRepository = () => {
   throw new Error("Not used by the fake socket.");
 };
 
-function linkedStore(name: string, device = 9, now?: () => number): WhatsAppAuthStore {
-  const store = WhatsAppAuthStore.open({ path: join(root, name), key: newStoreKey(), ...(now ? { now } : {}) });
+function linkedStore(name: string, device = 9, now?: () => number, key = newStoreKey()): WhatsAppAuthStore {
+  const store = WhatsAppAuthStore.open({ path: join(root, name), key, ...(now ? { now } : {}) });
   store.creds.me = { id: `${OWNER}:${device}@s.whatsapp.net` };
   store.saveCreds();
   return store;
@@ -528,6 +565,7 @@ function linkedStore(name: string, device = 9, now?: () => number): WhatsAppAuth
 
 interface Booted {
   agents: AgentService;
+  store: AgentStore;
   messaging: MessagingService;
   runtime: WhatsAppRuntime;
   mailbox: MailboxStore;
@@ -576,7 +614,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
   });
   await runCauseEffect(messaging.start());
   try {
-    return await use({ agents, messaging, runtime, mailbox, database });
+    return await use({ agents, store, messaging, runtime, mailbox, database });
   } finally {
     await runCauseEffect(messaging.stop());
     await runCauseEffect(agents.stop());
@@ -833,7 +871,7 @@ async function run() {
     again.close();
   });
 
-  await boot(async ({ agents, messaging, runtime, mailbox, database }) => {
+  await boot(async ({ agents, store, messaging, runtime, mailbox, database }) => {
     await step("link without network: the link fails as unavailable, not as an expired code", async () => {
       phone.offline = true;
       await runCauseEffect(messaging.startWhatsAppLink(parseStartWhatsAppLinkInput({ method: "qr", ownNumber: true })));
@@ -1635,6 +1673,38 @@ async function run() {
     });
 
     await step(
+      "own chat history: the agent's chat list names the owner's chat, and its read has both sides",
+      async () => {
+        const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER_JID, "dm");
+        assert.ok(link, "No conversation for the owner's chat.");
+        const reply = "Your calendar is free tomorrow.";
+        await postAs(agents, link.agentId, OWNER_JID, reply);
+        const history = new HistoryTools({
+          store,
+          redact: (text) => text,
+          capturedSteps: () => Effect.succeed(null),
+          pageText: () => Effect.succeed(null),
+          recentThreads: () => [],
+          externalChats: (agentId) => agents.messaging.externalChats(agentId),
+        });
+        const listed = await runCauseEffect(history.threads(link.agentId, "thread-own-chat-e2e", {}));
+        const list = JSON.parse(listed.contentItems[0]?.text ?? "{}");
+        assert.ok(isDynamicRecord(list), "The chat list is not an object.");
+        const chats = Array.isArray(list.externalChats) ? list.externalChats.filter(isDynamicRecord) : [];
+        const own = chats.filter((chat) => chat.place === OWNER_JID);
+        assert.equal(own.length, 1, `The chat list does not name the owner's chat once: ${JSON.stringify(list)}`);
+        assert.equal(own[0]?.platform, "WhatsApp");
+        assert.equal(own[0]?.connection, connectionId(agents));
+        assert.match(String(list.next), /messaging_history/u, "The chat list does not say how to read the chat.");
+        const read = await readHistory(agents, { place: String(own[0]?.place) });
+        const texts = read.messages.map((entry) => entry.text);
+        assert.ok(texts.includes("What is on my calendar?"), "The read has no message of the owner.");
+        assert.ok(texts.includes(reply), "The read has no reply of the agent.");
+        return { externalChats: chats, messages: read.messages.length };
+      },
+    );
+
+    await step(
       "held messages: after a wake, a synced number answers what WhatsApp held; a new link does not",
       async () => {
         const handle = runtime.get(credentials.get(connectionId(agents))?.storeId ?? "");
@@ -1773,11 +1843,26 @@ async function run() {
       turnId: string,
       answer: string,
       fileName?: string,
+      notes: readonly string[] = [],
     ) {
       await runCauseEffect(mailbox.markStarting(deliveryId));
       const scope = Effect.runSync(Scope.make());
       const turn = { agentId: link.agentId, threadId: link.threadId, turnId };
       agents.messaging.event({ type: "turn-started", ...turn }, scope);
+      for (const [index, text] of notes.entries()) {
+        const working = database.readConversation(link.agentId, link.threadId);
+        working.activeTurnId = turnId;
+        working.messages.push({
+          id: `${turnId}:narration:${index}`,
+          turnId,
+          author: "assistant",
+          itemType: "commentary",
+          text,
+          createdAt: new Date().toISOString(),
+          status: "completed",
+        });
+        agents.messaging.event({ type: "conversation", snapshot: working }, scope);
+      }
       const file = fileName
         ? await runCauseEffect(
             mailbox.storeGeneratedAttachment({
@@ -2527,6 +2612,53 @@ async function run() {
     }
 
     await reactionStep(
+      "work notes: a note that is or ends with a quiet token does not go into the “Working on it…” post (#46481)",
+      async () => {
+        const stop = sourceText("status.messaging.whatsappStopMenu");
+        const working = `${sourceText("status.messaging.working")}\n\n${stop}`;
+        const waiting = sourceText("status.messaging.queued");
+        const ask = async (turnId: string, answer: string, notes: readonly string[]) => {
+          const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER_JID, "dm");
+          assert.ok(link, "No conversation for the owner's chat.");
+          await refill(link, `request before ${turnId}`);
+          const request = mailbox.unresolvedMessagingDeliveries(link.linkId)[0];
+          assert.ok(request, "No request waits in the owner's chat.");
+          const sentBefore = phone.sent.length;
+          await completeTurn(link, request.delivery.id, turnId, answer, undefined, notes);
+          return () =>
+            phone.sent
+              .slice(sentBefore)
+              .flatMap(({ jid, content }) =>
+                jid !== OWNER_JID || "react" in content
+                  ? []
+                  : "delete" in content
+                    ? ["deleted"]
+                    : "text" in content && typeof content.text === "string" && content.text !== waiting
+                      ? [content.text]
+                      : [],
+              );
+        };
+        const answer = "The draft waits for your approval.";
+        const answered = await ask("turn-quiet-notes-answer", answer, [
+          "I check the approval rule.",
+          "NO_REPLY",
+          "The owner did not approve this yet.\n\n`[[no-update]]`",
+          "I read the draft.",
+        ]);
+        await until(() => answered().includes(answer), "the answer after the quiet notes", 30_000);
+        assert.deepEqual(
+          answered(),
+          [working, `I check the approval rule.\n\n${stop}`, `I read the draft.\n\n${stop}`, answer],
+          "A quiet note reached the chat, or a normal note or the answer did not.",
+        );
+        const quiet = await ask("turn-quiet-notes-silent", "NO_REPLY", ["NO_REPLY"]);
+        await until(() => quiet().includes("deleted"), "the removed post of the quiet turn", 30_000);
+        assert.deepEqual(quiet(), [working, "deleted"], "A quiet note reached the chat in a quiet turn.");
+        return { answered: answered(), quiet: quiet() };
+      },
+    );
+
+    await reactionStep(
       "direct turns: a quiet answer sends no status, and disabled reactions send no removal (#26493, #29272)",
       async () => {
         const contact = MENU_CONTACT;
@@ -3268,6 +3400,66 @@ async function run() {
       },
     );
 
+    await step("posts: a mono Opus recording is a voice message, other Ogg audio is a document (#11608)", async () => {
+      const folder = await mkdtemp(join(tmpdir(), "openbot-wa-recording-"));
+      const recording = (name: string, streamHeader: Buffer) => {
+        const path = join(folder, name);
+        writeFileSync(path, oggFile(streamHeader));
+        return { name, path, mimeType: "audio/ogg" };
+      };
+      const mono = recording("answer.ogg", opusHeader(1));
+      const stereo = recording("music.opus", opusHeader(2));
+      const vorbis = recording("vorbis.ogg", vorbisHeader());
+      const broken = recording("broken.ogg", Buffer.from("not audio"));
+      const sentBy = async (text: string, file: typeof mono) => {
+        const from = phone.sent.length;
+        const result = await runCauseEffect(
+          agents.messaging.outboundTool(
+            "agent-whatsapp-e2e",
+            { threadId: "thread-whatsapp-e2e", turnId: "turn-whatsapp-e2e" },
+            "messaging_post",
+            { connection: connectionId(agents), place: GROUP, files: [file.name], ...(text ? { text } : {}) },
+            () => Effect.succeed([file]),
+          ),
+        );
+        assert.ok(result.success, result.contentItems[0]?.text);
+        return phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
+      };
+      try {
+        const [voice, ...more] = await sentBy("", mono);
+        assert.ok(voice);
+        assert.equal(more.length, 0, "One recording went as more than one message.");
+        assert.deepEqual(voice.content, {
+          audio: { url: mono.path },
+          ptt: true,
+          mimetype: "audio/ogg; codecs=opus",
+        });
+
+        const withText = await sentBy("Here is my answer.", mono);
+        assert.equal(withText.length, 2, "The text of a voice message is not a message of its own.");
+        assert.ok(withText[0] && "text" in withText[0].content && withText[0].content.text === "Here is my answer.");
+        assert.ok(withText[1] && "audio" in withText[1].content && !("caption" in withText[1].content));
+
+        for (const file of [stereo, vorbis, broken]) {
+          const sent = await sentBy("", file);
+          assert.equal(sent.length, 1);
+          assert.ok(sent[0] && "document" in sent[0].content, `${file.name} is not a document.`);
+        }
+
+        const adapter = await openAdapter();
+        const from = phone.sent.length;
+        const uploaded = await runCauseEffect(
+          adapter.upload({ platformChannelId: GROUP, replyThreadId: voice.id }, [mono]),
+        );
+        assert.deepEqual(uploaded.skipped, []);
+        const answer = phone.sent.slice(from).find((sent) => sent.jid === GROUP && "audio" in sent.content);
+        assert.equal(answer?.quotedId, voice.id, "A voice answer does not quote the message that it answers.");
+        return { voiceId: voice.id, answerId: answer?.id };
+      } finally {
+        await rm(folder, { recursive: true, force: true });
+      }
+    });
+
     await step("HD photo: the normal copy gets an answer, and its HD copy gets none (#11764)", async () => {
       const author = `${FRIEND}@s.whatsapp.net`;
       const image: proto.IMessage = {
@@ -3772,6 +3964,64 @@ async function run() {
             ?.text ?? "";
         assert.ok(prompt.includes("Every message of this group reaches you"), "The prompt does not say why it came.");
         assert.ok(prompt.includes("NO_REPLY"), "The prompt does not let the agent stay quiet.");
+        assert.ok(
+          prompt.includes("a message that only tests the group (test, testing) or asks if the bot works is a request"),
+          "A test message gets no answer (#46167).",
+        );
+        assert.ok(
+          prompt.includes(
+            'or a message addressed to another person, such as "Tom, can you...", whatever it asks) answer only NO_REPLY',
+          ),
+          "A message to another person can get an answer (#46167).",
+        );
+        assert.ok(
+          prompt.includes("A request that only mentions a person, such as a text for Anna, is for you."),
+          "A request that mentions a person gets no answer (#46167).",
+        );
+        const groupPlace = async () => {
+          const listed = await runCauseEffect(
+            agents.messaging.outboundTool(
+              "agent-whatsapp-e2e",
+              { threadId: "thread-whatsapp-e2e", turnId: "turn-whatsapp-e2e" },
+              "messaging_list_places",
+              { connection: id },
+              () => Effect.succeed([]),
+            ),
+          );
+          const value = JSON.parse(listed.contentItems[0]?.text ?? "{}");
+          assert.ok(isDynamicRecord(value) && Array.isArray(value.places), "The places were not listed.");
+          const place = value.places.find((entry) => isDynamicRecord(entry) && entry.id === GROUP);
+          return { everyMessage: place?.everyMessage, explained: String(value.note).includes("this is not a fault") };
+        };
+        assert.deepEqual(
+          await groupPlace(),
+          { everyMessage: true, explained: true },
+          "An agent cannot see why a message in the group got no answer (#46167).",
+        );
+        const agentName = agents.listAgents()[0]?.name ?? "";
+        assert.ok(!prompt.includes("OpenBot agents of this team"), "A message that names no agent lists agents.");
+        const toAgent = message({
+          chat: GROUP,
+          participant: "48600100905@s.whatsapp.net",
+          text: `${agentName}, when does the shop open?`,
+          pushName: "Jan",
+        });
+        phone.current().receive([toAgent]);
+        await until(() => received(agents, GROUP, toAgent.key.id ?? ""), "the message to an agent by name");
+        const toAgentRequest = mailbox
+          .unresolvedMessagingDeliveries(link.linkId)
+          .find((context) => mailbox.messagingOrigin(context.delivery.id)?.platformMessageId === toAgent.key.id);
+        assert.ok(toAgentRequest, "The message to an agent by name does not wait.");
+        const toAgentPrompt =
+          (
+            await runCauseEffect(
+              agents.messaging.prepare({ delivery: toAgentRequest.delivery, managedAttachments: [] }),
+            )
+          )?.text ?? "";
+        assert.ok(
+          toAgentPrompt.includes(`OpenBot agents of this team that this message names: ${agentName}`),
+          "The prompt does not say that the name in the message is an agent (#46167).",
+        );
         const toGroup = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
         assert.deepEqual(toGroup, [], "OpenBot reacted or posted in the group before an answer.");
         const stopChatter = message({
@@ -3813,6 +4063,11 @@ async function run() {
 
         await runCauseEffect(messaging.setWhatsAppSenderReadOnly(OWNER, GROUP, true));
         assert.equal(group()?.everyMessage, false, "A read-only group still answers every message.");
+        assert.deepEqual(
+          await groupPlace(),
+          { everyMessage: undefined, explained: false },
+          "A read-only group is listed as an every message group.",
+        );
         await runCauseEffect(messaging.setWhatsAppSenderReadOnly(OWNER, GROUP, false));
         await runCauseEffect(messaging.setWhatsAppGroupEveryMessage(OWNER, GROUP, true));
         await runCauseEffect(messaging.setWhatsAppGroupEveryMessage(OWNER, GROUP, false));
@@ -3836,7 +4091,7 @@ async function run() {
           false,
           "A group that needs a mention again started work without one.",
         );
-        for (const author of ["48600100901", "48600100902", "48600100904"])
+        for (const author of ["48600100901", "48600100902", "48600100904", "48600100905"])
           await runCauseEffect(agents.messaging.stop(link.linkId, author));
         await until(
           () => mailbox.unresolvedMessagingDeliveries(link.linkId).length === 0,
@@ -3899,6 +4154,17 @@ async function run() {
           rules: { contacts: new Map([[FRIEND, "Friend"]]), groups: new Set([GROUP]), readOnly: new Set([GROUP]) },
           chats,
         });
+        for (const ptt of [true, false]) {
+          const recording = await whatsAppInbound(
+            {
+              ...message({ chat: `${FRIEND}@s.whatsapp.net`, text: "" }),
+              message: { audioMessage: { mimetype: "audio/ogg; codecs=opus", fileLength: 4, ptt } },
+            },
+            context,
+          );
+          assert.ok(recording?.type === "message");
+          assert.equal(recording.message.files[0]?.voice ?? false, ptt, "Only a voice message gets a text (#9443).");
+        }
         const longQuestion = `Which day suits you ${"best ".repeat(30)}?`;
         const longOptions = Array.from({ length: 12 }, (_, index) => `Option ${index + 1} on a normal weekday`);
         const kinds: Record<string, proto.IMessage> = {
@@ -4397,6 +4663,24 @@ async function run() {
         assert.ok(
           newest?.type === "action" && newest.action.type === "approval" && newest.action.decision === "decline",
         );
+        chats.rememberMenu("DENYMENU", {
+          chatJid: OWNER_JID,
+          threadKey: "dm",
+          buttons: [{ action: "decline", label: "Deny", token: "d-decline" }],
+        });
+        for (const [text, decision] of [
+          ["1", "accept"],
+          ["2", "decline"],
+        ] as const) {
+          const denyOnly = await whatsAppInbound(message({ chat: OWNER_JID, fromMe: true, text }), context);
+          assert.ok(
+            denyOnly?.type === "action" &&
+              denyOnly.action.type === "approval" &&
+              denyOnly.action.token === "d-decline" &&
+              denyOnly.action.decision === decision,
+            `A reply of ${text} to a Deny-only menu did not reach that approval.`,
+          );
+        }
         const plain = await whatsAppInbound(message({ chat: `${STRANGER}@s.whatsapp.net`, text: "1" }), context);
         assert.equal(plain, null, "A stranger's 1 counted on a personal number.");
         chats.rememberMenu("GROUPMENU", {
@@ -6115,6 +6399,71 @@ async function checkKeptOrchestrator(): Promise<void> {
   });
 }
 
+async function checkShownInUse(): Promise<void> {
+  await step("a connected number is shown as in use for a moment one time a day (#46371)", async () => {
+    let clock = Date.now();
+    const key = newStoreKey();
+    const open = async (name: string, pushName?: string) => {
+      const device = new FakePhone();
+      const store = linkedStore(name, 6, () => clock, key);
+      if (pushName) store.creds.me = { id: `${OWNER}:6@s.whatsapp.net`, name: pushName };
+      const session = new WhatsAppSession({
+        store,
+        createSocket: device.create,
+        makeSignalRepository,
+        fetchVersion: async () => null,
+        now: () => clock,
+      });
+      session.start();
+      await until(() => session.state === "open", `${name} open`);
+      const close = async () => {
+        await runCauseEffect(session.stop());
+        store.close();
+      };
+      return { device, session, close };
+    };
+    const linked = await open("in-use.db", "Ana");
+    const unnamed = await open("in-use-unnamed.db");
+    const failing = await open("in-use-failing.db", "Ana");
+    const all = [linked, unnamed, failing];
+    const advance = (ms: number) => {
+      clock += ms;
+      for (const { device } of all) device.current().keepAlive();
+    };
+    try {
+      const failed = failing.device.current();
+      failed.failUnavailable = true;
+      const first = linked.device.current();
+      advance(61_000);
+      await until(() => first.presences.length === 2, "the number shown as in use", 25_000);
+      assert.deepEqual(first.presences, ["available", "unavailable"]);
+      assert.deepEqual(unnamed.device.current().presences, [], "A device with no name was shown as in use.");
+      await until(() => failed.ended && failing.session.state === "open", "a new socket after a failed end");
+
+      await linked.close();
+      all.shift();
+      const again = await open("in-use.db", "Ana");
+      all.push(again);
+      const other = await open("in-use-other.db", "Ana");
+      all.push(other);
+      advance(61_000);
+      await until(() => other.device.current().presences.length === 2, "another number shown as in use", 25_000);
+      assert.deepEqual(again.device.current().presences, [], "A restart showed the number as in use again.");
+      assert.deepEqual(failing.device.current().presences, [], "A failed end was tried again on the same day.");
+
+      advance(24 * 60 * 60_000);
+      await until(
+        () => again.device.current().presences.length === 2,
+        "the number shown as in use a day later",
+        25_000,
+      );
+      return { first: first.presences, nextDay: again.device.current().presences };
+    } finally {
+      for (const { close } of all) await close();
+    }
+  });
+}
+
 async function checkConnectFailures(): Promise<void> {
   await step("a WhatsApp link cancelled during the version request leaves its closed store alone", async () => {
     const version = Promise.withResolvers<[number, number, number]>();
@@ -6167,7 +6516,7 @@ async function checkConnectFailures(): Promise<void> {
 try {
   if (!unlinkOnly) {
     await checkConnectFailures();
-    await run();
+    await Promise.all([checkShownInUse(), run()]);
   }
   await checkKeptOrchestrator();
   await checkNoticeLanguages();

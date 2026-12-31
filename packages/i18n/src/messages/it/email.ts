@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Bozze",
   "email.place.sent": "Inviate",
   "email.place.archive": "Archivio",
+  "email.place.junk": "Spam",
   "email.place.folder": "Cartella",
   "email.place.tag": "Tag",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "Rimuovi {address}",
   "email.compose.invalidRecipient": "{address} non è un indirizzo email valido",
   "email.compose.replyAll": "Rispondi a tutti",
+  "email.compose.replyOnly": "Rispondi solo a {name}",
   "email.compose.attach": "Allega file",
   "email.compose.subject": "Oggetto",
   "email.compose.message": "Messaggio",
@@ -230,6 +232,13 @@ export const messages = {
   "email.compose.senderReplaced": "Inviata da {address}",
   "email.compose.senderReplacedHint":
     "Gmail non ha usato {alias}. In Gmail, controlla che sia aggiunto e verificato in Impostazioni > Account > Invia messaggio come.",
+  "email.compose.notInSent": "Non salvata in Inviate",
+  "email.compose.notInSentHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate.",
+  "email.compose.notInSentCopyHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. Una copia è in Archivio.",
+  "email.compose.notInSentDraftHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. L’ultima bozza salvata è in Archivio.",
   "email.compose.failed": "Impossibile inviare l'email.",
   "email.compose.tooManyRecipients": "Usa al massimo {limit} indirizzi in A, Cc e Ccn.",
   "email.compose.invalidRecipients": "Correggi gli indirizzi in rosso.",

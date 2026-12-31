@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "المسودات",
   "email.place.sent": "المرسلة",
   "email.place.archive": "الأرشيف",
+  "email.place.junk": "بريد عشوائي",
   "email.place.folder": "مجلد",
   "email.place.tag": "وسم",
 
@@ -214,6 +215,7 @@ export const messages = {
   "email.compose.removeRecipient": "إزالة {address}",
   "email.compose.invalidRecipient": "{address} ليس عنوان بريد إلكتروني صالحًا",
   "email.compose.replyAll": "الرد على الكل",
+  "email.compose.replyOnly": "الرد على {name} فقط",
   "email.compose.attach": "إرفاق ملفات",
   "email.compose.subject": "الموضوع",
   "email.compose.message": "الرسالة",
@@ -248,6 +250,13 @@ export const messages = {
   "email.compose.senderReplaced": "أُرسلت من {address}",
   "email.compose.senderReplacedHint":
     "لم يستخدم Gmail العنوان {alias}. تحقق في Gmail من إضافته وتأكيده في الإعدادات > الحسابات > إرسال البريد باسم.",
+  "email.compose.notInSent": "لم تُحفظ في المرسلة",
+  "email.compose.notInSentHint":
+    "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة.",
+  "email.compose.notInSentCopyHint":
+    "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة. توجد نسخة في الأرشيف.",
+  "email.compose.notInSentDraftHint":
+    "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة. آخر مسودة محفوظة له موجودة في الأرشيف.",
   "email.compose.failed": "تعذّر إرسال الرسالة.",
   "email.compose.tooManyRecipients": "استخدم {limit} عنوانًا أو أقل في «إلى» و«نسخة» و«نسخة مخفية».",
   "email.compose.invalidRecipients": "صحّح العناوين المميزة بالأحمر.",
