@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
-import { chromium, type Worker } from "playwright-core";
+import { chromium, type Locator, type Worker } from "playwright-core";
 import {
   type ClientBrowser,
   ClientBrowserFailed,
@@ -27,6 +27,7 @@ const EXTENSION = await buildTestExtension(
 installExecutor();
 const asks = [];
 let whileAsked = async () => undefined;
+let answerHeld = () => undefined;
 Object.assign(globalThis, {
   asks,
   moveWhileAsked: (tabId, url) => {
@@ -36,11 +37,19 @@ Object.assign(globalThis, {
       while ((await chrome.tabs.get(Number(tabId))).url !== url) await new Promise((done) => setTimeout(done, 25));
     };
   },
+  holdNextQuestion: () => {
+    whileAsked = async (kind) => {
+      if (kind === "site") return;
+      whileAsked = async () => undefined;
+      await new Promise((done) => (answerHeld = done));
+    };
+  },
+  answerHeld: () => answerHeld(),
   run: (command) =>
     runCommand(command, {
       agentId: "e2e-agent",
       groupId: null,
-      allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(); },
+      allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(kind); },
       addToGroup: async () => undefined,
       watchDownloads: async (_url, _allowed, action) => ({ value: await action(), downloads: [] }),
       labels: { working: "Frames test", takeOver: "Take over", userControl: "You control this page", done: "Done" },
@@ -324,6 +333,53 @@ try {
     );
   }
 
+  const shownFrame = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("openbot-agent-overlay")?.shadowRoot?.querySelector("#ask-frame");
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0) return null;
+      const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+      const { x, y, width, height } = canvas.getBoundingClientRect();
+      return { x, y, width, height, painted: pixels?.some((value) => value > 0) === true };
+    });
+  const boxInFrame = async (owner: Locator, field: Locator) => {
+    const outer = await owner.evaluate((frame) => {
+      const { x, y } = frame.getBoundingClientRect();
+      return { x: x + frame.clientLeft, y: y + frame.clientTop };
+    });
+    const inner = await field.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    return { ...inner, x: outer.x + inner.x, y: outer.y + inner.y };
+  };
+  const checkQuestionFrame = async (name: string, field: Locator, value: ClientBrowserCommand): Promise<string> => {
+    const place = () => boxInFrame(page.locator("iframe").first(), field);
+    const surrounds = async () => {
+      const [frame, box] = [await shownFrame(), await place()];
+      if (!frame?.painted) return false;
+      const middle = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+      return (
+        frame.width > box.width &&
+        frame.height > box.height &&
+        Math.abs(middle.x - box.x - box.width / 2) < 2 &&
+        Math.abs(middle.y - box.y - box.height / 2) < 2
+      );
+    };
+    const until = async (condition: () => Promise<boolean>, message: string) => {
+      for (const end = Date.now() + 5_000; !(await condition()); await page.waitForTimeout(50))
+        assert.ok(Date.now() < end, `${name}: ${message} ${JSON.stringify([await shownFrame(), await place()])}`);
+    };
+    await worker.evaluate("globalThis.holdNextQuestion()");
+    const answer = command(value);
+    await until(surrounds, "the dotted frame surrounds the field while the question is open.");
+    await page.evaluate(() => window.scrollBy(0, 30));
+    await until(surrounds, "the dotted frame follows the field when the page scrolls.");
+    await worker.evaluate("globalThis.answerHeld()");
+    const text = await answer;
+    await until(async () => (await shownFrame()) === null, "the dotted frame goes away after the answer.");
+    return text;
+  };
+
   const exportRef = /\[(e\d+)\] button "Export"/.exec(snapshot)?.[1];
   const cardRef = /\[(e\d+)\] input text "Card number"/.exec(snapshot)?.[1];
   const editorRef = /\[(e\d+)\] body ""/.exec(snapshot)?.[1];
@@ -349,7 +405,13 @@ try {
     "Typing reached the frame editor.",
   );
 
-  report.card = await command({ kind: "type", tabId, target: { ref: cardRef }, text: "4242", submit: false });
+  report.card = await checkQuestionFrame("Card number", reportFrame.getByLabel("Card number"), {
+    kind: "type",
+    tabId,
+    target: { ref: cardRef },
+    text: "4242",
+    submit: false,
+  });
   assert.equal(
     await reportFrame.evaluate(() => document.querySelector("input")?.value),
     "4242",

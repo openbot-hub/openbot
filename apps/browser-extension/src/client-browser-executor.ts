@@ -8,6 +8,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
+import { createDottedFrame, type FrameBox } from "@openbot/ui/dotted-frame";
 import { type AskKind, BLANK_PAGE, type OverlayLabels, siteOf } from "./client-browser-messages";
 
 const ATTACH_IDLE_MS = 30_000;
@@ -25,6 +26,7 @@ const NETWORK_NO_BODIES = { maxTotalBufferSize: 0, maxResourceBufferSize: 0 };
 const SCREENSHOT_WAIT_MS = 15_000;
 const SEND_WAIT_MS = 20_000;
 const CLICK_ATTEMPTS = 3;
+const OVERLAY_REFRESH_MS = 15_000;
 const TAB_NOT_ANSWERING =
   "The tab did not answer in time, so OpenBot stopped this action. The action may have happened: read the page before you try again.";
 const OTHER_EXTENSION_REFUSAL = /Cannot access a chrome-extension:\/\/ URL of different extension/iu;
@@ -547,6 +549,33 @@ async function overlay(tabId: number, step: OverlayStep, x = 0, y = 0): Promise<
   });
 }
 
+async function markAsked(tabId: number, box: FrameBox | null): Promise<void> {
+  const input = JSON.stringify({ box });
+  await evaluateInPage(tabId, `(${pageAskFrame.toString()})(${input}, ${createDottedFrame.toString()})`).catch(quiet);
+}
+
+async function allowAt(
+  tabId: number,
+  box: FrameBox | null,
+  context: CommandContext,
+  kind: AskKind,
+  url: string,
+  detail: string,
+): Promise<void> {
+  if (!box) {
+    await context.allow(kind, url, detail);
+    return;
+  }
+  await markAsked(tabId, box);
+  const stayShown = setInterval(() => void overlay(tabId, "show").catch(() => undefined), OVERLAY_REFRESH_MS);
+  try {
+    await context.allow(kind, url, detail);
+  } finally {
+    clearInterval(stayShown);
+    await markAsked(tabId, null).catch(() => undefined);
+  }
+}
+
 function release(tabId: number): void {
   const entry = attached.get(tabId);
   if (!entry) {
@@ -594,13 +623,16 @@ async function world(tabId: number, fresh: boolean, frame?: Frame): Promise<numb
   return created.executionContextId;
 }
 
-async function inPage<I>(tabId: number, script: (input: I) => object, input: I, frame?: Frame): Promise<DynamicRecord> {
+const inPage = <I>(tabId: number, script: (input: I) => object, input: I, frame?: Frame): Promise<DynamicRecord> =>
+  evaluateInPage(tabId, `(${script.toString()})(${JSON.stringify(input)})`, frame);
+
+async function evaluateInPage(tabId: number, expression: string, frame?: Frame): Promise<DynamicRecord> {
   const evaluate = async (fresh: boolean) =>
     send(
       tabId,
       "Runtime.evaluate",
       {
-        expression: `(${script.toString()})(${JSON.stringify(input)})`,
+        expression,
         contextId: await world(tabId, fresh, frame),
         returnByValue: true,
         awaitPromise: true,
@@ -948,9 +980,12 @@ export async function runCommand(
           const { field, frame } = await focusedIn(id);
           await allowFrame(url, frame, command.key, context);
           const site = frameSite(frame, url);
-          if (field.password === true) await context.allow("password", site, command.key);
-          else if (field.payment === true || (await focusInClosedShadow(id, frame)))
-            await context.allow("payment", site, command.key);
+          const secret = field.password === true;
+          if (secret || field.payment === true || (await focusInClosedShadow(id, frame))) {
+            const offset = frame && (await frameBox(id, frame, await listFrames(id)).catch(quiet));
+            const box = offset === null ? null : boxIn(field.box, offset);
+            await allowAt(id, box, context, secret ? "password" : "payment", site, command.key);
+          }
         }
         agentControls(id);
         return result(`Pressed ${command.key}.`, (await afterAction(id, () => pressKey(id, command.key))).tab);
@@ -1315,6 +1350,14 @@ interface Located {
   password: boolean;
   payment: boolean;
   dropdown: boolean;
+  box: FrameBox | null;
+}
+
+function boxIn(value: unknown, offset = { x: 0, y: 0 }): FrameBox | null {
+  if (!isDynamicRecord(value)) return null;
+  const { x, y, width, height } = value;
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height) || width < 1 || height < 1) return null;
+  return { x: x + offset.x, y: y + offset.y, width, height };
 }
 
 async function locate(
@@ -1336,8 +1379,8 @@ async function locate(
   });
   if (value.terminal === true) throw new BrowserCommandError("failed", TERMINAL_MULTILINE_ERROR);
   if (value.found !== true) throw new BrowserCommandError("failed", isString(value.reason) ? value.reason : gone);
-  const box = frame ? await frameBox(id, frame, await listFrames(id, quietUnlessLost)).catch(quietUnlessLost) : null;
-  if (frame && !box) throw new BrowserCommandError("failed", gone);
+  const offset = frame ? await frameBox(id, frame, await listFrames(id, quietUnlessLost)).catch(quietUnlessLost) : null;
+  if (frame && !offset) throw new BrowserCommandError("failed", gone);
   const { x, y, label, href, download, password, payment, dropdown } = value;
   if (
     !isNumber(x) ||
@@ -1350,7 +1393,8 @@ async function locate(
     !isBoolean(dropdown)
   )
     throw new BrowserCommandError("failed", "The page did not answer.");
-  return { x: x + (box?.x ?? 0), y: y + (box?.y ?? 0), label, href, download, password, payment, dropdown };
+  const box = boxIn(value.box, offset ?? undefined);
+  return { x: x + (offset?.x ?? 0), y: y + (offset?.y ?? 0), label, href, download, password, payment, dropdown, box };
 }
 
 async function mouseStep(
@@ -1409,8 +1453,9 @@ async function click(
   await allowFrame(url, frameOf(id, target), targetWords(target), context);
   await attachForInput(id);
   const found = await locate(id, target, false, "click");
-  if (looksLikeGrant(url) || looksLikeGrant(found.href)) await context.allow("sign-in", url, found.label);
-  if (found.download) await context.allow("download", url, found.href || found.label);
+  const { box } = found;
+  if (looksLikeGrant(url) || looksLikeGrant(found.href)) await allowAt(id, box, context, "sign-in", url, found.label);
+  if (found.download) await allowAt(id, box, context, "download", url, found.href || found.label);
   await overlay(id, "click", found.x, found.y);
   agentControls(id);
   const {
@@ -1436,9 +1481,10 @@ async function focusAllowedField(
   const found = await locate(id, target, false, command.kind, multiline);
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
-  if (found.password) await context.allow("password", site, found.label);
-  else if (found.payment) await context.allow("payment", site, found.label);
-  if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
+  const { box } = found;
+  if (found.password) await allowAt(id, box, context, "password", site, found.label);
+  else if (found.payment) await allowAt(id, box, context, "payment", site, found.label);
+  if (looksLikeGrant(url)) await allowAt(id, box, context, "sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
   await locate(id, target, true, command.kind, multiline);
@@ -1606,6 +1652,7 @@ function focusedField() {
     payment: frame || field instanceof HTMLObjectElement || tokens.some((token) => token.startsWith("cc-")),
     terminal: field?.matches("textarea.xterm-helper-textarea") === true,
     frame,
+    box: field?.getBoundingClientRect().toJSON(),
   };
 }
 
@@ -2142,6 +2189,42 @@ function pageOverlay(input: {
   return { done: true };
 }
 
+function pageAskFrame(input: { box: FrameBox | null }, createFrame: typeof createDottedFrame) {
+  const COLOR = "rgb(184 100 216)";
+  const TAG = "openbot-agent-overlay";
+  globalThis.openbotAskFrame?.leave();
+  globalThis.openbotAskFrame = undefined;
+  const { box } = input;
+  const root = globalThis.openbotOverlayHost?.shadowRoot;
+  if (!box || !root) return { done: true };
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  let anchor: Element | undefined;
+  let hit = document.elementsFromPoint(x, y).find((element) => element.localName !== TAG);
+  while (hit && hit !== anchor) {
+    anchor = hit;
+    hit = hit.shadowRoot?.elementFromPoint(x, y) ?? undefined;
+  }
+  if (!anchor) return { done: false };
+  const place = anchor;
+  const start = place.getBoundingClientRect();
+  const canvas = document.createElement("canvas");
+  canvas.id = "ask-frame";
+  Object.assign(canvas.style, { position: "fixed", left: "0", top: "0", maxWidth: "none", pointerEvents: "none" });
+  root.prepend(canvas);
+  const dots = createFrame(canvas, COLOR, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  globalThis.openbotAskFrame = dots;
+  const draw = (now: number) => {
+    if (globalThis.openbotOverlayHost?.dataset.control === "user") dots.leave();
+    const rect = place.getBoundingClientRect();
+    const moved = { ...box, x: box.x + rect.left - start.left, y: box.y + rect.top - start.top };
+    if (place.isConnected && canvas.isConnected && dots.paint(moved, now)) requestAnimationFrame(draw);
+    else canvas.remove();
+  };
+  requestAnimationFrame(draw);
+  return { done: true };
+}
+
 function pageControlNext(_input: null) {
   const queue = globalThis.openbotControlQueue ?? [];
   globalThis.openbotControlQueue = queue;
@@ -2462,6 +2545,7 @@ function pageLocate(input: {
   }
   const role = element.getAttribute("role") ?? element.tagName.toLowerCase();
   const name = nameOf(element).slice(0, 80);
+  const asked = input.purpose === "click" ? (link ?? element) : field;
   return {
     found: true,
     x: Math.round(x),
@@ -2472,5 +2556,6 @@ function pageLocate(input: {
     password: field instanceof HTMLInputElement && field.type === "password",
     dropdown: field instanceof HTMLSelectElement,
     payment: [element, field].some(opaque) || tokens.some((token) => token.startsWith("cc-")),
+    box: asked.getBoundingClientRect().toJSON(),
   };
 }
