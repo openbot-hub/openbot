@@ -367,18 +367,26 @@ export function NotificationRules(props: NotificationRulesProps) {
     return choosesKinds() ? "custom" : choiceForKinds(props.defaults.kinds);
   };
   const pausedUntil = () => (props.defaults ? notificationsPausedUntil({ defaults: props.defaults }, now()) : null);
-  const serversWithoutPause = () =>
-    pausedUntil() !== null || props.defaults?.phoneOff
-      ? readyServers().filter((server) => !server.keepsPause && !server.offline)
-      : [];
+  const serversWithoutPause = () => {
+    const wanted = pausedUntil() !== null || props.defaults?.phoneOff === true;
+    const time = now();
+    return readyServers().filter(
+      (server) =>
+        !server.keepsPause &&
+        !server.offline &&
+        (wanted ||
+          server.rules?.exceptions.some(({ mute }) => mute && (mute.until === null || mute.until > time)) === true),
+    );
+  };
 
   createEffect(
     () => {
+      const time = now();
       const ends = readyServers().flatMap((server) =>
         (server.rules?.exceptions ?? []).flatMap((exception) => exception.mute?.until ?? []),
       );
       const paused = props.defaults?.pausedUntil;
-      return Math.min(...[...ends, ...(paused === undefined ? [] : [paused])].filter((end) => end > Date.now()));
+      return Math.min(...[...ends, ...(paused === undefined ? [] : [paused])].filter((end) => end > time));
     },
     (end) => {
       if (!Number.isFinite(end)) return;

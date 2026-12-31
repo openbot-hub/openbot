@@ -382,9 +382,11 @@ export function newestNotificationDefaultsOf(
   const keeping = newestNotificationDefaults(
     sources.filter((source) => source.keepsOnlyMyAgents).map((source) => source.defaults),
   );
-  const pausing = newestNotificationDefaults(
-    sources.filter((source) => source.keepsPause).map((source) => source.defaults),
-  );
+  const pauses = sources.filter((source) => source.keepsPause).map((source) => source.defaults);
+  const pausing = newestNotificationDefaults([
+    ...pauses.filter((defaults) => defaults?.pausedUntil !== undefined || defaults?.phoneOff),
+    ...pauses,
+  ]);
   return {
     ...shared,
     ...(keeping?.onlyMyAgents ? { onlyMyAgents: true } : {}),
@@ -412,7 +414,7 @@ export function serverHasNotificationDefaults(
   keeps: { onlyMyAgents: boolean; pause: boolean },
 ): boolean {
   if (!sameNotificationDefaults(own, wanted)) return false;
-  if (own.updatedAt >= wanted.updatedAt) return true;
+  if (own.updatedAt > wanted.updatedAt) return true;
   if (keeps.onlyMyAgents && Boolean(own.onlyMyAgents) !== Boolean(wanted.onlyMyAgents)) return false;
   return !keeps.pause || (own.pausedUntil === wanted.pausedUntil && Boolean(own.phoneOff) === Boolean(wanted.phoneOff));
 }

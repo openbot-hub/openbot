@@ -477,7 +477,7 @@ const Servers = createSimpleContext({
       try {
         await changeServerNotifications(server, change, {
           readRules: async () =>
-            serverSupportsCapability(server, NOTIFICATION_RULES_CAPABILITY)
+            server.state === "online" && serverSupportsCapability(server, NOTIFICATION_RULES_CAPABILITY)
               ? port.agent.getNotificationRules(serverId)
               : null,
           setException: (exception) => port.agent.setNotificationException({ exception }, serverId),

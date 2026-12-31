@@ -2849,7 +2849,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       askNotificationPermission();
     const { runtime } = workspace;
     const unsupported = () => Promise.reject(new Error(t("error.team.notificationRulesUnsupported")));
-    const read = await runtime.notificationRulesSettings?.(hostId);
+    const read = current.state === "online" ? await runtime.notificationRulesSettings?.(hostId) : undefined;
     await changeServerNotifications(current, change, {
       readRules: async () => read?.rules ?? null,
       setException: async (exception) =>

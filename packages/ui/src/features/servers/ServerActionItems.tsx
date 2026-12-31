@@ -96,6 +96,7 @@ function ServerNotificationItems(props: {
   const { t, format } = useText();
   const Menu = props.menu;
   const choice = () => props.server.notificationChoice;
+  const offline = () => props.server.state !== "online";
   const ownPause = () => {
     const pause = choice()?.pause;
     if (pause) return pause;
@@ -155,7 +156,11 @@ function ServerNotificationItems(props: {
             <Show when={ownPause()}>
               {(pause) => (
                 <>
-                  <Menu.Item class="server-rail-menu-detail-item" onSelect={() => props.onChange({ type: "resume" })}>
+                  <Menu.Item
+                    class="server-rail-menu-detail-item"
+                    disabled={offline() && Boolean(choice()?.pause)}
+                    onSelect={() => props.onChange({ type: "resume" })}
+                  >
                     <Bell class="agent-context-icon size-4" aria-hidden="true" />
                     <span class="server-rail-menu-label">
                       <span>{t("server.pause.resumeNow")}</span>
@@ -169,7 +174,7 @@ function ServerNotificationItems(props: {
             <Menu.RadioGroup value={checked()} onChange={select}>
               <Show when={choice()}>
                 {(current) => (
-                  <Menu.RadioItem closeOnSelect value="default">
+                  <Menu.RadioItem closeOnSelect disabled={offline()} value="default">
                     <MenuMark on={checked() === "default"} />
                     <span>{t("settings.notificationRules.useDefault")}</span>
                     <span class="ui-menu-trailing">{t(levelLabel(current().fallback))}</span>
@@ -178,7 +183,7 @@ function ServerNotificationItems(props: {
               </Show>
               <For each={SERVER_LEVELS}>
                 {(item) => (
-                  <Menu.RadioItem closeOnSelect value={item}>
+                  <Menu.RadioItem closeOnSelect disabled={offline()} value={item}>
                     <MenuMark on={checked() === item} />
                     <span>{t(SERVER_NOTIFICATION_LEVEL_LABELS[item])}</span>
                   </Menu.RadioItem>

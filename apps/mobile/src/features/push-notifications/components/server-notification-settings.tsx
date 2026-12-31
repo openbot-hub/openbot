@@ -1,5 +1,7 @@
 import type { ServerNotificationLevel } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { useIsFocused } from "expo-router";
+import { useMinuteClock } from "@/features/dashboard/model/card-age";
 import { NotificationPauseRow } from "@/features/push-notifications/components/notification-rule-parts";
 import {
   mutedUntil,
@@ -29,7 +31,8 @@ export function ServerMuteRow({
   onError: (failure: SaveFailure | null) => void;
 }) {
   const preference = usePushNotificationPreference();
-  const until = mutedUntil(serverNotificationSetting(preference, serverId), Date.now());
+  const now = useMinuteClock(useIsFocused());
+  const until = mutedUntil(serverNotificationSetting(preference, serverId), now);
 
   function save(end: number | null) {
     onError(null);

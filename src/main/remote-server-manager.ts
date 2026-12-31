@@ -480,6 +480,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #hostedStartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #hostedStartExpired = new Set<string>();
   #appFocused = true;
+  readonly #rulesToRead = new Set<string>();
   readonly #focusUse = createFocusUsePing((serverId) =>
     this.#background(this.request(serverId, FOCUS_USE_ROUTES.ping, acceptEmpty, { method: "POST", body: {} })),
   );
@@ -1123,11 +1124,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   #rememberRules(serverId: string, rules: NotificationRules): void {
-    const previous = this.#knownRules.get(serverId);
-    this.#knownRules.set(serverId, rules);
     const now = Date.now();
+    const previous = this.#knownRules.get(serverId);
+    const everythingPausedUntil = this.#everythingPausedUntil(now);
+    this.#knownRules.set(serverId, rules);
     if (
       previous &&
+      everythingPausedUntil === this.#everythingPausedUntil(now) &&
       isDeepStrictEqual(serverNotificationChoice(previous, now), serverNotificationChoice(rules, now)) &&
       isDeepStrictEqual(silentServerMute(previous, now), silentServerMute(rules, now))
     )
@@ -1418,6 +1421,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ) {
     this.#appFocused = focused;
     this.#syncFocusUse();
+    if (focused) for (const serverId of [...this.#rulesToRead]) this.#readNotificationRules(serverId);
     yield* this.#events.setAppFocused(focused);
   }).bind(this);
 
@@ -3824,6 +3828,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   #readNotificationRules(serverId: string): void {
     if (serverId === LOCAL_SERVER_ID || !this.supportsCapability(serverId, NOTIFICATION_RULES_CAPABILITY)) return;
+    if (!this.#appFocused) {
+      this.#rulesToRead.add(serverId);
+      return;
+    }
+    this.#rulesToRead.delete(serverId);
     this.#background(this.#owned(this.notificationRules(serverId)).pipe(Effect.ignore));
   }
 

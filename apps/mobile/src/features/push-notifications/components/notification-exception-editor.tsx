@@ -10,13 +10,14 @@ import {
   notificationTargetOf,
   removeNotificationException as withoutNotificationException,
 } from "@openbot/team-client/notification-rules";
-import { Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useChannelList } from "@/features/channels/components/use-channels";
+import { useMinuteClock } from "@/features/dashboard/model/card-age";
 import {
   CHOICE_HINT_KEYS,
   CHOICE_KEYS,
@@ -74,7 +75,7 @@ export function NotificationExceptionEditor({
   const editable = Boolean(rules && online);
   const name =
     scope === "server" ? (server?.name ?? "") : scope === "agent" ? (agent?.name ?? "") : `#${channel?.name ?? ""}`;
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
 
   if (!server) return <SettingsContent />;
 
@@ -200,7 +201,9 @@ export function NotificationExceptionEditor({
         footer={
           pausedUntil === undefined || pausedUntil === null
             ? undefined
-            : t("mobile.settings.notificationRules.pausedFooter")
+            : rules?.pauses
+              ? t("mobile.settings.notificationRules.pausedFooter")
+              : t("mobile.settings.notificationRules.updateForPause", { servers: server.name })
         }
       >
         <NotificationPauseRow

@@ -30,9 +30,7 @@ export async function changeServerNotifications(
     if (next) await writes.setException(next);
     else if (rules.exceptions.some((exception) => exception.scope === "server")) await writes.removeException();
   } else if (change.type === "level" && change.level !== "default") await writes.setLevel(change.level);
-  if (change.type !== "pause") {
-    if (server.notificationsMuted) await writes.setMuted(false);
-    return;
-  }
-  if (!rules?.pauses) await writes.setMuted(true, Math.max(change.until - now, SHORTEST_SERVER_MUTE_MS));
+  if (change.type === "pause" && !rules?.pauses)
+    await writes.setMuted(true, Math.max(change.until - now, SHORTEST_SERVER_MUTE_MS));
+  else if (server.notificationsMuted) await writes.setMuted(false);
 }

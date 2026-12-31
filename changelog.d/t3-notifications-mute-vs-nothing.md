@@ -5,6 +5,8 @@
 - "Mute server" is now "Pause" in the server menu, together with the other notification choices of that server. A
   pause lasts for 1 hour or until tomorrow, stops everything from the server, and applies on all your devices. For a
   joined server, update the server too. Before, "Mute" in the menu and "Mute" in the settings did different things.
+- The "Desktop notifications" switch is gone, because the settings now apply to all your devices. If you turned it off,
+  it stays off, and the settings show how to turn it on.
 - The settings for the phone and watch are now one choice: always, after some time away from the computer, or never.
 
 ### Added

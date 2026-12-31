@@ -22,7 +22,7 @@ import {
   serverHasNotificationDefaults,
   showsOnlyMyAgents,
 } from "@openbot/team-client/notification-rules";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +30,7 @@ import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { useMinuteClock } from "@/features/dashboard/model/card-age";
 import {
   CHOICE_HINT_KEYS,
   CHOICE_KEYS,
@@ -157,7 +158,7 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
     for (const server of writable) {
       const own = byServer[server.id]?.defaults;
       const keeps = { onlyMyAgents: canSetOnlyMyAgents(server.id), pause: byServer[server.id]?.pauses === true };
-      if (!own || own.updatedAt >= newest.updatedAt || serverHasNotificationDefaults(own, newest, keeps)) continue;
+      if (!own || own.updatedAt > newest.updatedAt || serverHasNotificationDefaults(own, newest, keeps)) continue;
       const attempt = `${server.id}:${newest.updatedAt}`;
       if (syncTried.current.has(attempt)) continue;
       syncTried.current.add(attempt);
@@ -202,7 +203,7 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
   const agentsById = useMemo(() => new Map(agents.map((agent) => [`${agent.serverId}:${agent.id}`, agent])), [agents]);
   const membersByServer = (serverId: string) =>
     new Map(agents.filter((agent) => agent.serverId === serverId).map((agent) => [agent.id, agent]));
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
   const shownChoice = choosesKinds ? "custom" : choiceForKinds(defaults.kinds);
   const canPause = writable.some((server) => byServer[server.id]?.pauses === true);
   const pausedUntil = notificationsPausedUntil({ defaults }, now);
@@ -422,7 +423,7 @@ function PhoneMutes({ servers }: { servers: readonly MobileServer[] }) {
   const preference = usePushNotificationPreference();
   const liveActivities = useLiveActivitiesPreference();
   const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
   const muted = servers.filter((server) => mutedUntil(serverNotificationSetting(preference, server.id), now) !== null);
   if (muted.length === 0) return null;
   const enabled =
