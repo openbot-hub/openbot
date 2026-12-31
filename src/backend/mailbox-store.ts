@@ -6768,7 +6768,7 @@ export class MailboxStore {
       replyToMessageId: message.replyToMessageId,
       ...(message.expectsReply === false ? { expectsReply: false } : {}),
       position:
-        publicDelivery.status === "queued"
+        publicDelivery.status === "queued" && !continuesAnsweredMessage(delivery)
           ? positions
             ? (positions.get(delivery.id) ?? null)
             : this.#queuedPosition(delivery)

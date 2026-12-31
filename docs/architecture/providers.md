@@ -856,8 +856,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
   new message. The messages of a person that the agent already answered stay in the chat: all of one chat or thread
   continue together in one turn, before new messages (`answered` in `MailboxStore`, #46771). Until that turn starts, the
-  queue lists them as queued, so a usage limit still shows its card, but their chat rows stay completed, and the queue
-  panel leaves out a message that the chat shows. A stop or a new chat ends that wait. At a usage limit with no move,
+  queue lists them as queued with no position, so a usage limit still shows its card, but their chat rows stay
+  completed, and the queue panel leaves out a queued message with no position. A stop or a new chat ends that wait. At a usage limit with no move,
   the request waits in the queue as before. A teammate's request with a final answer does not run again; an automatic
   interim reply is not a final answer. In that case, in a channel and in a routine thread, the next turn gets the list
   (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
