@@ -6020,12 +6020,18 @@ export class MailboxStore {
     });
   }
 
-  mainChatSenders(agentId: string): (string | undefined)[] {
+  mainChatTexts(agentId: string): { sender: string | undefined; text: string }[] {
     const messages = this.#messagesById();
     return this.#openDeliveriesOf(agentId).flatMap((delivery) => {
       const message = messages.get(delivery.messageId);
-      return message && !message.taskId && isChatMessageFromPerson(message) ? [message.senderMember?.id] : [];
+      return message && !message.taskId && isChatMessageFromPerson(message)
+        ? [{ sender: message.senderMember?.id, text: message.text }]
+        : [];
     });
+  }
+
+  mainChatSenders(agentId: string): (string | undefined)[] {
+    return this.mainChatTexts(agentId).map(({ sender }) => sender);
   }
 
   hasQueuedDelivery(agentId: string): boolean {

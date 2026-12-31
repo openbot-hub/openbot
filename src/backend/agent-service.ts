@@ -1703,6 +1703,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       busy: (id) => !!this.#conversation.workingSnapshot(id)?.activeTurnId || !!this.#mailbox.nextQueued(id),
       chatSenders: (agentId) => this.#mailbox.mainChatSenders(agentId),
+      chatTexts: (agentId) => this.#mailbox.mainChatTexts(agentId),
       spare: (id, besideWork) =>
         !this.#stopping &&
         this.#profileClients.hasSpare() &&

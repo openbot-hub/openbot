@@ -228,6 +228,7 @@ export function reviewBeforeAlert(entries: readonly FollowUpEntry[], state: Aler
 
 interface DeliveryChecks {
   chatting(agentId: string): boolean;
+  discussing(item: FollowUpEntry["item"]): boolean;
   canChange(entry: FollowUpEntry, signal: FollowUpSignal): boolean;
   lastContact(): string | undefined;
   canContact(agentId: string): boolean;
@@ -264,11 +265,11 @@ export function alertNear(entry: FollowUpEntry, state: FollowUpState, now: numbe
   );
 }
 
-function outlastsWork({ item, wait }: FollowUpEntry, state: FollowUpState, now: number, at: number, end: number) {
-  if (!item.dueAt || wait) return false;
+function workHoldEnd({ item, wait }: FollowUpEntry, state: FollowUpState, at: number, end: number) {
+  if (!item.dueAt || wait) return Number.POSITIVE_INFINITY;
   const last = lastChance(end, state);
   const ready = item.snoozedUntil ? Math.max(at, Date.parse(item.snoozedUntil)) : at;
-  return now >= Math.max(ready + (last - ready) / 2, last - 30 * MINUTE);
+  return Math.ceil(Math.max(ready + (last - ready) / 2, last - 30 * MINUTE));
 }
 
 function alertTiming(state: FollowUpState, lastContact: string | undefined, now: number) {
@@ -329,8 +330,10 @@ export function delivery(state: FollowUpState, now: number, checks: DeliveryChec
       timing ??= alertTiming(state, checks.lastContact(), now);
       earliest = Math.max(earliest, timing(end));
     }
-    if (item.source === "chat" && checks.chatting(item.agentId) && !outlastsWork(entry, state, now, at, end))
-      earliest = Math.max(earliest, now + MINUTE);
+    if (item.source === "chat" && checks.chatting(item.agentId)) {
+      const hold = checks.discussing(item) ? Number.POSITIVE_INFINITY : workHoldEnd(entry, state, at, end);
+      earliest = Math.max(earliest, Math.min(now + MINUTE, hold));
+    }
     const send = withinAlertHours(earliest, state);
     if (send >= end) continue;
     if (send <= now) ready.push({ id: item.id, end });

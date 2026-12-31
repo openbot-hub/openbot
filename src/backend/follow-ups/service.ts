@@ -52,6 +52,7 @@ import {
   reviewBatch,
   safeOfferText,
   separateReferences,
+  supersedes,
 } from "./assistance-evidence";
 import { type AssistanceModel, assistanceAccountKey, estimateMicros } from "./assistance-review";
 import { type AssistanceState, fingerprint, type Reservation, resetAt } from "./assistance-store";
@@ -167,6 +168,7 @@ export interface FollowUpsOptions {
   busy?(agentId: string): boolean;
   spare(agentId: string, besideWork?: boolean): boolean;
   chatSenders?(agentId: string): readonly (string | undefined)[];
+  chatTexts?(agentId: string): readonly { sender: string | undefined; text: string }[];
   redact(text: string): string;
   arm(): void;
   failed(): void;
@@ -358,6 +360,16 @@ export class FollowUps implements RoutineDueSource {
         return settings?.agentId !== agentId || settings.contact;
       },
       chatting: this.#holding(memberId),
+      discussing: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
+        const senders = this.#senders(memberId);
+        const object = title.slice(title.indexOf(" ") + 1);
+        return (this.options.chatTexts?.(agentId) ?? []).some(
+          ({ sender, text }) =>
+            senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) &&
+            !separateReferences(evidence, text) &&
+            (supersedes(text) || sharesSubject(object, text) || sharesSubject(`${title} ${evidence}`, text, 2)),
+        );
+      },
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
         if (signal.result) return !signal.retryAt && !waitsForChat(signal, state.pending);
         if (awaitsRetry(signal)) return false;
@@ -425,7 +437,14 @@ export class FollowUps implements RoutineDueSource {
     this.#turnEndWaits.set(agentId, waits);
   }
 
-  #besideWork(state: FollowUpState, agentId: string, sources: ReviewInput["sources"], now: number): boolean {
+  #besideWork(
+    memberId: string,
+    state: FollowUpState,
+    agentId: string,
+    sources: ReviewInput["sources"],
+    now: number,
+  ): boolean {
+    if (!alertsOn(state) || !this.#deliveryChecks(memberId, state).canContact(agentId)) return false;
     const { timezone } = state.settings;
     return (
       state.items.some(
@@ -2270,7 +2289,7 @@ export class FollowUps implements RoutineDueSource {
       now,
       sources: selected,
       readsMail: mailPairs(state).some((source) => source.agentId === agentId),
-      besideWork: !first.mail && this.#besideWork(state, agentId, selected, now),
+      besideWork: !first.mail && this.#besideWork(memberId, state, agentId, selected, now),
       current: () => !!permitted(),
       open: first.mail
         ? []

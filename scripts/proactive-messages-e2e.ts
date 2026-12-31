@@ -52,6 +52,7 @@ const composed: ComposeInput[] = [];
 let now = Date.parse("2027-01-04T07:00:00.000Z");
 let serial = 0;
 let busy = false;
+let working: string | null = null;
 let sharing = false;
 
 const options: FollowUpsOptions = {
@@ -553,9 +554,11 @@ try {
       };
     };
     const sent = "I already sent the quote to the client.";
+    let current = "";
     const host = new FollowUps({
       ...options,
       spare: (_id, besideWork) => besideWork === true || !busy,
+      chatTexts: () => (working ? [{ sender: current, text: working }] : []),
       review: (input) => Effect.sync(() => answer(input.sources[0]?.text ?? "", input.open)),
       assistance: {
         describe: () => ({ model: "test", remainingPercent: null }),
@@ -597,6 +600,8 @@ try {
     const posts = proactive().length;
 
     const long = `long-turn-${day}`;
+    current = long;
+    working = "Research the German market.";
     await start(long);
     await until("09:59");
     assert.deepEqual(reviews, []);
@@ -608,6 +613,7 @@ try {
     await until("11:05");
     assert.equal(alerts(long), 1);
     assert.equal(proactive().length, posts);
+    working = null;
     pass(`${kind} in one long turn gets the check before the deadline and gives one private alert`);
 
     const pause = `pause-${day}`;
@@ -624,6 +630,36 @@ try {
     assert.equal(host.list(pause).pending, 0);
     busy = true;
     pass(`${kind} checks a waiting message at the end of a turn, not at the next minute`);
+
+    const finishing = `finishing-${day}`;
+    current = finishing;
+    await start(finishing);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+    assert.equal(host.list(finishing).items.length, 1);
+    busy = true;
+    working = sent;
+    await until("11:05");
+    assert.equal(alerts(finishing), 0);
+    working = null;
+    pass(`${kind} gives no alert while it works on a message that finishes the plan`);
+
+    const quiet = `quiet-${day}`;
+    await start(quiet);
+    const muted = host.list(quiet);
+    host.change(quiet, {
+      kind: "settings",
+      revision: muted.revision,
+      settings: { ...muted.settings, alerts: false },
+      recent: false,
+    });
+    await until("11:05");
+    assert.deepEqual(reviews, []);
+    pass(`${kind} runs no check beside its work when alerts are off`);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
 
     if (primary) continue;
     const corrected = `corrected-${day}`;

@@ -728,8 +728,10 @@ start a turn, so routines, channels and chat apps do not see it. The host comput
 phones show it as a normal reply that opens the chat. If the agent has a running or queued turn,
 the host waits one minute and tries again. It waits for at least half of the time between the due
 reminder and the last useful alert time, and for a longer lead until 30 minutes before that time
-(`outlastsWork` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
-write in the chat, so a long turn cannot hide a deadline (#46388). If the model is not
+(`workHoldEnd` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
+write in the chat, so a long turn cannot hide a deadline (#46388). The alert keeps waiting when a
+message that the agent works on now, or that waits in the queue, is about the same plan or says that
+something is finished or changed: the host reads that message only after its turn. If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest
@@ -760,8 +762,9 @@ The host waits for a free model slot and gives foreground work priority. A revie
 agent tries again each minute, and at once when a turn of that agent ends (`turnEnded` in
 `src/backend/follow-ups/service.ts`). In the last hour before a deadline, it runs beside the agent's
 work. The deadline is a time that the local date reader finds in a waiting message, or the time of an
-open item with no alert yet, so a correction is read before the alert. A message with a time that the
-reader does not find waits for the end of the turn. One of the three background slots always stays
+open item with no alert yet, so a correction from an earlier turn is read before the alert. When alerts
+are off, or the primary agent may not contact the person, no check runs beside the work. A message with
+a time that the reader does not find waits for the end of the turn. One of the three background slots always stays
 free, and budgets, the plan reserve and the retry times after a failure apply. An explicit review
 can include up to 12 of the person's last messages from the last week. That number applies to
 one request. All agents can review new work throughout the day. A pause keeps existing items.
