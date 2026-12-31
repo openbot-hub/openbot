@@ -1052,7 +1052,9 @@ only. A client merges the list into the released overview (`withWhatsAppEveryMes
 “Every message” option only while the host has the capability. Only protocol 10 peers get it.
 
 The phone uses the same routes in Marketplace › Apps › WhatsApp
-(`apps/mobile/src/features/servers/components/whatsapp-connector-page.tsx`). It links only with a
+(`apps/mobile/src/features/servers/components/whatsapp-connector-page.tsx`). The first page lists the
+numbers. Each number has its own page (`server-whatsapp-number-screen.tsx`) with its requests, the
+people who can write, and its reply settings; a setting that the host does not have is not shown. It links only with a
 pairing code, because the WhatsApp app on the same phone cannot scan a QR code on its own screen. The
 link page reads `linkState` every second while it waits, and cancels the link when the person leaves
 the page before `linked`. The phone adds the WhatsApp Orchestrator with no model choice, so the host
