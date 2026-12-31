@@ -25,15 +25,6 @@ These exist and can get better, but a request here needs more users behind it: v
 
 A request for a new Marketplace app is in scope and stays open in its own list, but it does not change the core.
 
-## Usually no
-
-These are patterns, not decisions. Such a request needs many users, and a maintainer decides.
-
-- A second way to do what separate agents, or an existing setting, already do (#2357, #1927).
-- One more voice or speech provider that few people ask for (#9566, #9731, #34962).
-- A setting for one button or one row (#10300, #41531).
-- A status that OpenBot must guess from text. A wrong status is worse than none (#3501).
-
 ## When it is not clear
 
 1. Would a casual user understand it without help? If not, make it simpler first.
