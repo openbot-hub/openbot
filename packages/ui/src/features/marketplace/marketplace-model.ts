@@ -63,6 +63,7 @@ export interface MarketplaceAppAccount {
   name: string;
   signInNeeded: boolean;
   signedIn: boolean;
+  keySaved?: boolean;
   renamable: boolean;
 }
 
