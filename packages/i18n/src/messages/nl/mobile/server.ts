@@ -1267,6 +1267,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "Deze contacten en groepen kunnen werk geven aan je agents.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Alleen jij kunt schrijven. Voeg een contact of een groep toe.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Dit nummer is gepauzeerd. Zet eerst ‘{setting}’ aan om een groep toe te voegen.",
   "mobile.server.connectors.whatsapp.senderGroup": "Groep",
   "mobile.server.connectors.whatsapp.removeSender": "Verwijderen",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Alleen lezen",

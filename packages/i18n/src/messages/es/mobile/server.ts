@@ -1308,6 +1308,8 @@ export const messages = {
     "Estos contactos y grupos pueden asignar trabajo a tus agentes.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Solo tú puedes escribir. Añade un contacto o un grupo.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un número puede permitir hasta {count} contactos y grupos.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Este número está en pausa. Para añadir un grupo, activa primero «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Grupo",
   "mobile.server.connectors.whatsapp.removeSender": "Quitar",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Solo lectura",

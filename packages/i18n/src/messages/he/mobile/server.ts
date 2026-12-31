@@ -1453,6 +1453,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "אנשי הקשר והקבוצות האלה יכולים לתת עבודה לסוכנים שלך.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "רק הבעלים יכול לכתוב. אפשר להוסיף איש קשר או קבוצה.",
   "mobile.server.connectors.whatsapp.sendersLimit": "מספר יכול לאשר עד {count} אנשי קשר וקבוצות.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "המספר הזה מושהה. כדי להוסיף קבוצה, יש להפעיל קודם את „{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "קבוצה",
   "mobile.server.connectors.whatsapp.removeSender": "הסרה",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · קריאה בלבד",

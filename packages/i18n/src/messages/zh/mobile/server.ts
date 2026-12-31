@@ -1190,6 +1190,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "这些联系人和群组可以给你的助手分配工作。",
   "mobile.server.connectors.whatsapp.sendersEmpty": "只有你可以发消息。请添加联系人或群组。",
   "mobile.server.connectors.whatsapp.sendersLimit": "一个号码最多可允许 {count} 个联系人和群组。",
+  "mobile.server.connectors.whatsapp.sendersPaused": "此号码已暂停。要添加群组，请先开启“{setting}”。",
   "mobile.server.connectors.whatsapp.senderGroup": "群组",
   "mobile.server.connectors.whatsapp.removeSender": "移除",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · 只读",

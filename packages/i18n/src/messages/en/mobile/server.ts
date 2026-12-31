@@ -1510,6 +1510,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.sendersDescription": "These contacts and groups can give work to your agents.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Only you can write. Add a contact or a group.",
   "mobile.server.connectors.whatsapp.sendersLimit": "A number can allow up to {count} contacts and groups.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "This number is paused. To add a group, turn on “{setting}” first.",
   "mobile.server.connectors.whatsapp.senderGroup": "Group",
   "mobile.server.connectors.whatsapp.removeSender": "Remove",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Read only",

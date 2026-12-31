@@ -1285,6 +1285,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "Bu kişiler ve gruplar ajanlarınıza iş verebilir.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz. Bir kişi veya grup ekleyin.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Bir numara en fazla {count} kişiye ve gruba izin verebilir.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Bu numara duraklatıldı. Grup eklemek için önce “{setting}” ayarını açın.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Kaldır",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Salt okunur",

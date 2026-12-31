@@ -505,6 +505,7 @@ export function WhatsAppConnectorPage({
         const number = whatsappNumberName(connection);
         const senders = settings.allowedSenders;
         const atCap = senders.length >= MESSAGING_LIMITS.allowedSenders;
+        const paused = connectionKind(connection) === "paused";
         const deniedRequest = deniedIn(workspaceId, settings);
         const addSender = (pathname: "/server-settings/whatsapp-contact" | "/server-settings/whatsapp-group") =>
           router.push({ pathname, params: { serverId, workspaceId } });
@@ -515,7 +516,11 @@ export function WhatsAppConnectorPage({
               footer={
                 atCap
                   ? t("mobile.server.connectors.whatsapp.sendersLimit", { count: MESSAGING_LIMITS.allowedSenders })
-                  : t("mobile.server.connectors.whatsapp.sendersDescription")
+                  : paused
+                    ? t("mobile.server.connectors.whatsapp.sendersPaused", {
+                        setting: t("mobile.server.connectors.answerMessages"),
+                      })
+                    : t("mobile.server.connectors.whatsapp.sendersDescription")
               }
             >
               {senders.map((sender) => {
@@ -568,7 +573,7 @@ export function WhatsAppConnectorPage({
               </SettingsRow>
               <SettingsRow
                 disclosure={false}
-                disabled={action.busy || atCap}
+                disabled={action.busy || atCap || paused}
                 onPress={() => addSender("/server-settings/whatsapp-group")}
               >
                 <Typography.Paragraph className="text-accent">

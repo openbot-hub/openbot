@@ -1306,6 +1306,8 @@ export const messages = {
     "Ces contacts et groupes peuvent confier des tâches à vos agents.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Vous seul pouvez écrire. Ajoutez un contact ou un groupe.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un numéro peut autoriser jusqu’à {count} contacts et groupes.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Ce numéro est en pause. Pour ajouter un groupe, activez d’abord « {setting} ».",
   "mobile.server.connectors.whatsapp.senderGroup": "Groupe",
   "mobile.server.connectors.whatsapp.removeSender": "Retirer",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Lecture seule",

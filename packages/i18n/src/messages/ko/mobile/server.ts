@@ -1236,6 +1236,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "이 연락처와 그룹은 내 에이전트에게 작업을 맡길 수 있어요.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "나만 메시지를 보낼 수 있어요. 연락처나 그룹을 추가하세요.",
   "mobile.server.connectors.whatsapp.sendersLimit": "번호 하나에 연락처와 그룹을 최대 {count}개까지 허용할 수 있어요.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "이 번호는 일시 중지되어 있어요. 그룹을 추가하려면 먼저 ‘{setting}’을(를) 켜세요.",
   "mobile.server.connectors.whatsapp.senderGroup": "그룹",
   "mobile.server.connectors.whatsapp.removeSender": "제거",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · 읽기 전용",

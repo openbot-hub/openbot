@@ -1261,6 +1261,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersEmpty":
     "書き込めるのはあなただけです。連絡先かグループを追加してください。",
   "mobile.server.connectors.whatsapp.sendersLimit": "1 つの番号で許可できる連絡先とグループは最大 {count} 件です。",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "この番号は一時停止中です。グループを追加するには、先に「{setting}」をオンにしてください。",
   "mobile.server.connectors.whatsapp.senderGroup": "グループ",
   "mobile.server.connectors.whatsapp.removeSender": "削除",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · 読み取り専用",

@@ -1333,6 +1333,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersEmpty":
     "Nur du kannst schreiben. Füge einen Kontakt oder eine Gruppe hinzu.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Eine Nummer kann bis zu {count} Kontakte und Gruppen zulassen.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Diese Nummer ist pausiert. Um eine Gruppe hinzuzufügen, schalte zuerst „{setting}“ ein.",
   "mobile.server.connectors.whatsapp.senderGroup": "Gruppe",
   "mobile.server.connectors.whatsapp.removeSender": "Entfernen",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Nur lesen",

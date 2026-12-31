@@ -1446,6 +1446,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "Эти контакты и группы могут поручать работу вашим агентам.",
   "mobile.server.connectors.whatsapp.sendersEmpty": "Писать можете только вы. Добавьте контакт или группу.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Этот номер на паузе. Чтобы добавить группу, сначала включите «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Группа",
   "mobile.server.connectors.whatsapp.removeSender": "Удалить",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Только чтение",

@@ -1302,6 +1302,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.sendersDescription": "รายชื่อติดต่อและกลุ่มเหล่านี้มอบงานให้เอเจนต์ของคุณได้",
   "mobile.server.connectors.whatsapp.sendersEmpty": "มีเพียงคุณที่เขียนได้ เพิ่มรายชื่อติดต่อหรือกลุ่ม",
   "mobile.server.connectors.whatsapp.sendersLimit": "หมายเลขหนึ่งอนุญาตรายชื่อติดต่อและกลุ่มได้สูงสุด {count} รายการ",
+  "mobile.server.connectors.whatsapp.sendersPaused": "หมายเลขนี้หยุดชั่วคราวอยู่ หากต้องการเพิ่มกลุ่ม ให้เปิด “{setting}” ก่อน",
   "mobile.server.connectors.whatsapp.senderGroup": "กลุ่ม",
   "mobile.server.connectors.whatsapp.removeSender": "นำออก",
   "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · อ่านอย่างเดียว",
