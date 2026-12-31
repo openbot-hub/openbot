@@ -790,7 +790,8 @@ export function emailReplyAllAddresses(
   skip: readonly string[],
 ): string[] {
   const source = [...messages].reverse().find((message) => !message.outgoing) ?? messages.at(-1);
-  return source ? otherAddresses(owner, [...source.to, ...source.cc], skip) : [];
+  if (!source) return [];
+  return otherAddresses(owner, [...source.to, ...source.cc], [...skip, emailReplyFrom(owner, [source])]);
 }
 
 export interface EmailReplyCopies {

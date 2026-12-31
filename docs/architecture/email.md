@@ -581,6 +581,8 @@ their client sees.
 - A new reply inherits Cc and Bcc (`emailReplyCopies`), on the computer and on the phone. Cc gets
   the addresses that "Reply all" adds. Bcc gets the Bcc addresses of the newest email that the user
   sent in the thread, because received mail does not show Bcc. A saved draft keeps its own values.
+- "Reply all" never adds the address of the user that received the message, also when a catch-all
+  account received it at an address that is not in the alias list and the user picks another From.
 - When no address of the user is in the To or Cc of the newest incoming message, Cc starts empty.
   The user was possibly a hidden (Bcc) recipient, and an answer to everyone would show that. The
   "Reply all" button stays available.

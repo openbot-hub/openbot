@@ -8,6 +8,7 @@ import { createServer, type Server, type TLSSocket } from "node:tls";
 import {
   type EmailMessage,
   type EmailPerson,
+  emailReplyAllAddresses,
   emailReplyCopies,
   isEmailDraftInput,
   isEmailSendInput,
@@ -270,6 +271,18 @@ await step("a reply inherits Bcc from the newest email that the user sent in the
   assert.deepEqual(copies([mail(FROM, [TO], [CC], BCC), answer]), { cc: [CC], bcc: BCC });
   assert.deepEqual(copies([mail(FROM, [TO], [CC], BCC), mail(FROM, [TO], [CC]), answer]), { cc: [CC], bcc: [] });
   assert.deepEqual(copies([mail(FROM, [TO], [], [CC, BCC[0] ?? ""]), answer]), { cc: [CC], bcc: [BCC[0]] });
+});
+
+await step("a catch-all account does not put its own receiving address in Cc", () => {
+  const owner = { ...stored, catchAll: true };
+  const domain = FROM.slice(FROM.indexOf("@"));
+  const sales = `sales${domain}`;
+  const colleague = `colleague${domain}`;
+  const reply = (messages: EmailMessage[]) => emailReplyCopies(owner, messages, [TO, FROM]).cc;
+  assert.deepEqual(reply([mail(TO, [sales], [CC])]), [CC]);
+  assert.deepEqual(reply([mail(FROM, [TO], []), mail(TO, [sales.toUpperCase(), colleague], [CC])]), [colleague, CC]);
+  assert.deepEqual(reply([mail(TO, [FROM, colleague], [CC])]), [colleague, CC]);
+  assert.deepEqual(emailReplyAllAddresses(owner, [mail(TO, [sales], [CC])], [TO, FROM]), [CC]);
 });
 
 await step("a hidden recipient does not answer everyone by default", () => {
