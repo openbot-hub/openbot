@@ -182,6 +182,11 @@ AppState.addEventListener("change", (state) => {
   if (state !== "active" && saveTimer) enqueueDraftsSave();
 });
 
+export function writeComposerDrafts(): Promise<void> {
+  if (saveTimer) enqueueDraftsSave();
+  return writeQueue;
+}
+
 export function openAccountComposerDrafts(account: string | null): void {
   const file = account ? new File(draftsFolder(), `${encodeURIComponent(account)}.json`) : null;
   const previous = savedDrafts;
