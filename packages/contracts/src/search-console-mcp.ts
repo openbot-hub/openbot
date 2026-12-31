@@ -1,6 +1,7 @@
 import { withoutMcpAccountFragment } from "./mcp-accounts";
 import type { CatalogPlugin } from "./plugin-catalog";
 
+export const SEARCH_CONSOLE_SLUG = "google-search-console";
 export const SEARCH_CONSOLE_MCP_URL = "https://openbot.run/builtin-mcp/google-search-console/v1";
 export const SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 
@@ -13,7 +14,7 @@ const SEARCH_CONSOLE_ICON = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 
 export const SEARCH_CONSOLE_MCP_PLUGIN: CatalogPlugin = {
-  slug: "google-search-console",
+  slug: SEARCH_CONSOLE_SLUG,
   name: "Google Search Console",
   tagline: "Search performance and page indexing",
   description:
