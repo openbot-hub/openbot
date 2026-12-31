@@ -729,6 +729,7 @@ function ServerSettings() {
     openServerSettings,
     serverSettingsTarget,
     serverSettingsSection,
+    serverSettingsProvider,
     setServerSettingsShownSection,
     serverSettingsOpenRequest,
     serverSettingsOpen,
@@ -1196,6 +1197,7 @@ function ServerSettings() {
           }}
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
+          focusProvider={serverSettingsProvider()}
           onSectionChange={setServerSettingsShownSection}
           agentImport={
             serverSupportsCapability(server(), "agent-import-v1")

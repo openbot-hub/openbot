@@ -63,6 +63,7 @@ import { SearchPicker } from "@openbot/ui/components/SearchPicker";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show, untrack } from "solid-js";
 import { MenuMark } from "../../components/MenuMark";
 import type { AgentProfile } from "../../data";
+import { spotlight } from "../../spotlight";
 import { type TextValue, useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { NOTIFICATION_PAUSE_LABELS, notificationPauseText } from "../servers/ServerActionItems";
@@ -338,7 +339,7 @@ export function NotificationRules(props: NotificationRulesProps) {
   const [kindsFor, setKindsFor] = createSignal<ExceptionTarget | null>(null);
   const [tick, setTick] = createSignal(0);
   const rows = new Map<string, HTMLElement>();
-  let root: HTMLDivElement | undefined;
+  let levels: HTMLDivElement | undefined;
   let handledFocus = 0;
   const now = () => {
     tick();
@@ -480,13 +481,14 @@ export function NotificationRules(props: NotificationRulesProps) {
       if (!focus) return;
       handledFocus = focus.request.nonce;
       requestAnimationFrame(() => {
-        const row = focus.hasException
-          ? rows.get(targetKey(focus.request.serverId, "server", NOTIFICATION_SERVER_SCOPE_ID))
-          : undefined;
+        const key = targetKey(focus.request.serverId, "server", NOTIFICATION_SERVER_SCOPE_ID);
+        const row = focus.hasException ? rows.get(key) : undefined;
         if (!row) {
-          root?.scrollIntoView({ block: "start" });
+          levels?.scrollIntoView({ block: "center" });
+          spotlight(() => levels ?? null);
           return;
         }
+        spotlight(() => rows.get(key) ?? null);
         row.scrollIntoView({ block: "center" });
         row.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
       });
@@ -524,12 +526,7 @@ export function NotificationRules(props: NotificationRulesProps) {
   }
 
   return (
-    <div
-      class="notification-rules"
-      ref={(element) => {
-        root = element;
-      }}
-    >
+    <div class="notification-rules">
       <Show when={pausedUntil()}>
         {(until) => (
           <Alert tone="neutral" class="notification-rules-paused">
@@ -578,7 +575,12 @@ export function NotificationRules(props: NotificationRulesProps) {
         }
       >
         <div class="notification-rules-stack">
-          <div class="ui-item-group settings-modal-card">
+          <div
+            class="ui-item-group settings-modal-card"
+            ref={(element) => {
+              levels = element;
+            }}
+          >
             <RadioGroup.Root
               class="notification-rules-levels"
               aria-label={t("settings.notificationRules.notifyAbout")}

@@ -1,4 +1,4 @@
-import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { isKeyOnlyProvider, isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
@@ -1522,8 +1522,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       void usageReading.refreshUsage().catch(() => undefined);
     },
   });
-  const connectFromComposer = (provider: AgentProviderId) =>
-    providerSettings()?.connection?.connect(provider, "composer");
+  const connectFromComposer = async (provider: AgentProviderId) => {
+    const current = server();
+    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", provider);
+    else await providerSettings()?.connection?.connect(provider, "composer");
+  };
   const composerSignIn = () => {
     const provider = conversationAgent()?.provider;
     return (
@@ -2821,6 +2824,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const [serverSettingsSection, setServerSettingsSection] = createSignal<ServerSettingsSection | null>(null);
+  const [serverSettingsProvider, setServerSettingsProvider] = createSignal<AgentProviderId | null>(null);
   const [serverSettingsRequest, setServerSettingsRequest] = createSignal(0);
   const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(null);
   const [mcpSignInRequest, setMcpSignInRequest] = createSignal<string | null>(null);
@@ -2836,6 +2840,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverId: string,
     trigger: HTMLElement | null,
     section: ServerSettingsSection | null = null,
+    provider: AgentProviderId | null = null,
   ): Promise<void> {
     if (server()?.id !== serverId || workspace.state.status !== "online") {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
@@ -2845,6 +2850,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (server()?.id !== serverId || workspace.state.status !== "online") return;
     }
     setServerSettingsSection(section);
+    setServerSettingsProvider(provider);
     setServerSettingsRequest((count) => count + 1);
     setMobilePane("conversation");
     setHostPage(null);
@@ -5377,6 +5383,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         restoreFocusTarget={serverSettings.restoreTarget()}
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
+                        focusProvider={serverSettingsProvider()}
                         onSectionChange={setServerSettingsShownSection}
                         platform="darwin"
                         remoteDesktopSupported={false}
@@ -5865,6 +5872,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onCancelProviderDownload={providerSettings()?.onCancelProviderDownload}
                   onConnectProvider={providerSettings() ? connectFromComposer : undefined}
                   canConnectProvider={(provider) =>
+                    isKeyOnlyProvider(provider) ||
                     (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
                   }
                   onSignInProvider={composerSignIn() ? connectFromComposer : undefined}

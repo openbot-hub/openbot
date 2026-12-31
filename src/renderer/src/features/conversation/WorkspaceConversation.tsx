@@ -114,7 +114,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   } = useProviders();
   const connectFromComposer = async (provider: AgentProviderId) => {
     const server = activeServer();
-    if (isKeyOnlyProvider(provider) && server) openServerSettings(server.id, null, "providers");
+    if (isKeyOnlyProvider(provider) && server) openServerSettings(server.id, null, "providers", provider);
     else await connection.connect(provider, "composer");
   };
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
@@ -641,7 +641,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onDownloadProvider={providerDownloads() ? downloadProviderRuntime : undefined}
         onCancelProviderDownload={providerDownloads() ? cancelProviderRuntimeDownload : undefined}
         onConnectProvider={localProviderDownloads() || providerAdminServerId() ? connectFromComposer : undefined}
-        canConnectProvider={(provider) => connection.connectKind(provider) !== null}
+        canConnectProvider={(provider) => isKeyOnlyProvider(provider) || connection.connectKind(provider) !== null}
         onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
         onSignInWithCodeProvider={composerCodeSignIn() ? signInWithCode : undefined}
         onManageProviders={manageProviders() ? openProviderSettings : undefined}

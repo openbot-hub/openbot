@@ -1,3 +1,4 @@
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { parseHostedServerName } from "@openbot/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -51,6 +52,7 @@ const ServerSettings = createSimpleContext({
     const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(
       null,
     );
+    const [serverSettingsProvider, setServerSettingsProvider] = createSignal<AgentProviderId | null>(null);
     const [serverSettingsOpen, setServerSettingsOpen] = createSignal(false);
     const [serverSettingsOpenRequest, setServerSettingsOpenRequest] = createSignal(0);
     const [serverSettingsMembers, setServerSettingsMembers] = createSignal<TeamPresenceMember[]>([]);
@@ -167,9 +169,11 @@ const ServerSettings = createSimpleContext({
       serverId: string,
       trigger: HTMLElement | null,
       section: ServerSettingsSection | null = null,
+      provider: AgentProviderId | null = null,
     ): void {
       serverSettingsRequest += 1;
       setServerSettingsSection(section);
+      setServerSettingsProvider(provider);
       serverSettingsRestoreTarget = trigger;
       setServerSettingsTargetId(serverId);
       setServerSettingsOpen(true);
@@ -457,6 +461,7 @@ const ServerSettings = createSimpleContext({
     return {
       serverSettingsTarget,
       serverSettingsSection,
+      serverSettingsProvider,
       serverSettingsShownSection,
       setServerSettingsShownSection,
       serverSettingsOpen,

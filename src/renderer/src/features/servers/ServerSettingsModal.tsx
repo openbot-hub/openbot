@@ -1,3 +1,4 @@
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import {
   type AvatarImageInput,
   canAdministerServer,
@@ -113,6 +114,7 @@ import type {
   ProviderPromptSuggestionsSource,
 } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioOptions, ProviderVoiceAudioSource } from "../settings/provider-voice-audio";
+import { spotlightProviderRow } from "../settings/settings-row-reveal";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
 import type { LinkServer } from "./OpenBotMcpLinks";
 import { type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
@@ -250,6 +252,7 @@ export interface ServerSettingsModalProps {
   backgroundCompaction?: ServerBackgroundCompactionOptions | undefined;
   initialSection?: ServerSettingsSection | null;
   initialSectionRequest?: number | undefined;
+  focusProvider?: AgentProviderId | null | undefined;
   onSectionChange?: ((section: ServerSettingsSection) => void) | undefined;
   page: SettingsPagePlacement | undefined;
   sectionQuery?: string | undefined;
@@ -839,6 +842,20 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     () => ({ requested: requestedSection(), request: props.initialSectionRequest }),
     ({ requested }) => {
       if (requested) setSection(requested);
+    },
+  );
+
+  let handledProviderRequest: number | undefined;
+  createEffect(
+    () => ({
+      provider: props.open ? props.focusProvider : null,
+      request: props.initialSectionRequest,
+      root: modalElement(),
+    }),
+    ({ provider, request, root }) => {
+      if (!provider || !root || request === handledProviderRequest) return;
+      handledProviderRequest = request;
+      return spotlightProviderRow(root, provider);
     },
   );
 

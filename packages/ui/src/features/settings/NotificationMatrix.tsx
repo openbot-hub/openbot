@@ -24,6 +24,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
+import { spotlight } from "../../spotlight";
 import { useText } from "../../text";
 import { AgentFace } from "../agents/AgentFace";
 import { NOTIFICATION_PAUSE_LABELS, notificationPauseText } from "../servers/ServerActionItems";
@@ -178,6 +179,7 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
         const card = serverCards.get(request.serverId);
         if (!card) return;
         card.scrollIntoView({ block: "start" });
+        spotlight(() => serverCards.get(request.serverId) ?? null);
         const target =
           card.querySelector<HTMLElement>('.notification-matrix-level[aria-selected="true"]:not(:disabled)') ??
           card.querySelector<HTMLElement>("button:not(:disabled)");

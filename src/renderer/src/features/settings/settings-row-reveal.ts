@@ -1,3 +1,4 @@
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import type { AppTextKey } from "@openbot/i18n";
 import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
 import { type SpotlightOptions, spotlight } from "@openbot/ui/spotlight";
@@ -15,7 +16,10 @@ function findSettingsRow(root: HTMLElement, { anchor, tab }: SettingsRowTarget):
 }
 
 export function showSettingsRow(root: HTMLElement, row: SettingsRowTarget, mark: (row: HTMLElement) => void): boolean {
-  const target = findSettingsRow(root, row);
+  return revealRow(findSettingsRow(root, row), mark);
+}
+
+function revealRow(target: HTMLElement | null, mark: (row: HTMLElement) => void): boolean {
   if (!target) return false;
   if (target.getAttribute("role") === "tab") {
     target.scrollIntoView({ block: "nearest" });
@@ -40,9 +44,21 @@ export function spotlightSettingsRow(
   target: SettingsRowTarget,
   suggestedBy: SpotlightOptions | undefined,
 ): (() => void) | undefined {
+  return spotlightRow(root, () => findSettingsRow(root, target), suggestedBy);
+}
+
+export function spotlightProviderRow(root: HTMLElement, provider: AgentProviderId): (() => void) | undefined {
+  return spotlightRow(root, () => root.querySelector<HTMLElement>(`[data-provider-row="${provider}"]`));
+}
+
+function spotlightRow(
+  root: HTMLElement,
+  find: () => HTMLElement | null,
+  options?: SpotlightOptions,
+): (() => void) | undefined {
   const show = () =>
-    showSettingsRow(root, target, () => {
-      spotlight(() => findSettingsRow(root, target), suggestedBy);
+    revealRow(find(), () => {
+      spotlight(find, options);
     });
   return show() ? undefined : waitForSettingRow(root, show);
 }
