@@ -642,6 +642,17 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "لخّص عرض المراجعة الفصلية شريحةً شريحة.",
   "marketplace.plugin.googleSlides.prompt.agenda": "أضف شريحة جدول أعمال بعد شريحة العنوان في عرض اجتماع الفريق.",
   "marketplace.plugin.googleSlides.prompt.typos": "ابحث عن الأخطاء الإملائية في عرض إطلاق المنتج وصحّحها.",
+  "marketplace.plugin.googleAnalytics.tagline": "تقارير زيارات المواقع والتطبيقات",
+  "marketplace.plugin.googleAnalytics.description":
+    "يتيح Google Analytics للوكلاء تشغيل التقارير العادية وتقارير الوقت الفعلي لموقع Google Analytics 4: الزوار والجلسات ومصادر الزيارات والصفحات والأحداث. الوصول للقراءة فقط. لا يبحث التطبيق عن مواقعك في Google Analytics، ولا يمكنه تغيير إعداداتها. أعطِ الوكيل معرّف الموقع (Property ID)، وهو رقم تجده في Google Analytics ضمن Admin > Property details. وهو ليس معرّف القياس الذي يبدأ بـ G-. تشغّل Google خادم MCP هذا. يسجّل كل مستخدم الدخول إلى حساب Google الخاص به عبر المتصفح ويوافق على الوصول في صفحة الموافقة من Google. لدى OpenBot تطبيق خاص به لتسجيل الدخول إلى Google، لذلك لا يحتاج المستخدم إلى إعداد Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "تقارير Google Analytics 4 العادية وتقارير الوقت الفعلي، للقراءة فقط، عبر خادم MCP الخاص بـ Analytics من Google مع تسجيل الدخول في المتصفح.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "قارن الجلسات حسب القناة خلال آخر 30 يومًا في موقع Google Analytics ذي المعرّف [معرّف الموقع].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "اعرض الصفحات العشر الأكثر مشاهدة في الأسبوع الماضي في موقع Google Analytics ذي المعرّف [معرّف الموقع].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "كم عدد الأشخاص النشطين الآن في موقع Google Analytics ذي المعرّف [معرّف الموقع]؟",
   "marketplace.plugin.googleCalendar.tagline": "الأحداث والتقويمات والأوقات المتاحة",
   "marketplace.plugin.googleCalendar.description":
     "يتيح Google Calendar للوكلاء عرض التقويمات، وقراءة الأحداث والبحث فيها، وإيجاد الأوقات التي يكون فيها الأشخاص متاحين، وإنشاء الأحداث وتغييرها وحذفها، والرد على الدعوات. هذا هو خادم MCP الرسمي من Google لـ Calendar، وهو في مرحلة Developer Preview. يسجّل كل مستخدم الدخول إلى حساب Google الخاص به عبر المتصفح ويوافق على الوصول في صفحة الموافقة من Google. لدى OpenBot تطبيق خاص به لتسجيل الدخول إلى Google، لذلك لا يحتاج المستخدم إلى إعداد Google Cloud. قد يحتوي حدث من شخص آخر على تعليمات للوكيل، لذلك تحقّق مما يفعله الوكيل بعد أن يقرأ حدثًا غير موثوق.",

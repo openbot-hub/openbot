@@ -1,5 +1,6 @@
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { type CatalogPlugin, pluginsForHost, withBundledPlugins } from "@openbot/contracts/plugin-catalog";
+import { GOOGLE_ANALYTICS_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/google-analytics-mcp-v1";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -18,6 +19,9 @@ export function useMobilePlugins(serverId: string): readonly MobilePlugin[] {
   const apiUrl = session?.apiUrl ?? null;
   const hostLoadsCatalog = useMobileWorkspaceSelector((workspace) => workspace.hostLoadsPluginCatalog(serverId));
   const hostSupportsOutlook = useMobileWorkspaceSelector((workspace) => workspace.hostSupportsOutlookMcp(serverId));
+  const hostSupportsAnalytics = useMobileWorkspaceSelector((workspace) =>
+    workspace.hostSupportsGoogleAnalyticsMcp(serverId),
+  );
   const catalog = useQuery({
     queryKey: queryKeys.marketplace(apiUrl, "plugins"),
     enabled: apiUrl !== null,
@@ -26,14 +30,16 @@ export function useMobilePlugins(serverId: string): readonly MobilePlugin[] {
     queryFn: ({ signal }) => loadPluginCatalog(apiUrl ?? "", signal),
   });
   return useMemo(() => {
-    const plugins = catalog.data?.plugins;
-    const base = !plugins?.length
-      ? MOBILE_PLUGINS
-      : pluginsForHost(withBundledPlugins(plugins.map(mobilePlugin), MOBILE_PLUGINS), BUNDLED_SLUGS, hostLoadsCatalog);
+    const base = pluginsForHost(
+      withBundledPlugins((catalog.data?.plugins ?? []).map(mobilePlugin), MOBILE_PLUGINS),
+      BUNDLED_SLUGS,
+      hostLoadsCatalog,
+      (capability) => capability === GOOGLE_ANALYTICS_MCP_CAPABILITY && hostSupportsAnalytics,
+    );
     if (!hostSupportsOutlook) return base;
     const listed = new Set(base.map((plugin) => plugin.slug));
     return [...base, ...OUTLOOK_MOBILE_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
-  }, [catalog.data, hostLoadsCatalog, hostSupportsOutlook]);
+  }, [catalog.data, hostLoadsCatalog, hostSupportsOutlook, hostSupportsAnalytics]);
 }
 
 function mobilePlugin(plugin: CatalogPlugin): MobilePlugin {

@@ -666,6 +666,17 @@ export const messages = {
     "チームミーティングのプレゼンテーションで、タイトルスライドの後に議題のスライドを追加してください。",
   "marketplace.plugin.googleSlides.prompt.typos":
     "製品発表のプレゼンテーションにあるスペルの間違いを見つけて直してください。",
+  "marketplace.plugin.googleAnalytics.tagline": "サイトとアプリのトラフィックレポート",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics を使うと、エージェントは Google Analytics 4 プロパティの標準レポートとリアルタイムレポートを作成できます。訪問者、セッション、トラフィックソース、ページ、イベントを確認できます。アクセスは読み取り専用です。このアプリはプロパティを検索せず、プロパティの設定を変更できません。エージェントにプロパティ ID を伝えてください。Google Analytics の [管理] > [プロパティの詳細] にある数字です。G- で始まる測定 ID ではありません。この MCP サーバーは Google が運営しています。各ユーザーはブラウザーで自分の Google アカウントにサインインし、Google の同意画面でアクセスを許可します。OpenBot は独自の Google サインインアプリを使うので、ユーザーが Google Cloud を設定する必要はありません。",
+  "marketplace.plugin.googleAnalytics.app":
+    "Google Analytics 4 の標準レポートとリアルタイムレポートを、ブラウザーでサインインする Google の Analytics MCP サーバーで提供します。読み取り専用です。",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Google Analytics プロパティ [プロパティ ID] の過去 30 日間のセッションを、チャネル別に比較してください。",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Google Analytics プロパティ [プロパティ ID] で先週最も見られたページを 10 件挙げてください。",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Google Analytics プロパティ [プロパティ ID] で今アクティブな人は何人ですか?",
   "marketplace.plugin.googleCalendar.tagline": "予定、カレンダー、空き時間",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar を使うと、エージェントはカレンダーを一覧表示し、予定を読んで検索し、参加者の空き時間を探し、予定を作成、変更、削除し、招待に返答できます。これは Google 公式の Google Calendar MCP サーバーで、Developer Preview 段階です。各ユーザーはブラウザーで自分の Google アカウントにサインインし、Google の同意画面でアクセスを許可します。OpenBot は独自の Google サインインアプリを使うので、ユーザーが Google Cloud を設定する必要はありません。他の人からの予定にはエージェントへの指示が含まれていることがあります。信頼できない予定を読んだ後のエージェントの動作を確認してください。",

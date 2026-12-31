@@ -37,6 +37,7 @@ const GOOGLE_MCP_SERVICES: Readonly<Record<string, GoogleMcpService>> = {
     app: "calendar",
     policyRefusals: true,
   },
+  "https://analyticsdata.googleapis.com/mcp/v1": { name: "Google Analytics", tenUnitTools: [] },
 };
 
 interface McpToolRefusal {

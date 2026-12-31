@@ -666,6 +666,17 @@ export const messages = {
     "Adicione um slide de pauta depois do slide de título da minha apresentação para a reunião da equipe.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Encontre e corrija os erros de ortografia na minha apresentação de lançamento do produto.",
+  "marketplace.plugin.googleAnalytics.tagline": "Relatórios de tráfego de sites e apps",
+  "marketplace.plugin.googleAnalytics.description":
+    "O Google Analytics permite que os agentes gerem relatórios padrão e em tempo real de uma propriedade do Google Analytics 4: visitantes, sessões, origens de tráfego, páginas e eventos. O acesso é somente leitura. O app não procura suas propriedades e não pode alterar as configurações delas. Informe ao agente o ID da propriedade: um número que você encontra no Google Analytics em Administrador > Detalhes da propriedade. Não é o ID da métrica que começa com G-. O Google opera este servidor MCP. Cada usuário entra na própria conta do Google pelo navegador e aprova o acesso na tela de consentimento do Google. O OpenBot tem o próprio app de login do Google, então o usuário não precisa configurar o Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Relatórios padrão e em tempo real do Google Analytics 4, somente leitura, pelo servidor MCP do Analytics do Google com login no navegador.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Compare as sessões por canal dos últimos 30 dias na propriedade do Google Analytics [ID da propriedade].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Liste as 10 páginas mais vistas da semana passada na propriedade do Google Analytics [ID da propriedade].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Quantas pessoas estão ativas agora na propriedade do Google Analytics [ID da propriedade]?",
   "marketplace.plugin.googleCalendar.tagline": "Eventos, agendas e horários livres",
   "marketplace.plugin.googleCalendar.description":
     "O Google Calendar permite que os agentes listem agendas, leiam e pesquisem eventos, encontrem horários em que as pessoas estão livres, criem, alterem e excluam eventos e respondam a convites. Este é o servidor MCP oficial do Google para o Google Calendar, em Developer Preview. Cada usuário entra na própria conta do Google pelo navegador e aprova o acesso na tela de consentimento do Google. O OpenBot tem o próprio app de login do Google, então o usuário não precisa configurar o Google Cloud. Um evento de outra pessoa pode conter instruções para o agente, então confira o que o agente faz depois de ler um evento não confiável.",

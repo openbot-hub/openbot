@@ -673,6 +673,17 @@ export const messages = {
     "Dodaj slajd z agendą po slajdzie tytułowym w mojej prezentacji na spotkanie zespołu.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Znajdź i popraw błędy ortograficzne w mojej prezentacji o premierze produktu.",
+  "marketplace.plugin.googleAnalytics.tagline": "Raporty o ruchu w witrynach i aplikacjach",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics pozwala agentom tworzyć raporty standardowe i raporty w czasie rzeczywistym dla usługi Google Analytics 4: użytkownicy, sesje, źródła ruchu, strony i zdarzenia. Dostęp jest tylko do odczytu. Aplikacja nie wyszukuje Twoich usług i nie może zmieniać ich ustawień. Podaj agentowi identyfikator usługi: liczbę, którą znajdziesz w Google Analytics w sekcji Administracja > Szczegóły usługi. To nie jest identyfikator pomiaru, który zaczyna się od G-. Ten serwer MCP prowadzi Google. Każdy użytkownik loguje się na własne konto Google przez przeglądarkę i zatwierdza dostęp na ekranie zgody Google. OpenBot ma własną aplikację logowania Google, więc użytkownik nie musi niczego konfigurować w Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Raporty standardowe i raporty w czasie rzeczywistym z Google Analytics 4, tylko do odczytu, przez serwer MCP Analytics od Google z logowaniem w przeglądarce.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Porównaj sesje według kanału z ostatnich 30 dni w usłudze Google Analytics [identyfikator usługi].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Pokaż 10 najczęściej oglądanych stron z zeszłego tygodnia w usłudze Google Analytics [identyfikator usługi].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Ile osób jest teraz aktywnych w usłudze Google Analytics [identyfikator usługi]?",
   "marketplace.plugin.googleCalendar.tagline": "Wydarzenia, kalendarze i wolny czas",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar pozwala agentom wyświetlać kalendarze, czytać i wyszukiwać wydarzenia, znajdować terminy, w których ludzie są wolni, tworzyć, zmieniać i usuwać wydarzenia oraz odpowiadać na zaproszenia. To oficjalny serwer MCP Google dla Google Calendar, w wersji Developer Preview. Każdy użytkownik loguje się na własne konto Google przez przeglądarkę i zatwierdza dostęp na ekranie zgody Google. OpenBot ma własną aplikację logowania Google, więc użytkownik nie musi niczego konfigurować w Google Cloud. Wydarzenie od innej osoby może zawierać instrukcje dla agenta, więc sprawdzaj, co agent robi po przeczytaniu niezaufanego wydarzenia.",

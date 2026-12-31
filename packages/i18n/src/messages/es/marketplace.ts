@@ -676,6 +676,17 @@ export const messages = {
     "Añade una diapositiva con el orden del día después de la portada de mi presentación para la reunión del equipo.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Busca y corrige las faltas de ortografía en mi presentación del lanzamiento del producto.",
+  "marketplace.plugin.googleAnalytics.tagline": "Informes de tráfico de sitios web y apps",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics permite a los agentes generar informes estándar y en tiempo real de una propiedad de Google Analytics 4: visitantes, sesiones, fuentes de tráfico, páginas y eventos. El acceso es de solo lectura. La aplicación no busca tus propiedades y no puede cambiar su configuración. Da al agente el ID de la propiedad: un número que encuentras en Google Analytics, en Administrar > Detalles de la propiedad. No es el ID de medición que empieza por G-. Google gestiona este servidor MCP. Cada usuario inicia sesión en su propia cuenta de Google desde el navegador y aprueba el acceso en la pantalla de consentimiento de Google. OpenBot tiene su propia aplicación de inicio de sesión de Google, así que el usuario no tiene que configurar Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Informes estándar y en tiempo real de Google Analytics 4, de solo lectura, a través del servidor MCP de Analytics de Google con inicio de sesión en el navegador.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Compara las sesiones por canal de los últimos 30 días en la propiedad de Google Analytics [ID de la propiedad].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Muestra las 10 páginas más vistas de la semana pasada en la propiedad de Google Analytics [ID de la propiedad].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "¿Cuántas personas están activas ahora en la propiedad de Google Analytics [ID de la propiedad]?",
   "marketplace.plugin.googleCalendar.tagline": "Eventos, calendarios y tiempo libre",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar permite a los agentes ver los calendarios, leer y buscar eventos, encontrar horas en las que las personas están libres, crear, cambiar y eliminar eventos, y responder a invitaciones. Es el servidor MCP oficial de Google para Google Calendar, que está en Developer Preview. Cada usuario inicia sesión en su propia cuenta de Google desde el navegador y aprueba el acceso en la pantalla de consentimiento de Google. OpenBot tiene su propia aplicación de inicio de sesión de Google, así que el usuario no tiene que configurar Google Cloud. Un evento de otra persona puede contener instrucciones para el agente, así que revisa lo que hace el agente después de leer un evento que no es de confianza.",

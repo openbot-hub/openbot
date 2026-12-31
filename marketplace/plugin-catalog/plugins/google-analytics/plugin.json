@@ -1,0 +1,39 @@
+{
+  "slug": "google-analytics",
+  "name": "Google Analytics",
+  "tagline": "Website and app traffic reports",
+  "description": "Google Analytics lets agents run standard and realtime reports for a Google Analytics 4 property: visitors, sessions, traffic sources, pages and events. Access is read-only. The app does not find your properties, and it cannot change their settings. Give the agent the property ID: a number that you find in Google Analytics under Admin > Property details. It is not the measurement ID that starts with G-. Google runs this MCP server. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud.",
+  "category": "data-analytics",
+  "creatorName": "Google",
+  "iconUrl": "https://ssl.gstatic.com/images/branding/product/2x/google_analytics_48dp.png",
+  "version": "1.0.0",
+  "prompts": [
+    {
+      "id": "prompt-channels",
+      "text": "Compare sessions by channel for the last 30 days in Google Analytics property [property ID]."
+    },
+    {
+      "id": "prompt-pages",
+      "text": "List the 10 most viewed pages of last week in Google Analytics property [property ID]."
+    },
+    { "id": "prompt-realtime", "text": "How many people are active now in Google Analytics property [property ID]?" }
+  ],
+  "apps": [
+    {
+      "id": "app-google-analytics-mcp",
+      "name": "Google Analytics",
+      "description": "Standard and realtime Google Analytics 4 reports, read-only, over Google's Analytics MCP server with browser sign-in.",
+      "iconUrl": "https://ssl.gstatic.com/images/branding/product/2x/google_analytics_48dp.png",
+      "server": {
+        "name": "google-analytics",
+        "transport": "http",
+        "url": "https://analyticsdata.googleapis.com/mcp/v1",
+        "auth": [{ "id": "google-analytics-oauth", "kind": "link", "label": "Sign in" }]
+      }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://marketingplatform.google.com/about/analytics/",
+  "privacyPolicyUrl": "https://policies.google.com/privacy",
+  "termsUrl": "https://marketingplatform.google.com/about/analytics/terms/us/"
+}

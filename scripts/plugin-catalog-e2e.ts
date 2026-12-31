@@ -5,11 +5,13 @@ import { join, resolve } from "node:path";
 import {
   decodePluginCatalog,
   PLUGIN_CATALOG_PATH,
+  PLUGIN_HOST_CAPABILITIES,
   type PluginCatalog,
   pluginsForHost,
   withBundledPlugins,
 } from "@openbot/contracts/plugin-catalog";
-import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
+import { TEAM_HOST_CAPABILITIES, teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
+import { GOOGLE_ANALYTICS_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/google-analytics-mcp-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "@openbot/contracts/team-protocol/plugin-catalog-v1";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
@@ -184,7 +186,7 @@ async function main(): Promise<void> {
       assert.equal(response.status, 200);
       assert.ok(response.headers.get("ETag"));
       const catalog = decodePluginCatalog(await response.json());
-      assert.equal(catalog.plugins.length, bundledIndex.plugins.length);
+      assert.equal(catalog.plugins.length, bundledIndex.plugins.length - PLUGIN_HOST_CAPABILITIES.size);
       return { plugins: catalog.plugins.length, etag: response.headers.get("ETag") };
     });
 
@@ -214,7 +216,7 @@ async function main(): Promise<void> {
       const catalog = decodePluginCatalog(await response.json());
       assert.ok(slugs(catalog).includes(HTTP_SLUG));
       assert.ok(slugs(catalog).includes(STDIO_SLUG));
-      assert.equal(catalog.plugins.length, bundledIndex.plugins.length + 2);
+      assert.equal(catalog.plugins.length, bundledIndex.plugins.length - PLUGIN_HOST_CAPABILITIES.size + 2);
       return { plugins: catalog.plugins.length, etag };
     });
 
@@ -233,14 +235,34 @@ async function main(): Promise<void> {
 
     await check("an old host shows only new http apps; a host that loads the catalog shows all", async () => {
       const catalog = await runTeamEffect(createMarketplaceCatalog(accountFetch).plugins.catalog());
-      const oldHost = pluginsForHost(catalog.plugins, bundledSlugs, false).map((plugin) => plugin.slug);
-      const newHost = pluginsForHost(catalog.plugins, bundledSlugs, true).map((plugin) => plugin.slug);
+      const oldHost = pluginsForHost(catalog.plugins, bundledSlugs, false, () => false).map((plugin) => plugin.slug);
+      const newHost = pluginsForHost(catalog.plugins, bundledSlugs, true, () => true).map((plugin) => plugin.slug);
       assert.ok(oldHost.includes(HTTP_SLUG));
       assert.ok(!oldHost.includes(STDIO_SLUG));
       assert.ok(newHost.includes(STDIO_SLUG));
-      assert.ok([...bundledSlugs].every((slug) => oldHost.includes(slug)));
+      assert.ok([...bundledSlugs].every((slug) => PLUGIN_HOST_CAPABILITIES.has(slug) || oldHost.includes(slug)));
       return { oldHost: oldHost.length, newHost: newHost.length };
     });
+
+    await check(
+      "released apps do not get Google Analytics; a new client shows it only for a host that has it",
+      async () => {
+        const slug = "google-analytics";
+        const served = await runTeamEffect(createMarketplaceCatalog(accountFetch).plugins.catalog());
+        assert.ok(!slugs(served).includes(slug));
+        const bundled = JSON.parse(await readFile(join(BUNDLED_SNAPSHOT, slug, "1.0.0.json"), "utf8"));
+        const newClient = withBundledPlugins(served.plugins, [bundled]);
+        const shown = (supports: boolean) =>
+          pluginsForHost(newClient, bundledSlugs, true, (name) => name === GOOGLE_ANALYTICS_MCP_CAPABILITY && supports);
+        assert.ok(!shown(false).some((plugin) => plugin.slug === slug));
+        assert.equal(shown(false).length, served.plugins.length);
+        assert.ok(shown(true).some((plugin) => plugin.slug === slug));
+        assert.ok(TEAM_HOST_CAPABILITIES.includes(GOOGLE_ANALYTICS_MCP_CAPABILITY));
+        assert.ok(!teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(GOOGLE_ANALYTICS_MCP_CAPABILITY));
+        assert.ok(!teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(GOOGLE_ANALYTICS_MCP_CAPABILITY));
+        return { served: served.plugins.length, oldHost: shown(false).length, newHost: shown(true).length };
+      },
+    );
 
     await check("a protocol 10 host announces that it loads the catalog; protocol 9 peers do not see it", () => {
       assert.ok(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(PLUGIN_CATALOG_CAPABILITY));

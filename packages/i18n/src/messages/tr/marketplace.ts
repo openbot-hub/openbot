@@ -658,6 +658,17 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "Ekip toplantısı sunumumda başlık slaytından sonra bir gündem slaytı ekle.",
   "marketplace.plugin.googleSlides.prompt.typos": "Ürün lansmanı sunumumdaki yazım hatalarını bul ve düzelt.",
+  "marketplace.plugin.googleAnalytics.tagline": "Web sitesi ve uygulama trafiği raporları",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics ile ajanlar bir Google Analytics 4 mülkü için standart ve gerçek zamanlı raporlar oluşturur: ziyaretçiler, oturumlar, trafik kaynakları, sayfalar ve etkinlikler. Erişim salt okunurdur. Uygulama mülklerinizi bulmaz ve ayarlarını değiştiremez. Ajana mülk kimliğini verin: Google Analytics'te Yönetici > Mülk ayrıntıları bölümünde bulduğunuz sayı. Bu, G- ile başlayan ölçüm kimliği değildir. Bu MCP sunucusunu Google çalıştırır. Her kullanıcı tarayıcıda kendi Google hesabına giriş yapar ve Google'ın onay ekranında erişime izin verir. OpenBot'un kendi Google giriş uygulaması olduğu için kullanıcının Google Cloud'da bir şey ayarlaması gerekmez.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Google Analytics 4 standart ve gerçek zamanlı raporları, salt okunur, tarayıcıda giriş yapılan Google Analytics MCP sunucusu üzerinden.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "[mülk kimliği] kimlikli Google Analytics mülkünde son 30 günün oturumlarını kanala göre karşılaştır.",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "[mülk kimliği] kimlikli Google Analytics mülkünde geçen hafta en çok görüntülenen 10 sayfayı listele.",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "[mülk kimliği] kimlikli Google Analytics mülkünde şu anda kaç kişi etkin?",
   "marketplace.plugin.googleCalendar.tagline": "Etkinlikler, takvimler ve boş zaman",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar ile ajanlar takvimleri listeler, etkinlikleri okuyup arar, kişilerin boş olduğu zamanları bulur, etkinlik oluşturur, değiştirir ve siler, davetlere yanıt verir. Bu, Google'ın Google Calendar için resmî MCP sunucusudur ve Developer Preview aşamasındadır. Her kullanıcı tarayıcıda kendi Google hesabına giriş yapar ve Google'ın onay ekranında erişime izin verir. OpenBot'un kendi Google giriş uygulaması olduğu için kullanıcının Google Cloud'da bir şey ayarlaması gerekmez. Başka bir kişiden gelen bir etkinlik ajana yönelik talimatlar içerebilir, bu yüzden ajanın güvenilmeyen bir etkinliği okuduktan sonra ne yaptığını kontrol edin.",

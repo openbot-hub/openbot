@@ -607,6 +607,17 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "팀 회의 프레젠테이션의 제목 슬라이드 뒤에 안건 슬라이드를 추가해 줘.",
   "marketplace.plugin.googleSlides.prompt.typos": "제품 출시 프레젠테이션에서 맞춤법 오류를 찾아서 고쳐 줘.",
+  "marketplace.plugin.googleAnalytics.tagline": "웹사이트와 앱 트래픽 보고서",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics를 사용하면 에이전트가 Google Analytics 4 속성의 표준 보고서와 실시간 보고서를 만들 수 있어요. 방문자, 세션, 트래픽 소스, 페이지, 이벤트를 볼 수 있어요. 액세스는 읽기 전용이에요. 이 앱은 속성을 찾지 않고, 속성 설정을 변경할 수 없어요. 에이전트에게 속성 ID를 알려 주세요. Google Analytics의 관리 > 속성 세부정보에 있는 숫자예요. G-로 시작하는 측정 ID가 아니에요. 이 MCP 서버는 Google이 운영해요. 사용자는 각자 브라우저에서 자신의 Google 계정으로 로그인하고 Google 동의 화면에서 액세스를 허용해요. OpenBot에는 자체 Google 로그인 앱이 있어서 사용자가 Google Cloud를 설정할 필요가 없어요.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Google Analytics 4의 표준 보고서와 실시간 보고서를 브라우저 로그인 방식의 Google Analytics MCP 서버로 제공해요. 읽기 전용이에요.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Google Analytics 속성 [속성 ID]의 최근 30일 세션을 채널별로 비교해 줘.",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Google Analytics 속성 [속성 ID]에서 지난주에 가장 많이 본 페이지 10개를 알려 줘.",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "지금 Google Analytics 속성 [속성 ID]에서 활동 중인 사람은 몇 명이야?",
   "marketplace.plugin.googleCalendar.tagline": "일정, 캘린더, 빈 시간",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar를 사용하면 에이전트가 캘린더 목록을 보고, 일정을 읽고 검색하고, 사람들이 시간이 되는 때를 찾고, 일정을 만들고 변경하고 삭제하고, 초대에 응답할 수 있어요. Google이 공식으로 제공하는 Google Calendar MCP 서버이며 Developer Preview 단계예요. 사용자는 각자 브라우저에서 자신의 Google 계정으로 로그인하고 Google 동의 화면에서 액세스를 허용해요. OpenBot에는 자체 Google 로그인 앱이 있어서 사용자가 Google Cloud를 설정할 필요가 없어요. 다른 사람이 보낸 일정에 에이전트를 위한 지시가 들어 있을 수 있으니, 신뢰할 수 없는 일정을 읽은 뒤 에이전트가 하는 일을 확인하세요.",

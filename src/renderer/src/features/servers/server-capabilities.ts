@@ -248,6 +248,7 @@ export function serverSupportsCapability(
       capability === "vault-import-v1" ||
       capability === "plugin-catalog-v1" ||
       capability === "outlook-mcp-v1" ||
+      capability === "google-analytics-mcp-v1" ||
       capability === "agent-waits-v1" ||
       capability === "agent-queue-task-v1" ||
       capability === "background-processes-v1" ||

@@ -1,4 +1,4 @@
-import { PLUGIN_CATALOG_SCHEMA_VERSION } from "@openbot/contracts/plugin-catalog";
+import { PLUGIN_CATALOG_SCHEMA_VERSION, PLUGIN_HOST_CAPABILITIES } from "@openbot/contracts/plugin-catalog";
 import { matchesEtag } from "./etag";
 import {
   PLUGIN_CATALOG_DETAILS,
@@ -21,7 +21,7 @@ export function createPluginCatalogResponder(
     updatedAt: index.updatedAt,
     plugins: index.plugins.flatMap((entry) => {
       const detail = details[entry.slug];
-      if (!detail) return [];
+      if (!detail || PLUGIN_HOST_CAPABILITIES.has(entry.slug)) return [];
       const { skills: _skills, ...plugin } = detail;
       return [{ ...plugin, featured: entry.featured, updatedAt: index.updatedAt }];
     }),

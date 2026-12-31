@@ -617,6 +617,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "סכם את מצגת הסקירה הרבעונית שלי שקף אחר שקף.",
   "marketplace.plugin.googleSlides.prompt.agenda": "הוסף שקף סדר יום אחרי שקף הכותרת במצגת ישיבת הצוות שלי.",
   "marketplace.plugin.googleSlides.prompt.typos": "מצא ותקן את שגיאות הכתיב במצגת השקת המוצר שלי.",
+  "marketplace.plugin.googleAnalytics.tagline": "דוחות תנועה של אתרים ואפליקציות",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics מאפשר לסוכנים להפיק דוחות רגילים ודוחות בזמן אמת עבור נכס של Google Analytics 4: מבקרים, סשנים, מקורות תנועה, דפים ואירועים. הגישה היא לקריאה בלבד. האפליקציה לא מחפשת את הנכסים שלך, ולא יכולה לשנות את ההגדרות שלהם. יש לתת לסוכן את מזהה הנכס (Property ID): מספר שמופיע ב-Google Analytics תחת Admin > Property details. זה לא מזהה המדידה שמתחיל ב-G-. Google מפעילה את שרת ה-MCP הזה. כל משתמש מתחבר לחשבון Google שלו דרך הדפדפן ומאשר גישה בדף ההסכמה של Google. ל-OpenBot יש אפליקציית התחברות משלו ל-Google, כך שהמשתמש לא צריך להגדיר את Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "דוחות רגילים ודוחות בזמן אמת של Google Analytics 4, לקריאה בלבד, דרך שרת ה-MCP של Analytics מבית Google עם התחברות בדפדפן.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "השווה את הסשנים לפי ערוץ ב-30 הימים האחרונים בנכס Google Analytics [מזהה הנכס].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "הצג את 10 הדפים הנצפים ביותר בשבוע שעבר בנכס Google Analytics [מזהה הנכס].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime": "כמה אנשים פעילים עכשיו בנכס Google Analytics [מזהה הנכס]?",
   "marketplace.plugin.googleCalendar.tagline": "אירועים, יומנים וזמן פנוי",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar מאפשר לסוכנים להציג יומנים, לקרוא ולחפש אירועים, למצוא זמנים שבהם אנשים פנויים, ליצור, לשנות ולמחוק אירועים, ולענות להזמנות. זהו שרת ה-MCP הרשמי של Calendar מבית Google, שנמצא ב-Developer Preview. כל משתמש מתחבר לחשבון Google שלו דרך הדפדפן ומאשר גישה בדף ההסכמה של Google. ל-OpenBot יש אפליקציית התחברות משלו ל-Google, כך שהמשתמש לא צריך להגדיר את Google Cloud. אירוע מאדם אחר יכול להכיל הוראות לסוכן, לכן יש לבדוק מה הסוכן עושה אחרי שהוא קורא אירוע לא מהימן.",

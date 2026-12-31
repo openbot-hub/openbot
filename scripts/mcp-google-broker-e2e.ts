@@ -32,6 +32,7 @@ import { waitForSignalReady } from "./signal-e2e-support";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/mcp-google-broker-e2e");
 const SERVER_URL = "https://calendarmcp.googleapis.com/mcp/v1";
+const ANALYTICS_URL = "https://analyticsdata.googleapis.com/mcp/v1";
 const REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
 const CLIENT_ID = "123456789012-e2ebroker.apps.googleusercontent.com";
 const CLIENT_SECRET = `GOCSPX-${randomBytes(18).toString("base64url")}`;
@@ -397,6 +398,18 @@ try {
       expect(oauth.receiveAuthorizationCode(query.state ?? "", CODE), "No sign-in waited for the state.");
       await runCauseEffect(attempt.complete());
       return `client_id, scope, offline and S256 on ${page.origin}`;
+    });
+
+    await check("Google Analytics opens Google's page for the OpenBot app with read-only access", async () => {
+      const { attempt, page } = await openPage(oauth, opened, ANALYTICS_URL);
+      attempt.abandon();
+      await runCauseEffect(oauth.dropUnfinishedSignIn(ANALYTICS_URL));
+      expect(page.origin === "https://accounts.google.com", `page origin: ${page.origin}`);
+      expect(page.searchParams.get("client_id") === CLIENT_ID, "The page is not for the OpenBot app.");
+      const scope = page.searchParams.get("scope");
+      expect(scope === "https://www.googleapis.com/auth/analytics.readonly", `scope: ${scope}`);
+      expect(!records.has(ANALYTICS_URL), "An abandoned sign-in kept its record.");
+      return `${scope} on ${page.origin}`;
     });
 
     await check("The code exchange goes through Signal with the secret, and the tokens stay here", async () => {

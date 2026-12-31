@@ -688,6 +688,17 @@ export const messages = {
     "Ajoute une diapositive d’ordre du jour après la diapositive de titre de ma présentation pour la réunion d’équipe.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Trouve et corrige les fautes d’orthographe dans ma présentation du lancement du produit.",
+  "marketplace.plugin.googleAnalytics.tagline": "Rapports de trafic des sites et des apps",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics permet aux agents de créer des rapports standards et en temps réel pour une propriété Google Analytics 4 : visiteurs, sessions, sources de trafic, pages et événements. L’accès est en lecture seule. L’app ne recherche pas tes propriétés et ne peut pas modifier leurs paramètres. Donne à l’agent l’ID de la propriété : un nombre que tu trouves dans Google Analytics, sous Admin > Détails de la propriété. Ce n’est pas l’ID de mesure qui commence par G-. Google gère ce serveur MCP. Chaque utilisateur se connecte à son propre compte Google dans le navigateur et approuve l’accès sur l’écran de consentement de Google. OpenBot a sa propre application de connexion Google, donc l’utilisateur n’a rien à configurer dans Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Rapports standards et en temps réel de Google Analytics 4, en lecture seule, via le serveur MCP Analytics de Google avec connexion dans le navigateur.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Compare les sessions par canal des 30 derniers jours dans la propriété Google Analytics [ID de la propriété].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Liste les 10 pages les plus vues de la semaine dernière dans la propriété Google Analytics [ID de la propriété].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Combien de personnes sont actives en ce moment dans la propriété Google Analytics [ID de la propriété] ?",
   "marketplace.plugin.googleCalendar.tagline": "Événements, agendas et disponibilités",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar permet aux agents de lister les agendas, de lire et rechercher des événements, de trouver les créneaux où les personnes sont libres, de créer, modifier et supprimer des événements, et de répondre aux invitations. C’est le serveur MCP officiel de Google pour Google Calendar, en Developer Preview. Chaque utilisateur se connecte à son propre compte Google dans le navigateur et approuve l’accès sur l’écran de consentement de Google. OpenBot a sa propre application de connexion Google, donc l’utilisateur n’a rien à configurer dans Google Cloud. Un événement d’une autre personne peut contenir des instructions pour l’agent : vérifie donc ce que fait l’agent après avoir lu un événement non fiable.",

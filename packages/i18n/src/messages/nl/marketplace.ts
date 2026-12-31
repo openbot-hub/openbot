@@ -658,6 +658,17 @@ export const messages = {
     "Voeg na de titeldia van mijn presentatie voor het teamoverleg een dia met de agenda toe.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Zoek en verbeter de spelfouten in mijn presentatie over de productlancering.",
+  "marketplace.plugin.googleAnalytics.tagline": "Rapporten over website- en appverkeer",
+  "marketplace.plugin.googleAnalytics.description":
+    "Met Google Analytics kunnen agents standaard- en realtimerapporten maken voor een Google Analytics 4-property: bezoekers, sessies, verkeersbronnen, pagina's en gebeurtenissen. De toegang is alleen-lezen. De app zoekt je property's niet op en kan de instellingen ervan niet wijzigen. Geef de agent de property-ID: een nummer dat je in Google Analytics vindt onder Beheer > Propertygegevens. Het is niet de metings-ID die met G- begint. Google beheert deze MCP-server. Elke gebruiker logt via de browser in met een eigen Google-account en geeft toegang op het toestemmingsscherm van Google. OpenBot heeft een eigen Google-inlogapp, dus de gebruiker hoeft niets in Google Cloud in te stellen.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Standaard- en realtimerapporten van Google Analytics 4, alleen-lezen, via de Analytics-MCP-server van Google met inloggen in de browser.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Vergelijk de sessies per kanaal van de afgelopen 30 dagen in Google Analytics-property [property-ID].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Geef de 10 meest bekeken pagina's van vorige week in Google Analytics-property [property-ID].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Hoeveel mensen zijn nu actief in Google Analytics-property [property-ID]?",
   "marketplace.plugin.googleCalendar.tagline": "Afspraken, agenda's en vrije tijd",
   "marketplace.plugin.googleCalendar.description":
     "Met Google Calendar kunnen agents agenda's tonen, afspraken lezen en zoeken, tijden vinden waarop mensen vrij zijn, afspraken maken, wijzigen en verwijderen, en op uitnodigingen reageren. Dit is de officiële MCP-server van Google voor Google Calendar, die in Developer Preview is. Elke gebruiker logt via de browser in met een eigen Google-account en geeft toegang op het toestemmingsscherm van Google. OpenBot heeft een eigen Google-inlogapp, dus de gebruiker hoeft niets in Google Cloud in te stellen. Een afspraak van iemand anders kan instructies voor de agent bevatten, dus controleer wat de agent doet nadat hij een onbetrouwbare afspraak heeft gelezen.",

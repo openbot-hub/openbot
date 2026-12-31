@@ -571,7 +571,7 @@ only when the listener of that computer has port 28417, and always takes a paste
 When the page returns to a loopback address, or through this redirect, and OpenBot cannot receive it, the
 dialog shows the paste steps and says that the last page does not load (`signInPageReturnsToLoopback`).
 
-The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar). OpenBot brings its
+The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar, Analytics). OpenBot brings its
 own Google sign-in app for them ([`google-mcp-sign-in.ts`](../../src/backend/google-mcp-sign-in.ts)):
 `GOOGLE_MCP_SCOPES` names each server URL and its scopes, and the smoke skips the registration check
 for these URLs. A Google server with no sign-in app that the user saved gets the OpenBot app. The
@@ -596,6 +596,14 @@ again**: it registers the host again as a user action (`events:connect-again`,
 page. The host is not published. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
+
+Google Analytics (`google-analytics`, read-only reports) came after the other Google apps. A release
+without its address in `GOOGLE_MCP_SCOPES` cannot sign in to it, so `PLUGIN_HOST_CAPABILITIES`
+(`packages/contracts/src/plugin-catalog.ts`) ties the slug to the host capability
+`google-analytics-mcp-v1`: `/v1/plugins/catalog` leaves the entry out, newer clients have it in their
+generated list, and a client shows it only for this computer or a host with the capability. The public
+site shows it after the version in `LAST_VERSION_WITHOUT_PLUGIN` (`apps/auth-api/src/lib/plugins.ts`).
+Do the same for the next Google server.
 
 Google verified the OpenBot app only for the scopes in `GOOGLE_MCP_SCOPES`, and it blocks a sign-in
 page of that app that asks for another scope. So when a Google server refuses a tool call with

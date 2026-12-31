@@ -2290,7 +2290,7 @@ Network traffic can also occur when:
   the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
-  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
+  Google Drive, Google Docs, Google Sheets, Google Slides, Google Calendar and Google Analytics), OpenBot uses its own Google sign-in
   app and does not register. The two token requests of that sign-in, the exchange of the grant and
   the renewal of the token, go through OpenBot's Signal service (`signal.openbot.run`) with a ticket
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
@@ -2301,8 +2301,8 @@ Network traffic can also occur when:
   sign-in in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
   Drive, the computer also sends the month, the number of calls of the server in that month and a
   receipt that the account service signed with the credits that the server paid this month. Signal
-  uses them only to answer that request and does not keep them. The tokens stay on the computer, and the emails, files and
-  events that an agent reads or changes go between the computer and Google directly, not through
+  uses them only to answer that request and does not keep them. The tokens stay on the computer, and the emails, files,
+  events and Google Analytics reports and field names that an agent reads or changes go between the computer and Google directly, not through
   Signal. When an agent asks to send a Gmail draft, the computer reads the draft from the Gmail API
   (`gmail.googleapis.com`) with the token of that Gmail sign-in and shows its sender, recipients,
   subject and body in the conversation. Only when the server owner or an admin presses Send does the

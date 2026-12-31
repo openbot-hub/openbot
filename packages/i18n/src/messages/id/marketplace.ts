@@ -675,6 +675,17 @@ export const messages = {
     "Tambahkan slide agenda setelah slide judul dalam presentasi rapat tim saya.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Cari dan perbaiki kesalahan ejaan dalam presentasi peluncuran produk saya.",
+  "marketplace.plugin.googleAnalytics.tagline": "Laporan traffic situs web dan aplikasi",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics memungkinkan agen menjalankan laporan standar dan real-time untuk properti Google Analytics 4: pengunjung, sesi, sumber traffic, halaman, dan peristiwa. Aksesnya hanya baca. Aplikasi ini tidak mencari properti Anda, dan tidak dapat mengubah setelannya. Berikan ID properti kepada agen: angka yang ada di Google Analytics pada Admin > Detail properti. Ini bukan ID pengukuran yang diawali dengan G-. Google menjalankan server MCP ini. Setiap pengguna masuk ke akun Google sendiri melalui browser dan menyetujui akses di halaman persetujuan Google. OpenBot memiliki aplikasi masuk Google sendiri sehingga pengguna tidak perlu menyiapkan Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Laporan standar dan real-time Google Analytics 4, hanya baca, melalui server MCP Analytics Google dengan proses masuk di browser.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Bandingkan sesi per channel selama 30 hari terakhir di properti Google Analytics [ID properti].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "Tampilkan 10 halaman yang paling banyak dilihat minggu lalu di properti Google Analytics [ID properti].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "Berapa orang yang aktif sekarang di properti Google Analytics [ID properti]?",
   "marketplace.plugin.googleCalendar.tagline": "Acara, kalender, dan waktu luang",
   "marketplace.plugin.googleCalendar.description":
     "Google Kalender memungkinkan agen menampilkan daftar kalender, membaca dan mencari acara, menemukan waktu luang peserta, membuat, mengubah, dan menghapus acara, serta menjawab undangan. Ini server MCP Kalender resmi dari Google yang masih dalam tahap Pratinjau Developer. Setiap pengguna masuk ke akun Google sendiri melalui browser dan menyetujui akses di halaman persetujuan Google. OpenBot memiliki aplikasi masuk Google sendiri sehingga pengguna tidak perlu menyiapkan Google Cloud. Acara dari orang lain dapat berisi instruksi untuk agen. Periksa tindakan agen setelah membaca acara yang tidak tepercaya.",

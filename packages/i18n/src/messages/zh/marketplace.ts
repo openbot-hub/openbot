@@ -574,6 +574,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "逐页总结我的季度回顾演示文稿。",
   "marketplace.plugin.googleSlides.prompt.agenda": "在我的团队会议演示文稿的标题幻灯片后添加一张议程幻灯片。",
   "marketplace.plugin.googleSlides.prompt.typos": "找出并改正我的产品发布演示文稿中的拼写错误。",
+  "marketplace.plugin.googleAnalytics.tagline": "网站和应用流量报告",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics 让助手为 Google Analytics 4 媒体资源生成标准报告和实时报告，包括访问者、会话、流量来源、网页和事件。访问权限为只读。此应用不会查找你的媒体资源，也无法更改其设置。请把媒体资源 ID 告诉助手：这是一个数字，可在 Google Analytics 的“管理 > 媒体资源详情”中找到。它不是以 G- 开头的衡量 ID。此 MCP 服务器由 Google 运行。每位用户通过浏览器登录自己的 Google 账号，并在 Google 的授权页面上批准访问。OpenBot 自带 Google 登录应用，因此用户无需设置 Google Cloud。",
+  "marketplace.plugin.googleAnalytics.app":
+    "通过 Google 的 Analytics MCP 服务器和浏览器登录，提供 Google Analytics 4 的标准报告和实时报告，只读。",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "比较 Google Analytics 媒体资源 [媒体资源 ID] 最近 30 天各渠道的会话数。",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "列出 Google Analytics 媒体资源 [媒体资源 ID] 上周浏览量最高的 10 个网页。",
+  "marketplace.plugin.googleAnalytics.prompt.realtime": "Google Analytics 媒体资源 [媒体资源 ID] 现在有多少人在线？",
   "marketplace.plugin.googleCalendar.tagline": "日程、日历和空闲时间",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar 让助手列出日历，读取和搜索日程，查找参与者都有空的时间，创建、更改和删除日程，并回复邀请。这是 Google 官方的 Google Calendar MCP 服务器，目前处于 Developer Preview 阶段。每位用户通过浏览器登录自己的 Google 账号，并在 Google 的授权页面上批准访问。OpenBot 自带 Google 登录应用，因此用户无需设置 Google Cloud。其他人发来的日程可能包含给助手的指令，因此请检查助手读取不可信日程后执行的操作。",

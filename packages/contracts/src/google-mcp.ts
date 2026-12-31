@@ -26,4 +26,5 @@ export const GOOGLE_MCP_SCOPES: Readonly<Record<string, string>> = {
     "calendar.events.readonly",
     "calendar.events",
   ),
+  "https://analyticsdata.googleapis.com/mcp/v1": scopes("analytics.readonly"),
 };

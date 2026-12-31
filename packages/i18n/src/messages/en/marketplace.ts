@@ -648,6 +648,17 @@ export const messages = defineMessages("marketplace", {
     "Add an agenda slide after the title slide of my team meeting presentation.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Find and fix the spelling mistakes in my product launch presentation.",
+  "marketplace.plugin.googleAnalytics.tagline": "Website and app traffic reports",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics lets agents run standard and realtime reports for a Google Analytics 4 property: visitors, sessions, traffic sources, pages and events. Access is read-only. The app does not find your properties, and it cannot change their settings. Give the agent the property ID: a number that you find in Google Analytics under Admin > Property details. It is not the measurement ID that starts with G-. Google runs this MCP server. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Standard and realtime Google Analytics 4 reports, read-only, over Google's Analytics MCP server with browser sign-in.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "Compare sessions by channel for the last 30 days in Google Analytics property [property ID].",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "List the 10 most viewed pages of last week in Google Analytics property [property ID].",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "How many people are active now in Google Analytics property [property ID]?",
   "marketplace.plugin.googleCalendar.tagline": "Events, calendars and free time",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar lets agents list calendars, read and search events, find times when people are free, create, change and delete events, and answer invitations. This is Google's official Calendar MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An event from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted event.",

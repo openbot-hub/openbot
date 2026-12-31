@@ -601,6 +601,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "สรุปงานนำเสนอทบทวนรายไตรมาสของฉันทีละสไลด์",
   "marketplace.plugin.googleSlides.prompt.agenda": "เพิ่มสไลด์วาระการประชุมหลังสไลด์ชื่อเรื่องในงานนำเสนอประชุมทีมของฉัน",
   "marketplace.plugin.googleSlides.prompt.typos": "หาและแก้คำสะกดผิดในงานนำเสนอเปิดตัวผลิตภัณฑ์ของฉัน",
+  "marketplace.plugin.googleAnalytics.tagline": "รายงานการเข้าชมเว็บไซต์และแอป",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics ให้เอเจนต์สร้างรายงานมาตรฐานและรายงานแบบเรียลไทม์ของพร็อพเพอร์ตี้ Google Analytics 4 ได้แก่ ผู้เข้าชม เซสชัน แหล่งที่มาของการเข้าชม หน้าเว็บ และเหตุการณ์ สิทธิ์เข้าถึงเป็นแบบอ่านอย่างเดียว แอปนี้ไม่ค้นหาพร็อพเพอร์ตี้ของคุณ และเปลี่ยนการตั้งค่าของพร็อพเพอร์ตี้ไม่ได้ บอกรหัสพร็อพเพอร์ตี้ (Property ID) แก่เอเจนต์ ซึ่งเป็นตัวเลขใน Google Analytics ที่ Admin > Property details รหัสนี้ไม่ใช่รหัสการวัดที่ขึ้นต้นด้วย G- Google เป็นผู้ให้บริการเซิร์ฟเวอร์ MCP นี้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Google ของตนผ่านเบราว์เซอร์และอนุมัติสิทธิ์ในหน้าขอความยินยอมของ Google OpenBot มีแอปลงชื่อเข้าใช้ Google ของตัวเอง ผู้ใช้จึงไม่ต้องตั้งค่า Google Cloud",
+  "marketplace.plugin.googleAnalytics.app":
+    "รายงานมาตรฐานและรายงานแบบเรียลไทม์ของ Google Analytics 4 แบบอ่านอย่างเดียว ผ่านเซิร์ฟเวอร์ MCP ของ Analytics จาก Google พร้อมการลงชื่อเข้าใช้ในเบราว์เซอร์",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "เปรียบเทียบเซสชันตามช่องทางในช่วง 30 วันที่ผ่านมาในพร็อพเพอร์ตี้ Google Analytics [รหัสพร็อพเพอร์ตี้]",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "แสดง 10 หน้าที่มีผู้ดูมากที่สุดเมื่อสัปดาห์ที่แล้วในพร็อพเพอร์ตี้ Google Analytics [รหัสพร็อพเพอร์ตี้]",
+  "marketplace.plugin.googleAnalytics.prompt.realtime": "ตอนนี้มีผู้ใช้งานอยู่กี่คนในพร็อพเพอร์ตี้ Google Analytics [รหัสพร็อพเพอร์ตี้]",
   "marketplace.plugin.googleCalendar.tagline": "กิจกรรม ปฏิทิน และเวลาว่าง",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar ให้เอเจนต์แสดงปฏิทิน อ่านและค้นหากิจกรรม หาเวลาที่ผู้คนว่าง สร้าง เปลี่ยน และลบกิจกรรม และตอบคำเชิญ นี่คือเซิร์ฟเวอร์ MCP ของ Calendar อย่างเป็นทางการของ Google ซึ่งอยู่ในช่วง Developer Preview ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Google ของตนผ่านเบราว์เซอร์และอนุมัติสิทธิ์ในหน้าขอความยินยอมของ Google OpenBot มีแอปลงชื่อเข้าใช้ Google ของตัวเอง ผู้ใช้จึงไม่ต้องตั้งค่า Google Cloud กิจกรรมจากคนอื่นอาจมีคำสั่งถึงเอเจนต์ ดังนั้นตรวจสอบสิ่งที่เอเจนต์ทำหลังจากอ่านกิจกรรมที่ไม่น่าเชื่อถือ",

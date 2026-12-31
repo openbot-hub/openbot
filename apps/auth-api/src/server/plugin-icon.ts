@@ -2,7 +2,7 @@ import { Effect, Result, Schema } from "effect";
 
 class PluginIconError extends Schema.TaggedError<PluginIconError>()("PluginIconError", {}) {}
 
-import { findPlugin } from "../lib/plugins";
+import { findPluginIconSource } from "../lib/plugins";
 
 const ICON_CACHE_CONTROL = "public, max-age=86400, stale-while-revalidate=604800";
 
@@ -14,7 +14,7 @@ function isServableImage(contentType: string): boolean {
 }
 
 function iconSource(slug: string, appId: string | null): string | null {
-  const plugin = findPlugin(slug);
+  const plugin = findPluginIconSource(slug);
   if (!plugin) return null;
   if (appId) {
     const app = plugin.apps.find((candidate) => candidate.id === appId);

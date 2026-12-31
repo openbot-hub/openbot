@@ -14,6 +14,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "google-docs",
   "google-sheets",
   "google-slides",
+  "google-analytics",
   "cobrain",
   "honcho",
   "hindsight",

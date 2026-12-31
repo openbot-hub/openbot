@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "3e3f655fba080037c03c5a9ba9709d30746d17510cfe8edb7dda5aceed97a6eb",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -35,6 +35,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "google-docs", version: "1.0.0", featured: false },
     { slug: "google-sheets", version: "1.0.0", featured: false },
     { slug: "google-slides", version: "1.0.0", featured: false },
+    { slug: "google-analytics", version: "1.0.0", featured: false },
     { slug: "cobrain", version: "1.0.0", featured: false },
     { slug: "honcho", version: "1.0.0", featured: false },
     { slug: "hindsight", version: "1.0.0", featured: false },
@@ -866,6 +867,47 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://workspace.google.com/products/slides/",
     privacyPolicyUrl: "https://policies.google.com/privacy",
     termsUrl: "https://policies.google.com/terms",
+    skills: [],
+  },
+  "google-analytics": {
+    slug: "google-analytics",
+    name: "Google Analytics",
+    tagline: "Website and app traffic reports",
+    description:
+      "Google Analytics lets agents run standard and realtime reports for a Google Analytics 4 property: visitors, sessions, traffic sources, pages and events. Access is read-only. The app does not find your properties, and it cannot change their settings. Give the agent the property ID: a number that you find in Google Analytics under Admin > Property details. It is not the measurement ID that starts with G-. Google runs this MCP server. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud.",
+    category: "data-analytics",
+    creatorName: "Google",
+    iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/google_analytics_48dp.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-channels",
+        text: "Compare sessions by channel for the last 30 days in Google Analytics property [property ID].",
+      },
+      {
+        id: "prompt-pages",
+        text: "List the 10 most viewed pages of last week in Google Analytics property [property ID].",
+      },
+      { id: "prompt-realtime", text: "How many people are active now in Google Analytics property [property ID]?" },
+    ],
+    apps: [
+      {
+        id: "app-google-analytics-mcp",
+        name: "Google Analytics",
+        description:
+          "Standard and realtime Google Analytics 4 reports, read-only, over Google's Analytics MCP server with browser sign-in.",
+        iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/google_analytics_48dp.png",
+        server: {
+          name: "google-analytics",
+          transport: "http",
+          url: "https://analyticsdata.googleapis.com/mcp/v1",
+          auth: [{ id: "google-analytics-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://marketingplatform.google.com/about/analytics/",
+    privacyPolicyUrl: "https://policies.google.com/privacy",
+    termsUrl: "https://marketingplatform.google.com/about/analytics/terms/us/",
     skills: [],
   },
   cobrain: {

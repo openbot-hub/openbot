@@ -1,6 +1,8 @@
 import { SKILL_CATEGORY_LABELS } from "@openbot/contracts/ipc-skills";
+import { isNewerMobileVersion } from "@openbot/contracts/mobile-features";
 import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { version } from "../../../../package.json";
 import { PLUGIN_CATALOG_DETAILS, PLUGIN_CATALOG_INDEX, type PluginCatalogDetail } from "./plugin-catalog.generated";
 
 export interface SitePlugin extends PluginCatalogDetail {
@@ -16,15 +18,26 @@ export interface SitePluginSkill {
 export const PLUGINS_DESCRIPTION =
   "Apps and skills an OpenBot agent can use. Open a plugin in the app, and decide there what it connects to.";
 
-export const SITE_PLUGINS: readonly SitePlugin[] = PLUGIN_CATALOG_INDEX.plugins.flatMap((entry) => {
+const LAST_VERSION_WITHOUT_PLUGIN: ReadonlyMap<string, string> = new Map([["google-analytics", "0.98.1"]]);
+
+const CATALOG_PLUGINS: readonly SitePlugin[] = PLUGIN_CATALOG_INDEX.plugins.flatMap((entry) => {
   const detail = PLUGIN_CATALOG_DETAILS[entry.slug];
   return detail ? [{ ...detail, featured: entry.featured, shareUrl: createPluginShareUrl(entry.slug) }] : [];
+});
+
+export const SITE_PLUGINS: readonly SitePlugin[] = CATALOG_PLUGINS.filter((plugin) => {
+  const last = LAST_VERSION_WITHOUT_PLUGIN.get(plugin.slug);
+  return last === undefined || isNewerMobileVersion(version, last);
 });
 
 export const PLUGINS_UPDATED_AT = PLUGIN_CATALOG_INDEX.updatedAt;
 
 export function findPlugin(slug: string): SitePlugin | null {
   return SITE_PLUGINS.find((plugin) => plugin.slug === slug) ?? null;
+}
+
+export function findPluginIconSource(slug: string): SitePlugin | null {
+  return CATALOG_PLUGINS.find((plugin) => plugin.slug === slug) ?? null;
 }
 
 export function pluginCategoryLabel(category: string): string {

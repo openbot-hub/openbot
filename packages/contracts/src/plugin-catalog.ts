@@ -2,10 +2,17 @@ import { MAC_AUTOMATION_TARGETS, type MacAutomationTarget } from "./ipc-app-auth
 import { isSkillCategory, type SkillCategory } from "./ipc-skills";
 import type { McpAuth, McpAuthField, McpConnectFlow } from "./mcp-connect-flows";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
+import { GOOGLE_ANALYTICS_MCP_CAPABILITY } from "./team-protocol/google-analytics-mcp-v1";
 
 export const PLUGIN_CATALOG_PATH = "/v1/plugins/catalog";
 
 export const PLUGIN_CATALOG_SCHEMA_VERSION = 1;
+
+export type PluginHostCapability = typeof GOOGLE_ANALYTICS_MCP_CAPABILITY;
+
+export const PLUGIN_HOST_CAPABILITIES: ReadonlyMap<string, PluginHostCapability> = new Map([
+  ["google-analytics", GOOGLE_ANALYTICS_MCP_CAPABILITY],
+]);
 
 export interface CatalogPluginPrompt {
   id: string;
@@ -92,9 +99,14 @@ export function pluginsForHost<T extends { slug: string; apps: readonly { server
   plugins: readonly T[],
   bundled: ReadonlySet<string>,
   hostLoadsCatalog: boolean,
+  hostSupports: (capability: PluginHostCapability) => boolean,
 ): T[] {
-  if (hostLoadsCatalog) return [...plugins];
-  return plugins.filter(
+  const supported = plugins.filter((plugin) => {
+    const capability = PLUGIN_HOST_CAPABILITIES.get(plugin.slug);
+    return capability === undefined || hostSupports(capability);
+  });
+  if (hostLoadsCatalog) return supported;
+  return supported.filter(
     (plugin) => bundled.has(plugin.slug) || plugin.apps.every((app) => app.server.transport === "http"),
   );
 }

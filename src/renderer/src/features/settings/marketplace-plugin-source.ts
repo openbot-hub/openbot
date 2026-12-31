@@ -66,7 +66,12 @@ export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
 export function marketplacePluginsForServer(server: ServerSummary | undefined): MarketplacePluginDetail[] {
   const hostLoadsCatalog = server?.kind !== "remote" || serverSupportsCapability(server, "plugin-catalog-v1");
   const supportsOutlook = server?.kind !== "remote" || serverSupportsCapability(server, OUTLOOK_MCP_CAPABILITY);
-  const base = pluginsForHost(loadedPlugins() ?? bundledPlugins() ?? [], BUNDLED_SLUGS, hostLoadsCatalog);
+  const base = pluginsForHost(
+    loadedPlugins() ?? bundledPlugins() ?? [],
+    BUNDLED_SLUGS,
+    hostLoadsCatalog,
+    (capability) => server?.kind !== "remote" || serverSupportsCapability(server, capability),
+  );
   if (!supportsOutlook) return base.filter((plugin) => !OUTLOOK_SLUGS.has(plugin.slug));
   const listed = new Set(base.map((plugin) => plugin.slug));
   return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];

@@ -696,6 +696,17 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "Jamoa uchrashuvi taqdimotimning sarlavha slaydidan keyin kun tartibi slaydini qoʻsh.",
   "marketplace.plugin.googleSlides.prompt.typos": "Mahsulot taqdimoti slaydlarimdagi imlo xatolarini top va tuzat.",
+  "marketplace.plugin.googleAnalytics.tagline": "Sayt va ilova trafigi hisobotlari",
+  "marketplace.plugin.googleAnalytics.description":
+    "Google Analytics agentlarga Google Analytics 4 resursi uchun standart va real vaqtdagi hisobotlarni tuzish imkonini beradi: tashrif buyuruvchilar, seanslar, trafik manbalari, sahifalar va hodisalar. Kirish faqat oʻqish uchun. Ilova resurslaringizni qidirmaydi, ularning sozlamalarini oʻzgartira olmaydi. Agentga resurs identifikatorini (Property ID) bering: bu Google Analytics ichida Admin > Property details boʻlimidagi raqam. Bu G- bilan boshlanadigan oʻlchov identifikatori emas. Bu MCP serverini Google yuritadi. Har bir foydalanuvchi brauzer orqali oʻz Google hisobiga kiradi va Google rozilik sahifasida kirishni tasdiqlaydi. OpenBot ning oʻz Google kirish ilovasi bor, shuning uchun foydalanuvchi Google Cloud sozlamaydi.",
+  "marketplace.plugin.googleAnalytics.app":
+    "Brauzer orqali kiriladigan Google Analytics MCP serveri orqali Google Analytics 4 ning standart va real vaqtdagi hisobotlari, faqat oʻqish uchun.",
+  "marketplace.plugin.googleAnalytics.prompt.channels":
+    "[resurs identifikatori] raqamli Google Analytics resursida oxirgi 30 kundagi seanslarni kanallar boʻyicha solishtir.",
+  "marketplace.plugin.googleAnalytics.prompt.pages":
+    "[resurs identifikatori] raqamli Google Analytics resursida oʻtgan hafta eng koʻp koʻrilgan 10 ta sahifani koʻrsat.",
+  "marketplace.plugin.googleAnalytics.prompt.realtime":
+    "[resurs identifikatori] raqamli Google Analytics resursida hozir necha kishi faol?",
   "marketplace.plugin.googleCalendar.tagline": "Tadbirlar, taqvimlar va boʻsh vaqt",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar agentlarga taqvimlar roʻyxatini koʻrish, tadbirlarni oʻqish va qidirish, odamlar boʻsh boʻlgan vaqtlarni topish, tadbirlarni yaratish, oʻzgartirish va oʻchirish hamda takliflarga javob berish imkonini beradi. Bu Google ning Developer Preview bosqichidagi rasmiy Calendar MCP serveri. Har bir foydalanuvchi brauzer orqali oʻz Google hisobiga kiradi va Google rozilik sahifasida kirishni tasdiqlaydi. OpenBot ning oʻz Google kirish ilovasi bor, shuning uchun foydalanuvchi Google Cloud sozlamaydi. Boshqa shaxsning tadbirida agent uchun koʻrsatmalar boʻlishi mumkin, shuning uchun ishonchsiz tadbirni oʻqigandan keyin agent nima qilishini tekshiring.",

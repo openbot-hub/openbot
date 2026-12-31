@@ -652,6 +652,10 @@ export function PrivacyPolicy() {
           Google Calendar – calendars, events, event descriptions, attendees, reminders, and availability information.
         </li>
         <li>
+          Google Analytics – reports of the properties that the user can open, such as visitors, sessions, pages, and
+          events, and the names of the dimensions and metrics of those properties, with read-only access.
+        </li>
+        <li>
           Google account information – the email address and name associated with the connected Google account, used to
           identify the connection.
         </li>
