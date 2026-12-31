@@ -55,7 +55,7 @@ import {
   withGoogleTokenBroker,
 } from "./google-mcp-sign-in";
 import type { GoogleMcpUsage } from "./google-mcp-usage";
-import { withSearchConsoleResourceMetadata } from "./google-search-console-mcp";
+import { withSearchConsoleMcp } from "./google-search-console-mcp";
 import { readLimitedBody } from "./limited-body";
 import {
   McpOperationError,
@@ -550,7 +550,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const { lookup, googleSignIn } = this.#options;
     const resource = mcpOAuthServerUrl(key);
     const base = withHostSignInMetadata(
-      withSearchConsoleResourceMetadata(
+      withSearchConsoleMcp(
         withMicrosoftProtectedResourceMetadata(
           secureOAuthFetch({ signal, resource, requestTimeoutMs, ...(lookup ? { lookup } : {}) }),
           resource,

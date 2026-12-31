@@ -15,10 +15,7 @@ import { SEARCH_CONSOLE_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { Effect } from "effect";
 import { z } from "zod";
 import { GoogleMcpUsage } from "../src/backend/google-mcp-usage";
-import {
-  handleSearchConsoleMcpRequest,
-  withSearchConsoleResourceMetadata,
-} from "../src/backend/google-search-console-mcp";
+import { handleSearchConsoleMcpRequest, withSearchConsoleMcp } from "../src/backend/google-search-console-mcp";
 import { McpOAuth, type McpOAuthRecord, type McpOAuthStorage } from "../src/backend/mcp-oauth-provider";
 import { McpOAuthProxy, mcpOAuthProxyRoute } from "../src/backend/mcp-oauth-proxy";
 import { MARKETPLACE_APP_IDS } from "../src/backend/openbot-tools";
@@ -32,7 +29,9 @@ const checks: string[] = [];
 
 const listSchema = z.object({
   result: z.object({
-    tools: z.array(z.object({ name: z.string(), annotations: z.object({ readOnlyHint: z.boolean() }) })),
+    tools: z.array(
+      z.object({ name: z.string(), description: z.string(), annotations: z.object({ readOnlyHint: z.boolean() }) }),
+    ),
   }),
 });
 const callSchema = z.object({
@@ -85,8 +84,8 @@ async function callTool(fetch: FetchLike, name: string, args: DynamicRecord) {
   return { text: result.content[0]?.text ?? "", isError: result.isError === true };
 }
 
-const googleError = (status: number, message: string, reason?: string) =>
-  Response.json({ error: { code: status, message, details: reason ? [{ reason }] : [] } }, { status });
+const googleError = (status: number, message: string) =>
+  Response.json({ error: { code: status, message } }, { status });
 
 await check("no-token-asks-for-a-sign-in", async () => {
   const { calls, fetch } = fakeApi(() => Response.json({}));
@@ -94,12 +93,11 @@ await check("no-token-asks-for-a-sign-in", async () => {
   assert.equal(response.status, 401);
   const metadataUrl = /resource_metadata="([^"]+)"/u.exec(response.headers.get("www-authenticate") ?? "")?.[1];
   assert.ok(metadataUrl);
-  const metadata = await withSearchConsoleResourceMetadata(fetch, SEARCH_CONSOLE_MCP_URL)(metadataUrl);
+  const metadata = await withSearchConsoleMcp(fetch, SEARCH_CONSOLE_MCP_URL)(metadataUrl);
   assert.deepEqual(await metadata.json(), {
     resource: SEARCH_CONSOLE_MCP_URL,
     authorization_servers: ["https://accounts.google.com"],
     scopes_supported: [SEARCH_CONSOLE_SCOPE],
-    bearer_methods_supported: ["header"],
   });
   assert.equal(calls.length, 0);
 });
@@ -119,6 +117,7 @@ await check("all-tools-are-read-only", async () => {
     ["list_sites", "query_search_performance", "inspect_url"],
   );
   assert.ok(tools.every((tool) => tool.annotations.readOnlyHint));
+  assert.match(tools[1]?.description ?? "", /nextStartRow.*not zero/u);
   assert.equal(calls.length, 0);
 });
 
@@ -202,15 +201,6 @@ await check("google-refusals", async () => {
   );
   assert.equal(expired.status, 401);
   assert.match(expired.headers.get("www-authenticate") ?? "", /invalid_token/u);
-  const scope = await send(
-    rpc("tools/call", { name: "list_sites", arguments: {} }),
-    fakeApi(() => googleError(403, "Insufficient scopes", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")).fetch,
-  );
-  assert.equal(scope.status, 403);
-  assert.equal(
-    scope.headers.get("www-authenticate"),
-    `Bearer error="insufficient_scope", scope="${SEARCH_CONSOLE_SCOPE}"`,
-  );
 });
 
 await check("sign-in-asks-only-to-read-and-a-call-renews-an-expired-token", async () => {

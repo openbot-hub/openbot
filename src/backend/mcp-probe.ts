@@ -43,7 +43,7 @@ import { forgetWindowsRegistryPath } from "./cli";
 import { type CodexMcpRefusal, codexToolsPageRefusal } from "./codex-mcp-refusal";
 import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
-import { withSearchConsoleMcpFetch } from "./google-search-console-mcp";
+import { withSearchConsoleMcp } from "./google-search-console-mcp";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
 import { forgetRememberedServers } from "./mcp-http-lists";
@@ -1319,7 +1319,7 @@ function challengeRecordingFetch(
   const request = signIn
     ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
     : failureRecordingFetch(fetchAgainWhenNotConnected);
-  const run = withSearchConsoleMcpFetch(withMicrosoftGraphMcpFetch(request, resource), resource);
+  const run = withSearchConsoleMcp(withMicrosoftGraphMcpFetch(request, resource), resource);
   const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
     const response = await send(input, init);

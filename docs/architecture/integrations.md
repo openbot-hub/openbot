@@ -825,29 +825,14 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
 
 ### Google Search Console: built-in MCP on the Search Console API
 
-Google Search Console (`google-search-console`,
-`https://openbot.run/builtin-mcp/google-search-console/v1`) is a built-in app
-(`packages/contracts/src/search-console-mcp.ts`), gated on the optional host capability
-`search-console-mcp-v1` in the same way as the Outlook apps. `BUILT_IN_MCP_PLUGINS`
-(`packages/contracts/src/built-in-mcp-plugins.ts`) lists all built-in apps with their capability.
+Google Search Console is a built-in app like the Outlook apps, gated on the host capability
+`search-console-mcp-v1`. The host answers its address in process
+(`src/backend/google-search-console-mcp.ts`) and calls the Search Console API with the token of the
+signed-in user. All tools only read, with the scope `webmasters.readonly`. Sign-in uses the OpenBot
+Google app without the `resource` parameter, and the OpenBot daily limit does not apply.
 
-The host answers the endpoint in process (`src/backend/google-search-console-mcp.ts`) with the
-stateless server transport of the MCP SDK, and calls `https://searchconsole.googleapis.com` with the
-token of the signed-in user. It does not use the MCP address of Google at that host: that address
-cannot inspect a URL, and Google said that it will be taken down.
-
-- The tools are `list_sites`, `query_search_performance` and `inspect_url`. All are read-only, and the
-  only scope is `webmasters.readonly`.
-- Sign-in uses the OpenBot Google app, as for Gmail. `McpOAuth` serves the protected-resource metadata
-  of the address and leaves out the `resource` parameter, because the address is not a Google resource.
-- The OpenBot daily limit does not apply. Google does not bill these calls, and its own limits count
-  for each property.
-- A 401 of Google renews the token, and `ACCESS_TOKEN_SCOPE_INSUFFICIENT` asks for a new sign-in. A 403
-  for one property is a tool error, because a new sign-in does not help.
-- **Before a release:** enable the Search Console API in the OpenBot Google Cloud project, and add
-  `webmasters.readonly` to its OAuth consent screen. Google blocks the sign-in page until it accepts the
-  scope.
-
+Before a release, enable the Search Console API in the OpenBot Google Cloud project and add the scope
+to its OAuth consent screen. Google blocks the sign-in page until it accepts the scope.
 `bun run test:search-console-mcp` checks the tools, the refusals, the sign-in and a token renewal.
 
 ## Add a connector
