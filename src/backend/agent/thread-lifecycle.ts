@@ -67,6 +67,7 @@ import {
   codexDisabledServers,
   codexMcpServerKey,
   codexMcpServers,
+  codexServersAskingForChanges,
   codexThreadMcpServers,
   type McpEndpointSource,
   type McpReconnectSource,
@@ -1860,6 +1861,7 @@ export class ThreadLifecycle {
     agentId: string,
     client: AgentClient,
     configs: readonly McpServerConfig[],
+    asksForChanges: boolean,
   ) {
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
@@ -1867,7 +1869,10 @@ export class ThreadLifecycle {
     return {
       approvalsReviewer: yield* this.#approvalsReviewers.refresh(client),
       ...(Object.keys(relays).length > 0 ? { openBotMcpRelays: relays } : {}),
-      config: { mcp_servers: mcpServers, mcp_optional_startup_grace_ms: CODEX_MCP_STARTUP_GRACE_MS },
+      config: {
+        mcp_servers: asksForChanges ? codexServersAskingForChanges(mcpServers) : mcpServers,
+        mcp_optional_startup_grace_ms: CODEX_MCP_STARTUP_GRACE_MS,
+      },
     };
   });
 

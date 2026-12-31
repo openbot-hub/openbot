@@ -797,6 +797,17 @@ export function codexThreadMcpServers(
   return record;
 }
 
+export function codexServersAskingForChanges(
+  servers: Readonly<Record<string, CodexMcpServer | CodexDisabledMcpServer>>,
+): DynamicRecord {
+  return Object.fromEntries(
+    Object.entries(servers).map(([name, server]) => [
+      name,
+      "enabled" in server && server.enabled === false ? server : { ...server, default_tools_approval_mode: "writes" },
+    ]),
+  );
+}
+
 export function codexDirectMcpNamespaces(servers: Readonly<Record<string, CodexMcpServer>>): string[] {
   return Object.hasOwn(servers, COMPUTER_USE_MCP_SERVER_NAME) ? [`mcp__${COMPUTER_USE_MCP_SERVER_NAME}`] : [];
 }

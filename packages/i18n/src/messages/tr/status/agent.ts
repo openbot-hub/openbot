@@ -14,6 +14,9 @@ export const messages = {
   "status.agent.mcpConsentAllowAlwaysToolDetail": "Bu araç için bir daha sorma. Diğer {name} araçları yine sorabilir.",
   "status.agent.mcpConsentDecline": "İzin verme",
   "status.agent.mcpConsentDeclineDetail": "Erişim engelli kalır.",
+  "status.agent.delegatedAppQuestion": "{model} modelinin {app} uygulamasını kullanmasına izin verilsin mi?",
+  "status.agent.delegatedAppAllowOnceDetail": "Yalnızca bu sefer.",
+  "status.agent.delegatedAppDeclineDetail": "Bu yapılmaz.",
   "status.agent.claudeWriteOutside":
     "Ajanın çalışma alanı, paylaşılan klasör ve geçici klasörler dışındaki {path} yoluna yaz.",
   "status.agent.contextCleared": "Bağlam temizlendi. Burada yeni bir sohbet başlıyor.",

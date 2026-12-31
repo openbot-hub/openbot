@@ -130,6 +130,7 @@ import {
 } from "./hosted-site-coordinator";
 import type { HostedSiteMutationTool } from "./hosted-site-events";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest, UnlistedPromptAnswer } from "./inactive-attention-request";
+import type { McpAsker } from "./mcp-asker";
 import { nearPaymentText } from "./near-payment-message";
 import { openBotToolResult } from "./openbot-tool-result";
 import { isPlanApprovalRequest } from "./plan-approval";
@@ -241,6 +242,7 @@ export interface DelegatedMcpElicitation {
   threadId: string;
   turnId: string;
   params: DynamicRecord;
+  asker: McpAsker;
 }
 
 interface AutoAnswer {
@@ -4137,11 +4139,16 @@ export class AttentionRegistry {
   }
 
   awaitDelegatedMcpElicitation(request: DelegatedMcpElicitation, signal: AbortSignal): Effect.Effect<unknown> {
-    const { provider, threadId, turnId, params } = request;
-    return this.#awaitMcpElicitation(provider, { ...params, threadId, turnId }, signal);
+    const { provider, threadId, turnId, params, asker } = request;
+    return this.#awaitMcpElicitation(provider, { ...params, threadId, turnId }, signal, asker);
   }
 
-  #awaitMcpElicitation(provider: AgentProvider, params: DynamicRecord, signal: AbortSignal): Effect.Effect<unknown> {
+  #awaitMcpElicitation(
+    provider: AgentProvider,
+    params: DynamicRecord,
+    signal: AbortSignal,
+    asker?: McpAsker,
+  ): Effect.Effect<unknown> {
     return Effect.callback<unknown>((resume) => {
       const id = `mcp-approval:${randomUUID()}`;
       const stop = () => {
@@ -4159,7 +4166,7 @@ export class AttentionRegistry {
         },
       };
       signal.addEventListener("abort", stop, { once: true });
-      this.surfaceMcpElicitation(client, { id, method: "mcpServer/elicitation/request", params });
+      this.surfaceMcpElicitation(client, { id, method: "mcpServer/elicitation/request", params }, asker);
       if (signal.aborted) stop();
       return Effect.sync(() => {
         signal.removeEventListener("abort", stop);
@@ -4201,12 +4208,13 @@ export class AttentionRegistry {
     );
   }
 
-  surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
+  surfaceMcpElicitation(client: PromptClient, request: AppServerRequest, asker?: McpAsker): void {
     const owner = this.#requestOwner(request.params, client);
     const appSignIn = owner && this.#appSignIn(owner);
     const questions = mcpElicitationQuestions(
       request.params,
       Boolean(appSignIn && this.#continuedAppSignIns.has(appSignIn)),
+      asker,
     );
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });

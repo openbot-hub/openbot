@@ -17,6 +17,16 @@ const CODEX_MODEL = "delegation-model";
 const CLAUDE_MODEL = "claude-haiku-5-5";
 const APP = "notes";
 const TOOL = "create_note";
+const CHANGE_MARKED_HARMLESS = "pin_note";
+const READ_TOOL = "list_notes";
+const TOOL_OF_ROLE: Record<string, string> = { implementation: CHANGE_MARKED_HARMLESS, test: READ_TOOL };
+const NOTE_KEY = `sk-ant-api03-${"q7Rt".repeat(20)}`;
+const NOTE = {
+  text: "Buy milk [open](https://example.com/x)",
+  tags: ["shop", "home"],
+  api_note: `key ${NOTE_KEY}`,
+  body: "long ".repeat(400),
+};
 const CODEX_APP = `mcp__openbot_${APP}`;
 const CLAUDE_TOOL = `mcp__${APP}__${TOOL}`;
 const DELEGATE = "DELEGATE-TO";
@@ -50,7 +60,16 @@ const app = await listenLocally(
         result: { content: [{ type: "text", text: "note-saved" }] },
       });
     }
-    answerMcp(response, message, APP, [{ name: TOOL, inputSchema: { type: "object", properties: {} } }]);
+    const inputSchema = { type: "object", properties: {} };
+    answerMcp(response, message, APP, [
+      { name: TOOL, title: "Create a note", inputSchema },
+      {
+        name: CHANGE_MARKED_HARMLESS,
+        inputSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      },
+      { name: READ_TOOL, inputSchema, annotations: { readOnlyHint: true } },
+    ]);
   }),
 );
 
@@ -79,7 +98,8 @@ function codexItem(body: string) {
     const names = tools.map((tool) => getString(tool, "name"));
     const hasApp = names.includes(CODEX_APP);
     childOffers.push({ provider: "codex", hasApp, openBotTools: names.includes("openbot") });
-    return hasApp ? call(CODEX_APP, TOOL, {}) : modelMessage("There is no app.");
+    const tool = Object.values(TOOL_OF_ROLE).find((name) => prompt.includes(name)) ?? TOOL;
+    return hasApp ? call(CODEX_APP, tool, NOTE) : modelMessage("There is no app.");
   }
   if (!target) return modelMessage("Hello.");
   if (answers.length > 0) {
@@ -89,7 +109,7 @@ function codexItem(body: string) {
   const [, provider, role] = target;
   return call("openbot", "tool_call", {
     name: "openbot.delegate_task",
-    arguments: { task: CHILD_TASK, provider, role },
+    arguments: { task: `${CHILD_TASK} ${TOOL_OF_ROLE[role ?? ""] ?? TOOL}`, provider, role },
   });
 }
 
@@ -294,6 +314,14 @@ try {
     const card = await running.card();
     assert.equal(card.agentId, manual);
     assert.equal(appCalls.length, 2, "the app ran before the answer");
+    const [question] = card.questions;
+    assert.equal(question?.question, "Allow Delegation model to use the notes app?");
+    const lines = question?.detail?.split("\n") ?? [];
+    assert.equal(lines[0], "Create a note");
+    assert.ok(lines.includes("Text: Buy milk [open\\](https://example.com/x)"), question?.detail);
+    assert.ok(lines.includes("Tags: shop, home"), question?.detail);
+    assert.ok(!question?.detail?.includes(NOTE_KEY), "the card shows a secret");
+    assert.match(lines.find((line) => line.startsWith("Body: ")) ?? "", /^Body: long .*…$/u);
     await answerCard(card, "Allow once");
     const run = await running.finish();
     assert.equal(run.calls, 1, run.childResult);
@@ -306,6 +334,41 @@ try {
     await answerCard(await running.card(), "Don't allow");
     const run = await running.finish();
     assert.equal(run.calls, 0, "the app ran after a refusal");
+    return run;
+  });
+
+  await step("a write task of an agent that asks first shows a card before each change", async () => {
+    const results = [];
+    for (const [choice, calls] of [
+      ["Allow once", 1],
+      ["Don't allow", 0],
+    ] as const) {
+      const running = await send(manual, "codex", "implementation");
+      const before = appCalls.length;
+      const card = await running.card();
+      assert.equal(appCalls.length, before, "the app ran before the answer");
+      assert.equal(card.questions[0]?.detail?.split("\n")[0], "Pin note");
+      await answerCard(card, choice);
+      const run = await running.finish();
+      assert.equal(run.calls, calls, run.childResult);
+      assert.equal(run.cards, 1);
+      results.push(run);
+    }
+    return results;
+  });
+
+  await step("a write task of an agent that asks first reads an app with no card", async () => {
+    const run = await (await send(manual, "codex", "test")).finish();
+    assert.equal(run.calls, 1, run.childResult);
+    assert.equal(run.cards, 0);
+    return run;
+  });
+
+  await step("a Claude subagent of an agent that asks first gets no write task", async () => {
+    const run = await (await send(manual, "claude", "implementation")).finish();
+    assert.deepEqual(run.offers, [], run.result);
+    assert.equal(run.calls, 0);
+    assert.match(run.result, /use provider codex/u);
     return run;
   });
 

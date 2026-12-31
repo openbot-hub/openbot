@@ -109,6 +109,7 @@ import {
 } from "./agent/developer-instructions";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { damagedPictureNote, type ImageFitter } from "./agent/image-reader";
+import { readableToolName } from "./agent/mcp-asker";
 import { onlyAnnouncesNextStep } from "./agent/plan-continuation";
 import { acpPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/plan-updates";
 import { acpElicitationQuestions, elicitationValue, isElicitationChoiceAnswer } from "./agent/prompts";
@@ -10348,13 +10349,6 @@ function serverToolInTitle(title: string): { server: string; tool: string } | nu
   const name = title.slice(0, split);
   const server = name.slice(0, -(tool.length + 1));
   return tool && server && name === `${server}-${tool}` ? { server, tool } : null;
-}
-
-function readableToolName(tool: string, server: string): string {
-  const words = tool.replace(/[-_]+/gu, " ").trim();
-  const prefix = `${server.replace(/[-_]+/gu, " ").trim()} `;
-  const shown = words.toLowerCase().startsWith(prefix.toLowerCase()) ? words.slice(prefix.length) : words;
-  return shown || tool;
 }
 
 function bestPermissionOption(options: PermissionOption[], accepted: boolean): PermissionOption | null {

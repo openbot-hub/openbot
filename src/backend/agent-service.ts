@@ -4013,7 +4013,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? this.#threads.delegatedMcpServers(agent, this.#conversation.publicThreadId(agentId, threadId))
             : Effect.succeed([]);
         },
-        codexParams: (agentId, client, servers) => this.#threads.delegatedCodexParams(agentId, client, servers),
+        codexParams: (agentId, client, servers, asksForChanges) =>
+          this.#threads.delegatedCodexParams(agentId, client, servers, asksForChanges),
         ask: (request, signal) => this.#attention.awaitDelegatedMcpElicitation(request, signal),
       },
       sharedRoot: () => this.#store.sharedRoot,

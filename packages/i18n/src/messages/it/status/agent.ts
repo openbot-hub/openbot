@@ -19,6 +19,9 @@ export const messages = {
     "Non chiedere più per questo strumento. Altri strumenti di {name} possono ancora chiedere.",
   "status.agent.mcpConsentDecline": "Non consentire",
   "status.agent.mcpConsentDeclineDetail": "L'accesso resta bloccato.",
+  "status.agent.delegatedAppQuestion": "Consentire a {model} di usare l’app {app}?",
+  "status.agent.delegatedAppAllowOnceDetail": "Solo questa volta.",
+  "status.agent.delegatedAppDeclineDetail": "Non verrà fatto.",
   "status.agent.claudeWriteOutside":
     "Scrivi {path}, fuori dal workspace dell’agente, dalla cartella condivisa e dalle cartelle temporanee.",
   "status.agent.contextCleared": "Contesto cancellato. Qui inizia una nuova chat.",

@@ -5,6 +5,7 @@ import {
   answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
   promptQuestionDetail,
+  promptQuestionText,
   takesMoreChoices,
   takesTypedAnswer,
 } from "@openbot/contracts/ipc";
@@ -175,6 +176,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const cardAccent = useCardAccent();
   const optionText = (question: AgentPromptQuestion, text: string) =>
     question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? sourceText(text) : text;
+  const questionText = (question: AgentPromptQuestion) => promptQuestionText(question, sourceText);
   const total = () => props.questions.length;
   const cardDirection = () => {
     for (const { question } of props.questions) {
@@ -335,7 +337,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     setState((draft) => {
       draft.holding = false;
       draft.step = next;
-      draft.announced = keepFocus || !question ? "" : questionLabel(question.question);
+      draft.announced = keepFocus || !question ? "" : questionLabel(questionText(question));
     });
     fitStage(next);
     if (keepFocus) {
@@ -634,7 +636,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         data-pos={position(pageProps.page)}
         inert={position(pageProps.page) !== "current"}
         aria-hidden={position(pageProps.page) !== "current" ? "true" : undefined}
-        aria-label={questionLabel(question().question)}
+        aria-label={questionLabel(questionText(question()))}
         onKeyDown={(event) => handleShortcut(event, question(), pageProps.page)}
       >
         <Show when={pageProps.page > 0}>
@@ -664,11 +666,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
           </span>
           <div class="ui-block-heading">
             <Show
-              when={!isBlockQuestion(question().question)}
-              fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
+              when={!isBlockQuestion(questionText(question()))}
+              fallback={<QuestionBody question={questionText(question())} onOpenLink={props.onOpenLink} />}
             >
               <Questionnaire.Title class="ui-block-title question-prompt-title">
-                <QuestionText question={question().question} />
+                <QuestionText question={questionText(question())} />
               </Questionnaire.Title>
             </Show>
             <Show when={total() > 1}>
@@ -694,7 +696,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
           <Questionnaire.Choices
             class="question-prompt-options"
             role={question().multiSelect ? "group" : "radiogroup"}
-            aria-label={questionLabel(question().question)}
+            aria-label={questionLabel(questionText(question()))}
           >
             <For each={question().options ?? []}>
               {(option, optionIndex) => (
@@ -775,7 +777,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         dir={question().isSecret ? undefined : firstTextDirection([state.drafts[question().id] ?? ""])}
         value={state.drafts[question().id] ?? ""}
         placeholder={inputProps.placeholder ?? t("prompt.question.privatePlaceholder")}
-        aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
+        aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(questionText(question())) })}
         aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
         maxlength={answerLimit()}
         disabled={locked() || (!typedAnswer(question()) && !takesTypedAnswer(question(), pickedCount(question())))}
@@ -875,18 +877,18 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         meta: option.description ? optionText(question(), option.description) : undefined,
       }));
     return (
-      <section class="question-prompt-section" aria-label={questionLabel(question().question)}>
+      <section class="question-prompt-section" aria-label={questionLabel(questionText(question()))}>
         <div class="ui-block-header">
           <span class="ui-block-mark">
             <StatusMark status={status()} />
           </span>
           <div class="ui-block-heading">
             <Show
-              when={!isBlockQuestion(question().question)}
-              fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
+              when={!isBlockQuestion(questionText(question()))}
+              fallback={<QuestionBody question={questionText(question())} onOpenLink={props.onOpenLink} />}
             >
               <h2 id={titleId} class="ui-block-title question-prompt-title">
-                <QuestionText question={question().question} />
+                <QuestionText question={questionText(question())} />
               </h2>
             </Show>
             <span class="ui-block-outcome" role={answered() ? undefined : "status"} data-status={status()}>

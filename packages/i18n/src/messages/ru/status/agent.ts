@@ -20,6 +20,9 @@ export const messages = {
     "Больше не спрашивать об этом инструменте. Другие инструменты {name} могут по-прежнему спрашивать.",
   "status.agent.mcpConsentDecline": "Не разрешать",
   "status.agent.mcpConsentDeclineDetail": "Доступ останется заблокированным.",
+  "status.agent.delegatedAppQuestion": "Разрешить {model} использовать приложение {app}?",
+  "status.agent.delegatedAppAllowOnceDetail": "Только в этот раз.",
+  "status.agent.delegatedAppDeclineDetail": "Это не будет выполнено.",
   "status.agent.claudeWriteOutside":
     "Запись в {path}: это вне рабочего пространства агента, общей папки и временных папок.",
   "status.agent.contextCleared": "Контекст сброшен. С этого места начинается новый чат.",
