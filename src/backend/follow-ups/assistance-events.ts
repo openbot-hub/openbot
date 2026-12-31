@@ -109,7 +109,7 @@ const indonesianJoin = /,?\s+(?:dan|tetapi|tapi|sedangkan)\s+/u;
 export const uzbekPlan = /\b(?:ertaga|bugun|kecha|soat|poyezdim|samolyotim|uchrashaman|uchrashuvim|yetib)\b/iu;
 const uzbekJoin = /,?\s+(?:va|lekin|ammo|biroq)\s+/u;
 const czechPlan =
-  /(?<![\p{L}\p{N}])(?:zítra|dnes|včera|pozítří|pondělí|úterý|středu|čtvrtek|pátek|sobotu|neděli|vlak|letadlo|schůzk\p{L}*|přijed\p{L}*|přijížd\p{L}*|přilét\p{L}*|přilet\p{L}*|přistan\p{L}*|doraz[íi]\p{L}*|sejd\p{L}*|setká\p{L}*|můj|mojí|mám)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:zítra|dnes|včera|pozítří|pondělí|úterý|středu|čtvrtek|pátek|sobotu|neděli|vlak|letadlo|schůzk\p{L}*|přijed\p{L}*|přijížd\p{L}*|přilét\p{L}*|přilet\p{L}*|přistá\p{L}*|přistan\p{L}*|doraz[íi]\p{L}*|sejd\p{L}*|setká\p{L}*|můj|mojí|mám)(?![\p{L}\p{N}])/iu;
 const czechJoin = /,?\s+(?:a(?= (?:mám|můj|já|moj[eí]|se |ve? |\d))|ale)\s+/iu;
 const joinedPlans =
   /,?\s+(?:and|but|while|a(?= (?:mam|mój|ja|moj[ae]) )|ale|und|aber|y|pero|et|mais|e|mas|en(?= (?:ik|wij|mijn) )|maar|и|а|но|ve|ama|אבל|لكن|그리고|하지만)\s+|،?\s+و(?=لدي|عندي|أنا|يصل)|\s+ו(?=יש לי|אני|הרכבת)|[、，](?:但[是]?|而|不过|不過)?\s*|(?<=하고|지만)\s+|\s*(?:และ|แต่)\s*/iu;

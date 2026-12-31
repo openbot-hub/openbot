@@ -227,7 +227,7 @@ export const messages = {
     "OpenBot se restartuje. Databázi, chaty a složky agentů ponechá 30 dní a poté je přesune do systémového koše. Sdílené soubory, stažené soubory a ostatní servery zůstanou na místě.",
   "server.local.deleteSharedDescription":
     "OpenBot se restartuje a odebere tento server z vašeho účtu. Stále jej používá jiný účet na tomto počítači, takže agenti, chaty a soubory na počítači zůstanou.",
-  "server.local.pairingHost": "Mobilní připojení používá {name}.",
+  "server.local.pairingHost": "Mobile Connect používá {name}.",
   "server.local.pairingUnavailable":
     "Chcete-li spárovat telefon, vyberte server, který vlastníte, nebo se přihlaste na telefonu.",
   "server.local.deletedDefault": "Smazaný místní server",

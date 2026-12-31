@@ -984,7 +984,7 @@ export const messages = {
     "Používání kreditů agenty se nepodařilo změnit. Zkuste to znovu.",
   "mobile.server.settings.mediaApprovalAsk": "Zeptat se, když jsou potřeba kredity",
   "mobile.server.settings.mediaApprovalAskSaveFailed": "Žádosti o kredity se nepodařilo změnit. Zkuste to znovu.",
-  "mobile.server.settings.memoryReview": "Revize paměti",
+  "mobile.server.settings.memoryReview": "Kontrola paměti",
   "mobile.server.settings.memoryReviewDescription":
     "Jak často agenti na tomto serveru na pozadí ukládají trvalá fakta ze svých chatů.",
   "mobile.server.settings.memoryReviewOff": "Vypnuto",

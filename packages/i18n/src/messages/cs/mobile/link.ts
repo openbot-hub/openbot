@@ -10,7 +10,7 @@ export const messages = {
   "mobile.link.pairing.title": "Připojit tento telefon",
   "mobile.link.pairing.alreadySignedIn": "Už jste přihlášeni. Před připojením jiného účtu se odhlaste v Nastavení.",
   "mobile.link.pairing.description":
-    "Pokračujte jen tehdy, pokud jste si tento odkaz Mobilního připojení vyžádali na svém počítači.",
+    "Pokračujte jen tehdy, pokud jste si tento odkaz Mobile Connect vyžádali na svém počítači.",
   "mobile.link.pairing.accountService":
     "Tento odkaz se připojuje ke službě účtů na adrese {origin}, nikoli ke službě účtů OpenBot.",
   "mobile.link.pairing.connect": "Připojit",

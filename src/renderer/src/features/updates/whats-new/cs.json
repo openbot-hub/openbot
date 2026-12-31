@@ -87,7 +87,7 @@
     "date": "2026-12-29",
     "notices": [
       "Aktualizujte svůj připojený server na verzi 0.97.0, abyste mohli využívat nové funkce a opravy serveru.",
-      "Pokud jste před touto verzí duplikovali agenta s režimem „Nejdříve se zeptat“, nastavte u kopie v jejím nastavení v části Oprávnění opět „Nejdříve se zeptat“. Vaše stávající chaty a soubory nejsou dotčeny."
+      "Pokud jste před touto verzí duplikovali agenta s režimem „Nejprve se zeptat“, nastavte u kopie v jejím nastavení v části Oprávnění opět „Nejprve se zeptat“. Vaše stávající chaty a soubory nejsou dotčeny."
     ],
     "groups": [
       {
@@ -116,7 +116,7 @@
       {
         "type": "fixed",
         "items": [
-          "Duplikování agenta s režimem „Nejdříve se zeptat“ nyní toto nastavení zachová i na kopii. Dříve kopie začínala s režimem „Plný přístup“.",
+          "Duplikování agenta s režimem „Nejprve se zeptat“ nyní toto nastavení zachová i na kopii. Dříve kopie začínala s režimem „Plný přístup“.",
           "Zprávy odeslané během práce agenta nyní zůstávají ve správném pořadí na konci chatu místo toho, aby se zobrazovaly nad dřívějšími hlášeními rutin.",
           "Zprávy se již neztrácejí, když poskytovatel odmítne přihlášení nebo dosáhne limitu bezplatného modelu. Čekají ve frontě, dokud se nepřihlásíte nebo nevyberete jiný model.",
           "Rutiny, které opakovaně selhávají, nyní zpomalí a pozastaví se s jedním přehledným oznámením a tlačítkem pro opravu příčiny.",
@@ -553,7 +553,7 @@
           "Agenti se mohou připojit k hovoru Google Meet. Odpovídají na mluvené otázky a ukládají přepis i shrnutí do vlákna schůzky.",
           "Upravujte buňky sešitu Excel v postranním panelu chatu.",
           "Nastavte rutině čas ukončení. Rutina se zastaví v tento čas nebo jakmile agent dostane odpověď, na kterou čeká.",
-          "Paměti agenta mají archiv. Když má agent příliš mnoho pamětí, archivuje tu nejméně používanou. Obnovit ji můžete v Nastavení › Paměti.",
+          "Vzpomínky agenta mají archiv. Když má agent příliš mnoho vzpomínek, archivuje tu nejméně používanou. Obnovit ji můžete v Nastavení › Vzpomínky.",
           "Přidejte Poštu Outlook a Kalendář Outlook z Marketplace a více než jeden účet OpenCode v Nastavení › Poskytovatelé."
         ]
       },
@@ -1231,7 +1231,7 @@
         "type": "fixed",
         "items": [
           "Zpráva odeslaná agentovi Claude během jeho práce se k němu dostane okamžitě, i když právě spouští podagenta nebo dlouhý nástroj.",
-          "Agent ChatGPT (Codex) nastavený na Nejdříve se zeptat se vás nyní zeptá, než spustí příkaz nebo upraví soubor.",
+          "Agent ChatGPT (Codex) nastavený na Nejprve se zeptat se vás nyní zeptá, než spustí příkaz nebo upraví soubor.",
           "Hostovaný nebo vlastnoručně hostovaný server, který přestane odpovídat, se po 10 minutách sám znovu spustí.",
           "Na macOS již dok agentů nezpomaluje OpenBot ani celý počítač.",
           "Dlouhé chaty se posouvají plynule. Dříve se chat s více než 100 zprávami při posouvání sekal."
@@ -1649,7 +1649,7 @@
       {
         "type": "added",
         "items": [
-          "Agenti se sami učí nové dovednosti po opravě nebo po postupu, který fungoval. V Nastavení serveru › Obecné vyberte Automaticky, Nejdříve se zeptat nebo Vypnuto.",
+          "Agenti se sami učí nové dovednosti po opravě nebo po postupu, který fungoval. V Nastavení serveru › Obecné vyberte Automaticky, Nejprve se zeptat nebo Vypnuto.",
           "Přihlášení v Trezoru mohou uchovávat dvoufázový kód a agenti se s ním dokážou přihlásit.",
           "Na Windows zobrazují Dynamic Island a dok agentů vaše agenty stejně jako na Macu. Dok agentů může obsahovat také kanály.",
           "Agenti dokážou sledovat veřejná online videa, například odkazy na YouTube nebo TikTok.",
@@ -1993,7 +1993,7 @@
       {
         "type": "changed",
         "items": [
-          "Paměti se otevírají v panelu nastavení agenta s krátkým názvem každé paměti a vyhledávacím polem.",
+          "Vzpomínky se otevírají v panelu nastavení agenta s krátkým názvem každé vzpomínky a vyhledávacím polem.",
           "Agenti posílají méně tokenů v každém požadavku u všech poskytovatelů.",
           "Každá rutina se zobrazuje jako samostatná karta s přepínačem pro její pozastavení nebo obnovení.",
           "Nastavení › Oznámení zobrazuje jednu kartu pro každý server s přepínačem Vše, Potřebuje mě a Nic."
@@ -2128,7 +2128,7 @@
         "type": "added",
         "items": [
           "Agenti nyní na pozadí ukládají trvalé předvolby a fakta z vašich chatů a vedlejších vláken. Konverzace zobrazuje každou změnu.",
-          "Nastavení serveru › Obecné › Revize paměti určuje, jak často agenti kontrolují své paměti: každých 10, 20 nebo 40 tahů, nebo Vypnuto.",
+          "Nastavení serveru › Obecné › Kontrola paměti určuje, jak často agenti kontrolují své vzpomínky: každých 10, 20 nebo 40 tahů, nebo Vypnuto.",
           "Vyhledávání v paměti najde i jiné tvary slova, takže „closing“ najde i „closes“."
         ]
       },
@@ -2193,7 +2193,7 @@
       {
         "type": "changed",
         "items": [
-          "Nastavení › Mobilní připojení zobrazuje vaše telefony jako karty. „Přidat telefon“ zobrazí jen ten jeden QR kód, který potřebujete.",
+          "Nastavení › Mobile Connect zobrazuje vaše telefony jako karty. „Přidat telefon“ zobrazí jen ten jeden QR kód, který potřebujete.",
           "Když agent uvede výstupní soubor jeho cestou, OpenBot soubor přiloží k odpovědi.",
           "Seznam časových pásem i seznam „Přidat záložní model“ mají vyhledávací pole."
         ]
@@ -2749,7 +2749,7 @@
       {
         "type": "changed",
         "items": [
-          "Nastavte, co smí agent dělat, jedním nastavením Oprávnění v jeho nastavení: Pouze pracovní prostor, Nejdříve se zeptat nebo Plný přístup. Nahrazuje režim Turbo a Automatické schvalování. Agent si ponechá svá dosavadní práva.",
+          "Nastavte, co smí agent dělat, jedním nastavením Oprávnění v jeho nastavení: Pouze pracovní prostor, Nejprve se zeptat nebo Plný přístup. Nahrazuje režim Turbo a Automatické schvalování. Agent si ponechá svá dosavadní práva.",
           "OpenBot se otevírá rychleji a dlouhé chaty streamují, posouvají a vyhledávají s menší zátěží.",
           "OpenBot uchovává pouze používanou verzi CLI poskytovatele a jednu starší verzi. Vyčistit na stránce Úložiště odstraní staré verze najednou."
         ]

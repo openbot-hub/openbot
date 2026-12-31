@@ -2728,6 +2728,12 @@ try {
     corrected("cs"),
   );
   await reviewPlans(
+    ["Zítra ve 14:20 přilétám do Prahy.", "Zítra ve 13:35 se sejdeme v Praze."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
     ["Zítra mám schůzku ve Vídni ve 13:35 a můj vlak přijede do Vídně ve 14:20."],
     "cs",
     schedules.en,
@@ -2740,7 +2746,7 @@ try {
     corrected("pl"),
   );
   await reviewPlans(
-    ["V sobotu 2. ledna ve 13:35 mám schůzku v Brně.", "V sobotu 2. ledna ve 14:20 přijedu do Prahy."],
+    ["V sobotu ve 13:35 mám schůzku v Brně.", "V sobotu ve 14:20 přijedu do Prahy."],
     "cs",
     null,
     null,
