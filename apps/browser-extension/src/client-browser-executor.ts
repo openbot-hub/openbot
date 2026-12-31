@@ -1813,16 +1813,18 @@ function pageOverlay(input: {
   const ISLAND_SLOP_PX = 8;
   const PRESS_MS = 5_000;
   const PRESS_SLOP_PX = 2;
+  const RAISE_MS = 300;
+  const BAR_MIDDLE_PX = 32;
   const FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", sans-serif';
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let host = document.querySelector<HTMLElement>(TAG);
+  let host = globalThis.openbotOverlayHost ?? null;
+  const left = document.querySelector<HTMLElement>(TAG);
+  if (left !== host) left?.remove();
+  clearInterval(globalThis.openbotOverlayRaise);
   if (input.step === "remove") {
     host?.remove();
+    globalThis.openbotOverlayHost = undefined;
     return { done: true };
-  }
-  if (host && globalThis.openbotOverlayHost !== host) {
-    host.remove();
-    host = null;
   }
   const queue = globalThis.openbotControlQueue ?? [];
   globalThis.openbotControlQueue = queue;
@@ -1855,7 +1857,24 @@ function pageOverlay(input: {
     const created = document.createElement(TAG);
     host = created;
     globalThis.openbotOverlayHost = created;
-    Object.assign(created.style, { position: "fixed", inset: "0", zIndex: "2147483647", pointerEvents: "none" });
+    Object.assign(created.style, {
+      position: "fixed",
+      inset: "0",
+      boxSizing: "border-box",
+      width: "100%",
+      height: "100%",
+      maxWidth: "none",
+      maxHeight: "none",
+      margin: "0",
+      padding: "0",
+      border: "0",
+      overflow: "visible",
+      background: "transparent",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+    });
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
+      created.addEventListener(type, (event) => event.stopPropagation());
     const root = created.attachShadow({ mode: "open" });
     const glow = document.createElement("div");
     glow.id = "glow";
@@ -1970,9 +1989,31 @@ function pageOverlay(input: {
     arrow.setAttribute("stroke-linejoin", "round");
     cursor.append(arrow);
     root.append(glow, island, cursor);
-    document.documentElement.append(created);
     if (!reduced) created.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
   }
+  const bar = host;
+  const raise = () => {
+    const at = (root: DocumentOrShadowRoot) =>
+      root.elementFromPoint(window.innerWidth / 2, window.innerHeight - BAR_MIDDLE_PX);
+    let hit = at(document);
+    while (hit?.shadowRoot && hit !== bar) {
+      const inner = at(hit.shadowRoot);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    if (hit === bar) return;
+    let over: Node | null = hit;
+    while (over && !(over instanceof HTMLDialogElement && over.matches(":modal")))
+      over = over instanceof ShadowRoot ? over.host : over.parentNode;
+    const modal = over ?? [...document.querySelectorAll("dialog:modal")].at(-1);
+    const parent = modal instanceof HTMLDialogElement ? modal : document.documentElement;
+    if (bar.parentNode === parent) return;
+    parent.append(bar);
+    bar.popover = modal ? "manual" : null;
+    if (modal) bar.showPopover();
+  };
+  raise();
+  globalThis.openbotOverlayRaise = setInterval(raise, RAISE_MS);
   const root = host.shadowRoot;
   if (!root) return { done: false };
   host.style.display = input.step === "hide" ? "none" : "block";
@@ -2015,14 +2056,15 @@ function pageOverlay(input: {
   life.id = "life";
   island.style.pointerEvents = "auto";
   life.onfinish = () => {
+    clearInterval(globalThis.openbotOverlayRaise);
     island.style.pointerEvents = "none";
   };
-  const bar = island.getBoundingClientRect();
+  const box = island.getBoundingClientRect();
   const underBar =
-    input.x >= bar.left - ISLAND_SLOP_PX &&
-    input.x <= bar.right + ISLAND_SLOP_PX &&
-    input.y >= bar.top - ISLAND_SLOP_PX &&
-    input.y <= bar.bottom + ISLAND_SLOP_PX;
+    input.x >= box.left - ISLAND_SLOP_PX &&
+    input.x <= box.right + ISLAND_SLOP_PX &&
+    input.y >= box.top - ISLAND_SLOP_PX &&
+    input.y <= box.bottom + ISLAND_SLOP_PX;
   island.style.visibility = !user && input.step !== "show" && underBar ? "hidden" : "visible";
   if (user) {
     cursor.style.display = "none";
@@ -2263,9 +2305,11 @@ function pageLocate(input: {
     );
   };
   const shownAt = (x: number, y: number) => {
-    let shown = document.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
+    const under = (root: DocumentOrShadowRoot) =>
+      root.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
+    let shown = under(document);
     while (shown?.shadowRoot) {
-      const inner = shown.shadowRoot.elementFromPoint(x, y);
+      const inner = under(shown.shadowRoot);
       if (!inner || inner === shown) break;
       shown = inner;
     }

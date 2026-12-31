@@ -1506,6 +1506,8 @@ keep their place and stay pinned.
   answers the same way and does not run: the agent planned it before it saw the changes of the person.
   When no command waits on the tab for 2 minutes, the bar fades, and the executor detaches and ends
   the control of the person. A navigation shows the bar again.
+  A modal `<dialog>` of the page covers every z-index and makes the rest of the page inert, so the bar
+  goes into the top open dialog as a manual popover, and back to the page when the dialog closes.
   `scripts/browser-extension-take-control-e2e.ts` checks this in Chromium.
   After `open`, `navigate`, `click`, `select`, `press` and `type` with `submit`, the executor does not wait for
   the full `load` (images, ads) or a fixed time. It watches the tab with `Network.enable` (no bodies

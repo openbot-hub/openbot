@@ -51,6 +51,29 @@ Object.assign(globalThis, {
   { manifest: { permissions: ["debugger", "tabs", "tabGroups", "storage"] } },
 );
 
+const DIALOG_PAGES = {
+  dialog: "",
+  "dialog-in-shadow-root": "",
+  "dialog-with-no-backdrop": "dialog::backdrop{display:none}",
+};
+const dialogPage = (path: string, css: string) =>
+  htmlPage(`<title>Job ${run}</title><h1>Job ${run}</h1><button type="button" id="open">Easy Apply</button><div id="place"></div>
+<script>const place = document.querySelector("#place");
+const root = ${path === "dialog-in-shadow-root"} ? place.attachShadow({ mode: "open" }) : place;
+root.innerHTML = \`<style>${css}</style>
+<dialog id="apply" style="width:700px;height:640px;transform:translateX(0)"><label>Phone <input id="phone"></label>
+<button type="button" id="next">Next</button>
+<button type="button" id="low" style="position:fixed;bottom:4px;left:50%;transform:translateX(-50%)">Low button</button></dialog>
+<dialog id="ask"><button type="button" id="keep">Keep</button></dialog>\`;
+const [apply, ask] = root.querySelectorAll("dialog");
+document.querySelector("#open").addEventListener("click", () => apply.showModal());
+root.querySelector("#next").addEventListener("click", () => ask.showModal());
+root.querySelector("#keep").addEventListener("click", () => ask.close());
+root.querySelector("#low").addEventListener("click", () => { document.body.dataset.low = "yes"; });
+apply.addEventListener("click", (event) => {
+  const box = apply.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) apply.close();
+});</script>`);
 const noPage = () => new Response(null, { status: 204 });
 const answerHeldPages = Promise.withResolvers<void>();
 
@@ -69,6 +92,7 @@ const server = Bun.serve({
       await answerHeldPages.promise;
       return path === "/held/slow" ? htmlPage(`<title>Slow ${run}</title><h1>Slow page ${run}</h1>`) : noPage();
     }
+    for (const [name, css] of Object.entries(DIALOG_PAGES)) if (path === `/${name}`) return dialogPage(name, css);
     return path === "/next"
       ? htmlPage(`<title>Next ${run}</title><h1>Next page ${run}</h1>`)
       : htmlPage(`<title>Request a demo ${run}</title>
@@ -113,12 +137,13 @@ interface Report {
   islandAfterNavigation?: string;
   heldTooLong?: Step;
   sentCount?: string;
+  dialogs: string[];
   valueAfterMacSelectAll?: string;
   unloaded: Record<string, Step>;
   screenshots: string[];
   passed: boolean;
 }
-const report: Report = { run, unloaded: {}, screenshots: [], passed: false };
+const report: Report = { run, dialogs: [], unloaded: {}, screenshots: [], passed: false };
 
 async function island(page: Page): Promise<string> {
   const handle = page.locator("openbot-agent-overlay");
@@ -285,6 +310,55 @@ try {
   await waitForIsland(page, AGENT);
   const last = await command({ kind: "snapshot", tabId });
   assert.match(last.text, new RegExp(`Next page ${run}`, "u"), "The agent reads the page that the person opened.");
+
+  for (const name of Object.keys(DIALOG_PAGES)) {
+    const site = await context.newPage();
+    await site.goto(`${pageUrl}${name}`);
+    const siteTab = await extensionTabId(worker, `${pageUrl}${name}`);
+    const bar = site.locator("openbot-agent-overlay");
+    const shows = (button: string) => bar.locator("#handoff", { hasText: button }).waitFor({ timeout: 10_000 });
+    const handBack = async () => {
+      await shows(LABELS.done);
+      await bar.locator("#handoff").click({ timeout: 10_000 });
+      await shows(LABELS.takeOver);
+      const read = await command({ kind: "snapshot", tabId: siteTab });
+      assert.ok(read.ok, read.text);
+      assert.doesNotMatch(read.text, /Take over/u, "The agent does not read the bar as a part of the dialog.");
+    };
+    const clickText = async (text: string) => {
+      const clicked = await command({ kind: "click", tabId: siteTab, target: { text } });
+      assert.match(clicked.text, /^Clicked/u, clicked.text);
+    };
+    await clickText("Easy Apply");
+    await site.locator("#phone").click();
+    await shows(LABELS.done);
+    await shoot(site, `5-${name}`);
+    await handBack();
+    assert.ok(await site.locator("#apply").isVisible(), "A click on the bar keeps the dialog of the site open.");
+    await clickText("Low button");
+    assert.equal(await site.evaluate(() => document.body.dataset.low), "yes", "The agent can click under the bar.");
+
+    await site.locator("#phone").click();
+    await site.locator("#next").click();
+    await handBack();
+    await site.locator("#keep").click();
+    await shows(LABELS.done);
+    await site.locator("#phone").focus();
+    const onBar = () => bar.evaluate((host) => host.shadowRoot?.activeElement?.id === "handoff");
+    for (let press = 0; press < 8 && !(await onBar()); press += 1) await site.keyboard.press("Tab");
+    assert.ok(await onBar(), "The keyboard reaches the bar in the dialog.");
+    await site.keyboard.press("Enter");
+    await shows(LABELS.takeOver);
+    assert.ok((await command({ kind: "snapshot", tabId: siteTab })).ok);
+
+    await site.locator("#phone").click();
+    await shows(LABELS.done);
+    await site.locator("#apply").evaluate((dialog) => dialog.remove());
+    await handBack();
+    assert.equal(await bar.count(), 1, "One bar is on the page after the site removes its dialog.");
+    report.dialogs.push(name);
+    await site.close();
+  }
 
   const unloadedStep = async (name: string, value: ClientBrowserCommand, agentId = "ada"): Promise<Step> => {
     const step = await answer(await start(value, COMMAND_MS, agentId));
