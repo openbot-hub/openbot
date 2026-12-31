@@ -780,7 +780,7 @@
     "electron-updater": "6.8.11",
     "koffi": "3.3.5",
     "solid-js": "2.0.3",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
@@ -930,28 +930,28 @@
     "proxy-addr": "2.0.8",
     "cross-spawn": "7.1.2",
     "@cloudflare/vite-plugin": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "@react-native/dev-middleware": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "app-builder-lib": {
       "tar": "8.1.6"
     },
     "metro": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "miniflare": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "node-gyp": {
       "tar": "8.1.6"
     },
     "react-devtools-core": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "react-native": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     }
   }
 }
