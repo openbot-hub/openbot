@@ -11,12 +11,12 @@ export function createHistoryDatesStore(props: ConversationProps) {
   const wanted = createMemo(() => (props.onReadHistoryDates && unloaded() ? props.agent?.id : undefined));
 
   createEffect(
-    () => ({ agentId: wanted(), read: props.onReadHistoryDates }),
+    () => ({ agentId: wanted(), read: props.onReadHistoryDates, discontinuous: props.discontinuous }),
     ({ agentId, read }) => {
       if (!agentId || !read) return;
       let current = true;
       const timer = setTimeout(() => {
-        const messageId = untrack(() => props.messages[0]?.id);
+        const messageId = untrack(() => props.messages[0]?.itemIds?.[0] ?? props.messages[0]?.id);
         if (!messageId) return;
         void read(agentId, messageId)
           .then((dates) => {

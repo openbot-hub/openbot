@@ -682,7 +682,9 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
                             aria-label={current().label}
                             aria-current={markerAriaCurrent()}
                             onPointerEnter={(event) => pointAt(event, current().key)}
-                            onPointerMove={(event) => pointAt(event, current().key)}
+                            onPointerMove={(event) => {
+                              if (restingAt) pointAt(event, current().key);
+                            }}
                             onFocus={() => {
                               setFocusedIndex(index);
                               placeCard(current().key);

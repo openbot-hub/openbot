@@ -875,7 +875,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   const openHistoryDate = async ({ at, messageId }: ConversationHistoryDate) => {
     if (await replyJump.jumpTo(messageId)) return;
     const index = timelineMessages().findIndex(({ createdAt }) => createdAt && Date.parse(createdAt) >= Date.parse(at));
-    if (index >= 0) messageVirtualizer.scrollToIndex(index);
+    if (index > 0) messageVirtualizer.scrollToIndex(index);
   };
   const rail = createChatScrollRail({
     rows: timelineMessages,
