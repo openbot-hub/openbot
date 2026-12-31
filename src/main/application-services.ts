@@ -507,7 +507,7 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
-import type { MacScreen } from "./mac-screen-wake";
+import { type MacScreen, wakeMacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
 import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
@@ -3391,9 +3391,15 @@ export async function createApplicationServices({
   };
   const macScreen: MacScreen = {
     locked: screenLocked,
-    wake: () => {
-      execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
-    },
+    wake: () =>
+      wakeMacScreen({
+        locked: screenLocked,
+        turnOnDisplay: () => {
+          execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
+        },
+        hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+        pointer: () => screen.getCursorScreenPoint(),
+      }),
   };
   const computerUseDisplayAwake = new ComputerUseDisplayAwake({
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null || remoteComputerUse.active(),
