@@ -3276,8 +3276,9 @@ answer, that note becomes the last answer, so a short text before the wake canno
 
 Codex can also send a message while it works, for example in the Persistent effort (`send_message_to_user_async`). It
 reports this message as a `final_answer` with `delivery: "async"`, but the turn stays open. `TurnLifecycle` saves it as
-`agentMessage` under the same conditions, so restart recovery continues the request. It stays an `agentMessage` after
-the turn. `scripts/codex-restart-stuck-turn-stop-e2e.ts` checks this.
+`agentMessage` under the same conditions, so restart recovery continues the request. The history import at boot can
+change it back to a `final_answer`, but only after restart recovery made its decision.
+`scripts/codex-restart-stuck-turn-stop-e2e.ts` checks this.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
