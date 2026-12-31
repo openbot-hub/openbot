@@ -541,6 +541,9 @@ try {
     await Effect.runPromise(keys.removeAgent("agent-3"));
     await Effect.runPromise(keys.syncVault(agentIds));
     await assert.rejects(stat(folderOf("agent-3")), "a key folder came back while the agent was being deleted");
+    await Effect.runPromise(keys.keepAgent("agent-3"));
+    assert.equal(await readFile(fileOf("agent-3"), "utf8"), NEW_VAULT_KEY, "an agent that stays got no key file");
+    await Effect.runPromise(keys.removeAgent("agent-3"));
     agentIds = ["agent-1", "agent-2"];
     await Effect.runPromise(new AgentApiKeys(keyRoot, vault.items).syncVault(agentIds));
     await assert.rejects(stat(folderOf("agent-3")), "a key folder of a deleted agent came back at start");

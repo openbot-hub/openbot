@@ -230,6 +230,11 @@ export class AgentApiKeys {
     );
   });
 
+  readonly keepAgent = Effect.fn("AgentApiKeys.keepAgent")(function* (this: AgentApiKeys, agentId: string) {
+    this.#removedAgents.delete(agentId);
+    yield* this.syncVault([agentId]);
+  });
+
   readonly registerSaved = Effect.fn("AgentApiKeys.registerSaved")(function* (this: AgentApiKeys) {
     const agents = yield* Effect.promise(() => folderNames(this.#root).catch((): string[] => []));
     for (const agentId of agents.filter((id) => AGENT_ID_PATTERN.test(id))) {

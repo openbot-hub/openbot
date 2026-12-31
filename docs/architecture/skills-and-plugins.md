@@ -225,7 +225,8 @@ value with `VaultItems.saveApiKey` and deletes the asking agent's own key with t
 agent that can use it. `AgentApiKeys.syncVault` writes the same files at start and at each Vault
 change, for each agent that has a key folder or that the user chose for a key, so a script can read a
 key before the agent lists its keys (#46826). It skips deleted agents, because a Vault item keeps
-their IDs. A key for every agent also goes to `.vault/<NAME>`, the path of versions
+their IDs. When a delete fails and the agent stays, `AgentApiKeys.keepAgent` writes its files again.
+A key for every agent also goes to `.vault/<NAME>`, the path of versions
 before 0.70.0, because scripts, MCP servers and provider configs read it (#8983); a key for chosen
 agents never does. "Only this agent" saves a Vault key for the asking agent. All agents run as
 the same system user, so an agent can read the key files of other agents: the scope controls which
