@@ -40,6 +40,7 @@ import type {
 import { MODEL_ENGINES, VoiceTranscriptionService } from "../src/main/voice-transcription-service";
 import { argument } from "./script-arguments";
 import {
+  bundleVoiceSpeechHost,
   bundleVoiceTranscriptionHost,
   PCM_FROM_JSON,
   spokenPcm,
@@ -49,7 +50,6 @@ import {
 
 const RUNTIME = join(VOICE_RESOURCES_ROOT, "runtime");
 const OUTPUT = resolve(".openbot-build/voice-host-bench");
-const SPEECH_HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 const TRANSCRIPTION_IDLE_STOP_LIMIT_MS = 330_000;
 const SPEECH_IDLE_STOP_LIMIT_MS = 90_000;
@@ -204,12 +204,13 @@ async function benchTranscription(
   }
 }
 
-async function benchSpeech(sessionConfig: VoiceSessionConfig, numThreads: number, runs: number) {
-  const host = startHost<VoiceSpeechRequest, VoiceSpeechResponse>(SPEECH_HOST, [], speechResponse);
+async function benchSpeech(speechHost: string, sessionConfig: VoiceSessionConfig, numThreads: number, runs: number) {
+  const host = startHost<VoiceSpeechRequest, VoiceSpeechResponse>(speechHost, [], speechResponse);
   let id = 0;
   const speak = (loadOnly: boolean) => {
     const request: VoiceSpeechRequest = {
       id: id++,
+      engine: "supertonic",
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
       modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
       text: SPEECH_TEXT,
@@ -291,6 +292,7 @@ function noSpeechKeys(temporary: string) {
 
 async function checkIdleStop(
   transcriptionHost: string,
+  speechHost: string,
   modelId: LocalVoiceModelId,
   temporary: string,
   clip: Uint8Array,
@@ -327,9 +329,9 @@ async function checkIdleStop(
     preferences: new SpeechPreferenceStore(join(temporary, "speech-preference.json")),
     apiKeys: noSpeechKeys(temporary),
     spawnHost: (): VoiceSpeechHostProcess => {
-      const child = fork(SPEECH_HOST, [], {
+      const child = fork(speechHost, [], {
         execPath: ELECTRON,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: resolve("node_modules") },
         serialization: "json",
         stdio: "inherit",
       });
@@ -390,6 +392,7 @@ async function main(): Promise<void> {
   await mkdir(OUTPUT, { recursive: true });
   const temporary = await mkdtemp(join(tmpdir(), "openbot-voice-host-bench-"));
   const transcriptionHost = bundleVoiceTranscriptionHost(temporary);
+  const speechHost = bundleVoiceSpeechHost(temporary);
   try {
     const downloader = new VoiceTranscriptionService({
       resourcesRoot: VOICE_RESOURCES_ROOT,
@@ -438,7 +441,7 @@ async function main(): Promise<void> {
     if (speech)
       for (const numThreads of threads)
         for (const sessionConfig of configsFor(SPEECH_SESSION_CONFIG)) {
-          const result = await benchSpeech(sessionConfig, numThreads, runs);
+          const result = await benchSpeech(speechHost, sessionConfig, numThreads, runs);
           synthesis.push(result);
           logger.info(
             `supertonic ${result.sessionConfig} ${numThreads} threads: load ${result.loadMs} ms, ${result.synthesisMedianMs} ms for ${result.audioSeconds} s, ${result.residentAfterRunsMb} MB`,
@@ -451,6 +454,7 @@ async function main(): Promise<void> {
       const idleModel = modelIds.find(isLocalVoiceModelId) ?? "parakeet-tdt-0.6b-v3";
       idleStop = await checkIdleStop(
         transcriptionHost,
+        speechHost,
         idleModel,
         temporary,
         clips.get("short") ?? new Uint8Array(0),

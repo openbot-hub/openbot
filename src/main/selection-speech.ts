@@ -3,7 +3,10 @@ import {
   cloudSpeechModel,
   type GlobalShortcutStatus,
   IPC_ENDPOINTS,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isSpeechLanguage,
+  type LocalSpeechLanguage,
   type SelectionPopupAction,
   type SelectionSpeechConfiguration,
   type SelectionSpeechControls,
@@ -14,10 +17,9 @@ import {
   SPEECH_MODEL_ID,
   type SpeechAudio,
   type SpeechKeyProvider,
-  type SpeechLanguage,
   VOICE_KEY_PROVIDER_NAMES,
 } from "@openbot/contracts/ipc";
-import { speechLanguageOf } from "@openbot/contracts/speech-language";
+import { localSpeechLanguageOf, speechLanguageOf } from "@openbot/contracts/speech-language";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect, Result } from "effect";
@@ -54,7 +56,7 @@ interface ActiveSelection {
   abort: AbortController;
   started: boolean;
   localModelReady: boolean;
-  language: SpeechLanguage | null;
+  language: LocalSpeechLanguage | null;
   controls: SelectionSpeechControls;
   failure: SelectionSpeechNotice;
 }
@@ -227,8 +229,9 @@ export class SelectionSpeech {
       }
       if (request.language === null) return yield* Effect.fail("unsupported" as const);
       if (request.localModelReady) return;
+      const localId = isLocalSpeechModelId(modelId) ? modelId : SPEECH_MODEL_ID;
       const status = yield* this.#options.speech
-        .prepareLocalModel(() => this.#options.notify("downloading"))
+        .prepareLocalModel(() => this.#options.notify("downloading"), localId)
         .pipe(Effect.catch(() => Effect.succeed("model" as const)));
       request.localModelReady = status === "ready";
       if (request.controls.modelId !== modelId) continue;
@@ -244,7 +247,11 @@ export class SelectionSpeech {
   ) {
     const text = yield* this.#options.read(expected).pipe(Effect.mapError((error) => error.reason));
     const locale = this.#options.locale();
-    request.language = speechLanguageOf(text, isSpeechLanguage(locale) ? locale : "en");
+    const shortLocale = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const { modelId } = request.controls;
+    request.language = isLocalSpeechModelId(modelId)
+      ? localSpeechLanguageOf(text, isLocalSpeechLanguage(shortLocale) ? shortLocale : "en", modelId)
+      : speechLanguageOf(text, isSpeechLanguage(shortLocale) ? shortLocale : "en");
     yield* this.#prepareModel(request);
     return text;
   }).bind(this);
@@ -330,8 +337,9 @@ export class SelectionSpeech {
         .pipe(Effect.mapError((error) => cloudFailure(error.cause, model.provider)));
     }
     if (language === null) return yield* Effect.fail("unsupported" as const);
+    const localId = isLocalSpeechModelId(controls.modelId) ? controls.modelId : SPEECH_MODEL_ID;
     return yield* speech
-      .speakLocal({ text, language, voice: controls.voice, selectionSpeed: controls.speed })
+      .speakLocal({ text, language, voice: controls.voice, modelId: localId, selectionSpeed: controls.speed })
       .pipe(Effect.mapError(() => "failed" as const));
   }).bind(this);
 

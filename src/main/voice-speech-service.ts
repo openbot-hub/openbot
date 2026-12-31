@@ -4,12 +4,18 @@ import { join } from "node:path";
 import {
   cloudSpeechModel,
   type ElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
+  LOCAL_SPEECH_MODEL_IDS,
+  type LocalSpeechLanguage,
+  type LocalSpeechModelId,
+  localSpeechModelReads,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  POKKA_SPEECH_MODEL_ID,
   SPEECH_MODEL_ID,
   SPEECH_VOICES,
   type SpeechAudio,
   type SpeechInput,
   type SpeechKeyProvider,
-  type SpeechLanguage,
   type SpeechModelStatus,
   type SpeechSettings,
   type SpeechSpeed,
@@ -26,13 +32,19 @@ import type { SpeechPreferenceStore } from "./speech-preference-store";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import { type CloudSpeechRequest, type SpeechFetch, speakInCloud } from "./voice-cloud-speech";
 import {
+  POKKA_RUNTIME_LIBRARY,
   SPEECH_HOST_THREADS,
   SPEECH_SESSION_CONFIG,
   VOICE_RUNTIME_ADDON,
   VoiceModelService,
   VoiceOperationError,
 } from "./voice-model-service";
-import type { VoiceSpeechFailure, VoiceSpeechHostProcess, VoiceSpeechResponse } from "./voice-speech-protocol";
+import type {
+  VoiceSpeechEngine,
+  VoiceSpeechFailure,
+  VoiceSpeechHostProcess,
+  VoiceSpeechResponse,
+} from "./voice-speech-protocol";
 
 const logger = createOpenBotLogger("voice-speech-service");
 
@@ -52,6 +64,17 @@ const XAI_VOICES_BY_GENDER = {
   male: ["leo", "rex"],
 } as const satisfies Record<VoiceGender, readonly XaiSpeechVoice[]>;
 
+const POKKA_VOICES_BY_LANGUAGE: Partial<Record<LocalSpeechLanguage, Record<VoiceGender, readonly string[]>>> = {
+  en: {
+    female: ["en-us-f", "en-us-f2", "en-gb-f", "en-intl-f"],
+    male: ["en-us-m", "en-us-m2", "en-gb-m", "en-gb-m2", "en-au-m"],
+  },
+  es: { female: ["es"], male: ["es-m"] },
+  hi: { female: ["hi"], male: ["hi-m"] },
+  ko: { female: ["ko-f"], male: ["ko"] },
+  ru: { female: ["ru-f"], male: ["ru"] },
+};
+
 function voiceForGender<Voice>(voices: Record<VoiceGender, readonly Voice[]>, voice: SpeechVoice): Voice {
   const choices = voices[speechVoiceGender(voice)];
   const chosen = choices[(Number(voice.slice(1)) - 1) % choices.length];
@@ -59,13 +82,30 @@ function voiceForGender<Voice>(voices: Record<VoiceGender, readonly Voice[]>, vo
   return chosen;
 }
 
+function pokkaVoiceFor(language: LocalSpeechLanguage, voice: SpeechVoice): { voiceId: string; variety?: string } {
+  const byGender = POKKA_VOICES_BY_LANGUAGE[language];
+  const voiceId = byGender ? voiceForGender(byGender, voice) : language;
+  if (language === "en") {
+    if (voiceId.startsWith("en-gb-")) return { voiceId, variety: "en-GB" };
+    if (voiceId.startsWith("en-au-")) return { voiceId, variety: "en-AU" };
+    return { voiceId, variety: "en-US" };
+  }
+  return { voiceId };
+}
+
+function engineFor(modelId: LocalSpeechModelId): VoiceSpeechEngine {
+  return modelId === SPEECH_MODEL_ID ? "supertonic" : "pokka";
+}
+
 interface VoiceSpeechEvents {
   modelStatus: [status: SpeechModelStatus];
+  localModelStatus: [status: SpeechModelStatus];
 }
 
 interface VoiceSpeechServiceOptions {
   resourcesRoot: string;
-  modelDirectory: string;
+  modelDirectory?: string;
+  modelDirectories?: Record<LocalSpeechModelId, string>;
   preferences: SpeechPreferenceStore;
   spawnHost: () => VoiceSpeechHostProcess;
   apiKeys: { elevenlabs: VoiceApiKeyStore; xai: VoiceApiKeyStore };
@@ -79,7 +119,8 @@ class HostFailure extends Error {
 }
 
 interface LocalSpeechInput extends SpeechInput {
-  language: SpeechLanguage;
+  language: LocalSpeechLanguage;
+  modelId?: LocalSpeechModelId;
   selectionSpeed?: SpeechSpeed;
 }
 
@@ -89,38 +130,64 @@ interface PendingRequest {
 }
 
 export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
-  readonly #addonPath: string;
-  readonly #model: VoiceModelService<typeof SPEECH_MODEL_ID>;
+  readonly #addonPaths: Record<VoiceSpeechEngine, string>;
+  readonly #models: Record<LocalSpeechModelId, VoiceModelService<LocalSpeechModelId>>;
   readonly #preferences: SpeechPreferenceStore;
   readonly #spawnHost: () => VoiceSpeechHostProcess;
   readonly #apiKeys: VoiceSpeechServiceOptions["apiKeys"];
   readonly #requests = Semaphore.makeUnsafe(1);
   #host: VoiceSpeechHostProcess | null = null;
   #pending: PendingRequest | null = null;
-  #localModelRequests = 0;
+  readonly #localModelRequests: Record<LocalSpeechModelId, number> = {
+    [SPEECH_MODEL_ID]: 0,
+    [POKKA_MINI_SPEECH_MODEL_ID]: 0,
+    [POKKA_SPEECH_MODEL_ID]: 0,
+  };
   #nextRequestId = 1;
   #idleTimer: NodeJS.Timeout | null = null;
   #keepLoaded = false;
-  #modelReady = false;
+  readonly #modelReady: Record<LocalSpeechModelId, boolean> = {
+    [SPEECH_MODEL_ID]: false,
+    [POKKA_MINI_SPEECH_MODEL_ID]: false,
+    [POKKA_SPEECH_MODEL_ID]: false,
+  };
   #recentReadings: number[] = [];
 
   constructor(options: VoiceSpeechServiceOptions) {
     super();
-    this.#addonPath = join(options.resourcesRoot, "runtime", VOICE_RUNTIME_ADDON);
+    this.#addonPaths = {
+      supertonic: join(options.resourcesRoot, "runtime", VOICE_RUNTIME_ADDON),
+      pokka: join(options.resourcesRoot, "runtime", POKKA_RUNTIME_LIBRARY),
+    };
     this.#preferences = options.preferences;
     this.#spawnHost = options.spawnHost;
     this.#apiKeys = options.apiKeys;
-    this.#model = new VoiceModelService({
-      modelId: SPEECH_MODEL_ID,
-      directory: options.modelDirectory,
-      fetch: options.modelFetch,
-    });
-    this.#model.on("status", (status) => {
-      if (this.#preferences.get().modelId === SPEECH_MODEL_ID) this.emit("modelStatus", status);
-      const becameReady = status.phase === "ready" && !this.#modelReady;
-      this.#modelReady = status.phase === "ready";
-      if (becameReady) this.#loadIfKept();
-    });
+    const baseDir = options.modelDirectory ?? "";
+    const directories: Record<LocalSpeechModelId, string> = options.modelDirectories ?? {
+      [SPEECH_MODEL_ID]: baseDir,
+      [POKKA_MINI_SPEECH_MODEL_ID]: join(baseDir, "..", "pokka-mini-q8"),
+      [POKKA_SPEECH_MODEL_ID]: join(baseDir, "..", "pokka-q8"),
+    };
+    const createModel = (modelId: LocalSpeechModelId) => {
+      const service = new VoiceModelService<LocalSpeechModelId>({
+        modelId,
+        directory: directories[modelId],
+        fetch: options.modelFetch,
+      });
+      service.on("status", (status) => {
+        this.emit("localModelStatus", status);
+        if (this.#preferences.get().modelId === modelId) this.emit("modelStatus", status);
+        const becameReady = status.phase === "ready" && !this.#modelReady[modelId];
+        this.#modelReady[modelId] = status.phase === "ready";
+        if (becameReady && this.#preferences.get().modelId === modelId) this.#loadIfKept();
+      });
+      return service;
+    };
+    this.#models = {
+      [SPEECH_MODEL_ID]: createModel(SPEECH_MODEL_ID),
+      [POKKA_MINI_SPEECH_MODEL_ID]: createModel(POKKA_MINI_SPEECH_MODEL_ID),
+      [POKKA_SPEECH_MODEL_ID]: createModel(POKKA_SPEECH_MODEL_ID),
+    };
   }
 
   noteSelectionReading(): void {
@@ -145,14 +212,25 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const before = this.#preferences.get().modelId;
     const saved = yield* this.#preferences.set(settings);
     if (saved.modelId !== before) {
-      if (before === SPEECH_MODEL_ID && !this.#localModelRequests) yield* this.#model.cancel();
+      if (isLocalSpeechModelId(before) && !this.#localModelRequests[before]) yield* this.#models[before].cancel();
       yield* this.announceStatus();
     }
     return saved;
   }).bind(this);
 
   readonly getModelStatus = Effect.fn("VoiceSpeech.getModelStatus")(function* (this: VoiceSpeechService) {
-    return this.#cloudStatus() ?? this.#runtimeMissing() ?? (yield* this.#model.getStatus());
+    const cloud = this.#cloudStatus();
+    if (cloud) return cloud;
+    const modelId = this.#selectedLocalModelId();
+    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].getStatus());
+  }).bind(this);
+
+  readonly getModelStatuses = Effect.fn("VoiceSpeech.getModelStatuses")(function* (this: VoiceSpeechService) {
+    const statuses: SpeechModelStatus[] = [];
+    for (const modelId of LOCAL_SPEECH_MODEL_IDS) {
+      statuses.push(this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].getStatus()));
+    }
+    return statuses;
   }).bind(this);
 
   readonly announceStatus = Effect.fn("VoiceSpeech.announceStatus")(function* (this: VoiceSpeechService) {
@@ -174,40 +252,68 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   readonly prepareLocalModel = Effect.fn("VoiceSpeech.prepareLocalModel")(function* (
     this: VoiceSpeechService,
     onDownload: () => void,
+    modelId: LocalSpeechModelId = SPEECH_MODEL_ID,
   ) {
-    if (this.#runtimeMissing()) return "runtime" as const;
-    const local = yield* this.#model.getStatus();
+    if (this.#runtimeMissing(modelId)) return "runtime" as const;
+    const model = this.#models[modelId];
+    const local = yield* model.getStatus();
     if (local.phase === "ready") return "ready" as const;
     onDownload();
     const status = yield* Effect.acquireUseRelease(
       Effect.sync(() => {
-        this.#localModelRequests++;
+        this.#localModelRequests[modelId]++;
       }),
-      () => this.#model.prepare(),
+      () => model.prepare(),
       () =>
         Effect.sync(() => {
-          this.#localModelRequests--;
+          this.#localModelRequests[modelId]--;
         }),
     );
     return status.phase === "ready" ? ("ready" as const) : ("model" as const);
   }).bind(this);
 
-  readonly downloadModel = Effect.fn("VoiceSpeech.downloadModel")(function* (this: VoiceSpeechService) {
-    return this.#cloudStatus() ?? this.#runtimeMissing() ?? (yield* this.#model.prepare());
+  readonly downloadModel = Effect.fn("VoiceSpeech.downloadModel")(function* (
+    this: VoiceSpeechService,
+    requestedModelId?: LocalSpeechModelId,
+  ) {
+    if (!requestedModelId) {
+      const cloud = this.#cloudStatus();
+      if (cloud) return cloud;
+    }
+    const modelId = requestedModelId ?? this.#selectedLocalModelId();
+    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].prepare());
   }).bind(this);
 
-  readonly cancelModelDownload = Effect.fn("VoiceSpeech.cancelModelDownload")(function* (this: VoiceSpeechService) {
-    return this.#cloudStatus() ?? this.#runtimeMissing() ?? (yield* this.#model.cancel());
+  readonly cancelModelDownload = Effect.fn("VoiceSpeech.cancelModelDownload")(function* (
+    this: VoiceSpeechService,
+    requestedModelId?: LocalSpeechModelId,
+  ) {
+    if (!requestedModelId) {
+      const cloud = this.#cloudStatus();
+      if (cloud) return cloud;
+    }
+    const modelId = requestedModelId ?? this.#selectedLocalModelId();
+    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].cancel());
   }).bind(this);
 
-  readonly removeModel = Effect.fn("VoiceSpeech.removeModel")(function* (this: VoiceSpeechService) {
-    const removed = yield* this.#requests.withPermit(this.#model.remove(Effect.suspend(() => this.#endHost())));
-    return this.#cloudStatus() ?? removed;
+  readonly removeModel = Effect.fn("VoiceSpeech.removeModel")(function* (
+    this: VoiceSpeechService,
+    requestedModelId?: LocalSpeechModelId,
+  ) {
+    if (!requestedModelId) {
+      const cloud = this.#cloudStatus();
+      if (cloud) return cloud;
+    }
+    const modelId = requestedModelId ?? this.#selectedLocalModelId();
+    const removed = yield* this.#requests.withPermit(
+      this.#models[modelId].remove(Effect.suspend(() => this.#endHost())),
+    );
+    return requestedModelId ? removed : (this.#cloudStatus() ?? removed);
   }).bind(this);
 
   readonly speak = Effect.fn("VoiceSpeech.speak")(function* (this: VoiceSpeechService, input: SpeechInput) {
     const settings = this.#preferences.get();
-    if (input.localOnly && settings.modelId !== SPEECH_MODEL_ID)
+    if (input.localOnly && !isLocalSpeechModelId(settings.modelId))
       return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.speech.failed")) });
     const cloud = cloudSpeechModel(settings.modelId);
     if (cloud) {
@@ -221,10 +327,11 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         xaiVoice: input.voice ? voiceForGender(XAI_VOICES_BY_GENDER, input.voice) : settings.xaiVoice,
       });
     }
+    const modelId = isLocalSpeechModelId(settings.modelId) ? settings.modelId : SPEECH_MODEL_ID;
     const { language } = input;
-    if (language === null)
+    if (language === null || !localSpeechModelReads(modelId, language))
       return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.speech.failed")) });
-    return yield* this.speakLocal({ ...input, language });
+    return yield* this.speakLocal({ ...input, language, modelId });
   }).bind(this);
 
   savedKeys(): Record<SpeechKeyProvider, boolean> {
@@ -257,18 +364,22 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this: VoiceSpeechService,
     input: LocalSpeechInput,
   ) {
-    const speakerId = SPEECH_VOICES.indexOf(input.voice ?? this.#preferences.get().voice);
+    const modelId = input.modelId ?? this.#selectedLocalModelId();
+    const voice = input.voice ?? this.#preferences.get().voice;
+    const speakerId = SPEECH_VOICES.indexOf(voice);
     const startedAt = Date.now();
     const speech = Effect.gen({ self: this }, function* () {
-      const status = this.#runtimeMissing() ?? (yield* this.#model.getStatus());
+      if (!localSpeechModelReads(modelId, input.language))
+        return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.speech.failed")) });
+      const status = this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].getStatus());
       if (status.phase !== "ready")
         return yield* new VoiceOperationError({
           cause: new Error(status.message ?? sourceText("error.voice.speech.modelRequired")),
         });
-      return yield* this.#request(input, speakerId).pipe(
+      return yield* this.#request(modelId, input, speakerId, voice).pipe(
         Effect.mapError((error) => {
           logger.error(
-            `Speech of ${input.text.length} characters failed after ${Date.now() - startedAt}ms.`,
+            `Speech (${modelId}) of ${input.text.length} characters failed after ${Date.now() - startedAt}ms.`,
             errorCategory(error.cause),
           );
           return new VoiceOperationError({ cause: userFacingError(error.cause) });
@@ -281,7 +392,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         Effect.tap((audio) =>
           Effect.sync(() =>
             logger.info(
-              `Speech of ${input.text.length} characters (${(audio.pcm.byteLength / 2 / audio.sampleRate).toFixed(1)}s) completed in ${Date.now() - startedAt}ms.`,
+              `Speech (${modelId}) of ${input.text.length} characters (${(audio.pcm.byteLength / 2 / audio.sampleRate).toFixed(1)}s) completed in ${Date.now() - startedAt}ms.`,
             ),
           ),
         ),
@@ -289,17 +400,20 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   }).bind(this);
 
   readonly warm = Effect.fn("VoiceSpeech.warm")(function* (this: VoiceSpeechService) {
-    if (this.#preferences.get().modelId === SPEECH_MODEL_ID) yield* this.#load();
+    const { modelId } = this.#preferences.get();
+    if (isLocalSpeechModelId(modelId)) yield* this.#load(modelId);
   }).bind(this);
 
-  readonly #load = Effect.fn("VoiceSpeech.load")(function* (this: VoiceSpeechService) {
+  readonly #load = Effect.fn("VoiceSpeech.load")(function* (this: VoiceSpeechService, modelId: LocalSpeechModelId) {
     const startedAt = Date.now();
     yield* this.#requests.withPermit(
       Effect.gen({ self: this }, function* () {
-        const status = this.#runtimeMissing() ?? (yield* this.#model.getStatus());
+        const status = this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].getStatus());
         if (status.phase !== "ready") return;
-        yield* this.#request({ text: "", language: "en" }, 0, true).pipe(
-          Effect.tap(() => Effect.sync(() => logger.info(`Speech model loaded in ${Date.now() - startedAt}ms.`))),
+        yield* this.#request(modelId, { text: "", language: "en" }, 0, "F1", true).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => logger.info(`Speech model (${modelId}) loaded in ${Date.now() - startedAt}ms.`)),
+          ),
           Effect.catch((error) =>
             Effect.sync(() => logger.warn("Could not load the speech model in advance.", errorCategory(error.cause))),
           ),
@@ -310,8 +424,13 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   readonly shutdown = Effect.fn("VoiceSpeech.shutdown")(function* (this: VoiceSpeechService) {
     this.#stopHost();
-    yield* this.#model.shutdown();
+    for (const modelId of LOCAL_SPEECH_MODEL_IDS) yield* this.#models[modelId].shutdown();
   }, Effect.uninterruptible).bind(this);
+
+  #selectedLocalModelId(): LocalSpeechModelId {
+    const { modelId } = this.#preferences.get();
+    return isLocalSpeechModelId(modelId) ? modelId : SPEECH_MODEL_ID;
+  }
 
   #cloudStatus(): SpeechModelStatus | null {
     const { modelId } = this.#preferences.get();
@@ -329,23 +448,28 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         };
   }
 
-  #runtimeMissing(): SpeechModelStatus | null {
-    if (existsSync(this.#addonPath)) return null;
+  #runtimeMissing(modelId: LocalSpeechModelId): SpeechModelStatus | null {
+    const engine = engineFor(modelId);
+    if (existsSync(this.#addonPaths[engine])) return null;
     const status: SpeechModelStatus = {
-      modelId: SPEECH_MODEL_ID,
+      modelId,
       phase: "error",
       progress: null,
       message: sourceText("error.voice.speech.runtimeUnavailable"),
     };
-    if (this.#preferences.get().modelId === SPEECH_MODEL_ID) this.emit("modelStatus", status);
+    if (this.#preferences.get().modelId === modelId) this.emit("modelStatus", status);
     return status;
   }
 
   #request(
+    modelId: LocalSpeechModelId,
     input: LocalSpeechInput,
     speakerId: number,
+    voice: SpeechVoice,
     loadOnly = false,
   ): Effect.Effect<SpeechAudio, VoiceOperationError> {
+    const engine = engineFor(modelId);
+    const pokkaVoice = engine === "pokka" ? pokkaVoiceFor(input.language, voice) : undefined;
     return Effect.callback<SpeechAudio, VoiceOperationError>((resume) => {
       this.#cancelIdleStop();
       const host = this.#ensureHost();
@@ -360,13 +484,16 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       };
       host.send({
         id,
-        addonPath: this.#addonPath,
-        modelDirectory: this.#model.directory,
+        engine,
+        addonPath: this.#addonPaths[engine],
+        modelDirectory: this.#models[modelId].directory,
         text: input.text,
         language: input.language,
         startOfVoiceReply: input.startOfVoiceReply === true,
         ...(input.selectionSpeed !== undefined ? { selectionSpeed: input.selectionSpeed } : {}),
         speakerId,
+        ...(pokkaVoice ? { voiceId: pokkaVoice.voiceId } : {}),
+        ...(pokkaVoice?.variety ? { variety: pokkaVoice.variety } : {}),
         loadOnly,
         numThreads: SPEECH_HOST_THREADS,
         sessionConfig: SPEECH_SESSION_CONFIG,
@@ -431,7 +558,9 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   }
 
   #loadIfKept(): void {
-    if (this.#keepLoaded) void Effect.runPromise(this.#load()).catch(() => undefined);
+    const { modelId } = this.#preferences.get();
+    if (this.#keepLoaded && isLocalSpeechModelId(modelId))
+      void Effect.runPromise(this.#load(modelId)).catch(() => undefined);
   }
 
   #cancelIdleStop(): void {

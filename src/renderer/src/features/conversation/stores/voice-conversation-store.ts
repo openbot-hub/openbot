@@ -2,9 +2,10 @@ import {
   type ConversationMessage,
   DEFAULT_SPEECH_SETTINGS,
   GLIDE_USAGE_ID,
+  isLocalSpeechModelId,
   LOCAL_SERVER_ID,
+  localSpeechModel,
   SCREEN_ASSISTANT_QUEUE_LIMIT,
-  SPEECH_MODEL,
   type SpeechModelStatus,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
@@ -475,8 +476,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     dictationStatuses: VoiceModelStatus[] | null,
   ): void {
     downloads.length = 0;
-    if (speechModel?.modelId === SPEECH_MODEL.id && speechModel.phase !== "ready")
-      downloads.push({ modelId: speechModel.modelId, bytes: SPEECH_MODEL.bytes, share: 0 });
+    const localSpeech = speechModel ? localSpeechModel(speechModel.modelId) : undefined;
+    if (speechModel && localSpeech && speechModel.phase !== "ready")
+      downloads.push({ modelId: localSpeech.id, bytes: localSpeech.bytes, share: 0 });
     const dictation = VOICE_MODELS.find((candidate) => candidate.id === dictationModelId);
     const dictationStatus = dictationStatuses?.find((status) => status.modelId === dictationModelId);
     if (dictation?.kind === "local" && dictationStatus?.phase !== "ready")
@@ -580,7 +582,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         if (status.phase !== "ready") throw new Error(status.message ?? currentText().t("conversation.voice.error"));
       }
       if (own !== generation || disposed) return;
-      if (speechModel?.modelId === SPEECH_MODEL.id) void speech.warmSpeech().catch(() => undefined);
+      if (speechModel && isLocalSpeechModelId(speechModel.modelId)) void speech.warmSpeech().catch(() => undefined);
       const preparing = deps.voice.prepareModel();
       const [settings, model] = await Promise.all([
         speechModel ? deps.voice.getSettings() : plannedSettings,

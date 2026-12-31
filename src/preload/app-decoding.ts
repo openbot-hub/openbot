@@ -829,6 +829,10 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {
+  return decodeList(value, "speech model status list", decodeSpeechModelStatus);
+}
+
 export function decodeTurnProbability(value: unknown): number | null {
   if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
   throw new Error("Invalid Smart Turn probability.");

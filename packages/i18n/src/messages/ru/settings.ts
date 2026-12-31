@@ -1110,6 +1110,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Не удалось удалить API-ключ. Повторите попытку.",
   "settings.voice.speech.section": "Озвучивание ответов",
   "settings.voice.speech.model.description": "Читает ответы вслух на этом компьютере, на 31 языке.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Быстрый локальный голос на 14 языках, включая китайский, персидский и арабский.",
+  "settings.voice.speech.model.pokka.description":
+    "Более качественный локальный голос на 24 языках, включая китайский, кантонский, персидский и тайский.",
   "settings.voice.speech.readReplies.title": "Читать ответы вслух",
   "settings.voice.speech.readReplies.description":
     "Когда вы диктуете сообщение, ответ читается вслух. Чтобы остановить его, начните диктовать снова.",
