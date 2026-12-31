@@ -216,10 +216,7 @@ export class ProviderAccounts {
   readonly #checkedModels = new Map<string, AgentModelOption[]>();
   readonly #checkedCliVersions = new Map<string, string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
-  readonly #usage = new Map<
-    string,
-    { limit: AccountUsageLimit; resetCredits: number | null | undefined; onlyPushed?: boolean }
-  >();
+  readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
   readonly #stoppedUsage = new PacedUsageReads();
   readonly #modelUsage = new PacedUsageReads();
@@ -1288,18 +1285,15 @@ export class ProviderAccounts {
     )
       return;
     const kept = this.#usage.get(account.id);
-    const onlyPushed = !kept || kept.onlyPushed === true;
-    const reading = onlyPushed && kept && usageWindowHasReset(kept.limit) ? undefined : kept?.limit;
     const limit = {
-      ...reading,
+      ...kept?.limit,
       id: account.provider,
       accountId: account.id,
-      primary: pushed.primary ?? reading?.primary ?? null,
-      secondary: pushed.secondary ?? reading?.secondary ?? null,
+      primary: pushed.primary ?? kept?.limit.primary ?? null,
+      secondary: pushed.secondary ?? kept?.limit.secondary ?? null,
     };
     this.forgetModelUsage(account.id);
-    this.#usage.set(account.id, { limit, resetCredits: kept?.resetCredits, onlyPushed });
-    this.#usageFailures.delete(account.id);
+    this.#usage.set(account.id, { limit, resetCredits: kept?.resetCredits });
     this.#host.usageChanged(limit);
   }
 
@@ -1735,7 +1729,7 @@ export class ProviderAccounts {
       if (!first || !accountUsageHasReading(first)) {
         this.#usageFailures.delete(account.id);
         const kept = this.#usage.get(account.id);
-        if (!kept?.onlyPushed) return null;
+        if (!kept || account.provider !== "claude") return null;
         if (!usageWindowHasReset(kept.limit)) return kept.limit;
         this.#usage.delete(account.id);
         return null;

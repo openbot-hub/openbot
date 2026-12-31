@@ -367,11 +367,13 @@ export async function checkProviderAccountReload(): Promise<void> {
     };
     assert.deepEqual(await claudeRows(), [], "A setup-token account has no usage before its first reply.");
     const pushedAccounts: Array<string | undefined> = [];
-    changes.on("status", (event: AgentEvent) => {
+    const notePushed = (event: AgentEvent) => {
       if (event.type === "usage-changed") pushedAccounts.push(...event.usage.limits.map((limit) => limit.accountId));
-    });
+    };
+    changes.on("status", notePushed);
     pushRuntime.applyPushedUsage(addedClient, replyLimits(33, 59));
     assert.deepEqual(pushedAccounts, [claudeAccount.id], "The clients hear about the added account only.");
+    changes.off("status", notePushed);
     assert.deepEqual(await claudeRows(), [[claudeAccount.id, 33, 59]], "A reply gives its limits to its own account.");
     pushRuntime.applyPushedUsage(ownClient, replyLimits(20, 40));
     const bothAccounts = [
@@ -386,6 +388,28 @@ export async function checkProviderAccountReload(): Promise<void> {
     assert.deepEqual([await claudeRows(), await claudeRows()], [[], []], "Limits whose window reset do not stay.");
     pushRuntime.applyPushedUsage(addedClient, replyLimits(4, 60));
     assert.deepEqual(await claudeRows(), [[claudeAccount.id, 4, 60]], "The next reply gives new limits.");
+    pushSkewMs += 3 * 60 * MINUTE;
+    claudeUsageRefused = true;
+    const failedRow = [claudeAccount.id, undefined, undefined];
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "A read that fails shows the failure.");
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(8, 61));
+    assert.deepEqual((await claudeRows()).at(-1), [claudeAccount.id, 8, 61], "A reply shows during a failed read.");
+    pushSkewMs += 121 * MINUTE;
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "The failure shows again after the window reset.");
+    claudeUsageRefused = false;
+    claudeUsageResetsAt = Date.now() + 60 * MINUTE;
+    pushRuntime.recheckAfterWake();
+    assert.deepEqual(
+      (await claudeRows()).at(-1),
+      [claudeAccount.id, 20, undefined],
+      "A real reading replaces a reply.",
+    );
+    claudeUsageResetsAt = null;
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(12, 62));
+    pushSkewMs += 5 * MINUTE;
+    const changedSignIn = [await claudeRows(), await claudeRows()].map((rows) => rows.at(-1));
+    const changedLimits = [claudeAccount.id, 12, 62];
+    assert.deepEqual(changedSignIn, [changedLimits, changedLimits], "A sign-in that becomes a token keeps its limits.");
     results.push({ name: "limits in a Claude reply show on the added account that sent it", passed: true });
     Date.now = realNow;
     await stop(pushRuntime);
