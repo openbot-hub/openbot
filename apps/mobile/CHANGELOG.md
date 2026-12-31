@@ -107,6 +107,8 @@ the [root changelog](../../CHANGELOG.md).
 - When a WhatsApp number is paused, **Add group** is now unavailable and the app says to turn on **Answer messages** first. Before, the group list opened and failed with "This WhatsApp number is not connected."
 - On iPhone, a tap on the message box now opens the keyboard again when the box was active but the keyboard was hidden.
   Before, only the Paste and AutoFill menu showed, and you had to leave the chat and open it again.
+- The model list and the backup models of an agent no longer show a model that the selected Claude account does not have.
+  Before, an agent on such a model could not reply. The server must have a version newer than 0.98.1.
 
 ## [1.4.20] - 2026-12-30 (Android), 2026-12-31 (iOS)
 
