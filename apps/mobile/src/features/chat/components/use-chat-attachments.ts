@@ -13,7 +13,7 @@ import * as Device from "expo-device";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attachmentSizeBucket } from "@/features/analytics/events";
 import { reportMobileNotification, showFailureAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
@@ -22,6 +22,12 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
+import {
+  type ChatDraftTarget,
+  type DraftScreen,
+  openComposerDraftFiles,
+  saveComposerDraftFiles,
+} from "../model/composer-drafts";
 import { cropPage, liveDocumentScanAvailable, type ScannedPage, scanDocument } from "../model/document-scanner";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import { fileLimitText } from "../model/large-files";
@@ -49,6 +55,12 @@ const INLINE_ATTACHMENT_BYTES = 10 * MOBILE_ATTACHMENT_BYTES;
 export interface ScanCrop {
   source: string;
   outline: number[][] | null;
+}
+
+interface AttachmentDraft {
+  chat: ChatDraftTarget;
+  focused: boolean;
+  editing: () => boolean;
 }
 
 let sharedImagesCleared = false;
@@ -107,6 +119,7 @@ export function useChatAttachments(
   persist?: (items: ChatAttachment[]) => Promise<void>,
   support?: () => AttachmentSupport,
   limit: () => number = () => INPUT_LIMITS.attachments,
+  draft?: AttachmentDraft,
 ) {
   const text = useText();
   const { t, errorMessage } = text;
@@ -132,7 +145,41 @@ export function useChatAttachments(
   function replace(next: ChatAttachment[]) {
     itemsRef.current = next;
     setItems(next);
+    saveDraft();
   }
+  const draftScreen = useRef<DraftScreen>(Symbol());
+  const draftOpen = useRef(false);
+  const draftOpening = useRef<Promise<void>>(Promise.resolve());
+  function saveDraft() {
+    if (draft && draftOpen.current && !draft.editing())
+      saveComposerDraftFiles(draft.chat, draftScreen.current, itemsRef.current);
+  }
+  async function openDraft() {
+    if (!draft || draft.editing()) return;
+    const opening = openComposerDraftFiles(draft.chat, draftScreen.current, () => itemsRef.current);
+    if (opening) {
+      draftOpen.current = false;
+      beginPreparing();
+      const { sent, restored, missing } = await opening.finally(endPreparing);
+      replace([...restored, ...itemsRef.current.filter((item) => !sent.has(item))]);
+      if (missing.length > 0)
+        showFailureAlert(undefined, "turn", missing.join("\n"), t("mobile.chat.attachment.missing"));
+    }
+    draftOpen.current = true;
+    saveDraft();
+  }
+  const latestDraft = useRef({ draft, openDraft });
+  latestDraft.current = { draft, openDraft };
+  const draftFocused = draft?.focused ?? false;
+  useEffect(() => {
+    if (draftFocused) draftOpening.current = draftOpening.current.then(() => latestDraft.current.openDraft());
+  }, [draftFocused]);
+  useEffect(
+    () => () => {
+      if (latestDraft.current.draft?.editing()) draftScreen.current = Symbol();
+    },
+    [],
+  );
   async function persistItems(next: ChatAttachment[]) {
     if (persist) {
       beginPreparing();

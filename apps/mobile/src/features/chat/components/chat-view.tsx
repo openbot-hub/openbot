@@ -423,6 +423,7 @@ export function ChatView({
     undefined,
     () => workspace().attachmentSupport(target.serverId),
     () => workspace().attachmentLimit(target.serverId),
+    { chat: draftChat, focused: isFocused, editing: () => editedMessages.current.size > 0 },
   );
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
