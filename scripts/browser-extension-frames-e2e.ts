@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
-import { chromium, type Locator, type Worker } from "playwright-core";
+import { chromium, type Locator, type Page, type Worker } from "playwright-core";
 import {
   type ClientBrowser,
   ClientBrowserFailed,
@@ -333,51 +333,98 @@ try {
     );
   }
 
-  const shownFrame = () =>
-    page.evaluate(() => {
+  const shownFrame = (shown: Page) =>
+    shown.evaluate(() => {
       const canvas = document.querySelector("openbot-agent-overlay")?.shadowRoot?.querySelector("#ask-frame");
       if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0) return null;
+      if (canvas.style.visibility === "hidden") return null;
       const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
       const { x, y, width, height } = canvas.getBoundingClientRect();
       return { x, y, width, height, painted: pixels?.some((value) => value > 0) === true };
     });
-  const boxInFrame = async (owner: Locator, field: Locator) => {
-    const outer = await owner.evaluate((frame) => {
-      const { x, y } = frame.getBoundingClientRect();
-      return { x: x + frame.clientLeft, y: y + frame.clientTop };
-    });
+  const until = async (condition: () => Promise<boolean>, message: string) => {
+    for (const end = Date.now() + 5_000; !(await condition()); await page.waitForTimeout(50))
+      assert.ok(Date.now() < end, message);
+  };
+  const placeOf = async (field: Locator, owner?: Locator) => {
     const inner = await field.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     });
-    return { ...inner, x: outer.x + inner.x, y: outer.y + inner.y };
+    const outer = await owner?.evaluate((frame) => {
+      const { x, y } = frame.getBoundingClientRect();
+      return { x: x + frame.clientLeft, y: y + frame.clientTop };
+    });
+    return { ...inner, x: inner.x + (outer?.x ?? 0), y: inner.y + (outer?.y ?? 0) };
   };
-  const checkQuestionFrame = async (name: string, field: Locator, value: ClientBrowserCommand): Promise<string> => {
-    const place = () => boxInFrame(page.locator("iframe").first(), field);
-    const surrounds = async () => {
-      const [frame, box] = [await shownFrame(), await place()];
-      if (!frame?.painted) return false;
-      const middle = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
-      return (
-        frame.width > box.width &&
-        frame.height > box.height &&
-        Math.abs(middle.x - box.x - box.width / 2) < 2 &&
-        Math.abs(middle.y - box.y - box.height / 2) < 2
-      );
-    };
-    const until = async (condition: () => Promise<boolean>, message: string) => {
-      for (const end = Date.now() + 5_000; !(await condition()); await page.waitForTimeout(50))
-        assert.ok(Date.now() < end, `${name}: ${message} ${JSON.stringify([await shownFrame(), await place()])}`);
-    };
-    await worker.evaluate("globalThis.holdNextQuestion()");
+  const surrounds = async (shown: Page, field: Locator, owner?: Locator) => {
+    const [frame, box] = [await shownFrame(shown), await placeOf(field, owner)];
+    if (!frame?.painted) return false;
+    const middle = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    return (
+      frame.width > box.width &&
+      frame.height > box.height &&
+      Math.abs(middle.x - box.x - box.width / 2) < 2 &&
+      Math.abs(middle.y - box.y - box.height / 2) < 2
+    );
+  };
+  const holdNextQuestion = () => worker.evaluate("globalThis.holdNextQuestion()");
+  const answerHeld = () => worker.evaluate("globalThis.answerHeld()");
+  const checkQuestionFrame = async (field: Locator, value: ClientBrowserCommand): Promise<string> => {
+    const owner = page.locator("iframe").first();
+    await holdNextQuestion();
     const answer = command(value);
-    await until(surrounds, "the dotted frame surrounds the field while the question is open.");
+    await until(
+      () => surrounds(page, field, owner),
+      "The dotted frame surrounds the field while the question is open.",
+    );
     await page.evaluate(() => window.scrollBy(0, 30));
-    await until(surrounds, "the dotted frame follows the field when the page scrolls.");
-    await worker.evaluate("globalThis.answerHeld()");
+    await until(() => surrounds(page, field, owner), "The dotted frame follows the field when the page scrolls.");
+    const scrollField = (top: number) => field.evaluate((_, by) => window.scrollBy(0, by), top);
+    await scrollField(20);
+    await until(
+      () => surrounds(page, field, owner),
+      "The dotted frame follows the field when the embedded page scrolls.",
+    );
+    await scrollField(1_000);
+    await until(async () => (await shownFrame(page)) === null, "The dotted frame hides when the field is out of view.");
+    await scrollField(-1_000);
+    await until(() => surrounds(page, field, owner), "The dotted frame comes back with the field.");
+    await answerHeld();
     const text = await answer;
-    await until(async () => (await shownFrame()) === null, "the dotted frame goes away after the answer.");
+    await until(async () => (await shownFrame(page)) === null, "The dotted frame goes away after the answer.");
     return text;
+  };
+  const checkTwoQuestions = async () => {
+    const signIn = await context.newPage();
+    const url = `${topUrl}oauth/authorize?client_id=two-questions`;
+    await signIn.goto(url);
+    await signIn.evaluate(() =>
+      document.body.insertAdjacentHTML("beforeend", '<input type="password" id="secret"><p style="height:2000px"></p>'),
+    );
+    const field = signIn.locator("#secret");
+    const before = (await asks()).length;
+    await holdNextQuestion();
+    const answer = command({
+      kind: "type",
+      tabId: await extensionTabId(worker, url),
+      target: { css: "#secret" },
+      text: "one",
+      submit: false,
+    });
+    await until(() => surrounds(signIn, field), "The dotted frame surrounds the password field.");
+    await signIn.evaluate(() => window.scrollBy(0, 150));
+    await holdNextQuestion();
+    await answerHeld();
+    await until(async () => (await asks()).at(-1)?.kind === "sign-in", "The sign-in question comes next.");
+    await until(() => surrounds(signIn, field), "The second question marks the place where the field is now.");
+    await answerHeld();
+    await answer;
+    assert.deepEqual(
+      (await asks()).slice(before).map((ask) => ask.kind),
+      ["site", "password", "sign-in"],
+    );
+    await signIn.close();
   };
 
   const exportRef = /\[(e\d+)\] button "Export"/.exec(snapshot)?.[1];
@@ -405,7 +452,9 @@ try {
     "Typing reached the frame editor.",
   );
 
-  report.card = await checkQuestionFrame("Card number", reportFrame.getByLabel("Card number"), {
+  await checkTwoQuestions();
+  await reportFrame.evaluate(() => (document.body.style.paddingBottom = "1500px"));
+  report.card = await checkQuestionFrame(reportFrame.getByLabel("Card number"), {
     kind: "type",
     tabId,
     target: { ref: cardRef },
@@ -417,6 +466,7 @@ try {
     "4242",
     "Typing reached the card field in the cross-origin frame.",
   );
+  await reportFrame.evaluate(() => (document.body.style.paddingBottom = ""));
 
   const background = await context.newPage();
   const commentRef = /\[(e\d+)\] div "Comment"/.exec(snapshot)?.[1];
