@@ -1286,52 +1286,55 @@ async function listsModels(label: string, service: Service, expected: readonly s
   pass(label, claudeModels(service).join() === wanted, claudeModels(service));
 }
 
-async function opusOnProPlan() {
-  writeSignIn("rt-pro");
-  serve(PRO_ACCOUNT, [SONNET, OLDER_SONNET, HAIKU]);
-  let service = await openService("pro-plan", null);
+async function opusOnPlan(plan: "Pro" | "Max") {
+  const account = { ...FIRST_PARTY_ACCOUNT, subscriptionType: `Claude ${plan}` };
+  const mark = plan.toUpperCase();
+  const profile = `${plan.toLowerCase()}-plan`;
+  writeSignIn(`rt-${profile}`);
+  serve(account, [SONNET, OLDER_SONNET, HAIKU]);
+  let service = await openService(profile, null);
   try {
     await runCauseEffect(service.agents.initialize());
-    await listsModels("A Pro plan with no Opus in Claude's list still offers Opus", service, [
+    await listsModels(`A ${plan} plan with no Opus in Claude's list still offers Opus`, service, [
       SONNET,
       OLDER_SONNET,
       HAIKU,
       OPUS,
       OLDER_OPUS,
     ]);
-    const agentId = await service.create("Opus", "PRO-OPUS-FIRST", OPUS);
-    const other = await service.create("Older", "PRO-OLDER-FIRST", OLDER_OPUS);
-    const turns = [turnsWith("PRO-OPUS-FIRST"), turnsWith("PRO-OLDER-FIRST")].map((own) =>
+    const agentId = await service.create("Opus", `${mark}-OPUS-FIRST`, OPUS);
+    const other = await service.create("Older", `${mark}-OLDER-FIRST`, OLDER_OPUS);
+    const turns = [turnsWith(`${mark}-OPUS-FIRST`), turnsWith(`${mark}-OLDER-FIRST`)].map((own) =>
       own.map((turn) => turn.model),
     );
-    pass("An agent on an offered Opus runs on it", turns.flat().join() === [OPUS, OLDER_OPUS].join(), turns);
+    pass(`${plan}: an agent on an offered Opus runs on it`, turns.flat().join() === [OPUS, OLDER_OPUS].join(), turns);
 
     await service.close();
-    service = await openService("pro-plan", null);
+    service = await openService(profile, null);
     await runCauseEffect(service.agents.initialize());
     await runCauseEffect(service.agents.restartProvider("claude"));
-    const afterRestart = await service.send(agentId, "PRO-OPUS-RESTART");
+    const afterRestart = await service.send(agentId, `${mark}-OPUS-RESTART`);
     const saved = () => [agentId, other].map((id) => service.store.get(id)?.model);
     pass(
-      "The agents stay on Opus after a restart",
+      `${plan}: the agents stay on Opus after a restart`,
       afterRestart.turns.map((turn) => turn.model).join() === OPUS && saved().join() === [OPUS, OLDER_OPUS].join(),
       { turns: afterRestart.turns, saved: saved() },
     );
 
-    serve(PRO_ACCOUNT, [SONNET, OLDER_SONNET, HAIKU], OPUS);
+    serve(account, [SONNET, OLDER_SONNET, HAIKU], OPUS);
     const refusals = [
-      await service.send(agentId, "PRO-OPUS-REFUSED-ONE"),
-      await service.send(agentId, "PRO-OPUS-REFUSED-TWO"),
-      await service.send(agentId, "PRO-OPUS-REFUSED-THREE"),
+      await service.send(agentId, `${mark}-OPUS-REFUSED-ONE`),
+      await service.send(agentId, `${mark}-OPUS-REFUSED-TWO`),
+      await service.send(agentId, `${mark}-OPUS-REFUSED-THREE`),
     ];
     pass(
-      "When Claude refuses Opus, the message shows the reason and the agent does not go to another model",
+      `${plan}: when Claude refuses Opus, the message shows the reason and the agent does not go to another model`,
       refusals.every(({ status }) => status === "failed") &&
         refusals.some(({ error }) => error?.includes("may not have access")) &&
         saved().join() === [OPUS, OLDER_OPUS].join(),
       { refusals, saved: saved() },
     );
-    serve(PRO_ACCOUNT, [SONNET, OLDER_SONNET, HAIKU]);
+    serve(account, [SONNET, OLDER_SONNET, HAIKU]);
   } finally {
     await service.close();
     await rm(servedFile, { force: true });
@@ -1342,7 +1345,12 @@ async function plansWithTheirOwnList() {
   writeSignIn("rt-own-list");
   const settingsFile = join(claudeHome, "settings.json");
   const cases: { name: string; account: ServedAccount; ids: string[]; settings?: object; address?: string }[] = [
-    { name: "a Max plan", account: { ...FIRST_PARTY_ACCOUNT, subscriptionType: "Claude Max" }, ids: [SONNET, HAIKU] },
+    { name: "a Team plan", account: { ...FIRST_PARTY_ACCOUNT, subscriptionType: "Claude Team" }, ids: [SONNET, HAIKU] },
+    {
+      name: "an Enterprise plan",
+      account: { ...FIRST_PARTY_ACCOUNT, subscriptionType: "Claude Enterprise" },
+      ids: [SONNET, HAIKU],
+    },
     { name: "an account with no plan", account: FIRST_PARTY_ACCOUNT, ids: [SONNET, HAIKU] },
     { name: "Bedrock", account: { ...PRO_ACCOUNT, apiProvider: "bedrock" }, ids: [SONNET, HAIKU] },
     { name: "a Pro plan whose list has an Opus model", account: PRO_ACCOUNT, ids: [SONNET, OLDER_OPUS] },
@@ -2503,7 +2511,8 @@ try {
   await refusedTokenSetting();
   await refusedSettingsFile();
   await otherRefusals();
-  await opusOnProPlan();
+  await opusOnPlan("Pro");
+  await opusOnPlan("Max");
   await plansWithTheirOwnList();
   await addedAccountModels();
   await threadModelOnPoolAccount();

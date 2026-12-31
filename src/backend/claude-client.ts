@@ -1400,7 +1400,7 @@ export const claudeMachineSignIn = Effect.fn("claudeMachineSignIn")(function* (
 });
 
 const CLAUDE_LISTED_MODELS = new Set<string>();
-const CLAUDE_PRO_PLAN = "Claude Pro";
+const CLAUDE_PLANS_WITH_OPUS = ["Claude Pro", "Claude Max"] as const;
 
 export type ClaudeEnvironmentSource = (
   inherited?: NodeJS.ProcessEnv,
@@ -2475,18 +2475,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ) {
     const unlisted = unlistedClaudeOpus(listed.map(claudeModelKey));
     if (unlisted.length === 0) return [];
-    const onProPlan = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
-      Effect.map(isClaudeProPlan),
+    const planHasOpus = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
+      Effect.map(isClaudePlanWithOpus),
       Effect.orElseSucceed(() => false),
     );
-    if (!onProPlan) return [];
+    if (!planHasOpus) return [];
     const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
     const settingsAddress = isDynamicRecord(settings.env) ? settings.env.ANTHROPIC_BASE_URL : undefined;
     const customAddress = [environment?.ANTHROPIC_BASE_URL, settingsAddress].some(
       (address) => isString(address) && customClaudeApiHost(address) !== null,
     );
     if (customAddress || settings.availableModels !== undefined) return [];
-    queryLogger.info("Claude lists no Opus model for a Pro plan. OpenBot offers the versions that it knows.", {
+    queryLogger.info("Claude lists no Opus model for a Pro or Max plan. OpenBot offers the versions that it knows.", {
       models: unlisted.map(({ id }) => id),
     });
     return unlisted.map(
@@ -7257,10 +7257,10 @@ function claudeSignedInEmail(initialization: unknown): string | undefined {
   return isString(email) && email.length > 0 ? email : undefined;
 }
 
-function isClaudeProPlan(initialization: unknown): boolean {
+function isClaudePlanWithOpus(initialization: unknown): boolean {
   if (!isDynamicRecord(initialization) || !isDynamicRecord(initialization.account)) return false;
   const { subscriptionType, apiProvider } = initialization.account;
-  return subscriptionType === CLAUDE_PRO_PLAN && apiProvider === "firstParty";
+  return isOneOf(CLAUDE_PLANS_WITH_OPUS, subscriptionType) && apiProvider === "firstParty";
 }
 
 function claudeRateLimits(value: unknown, model: string | null): AccountRateLimitsReadResult {
