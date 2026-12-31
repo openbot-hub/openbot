@@ -480,6 +480,7 @@ export function NotificationRules(props: NotificationRulesProps) {
     (focus) => {
       if (!focus) return;
       handledFocus = focus.request.nonce;
+      if (focus.hasException) setShowsAll(true);
       requestAnimationFrame(() => {
         const key = targetKey(focus.request.serverId, "server", NOTIFICATION_SERVER_SCOPE_ID);
         const row = focus.hasException ? rows.get(key) : undefined;
