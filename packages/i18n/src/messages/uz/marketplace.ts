@@ -2699,6 +2699,15 @@ export const messages = {
     "Polshadagi 500 dan ortiq xodimi bor logistika kompaniyalarining IT rahbarlarini top.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Roʻyxatimdagi qaysi hisoblar maʼlumotlar ombori vositalariga qiziqish bildirmoqda?",
+  "marketplace.plugin.n1p.tagline": "Bir kishilik biznes uchun biznes miyasi",
+  "marketplace.plugin.n1p.description":
+    "N1P bir kishilik biznesning operatsion tizimidir: biznes miyasi (pozitsiyalash, auditoriya, takliflar, uslub), sotuv matnlari va kontent. Agentlar miyani oʻqiydi, har safar bitta maydonni yangilaydi, matn va kontentni N1P ichidagi tegishli ekranlarga saqlaydi hamda biznes egasi koʻradigan yangilanishlarni eʼlon qiladi. Hech narsa butunlay oʻchirilmaydi: olib tashlangan elementlar N1P savatiga tushadi va ularni tiklash mumkin. Har bir foydalanuvchi brauzer orqali oʻz N1P hisobiga kiradi.",
+  "marketplace.plugin.n1p.app":
+    "Brauzer orqali kiriladigan N1P MCP serveri orqali N1P biznes miyasini oʻqish, bekor qilish imkoni bilan har safar bitta maydonni yangilash, sotuv matnlari va kontentni saqlash hamda yangilanishlarni eʼlon qilish.",
+  "marketplace.plugin.n1p.prompt.readBrain": "N1P miyamni oʻqi va qaysi maydonlar boʻsh yoki zaif ekanini ayt.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "N1P ichidagi pozitsiyalash matnimni miyamda allaqachon yozilganlar asosida qayta yoz.",
+  "marketplace.plugin.n1p.prompt.content": "Asosiy taklifim haqida karusel yoz va uni N1P kontent kutubxonamga saqla.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma ish stoli ilovasi",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: oʻqish yoki root mijozini yarating va uning MCP tokenini nusxalang.",
