@@ -1,5 +1,5 @@
 import { liftedVisualItemIds, mayLiftVisualItem, narrationKey } from "@openbot/contracts/conversation-narration";
-import { analyticsTokens, type ConversationTurnTrace } from "@openbot/contracts/ipc";
+import { analyticsTokens, type ConversationTurnTrace, failedConnectedApps } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage, AgentStep, AgentStepsFacts, TraceSpan } from "@openbot/ui/data";
 import { silentAgentAnswer } from "@openbot/ui/features/conversation/new-message-tally";
@@ -430,10 +430,12 @@ function createSharedByTurn<T>(read: (turnId: string) => T, equals: (left: T, ri
   };
 }
 
-type TurnFacts = Pick<AgentStepsFacts, "durationMs" | "failed">;
+type TurnFacts = Omit<AgentStepsFacts, "closesTurn">;
 
 const sameFacts = (left: TurnFacts | undefined, right: TurnFacts | undefined): boolean =>
-  left?.durationMs === right?.durationMs && left?.failed === right?.failed;
+  left?.durationMs === right?.durationMs &&
+  left?.failed === right?.failed &&
+  sameList(left?.failedApps ?? [], right?.failedApps ?? []);
 
 const sameListedSteps = (left: AgentStep[] | undefined, right: AgentStep[] | undefined): boolean =>
   left === right || (left !== undefined && right !== undefined && sameSteps(left, right));
@@ -634,7 +636,11 @@ export function createTurnSteps(deps: {
     if (!turn) return undefined;
     const failedSteps = turn.stored?.steps.filter((step) => step.failed === true).length ?? 0;
     const failedSubagents = turn.ran.filter(({ subagent }) => subagent.status === "failed").length;
-    return { durationMs: turn.turnEnd - turn.turnStart, failed: failedSteps + failedSubagents };
+    return {
+      durationMs: turn.turnEnd - turn.turnStart,
+      failed: failedSteps + failedSubagents,
+      failedApps: failedConnectedApps(turn.stored?.steps ?? []),
+    };
   }
 
   function lastReply(replies: readonly AgentMessage[]): AgentMessage | undefined {

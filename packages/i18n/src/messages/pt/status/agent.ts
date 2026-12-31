@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.followUpsMeetingReason": "Com {people}",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Escolha apenas {count}.",
+    many: "Escolha até {count}.",
+    other: "Escolha até {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
   "status.agent.mcpConsentAllowAlways": "Sempre permitir",
@@ -110,6 +115,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "O resultado aparece no canal {channel}, e cada membro deste servidor que lê o canal pode vê-lo.",
   "status.agent.creditsHoldBalance": "Isso usa {credits} créditos, e o saldo é de {balance} créditos.",
+  "status.agent.creditsHoldPaidOnly":
+    "Isso usa {credits} créditos, e o saldo é de {balance} créditos. Os créditos grátis ({free}) não valem para {model}.",
   "status.agent.creditsHoldAgentsOff": "Os agentes deste servidor não podem usar créditos.",
   "status.agent.screenCapturePermissionNext":
     "Depois, o macOS pode pedir que você permita a Gravação de Tela para o OpenBot.",
@@ -159,6 +166,8 @@ export const messages = {
   "status.agent.addFolders": "Permitir que {agent} altere arquivos em {folders}.",
   "status.agent.newAgentFolders": "Criar o agente {agent} e permitir que ele altere arquivos em {folders}.",
   "status.agent.feedbackSending": "Enviando seu feedback para a equipe do OpenBot…",
+  "status.agent.workflowCreate": "Criar o fluxo de trabalho {title} com as etapas listadas.",
+  "status.agent.workflowChange": "Alterar o fluxo de trabalho {title} conforme listado.",
   "status.agent.workflowDelete":
     "Excluir o fluxo de trabalho {title} com suas execuções e versões. Suas etapas abertas param.",
   "status.agent.deleteAgents": "Excluir {agents} com seus chats e arquivos. Não é possível desfazer.",
@@ -200,6 +209,10 @@ export const messages = {
   "status.agent.meetStepOpen": "Abrindo a reunião.",
   "status.agent.meetStepName": "Inserindo o nome de convidado {guest}.",
   "status.agent.meetStepRequest": "Solicitando acesso ao Google Meet como {guest}.",
+  "status.agent.meetRefused":
+    "O Google Meet recusou o convidado sem informar o motivo. Selecione “Reconnect” para tentar novamente.",
+  "status.agent.meetRecorded":
+    "O Google Meet está gravando ou transcrevendo esta chamada, por isso o agente não pode entrar. Peça ao anfitrião para parar a gravação ou a transcrição e selecione “Reconnect”.",
   "status.agent.meetNotStarted": "A chamada do Google Meet não começou. Tente novamente em alguns minutos.",
   "status.agent.meetStoppedAt": "O Google Meet parou nesta etapa: {detail}",
   "status.agent.meetStoppedWaiting": "O Google Meet parou enquanto {guest} aguardava para participar.",

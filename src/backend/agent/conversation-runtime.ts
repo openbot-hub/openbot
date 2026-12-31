@@ -156,6 +156,7 @@ export class ConversationRuntime {
   readonly #unstoredSends = new Map<string, { since: number; sends: number }>();
   readonly #threadToAgent = new Map<string, string>();
   #onThreadReleased?: (threadId: string) => void;
+  #onThreadBound?: (threadId: string) => void;
   readonly #loadedThreads = new Map<string, AgentClient>();
   readonly #unloadedThreads = new Map<string, AgentClient>();
   readonly #executionSnapshots = new Map<string, ConversationSnapshot>();
@@ -1088,11 +1089,16 @@ export class ConversationRuntime {
     this.#onThreadReleased = listener;
   }
 
+  onThreadBound(listener: (threadId: string) => void): void {
+    this.#onThreadBound = listener;
+  }
+
   bindThread(externalThreadId: string, agentId: string, publicThreadId?: string): void {
     const owner = this.#threadToAgent.get(externalThreadId);
     if (owner && owner !== agentId) this.#onThreadReleased?.(externalThreadId);
     if (publicThreadId) this.#publicThreads.set(externalThreadId, publicThreadId);
     this.#threadToAgent.set(externalThreadId, agentId);
+    this.#onThreadBound?.(externalThreadId);
   }
 
   unbindThread(externalThreadId: string): void {

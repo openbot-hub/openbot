@@ -214,9 +214,10 @@ export const messages = {
   "error.remote.directoryTimeout": "لم ترد خدمة OpenBot في الوقت المحدد. أعد المحاولة.",
   "error.remote.inviteAlreadyUsed": "استُخدمت هذه الدعوة بالفعل. اطلب دعوة جديدة.",
   "error.remote.inviteNotFound": "هذه الدعوة غير موجودة أو انتهت صلاحيتها. اطلب دعوة جديدة.",
-  "error.remote.licenseUsersFull":
-    "لا يتوفر مستخدم شاغر في ترخيص مالك الخادم. اطلب من المالك إضافة مستخدم إلى الترخيص.",
   "error.remote.memberLimitReached": "وصل هذا المضيف إلى الحد الأقصى للأعضاء. اطلب من المالك إتاحة مكان.",
+  "error.remote.organizationLicenseNeeded": "هذا الخادم تابع لمؤسسة. اطلب من مسؤول في المؤسسة دعوة هذا الشخص.",
+  "error.remote.organizationLicensesFull": "جميع تراخيص المؤسسة مستخدمة. اطلب من المالك إضافة ترخيص.",
+  "error.remote.organizationMembersOnly": "هذا الخادم تابع لمؤسسة. للانضمام، اطلب ترخيصًا من المالك أو من مسؤول.",
   "error.remote.hostNotRegistered": "لم يعد هذا المضيف مسجّلًا في خدمة OpenBot.",
   "error.remote.membershipEnded": "لم تعد عضوًا في هذا المضيف. اطلب دعوة جديدة من المالك.",
   "error.remote.membershipChanged": "غيّر شخص آخر هذا العضو في الوقت نفسه. حمّل الأعضاء مجددًا ثم حاول مرة أخرى.",

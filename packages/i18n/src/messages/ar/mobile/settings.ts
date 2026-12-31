@@ -58,6 +58,8 @@ export const messages = {
     other: "يوجد رصيد على {amount} خادم",
   },
   "mobile.settings.credits.yours": "الحساب الشخصي",
+  "mobile.settings.credits.activity.license": "أرصدة الترخيص",
+  "mobile.settings.credits.activity.licenseExpired": "انتهت أرصدة الترخيص",
   "mobile.settings.credits.move.serverHas": {
     zero: "لا يوجد رصيد على {name}",
     one: "لدى {name} نقطة واحدة",
@@ -540,6 +542,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "لا يوجد هنا نموذج يعرف كل لغاتك جيدًا.",
   "mobile.settings.voice.models.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice قيد التشغيل. عندما يدعمه الخادم، تستخدم المحادثات الصوتية مع الوكيل GPT Live Voice وليس صوت الرد هذا. لاستخدام صوت الرد فيها، أوقف GPT Live Voice في الإعدادات > الصوت.",
   "mobile.settings.voice.models.gradeUnknown": "يعتمد على الخادم",
   "mobile.settings.voice.models.notSupported": "غير مدعومة",
   "mobile.settings.voice.models.allLanguages": "الكل",
@@ -582,10 +586,13 @@ export const messages = {
     "أخطاء أقل من Parakeet v3، في اللغات الأوروبية الـ25 نفسها.",
   "mobile.settings.voice.models.description.zipformerThai": "التايلاندية فقط. صغير وسريع.",
   "mobile.settings.voice.models.description.lomasubOpen": "التايلاندية فقط. أخطاء أقل من Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 لغة مع تنزيل صغير لكل لغة. يكتشف اللغة المنطوقة، أو يمكنك تحديد لغة.",
   "mobile.settings.voice.models.description.senseVoice": "الصينية والكانتونية واليابانية والكورية والإنجليزية. سريع.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "أكثر من 90 لغة. يرسل كلامك إلى ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "يعمل على خادم الصوت الخاص بك، مثل Whisper.",
@@ -615,6 +622,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "غير متصل",
   "mobile.settings.voice.gptLive.status.update": "يحتاج إلى إصدار أحدث من OpenBot على الكمبيوتر الخاص به",
   "mobile.settings.voice.gptLive.status.signIn": "سجّل الدخول إلى Codex باستخدام ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "في محادثة صوتية مع وكيل، يستمع Gemini Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم مفتاح Gemini API الخاص بالخادم، وتحاسب Google مالك المفتاح. ينتقل صوتك بين هذا الهاتف وGoogle، وتنطق Google ردود الوكيل. تستخدم الخوادم الأخرى صوت هذا الهاتف.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "يحفظ المالك أو المسؤول مفتاح Gemini API في إعدادات الخادم في OpenBot على الكمبيوتر.",
+  "mobile.settings.voice.geminiLive.status.key": "يحتاج إلى مفتاح Gemini API",
   "mobile.settings.voice.server.title": "خادم الصوت",
   "mobile.settings.voice.server.footer":
     "خادمك الخاص بمسارات /v1/audio من OpenAI، مثل Speaches أو Kokoro-FastAPI، كما على سطح المكتب. يرسل OpenBot تسجيلاتك ونص الردود إلى عنوانه فقط، ويجب أن يصل الهاتف إليه، على سبيل المثال على الشبكة نفسها.",
@@ -644,6 +657,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "الإعدادات الافتراضية",
   "mobile.settings.agents.on": "مفعّل",
   "mobile.settings.agents.off": "متوقف",
+  "mobile.settings.agents.viewOnly": "للعرض فقط",
+  "mobile.settings.agents.full": "كامل",
   "mobile.settings.agents.count": "{on} من {total} مفعّل",
   "mobile.settings.agents.followDefault": "الافتراضي ({value})",
   "mobile.settings.agents.default": "الافتراضي",
@@ -734,6 +749,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "مراسلة {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "رسالة إلى {name}",
   "mobile.settings.shortcuts.card.talk": "التحدث إلى {name}",
+  "mobile.settings.shortcuts.card.dictate": "الإملاء إلى {name}",
   "mobile.settings.shortcuts.changeAgent": "تغيير الوكيل",
   "mobile.settings.shortcuts.chooseAgent": "اختر الوكيل الذي تستخدمه الاختصارات.",
   "mobile.settings.shortcuts.unavailable": "الوكيل غير متاح",
@@ -742,6 +758,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "التحدث إلى الوكيل",
   "mobile.settings.shortcuts.talk.detail": "يبدأ محادثة صوتية مع {name}",
   "mobile.settings.shortcuts.talk.detailAny": "يبدأ محادثة صوتية",
+  "mobile.settings.shortcuts.dictate.title": "الإملاء للوكيل",
+  "mobile.settings.shortcuts.dictate.detail": "يسجّل رسالة إلى {name}. اضغط مجددًا للإرسال.",
+  "mobile.settings.shortcuts.dictate.detailAny": "يسجّل رسالة. اضغط مجددًا للإرسال.",
   "mobile.settings.shortcuts.message.title": "إرسال رسالة",
   "mobile.settings.shortcuts.message.detail": "يرسل إلى {name} دون فتح التطبيق",
   "mobile.settings.shortcuts.message.detailAny": "يرسل رسالة دون فتح التطبيق",
@@ -752,6 +771,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "كل الوكلاء، مع أزرار الصوت والرسائل",
   "mobile.settings.shortcuts.talk.description":
     "يبدأ محادثة صوتية مع الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
+  "mobile.settings.shortcuts.dictate.description":
+    "يسجّل رسالة للوكيل الذي اخترته في إعدادات OpenBot > الاختصارات. شغّله مجددًا للإيقاف والإرسال.",
   "mobile.settings.shortcuts.message.description":
     "يرسل رسالة إلى الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات. لا يُفتح التطبيق.",
   "mobile.settings.shortcuts.open.description": "يفتح محادثة الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
@@ -774,6 +795,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "فتح المحادثة",
   "mobile.settings.shortcuts.voice.failed": "تعذّر على OpenBot بدء المحادثة الصوتية.",
   "mobile.settings.shortcuts.voice.noVoice": "اضبط المحادثة الصوتية في OpenBot من الإعدادات > الصوت.",
+  "mobile.settings.shortcuts.dictate.failed": "تعذّر على OpenBot بدء الإملاء.",
+  "mobile.settings.shortcuts.dictate.inCall": "أنهِ المحادثة الصوتية أولًا، ثم ابدأ الإملاء.",
   "mobile.settings.invite.title": "دعوة الأصدقاء",
   "mobile.settings.invite.heading": "تذكرة واحدة. صديق واحد.",
   "mobile.settings.invite.subtitle": "اقطع القسيمة على طول الخط لمشاركة دعوتك.",
@@ -832,7 +855,8 @@ export const messages = {
     "المحادثات الصوتية في {car} تحتاج إلى هذا. يستمع OpenBot إلى صوتك فقط من ميكروفون السيارة، فلا يدخل صوت الوكيل من مكبرات الصوت ولا أصوات الآخرين في السيارة إلى رسالتك.",
   "mobile.settings.voice.carPlay.needsProfile":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك بميكروفون السيارة. يسمع ميكروفون السيارة صوتك بشكل مختلف عن الهاتف، لذا يحتفظ OpenBot بتسجيل منفصل للسيارة.",
-  "mobile.settings.voice.carPlay.connect": "صِل هذا الهاتف بـ {car} لتسجّل بميكروفون السيارة. افعل ذلك والسيارة متوقفة.",
+  "mobile.settings.voice.carPlay.connect":
+    "صِل هذا الهاتف بـ {car} وافتح OpenBot على شاشة السيارة. ثم سجّل هنا بميكروفون السيارة والسيارة متوقفة.",
   "mobile.settings.voice.carPlay.deleteBody":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك في السيارة مرة أخرى.",
 } as const satisfies PartialTranslation<typeof source>;

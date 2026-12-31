@@ -90,6 +90,8 @@ export const messages = {
     "Pemadatan tidak memperkecil obrolan ini. Setelah dua kali dipadatkan, obrolan masih menggunakan {percent}% jendela konteks model sehingga OpenBot menghentikan pemadatan. Alat dan instruksi menggunakan sebagian besar jendela konteks. Nonaktifkan server MCP atau Kendali Komputer yang tidak dibutuhkan agen ini, atau pilih model dengan jendela konteks lebih besar. Lalu mulai obrolan baru.",
   "error.backend.contextCompactionStopped":
     "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Setiap percobaan mengirim seluruh obrolan ke model dan mengurangi kuota paket Anda. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRetrying":
     "Penyedia gagal memadatkan obrolan ini dan sedang mencoba lagi. Pesan baru di obrolan ini menunggu hingga pemadatan selesai. Jika tidak segera selesai, OpenBot akan menghentikan pemadatan dan mengirim pesan Anda.",
   "error.backend.contextCompactionFailed":
@@ -128,6 +130,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Awal penugasan di saluran ini belum dikonfirmasi. Periksa hasilnya sebelum menghapus saluran.",
   "error.backend.channelNotFound": "Saluran tidak ditemukan.",
+  "error.backend.channelIdNear":
+    "Tidak ada saluran dengan ID {id}. Saluran {name} memiliki ID {nearId} yang hampir sama. Jika itu saluran yang Anda maksud, coba lagi dengan ID saluran tersebut.",
   "error.backend.channelMemberUnavailable": "Salah satu anggota saluran tidak tersedia.",
   "error.backend.channelInstructionsTooLong":
     "Persingkat instruksi menjadi maksimal 2.000 karakter. Instruksi yang lebih panjang tidak disimpan.",
@@ -499,6 +503,16 @@ export const messages = {
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} gagal memulai server MCP {name} karena server menolak akses. Buka server itu di Marketplace > Aplikasi, lalu masuk lagi atau periksa kuncinya. Akun Anda mungkin tidak dapat memakai server ini.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} gagal memulai server MCP {name} karena OpenBot gagal memperbarui sesi masuk. Jika peringatan ini muncul lagi, buka server di Marketplace > Aplikasi, pilih Keluar, lalu masuk lagi.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} gagal memulai server MCP {name} karena alamatnya tidak memberi jawaban yang dapat dipakai. Buka server di Marketplace > Aplikasi, lalu periksa alamatnya.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} gagal memulai server MCP {name}, jadi alatnya tidak tersedia. {provider} mencoba lagi pada pesan berikutnya. Jika peringatan ini muncul lagi, agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerLastStartFailed":
+    "Tes berhasil, tetapi upaya mulai terakhir oleh {provider} gagal. Kirim pesan baru untuk mencoba lagi. Alasannya: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -521,6 +535,10 @@ export const messages = {
     "{provider} gagal mendapatkan alat GitHub karena GitHub tidak merespons. Buka GitHub di Marketplace > Aplikasi dan hubungkan kembali jika diminta. Lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.computerUseNotStarted":
     "{provider} gagal memulai Kendali Komputer sehingga agen belum dapat menggunakan aplikasi lain. Mulai obrolan baru untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa konfigurasi di Pengaturan > Kendali Komputer.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Kendali Komputer tidak berjalan untuk {agent} di obrolan utama, jadi agen ini tidak dapat menggunakan aplikasi lain di sana. Mulai obrolan baru dengan agen ini untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa Pengaturan > Kendali Komputer.",
+  "error.backend.computerUseNotStartedInThread":
+    "Kendali Komputer tidak berjalan untuk {agent} di “{thread}”, jadi agen ini tidak dapat menggunakan aplikasi lain di sana. Mulai obrolan atau utas baru untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa Pengaturan > Kendali Komputer.",
   "error.backend.mcpAppReconnect":
     "{name} di ChatGPT meminta Anda masuk lagi. Hubungkan kembali {name} di ChatGPT, lalu tanya agen lagi.",
   "error.backend.mcpAppAutoReview":
@@ -550,7 +568,7 @@ export const messages = {
   "error.backend.mcpApprovalNobodyAnswers":
     "Aplikasi ini meminta persetujuan pengguna untuk tindakan ini, tetapi tidak ada yang dapat menjawab permintaan persetujuan di percakapan ini. Ini dapat terjadi di percakapan aplikasi obrolan atau jika OpenBot tidak mengetahui asal panggilan. Aplikasi tidak menjalankan tindakan ini. Minta pengguna melakukannya di obrolan OpenBot atau langsung di aplikasi tersebut.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Server MCP memerlukan akses lebih untuk permintaan ini daripada yang dapat diberikan oleh proses masuk Google OpenBot. Sesi masuk tetap disimpan untuk alat lain, dan masuk lagi tidak dapat memberikan akses ini. Pengguna dapat melakukan tindakan ini di aplikasi itu sendiri, misalnya di halaman webnya, atau menyimpan aplikasi masuk sendiri untuk server ini di OpenBot.",
+    "Server MCP memerlukan akses lebih untuk permintaan ini daripada yang dapat diberikan oleh proses masuk OpenBot. Sesi masuk tetap disimpan untuk alat lain, dan masuk lagi tidak dapat memberikan akses ini. Pengguna dapat melakukan tindakan ini di aplikasi itu sendiri, misalnya di halaman webnya, atau menyimpan aplikasi masuk sendiri untuk server ini di OpenBot.",
   "error.backend.mcpApprovalUnavailable":
     "Aplikasi ini meminta persetujuan pengguna untuk tindakan ini, tetapi agen belum dapat menampilkan permintaan persetujuan. Tidak ada perubahan. Pengguna dapat melakukan tindakan ini langsung di aplikasi, misalnya di halaman webnya.",
   "error.backend.mcpServerUnreachable": "OpenBot gagal menghubungi server. Periksa URL dan jaringan Anda.",
@@ -648,6 +666,9 @@ export const messages = {
   "error.backend.promptInactive": "Prompt ini sudah tidak aktif.",
   "error.backend.promptAnswerMismatch": "Salah satu jawaban tidak sesuai dengan pertanyaan yang aktif.",
   "error.backend.promptChoiceOnly": "Pertanyaan ini hanya menerima pilihan yang tercantum. Jawab dengan salah satunya.",
+  "error.backend.promptTooManyChoices": {
+    other: "Pertanyaan ini menerima maksimal {count} pilihan. Hapus sebagian, lalu kirim lagi jawabanmu.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",
@@ -740,6 +761,8 @@ export const messages = {
     "Halaman memindahkan fokus sebelum seluruh teks selesai diketik. Hanya bagian awal teks yang masuk ke kolom. Ambil snapshot baru dan periksa kolom sebelum mengetik lagi.",
   "error.backend.browserScreenshotViewportCut":
     "Tangkapan layar tidak dapat menampilkan seluruh viewport yang diemulasikan, karena ukuran tampilan browser berubah selama pengambilan. Ambil tangkapan layar lagi.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot berhenti menggambar jendelanya, sehingga browser tidak dapat mengambil tangkapan layar. OpenBot mencoba memperbaikinya saat komputer tidak terkunci dan sedang digunakan. Coba lagi dalam satu menit. Jika jendela OpenBot masih macet, keluar dari OpenBot lalu buka lagi.",
   "error.backend.browserTypingSubmitSkipped":
     "Teks sudah ada di kolom, tetapi halaman memindahkan fokus sehingga Enter tidak dikirim. Jangan ketik ulang teks. Ambil snapshot baru.",
   "error.backend.browserTypingTargetHidden":

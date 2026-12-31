@@ -63,6 +63,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
@@ -270,7 +271,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "advertisedJsonSchema strips unrestricted additionalProperties and MAX_SAFE_INTEGER / MIN_SAFE_INTEGER bounds",
+    name: "advertisedJsonSchema keeps unrestricted additionalProperties only on objects with no declared fields, and strips MAX_SAFE_INTEGER / MIN_SAFE_INTEGER bounds",
     run: () => {
       const input = z.looseObject({
         count: z.number().int(),
@@ -286,8 +287,6 @@ const CASES: readonly CheckCase[] = [
 
       const schema = advertisedJsonSchema(input);
       assert.equal(schema.additionalProperties, undefined);
-      const serialized = JSON.stringify(schema);
-      assert.equal(serialized.includes('"additionalProperties":true'), false);
       const properties = requireJsonObject(schema.properties);
       const count = requireJsonObject(properties.count);
       assert.equal(count.minimum, undefined);
@@ -297,7 +296,7 @@ const CASES: readonly CheckCase[] = [
       assert.equal(tagged.lowerBound, undefined);
       assert.equal(tagged.default, Number.MAX_SAFE_INTEGER);
       const freeform = requireJsonObject(properties.freeform);
-      assert.equal(freeform.additionalProperties, undefined);
+      assert.equal(freeform.additionalProperties, true);
       const strictChild = requireJsonObject(properties.strictChild);
       assert.equal(strictChild.additionalProperties, false);
       const typedMap = requireJsonObject(properties.typedMap);
@@ -400,6 +399,30 @@ const CASES: readonly CheckCase[] = [
       context.noteCompaction(threadId);
       assert.ok(context.take(threadId, { openBotSharedComputers: computerB }).includes(computerB));
       assert.deepEqual(context.take(threadId, { openBotSharedComputers: computerB }), []);
+    },
+  },
+  {
+    name: "TurnContext gives the latest instruction file after a compaction and does not send it again in the next turn",
+    run: () => {
+      const context = new TurnContext();
+      const threadId = "thread-instructions";
+      const before = { fileName: "AGENTS.md", text: "Old rule", truncated: false } as const;
+      const after = { ...before, text: "New rule" };
+      context.set(threadId, { instructionsFile: before }, false);
+      context.take(threadId, {});
+
+      const restored = context.restoreAfterCompaction(threadId, after);
+      assert.ok(restored.includes("New rule"));
+      assert.equal(restored.includes("Old rule"), false);
+      context.noteCompaction(threadId);
+      context.set(threadId, { instructionsFile: after }, true);
+      assert.equal(context.take(threadId, {}).join("\n").includes("New rule"), false);
+
+      context.restoreAfterCompaction(threadId, before);
+      assert.ok(context.take(threadId, {}).join("\n").includes("New rule"));
+
+      assert.match(context.restoreAfterCompaction(threadId, null), /Its earlier text no longer applies/);
+      assert.equal(context.restoreAfterCompaction(threadId, null).includes("openbot_agent_instructions"), false);
     },
   },
   {
@@ -689,7 +712,12 @@ const CASES: readonly CheckCase[] = [
           const qualified = `${namespace.name}.${tool.name}`;
           const catalogEntry = catalogByName.get(qualified);
           if (!catalogEntry) continue;
-          assert.equal(tool.description, catalogEntry.description);
+          assert.equal(
+            tool.description,
+            qualified === "openbot.list_api_keys"
+              ? `${catalogEntry.description} ${MISSING_KEY_FOLDER_RULE}`
+              : catalogEntry.description,
+          );
           for (const essay of toolGuidance(namespace.name, tool.name)) {
             assert.equal(tool.description.includes(essay), false);
           }
@@ -823,6 +851,11 @@ const CASES: readonly CheckCase[] = [
         );
         assert.ok(instructions.includes(`ask via ${askTool} to align on goals/direction before starting.`));
         assert.ok(instructions.includes("Act with smart defaults on clear reversible steps."));
+        assert.ok(
+          instructions.includes(
+            "Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested.",
+          ),
+        );
       }
 
       const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");

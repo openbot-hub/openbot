@@ -92,6 +92,8 @@ export const messages = {
     "Comprimeren maakt deze chat niet kleiner: na twee keer comprimeren gebruikt hij nog {percent}% van het contextvenster van het model, dus OpenBot stopt met comprimeren. Tools en instructies gebruiken het grootste deel van het venster. Zet de MCP-servers of computerbediening uit die deze agent niet nodig heeft, of kies een model met een groter venster. Start daarna een nieuwe chat.",
   "error.backend.contextCompactionStopped":
     "Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Elke poging stuurt de hele chat naar het model en gebruikt je abonnementslimiet. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionRetrying":
     "De provider kon deze chat niet comprimeren en probeert het opnieuw. Nieuwe berichten in deze chat wachten tot het comprimeren klaar is. Als het niet snel klaar is, stopt OpenBot het en verstuurt je berichten.",
   "error.backend.contextCompactionFailed":
@@ -130,6 +132,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Het kanaal heeft een start van een opdracht die niet is bevestigd. Controleer het resultaat voordat je het verwijdert.",
   "error.backend.channelNotFound": "Kanaal niet gevonden.",
+  "error.backend.channelIdNear":
+    "Geen kanaal heeft de id {id}. Het kanaal {name} heeft de id {nearId}, die bijna gelijk is. Bedoel je dat kanaal, probeer het dan opnieuw met die id.",
   "error.backend.channelMemberUnavailable": "Een lid van het kanaal is niet beschikbaar.",
   "error.backend.channelInstructionsTooLong":
     "Kort de instructies in tot 2.000 tekens. Langere instructies worden niet opgeslagen.",
@@ -513,6 +517,16 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat de server de toegang weigerde. Open de server in Marktplaats, Apps, en log opnieuw in of controleer de sleutel. Je account kan deze server mogelijk niet gebruiken.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat OpenBot de aanmelding niet kon vernieuwen. Komt deze waarschuwing terug, open de server dan in Marktplaats, Apps, kies Uitloggen en log opnieuw in.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat het adres geen bruikbaar antwoord gaf. Open de server in Marktplaats, Apps, en controleer het adres.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, dus de tools zijn niet beschikbaar. {provider} probeert het bij een later bericht opnieuw. Komt deze waarschuwing terug, dan kan een agent met een andere provider dat mogelijk wel.",
+  "error.backend.mcpServerLastStartFailed":
+    "De test is geslaagd, maar de laatste start door {provider} is mislukt. Stuur een nieuw bericht om het opnieuw te proberen. De reden was: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -535,6 +549,10 @@ export const messages = {
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
     "{provider} kon PC-besturing niet starten, dus agents kunnen nu geen andere apps gebruiken. Begin een nieuwe chat om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer de instelling in Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "PC-besturing is niet gestart voor {agent} in de hoofdchat, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat met deze agent om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInThread":
+    "PC-besturing is niet gestart voor {agent} in ‘{thread}’, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat of thread om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
   "error.backend.codexAutoReviewRequired":
     "Het Codex-beleid van je organisatie vereist automatische beoordeling. Codex keurt de acties van deze agent goed of af, dus OpenBot vraagt het je niet eerst.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -544,7 +562,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot kon de aanmelding bij deze MCP-server nu niet vernieuwen. De aanmelding blijft bewaard en de volgende aanvraag probeert het opnieuw. Blijft deze fout, dan kan de gebruiker zich in OpenBot afmelden bij de server en opnieuw aanmelden.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de Google-inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
+    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
   "error.backend.mcpServerUnreachable": "OpenBot kan de server niet bereiken. Controleer de URL en je netwerk.",
   "error.backend.mcpServerUnreachableAt":
     "De computer waarop OpenBot draait, kon geen verbinding maken met {host}. Controleer of een firewall, een VPN, een proxy of een DNS-filter op die computer dit adres niet blokkeert.",
@@ -641,6 +659,10 @@ export const messages = {
   "error.backend.promptInactive": "Deze prompt is niet meer actief.",
   "error.backend.promptAnswerMismatch": "Een antwoord op de prompt past niet bij een actieve vraag.",
   "error.backend.promptChoiceOnly": "Deze vraag accepteert alleen de vermelde keuzes. Antwoord met een daarvan.",
+  "error.backend.promptTooManyChoices": {
+    one: "Deze vraag accepteert maar {count} keuze. Verwijder de andere en verstuur je antwoord opnieuw.",
+    other: "Deze vraag accepteert maximaal {count} keuzes. Verwijder er een paar en verstuur je antwoord opnieuw.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",
@@ -732,6 +754,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot tekent zijn vensters niet meer, dus de browser kan geen schermafbeelding maken. OpenBot probeert dit te herstellen wanneer de computer ontgrendeld en in gebruik is. Probeer het over een minuut opnieuw. Is het venster van OpenBot nog steeds bevroren, stop OpenBot dan en open het opnieuw.",
   "error.backend.browserTypingValueRefused":
     "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
   "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",

@@ -281,9 +281,18 @@ export const requestApiKeyToolSchema = z.strictObject({
   title: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
   placeholder: uiLabelSchema.optional().describe("Hint, e.g. sk-… (never real key)."),
   submit: uiLabelSchema.optional(),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a saved key: true only if the user wants to change it or who can use it, or the service refused it. Never because its path cannot be read.",
+    ),
 });
 
-export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
+export const removeApiKeyToolSchema = z.strictObject({
+  name: z.string().regex(API_KEY_NAME_PATTERN),
+  confirm: z.string().optional(),
+});
 
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
@@ -405,7 +414,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "replace_site",
-    description: "Replace an owned static site on explicit request (keeps URL, resets 30-day expiry).",
+    description: "Replace an owned static site on explicit request (keeps URL).",
     shape: {
       siteId: z.string().min(1).max(INPUT_LIMITS.identifier),
       sourcePath: z.string().min(1).max(INPUT_LIMITS.path),
@@ -599,7 +608,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "interrupt_agent",
     description:
-      "Stop another agent's turn working on your message and cancel your queued requests for it (not user/routine/channel/other-agent work).",
+      "Stop another agent's turn on your message, this chat's threads in it and queued requests (not user/routine/channel/other-agent work).",
     shape: interruptAgentToolSchema.shape,
   },
   {
@@ -911,7 +920,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "request_api_key",
     description:
-      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
+      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, {"status":"already_saved","path","next"} (no form), or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
     shape: requestApiKeyToolSchema.shape,
   },
   {

@@ -196,6 +196,8 @@ export const messages = {
   "settings.agentDefaults.value": "По умолчанию: {value}",
   "settings.agentDefaults.on": "Вкл.",
   "settings.agentDefaults.off": "Выкл.",
+  "settings.agentDefaults.viewOnly": "Просмотр",
+  "settings.agentDefaults.full": "Полный",
   "settings.agentDefaults.followDefault": "По умолчанию ({value})",
   "settings.agentDefaults.count": "Вкл.: {on} из {total}",
   "settings.agentDefaults.open": "Открыть: {name}",
@@ -553,6 +555,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Показать экран",
   "settings.glide.start.screen.description":
     "Glide сразу после открытия видит экран и управляет им. Он не спрашивает каждый раз.",
+  "settings.glide.voice.title": "Распознавание речи",
+  "settings.glide.voice.description": "Glide использует речевую модель и языки из настроек голоса.",
   "settings.glide.reply.title": "Ответы на экране",
   "settings.glide.replySize.title": "Размер текста",
   "settings.glide.replySize.description": "Glide использует этот размер, если модель не выбрала свой.",
@@ -578,6 +582,56 @@ export const messages = {
   "settings.glide.model.automatic": "Автоматически",
   "settings.glide.fastMode.title": "Быстрый режим",
   "settings.glide.fastMode.description": "Модель отвечает раньше и расходует больше лимита вашего плана.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Диктуйте текст в любое приложение на этом компьютере с помощью сочетания клавиш.",
+  "settings.wisper.enable.title": "Включить Wisper",
+  "settings.wisper.enable.description":
+    "Удерживайте или нажмите клавишу речи в любом месте, чтобы распознать голос и вставить текст у курсора.",
+  "settings.wisper.talkKey.title": "Клавиша речи",
+  "settings.wisper.talkKey.description": "Глобальное сочетание клавиш, запускающее Wisper в любом приложении.",
+  "settings.wisper.mode.title": "Режим активации",
+  "settings.wisper.mode.description":
+    "Выберите: удерживать клавишу во время речи или нажимать один раз для запуска и остановки.",
+  "settings.wisper.mode.hold": "Удерживать для речи",
+  "settings.wisper.mode.toggle": "Нажать для переключения",
+  "settings.wisper.inputDevice.title": "Микрофон",
+  "settings.wisper.inputDevice.description": "Выберите микрофон, с которого записывает Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "По умолчанию",
+  "settings.wisper.inputDevice.unavailable": "Недоступный микрофон",
+  "settings.wisper.keepMicWarm.title": "Держать микрофон готовым",
+  "settings.wisper.keepMicWarm.description":
+    "Держит захват звука наготове с коротким предбуфером, чтобы начало первого слова не обрезалось.",
+  "settings.wisper.permissions.title": "Разрешения",
+  "settings.wisper.permissions.description": "Нужны Wisper, чтобы слышать вас и вставлять текст в активное приложение.",
+  "settings.wisper.microphone.title": "Микрофон",
+  "settings.wisper.microphone.description": "Позволяет Wisper слышать ваш голос.",
+  "settings.wisper.model.section": "Модель речи",
+  "settings.wisper.model.title": "Модель распознавания",
+  "settings.wisper.model.description": "Использует локальную или облачную модель из настроек Голоса.",
+  "settings.wisper.overlay.section": "Индикатор и вставка",
+  "settings.wisper.overlayStyle.title": "Стиль индикатора",
+  "settings.wisper.overlayStyle.description": "Выберите, что показывает плавающая панель во время диктовки.",
+  "settings.wisper.overlayStyle.full": "Полный",
+  "settings.wisper.overlayStyle.minimal": "Минимальный",
+  "settings.wisper.idleBehavior.title": "В режиме ожидания",
+  "settings.wisper.idleBehavior.description":
+    "Выберите, оставлять ли капсулу видимой со спокойной волной или скрывать у нижнего края экрана.",
+  "settings.wisper.idleBehavior.ambient": "Спокойная волна",
+  "settings.wisper.idleBehavior.hide": "Скрывать",
+  "settings.wisper.doneHold.title": "Время показа результата",
+  "settings.wisper.doneHold.description":
+    "Как долго капсула остаётся видимой после вставки, чтобы можно было прочитать скорость.",
+  "settings.wisper.doneHold.seconds": "{seconds} с",
+  "settings.wisper.pressEnter.title": "Нажимать Enter после вставки",
+  "settings.wisper.pressEnter.description": "Сразу отправлять вставленный текст в чатах и формах.",
+  "settings.wisper.keepInClipboard.title": "Оставлять текст в буфере обмена",
+  "settings.wisper.keepInClipboard.description": "Не восстанавливать прежнее содержимое буфера обмена после вставки.",
+  "settings.wisper.pill.sec": "сек",
+  "settings.wisper.pill.wpm": "сл/м",
+  "settings.wisper.error.microphone": "Нет доступа к микрофону.",
+  "settings.wisper.error.accessibility": "Разрешите Универсальный доступ для вставки текста.",
+  "settings.wisper.error.pasteFailed": "Не удалось вставить текст в активное приложение.",
+  "settings.wisper.error.transcriptionFailed": "Не удалось распознать речь.",
   "settings.tab.profile.title": "Профиль",
   "settings.tab.profile.description": "Настройте, как вы выглядите в OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -825,6 +879,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Ваши входы на всех компьютерах и телефонах",
   "settings.profile.deletion.dialog.deletedServers":
     "Подключение ваших серверов к OpenBot, ваши членства и ваши открытые приглашения",
+  "settings.profile.deletion.dialog.deletedSites": "Ваши сайты и приложения в разделе «Обзор»",
   "settings.profile.deletion.dialog.kept": "Сохраняется",
   "settings.profile.deletion.dialog.keptLocal":
     "Агенты, чаты и файлы на ваших компьютерах и серверах. Они никогда их не покидали.",
@@ -902,6 +957,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Все участники сервера с входом в аккаунт могут запросить обновление, когда этот компьютер простаивает. Владельцы и администраторы могут также принудительно перезапустить его.",
   "settings.hostedSites.title": "Размещённые сайты",
+  "settings.hostedSites.edits": "Новые правки",
+  "settings.hostedSites.paused": "Приостановлен",
+  "settings.hostedSites.manage": "Управлять",
+  "settings.hostedSites.manageLabel": "Управлять: {title}",
+  "settings.hostedSites.delete": "Удалить сайт",
   "settings.hostedSites.unavailable": "Хостинг сайтов недоступен.",
   "settings.hostedSites.usage": {
     one: "Сайтов: {used} из {count}",
@@ -909,11 +969,9 @@ export const messages = {
     many: "Сайтов: {used} из {count}",
     other: "Сайтов: {used} из {count}",
   },
-  "settings.hostedSites.expiryNote":
-    "Сайты истекают через 30 дней после публикации. Попросите агента опубликовать или обновить сайт.",
   "settings.hostedSites.empty": "На этом сервере ещё нет размещённых сайтов. Попросите агента опубликовать сайт.",
-  "settings.hostedSites.expires": "Действует до {date}",
-  "settings.hostedSites.expiryUnavailable": "Срок недоступен",
+  "settings.hostedSites.limitSaveFailed": "Не удалось сохранить лимит.",
+  "settings.hostedSites.slotBuyFailed": "Не удалось добавить место для сайта.",
   "settings.hostedSites.blocked": "Блокирован",
   "settings.hostedSites.unlinked": "Без привязки к серверу",
   "settings.hostedSites.openLabel": "Перейти на {hostname}",
@@ -1019,18 +1077,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
     "OpenBot определяет на этом компьютере, когда вы закончили говорить. Он может отправить ваши слова до конца указанной ниже паузы.",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
-    "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex и Gemini сам находит конец.",
+    "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос GPT и Gemini сам находит конец.",
   "settings.voice.pause.seconds": "{seconds} с",
   "settings.voice.pause.custom": "Своя пауза",
   "settings.voice.pause.range": "Введите время от {min} до {max} секунд.",
@@ -1055,11 +1113,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Читать ответы вслух",
   "settings.voice.speech.readReplies.description":
     "Когда вы диктуете сообщение, ответ читается вслух. Чтобы остановить его, начните диктовать снова.",
-  "settings.voice.speech.codexLive.title": "Живой голос Codex",
+  "settings.voice.speech.codexLive.title": "Живой голос GPT",
   "settings.voice.speech.codexLive.description":
-    "Голосовые разговоры с любым агентом используют живой голос OpenAI с вашим входом в Codex. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
+    "Голосовые разговоры с любым агентом используют живой голос OpenAI с вашим входом в ChatGPT. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Голосовые разговоры с любым агентом используют живой голос OpenAI со входом в Codex на сервере. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
+    "Голосовые разговоры с любым агентом используют живой голос OpenAI со входом в ChatGPT на сервере. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
   "settings.voice.geminiLive.title": "Живой голос Gemini",
   "settings.voice.geminiLive.description":
     "Голосовые разговоры с любым агентом используют Gemini 4 Live с вашим ключом Gemini API. Ваш голос, ваши запросы и ответы агента передаются в Google.",
@@ -1197,10 +1255,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Выберите языки, на которых вы говорите. TinyASR устанавливает английский и небольшой пакет для каждого выбранного языка и определяет их автоматически.",
   "settings.voice.languages.description":
-    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
+    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос GPT и Gemini тоже ожидает услышать эти языки.",
+  "settings.voice.languages.liveDescription": "Живой голос GPT и Gemini ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
-    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос Codex тоже ожидает услышать эти языки.",
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос GPT и Gemini тоже ожидает услышать эти языки.",
   "settings.voice.languages.search": "Поиск языков",
   "settings.voice.languages.chosen": "Ваши языки",
   "settings.voice.languages.all": "Все языки",

@@ -75,6 +75,8 @@ export const messages = {
     "压缩无法缩小这个聊天：压缩两次后，它仍占用模型上下文窗口的 {percent}%，所以 OpenBot 停止自动压缩。窗口的大部分被工具和指令占用。请关闭这个智能体不需要的 MCP 服务器或电脑操作，或选择窗口更大的模型。然后开始新的聊天。",
   "error.backend.contextCompactionStopped":
     "此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。每次尝试都会把整个对话发送给模型，并消耗你的套餐额度。选择“立即压缩”重试，或开始新对话。",
+  "error.backend.contextCompactionStoppedLocal":
+    "此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。选择“立即压缩”重试，或开始新对话。",
   "error.backend.contextCompactionRetrying":
     "提供方未能压缩此对话，正在重试。此对话中的新消息会等待压缩结束。如果压缩不能很快结束，OpenBot 会停止它并发送你的消息。",
   "error.backend.contextCompactionFailed": "压缩此对话失败。对话没有变化。等待中的消息现在会发送给智能体。",
@@ -110,6 +112,8 @@ export const messages = {
   "error.backend.shuttingDown": "OpenBot 即将关闭。",
   "error.backend.channelUnconfirmedStart": "该频道有一项尚未确认启动的分配。请先确认其结果，再删除频道。",
   "error.backend.channelNotFound": "找不到该频道。",
+  "error.backend.channelIdNear":
+    "没有 ID 为 {id} 的频道。频道 {name} 的 ID {nearId} 几乎相同。如果你指的是该频道，请用它的 ID 重试。",
   "error.backend.channelMemberUnavailable": "频道里有成员无法使用。",
   "error.backend.channelInstructionsTooLong": "请将说明缩短到 2,000 个字符以内。更长的说明不会被保存。",
   "error.backend.channelWaitBeforeNewConversation": "请等此频道中的工作停止后再开始新对话。",
@@ -427,6 +431,16 @@ export const messages = {
     "{provider} 无法连接到 MCP 服务器 {name}。请在 市场、应用 中打开 {name}，确认地址正确并且服务器正在运行。然后开始新的聊天再试一次。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} 已连接到 MCP 服务器 {name}，但没有获得可用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本。请等待一分钟，然后发送一条新消息。",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为该服务器拒绝了访问。请在 市场、应用 中打开它，重新登录或检查密钥。你的账号可能无法使用此服务器。",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为 OpenBot 无法续期登录。如果此警告再次出现，请在 市场、应用 中打开该服务器，选择“退出登录”，然后重新登录。",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为其地址没有返回可用的响应。请在 市场、应用 中打开该服务器并检查地址。",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因此其工具不可用。{provider} 会在之后的消息中重试。如果此警告再次出现，使用其他提供商的智能体或许可以使用该服务器。",
+  "error.backend.mcpServerLastStartFailed":
+    "测试已通过，但 {provider} 上次启动失败。请发送新消息重试。原因是：{reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为它不接受该服务器的某个响应。新建聊天无法解决此问题。使用其他提供商的智能体或许可以使用它。",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -449,6 +463,10 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.computerUseNotStarted":
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
+  "error.backend.computerUseNotStartedInMainChat":
+    "{agent} 在主聊天中未能启动 Computer Use，所以该智能体无法在那里使用其他应用。请与该智能体开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并检查 设置、Computer Use。",
+  "error.backend.computerUseNotStartedInThread":
+    "{agent} 在“{thread}”中未能启动 Computer Use，所以该智能体无法在那里使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并检查 设置、Computer Use。",
   "error.backend.codexAutoReviewRequired":
     "你所在组织的 Codex 策略要求自动审核。该助手的操作由 Codex 批准或拒绝，因此 OpenBot 不会事先询问你。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",
@@ -456,7 +474,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot 暂时无法续期此 MCP 服务器的登录。登录信息已保留，下一次请求会重试。如果此错误持续出现，用户可以在 OpenBot 中退出该服务器的登录，然后重新登录。",
   "error.backend.mcpOAuthScopeUnavailable":
-    "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
+    "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
   "error.backend.mcpServerUnreachableAt":
     "运行 OpenBot 的计算机无法连接到 {host}。请确认该计算机上的防火墙、VPN、代理或 DNS 过滤器没有阻止此地址。",
@@ -544,6 +562,7 @@ export const messages = {
   "error.backend.promptInactive": "此提示已失效。",
   "error.backend.promptAnswerMismatch": "提示的回答与当前有效的问题不匹配。",
   "error.backend.promptChoiceOnly": "该问题只接受列出的选项。用其中一个选项来回答。",
+  "error.backend.promptTooManyChoices": { other: "该问题最多接受 {count} 个选项。请取消部分选项，然后重新发送回答。" },
   "error.backend.uiBlockAnswerInvalid": "该回答不适用于助手的这个区块。",
   "error.backend.uiBlockActionNotAllowed": "只有服务器所有者或管理员可以选择此操作。",
   "error.backend.approvalInactive": "该批准已不再有效。",
@@ -621,6 +640,8 @@ export const messages = {
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
   "error.backend.browserScreenshotViewportCut":
     "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot 停止绘制窗口，因此浏览器无法截图。电脑解锁并正在使用时，OpenBot 会尝试修复此问题。请一分钟后重试。如果 OpenBot 窗口仍然卡住，请退出 OpenBot，然后重新打开。",
   "error.backend.browserTypingValueRefused": "该字段未接受此文本，其值保持不变。请使用格式 {format}。",
   "error.backend.browserTypingReadOnly": "该字段为只读，其值保持不变。",
   "error.backend.browserTypingValueChanged": "输入后，页面更改了该值。继续之前，请读取该字段的值。",

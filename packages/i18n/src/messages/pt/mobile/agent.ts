@@ -25,6 +25,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Estilo do avatar",
   "mobile.agent.appearance.stylePlush": "Pelúcia",
   "mobile.agent.appearance.styleFlat": "Plano",
+  "mobile.agent.appearance.look": "Aparência",
   "mobile.agent.appearance.styleHeading": "Estilo",
   "mobile.agent.appearance.shape": "Forma",
   "mobile.agent.appearance.shapeOption": "Forma {number}",
@@ -81,6 +82,10 @@ export const messages = {
     one: "{count} arquivo",
     other: "{count} arquivos",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ arquivo",
+    other: "{count}+ arquivos",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} mensagem",
     other: "{count} mensagens",
@@ -104,7 +109,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Não foi possível abrir esta foto. Tente de novo.",
   "mobile.agent.photo.change": "Trocar foto",
   "mobile.agent.photo.add": "Incluir foto",
-  "mobile.agent.photo.remove": "Apagar foto",
   "mobile.agent.usage.oneYear": "Um ano",
   "mobile.agent.usage.custom": "Datas",
   "mobile.agent.usage.days": {
@@ -386,7 +390,9 @@ export const messages = {
   "mobile.agent.advanced.title": "Avançado",
   "mobile.agent.runtime.unavailable": "Não disponível",
   "mobile.agent.runtime.updateToUse": "Atualize o OpenBot para usar {name}",
-  "mobile.agent.runtime.hostDefault": "Padrão do anfitrião",
+  "mobile.agent.runtime.hostDefault": "Padrão do servidor",
+  "mobile.agent.runtime.useHostDefault": "Usar o padrão do servidor",
+  "mobile.agent.runtime.hostDefaultUnknown": "Atualize o OpenBot no servidor para ver o padrão dele aqui.",
   "mobile.agent.runtime.provider": "Provedor",
   "mobile.agent.runtime.customProvider": "Customizado",
   "mobile.agent.runtime.account": "Conta",
@@ -451,6 +457,12 @@ export const messages = {
   "mobile.agent.host.automation": "Scripts locais",
   "mobile.agent.host.automationFooter":
     "Permitir que scripts no computador anfitrião enviem mensagens, executem rotinas, respondam a perguntas e aceitem ou recusem pedidos de aprovação",
+  "mobile.agent.host.automationOff": "Desligado",
+  "mobile.agent.host.automationView": "Somente ver",
+  "mobile.agent.host.automationFull": "Completo",
+  "mobile.agent.host.automationFooterOff": "Scripts locais não podem ver nem controlar este agente.",
+  "mobile.agent.host.automationFooterView":
+    "Scripts locais podem ler o nome, o avatar e o status deste agente. Não podem enviar mensagens, executar rotinas nem aceitar aprovações.",
   "mobile.agent.host.failed": "Não foi possível alterar esta configuração.",
   "mobile.agent.host.unsupported":
     "Este computador anfitrião não pode alterar estas configurações a partir de um dispositivo remoto.",
@@ -750,7 +762,7 @@ export const messages = {
   "mobile.agent.add.create": "Criar o agente",
   "mobile.agent.add.creating": "Criando o agente…",
   "mobile.agent.form.name": "Nome",
-  "mobile.agent.add.namePlaceholder": "Escolha um nome para o agente",
+  "mobile.agent.add.namePlaceholder": "Planejador de viagens",
   "mobile.agent.add.descriptionLabel": "Com o que este agente deve ajudar?",
   "mobile.agent.add.descriptionPlaceholder":
     "Planejar viagens, comparar alternativas ou ajudar nas tarefas do dia a dia.",

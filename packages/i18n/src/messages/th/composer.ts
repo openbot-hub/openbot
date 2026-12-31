@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "คุณกำลังแก้ไขข้อความที่อยู่ในคิว บันทึกหรือยกเลิกการแก้ไขเพื่อให้ข้อความทำงาน",
   "composer.queueEdit.cancel": "ยกเลิกการแก้ไข",
+  "composer.queueEdit.discardBody": "คุณกำลังแก้ไขข้อความอื่นที่อยู่ในคิว การเปลี่ยนแปลงที่ยังไม่ได้บันทึกของข้อความนั้นจะหายไป",
   "composer.feedbackFix.body": "กำลังแก้ไขรายงาน #{number} ส่งคำขอ หรือยกเลิกเพื่อเก็บรายงานไว้ตามเดิม",
   "composer.feedbackFix.cancel": "ยกเลิก",
   "composer.providerWait.offlineTitle": "ไม่มีการเชื่อมต่ออินเทอร์เน็ต",
@@ -81,10 +82,13 @@ export const messages = {
   "composer.voice.textAfterStop": "ข้อความจะแสดงที่นี่เมื่อคุณหยุดบันทึก",
   "composer.voice.start": "สร้างพรอมต์ด้วยเสียง",
   "composer.voice.blocked": "การเข้าถึงไมโครโฟนถูกบล็อก อนุญาตให้ OpenBot ใช้ไมโครโฟนในการตั้งค่าระบบ",
-  "composer.voice.noMicrophone": "ไม่มีไมโครโฟนให้ใช้",
+  "composer.voice.noMicrophone":
+    "OpenBot ไม่พบไมโครโฟน เชื่อมต่อไมโครโฟนแล้วเลือกในการตั้งค่าเสียง หากไมโครโฟนใช้ได้ในแอปอื่น ให้อนุญาต OpenBot ในซอฟต์แวร์รักษาความปลอดภัย แล้วลองอีกครั้ง",
   "composer.voice.startFailed": "OpenBot ไม่สามารถเริ่มบันทึกเสียงได้",
   "composer.voice.microphoneUnavailable":
     "OpenBot ไม่สามารถเปิดไมโครโฟนได้ ปิดแอปอื่นที่ใช้ไมโครโฟนอยู่ ตรวจสอบว่าไมโครโฟนเชื่อมต่อแล้วและได้รับอนุญาตในการตั้งค่าระบบ แล้วลองอีกครั้ง",
+  "composer.voice.microphoneDidNotStart":
+    "ไมโครโฟนไม่เริ่มทำงาน ปิดแอปอื่นที่ใช้ไมโครโฟนหรือปรับเสียงของคอมพิวเตอร์เครื่องนี้ แล้วลองอีกครั้ง",
   "composer.voice.transcribeFailed": "OpenBot ไม่สามารถถอดความการบันทึกนี้ได้",
   "composer.reply.toYou": "กำลังตอบกลับข้อความของคุณ",
   "composer.reply.toAgent": "กำลังตอบกลับเอเจนต์",
@@ -130,6 +134,14 @@ export const messages = {
   "composer.voice.languageNotice":
     "การป้อนด้วยเสียงจะติดตั้งภาษาอังกฤษและภาษาที่คุณเลือกไว้โดยค่าเริ่มต้น เลือกภาษาอื่นเพื่อติดตั้งแพ็กขนาดเล็ก ({size}) จาก 65 ภาษา หรือสลับไปใช้โมเดลที่ใหญ่ขึ้นสำหรับภาษาอื่น",
   "composer.voice.languageNotice.action": "ฉันพูดภาษาอื่น",
+  "composer.voice.liveLanguageNotice":
+    "หากเสียงสดเขียนคำพูดของคุณเป็นภาษาที่ผิด ให้เลือกภาษาที่คุณพูด การโทรครั้งถัดไปจะคาดว่าได้ยินภาษานั้น",
+  "composer.voice.gptLiveNotice":
+    "บทสนทนาด้วยเสียงนี้ใช้เสียงของคอมพิวเตอร์นี้ เสียงสดของ GPT คุยกับคุณแบบเรียลไทม์ได้ผ่านการลงชื่อเข้าใช้ ChatGPT ของคุณ จากนั้นเสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.server":
+    "เสียงสดของ GPT ปิดอยู่ เสียงนี้คุยกับคุณแบบเรียลไทม์ผ่านการลงชื่อเข้าใช้ ChatGPT ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.action": "ใช้เสียงสดของ GPT",
+  "composer.voice.gptLiveNotice.saved": "เปิดเสียงสดของ GPT แล้ว จะเริ่มใช้ในบทสนทนาด้วยเสียงครั้งถัดไป",
   "composer.send.saveQueued": "บันทึกข้อความในคิว",
   "composer.send.voice": "ส่งข้อความเสียง",
   "composer.send.message": "ส่งข้อความ",

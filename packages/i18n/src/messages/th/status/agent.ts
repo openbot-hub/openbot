@@ -11,6 +11,7 @@ export const messages = {
   "status.agent.mcpSignInPageDeclineDetail": "คำขอจะหยุด",
   "status.agent.mcpToolApproval": "ใช้แอป {app}: {tool}",
   "status.agent.elicitationMoreOptions": "ตัวเลือกเพิ่มเติม: {options} หากต้องการเลือก ให้พิมพ์เป็นคำตอบ",
+  "status.agent.choiceLimit": { other: "เลือกได้ไม่เกิน {count} ข้อ" },
   "status.agent.mcpConsentAllowOnce": "อนุญาตครั้งเดียว",
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
   "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",
@@ -110,6 +111,8 @@ export const messages = {
   "status.agent.creditMediaLateFile": "ไฟล์อยู่ที่ {file}",
   "status.agent.creditMediaLateFailed": "วิดีโอหรือรูปภาพที่คุณเริ่มไว้สร้างไม่สำเร็จ {reason}",
   "status.agent.creditsHoldBalance": "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต",
+  "status.agent.creditsHoldPaidOnly":
+    "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต เครดิตฟรี ({free}) ใช้กับ {model} ไม่ได้",
   "status.agent.creditsHoldAgentsOff": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้เครดิตไม่ได้",
   "status.agent.screenCapturePermissionNext": "จากนั้น macOS อาจขอให้คุณอนุญาตการบันทึกหน้าจอสำหรับ OpenBot",
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",
@@ -155,6 +158,8 @@ export const messages = {
   "status.agent.addFolders": "อนุญาตให้ {agent} เปลี่ยนไฟล์ใน {folders}",
   "status.agent.newAgentFolders": "สร้างเอเจนต์ {agent} และอนุญาตให้เปลี่ยนไฟล์ใน {folders}",
   "status.agent.feedbackSending": "กำลังส่งความคิดเห็นของคุณถึงทีม OpenBot…",
+  "status.agent.workflowCreate": "สร้างเวิร์กโฟลว์ {title} ด้วยขั้นตอนที่ระบุ",
+  "status.agent.workflowChange": "เปลี่ยนเวิร์กโฟลว์ {title} ตามรายการ",
   "status.agent.workflowDelete": "ลบเวิร์กโฟลว์ {title} พร้อมการรันและเวอร์ชันทั้งหมด ขั้นตอนที่เปิดอยู่จะหยุด",
   "status.agent.deleteAgents": "ลบ {agents} พร้อมแชทและไฟล์ทั้งหมด ย้อนกลับไม่ได้",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -192,6 +197,9 @@ export const messages = {
   "status.agent.meetStepOpen": "กำลังเปิดการประชุม",
   "status.agent.meetStepName": "กำลังป้อนชื่อผู้เข้าร่วม {guest}",
   "status.agent.meetStepRequest": "กำลังขอเข้าร่วม Google Meet ในชื่อ {guest}",
+  "status.agent.meetRefused": "Google Meet ปฏิเสธผู้เข้าร่วมโดยไม่ได้แจ้งเหตุผล เลือก “Reconnect” เพื่อลองอีกครั้ง",
+  "status.agent.meetRecorded":
+    "Google Meet กำลังบันทึกหรือถอดเสียงการโทรนี้ เอเจนต์จึงเข้าร่วมไม่ได้ ขอให้ผู้จัดหยุดการบันทึกหรือการถอดเสียง แล้วเลือก “Reconnect”",
   "status.agent.meetNotStarted": "การโทร Google Meet ไม่ได้เริ่มต้น ลองอีกครั้งในอีกไม่กี่นาที",
   "status.agent.meetStoppedAt": "Google Meet หยุดที่ขั้นตอนนี้: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet หยุดขณะที่ {guest} รอเข้าร่วม",

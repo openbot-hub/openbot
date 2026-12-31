@@ -120,6 +120,11 @@ import {
   type VoicePhase,
   voicePlaceholder,
 } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -427,6 +432,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   let messageList: HTMLDivElement | undefined;
   const [virtualScrollMargin, setVirtualScrollMargin] = createSignal(0);
   let lengthHold: ChatLengthHold | undefined;
+  let cardHold: WaitingCardHold | undefined;
   let turnRuns = false;
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
@@ -440,6 +446,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         !untrack(() => props.olderMessages?.loading === true) &&
         !untrack(messageVirtualizer.isVirtualized),
     );
+  }
+  function queueInView(element: HTMLElement): boolean {
+    const waiting = [...element.querySelectorAll(".agent-queue-hold, .agent-thread-queued")].at(-1);
+    return !waiting || waiting.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom;
+  }
+  function followEnd(element: HTMLElement): void {
+    if (cardHold?.rests() && queueInView(element)) return;
+    element.scrollTop = element.scrollHeight;
+    cardHold?.noteRest();
   }
   function messageTop(element: HTMLElement, message: HTMLElement): number {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
@@ -641,36 +656,44 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
+    const runningCard = createRunningCardWatch(() => messageList);
     const threadHold = createChatLengthHold(
       element,
       list,
       () => untrack(() => props.waitsForAnswer === true),
-      () =>
+      (keepsCard) =>
         atEnd &&
         !placeToRestore &&
+        !(keepsCard && runningCard.row()) &&
         !readerMovesUp() &&
         untrack(() => running() !== undefined && props.locationAsked !== true),
     );
     lengthHold = threadHold;
+    cardHold = createWaitingCardHold(element, threadHold.scrollForCard);
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);
+      cardHold?.noteReaderAction(event);
     };
     const onScroll = () => {
       const { scrollTop } = element;
       if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
-      else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
+      else if (scrollTop < lastTop && atEnd) followEnd(element);
       syncPlaceAnchor();
       threadHold.noteScroll(atEnd);
+      cardHold?.noteScroll();
       lastTop = scrollTop;
       rememberPlace(element);
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
       updateVirtualScrollMargin();
-      threadHold.keep(turnRuns && atEnd && !placeToRestore);
+      threadHold.keep(turnRuns && atEnd && !placeToRestore, runningCard.note());
       if (placeToRestore) restorePlace(element);
-      else if (atEnd) element.scrollTop = element.scrollHeight;
+      else {
+        cardHold?.keep(readerMovesUp());
+        if (atEnd) followEnd(element);
+      }
       syncPlaceAnchor();
       loadOlderNearTop(element);
       runDock.update();
@@ -804,6 +827,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const active = () => (props.task ? isAgentTaskActive(props.task) : false);
   const branchPoints = createMemo(() => branchPointIds(props.messages, props.task?.activeTurnId));
   const branchBusy = () => props.task?.activeTurnId != null;
+  const compactBusy = () => (branchBusy() ? "working" : active() ? "queued" : undefined);
   const branchAction = (message: AgentMessage) => {
     const onBranch = props.onBranch;
     if (!onBranch || !branchPoints().has(message.id)) return undefined;
@@ -1046,9 +1070,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     getItemKey: (index) => shownRows()[index]?.id ?? index,
     scrollMargin: virtualScrollMargin,
     stickToLatest: () => atEnd && !placeToRestore && !untrack(() => props.olderMessages?.loading === true),
-    followLatest: (element) => {
-      element.scrollTop = element.scrollHeight;
-    },
+    followLatest: followEnd,
   });
   const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
   createEffect(
@@ -1823,7 +1845,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <Show when={props.task?.id} keyed>
                 {(_taskId) => (
                   <Show when={props.context}>
-                    {(usage) => <ContextUsageMeter usage={usage()} compact={props.onCompactContext} />}
+                    {(usage) => (
+                      <ContextUsageMeter usage={usage()} compact={props.onCompactContext} busy={compactBusy()} />
+                    )}
                   </Show>
                 )}
               </Show>

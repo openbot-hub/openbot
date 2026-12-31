@@ -43,6 +43,16 @@ export async function renderHelperSurface(root: HTMLElement, query: URLSearchPar
       ),
       root,
     );
+  } else if (surface === "wisper") {
+    const { WisperSurface } = await import("./features/wisper/WisperSurface");
+    render(
+      () => (
+        <I18nProvider waitForLanguage>
+          <WisperSurface />
+        </I18nProvider>
+      ),
+      root,
+    );
   } else if (surface === "dynamic-island") {
     const { DynamicIslandSurface } = await import("./features/dynamic-island/DynamicIslandSurface");
     render(

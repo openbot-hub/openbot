@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 检查失败。",
   "status.agent.followUpsMeetingReason": "与会者：{people}",
   "status.agent.mcpToolApproval": "使用 {app} 应用：{tool}",
+  "status.agent.choiceLimit": { other: "最多选择 {count} 项。" },
   "status.agent.mcpConsentAllowOnce": "允许一次",
   "status.agent.mcpConsentAllowOnceDetail": "允许 {name} 的这次请求。",
   "status.agent.mcpConsentAllowAlways": "始终允许",
@@ -96,6 +97,8 @@ export const messages = {
   "status.agent.creditVideoApproval": "使用 {model} 生成一段视频。将花费 {credits} 积分。",
   "status.agent.creditMediaChannel": "结果会显示在频道 {channel} 中，此服务器上阅读该频道的每位成员都能看到。",
   "status.agent.creditsHoldBalance": "这将使用 {credits} 积分，当前余额为 {balance} 积分。",
+  "status.agent.creditsHoldPaidOnly":
+    "这将使用 {credits} 积分，当前余额为 {balance} 积分。免费积分（{free}）不能用于 {model}。",
   "status.agent.creditsHoldAgentsOff": "此服务器上的助手无法使用积分。",
   "status.agent.screenCapturePermissionNext": "之后 macOS 可能会请你允许 OpenBot 进行屏幕录制。",
   "status.agent.screenCaptureDisplay": "截取显示器 {name}，并把图片发送给该助手的模型。",
@@ -142,6 +145,8 @@ export const messages = {
   "status.agent.addFolders": "允许 {agent} 更改 {folders} 中的文件。",
   "status.agent.newAgentFolders": "创建代理 {agent}，并允许它更改 {folders} 中的文件。",
   "status.agent.feedbackSending": "正在将你的反馈发送给 OpenBot 团队…",
+  "status.agent.workflowCreate": "使用列出的步骤创建工作流 {title}。",
+  "status.agent.workflowChange": "按列出的内容更改工作流 {title}。",
   "status.agent.workflowDelete": "删除工作流 {title} 及其运行记录和版本。其未完成的步骤会停止。",
   "status.agent.deleteAgents": "删除 {agents} 及其聊天和文件。此操作无法撤销。",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -176,6 +181,9 @@ export const messages = {
   "status.agent.meetStepOpen": "正在打开会议。",
   "status.agent.meetStepName": "正在输入访客名称 {guest}。",
   "status.agent.meetStepRequest": "正在以 {guest} 的身份请求加入 Google Meet。",
+  "status.agent.meetRefused": "Google Meet 拒绝了访客，且未说明原因。请选择“Reconnect”重试。",
+  "status.agent.meetRecorded":
+    "Google Meet 正在录制或转写此通话，因此助手无法加入。请让主持人停止录制或转写，然后选择“Reconnect”。",
   "status.agent.meetNotStarted": "Google Meet 通话未能开始。请几分钟后重试。",
   "status.agent.meetStoppedAt": "Google Meet 在此步骤停止：{detail}",
   "status.agent.meetStoppedWaiting": "{guest} 等待加入时，Google Meet 已停止。",

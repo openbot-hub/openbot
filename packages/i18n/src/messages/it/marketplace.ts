@@ -1891,7 +1891,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "A quali transazioni di questo mese manca la ricevuta o la nota?",
   "marketplace.plugin.metaAds.tagline": "Campagne pubblicitarie su Facebook e Instagram",
   "marketplace.plugin.metaAds.description":
-    "Se Facebook mostra “App inactive”, il tuo account non può collegarsi tramite questa app di accesso. Chiedi all'amministratore del server se la tua organizzazione ha un'app Meta approvata. Con l'accesso, gli agenti possono leggere i risultati di campagne, gruppi di inserzioni e inserzioni e preparare modifiche alle campagne negli account pubblicitari che gestisci.",
+    "Gli agenti possono leggere i risultati di campagne, gruppi di inserzioni e inserzioni e preparare modifiche alle campagne negli account pubblicitari che gestisci.",
   "marketplace.plugin.metaAds.app":
     "Report e gestione delle campagne, tramite il server MCP di Meta con accesso dal browser.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2869,7 +2869,7 @@ export const messages = {
     "Elimina questa skill dalla libreria delle skill. Anche gli agenti che la hanno la perdono.",
   "marketplace.skills.library.confirmTitle": 'Eliminare "{name}"?',
   "marketplace.skills.library.confirmDescription":
-    "La skill viene eliminata dalla libreria delle skill. Non si può annullare.",
+    "La skill viene eliminata dalla libreria delle skill. Se la chat del flusso di lavoro la ha, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirm": "Elimina skill",
   "marketplace.skills.library.removedFrom": { one: "Rimossa da {count} agente", other: "Rimossa da {count} agenti" },
   "marketplace.skills.library.unused": "Su nessun agente",
@@ -2879,7 +2879,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "Skill da eliminare",
   "marketplace.skills.library.confirmManyTitle": { one: "Eliminare {count} skill?", other: "Eliminare {count} skill?" },
   "marketplace.skills.library.confirmManyDescription":
-    "Nessun agente ha queste skill. Vengono eliminate dalla libreria delle skill. Non si può annullare.",
+    "Queste skill vengono eliminate dalla libreria delle skill. Se la chat del flusso di lavoro ne ha una, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirmMany": {
     one: "Cancella {count} skill",
     many: "Cancella {count} di skill",

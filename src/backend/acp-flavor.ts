@@ -5,6 +5,7 @@ import {
   type PromptResponse,
   RequestError,
   type RequestPermissionRequest,
+  type SessionNotification,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { agentProviderName, customAgentCommandName } from "@openbot/contracts/agent-providers";
@@ -119,6 +120,11 @@ export interface AcpMcpServerFailure {
 interface AcpTaskTurns {
   readonly startsTask: (toolCallId: string, input: unknown) => boolean;
   readonly toolCallKey: (toolCallId: string) => string;
+}
+
+export interface AcpChatProcess {
+  readonly pid: number | null;
+  readonly shared: boolean;
 }
 
 export interface AcpFlavor {
@@ -245,9 +251,24 @@ export interface AcpFlavor {
     accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
-    refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
-    loggedFailure?(text: string, argv: readonly string[], sessionId: string): string | null;
-    silentFailure?(argv: readonly string[], sessionId: string, since: number): string | null;
+    refusedMcpTools?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string[];
+    loggedFailure?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
+    silentFailure?(
+      argv: readonly string[],
+      sessionId: string,
+      since: number,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
     sessionLost?: RegExp;
   };
   cancelLocallyThenResume?: true;
@@ -268,6 +289,8 @@ export interface AcpFlavor {
   silentTurnLimitMs?: number;
   unsentBackgroundTurns?: true;
   steeringTellsRunningTurn?: true;
+  modelResponseId?(notification: SessionNotification): string | null;
+  modelResponseEnd?(method: string, params: DynamicRecord): string | null;
   backgroundJobTurns?: true;
   backgroundTurnsSentSince?: { tasks: string; jobs: string };
   unsentTaskTurns?: AcpTaskTurns;
@@ -312,7 +335,7 @@ export interface AcpFlavor {
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   refusedStart?: { refused(error: unknown, answer: string): boolean; loadedServers(notice: string): string[] | null };
-  mcpListLimit?: { ms: number; since: string };
+  mcpListLimit?: { ms: number; since: string; confirmsSince: string };
   openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
@@ -331,6 +354,7 @@ export interface AcpFlavor {
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResultsAsText?: true;
+  cancelsMcpForms?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -362,6 +386,7 @@ export interface AcpFlavor {
   toolNameInTitle?: true;
   serverToolTitle?: true;
   webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
+  commandWithoutResult?: string;
   untrustedReadPaths?(toolCall: RequestPermissionRequest["toolCall"], cwd: string, command: string | null): string[];
   sessionMeta?: NewSessionRequest["_meta"];
   openedSessionNotice?: { method: string; params: DynamicRecord };
@@ -505,6 +530,17 @@ function grokMcpStartedSession(method: string, params: DynamicRecord): string | 
   return method === "x.ai/mcp_initialized" && typeof params.sessionId === "string" ? params.sessionId : null;
 }
 
+function grokModelResponseId({ _meta }: SessionNotification): string | null {
+  return isRecord(_meta) && typeof _meta.streamStartMs === "number" ? String(_meta.streamStartMs) : null;
+}
+
+function grokModelResponseEnd(method: string, params: DynamicRecord): string | null {
+  if (method.replace(/^_/u, "") !== "x.ai/session_notification") return null;
+  const { sessionId, update } = params;
+  if (!isRecord(update) || update.sessionUpdate !== "response_completed") return null;
+  return typeof sessionId === "string" ? sessionId : null;
+}
+
 const GROK_ASKS_OPENBOT = {
   method: "_x.ai/yolo_mode_changed",
   params: { yolo_mode: false, auto_mode: false },
@@ -513,6 +549,9 @@ const GROK_ASKS_OPENBOT = {
 export const GROK_ACP_FLAVOR: AcpFlavor = {
   openedSessionNotice: GROK_ASKS_OPENBOT,
   reopenKeepsPrompts: true,
+  streamAnswerBeforePromptReturns: true,
+  modelResponseId: grokModelResponseId,
+  modelResponseEnd: grokModelResponseEnd,
   mediaTools: { kind: grokMediaKind, item: grokMediaItem, permitted: grokMediaToolKind },
   promptUsage: (response) => (isRecord(response._meta) && isRecord(response._meta.usage) ? response._meta.usage : null),
   emptyAnswerError: /\bempty response from model\b/u,
@@ -980,6 +1019,7 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
   trustFolder: trustCursorFolder,
   serverToolTitle: true,
   webRequest: cursorWebRequest,
+  commandWithoutResult: sourceText("error.provider.cursorCommandNoResult"),
 };
 
 const KIMI_CODE_TOOL_CALL_TURN = /^\d+:/u;

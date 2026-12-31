@@ -362,6 +362,8 @@ export const messages = {
     "Este modelo no puede leer un archivo o una imagen de este chat. OpenBot inició una nueva sesión de OpenCode con el historial del chat. Vuelve a enviar tu mensaje sin el archivo o elige un modelo que pueda leer archivos. Si añadiste este modelo a un proveedor personalizado, desmarca «Imágenes» en «Acepta» en su configuración.",
   "error.provider.opencodeOutOfMemory":
     "El servidor del modelo se quedó sin memoria para este chat. Empieza un chat nuevo, o carga el modelo con una longitud de contexto menor e introduce la misma ventana en la configuración de su proveedor en OpenBot.",
+  "error.provider.modelServerContextFull":
+    "El servidor del modelo se quedó sin contexto libre, probablemente porque otros chats lo usaban al mismo tiempo. Espera a que terminen y vuelve a intentarlo. Si ocurre de nuevo y ejecutas el modelo por tu cuenta, cárgalo con una longitud de contexto mayor.",
   "error.provider.opencodeContextTooSmall":
     "Este chat no cabe en la ventana de contexto del modelo. En Ollama o LM Studio, carga el modelo con una longitud de contexto mayor e introduce la misma ventana en la configuración de su proveedor en OpenBot. O elige un modelo más grande.",
   "error.provider.customEndpointContextTooSmall":
@@ -475,6 +477,8 @@ export const messages = {
     "{provider} hizo algunos pasos, pero no respondió. Pregunta al agente qué hizo antes de volver a intentarlo.",
   "error.provider.routineNoReport":
     "{provider} hizo algunos pasos, pero no envió ningún informe. Abre la ejecución para ver qué hizo el agente antes de volver a ejecutar la rutina.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} hizo parte del trabajo, pero no escribió ninguna respuesta para este paso. Abre el chat del agente para ver qué hizo antes de ejecutar el paso de nuevo.",
   "error.provider.acpRefusedNoReason": "{provider} se detuvo sin respuesta. Envía el mensaje de nuevo.",
   "error.provider.channelNoAnswer":
     "{provider} terminó el turno sin respuesta. En el canal, haz clic en Continuar para ejecutar la tarea de nuevo, o en Reasignar para dársela a otro miembro.",
@@ -562,6 +566,8 @@ export const messages = {
     "Cursor no pudo conectarse a su servidor con tu inicio de sesión. Revisa tu conexión a internet y vuelve a iniciar sesión en Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub no permite que esta cuenta use la CLI de Copilot. Volver a iniciar sesión no lo soluciona. Pide al administrador de tu organización de GitHub que active la política de la CLI de Copilot, o revisa tu plan de Copilot.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor no devolvió ningún resultado para este comando. Es posible que no se haya ejecutado.",
   "error.provider.cursorNoModels":
     "Cursor no envió su lista de modelos. Elige «Conectar» para volver a iniciar sesión en Cursor. Si este mensaje sigue apareciendo, comprueba que tu plan de Cursor incluye modelos.",
   "error.provider.geminiNoModels":
@@ -668,6 +674,8 @@ export const messages = {
     "El modelo no aceptó este chat porque su historial guardado tiene un mensaje vacío. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
   "error.provider.duplicateToolResult":
     "El modelo no aceptó este chat porque su historial guardado tiene dos resultados para una sola llamada a una herramienta. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
+  "error.provider.incompleteToolCall":
+    "El modelo no aceptó este chat porque una llamada a una herramienta de su historial guardado está incompleta. OpenBot inició una nueva sesión de {provider} con el historial del chat. Inténtalo de nuevo.",
   "error.provider.codexHistoryItemMissing":
     "Codex no pudo continuar este chat porque falta un elemento en su historial guardado. OpenBot inició una nueva sesión de Codex con el historial del chat. Inténtalo de nuevo.",
   "error.provider.codexHistoryStepIncomplete":

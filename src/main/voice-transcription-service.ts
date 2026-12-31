@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
@@ -163,6 +164,11 @@ interface VoiceTranscriptionServiceOptions {
   spawnHost: () => VoiceTranscriptionHostProcess;
   openStreamSocket: OpenVoiceStreamSocket;
   defaultLanguages?: () => readonly string[];
+  autoInstall?: {
+    enabled: () => boolean;
+    suppressedPath: string;
+    beforeStart?: () => Effect.Effect<void>;
+  };
   fetch?: typeof fetch;
   modelFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
@@ -194,6 +200,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #tinyAsrLibraryPath: string;
   readonly #speechDetector: string;
   readonly #defaultLanguages: () => readonly string[];
+  readonly #tinyAsr: TinyAsrModelService;
+  readonly #autoInstallEnabled: (() => boolean) | null;
+  readonly #autoInstallSuppressedPath: string | null;
+  readonly #autoInstallBeforeStart: (() => Effect.Effect<void>) | null;
   readonly #models: Record<LocalVoiceModelId, ManagedVoiceModel>;
   readonly #preferences: VoicePreferenceStore;
   readonly #apiKeys: Record<DictationKeyProvider, VoiceApiKeyStore>;
@@ -203,6 +213,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #openStreamSocket: OpenVoiceStreamSocket;
   #stream: ActiveStream | null = null;
   #busy = false;
+  #autoInstallArmed = false;
+  #autoInstallSuppressed: boolean;
   #liveCheckActive = false;
   #waitingLiveCheck: WaitingLiveCheck | null = null;
   readonly #queue = Semaphore.makeUnsafe(1);
@@ -214,6 +226,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#tinyAsrLibraryPath = join(options.resourcesRoot, "runtime", tinyAsrLibraryName(process.platform));
     this.#speechDetector = join(options.resourcesRoot, "runtime", VOICE_SPEECH_DETECTOR);
     this.#defaultLanguages = options.defaultLanguages ?? (() => ["en"]);
+    this.#autoInstallEnabled = options.autoInstall?.enabled ?? null;
+    this.#autoInstallSuppressedPath = options.autoInstall?.suppressedPath ?? null;
+    this.#autoInstallSuppressed =
+      this.#autoInstallSuppressedPath !== null && existsSync(this.#autoInstallSuppressedPath);
+    this.#autoInstallBeforeStart = options.autoInstall?.beforeStart ?? null;
     let requestId = 1;
     const nextId = () => requestId++;
     this.#transcription = new VoiceHostSlot(options.spawnHost, nextId);
@@ -239,6 +256,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
     });
     tinyAsr.on("status", (status) => this.emit("modelStatus", status));
+    this.#tinyAsr = tinyAsr;
     this.#models = {
       tinyasr: tinyAsr,
       "parakeet-tdt-0.6b-v3": model("parakeet-tdt-0.6b-v3"),
@@ -258,6 +276,16 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return yield* this.#status(this.#preferences.get().modelId);
   }).bind(this);
 
+  readonly getRecordingModelStatus = Effect.fn("VoiceTranscription.getRecordingModelStatus")(function* (
+    this: VoiceTranscriptionService,
+  ) {
+    const { modelId, saved } = this.#preferences.get();
+    const selected = yield* this.#status(modelId);
+    if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
+    const whisper = yield* this.#status("whisper-turbo");
+    return whisper.phase === "ready" ? whisper : selected;
+  }).bind(this);
+
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
     this: VoiceTranscriptionService,
   ) {
@@ -273,13 +301,36 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return status;
   }).bind(this);
 
+  readonly ensureDefaultModel = Effect.fn("VoiceTranscription.ensureDefaultModel")(function* (
+    this: VoiceTranscriptionService,
+  ) {
+    if (this.#autoInstallBeforeStart) yield* this.#autoInstallBeforeStart();
+    this.#autoInstallArmed = true;
+    if (
+      this.#shuttingDown ||
+      !this.#autoInstallEnabled?.() ||
+      this.#autoInstallSuppressed ||
+      this.#preferences.get().modelId !== "tinyasr" ||
+      !this.#hasRuntimeFor("tinyasr")
+    )
+      return;
+    yield* this.#tinyAsr.prepare(undefined, { background: true }).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.forkIn(this.#scope, { startImmediately: true }),
+      Effect.asVoid,
+    );
+  }).bind(this);
+
   readonly downloadModel = Effect.fn("VoiceTranscription.downloadModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,
     explicitLanguage?: string | null,
   ) {
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
-    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].prepare(explicitLanguage));
+    const missing = this.#runtimeMissing(modelId);
+    if (missing) return missing;
+    if (modelId === "tinyasr") yield* this.#clearAutoInstallSuppression();
+    return yield* this.#models[modelId].prepare(explicitLanguage);
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceTranscription.cancelModelDownload")(function* (
@@ -287,7 +338,27 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     modelId: VoiceModelId,
   ) {
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
-    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].cancel());
+    const missing = this.#runtimeMissing(modelId);
+    if (missing) return missing;
+    if (modelId === "tinyasr") yield* this.#suppressAutoInstall();
+    return yield* this.#models[modelId].cancel();
+  }).bind(this);
+
+  readonly getTinyAsrPacks = Effect.fn("VoiceTranscription.getTinyAsrPacks")(function* (
+    this: VoiceTranscriptionService,
+  ) {
+    return yield* this.#tinyAsr.downloadedPackIds();
+  }).bind(this);
+
+  readonly removeTinyAsrPack = Effect.fn("VoiceTranscription.removeTinyAsrPack")(function* (
+    this: VoiceTranscriptionService,
+    packId: string,
+  ) {
+    if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
+    return yield* this.#tinyAsr.removePack(
+      packId,
+      Effect.suspend(() => this.#transcription.endModel("tinyasr")),
+    );
   }).bind(this);
 
   readonly removeModel = Effect.fn("VoiceTranscription.removeModel")(function* (
@@ -297,6 +368,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId))
       return yield* new VoiceOperationError({ cause: new Error("A cloud model has no files to remove.") });
     if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
+    if (modelId === "tinyasr") yield* this.#suppressAutoInstall();
     return yield* this.#models[modelId].remove(Effect.suspend(() => this.#transcription.endModel(modelId)));
   }).bind(this);
 
@@ -317,10 +389,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   readonly refreshDefaultModelStatus = Effect.fn("VoiceTranscription.refreshDefaultModelStatus")(function* (
     this: VoiceTranscriptionService,
+    options?: { autoInstall?: boolean | undefined },
   ) {
     if (this.#preferences.get().modelId !== "tinyasr") return;
     const status = yield* this.#status("tinyasr").pipe(Effect.orElseSucceed(() => null));
     if (status) this.emit("modelStatus", status);
+    if (options?.autoInstall && this.#autoInstallArmed && status?.phase === "missing") yield* this.ensureDefaultModel();
   }).bind(this);
 
   readonly predictTurnEnd = Effect.fn("VoiceTranscription.predictTurnEnd")(function* (
@@ -346,11 +420,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       audio: Uint8Array,
       meetModel?: VoiceModelId,
       context?: VoiceTranscriptionContext,
+      recordingModel?: VoiceModelId,
     ): Effect.Effect<HeardTranscript, VoiceOperationError> =>
       this.#whileBusy(() =>
         Effect.gen({ self: this }, function* () {
           const settings = this.#preferences.get();
-          const modelId = meetModel ?? settings.modelId;
+          const modelId = meetModel ?? recordingModel ?? settings.modelId;
           const language = meetModel ? AUTOMATIC_VOICE_LANGUAGE : settings.language;
           if (isGroqVoiceModelId(modelId)) {
             const recording = meetModel ? encodeVoiceServerWav(audio, VOICE_AUDIO_LIMITS.sampleRate) : audio;
@@ -402,8 +477,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   );
 
   readonly installedModel = Effect.fn("VoiceTranscription.installedModel")(function* (this: VoiceTranscriptionService) {
-    const { modelId: selected } = this.#preferences.get();
-    for (const modelId of new Set([selected, ...MULTILINGUAL_MODELS])) {
+    const { modelId: preferred } = yield* this.getRecordingModelStatus();
+    for (const modelId of new Set([preferred, ...MULTILINGUAL_MODELS])) {
       if (isLocalVoiceModelId(modelId) && (yield* this.#status(modelId)).phase === "ready") return modelId;
     }
     return null;
@@ -424,6 +499,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
     return this.#hasSpeech(pcm);
+  }
+
+  hasClearSpeech(audio: Uint8Array): Effect.Effect<boolean> {
+    return this.#hasSpeech(audio.slice(WAV_HEADER_BYTES), true);
   }
 
   readonly checkSpeech = Effect.fn("VoiceTranscription.checkSpeech")(function* (
@@ -736,6 +815,24 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return modelId === "tinyasr" ? existsSync(this.#tinyAsrLibraryPath) : existsSync(this.#addonPath);
   }
 
+  #suppressAutoInstall(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = true;
+    const path = this.#autoInstallSuppressedPath;
+    if (!path) return Effect.void;
+    return Effect.promise(() =>
+      mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        .then(() => writeFile(path, "1\n", { mode: 0o600 }))
+        .catch(() => undefined),
+    );
+  }
+
+  #clearAutoInstallSuppression(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = false;
+    const path = this.#autoInstallSuppressedPath;
+    if (!path) return Effect.void;
+    return Effect.promise(() => rm(path, { force: true }).catch(() => undefined));
+  }
+
   #tinyAsrTargetLanguages(): readonly string[] {
     const { language, preferredLanguages } = this.#preferences.get();
     const selected: string[] = ["en"];
@@ -821,17 +918,17 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   ): Effect.Effect<HostAnswer | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#shuttingDown) return null;
-      const fiber = yield* this.#checkQueue
-        .withPermitsIfAvailable(1)(
-          this.#liveCheck
-            .ask(
-              { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
-              null,
-              SPEECH_CHECK_TIMEOUT_MS,
-            )
-            .pipe(Effect.orElseSucceed(() => null)),
+      const asked = this.#liveCheck
+        .ask(
+          { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
+          null,
+          SPEECH_CHECK_TIMEOUT_MS,
         )
-        .pipe(Effect.map(Option.getOrNull), Effect.forkIn(this.#scope, { startImmediately: true }));
+        .pipe(Effect.orElseSucceed(() => null));
+      const answered = check.smartTurn
+        ? this.#checkQueue.withPermit(asked)
+        : this.#checkQueue.withPermitsIfAvailable(1)(asked).pipe(Effect.map(Option.getOrNull));
+      const fiber = yield* answered.pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
       return yield* Fiber.join(fiber).pipe(
         Effect.onInterrupt(() => Fiber.interrupt(fiber)),
         Effect.orElseSucceed(() => null),
@@ -839,9 +936,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     });
   }
 
-  #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
+  #hasSpeech(pcm: Uint8Array, clear = false): Effect.Effect<boolean> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
-    return speechUnlessRefused(this.#checkQueue.withPermit(this.#askSpeech(pcm)));
+    return speechUnlessRefused(this.#checkQueue.withPermit(this.#askSpeech(pcm, clear)));
   }
 
   #runLiveSpeechCheck(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
@@ -882,11 +979,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     });
   }
 
-  #askSpeech(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
+  #askSpeech(pcm: Uint8Array, clear = false): Effect.Effect<boolean, VoiceOperationError> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
     return this.#liveCheck
       .ask(
-        { addonPath: this.#addonPath, speechDetector: this.#speechDetector, pcm },
+        { addonPath: this.#addonPath, speechDetector: this.#speechDetector, clear, pcm },
         null,
         Math.max(
           SPEECH_CHECK_TIMEOUT_MS,

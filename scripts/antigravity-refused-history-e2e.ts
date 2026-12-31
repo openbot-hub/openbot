@@ -54,6 +54,7 @@ const MODIFIED = "INVALID_ARGUMENT (code 400): invalid_request_error: messages.1
 const UNLINKED = "Agent execution error: agent executor error: generating and executing: Error 400, Message: The referenced name #/$defs/ModelInputLimits in function_response.response does not match to a display_name in the function_response.parts., Status: INVALID_ARGUMENT, Details: []";
 const COUNTED = "At most 3 images may be provided in one request.";
 const DUPLICATE = "Error 400, Message: Duplicate function_call_output for call_id call_7. Each function_call must have exactly one matching function_call_output (invalid_request_error) [param=call_id], Status: INVALID_ARGUMENT, Details: []";
+const UNSPACED = "Error 400, Message: Missing namespace for function_call 'openbot-list_agents'. It does not exist in the default namespace. Round-trip the model's function_call item with its namespace field included., Status: INVALID_ARGUMENT, Details: []";
 const BUDGET = "Agent execution error: agent executor error: generating and executing: streaming response: resolving message[1170] media part[4] (image/png, uri=file:///workspace/screenshots/step-0042.png): mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
 let sessions = 0;
@@ -87,12 +88,15 @@ function handle(message) {
     if (prompt.includes("UNLINKED") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNLINKED);
     if (prompt.includes("IMAGES") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, COUNTED);
     if (prompt.includes("DUPLICATE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, DUPLICATE);
+    if (prompt.endsWith("REPEATED result.")) poisoned.set(params.sessionId, DUPLICATE);
     if (prompt.includes("STUBBORN")) poisoned.set(params.sessionId, COUNTED);
     if (prompt.includes("BUDGET") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("HEAVY")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("GRANITE")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("MARBLE")) poisoned.set(params.sessionId, BUDGET);
     const firstRunOf = (word) => prompt.includes(word) && !logged().includes(word);
+    const unspaced = firstRunOf("COBALT") || firstRunOf("TUNGSTEN") || prompt.endsWith("UNSPACED call.");
+    if (unspaced) poisoned.set(params.sessionId, UNSPACED);
     if ((prompt.split("--- current message ---").at(-1) ?? "").includes("CORRUPT")) poisoned.set(params.sessionId, UNENCODABLE);
     if (prompt.includes("HOOKS BROKEN")) hooksBroken = true;
     if (prompt.includes("HOOKS FIXED")) hooksBroken = false;
@@ -100,7 +104,8 @@ function handle(message) {
     const refused = failure !== undefined;
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
-    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
+    const repeated = refused && prompt.endsWith("REPEATED result.");
+    const tool = shattered || repeated || unspaced || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
     log({ sessionId: params.sessionId, refused, tool, pictures: pictures.length, text: prompt });
     if (tool) {
@@ -546,15 +551,50 @@ try {
     "A history with two results for one tool call runs again and answers",
   );
 
-  const afterDuplicate = await failsThenRecovers(agent.id, {
-    text: "DUPLICATE tool result with a TOOL step.",
-    failure: "A duplicate tool result after a tool step fails the message.",
-    error: sourceText("error.provider.duplicateToolResult", { provider: agentProviderName("antigravity") }),
-    shows: "The message shows the duplicate-tool-result text.",
-    nextText: "Are you with me again?",
-  });
-  const duplicateHandoff = sessionText(afterDuplicate.prompts[0]?.sessionId);
-  assert.ok(duplicateHandoff.includes("PELICAN"), "The new session gets the conversation so far.");
+  const duplicateTool = await send(agent.id, "DUPLICATE tool result with a TOOL step.");
+  assertContinuedAfterTool(duplicateTool, "A duplicate tool result");
+  assert.ok(
+    sessionText(duplicateTool.prompts[1]?.sessionId).includes("PELICAN"),
+    "The new session gets the conversation so far.",
+  );
+  const repeated = await send(agent.id, "Read the REPEATED result.");
+  assert.equal(repeated.status, "failed", "A second duplicate tool result for the same request fails it.");
+  assert.deepEqual(
+    repeated.prompts.map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: true, tool: true },
+    ],
+    "The request continued one time only.",
+  );
+  assert.equal(
+    repeated.error,
+    sourceText("error.provider.duplicateToolResult", { provider: agentProviderName("antigravity") }),
+    "The message shows the duplicate-tool-result text.",
+  );
+  const afterRepeated = await send(agent.id, "Are you with me after that?");
+  assert.equal(afterRepeated.status, "completed", `The next message answers: ${afterRepeated.error ?? ""}`);
+  assert.notEqual(
+    afterRepeated.prompts[0]?.sessionId,
+    repeated.prompts[1]?.sessionId,
+    "The next message runs on a new session.",
+  );
+
+  const unspacedText = sourceText("error.provider.incompleteToolCall", { provider: agentProviderName("antigravity") });
+  const unspaced = await send(agent.id, "COBALT tool call without its namespace.");
+  assertContinuedAfterTool(unspaced, "A tool call without its namespace");
+  const unspacedAgain = await send(agent.id, "Make the UNSPACED call.");
+  assert.equal(unspacedAgain.status, "failed", "A second call without its namespace for the same request fails it.");
+  assert.equal(unspacedAgain.prompts.length, 2, "The request continued one time only.");
+  assert.equal(unspacedAgain.error, unspacedText, "The message shows the incomplete-tool-call text.");
+  const afterUnspaced = await send(agent.id, "Are you with me after that call?");
+  assert.equal(afterUnspaced.status, "completed", `The next message answers: ${afterUnspaced.error ?? ""}`);
+  assert.notEqual(
+    afterUnspaced.prompts[0]?.sessionId,
+    unspacedAgain.prompts[1]?.sessionId,
+    "The next message runs on a new session.",
+  );
+
   for (const attempt of ["first", "second"]) {
     const counted = await send(agent.id, `IMAGES with a TOOL step, ${attempt} request.`);
     assert.equal(
@@ -588,6 +628,42 @@ try {
     }),
   );
   await waitFor("the picture agent", () => isIdle(agents, viewer.id));
+
+  const routine = agents.createRoutine({
+    agentId: viewer.id,
+    name: "Delta",
+    instruction: "Process the TUNGSTEN delta.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "21:00" },
+  });
+  const beforeRoutine = prompts().length;
+  await runCauseEffect(agents.testRoutine({ agentId: viewer.id, routineId: routine.id }));
+  const routineRuns = () =>
+    database.connection
+      .prepare("SELECT status, error FROM projection_routine_runs")
+      .all()
+      .map((run) => ({ status: String(run.status), error: run.error }));
+  await waitFor("the routine run", () =>
+    routineRuns().some(({ status }) => ["succeeded", "failed", "cancelled"].includes(status)),
+  );
+  assert.deepEqual(
+    routineRuns(),
+    [{ status: "succeeded", error: null }],
+    "A routine run continues after a tool call without its namespace.",
+  );
+  assert.deepEqual(
+    prompts()
+      .slice(beforeRoutine)
+      .map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: false, tool: false },
+    ],
+    "The tool step of the routine ran one time, then the run continued.",
+  );
+  await waitFor("the end of the routine", () => isIdle(agents, viewer.id));
+
   await runCauseEffect(
     agents.updateAgent({
       agentId: viewer.id,

@@ -6,6 +6,12 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Проверка GitHub для последнего коммита завершилась ошибкой.",
   "status.agent.followUpsMeetingReason": "Участники: {people}",
   "status.agent.mcpToolApproval": "Использовать приложение {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Выберите не более {count}.",
+    few: "Выберите не более {count}.",
+    many: "Выберите не более {count}.",
+    other: "Выберите не более {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Разрешить один раз",
   "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
   "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
@@ -115,6 +121,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Результат появится в канале {channel}, и его увидит каждый участник этого сервера, который читает канал.",
   "status.agent.creditsHoldBalance": "Будет потрачено кредитов: {credits}. Баланс: {balance}.",
+  "status.agent.creditsHoldPaidOnly":
+    "Будет потрачено кредитов: {credits}. Баланс: {balance}. Бесплатные кредиты ({free}) не подходят для {model}.",
   "status.agent.creditsHoldAgentsOff": "Агенты на этом сервере не могут использовать кредиты.",
   "status.agent.screenCapturePermissionNext": "Затем macOS может попросить вас разрешить OpenBot запись экрана.",
   "status.agent.screenCaptureDisplay": "Сделать снимок дисплея {name} и отправить изображение модели агента.",
@@ -163,6 +171,8 @@ export const messages = {
   "status.agent.addFolders": "Разрешить {agent} изменять файлы в {folders}.",
   "status.agent.newAgentFolders": "Создать агента {agent} и разрешить ему изменять файлы в {folders}.",
   "status.agent.feedbackSending": "Отправка отзыва команде OpenBot…",
+  "status.agent.workflowCreate": "Создать рабочий процесс {title} с указанными шагами.",
+  "status.agent.workflowChange": "Изменить рабочий процесс {title}, как указано в списке.",
   "status.agent.workflowDelete":
     "Удалить рабочий процесс {title} вместе с его запусками и версиями. Его открытые шаги остановятся.",
   "status.agent.deleteAgents": "Удалить {agents} вместе с их чатами и файлами. Это нельзя отменить.",
@@ -204,6 +214,10 @@ export const messages = {
   "status.agent.meetStepOpen": "Открытие встречи.",
   "status.agent.meetStepName": "Ввод имени гостя {guest}.",
   "status.agent.meetStepRequest": "Запрос доступа к Google Meet от имени {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet отклонил гостя и не указал причину. Нажмите «Reconnect», чтобы повторить попытку.",
+  "status.agent.meetRecorded":
+    "Google Meet записывает или расшифровывает этот звонок, поэтому агент не может присоединиться. Попросите организатора остановить запись или расшифровку, затем нажмите «Reconnect».",
   "status.agent.meetNotStarted": "Звонок Google Meet не начался. Повторите попытку через несколько минут.",
   "status.agent.meetStoppedAt": "Google Meet остановился на этом шаге: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet остановился во время ожидания подключения: {guest}.",

@@ -6,6 +6,12 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Kontrola GitHub ostatniego commitu nie powiodła się.",
   "status.agent.followUpsMeetingReason": "Uczestnicy: {people}",
   "status.agent.mcpToolApproval": "Użyj aplikacji {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Wybierz tylko {count}.",
+    few: "Wybierz maksymalnie {count}.",
+    many: "Wybierz maksymalnie {count}.",
+    other: "Wybierz maksymalnie {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Zezwól raz",
   "status.agent.mcpConsentAllowOnceDetail": "Zezwól na to żądanie {name}.",
   "status.agent.mcpConsentAllowAlways": "Zawsze zezwalaj",
@@ -112,6 +118,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Wynik pojawi się na kanale {channel} i każdy członek tego serwera, który czyta kanał, może go zobaczyć.",
   "status.agent.creditsHoldBalance": "Zużyje to {credits} kredytów, a saldo wynosi {balance} kredytów.",
+  "status.agent.creditsHoldPaidOnly":
+    "Zużyje to {credits} kredytów, a saldo wynosi {balance} kredytów. Darmowe kredyty ({free}) nie obejmują modelu {model}.",
   "status.agent.creditsHoldAgentsOff": "Agenci na tym serwerze nie mogą używać kredytów.",
   "status.agent.screenCapturePermissionNext":
     "Potem macOS może poprosić cię o zezwolenie OpenBot na nagrywanie ekranu.",
@@ -174,6 +182,8 @@ export const messages = {
   "status.agent.newAgentFolders": "Utwórz agenta {agent} i pozwól mu zmieniać pliki w {folders}.",
   "status.agent.feedbackPreparing": "Przygotowywanie zgłoszenia…",
   "status.agent.feedbackSending": "Wysyłanie opinii do zespołu OpenBot…",
+  "status.agent.workflowCreate": "Utwórz przepływ pracy {title} z podanymi krokami.",
+  "status.agent.workflowChange": "Zmień przepływ pracy {title} zgodnie z listą.",
   "status.agent.workflowDelete":
     "Usuń przepływ pracy {title} razem z jego uruchomieniami i wersjami. Jego otwarte kroki zostaną zatrzymane.",
   "status.agent.deleteAgents": "Usuń {agents} razem z ich czatami i plikami. Tej operacji nie można cofnąć.",
@@ -216,6 +226,10 @@ export const messages = {
   "status.agent.meetStepOpen": "Otwieranie spotkania.",
   "status.agent.meetStepName": "Wpisywanie nazwy gościa {guest}.",
   "status.agent.meetStepRequest": "Wysyłanie prośby o dostęp do Google Meet jako {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet odrzucił gościa i nie podał powodu. Wybierz „Reconnect”, aby spróbować ponownie.",
+  "status.agent.meetRecorded":
+    "Google Meet nagrywa lub transkrybuje tę rozmowę, więc agent nie może dołączyć. Poproś gospodarza o zatrzymanie nagrywania lub transkrypcji, a potem wybierz „Reconnect”.",
   "status.agent.meetNotStarted": "Rozmowa Google Meet się nie rozpoczęła. Spróbuj ponownie za kilka minut.",
   "status.agent.meetStoppedAt": "Połączenie z Google Meet zatrzymało się na tym etapie: {detail}",
   "status.agent.meetStoppedWaiting":

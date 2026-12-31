@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { CustomProviderConfig } from "../src/backend/opencode-config";
+import { type CustomProviderConfig, OPENCODE_PROFILE_CONFIG, openCodeConfigEnv } from "../src/backend/opencode-config";
 import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
@@ -25,6 +25,9 @@ import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
 const ENDPOINT = "spark";
 const DEFAULT_MODEL = "default-model";
+const LINUX_VARIABLE_BYTES = 131_072;
+const LARGE_ENDPOINTS = 7;
+const LARGE_ENDPOINT_MODELS = 64;
 const AGENT_MODEL = "agent-model";
 const KEYED_ENDPOINT = "vault";
 const KEYED_PATH = "/keyed/v1";
@@ -423,6 +426,7 @@ interface Report {
   efforts?: Record<string, string[]>;
   effortsBeforeList?: Record<string, ModelEfforts>;
   effortsAfterList?: Record<string, ModelEfforts>;
+  largeConfig?: { bytes: number; largestVariable: number; listedModels: number };
   requests: Request[];
   ollamaRequests: string[];
   turns: { reply: string; error: string | null; status: string | null }[];
@@ -874,6 +878,52 @@ try {
     report.turns.push(turn);
     assert.equal(turn.error, null, `The turn failed: ${turn.error}`);
   }
+
+  const largeEndpoints: CustomProviderConfig[] = Array.from({ length: LARGE_ENDPOINTS }, (_, index) => ({
+    ...endpoint,
+    id: `large-${index}`,
+    name: `Large ${index}`,
+    models: Array.from({ length: LARGE_ENDPOINT_MODELS }, (_, model) => ({
+      id: model === 0 ? AGENT_MODEL : `vendor/large-model-${model}`,
+      name: `Modèle “${model}” 😀`,
+      contextWindow: 200_000,
+      maxOutput: 32_000,
+      reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh"],
+    })),
+  }));
+  const largeVariables = Object.entries(openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, () => largeEndpoints, null)).map(
+    ([name, value]) => Buffer.byteLength(`${name}=${value}\0`),
+  );
+  const large = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => largeEndpoints,
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(large);
+  large.start();
+  const largeModels = getArray(await runCauseEffect(large.request("model/list", {}, (value) => value)), "data").filter(
+    (model) => getString(model, "model")?.startsWith("large-"),
+  );
+  report.largeConfig = {
+    bytes: largeVariables.reduce((total, bytes) => total + bytes, 0),
+    largestVariable: Math.max(...largeVariables),
+    listedModels: largeModels.length,
+  };
+  assert.ok(report.largeConfig.bytes > LINUX_VARIABLE_BYTES, "The large config must not fit in one Linux variable.");
+  assert.ok(report.largeConfig.largestVariable <= LINUX_VARIABLE_BYTES, "Linux must accept each variable.");
+  assert.equal(largeModels.length, LARGE_ENDPOINTS * LARGE_ENDPOINT_MODELS, "OpenCode must list each model.");
+  assert.ok(
+    largeModels.some((model) => getString(model, "displayName")?.includes(`Modèle “${LARGE_ENDPOINT_MODELS - 1}” 😀`)),
+    "A model must keep its name.",
+  );
+  const largeThread = await startThread(large, {
+    cwd: workspace,
+    model: `large-${LARGE_ENDPOINTS - 1}/${AGENT_MODEL}`,
+  });
+  const largeTurn = await runTurn(large, largeThread, { text: "Say one word.", timeoutMs: 120_000 });
+  report.turns.push(largeTurn);
+  assert.equal(largeTurn.error, null, `The turn with a large config failed: ${largeTurn.error}`);
 
   for (const vendorId of VENDOR_MODELS) {
     const vendorModel = composedCustomModelId(ENDPOINT, vendorId);

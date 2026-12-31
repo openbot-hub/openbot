@@ -13,6 +13,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
+import { Agent } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
@@ -74,6 +75,7 @@ const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
 const CALL_IDLE_MS = 5 * 60_000;
+const withoutTimeLimits = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
@@ -81,6 +83,9 @@ const SIGN_IN_NEEDED_CODE = -32001;
 const INTERNAL_ERROR_CODE = -32603;
 const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
+const ADDRESS_ID_LENGTH = 16;
+const RELEASED_ADDRESS_ID_LENGTH = 32;
+const PROXY_ADDRESS = /^\/mcp\/([0-9a-f]{16}|[0-9a-f]{32})(?:\/([0-9a-f]{16}|[0-9a-f]{32}))?(?:\?[^#]*)?$/u;
 
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
@@ -136,13 +141,12 @@ export interface McpOAuthProxyOptions {
 export interface McpApprovalPrompt {
   origin: McpCallOrigin;
   serverName: string;
-  serverUrl: string;
   tool: string;
   message: string;
   requestedSchema: DynamicRecord;
 }
 
-type McpApprovalHandler = (
+export type McpApprovalHandler = (
   agentKey: string,
   prompt: McpApprovalPrompt,
   signal: AbortSignal,
@@ -164,6 +168,7 @@ interface McpOAuthProxyClient {
 export interface McpOAuthProxyRoute {
   url: string;
   bearer: string;
+  releasedBearer: string | null;
 }
 
 export class McpOAuthProxy {
@@ -185,14 +190,18 @@ export class McpOAuthProxy {
     this: McpOAuthProxy,
     route: string,
     agentKey: string | null = null,
+    releasedPath: string | null = null,
   ): Effect.fn.Return<McpOAuthProxyRoute, McpOperationError> {
     const { port, secret } = yield* this.#start();
-    const path = agentKey ? `${route}/${agentKey}` : route;
+    const path = addressPath(route, agentKey);
     const bearer = routeBearer(secret, path);
     registerSecretValue(bearer);
+    const releasedBearer = releasedPath === null ? null : routeBearer(secret, releasedPath);
+    if (releasedBearer !== null) registerSecretValue(releasedBearer);
     let attempt = this.#attempts.get(path) ?? 0;
     if (this.#failedStarts.delete(path)) this.#attempts.set(path, ++attempt);
-    return { url: `http://127.0.0.1:${port}/mcp/${path}${attempt > 0 ? `?attempt=${attempt}` : ""}`, bearer };
+    const url = `http://127.0.0.1:${port}/mcp/${path}${attempt > 0 ? `?attempt=${attempt}` : ""}`;
+    return { url, bearer, releasedBearer };
   });
 
   failedStart(route: string): boolean {
@@ -299,11 +308,15 @@ export class McpOAuthProxy {
     if (port === null || secret === null || !allowedHost(request.headers.host, port)) return refuse(response, 403);
     const controller = new AbortController();
     response.once("close", () => controller.abort());
-    const [, route, agentKey] =
-      /^\/mcp\/([0-9a-f]{32})(?:\/([0-9a-f]{32}))?(?:\?[^#]*)?$/u.exec(request.url ?? "") ?? [];
-    if (!route) return refuse(response, 403);
-    const path = agentKey ? `${route}/${agentKey}` : route;
-    if (!authorized(request, routeBearer(secret, path))) return refuse(response, 403);
+    const [, sentRoute, sentAgentKey = null] = PROXY_ADDRESS.exec(request.url ?? "") ?? [];
+    if (!sentRoute) return refuse(response, 403);
+    const sentPath = addressPath(sentRoute, sentAgentKey);
+    const bearer = routeBearer(secret, sentPath);
+    if (!authorized(request, bearer)) return refuse(response, 403);
+    const route = sentRoute.slice(0, ADDRESS_ID_LENGTH);
+    const agentKey = sentAgentKey?.slice(0, ADDRESS_ID_LENGTH) ?? null;
+    const path = addressPath(route, agentKey);
+    if (path !== sentPath) registerSecretValue(bearer);
     const method = request.method ?? "";
     if (method !== "POST" && method !== "GET" && method !== "DELETE") {
       response.writeHead(405, { allow: "POST, GET, DELETE" });
@@ -316,7 +329,7 @@ export class McpOAuthProxy {
       if ("reason" in read) return refuseLargeRequest(response, read.id, refusalMessage(read.reason));
       const initialize = read.body !== null && initializeRequest(read.body, request) !== null;
       const start = { answered: false };
-      const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
+      const relay = this.#relay(request, response, method, read, route, agentKey, controller, start);
       if (!initialize) return yield* relay;
       yield* relay.pipe(
         Effect.ensuring(
@@ -822,7 +835,6 @@ export class McpOAuthProxy {
           {
             origin: approval.origin,
             serverName: target.name?.trim() || new URL(target.url).hostname,
-            serverUrl: target.url,
             tool: call.name,
             message: form.message,
             requestedSchema: form.requestedSchema,
@@ -947,16 +959,35 @@ function onRoute(path: string, route: string): boolean {
   return path === route || path.startsWith(`${route}/`);
 }
 
+function addressPath(route: string, agentKey: string | null): string {
+  return agentKey ? `${route}/${agentKey}` : route;
+}
+
 function routeBearer(secret: string, route: string): string {
   return createHmac("sha256", secret).update(route).digest("base64url");
 }
 
+function routeId(mcpServerId: string, url: string, length: number): string {
+  return createHash("sha256").update(`${mcpServerId}\u0000${url}`).digest("hex").slice(0, length);
+}
+
+function agentKeyId(agentId: string, length: number): string {
+  return createHash("sha256").update(`agent\u0000${agentId}`).digest("hex").slice(0, length);
+}
+
 export function mcpOAuthProxyRoute(mcpServerId: string, url: string): string {
-  return createHash("sha256").update(`${mcpServerId}\u0000${url}`).digest("hex").slice(0, 32);
+  return routeId(mcpServerId, url, ADDRESS_ID_LENGTH);
 }
 
 export function mcpOAuthProxyAgentKey(agentId: string): string {
-  return createHash("sha256").update(`agent\u0000${agentId}`).digest("hex").slice(0, 32);
+  return agentKeyId(agentId, ADDRESS_ID_LENGTH);
+}
+
+export function mcpOAuthProxyReleasedPath(mcpServerId: string, url: string, agentId: string | null): string {
+  return addressPath(
+    routeId(mcpServerId, url, RELEASED_ADDRESS_ID_LENGTH),
+    agentId === null ? null : agentKeyId(agentId, RELEASED_ADDRESS_ID_LENGTH),
+  );
 }
 
 interface ClientInfo {
@@ -1085,6 +1116,7 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
         headers: currentHeaders,
         ...(body ? { body } : {}),
         ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: withoutHeaderLimit } : {}),
+        ...(idleMs > CALL_IDLE_MS ? { dispatcher: withoutTimeLimits } : {}),
         redirect: "manual",
       },
       controller,

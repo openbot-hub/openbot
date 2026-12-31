@@ -983,13 +983,13 @@ it.
 | Cancelled, interrupted, or failed | Stay open. Completion clears the control session only. |
 | Retry | Same thread and agent, so the same tabs are still reachable. |
 | Restart | Restored from the browser's own state file. A tab loads its page only when a person shows it or an agent uses it, the selected tab too. |
-| Not shown and idle 2 min | Stays open and loaded, but its page is frozen with `Page.setWebLifecycleState`: timers, animation and scripts stop. The next use (agent call, preview, live view, takeover or recording) makes it active again first. A tab that a page opened (a `target=_blank` link or `window.open`) is frozen too. A tab with an open dialog or a pending restore, a tab with a live link to its opener, and a tab that has such a linked tab are not frozen. On Linux a hidden tab stays visible to its page, so only the freeze stops its media. |
+| Not shown and idle 2 min | Stays open and loaded, but its page is frozen with `Page.setWebLifecycleState`: timers, animation and scripts stop. The next use (agent call, preview, live view, takeover or recording) makes it active again first. A tab that a page opened (a `target=_blank` link or `window.open`) is frozen too. A tab with an open dialog or a pending restore, a tab with a live link to its opener, and a tab that has such a linked tab are not frozen. A tab whose page sends a file, or sent one in the last 2 min, counts as in use (`#tabInUse`), so an upload that a person started can finish, and the idle time starts after it: a request counts when its body has a file, a blob or 256 KB of data (`sendsFile`), so small regular text messages do not keep a tab awake (#45318). On Linux a hidden tab stays visible to its page, so only the freeze stops its media. |
 | Selected, but the main window is hidden or minimized for 2 min, or the app is hidden on macOS | Frozen in the same way, but it does not go to sleep or close. It runs again when the window shows. A tab that a person watches from another device is not frozen. A tab whose page sends data (`POST`, `PUT` or `PATCH`), or sent data in the last 2 min, is not frozen, so an upload can finish. |
 | Not shown, 15 s after the turn of its agent ends | Frozen in the same way, if no chat that owns or shares the tab runs a turn and its page sent no data in these 15 s. |
 | Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The page first runs its own `beforeunload`, so a site such as Discord can save its sign-in. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
 | Close the selected tab while the browser is hidden | The replacement stays asleep until a person shows it or an agent uses it. |
 | Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed, pasted or dropped text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |
-| More than 3 idle tabs loaded | The least recently used ones beyond 3 sleep as above once they are idle for 2 min. A tab in use (shown to a person, busy, held, recording, playing audio, or with a secret) does not count. |
+| More than 3 idle tabs loaded | The least recently used ones beyond 3 sleep as above once they are idle for 2 min. A tab in use (shown to a person, sending a file, busy, held, recording, playing audio, or with a secret) does not count. |
 | Agent deleted | That agent's tabs are closed, including a legacy tab holding only its thread id. Its own browser session is cleared. |
 | Browser profile changed | That agent's tabs are closed. Its next tab opens in the profile it chose. Both profiles keep their data. |
 | Profile cleared or deleted | Every tab in that profile is closed, then its data is cleared. |
@@ -1032,6 +1032,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+The reload then sets the page environment with a limit of 10 seconds. A page that crashes again or does not
+answer gives no reply to that CDP command, and without the limit the tab queue stayed blocked.
 A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
 refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
@@ -1369,6 +1371,14 @@ asks the agent to wait for the result. The agent can request takeover again for 
 needs a person.
 A browser HTTP sign-in prompt and a `sign-in-blocked` request go directly to the user.
 
+A message from the user that joins the turn releases the agent while a takeover or secret card waits
+(`releaseTakeoversForUserMessage`). A message that stays in the queue does not, until the user steers it. A message that
+comes before the card shows releases the agent when it shows, so a refusal still reaches the agent. The call returns `waiting` with a note to answer the message first, so the agent
+reads the message at once. The card stays open, also after later messages (`keptAfterMessage`), and its result arrives as the
+user's next message. Only the user, a Stop of that turn or the one-hour limit closes it. A routine run, a channel and a
+connected chat app keep the wait, because they cannot take a late answer from the user's message.
+`scripts/browser-takeover-deadline-e2e.ts` checks this.
+
 `openbot_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
 secret-request metadata. The attention registry creates a fresh request ID and owns the pending
 response. The secret travels through a dedicated typed IPC endpoint or the optional
@@ -1450,6 +1460,12 @@ CAPTCHA vendor, or an element or text that holds the password touches the box, a
 after the capture. It cannot see a password that the page draws on a canvas, in a picture or in a closed
 shadow root. The `secret-handoff` scenario of `bun run test:browser` covers it and writes
 `.openbot-build/browser-captcha-after-password.json`.
+A file that the page downloads during the entry, or while it keeps a password, is saved, and the next
+browser tool result gives its path, as for each other download. The tab diagnostics do not get that download
+or its address. When the suggested file name holds a submitted secret (also with other letter case or with
+special characters replaced), OpenBot saves the file as `download-<time>` with its extension. The host makes
+this check when the download starts, because a new document clears the submitted values
+(`fileNameHoldsSecret`). The `downloads` part of `secret-handoff` covers it.
 The user's live view and takeover stay. The tab refuses a navigation, redirect or popup whose address
 holds the password (as a whole address value when the password is shorter than 8 characters), adds a
 load diagnostic for it, and does not save such an address. For a frame on HTTPS and on the same site
@@ -1504,3 +1520,22 @@ allow" there saves the limits on the card and then accepts the approval, which a
 the owner can answer the approval, so only the owner sees "Always allow". An admin can set the limits
 in the Vault, where an admin can also show, change and delete the card. The phone shows the plain
 approval, and sets the limits in the Vault item form.
+
+### The live view after a card fill
+
+The user's live view and takeover stay open after a fill, so a person can answer a CAPTCHA or a bank check
+(3-D Secure). `browser-card-mask.ts` covers the card in the page itself. The agent's screenshots, snapshot
+images, recordings and evaluation, and the tab preview, stay refused until a main-frame navigation.
+
+- The host puts the mask on each target field before it types. A filled field shows dots until the document
+  goes, also when the page changes its type or style. The desktop app's own browser shows the same dots.
+- The mask runs in the automation world of each frame whose origin got the number or the security code. No
+  other frame, such as the frame of the bank, gets the card. It also covers text and fields in which the page
+  repeats the full number or the security code, before the page paints them.
+- The live view pauses during the fill and when a card frame loads a new document. It starts again when each
+  card frame has the mask. If the mask cannot start, the view stays refused, and a new view tries again.
+  The view also stays refused when the card is in a sandboxed frame with no origin of its own.
+- A covered value cannot be copied, cut or dragged, and the view does not send it to the viewer's clipboard.
+- The mask cannot see a number that the page draws on a canvas, in a picture or in a closed shadow root.
+
+`bun scripts/browser-card-smoke.ts` (phase `covered-view`) compares each view picture with dots.

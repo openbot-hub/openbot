@@ -1839,7 +1839,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Quais transações deste mês estão sem comprovante ou sem nota?",
   "marketplace.plugin.metaAds.tagline": "Campanhas de anúncios no Facebook e no Instagram",
   "marketplace.plugin.metaAds.description":
-    "Se o Facebook mostrar “App inactive”, a sua conta não pode se conectar através deste app de login. Pergunte ao administrador do seu servidor se a sua organização tem um app Meta aprovado. Com acesso, os agentes podem ler os resultados de campanhas, conjuntos de anúncios e anúncios e rascunhar mudanças nas campanhas das contas de anúncios que você gerencia.",
+    "Os agentes podem ler os resultados de campanhas, conjuntos de anúncios e anúncios e rascunhar mudanças nas campanhas das contas de anúncios que você gerencia.",
   "marketplace.plugin.metaAds.app":
     "Relatórios e gestão de campanhas, através do servidor MCP da Meta com login pelo navegador.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2804,7 +2804,7 @@ export const messages = {
     "Exclui esta habilidade da biblioteca de habilidades. Os agentes que a têm também a perdem.",
   "marketplace.skills.library.confirmTitle": 'Excluir "{name}"?',
   "marketplace.skills.library.confirmDescription":
-    "Isto exclui a habilidade da biblioteca de habilidades. Não é possível desfazer.",
+    "Isto exclui a habilidade da biblioteca de habilidades. Se o chat do fluxo de trabalho a tiver, também a perde. Não é possível desfazer.",
   "marketplace.skills.library.confirm": "Excluir habilidade",
   "marketplace.skills.library.removedFrom": { one: "Removida de {count} agente", other: "Removida de {count} agentes" },
   "marketplace.skills.library.unused": "Em nenhum agente",
@@ -2817,7 +2817,7 @@ export const messages = {
     other: "Excluir {count} habilidades?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Nenhum agente tem estas habilidades. Isto as exclui da biblioteca de habilidades. Não é possível desfazer.",
+    "Isto exclui estas habilidades da biblioteca de habilidades. Se o chat do fluxo de trabalho tiver alguma delas, também a perde. Não é possível desfazer.",
   "marketplace.skills.library.confirmMany": { one: "Excluir {count} habilidade", other: "Excluir {count} habilidades" },
   "marketplace.notice.agentAdded": "{name} foi adicionado.",
   "marketplace.notice.agentUpdated": "{name} foi atualizado.",

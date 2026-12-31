@@ -54,6 +54,7 @@ interface Seen {
   text?: string;
   id?: string;
   phase?: string;
+  kept?: true;
 }
 
 interface Report {
@@ -75,6 +76,7 @@ interface Report {
   limits?: { name: string; notice: string; texts: string[] }[];
   fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
   stepAfterReply?: Record<"promptStaysOpen" | "promptEnds", { answers: string[]; notes: string[] }>;
+  replyDuringCommand?: Record<"oneMessage" | "twoMessages", { answers: string[]; notes: string[] }>;
   typedCompact?: { steerRefusal: string; sessionsWhileBusy: number; sessionsAfter: number; nextPrompt: string };
   vibeOwnWork?: Record<string, { disabledTools: string; held: boolean[]; seen: Seen[] }>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
@@ -108,7 +110,8 @@ function record(client: AgentClient, thread: string): Seen[] {
       const text = getString(params.item, "text");
       const id = getString(params.item, "id") ?? "";
       const phase = getString(params.item, "phase") ?? "";
-      if (text) seen.push({ method: "item/completed", text, id, phase });
+      const kept = getRecord(params, "item")?.keptNote === true ? { kept: true as const } : {};
+      if (text) seen.push({ method: "item/completed", text, id, phase, ...kept });
     }
   });
   return seen;
@@ -842,6 +845,95 @@ async function stepAfterReply(promptStaysOpen: boolean): Promise<{ answers: stri
   }
 }
 
+async function replyBeforeUnreportedEnd(): Promise<Seen[]> {
+  const { client, log, thread } = await open("unreported-end", { FAKE_UNREPORTED_END: "1" });
+  const seen = record(client, thread);
+  const turnId = await startTurn(client, thread, false);
+  await waitFor(async () => (await lists(log)) > 0, "the thread waits for its command");
+  await runCauseEffect(
+    client.request(
+      "turn/steer",
+      {
+        threadId: thread,
+        expectedTurnId: turnId,
+        clientUserMessageId: "delivery-steps",
+        steerDuringCommand: true,
+        input: [{ type: "text", text: "Are the orders paid? Answer in steps", text_elements: [] }],
+      },
+      (value) => value,
+    ),
+  );
+  const listedAtReply = await lists(log);
+  await waitFor(async () => (await lists(log)) > listedAtReply + 1, "the thread waits again after the reply");
+  const sessionId = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "prompt")?.sessionId ?? "";
+  await writeFile(join(finishDir, sessionId), "");
+  await waitFor(() => seen.some((entry) => entry.text === "The command finished."), "the wake prompt gets its report");
+  assert.deepEqual(
+    seen.filter((entry) => entry.kept).map((entry) => entry.text),
+    ["All 12 orders are paid."],
+    "The reply must stay in the chat when the CLI does not report the end of the command.",
+  );
+  return seen;
+}
+
+async function replyDuringCommand(asksAgain: boolean): Promise<{ answers: string[]; notes: string[] }> {
+  const name = asksAgain ? "replies-during-command" : "reply-during-command";
+  const { service, store, database, log, close } = await openService(name, {});
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Steps after a reply",
+        description: "Answers a message while its command runs.",
+        avatarSeed: name,
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const prompts = async () => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
+    const texts = (itemType: string) =>
+      database
+        .readConversationPage(agent.id, store.get(agent.id)?.threadId ?? "", { type: "latest" }, 50)
+        .messages.filter((message) => message.author === "assistant" && message.itemType === itemType)
+        .map((message) => message.text.trim());
+    await waitFor(async () => (await prompts()).length === 1, "the first prompt reaches the agent");
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Are the orders paid? Answer in steps" }));
+    await waitFor(() => texts("commentary").length === 2, "the reply to the message is followed by a step");
+    if (asksAgain) {
+      await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Answer the second" }));
+      await waitFor(() => texts("final_answer").includes("Answer to second."), "the second message gets its answer");
+    }
+    const sessionId = (await prompts())[0]?.sessionId ?? "";
+    await writeFile(join(finishDir, `${sessionId}.end`), "");
+    await waitFor(
+      () =>
+        texts("final_answer").includes("The command finished by itself.") &&
+        database.readActiveTurnId(agent.id, store.get(agent.id)?.threadId ?? "") === null,
+      "the turn with the command report ends",
+    );
+    const shown = { answers: texts("final_answer"), notes: texts("commentary") };
+    assert.deepEqual(
+      shown,
+      {
+        answers: [
+          "The report is ready.",
+          "I check the orders.",
+          "All 12 orders are paid.",
+          ...(asksAgain ? ["Answer to second."] : []),
+          "The command finished by itself.",
+        ],
+        notes: ["The orders are read."],
+      },
+      "The last text before the command ends must stay in the chat, and the notes before it stay in the steps.",
+    );
+    return shown;
+  } finally {
+    await close();
+  }
+}
+
 async function typedCompactInBusyChat(): Promise<NonNullable<Report["typedCompact"]>> {
   const { service, mailbox, store, database, log, close } = await openService("typed-compact", {});
   try {
@@ -907,6 +999,10 @@ async function serviceCases() {
     promptStaysOpen: await stepAfterReply(true),
     promptEnds: await stepAfterReply(false),
   };
+  report.replyDuringCommand = {
+    oneMessage: await replyDuringCommand(false),
+    twoMessages: await replyDuringCommand(true),
+  };
   report.fullChat = await commandInFullChat();
   report.typedCompact = await typedCompactInBusyChat();
   const limited = "RESOURCE_EXHAUSTED (code 429): 5-hour third-party usage limit reached.";
@@ -940,6 +1036,7 @@ try {
     refusedMessageDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse"),
     lateRefusalDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse-late"),
     messageWhileAnswerStreams,
+    replyBeforeUnreportedEnd,
     teammateTurn: teammateTurnDuringCommand,
     quietRun: () => quietRunsDuringCommand("quiet"),
     questionAfterQuietTurn,

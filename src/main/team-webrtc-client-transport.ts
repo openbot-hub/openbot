@@ -303,6 +303,7 @@ class TeamClientBridge extends Context.Service<
     connect(...args: Parameters<TeamWebRtcBridge["connect"]>): Effect.Effect<void, RemoteWorkflowError>;
     moveSignal(...args: Parameters<TeamWebRtcBridge["moveSignal"]>): Effect.Effect<void, RemoteWorkflowError>;
     disconnect(hostId: string): Effect.Effect<void, RemoteWorkflowError>;
+    confirmSignIn(hostId: string): Effect.Effect<void, RemoteWorkflowError>;
     readLink(hostId: string): Effect.Effect<TeamWebRtcLinkReading | null, RemoteWorkflowError>;
   }
 >()("openbot/main/TeamClientBridge") {}
@@ -379,6 +380,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         connect: (...args) => options.bridge.connect(...args),
         moveSignal: (...args) => options.bridge.moveSignal(...args),
         disconnect: (hostId) => options.bridge.disconnect(hostId),
+        confirmSignIn: (hostId) => options.bridge.confirmSignIn(hostId),
         readLink: (hostId) => options.bridge.readLink(hostId),
       }),
     );
@@ -1933,16 +1935,26 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.catch(() => Effect.void));
       return;
     }
-    const authentication = active.authentication;
     if (!binding) {
       this.#failProtocol(hostId, "The WebRTC channel binding is unavailable.");
       return;
     }
-    if (!authentication || authentication.started) return;
+    const authentication = active.authentication;
+    if (!authentication || active.connected) return;
+    if (authentication.started) {
+      if (authentication.binding?.localFingerprint === binding.localFingerprint) return;
+      authentication.clientNonce = yield* remoteDecode(() => randomBytes(32).toString("base64url"));
+      authentication.completed = false;
+      authentication.hostNonce = null;
+      authentication.inline = false;
+      authentication.earlyEvents = [];
+      authentication.earlyEventCharacters = 0;
+    }
     authentication.started = true;
     authentication.binding = binding;
     const ticketRefresh = active.ticketRefresh;
     if (ticketRefresh) yield* Deferred.await(ticketRefresh);
+    if (authentication.binding !== binding) return;
     const transcript = teamProtocolV2AuthenticationTranscript({
       hostId,
       sessionId: active.sessionId,
@@ -1996,6 +2008,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     active.connecting = null;
     active.capabilityListAcknowledged = acknowledgedCapabilities;
     this.#mark(hostId, "auth");
+    void Effect.runPromise(
+      this.#owned(TeamClientBridge.use((bridge) => bridge.confirmSignIn(hostId)).pipe(Effect.ignore)),
+    ).catch(() => undefined);
     this.#sendEventAck(hostId);
     this.emit("connected", hostId, initialSyncAccepted);
   }

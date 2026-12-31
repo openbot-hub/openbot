@@ -172,6 +172,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
   const pageHtml = () => (previewKind() === "text" ? props.pageHtml : null) ?? null;
   const hasPage = () => pageHtml() !== null || pageUrl() !== null;
+  const pageKey = () => pageUrl() ?? pageHtml();
+  const [blankPage, setBlankPage] = createSignal<string | null>(null);
+  const pageBlank = () => hasPage() && !rawSource() && blankPage() === pageKey();
   const tooLarge = () => {
     const preview = file();
     return (
@@ -305,6 +308,17 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const resizeDefaultPanel = () => {
     setPanelWidth(Math.round(Math.min(props.maxWidth(), Math.max(PANEL_MIN, props.readWidth()))));
   };
+
+  const openExternallyButton = () => (
+    <Button
+      variant="outline"
+      type="button"
+      loading={busy("open")}
+      onClick={() => runToolbarAction("open", props.onOpenExternally)}
+    >
+      {t("preview.unsupported.openExternally")}
+    </Button>
+  );
 
   return (
     <aside
@@ -492,11 +506,20 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             onContext={props.onPageContext}
             onMessage={props.onPageMessage}
             onCopyText={props.onPageCopyText}
+            onBlank={(blank) => setBlankPage(blank ? pageKey() : null)}
             isAppShortcut={props.isPageAppShortcut}
             quoteShortcut={props.quoteShortcut}
             macWindowControls={props.macWindowControls}
             remoteContent={props.remoteContent}
           />
+        </Show>
+        <Show when={pageBlank()}>
+          <div class="file-preview-unsupported file-preview-blank-page" role="status">
+            <File />
+            <strong>{t("preview.unsupported.title")}</strong>
+            <span>{t("preview.blankPage.description")}</span>
+            <Show when={props.allowExternalOpen !== false}>{openExternallyButton()}</Show>
+          </div>
         </Show>
         <Show when={showsSourceText()}>
           <FileSourceText
@@ -574,14 +597,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
                     ? t("preview.tooLarge.description")
                     : t("preview.unsupported.description")}
               </span>
-              <Button
-                variant="outline"
-                type="button"
-                loading={busy("open")}
-                onClick={() => runToolbarAction("open", props.onOpenExternally)}
-              >
-                {t("preview.unsupported.openExternally")}
-              </Button>
+              {openExternallyButton()}
             </Show>
           </div>
         </Show>

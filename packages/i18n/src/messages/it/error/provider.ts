@@ -370,6 +370,8 @@ export const messages = {
     "Questo modello non può leggere un file o un'immagine in questa chat. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Invia di nuovo il messaggio senza il file, oppure scegli un modello che legge i file. Se hai aggiunto questo modello a un provider personalizzato, deseleziona «Immagini» in «Accetta» nelle sue impostazioni.",
   "error.provider.opencodeOutOfMemory":
     "Il server del modello ha esaurito la memoria per questa chat. Avvia una nuova chat, oppure carica il modello con un contesto più corto e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Il server del modello non ha più contesto libero, probabilmente perché altre chat lo usavano nello stesso momento. Attendi che finiscano, poi riprova. Se succede di nuovo e gestisci tu il modello, caricalo con un contesto più lungo.",
   "error.provider.opencodeContextTooSmall":
     "Questa chat non entra nella finestra di contesto del modello. In Ollama o LM Studio, carica il modello con un contesto più lungo e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot. Oppure scegli un modello più grande.",
   "error.provider.customEndpointContextTooSmall":
@@ -484,6 +486,8 @@ export const messages = {
     "{provider} ha eseguito alcuni passaggi, ma non ha risposto. Chiedi all'agente cosa ha fatto prima di riprovare.",
   "error.provider.routineNoReport":
     "{provider} ha eseguito alcuni passaggi, ma non ha inviato alcun report. Apri l'esecuzione per vedere cosa ha fatto l'agente prima di eseguire di nuovo la routine.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} ha svolto del lavoro, ma non ha scritto alcuna risposta per questo passaggio. Apri la chat dell'agente per vedere cosa ha fatto prima di eseguire di nuovo il passaggio.",
   "error.provider.acpRefusedNoReason": "{provider} si è fermato senza risposta. Invia di nuovo il messaggio.",
   "error.provider.channelNoAnswer":
     "{provider} ha terminato il turno senza risposta. Nel canale, fai clic su Continua per eseguire di nuovo l'attività, o su Riassegna per darla a un altro membro.",
@@ -571,6 +575,8 @@ export const messages = {
     "Cursor non è riuscito a connettersi al suo server con il tuo accesso. Controlla la connessione a Internet, poi accedi di nuovo a Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub non consente a questo account di usare la CLI di Copilot. Accedere di nuovo non risolve il problema. Chiedi all’amministratore della tua organizzazione GitHub di attivare il criterio della CLI di Copilot, oppure controlla il tuo piano Copilot.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor non ha restituito alcun risultato per questo comando. Potrebbe non essere stato eseguito.",
   "error.provider.cursorNoModels":
     "Cursor non ha inviato l’elenco dei modelli. Scegli «Connetti» per accedere di nuovo a Cursor. Se questo messaggio resta, controlla che il tuo piano Cursor includa dei modelli.",
   "error.provider.geminiNoModels":
@@ -678,6 +684,8 @@ export const messages = {
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene un messaggio vuoto. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.duplicateToolResult":
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene due risultati per una sola chiamata a uno strumento. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
+  "error.provider.incompleteToolCall":
+    "Il modello non ha accettato questa chat, perché una chiamata a uno strumento nella sua cronologia salvata è incompleta. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.codexHistoryItemMissing":
     "Codex non ha potuto continuare questa chat, perché manca un elemento nella sua cronologia salvata. OpenBot ha avviato una nuova sessione di Codex con la cronologia della chat. Riprova.",
   "error.provider.codexHistoryStepIncomplete":

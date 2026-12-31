@@ -13,6 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
+import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -51,6 +52,7 @@ import {
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
+  usesTinyAsrBeforeWhisper,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -75,6 +77,7 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { isStudioExploreApp, type StudioExploreApp } from "@openbot/contracts/studio-explore";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
@@ -332,7 +335,12 @@ import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
-import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
+import {
+  applicationBundlePath,
+  applicationIconName,
+  isMacOs27OrLater,
+  resetMacPermission,
+} from "./computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 import {
   COMPUTER_USE_ACTION_MAX_AGE_MS,
@@ -386,9 +394,8 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailArrivalDelivery, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
-import type { EmailArrival } from "./email/email-watcher";
 import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
@@ -439,7 +446,7 @@ import {
 } from "./hosted-server-bootstrap";
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
-import { HostedSiteDesktopService } from "./hosted-site-service";
+import { HOSTED_SITE_ACTIVATE_TIMEOUT_MS, HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
@@ -502,6 +509,7 @@ import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
+import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
@@ -517,6 +525,7 @@ import {
   createDynamicIslandWindow,
   createScreenAskWindow,
   createSelectionSpeechWindow,
+  createWisperWindow,
   describeWindowState,
   loadAgentDockRenderer,
   loadBrowserDockRenderer,
@@ -526,6 +535,7 @@ import {
   loadScreenAskRenderer,
   loadScreenInkRenderer,
   loadSelectionSpeechRenderer,
+  loadWisperRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
@@ -669,7 +679,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
-import { holdShortcut, watchTalkKey } from "./shortcut-key-state";
+import { holdShortcut, watchKeyDown, watchModifierChordState, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -761,8 +771,10 @@ import { WatchWidgetPushFailure, WatchWidgetPushService } from "./watch-widget-p
 import { hostWebhookDomain, WEBHOOK_DOMAIN_PREFERENCE_FILE } from "./webhook-domain";
 import { WEBHOOK_EVENT_FILES_DIRECTORY, webhookEventFiles } from "./webhook-event-files";
 import { WebhookRelay } from "./webhook-relay";
+import { captureWindowsDisplay } from "./windows-display-capture";
 import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
+import type { WisperController } from "./wisper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
@@ -860,6 +872,7 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  macWindowRepair: 8.4,
   mainStallStack: 8.5,
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -880,6 +893,7 @@ const TEARDOWN_ORDER = {
   agentDock: 20.5,
   screenAsk: 20.6,
   selectionSpeech: 20.7,
+  wisper: 20.72,
   agentTerminals: 20.75,
   machineAlerts: 21,
   themePalettes: 22,
@@ -1140,6 +1154,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   agentDock: AgentDockWindowController | null;
   screenAsk: ScreenAskWindowController | null;
   selectionSpeech: SelectionSpeech | null;
+  wisper: WisperController | null;
   overlayWorkAreas: OverlayWorkAreas | null;
   agentTerminals: AgentTerminals;
   cuaDriver: CuaDriverRuntime;
@@ -1769,10 +1784,14 @@ export async function createApplicationServices({
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
-      displayImage: (display) => {
-        const pixels = captureMacDisplay(display.id);
-        return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
-      },
+      displayPixels: (display) => captureMacDisplay(display.id),
+    }),
+    ...(process.platform === "win32" && {
+      liveImage: (display, fullRes) =>
+        Effect.sync(() =>
+          captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds), fullRes ? Infinity : 1440),
+        ),
+      displayPixels: (display) => captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds)),
     }),
     ...(process.platform === "linux" &&
       inWaylandSession() && {
@@ -1788,7 +1807,10 @@ export async function createApplicationServices({
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
-        onShortcutRecording: (recording) => selectionSpeech?.setShortcutSuspended(recording),
+        onShortcutRecording: (recording) => {
+          selectionSpeech?.setShortcutSuspended(recording);
+          wisper?.setSuspended(recording);
+        },
         screen,
         ...desktopShortcuts,
         hasScreenAccess,
@@ -2363,7 +2385,8 @@ export async function createApplicationServices({
         return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
-      if (isWhisperTurboDownloaded()) return { ...defaults, modelId: "whisper-turbo" };
+      if (!usesTinyAsrBeforeWhisper(localeLanguage) && isWhisperTurboDownloaded())
+        return { ...defaults, modelId: "whisper-turbo" };
     }
     return defaults;
   });
@@ -2621,18 +2644,60 @@ export async function createApplicationServices({
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
   });
+  const exploreAuth = localServerChild ? localServerMarketplace : centralAuth;
+  const exploreServerHeaders = (): Record<string, string> => {
+    if (localServerChild) return {};
+    const hostId = teamStore.getIdentity()?.serverId;
+    const credential = hostId ? centralAuth.hostSiteCredential(hostId) : null;
+    return credential
+      ? { [HOSTED_SITE_HOST_ID_HEADER]: credential.hostId, [HOSTED_SITE_HOST_TOKEN_HEADER]: credential.machineToken }
+      : {};
+  };
+  const decodeExploreApp = (value: unknown): StudioExploreApp => {
+    if (isStudioExploreApp(value)) return value;
+    throw new Error("The App Studio explore response is invalid.");
+  };
   const gameSharing = new StudioGameSharing({
     store: sharedGames,
     agent: (agentId) => store.get(agentId),
     sites: hostedSites,
     folder: join(workspaceData, SHARED_GAME_FOLDER),
     localSites: !app.isPackaged,
-    signedIn: () => centralAuth.hasSession(),
+    signedIn: () => (localServerChild ? localServerMarketplace.signedIn() : centralAuth.hasSession()),
     saveAnswers: (agentId, answers) => store.studioAppData.addAnswers(agentId, answers),
+    exploreApi: {
+      publish: (input) =>
+        exploreAuth.requestAuthorized(
+          "/v1/studio/explore/apps",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...exploreServerHeaders() },
+            body: JSON.stringify(input),
+          },
+          decodeExploreApp,
+          HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
+        ),
+      find: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          { method: "GET", headers: exploreServerHeaders() },
+          decodeExploreApp,
+        ),
+      unpublish: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          {
+            method: "DELETE",
+            headers: exploreServerHeaders(),
+          },
+          () => undefined,
+        ),
+    },
   });
-  centralAuth.on("changed", gameSharing.resumeDeletes);
+  centralAuth.on("changed", gameSharing.signInChanged);
+  localServerMarketplace.onSignedIn(gameSharing.signInChanged);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
-    centralAuth.off("changed", gameSharing.resumeDeletes);
+    centralAuth.off("changed", gameSharing.signInChanged);
     return Effect.runPromise(gameSharing.stop());
   });
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
@@ -2684,7 +2749,7 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
   const computerMemory =
-    hostMemory === null && process.platform === "darwin"
+    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
       ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
       : null;
   if (computerMemory) {
@@ -2711,6 +2776,10 @@ export async function createApplicationServices({
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
   const activeMemory = hostMemory ?? computerMemory;
+  const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
+  macWindowRepair.start();
+  teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
+  const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2737,7 +2806,8 @@ export async function createApplicationServices({
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+    appStoppedDrawing: macWindowRepair.stoppedDrawing,
+    pagePreload: browserPagePreload,
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
       agentMemoryOn(agentId)
@@ -2796,7 +2866,7 @@ export async function createApplicationServices({
   if (detachedBrowserWindow) {
     teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   }
-  const localSignIn = new LocalSignInWindows();
+  const localSignIn = new LocalSignInWindows(browserPagePreload);
   teardown.push(TEARDOWN_ORDER.localSignIn, "the local sign-in window", () => Effect.runPromise(localSignIn.discard()));
   const browserDock =
     mainWindow && desktop
@@ -3410,6 +3480,8 @@ export async function createApplicationServices({
           return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
         },
         revealPath: (path) => shell.showItemInFolder(path),
+        macos27: () => isMacOs27OrLater(process.platform, process.getSystemVersion()),
+        resetPermission: resetMacPermission,
       })
     : null;
   if (computerUsePermissionHelp) {
@@ -3566,10 +3638,10 @@ export async function createApplicationServices({
       server: Boolean(hostedServer || serverModeEnvironment || localServerChild),
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
-        return voice.getModelStatus().pipe(
+        return voice.getRecordingModelStatus().pipe(
           Effect.flatMap((status) =>
             status.phase === "ready"
-              ? voice.transcribe(audio)
+              ? voice.transcribe(audio, undefined, undefined, status.modelId)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
@@ -3701,6 +3773,7 @@ export async function createApplicationServices({
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
+      mcpForwarder: () => providerRuntimes.mcpForwarder(join(agentRuntimeDirectory, "mcp-http-forwarder.mjs")),
       mcpOAuth,
       mcpOAuthProxySettings,
       appVersion: app.getVersion(),
@@ -4320,38 +4393,26 @@ export async function createApplicationServices({
     agentIds: () => service.listAgents().map((agent) => agent.id),
     microsoft: { fetch: sessionFetch },
   });
-  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
-    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
-    const mail = yield* email.readArrival(arrival).pipe(
-      Effect.tap((found) =>
-        found
-          ? Effect.void
-          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
-          return null;
-        }),
-      ),
-    );
-    if (!mail || !workflowsOpen) return;
-    yield* workflowRuntime
-      .receiveEmail(arrival, mail)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
-          ),
-        ),
-      );
-  });
+  const emailArrivalDelivery: EmailArrivalDelivery = {
+    wanted: (arrival) => workflowsOpen && workflowRuntime.matchesEmail(arrival),
+    deliver: (arrival, mail) =>
+      workflowsOpen
+        ? workflowRuntime.receiveEmail(arrival, mail).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+              ),
+            ),
+            Effect.asVoid,
+          )
+        : Effect.void,
+  };
   email.setArrivalListener({
     wants: (accountId) =>
       (workflowsOpen && workflowRuntime.wantsEmail(accountId)) || service.followUps.wantsMail(accountId),
     arrived: (arrivals) => {
       service.followUps.arrived(arrivals);
-      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+      Effect.runFork(email.receiveArrivals(arrivals, emailArrivalDelivery));
     },
   });
   emailHandle = email;
@@ -6057,6 +6118,8 @@ export async function createApplicationServices({
           defaultServerDeleted,
           getLocalHostId: () => teamStore.getIdentity()?.serverId ?? null,
           removedLocalHostId: defaultServer?.removedHostId ?? null,
+          leftHost: (accountId) => teamStore.leftHost(accountId) ?? defaultServer?.leftHost(accountId) ?? null,
+          localServerShared: () => teamStore.sharedWithAnotherAccount,
           isOwnerSignedOutHere: (serverId) => teamStore.isInactiveHost(serverId),
           hostedServers: {
             unavailable: (serverId, wake) => hostedServers.unavailableHost(serverId, wake),
@@ -6353,7 +6416,10 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      read: () => ({
+        agents: service.workingAgents(),
+        quitWarningAgentIds: service.quitWarningAgents().map((agent) => agent.id),
+      }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -6475,6 +6541,11 @@ export async function createApplicationServices({
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
     defaultLanguages: () => [voiceLocale()],
+    autoInstall: {
+      enabled: () => !runsAsServer && voiceServerPreferences.get().server?.routes.dictation !== true,
+      suppressedPath: join(userDataPath, "tinyasr-auto-install-disabled"),
+      beforeStart: () => language.whenSettled(),
+    },
     modelFetch: voiceModelFetch,
   });
   voiceReady.resolve(voice);
@@ -6488,7 +6559,7 @@ export async function createApplicationServices({
     logger.warn("Could not remove the old voice model files.", toLogValue(error)),
   );
   const stopVoiceLanguage = language.subscribe(() => {
-    void Effect.runPromise(voice.refreshDefaultModelStatus());
+    void Effect.runPromise(voice.refreshDefaultModelStatus({ autoInstall: true }));
   });
   teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => {
     stopVoiceLanguage();
@@ -6584,6 +6655,29 @@ export async function createApplicationServices({
   if (selectionSpeech) {
     teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => selectionSpeech.destroy());
   }
+  const wisper: WisperController | null = desktop
+    ? new desktop.WisperController({
+        ...desktopShortcuts,
+        available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
+        screen,
+        watchTalkKey,
+        watchKeyDown,
+        watchModifierChordState,
+        isGlideActive: () => screenAsk?.glideRendererId !== undefined,
+        getMainWindow: windows.getMainWindow,
+        createWindow: (bounds) => createWisperWindow(bounds, language.translate),
+        loadWindow: loadWisperRenderer,
+        pasteText: (input) =>
+          desktop.pasteIntoActiveApp({
+            ...input,
+            clipboard,
+            hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+          }),
+      })
+    : null;
+  if (wisper) {
+    teardown.push(TEARDOWN_ORDER.wisper, "wisper", () => wisper.destroy());
+  }
   const voiceServer = new VoiceServerService({ preferences: voiceServerPreferences, apiKeys: voiceServerKeys });
   voiceServer.on("settings", forwardVoiceServerSettings);
   if (app.isPackaged && updateMetadataAvailable && !isValidSemver(currentVersion)) {
@@ -6609,9 +6703,10 @@ export async function createApplicationServices({
       updaterEnabled = false;
     }
   }
-  const installRecordPath = recordsInstallAttempts(process.platform)
-    ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
-    : null;
+  const installRecordPath =
+    hostedInstaller || recordsInstallAttempts(process.platform)
+      ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
+      : null;
   const notInstalledUpdate = installRecordPath
     ? Effect.runSync(readNotInstalledUpdate(installRecordPath, app.getVersion()))
     : null;
@@ -6657,8 +6752,14 @@ export async function createApplicationServices({
       ? {
           installRecordPath,
           notInstalledUpdate,
-          openDownloadPage: () =>
-            externalLinks.open(DOWNLOAD_URL).pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+          ...(hostedInstaller
+            ? { serverInstaller: true }
+            : {
+                openDownloadPage: () =>
+                  externalLinks
+                    .open(DOWNLOAD_URL)
+                    .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+              }),
         }
       : {}),
     appImagePath,
@@ -6903,6 +7004,19 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the launch publish retry", () =>
       Effect.runPromise(launchPublishRetry.stop()),
     );
+  } else if (localServerChild) {
+    const localPublishRetry = new HostedServerStartRetry({
+      hostPhase: () => (localKeys.published && !host.localServerPublished() ? "error" : host.phase()),
+      startHost: () =>
+        localKeys.published
+          ? host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)))
+          : Effect.void,
+      onError: (message, error) => logger.warn(message, toLogValue(error)),
+    });
+    localPublishRetry.start();
+    teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the publish retry of a server on this computer", () =>
+      Effect.runPromise(localPublishRetry.stop()),
+    );
   }
   const serverMode = serverModeEnvironment
     ? new ServerMode({
@@ -7120,6 +7234,7 @@ export async function createApplicationServices({
     agentDock,
     screenAsk,
     selectionSpeech,
+    wisper,
     overlayWorkAreas,
     agentTerminals,
     cuaDriver,

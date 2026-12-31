@@ -65,11 +65,8 @@ export function ServerWhatsAppContactScreen() {
         isRequired
         editable={!action.busy}
         value={phone}
-        hint={t(
-          invalid
-            ? "mobile.server.connectors.whatsapp.phoneInvalid"
-            : "mobile.server.connectors.whatsapp.phoneDescription",
-        )}
+        hint={t("mobile.server.connectors.whatsapp.phoneDescription")}
+        error={invalid ? t("mobile.server.connectors.whatsapp.phoneInvalid") : undefined}
         onChangeText={(value) => {
           setPhone(value);
           setInvalid(false);

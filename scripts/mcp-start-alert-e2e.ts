@@ -11,12 +11,19 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import { ComputerUseStartAlerts } from "../src/backend/agent/computer-use-start-alerts";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
-import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/agent/provider-diagnostics";
+import { missingChatToolsNote } from "../src/backend/agent/missing-chat-tools";
+import {
+  codexMcpFailureKind,
+  codexMcpFailureText,
+  MCP_PROVIDER_FAILURE_TEXT,
+} from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -173,6 +180,19 @@ async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
   return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started, temporary };
 }
 
+async function codexStartReasons(opened: McpGateway) {
+  const [saved] = opened.list().filter(({ name }) => name === "Design");
+  assert.ok(saved);
+  const note = async () => (await runCauseEffect(opened.test({ config: saved }))).providerNote;
+  opened.recordFailedStart(saved, "access_refused");
+  const refused = await note();
+  opened.recordFailedStart(saved, "timeout");
+  const slow = await note();
+  opened.recordFailedStart(saved, "address_unusable");
+  opened.recordCodexStart(saved);
+  return { refused, slow, started: await note() };
+}
+
 async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
   const withoutToolList = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -319,6 +339,20 @@ try {
   const logger = createOpenBotLogger("mcp-start-alert", () => undefined);
   const store = new McpServerStore(database, logger);
   const sent: { code: string; text: string }[] = [];
+  const longName = "W".repeat(INPUT_LIMITS.agentName);
+  const longTitle = "T".repeat(INPUT_LIMITS.agentTaskTitle);
+  const chatNames: Record<string, { agent: string; thread: string | null }> = {
+    main: { agent: "Alpha", thread: null },
+    thread: { agent: "Alpha", thread: "401 unauthorized /home/me" },
+    longMain: { agent: longName, thread: null },
+    longThread: { agent: longName, thread: longTitle },
+    channel: { agent: "Beta", thread: "Workshop" },
+    sixth: { agent: "Beta", thread: null },
+  };
+  const computerUseAlerts = new ComputerUseStartAlerts(
+    ({ threadId }) => chatNames[threadId] ?? null,
+    ({ code, text }) => sent.push({ code, text }),
+  );
   const opened = new McpGateway({
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
@@ -326,6 +360,7 @@ try {
     logger,
     hooks: {
       emitError: (code, error) => sent.push({ code, text: String(error) }),
+      computerUseNotStarted: (provider, chat) => computerUseAlerts.report(provider, chat),
       refreshAllAgentRuntimes: () => Effect.void,
     },
   });
@@ -414,6 +449,41 @@ try {
   assert.deepEqual(refusal.temporary, { toolCount: 2, error: null }, "A temporary error of the server is no refusal.");
   assert.deepEqual(refusal.started, { toolCount: 2, error: null }, "A start of Codex ends the note.");
 
+  const transport = `${handshake}Send message error Transport [Worker] error: Client error:`;
+  const proxied = (text: string) => `Mcp error: -32001: ${text}`;
+  for (const [cause, kind] of [
+    [`${transport} unexpected server response: HTTP 403: , when send initialize request`, "access_refused"],
+    [`${transport} unexpected server response: HTTP 404: , when send initialize request`, "address_unusable"],
+    [`${transport} Unexpected content type: Some("text/html; body: secret page")`, "address_unusable"],
+    [`${transport} streamable HTTP session expired with 404 Not Found`, "failed"],
+    [`MCP startup failed: ${proxied(sourceText("error.backend.mcpOAuthSignInNeeded"))}`, "sign_in"],
+    [`MCP startup failed: ${proxied(sourceText("error.backend.mcpOAuthRenewalFailed"))}`, "sign_in_not_renewed"],
+    [`${handshake}${proxied(sourceText("error.backend.mcpOAuthRequestRefused"))}`, "access_refused"],
+    [`${handshake}${proxied(sourceText("error.backend.mcpOAuthScopeUnavailable"))}`, "failed"],
+    ["MCP startup failed: Transport closed", "failed"],
+  ] as const) {
+    assert.equal(codexMcpFailureKind(cause), kind, `Codex says "${cause}".`);
+    const text = codexMcpFailureText(kind, LONGEST_NAME);
+    assert.doesNotMatch(text, /HTTP|secret page|Start a new chat/u, "The alert has no raw cause and no empty promise.");
+    if (kind === "sign_in") continue;
+    for (const locale of TRANSLATED_LOCALES) {
+      const shown = userErrorMessage(text, FALLBACK, locale);
+      assert.ok(shown.length <= NOTICE_LIMIT, `The ${locale} notice shows the full ${kind} alert (${shown.length}).`);
+    }
+  }
+  const accessRefused = codexMcpFailureText("access_refused", "Design");
+  const lastStart = sourceText("error.backend.mcpServerLastStartFailed", {
+    provider: "ChatGPT",
+    reason: accessRefused,
+  });
+  assert.deepEqual(await codexStartReasons(opened), { refused: lastStart, slow: undefined, started: undefined });
+  const missing = { state: "missing" as const, tools: ["check"], allTools: true };
+  const reader = { person: true, waitsForBackground: false };
+  const told = missingChatToolsNote(server("Design"), { ...missing, startReason: accessRefused }, reader).text;
+  assert.ok(told.includes(accessRefused), "The agent gets the reason of the failed start.");
+  assert.doesNotMatch(told, /does not know the reason/u);
+  assert.match(missingChatToolsNote(server("Design"), missing, reader).text, /does not know the reason/u);
+
   const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);
   const alertsBefore = sent.length;
   opened.reportDrops("kimi", [{ name: LONGEST_NAME, reason: "tools_left_out", detail: leftOut.join(", ") }]);
@@ -454,6 +524,36 @@ try {
   );
   assert.equal(computerUse.code, "antigravity_computer_use_not_started");
   assert.deepEqual(computerUse.keys, ["error.backend.computerUseNotStarted"]);
+
+  const computerUseTexts = (threadId: string | null) => {
+    sent.length = 0;
+    const drops = startFailure(COMPUTER_USE_MCP_SERVER_NAME, "closed");
+    opened.reportDrops("deepseek", drops, threadId === null ? null : { agentId: "agent", threadId });
+    return sent.map(({ text }) => text);
+  };
+  for (const [threadId, { agent, thread }] of Object.entries(chatNames)) {
+    if (threadId === "sixth") continue;
+    const texts = computerUseTexts(threadId);
+    assert.equal(texts.length, 1, `Chat ${threadId} gets its own alert.`);
+    const text = texts[0] ?? "";
+    assert.deepEqual(matchingSourceKeys(text), [
+      thread === null ? "error.backend.computerUseNotStartedInMainChat" : "error.backend.computerUseNotStartedInThread",
+    ]);
+    for (const name of [agent, thread ?? ""]) assert.ok(text.includes(name.slice(0, 29)), "The alert names the chat.");
+    for (const locale of TRANSLATED_LOCALES) {
+      const shown = userErrorMessage(text, FALLBACK, locale);
+      assert.ok(shown.length <= NOTICE_LIMIT, `The ${locale} notice shows the full alert (${shown.length}).`);
+      assert.ok(shown.includes(agent.slice(0, 29)), `The ${locale} notice names the agent.`);
+    }
+    assert.deepEqual(computerUseTexts(threadId), [], "A chat gets one alert.");
+  }
+  assert.deepEqual(
+    computerUseTexts("sixth").flatMap((text) => matchingSourceKeys(text)),
+    ["error.backend.computerUseNotStarted"],
+    "After five chats in one minute, one general alert replaces the others.",
+  );
+  assert.equal(computerUseTexts(null).length, 1, "A run with no chat gets the general alert.");
+  assert.deepEqual(computerUseTexts(null), [], "A provider gets one general alert for runs with no chat.");
 
   const gitHub = await geminiDrops(
     server(GITHUB_CONNECTOR_MCP_SERVER_NAME, {

@@ -67,6 +67,7 @@ import {
 } from "./../agent-client";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
+import { CLAUDE_MODELS_LISTED } from "./../claude-client";
 import {
   type AgentCliInfo,
   type BundledProviderExecutables,
@@ -95,6 +96,7 @@ import {
   devinMcpServerName,
   grokMcpServerName,
   type McpServerDrop,
+  type McpSessionChat,
   providerMcpServerName,
 } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
@@ -124,6 +126,7 @@ import {
   agentEnvironmentFor,
   antigravityTemp,
   BUILT_IN_PROVIDER_DRIVERS,
+  confinedProcessContext,
   isKeyAccountSupport,
   KIMI_ENV,
   type ProviderClientContext,
@@ -149,7 +152,13 @@ import {
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
-import { CliCodeLoginFailed, type CliCodePrompt, PROMPT_TIMEOUT_MS, startCliCodeLogin } from "./cli-code-login";
+import {
+  CliCodeLoginFailed,
+  type CliCodePrompt,
+  deviceCodePrompt,
+  PROMPT_TIMEOUT_MS,
+  startCliCodeLogin,
+} from "./cli-code-login";
 import { CliLoginFailed, CliLoginFlow, type CliLoginProcess, toCliLoginFailed } from "./cli-login-flow";
 import {
   CodexLoginFlow,
@@ -169,6 +178,7 @@ import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAcc
 import {
   type CodexMcpFailureKind,
   codexMcpFailureKind,
+  codexMcpFailureText,
   createAcpRequestEchoReader,
   isAcpHandlerDiagnostic,
   isGlogBelowErrorDiagnostic,
@@ -661,6 +671,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
+  readonly #unboundComputerUseFailures = new Map<string, AgentProvider>();
+  readonly #reportComputerUseFailure: ((provider: AgentProvider, chat: McpSessionChat | null) => void) | undefined;
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
   readonly #poolInUse = new Map<AgentProvider, string | null>();
   readonly #resetCredits = new WeakMap<AgentClient, number | null>();
@@ -783,6 +795,7 @@ export class ProviderRuntime implements ProviderPort {
     recordCodexMcpStart?: (config: McpServerConfig) => void;
     reportRefusedMcpToolList?: (server: string, text: string) => void;
     mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
+    reportComputerUseFailure?: (provider: AgentProvider, chat: McpSessionChat | null) => void;
     accounts?: ProviderAccountStore;
     idleRelease?: ProviderIdleRelease;
   }) {
@@ -792,6 +805,13 @@ export class ProviderRuntime implements ProviderPort {
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
     this.#conversation = options.conversation;
+    this.#reportComputerUseFailure = options.reportComputerUseFailure;
+    this.#conversation.onThreadBound((threadId) => {
+      const provider = this.#unboundComputerUseFailures.get(threadId);
+      if (!provider) return;
+      this.#unboundComputerUseFailures.delete(threadId);
+      this.#reportComputerUseFailure?.(provider, this.#boundChat(threadId));
+    });
     this.#hooks = options.hooks;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -1106,6 +1126,13 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.off", { provider: agentProviderName(provider) }));
   }
 
+  #requireCliUsed(provider: AgentProvider): void {
+    const runsAnother = BUILT_IN_PROVIDER_DRIVERS.some(
+      (driver) => driver.cliProvider === provider && !this.#off.has(driver.id),
+    );
+    if (!runsAnother) this.requireProviderOn(provider);
+  }
+
   readonly setProviderOn = Effect.fn("ProviderRuntime.setProviderOn")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -1185,12 +1212,18 @@ export class ProviderRuntime implements ProviderPort {
     {
       preferInstalled = true,
       wake = false,
+      requireOn = true,
       agentEnd,
-    }: { preferInstalled?: boolean; wake?: boolean; agentEnd?: Deferred.Deferred<void> | undefined } = {},
+    }: {
+      preferInstalled?: boolean;
+      wake?: boolean;
+      requireOn?: boolean;
+      agentEnd?: Deferred.Deferred<void> | undefined;
+    } = {},
   ) {
     const ended = () => agentEnd !== undefined && Deferred.isDoneUnsafe(agentEnd);
     return yield* Effect.gen({ self: this }, function* () {
-      yield* providerStep(() => this.requireProviderOn(provider));
+      if (requireOn) yield* providerStep(() => this.requireProviderOn(provider));
       if (provider === "acp" && savedCustomAgents(this.#credentials).length === 0) {
         return yield* new ProviderOperationFailed({
           cause: new CodexCliError(sourceText("error.provider.customAgentNone"), "missing"),
@@ -1391,7 +1424,7 @@ export class ProviderRuntime implements ProviderPort {
       const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
-      if (now - lastUsed < limit) continue;
+      if (now - lastUsed < limit && client.outgrewProcess?.() !== true) continue;
       if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
@@ -1402,7 +1435,10 @@ export class ProviderRuntime implements ProviderPort {
         continue;
       }
       if (this.#confinedBusy(confined)) confined.lastUsed = now;
-      if (now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease))
+      if (
+        now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease) &&
+        (confined.lastUsed === now || confined.client.outgrewProcess?.() !== true)
+      )
         continue;
       logger.info("Stopped an idle Workspace only provider process.", {
         provider: confined.client.provider,
@@ -1648,7 +1684,12 @@ export class ProviderRuntime implements ProviderPort {
       mcpServers: () => [],
       ...(accountEnvironment ? { accountEnvironment } : {}),
     };
-    return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, context, confinement);
+    return requireProviderDriver(provider).createClient(
+      cli,
+      this.#requestTimeoutMs,
+      confinedProcessContext(context, confinement),
+      confinement,
+    );
   }
 
   #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
@@ -3297,7 +3338,7 @@ export class ProviderRuntime implements ProviderPort {
               env: { ...cliPathEnvironment(cli), ...signIn.env, ...this.#signInVariables(provider) },
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
-              refusal: signIn.refusal,
+              signInLog: signIn.signInLog,
               folder: signIn.folder,
               ...(fresh
                 ? {
@@ -3852,7 +3893,7 @@ export class ProviderRuntime implements ProviderPort {
         .pipe(toProviderOperationFailed);
     }
     if (codeSignIn.kind === "acp-delegated") {
-      const page = Deferred.makeUnsafe<string>();
+      const prompt = Deferred.makeUnsafe<CliCodePrompt>();
       return yield* this.#cliLogin
         .startCode(
           provider,
@@ -3864,8 +3905,17 @@ export class ProviderRuntime implements ProviderPort {
               methodId: codeSignIn.methodId,
               timeoutMs: codeSignIn.timeoutMs,
               launchProcess: this.#credentials.launchProcess,
-              onSignInUrl: (url) => Deferred.doneUnsafe(page, Effect.succeed(url)),
-            }).pipe(Effect.map(({ child, done }) => linkSignIn(page, child, done))),
+              onSignInUrl: (page, userCode) =>
+                Deferred.doneUnsafe(
+                  prompt,
+                  Effect.succeed(
+                    (userCode ? deviceCodePrompt(page, userCode) : null) ?? {
+                      flow: "link",
+                      verificationUrl: page.href,
+                    },
+                  ),
+                ),
+            }).pipe(Effect.map(({ child, done }) => linkSignIn(prompt, child, done))),
           codeSignIn.timeoutMs,
         )
         .pipe(toProviderOperationFailed);
@@ -4277,8 +4327,10 @@ export class ProviderRuntime implements ProviderPort {
     const waitingSince = Date.now();
     while (true) {
       yield* this.#awaitIdleForUpdate(provider, signal, onWait, waitingSince);
-      const status = yield* this.#runProviderConnectionCommand(provider, () =>
-        this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+      const status = yield* this.#runProviderConnectionCommand(
+        provider,
+        () => this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+        false,
       );
       if (status) return status;
     }
@@ -4326,6 +4378,8 @@ export class ProviderRuntime implements ProviderPort {
     keepsWorkingCopy: boolean,
     waitingSince: number,
   ) {
+    yield* providerStep(() => this.#requireCliUsed(provider));
+    const off = this.#off.has(provider);
     yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -4347,7 +4401,7 @@ export class ProviderRuntime implements ProviderPort {
           throw new Error(sourceText("error.provider.cliSigningIn", { provider: agentProviderName(provider) }));
         if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) return false;
         this.#updatesWhenIdle.delete(provider);
-        this.#setProviderConnectionState(provider, false);
+        if (!off) this.#setProviderConnectionState(provider, false);
         this.#replacingCli.add(provider);
         this.#hooks.onProviderHeld?.(provider);
         recordRestartActivity();
@@ -4360,7 +4414,7 @@ export class ProviderRuntime implements ProviderPort {
           installed = true;
           forgetWindowsLookups();
           this.#bundledExecutables[provider] = executable;
-          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false });
+          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false, requireOn: !off });
           if (cli.source !== "managed" || cli.executable !== executable)
             return yield* new ProviderOperationFailed({
               cause: new Error(
@@ -4369,7 +4423,7 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             });
-          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
+          if (!off) yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
           this.cancelProviderRestart(provider);
           this.#environmentReloadPending.delete(provider);
           this.#environmentReloadWaitsSince.delete(provider);
@@ -4406,7 +4460,7 @@ export class ProviderRuntime implements ProviderPort {
                     }),
                 { cause },
               );
-              if (!keepsCurrent || keptRuns)
+              if (!off && (!keepsCurrent || keptRuns))
                 this.#setProviderConnectionFailure(
                   provider,
                   failure,
@@ -5411,6 +5465,15 @@ export class ProviderRuntime implements ProviderPort {
     }
   });
 
+  noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
+    const cli = this.#cli.get(provider);
+    if (cli?.source !== "managed") return;
+    if (exit && KILLED.test(exit.message) && this.#hooks.lowMemoryStopText?.(provider, exit)) return;
+    if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
+    noteManagedStartFailure(cli.executable);
+    this.#setStatus({});
+  }
+
   #startError(provider: AgentProvider, error: unknown): unknown {
     return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
   }
@@ -5485,7 +5548,10 @@ export class ProviderRuntime implements ProviderPort {
             : driver.createClient(
                 cli,
                 this.#requestTimeoutMs,
-                accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
+                confinedProcessContext(
+                  accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
+                  confinement,
+                ),
                 confinement,
               ),
         ),
@@ -6624,7 +6690,8 @@ export class ProviderRuntime implements ProviderPort {
       if (notification.method === "error") {
         this.#reportTurnSignedOut(client, notification.params);
       }
-      if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
+      if (notification.method === CUSTOM_AGENT_MODELS_LISTED || notification.method === CLAUDE_MODELS_LISTED)
+        this.#relistLateModels(client);
     });
     client.once("exit", (error) => this.#handleExit(client, error));
   }
@@ -6765,13 +6832,29 @@ export class ProviderRuntime implements ProviderPort {
     });
     if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && (client.provider === "codex" || key === config.name))
       this.#reportGitHubToolsFailure(client.provider);
-    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) this.#reportComputerUseFailure(client.provider);
+    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) {
+      const chat = getRecord(params, "chat");
+      const agentId = getString(chat, "agentId");
+      const chatThreadId = getString(chat, "threadId");
+      if (threadId && !this.#conversation.agentForThread(threadId)) {
+        this.#unboundComputerUseFailures.set(threadId, client.provider);
+        const [oldest] = this.#unboundComputerUseFailures.keys();
+        if (oldest !== undefined && this.#unboundComputerUseFailures.size > REPORTED_MCP_FAILURES_LIMIT)
+          this.#unboundComputerUseFailures.delete(oldest);
+      } else {
+        this.#reportComputerUseFailure?.(
+          client.provider,
+          agentId && chatThreadId ? { agentId, threadId: chatThreadId } : this.#boundChat(threadId),
+        );
+      }
+    }
     if (!config || !server) return;
-    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexMcpFailureKind(message) : undefined);
     const signIn =
       getString(params, "failureReason") === "reauthenticationRequired" ||
       isMcpSignInDiagnostic(message) ||
       this.#mcpAwaitsSignIn?.(config) === true;
+    const codexKind = signIn ? "sign_in" : codexMcpFailureKind(message);
+    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexKind : undefined);
     this.#reportMcpServerFailure(client.provider, server, message, signIn, signIn ? null : conversation);
   }
 
@@ -7401,6 +7484,13 @@ export class ProviderRuntime implements ProviderPort {
 
   #relistLateModels(client: AgentClient): void {
     const provider = client.provider;
+    const account = this.#clientAccount(client);
+    if (account && this.#providerAccounts) {
+      Effect.runFork(
+        this.#providerAccounts.readAgentModels(provider, account.id, client).pipe(Effect.forkIn(this.#scope)),
+      );
+      return;
+    }
     if (this.#clients.get(provider) !== client) return;
     if (this.#relisting.has(provider)) {
       this.#lateRelists.add(provider);
@@ -7479,8 +7569,8 @@ export class ProviderRuntime implements ProviderPort {
     signIn = isMcpSignInDiagnostic(message),
     conversation: string | null = null,
   ): void {
-    const failureKind = provider === "codex" ? codexMcpFailureKind : mcpProviderFailureKind;
-    const kind = signIn ? "sign_in" : failureKind(message);
+    const codex = provider === "codex";
+    const kind = signIn ? "sign_in" : codex ? codexMcpFailureKind(message) : mcpProviderFailureKind(message);
     const key = mcpFailureReportKey(provider, server, kind, conversation);
     if (this.#reportedMcpFailures.has(key)) return;
     this.#reportedMcpFailures.add(key);
@@ -7488,7 +7578,9 @@ export class ProviderRuntime implements ProviderPort {
       const [oldest] = this.#reportedMcpFailures;
       if (oldest !== undefined) this.#reportedMcpFailures.delete(oldest);
     }
-    const text = sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
+    const text = codex
+      ? codexMcpFailureText(kind, server)
+      : sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
     if (kind === "sign_in" && this.#reportMcpSignIn) this.#reportMcpSignIn(provider, server, text);
     else if (kind === "refused_list" && this.#reportRefusedMcpToolList) this.#reportRefusedMcpToolList(server, text);
     else this.#emitError("mcp_server_not_started", text);
@@ -7504,14 +7596,11 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  #reportComputerUseFailure(provider: AgentProvider): void {
-    const key = [provider, COMPUTER_USE_MCP_SERVER_ID].join("\u0000");
-    if (this.#reportedMcpFailures.has(key)) return;
-    this.#reportedMcpFailures.add(key);
-    this.#emitError(
-      `${provider}_computer_use_not_started`,
-      sourceText("error.backend.computerUseNotStarted", { provider: agentProviderName(provider) }),
-    );
+  #boundChat(externalThreadId: string | null | undefined): McpSessionChat | null {
+    const agentId = externalThreadId ? this.#conversation.agentForThread(externalThreadId) : undefined;
+    return externalThreadId && agentId && this.#conversation.isChatSession(externalThreadId)
+      ? { agentId, threadId: this.#conversation.publicThreadId(agentId, externalThreadId) }
+      : null;
   }
 
   #recordProviderError(provider: AgentProvider, error: unknown): void {
@@ -7805,18 +7894,18 @@ function capturedLinkSignIn(provider: AgentProvider): boolean {
 }
 
 const startCapturedLinkSignIn = Effect.fnUntraced(function* (cli: AgentCliInfo, command: CliSignInCommand) {
-  const page = Deferred.makeUnsafe<string>();
-  const browser = yield* captureBrowser((url) => {
-    Deferred.doneUnsafe(page, Effect.succeed(url));
+  const prompt = Deferred.makeUnsafe<CliCodePrompt>();
+  const browser = yield* captureBrowser((verificationUrl) => {
+    Deferred.doneUnsafe(prompt, Effect.succeed({ flow: "link", verificationUrl }));
     return Promise.resolve();
   });
   const { child, done } = yield* spawnCliSignIn(cli, command, "global", browser);
   const waiting = yield* Effect.forkScoped(done);
-  return linkSignIn(page, child, Fiber.join(waiting));
+  return linkSignIn(prompt, child, Fiber.join(waiting));
 });
 
 function linkSignIn(
-  page: Deferred.Deferred<string>,
+  prompt: Deferred.Deferred<CliCodePrompt>,
   child: RunningProcess,
   done: CliLoginProcess["done"],
 ): CliLoginProcess {
@@ -7825,7 +7914,7 @@ function linkSignIn(
     child,
     done,
     prompt: Effect.raceFirst(
-      Deferred.await(page).pipe(Effect.map((verificationUrl): CliCodePrompt => ({ flow: "link", verificationUrl }))),
+      Deferred.await(prompt),
       done.pipe(
         Effect.as(null),
         Effect.mapError(

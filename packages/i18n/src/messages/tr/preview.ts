@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Önizleme yok",
   "preview.unsupported.description": "Bu tür dosyalar kendi varsayılan uygulamasıyla açılabilir.",
   "preview.unsupported.openExternally": "Dışarıda aç",
+  "preview.blankPage.description":
+    "Bu sayfanın, önizlemede olmayan dosyalara veya tarayıcı özelliklerine ihtiyacı var. Ajandan burada çalışan bir sürüm yapmasını iste.",
   "preview.tooLarge.title": "Dosya önizleme için çok büyük",
   "preview.tooLarge.description": "Önizleme 100 MB'a kadar çalışır. Bu dosyayı varsayılan uygulamasında açabilirsiniz.",
   "preview.tooLarge.pageDescription":

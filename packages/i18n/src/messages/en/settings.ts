@@ -193,6 +193,8 @@ export const messages = defineMessages("settings", {
   "settings.agentDefaults.value": "Default: {value}",
   "settings.agentDefaults.on": "On",
   "settings.agentDefaults.off": "Off",
+  "settings.agentDefaults.viewOnly": "View only",
+  "settings.agentDefaults.full": "Full",
   "settings.agentDefaults.followDefault": "Default ({value})",
   "settings.agentDefaults.count": "{on} of {total} on",
   "settings.agentDefaults.open": "Open {name}",
@@ -518,6 +520,8 @@ export const messages = defineMessages("settings", {
   "settings.glide.start.screen.title": "Share the screen",
   "settings.glide.start.screen.description":
     "Glide sees and uses the screen as soon as it opens. It does not ask each time.",
+  "settings.glide.voice.title": "Speech recognition",
+  "settings.glide.voice.description": "Glide uses the speech model and languages from Voice settings.",
   "settings.glide.reply.title": "Replies on the screen",
   "settings.glide.replySize.title": "Text size",
   "settings.glide.replySize.description": "Glide uses this size when the model does not choose one.",
@@ -542,6 +546,55 @@ export const messages = defineMessages("settings", {
   "settings.glide.model.automatic": "Automatic",
   "settings.glide.fastMode.title": "Fast mode",
   "settings.glide.fastMode.description": "The model replies sooner and uses more of your plan's usage.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Dictate text into any app on this computer with a shortcut.",
+  "settings.wisper.enable.title": "Enable Wisper",
+  "settings.wisper.enable.description":
+    "Hold or press the talk key anywhere to transcribe your voice and paste it at the cursor.",
+  "settings.wisper.talkKey.title": "Talk key",
+  "settings.wisper.talkKey.description": "Global key combination that starts Wisper in any app.",
+  "settings.wisper.mode.title": "Activation mode",
+  "settings.wisper.mode.description": "Choose whether to hold the key while speaking or press once to start and stop.",
+  "settings.wisper.mode.hold": "Hold to talk",
+  "settings.wisper.mode.toggle": "Press to toggle",
+  "settings.wisper.inputDevice.title": "Microphone",
+  "settings.wisper.inputDevice.description": "Choose which microphone Wisper records from.",
+  "settings.wisper.inputDevice.systemDefault": "System default",
+  "settings.wisper.inputDevice.unavailable": "Unavailable microphone",
+  "settings.wisper.keepMicWarm.title": "Keep microphone warm",
+  "settings.wisper.keepMicWarm.description":
+    "Keep audio capture ready with a short pre-roll buffer so your first word is never cut off.",
+  "settings.wisper.permissions.title": "Permissions",
+  "settings.wisper.permissions.description": "Wisper uses these to hear you and paste text into the active app.",
+  "settings.wisper.microphone.title": "Microphone",
+  "settings.wisper.microphone.description": "Lets Wisper hear your voice.",
+  "settings.wisper.model.section": "Speech model",
+  "settings.wisper.model.title": "Recognition model",
+  "settings.wisper.model.description": "Uses your local or cloud speech model from Voice settings.",
+  "settings.wisper.overlay.section": "Overlay and pasting",
+  "settings.wisper.overlayStyle.title": "Overlay style",
+  "settings.wisper.overlayStyle.description": "Choose what the floating pill shows while you dictate.",
+  "settings.wisper.overlayStyle.full": "Full",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "When idle",
+  "settings.wisper.idleBehavior.description":
+    "Choose whether the pill stays visible with a calm ambient wave or hides into the bottom edge.",
+  "settings.wisper.idleBehavior.ambient": "Ambient wave",
+  "settings.wisper.idleBehavior.hide": "Hide",
+  "settings.wisper.doneHold.title": "Result display time",
+  "settings.wisper.doneHold.description": "How long the pill stays visible after pasting so you can read the speed.",
+  "settings.wisper.doneHold.seconds": "{seconds} s",
+  "settings.wisper.pressEnter.title": "Press Enter after pasting",
+  "settings.wisper.pressEnter.description": "Submit the pasted text immediately in chat apps and forms.",
+  "settings.wisper.keepInClipboard.title": "Keep text in clipboard",
+  "settings.wisper.keepInClipboard.description":
+    "Leave the dictated text on your clipboard instead of restoring what was copied before.",
+  "settings.wisper.pill.sec": "sec",
+  "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.error.microphone": "Could not access the microphone.",
+  "settings.wisper.error.accessibility": "Allow Accessibility to paste text.",
+  "settings.wisper.error.pasteFailed": "Could not paste into the active app.",
+  "settings.wisper.error.transcriptionFailed": "Could not transcribe your voice.",
   "settings.tab.profile.title": "Profile",
   "settings.tab.profile.description": "Manage how you appear in OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -767,6 +820,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.deletion.dialog.deletedSessions": "Your sign-ins on all computers and phones",
   "settings.profile.deletion.dialog.deletedServers":
     "The connection of your servers to OpenBot, your memberships and your open invitations",
+  "settings.profile.deletion.dialog.deletedSites": "Your websites and your apps in Explore",
   "settings.profile.deletion.dialog.kept": "Kept",
   "settings.profile.deletion.dialog.keptLocal":
     "Agents, chats and files on your computers and servers. They never left them.",
@@ -841,13 +895,16 @@ export const messages = defineMessages("settings", {
   "settings.updates.allowRemote.description":
     "All signed-in server members can request an update when this computer is idle. Owners and admins can also force a restart.",
   "settings.hostedSites.title": "Published sites",
+  "settings.hostedSites.edits": "New edits",
+  "settings.hostedSites.paused": "Paused",
+  "settings.hostedSites.manage": "Manage",
+  "settings.hostedSites.manageLabel": "Manage {title}",
+  "settings.hostedSites.delete": "Delete site",
   "settings.hostedSites.unavailable": "Site hosting is unavailable.",
   "settings.hostedSites.usage": { one: "{used} of {count} site", other: "{used} of {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Sites expire 30 days after publication. Ask an agent to publish or update a site.",
   "settings.hostedSites.empty": "This server does not have a hosted site yet. Ask an agent to publish one.",
-  "settings.hostedSites.expires": "Expires {date}",
-  "settings.hostedSites.expiryUnavailable": "Expiry unavailable",
+  "settings.hostedSites.limitSaveFailed": "Could not save the limit.",
+  "settings.hostedSites.slotBuyFailed": "Could not add a site slot.",
   "settings.hostedSites.blocked": "Blocked",
   "settings.hostedSites.unlinked": "Not linked to a server",
   "settings.hostedSites.openLabel": "Open {hostname}",
@@ -942,18 +999,18 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Thai uses TinyASR ({thaiSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Thai uses TinyASR ({thaiSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
     "OpenBot checks on this computer when you finish speaking. It can send your words before the pause below ends.",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
-    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex and Gemini live voice find the end themselves.",
+    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. GPT and Gemini live voice find the end themselves.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Custom",
   "settings.voice.pause.range": "Enter {min} to {max} seconds.",
@@ -1000,11 +1057,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",
-  "settings.voice.speech.codexLive.title": "Codex live voice",
+  "settings.voice.speech.codexLive.title": "GPT live voice",
   "settings.voice.speech.codexLive.description":
-    "Voice conversations with any agent use OpenAI live voice with your Codex sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with your ChatGPT sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Voice conversations with any agent use OpenAI live voice with the Codex sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.geminiLive.title": "Gemini live voice",
   "settings.voice.geminiLive.description":
     "Voice conversations with any agent use Gemini 4 Live with your Gemini API key. Your voice, your requests and the agent's replies go to Google.",
@@ -1167,10 +1224,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.tinyasrDescription":
     "Choose the languages you speak. TinyASR installs English and a small pack for each language here, and detects them automatically.",
   "settings.voice.languages.description":
-    "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
+    "Models that know these languages well show first, as suggested. GPT and Gemini live voice also expect to hear these languages.",
+  "settings.voice.languages.liveDescription": "GPT and Gemini live voice expect to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggests the speech models that know these languages best. Codex live voice also expects to hear these languages.",
+    "OpenBot suggests the speech models that know these languages best. GPT and Gemini live voice also expect to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

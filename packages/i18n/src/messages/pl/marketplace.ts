@@ -1826,7 +1826,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Którym transakcjom z tego miesiąca brakuje paragonu lub notatki?",
   "marketplace.plugin.metaAds.tagline": "Kampanie reklamowe na Facebooku i Instagramie",
   "marketplace.plugin.metaAds.description":
-    "Jeśli Facebook pokazuje „App inactive”, Twoje konto nie może się połączyć przez tę aplikację logowania. Zapytaj administratora serwera, czy Twoja organizacja ma zatwierdzoną aplikację Meta. Mając dostęp, agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
+    "Agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
   "marketplace.plugin.metaAds.app":
     "Raporty kampanii i zarządzanie kampaniami przez serwer MCP Meta z logowaniem w przeglądarce.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2793,7 +2793,7 @@ export const messages = {
     "Usuwa tę umiejętność z biblioteki umiejętności. Agenci, którzy ją mają, też ją tracą.",
   "marketplace.skills.library.confirmTitle": "Usunąć „{name}”?",
   "marketplace.skills.library.confirmDescription":
-    "Umiejętność zostanie usunięta z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Umiejętność zostanie usunięta z biblioteki umiejętności. Jeśli czat przepływu ją ma, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirm": "Usuń umiejętność",
   "marketplace.skills.library.removedFrom": {
     one: "Usunięta z {count} agenta",
@@ -2818,7 +2818,7 @@ export const messages = {
     other: "Usunąć {count} umiejętności?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Żaden agent nie ma tych umiejętności. Zostaną usunięte z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Te umiejętności zostaną usunięte z biblioteki umiejętności. Jeśli czat przepływu ma którąś z nich, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirmMany": {
     one: "Usuń {count} umiejętność",
     few: "Usuń {count} umiejętności",

@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Je bewerkt een bericht in de wachtrij. Sla de wijziging op of annuleer hem om het bericht te laten uitvoeren.",
   "composer.queueEdit.cancel": "Bewerking annuleren",
+  "composer.queueEdit.discardBody":
+    "Je bewerkt een ander bericht in de wachtrij. Je niet-opgeslagen wijzigingen aan dat bericht gaan verloren.",
   "composer.feedbackFix.body":
     "Melding #{number} wordt gecorrigeerd. Verstuur het verzoek, of annuleer om de melding te laten zoals hij is.",
   "composer.feedbackFix.cancel": "Annuleren",
@@ -93,10 +95,13 @@ export const messages = {
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef OpenBot toegang tot de microfoon in de systeeminstellingen.",
-  "composer.voice.noMicrophone": "Er is geen microfoon beschikbaar.",
+  "composer.voice.noMicrophone":
+    "OpenBot heeft geen microfoon gevonden. Sluit er een aan en kies hem in de geluidsinstellingen. Werkt hij in andere apps, sta OpenBot dan toe in je beveiligingssoftware en probeer het opnieuw.",
   "composer.voice.startFailed": "OpenBot kan de spraakopname niet starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot kan de microfoon niet openen. Sluit andere apps die hem gebruiken, controleer of hij is aangesloten en is toegestaan in de systeeminstellingen, en probeer het opnieuw.",
+  "composer.voice.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze computer aanpassen, en probeer het opnieuw.",
   "composer.voice.transcribeFailed": "OpenBot kan deze opname niet uitschrijven.",
   "composer.reply.toYou": "Antwoord op je bericht",
   "composer.reply.toAgent": "Antwoord aan agent",
@@ -143,6 +148,14 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dicteren installeert standaard Engels en je gekozen taal. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
+  "composer.voice.liveLanguageNotice":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
+  "composer.voice.gptLiveNotice":
+    "Dit spraakgesprek gebruikt de stem van deze computer. GPT live spraak kan in realtime met je praten met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan dan naar OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live spraak staat uit. Het praat in realtime met je met de ChatGPT-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gebruik GPT live spraak",
+  "composer.voice.gptLiveNotice.saved": "GPT live spraak staat aan. Het start bij je volgende spraakgesprek.",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
   "composer.send.message": "Bericht sturen",

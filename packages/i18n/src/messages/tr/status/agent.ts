@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Son işlemede bir GitHub kontrolü başarısız oldu.",
   "status.agent.followUpsMeetingReason": "Katılımcılar: {people}",
   "status.agent.mcpToolApproval": "{app} uygulamasını kullan: {tool}",
+  "status.agent.choiceLimit": { one: "Yalnızca {count} tane seç.", other: "En fazla {count} tane seç." },
   "status.agent.mcpConsentAllowOnce": "Bir kez izin ver",
   "status.agent.mcpConsentAllowOnceDetail": "{name} için bu isteğe izin ver.",
   "status.agent.mcpConsentAllowAlways": "Her zaman izin ver",
@@ -109,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Sonuç {channel} kanalında görünür ve bu sunucuda kanalı okuyan her üye onu görebilir.",
   "status.agent.creditsHoldBalance": "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir.",
+  "status.agent.creditsHoldPaidOnly":
+    "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir. Ücretsiz krediler ({free}) {model} için geçerli değil.",
   "status.agent.creditsHoldAgentsOff": "Bu sunucudaki ajanlar kredi kullanamaz.",
   "status.agent.screenCapturePermissionNext": "Ardından macOS, OpenBot için Ekran Kaydı'na izin vermenizi isteyebilir.",
   "status.agent.screenCaptureDisplay": "{name} ekranını yakala ve görüntüyü ajanın modeline gönder.",
@@ -158,6 +161,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} için {folders} içindeki dosyaları değiştirme izni ver.",
   "status.agent.newAgentFolders": "{agent} ajanını oluştur ve {folders} içindeki dosyaları değiştirmesine izin ver.",
   "status.agent.feedbackSending": "Geri bildiriminiz OpenBot ekibine gönderiliyor…",
+  "status.agent.workflowCreate": "{title} iş akışını listelenen adımlarla oluşturun.",
+  "status.agent.workflowChange": "{title} iş akışını listelendiği gibi değiştirin.",
   "status.agent.workflowDelete":
     "{title} iş akışını çalıştırmaları ve sürümleriyle birlikte silin. Açık adımları durur.",
   "status.agent.deleteAgents": "{agents} ajanlarını sohbetleri ve dosyalarıyla birlikte silin. Bu işlem geri alınamaz.",
@@ -198,6 +203,10 @@ export const messages = {
   "status.agent.meetStepOpen": "Toplantı açılıyor.",
   "status.agent.meetStepName": "Konuk adı {guest} giriliyor.",
   "status.agent.meetStepRequest": "{guest} olarak Google Meet erişimi isteniyor.",
+  "status.agent.meetRefused":
+    "Google Meet konuğu reddetti ve nedenini belirtmedi. Yeniden denemek için “Reconnect” seçeneğini belirleyin.",
+  "status.agent.meetRecorded":
+    "Google Meet bu görüşmeyi kaydediyor veya yazıya döküyor, bu yüzden ajan katılamıyor. Toplantı sahibinden kaydı veya yazıya dökmeyi durdurmasını isteyin, ardından “Reconnect” seçeneğini belirleyin.",
   "status.agent.meetNotStarted": "Google Meet görüşmesi başlamadı. Birkaç dakika sonra tekrar deneyin.",
   "status.agent.meetStoppedAt": "Google Meet şu adımda durdu: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} katılmayı beklerken Google Meet durdu.",

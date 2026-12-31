@@ -280,6 +280,7 @@ export class AgentDockWindowController {
 
   #fit(entry: DockWindow, extent: AgentDockExtent | null): void {
     entry.extent = extent;
+    if (this.#options.desktopIgnoresWindowShape) this.#scheduleInputShape(entry);
     const display = this.#displayOf(entry);
     if (!display) return;
     const bounds = this.#placedBounds(entry, display);
@@ -390,10 +391,16 @@ export class AgentDockWindowController {
     entry.inputShapeTimer = setTimeout(() => {
       entry.inputShapeTimer = undefined;
       if (!this.#windows.includes(entry) || entry.window.isDestroyed()) return;
-      const rects = (entry.shape ?? []).map((rect) => zoomedRect(rect, this.#zoom()));
       const display = this.#displayOf(entry) ?? this.#options.screen.getDisplayMatching(entry.window.getBounds());
+      const rects = this.#takesEveryClick(entry)
+        ? [{ ...this.#boundsFor(display), x: 0, y: 0 }]
+        : (entry.shape ?? []).map((rect) => zoomedRect(rect, this.#zoom()));
       setX11InputShape(entry.window, rects, display.scaleFactor);
     }, 0);
+  }
+
+  #takesEveryClick(entry: DockWindow): boolean {
+    return this.#options.desktopIgnoresWindowShape === true && this.#options.fitWindow && entry.extent === null;
   }
 
   #letPointerThrough(entry: DockWindow): void {
@@ -450,7 +457,10 @@ export class AgentDockWindowController {
   }
 
   #boundsFor(display: Display): Rectangle {
-    return agentDockWindowBounds(display, this.#presentation?.edge ?? "right", this.#offsetFor(display), this.#zoom());
+    const zoom = this.#zoom();
+    const widthZoom = this.#options.desktopIgnoresWindowShape ? zoom : AGENT_DOCK_SIZE_LIMITS.max / 100;
+    const edge = this.#presentation?.edge ?? "right";
+    return agentDockWindowBounds(display, edge, this.#offsetFor(display), zoom, widthZoom);
   }
 
   #placedBounds(entry: DockWindow, display: Display): Rectangle {
@@ -752,9 +762,10 @@ function agentDockWindowBounds(
   edge: AgentDockEdge,
   offset: number,
   zoom: number,
+  widthZoom: number,
 ): Rectangle {
   const area = display.workArea;
-  const width = Math.round((AGENT_DOCK_WINDOW_SIZE.width * AGENT_DOCK_SIZE_LIMITS.max) / 100);
+  const width = Math.round(AGENT_DOCK_WINDOW_SIZE.width * widthZoom);
   const height = agentDockWindowHeight(display, zoom);
   return {
     x: edge === "left" ? area.x : area.x + area.width - width,

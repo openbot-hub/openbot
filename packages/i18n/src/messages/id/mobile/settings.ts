@@ -594,6 +594,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
   "mobile.settings.voice.models.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "Suara langsung GPT aktif. Jika server mendukungnya, percakapan suara dengan agen memakai suara langsung GPT, bukan suara balasan ini. Untuk memakai suara balasan di sana, matikan suara langsung GPT di Pengaturan > Suara.",
   "mobile.settings.voice.models.gradeUnknown": "tergantung server",
   "mobile.settings.voice.models.notSupported": "tidak didukung",
   "mobile.settings.voice.models.allLanguages": "Semua",
@@ -640,10 +642,13 @@ export const messages = {
   "mobile.settings.voice.models.description.zipformerThai": "Hanya bahasa Thai. Kecil dan cepat.",
   "mobile.settings.voice.models.description.lomasubOpen":
     "Hanya bahasa Thai. Lebih sedikit kesalahan daripada Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 bahasa dengan unduhan kecil per bahasa. Mendeteksi bahasa yang diucapkan, atau Anda dapat memilihnya.",
   "mobile.settings.voice.models.description.senseVoice": "Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris. Cepat.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Lebih dari 90 bahasa. Mengirim ucapan Anda ke ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Berjalan di server suara Anda sendiri, seperti Whisper.",
@@ -673,6 +678,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Memerlukan OpenBot yang lebih baru di komputernya",
   "mobile.settings.voice.gptLive.status.signIn": "Masuk ke Codex dengan ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Suara langsung Gemini",
+  "mobile.settings.voice.geminiLive.footer":
+    "Dalam percakapan suara dengan agen, suara langsung Gemini mendengarkan dan berbicara menggantikan ponsel ini. Fitur ini menggunakan kunci API Gemini milik server, dan Google menagih pemilik kunci. Suara Anda dikirim antara ponsel ini dan Google, dan Google mengucapkan balasan agen. Server lain menggunakan suara ponsel ini.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Pemilik atau admin menyimpan kunci API Gemini di Pengaturan Server di OpenBot pada komputer.",
+  "mobile.settings.voice.geminiLive.status.key": "Memerlukan kunci API Gemini",
   "mobile.settings.voice.server.title": "Server suara",
   "mobile.settings.voice.server.footer":
     "Server Anda sendiri dengan rute OpenAI /v1/audio, seperti Speaches atau Kokoro-FastAPI, sama seperti di desktop. OpenBot hanya mengirim rekaman Anda dan teks balasan ke alamat server itu. Ponsel harus dapat menjangkaunya, misalnya melalui jaringan yang sama.",
@@ -703,6 +714,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Pengaturan bawaan",
   "mobile.settings.agents.on": "Aktif",
   "mobile.settings.agents.off": "Nonaktif",
+  "mobile.settings.agents.viewOnly": "Hanya lihat",
+  "mobile.settings.agents.full": "Penuh",
   "mobile.settings.agents.count": "{on} dari {total} aktif",
   "mobile.settings.agents.followDefault": "Bawaan ({value})",
   "mobile.settings.agents.default": "Bawaan",
@@ -790,6 +803,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Kirim pesan ke {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Pesan untuk {name}",
   "mobile.settings.shortcuts.card.talk": "Bicara dengan {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dikte ke {name}",
   "mobile.settings.shortcuts.changeAgent": "Ganti agen",
   "mobile.settings.shortcuts.chooseAgent": "Pilih agen yang digunakan pintasan.",
   "mobile.settings.shortcuts.unavailable": "Agen tidak tersedia",
@@ -798,6 +812,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Bicara dengan Agen",
   "mobile.settings.shortcuts.talk.detail": "Memulai percakapan suara dengan {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Memulai percakapan suara",
+  "mobile.settings.shortcuts.dictate.title": "Dikte ke Agen",
+  "mobile.settings.shortcuts.dictate.detail": "Merekam pesan untuk {name}. Tekan lagi untuk mengirim.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Merekam pesan. Tekan lagi untuk mengirim.",
   "mobile.settings.shortcuts.message.title": "Kirim Pesan",
   "mobile.settings.shortcuts.message.detail": "Mengirim ke {name} tanpa membuka aplikasi",
   "mobile.settings.shortcuts.message.detailAny": "Mengirim pesan tanpa membuka aplikasi",
@@ -808,6 +825,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
   "mobile.settings.shortcuts.talk.description":
     "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Merekam pesan untuk agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Jalankan lagi untuk berhenti dan mengirim.",
   "mobile.settings.shortcuts.message.description":
     "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
   "mobile.settings.shortcuts.open.description":
@@ -831,6 +850,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Buka obrolan",
   "mobile.settings.shortcuts.voice.failed": "OpenBot gagal memulai percakapan suara.",
   "mobile.settings.shortcuts.voice.noVoice": "Siapkan percakapan suara di Pengaturan OpenBot > Suara.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot gagal memulai dikte.",
+  "mobile.settings.shortcuts.dictate.inCall": "Akhiri percakapan suara dahulu, lalu dikte.",
   "mobile.settings.invite.title": "Undang teman",
   "mobile.settings.invite.heading": "Satu tiket. Satu teman.",
   "mobile.settings.invite.subtitle": "Sobek potongan tiket sepanjang garis untuk membagikan undangan Anda.",
@@ -893,7 +914,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam suara dengan mikrofon mobil. Mikrofon mobil menangkap suara Anda secara berbeda dari ponsel sehingga OpenBot menyimpan rekaman terpisah untuk mobil.",
   "mobile.settings.voice.carPlay.connect":
-    "Hubungkan ponsel ini ke {car} untuk merekam dengan mikrofon mobil. Lakukan saat mobil diparkir.",
+    "Hubungkan ponsel ini ke {car} dan buka OpenBot di layar mobil. Lalu rekam di sini dengan mikrofon mobil saat mobil diparkir.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam ulang suara di mobil.",
 } as const satisfies PartialTranslation<typeof source>;

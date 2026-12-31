@@ -52,8 +52,11 @@ The `events` channel also carries keyed collection sync, the optional `sync-v1` 
 The client starts WebRTC first. If Signal advertises `team-relay-v1` and the four data channels
 have not opened in two seconds, the client asks for relay grants. The shared client can ask
 immediately if WebRTC is unavailable. WebRTC continues while the relay connects. The client
-selects one path before it starts Team authentication. The host selects the path of the first
-client data. Neither peer moves an authenticated session to a different transport. A lost
+signs in on the first path that opens. If a WebRTC sign-in is not complete after five seconds, the
+client asks for the relay, or uses the relay that waits, and signs in again with the relay keys and a
+new nonce. For the next five minutes, it asks for the relay at once when it connects to this host. A
+completed WebRTC sign-in ends that period, and so does a relay that does not open in five seconds. The host selects the path of the first client data, so
+it ignores the relay after it received a sign-in frame on WebRTC. Neither peer moves an authenticated session to a different transport. A lost
 connection starts normal recovery. An older Signal or host, or a host in private network mode,
 keeps the original WebRTC behavior. Remote Desktop media still needs WebRTC.
 
@@ -143,7 +146,9 @@ and after 5 minutes in all cases (`REMOTE_REQUEST_MAX_WAIT_MILLISECONDS`). A sen
 channel sends no bytes for 60 s (`CHANNEL_STALL_MS`), as on the web and mobile peer
 (`CHANNEL_DRAIN_IDLE_MS`), so a host keeps a slow client. A connection on a TURN relay restarts ICE 60 s, 3 minutes
 and 9 minutes after it found the relay, to find a direct path; these restarts stop while 3 or fewer
-of the 10 restarts are left. A failed attempt is retried after 0.5, 1.2, 2.7 and 4.8 s, each with
+of the 10 restarts are left. The desktop client's WebRTC page does the same for its TURN connections.
+A failed search keeps the relay, and a direct path that loses packets is not replaced. A failed
+attempt is retried after 0.5, 1.2, 2.7 and 4.8 s, each with
 up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOTE_RETRY_DELAYS_MS`,
 `REMOTE_RETRY_COOLDOWN_MS`). Each next wait is two times longer, up to 5 minutes
 (`REMOTE_RETRY_COOLDOWN_MAX_MS`). A connection, a refresh, a return to the app and a network change
@@ -517,7 +522,9 @@ Each child peer has 11 minutes for this (`CLIENT_RECONFIRM_MS` in `team-webrtc.t
 client reconnect grace of Signal and 1 minute more. The time counts only while the host has a ready
 Signal socket, so a Signal outage does not close healthy peers. Signal confirms a client at once when
 the client socket is connected and Signal maps it to the resumed host socket. A client that is away
-from Signal is confirmed when it comes back. Host frames use their own Signal rate key
+from Signal is confirmed when it comes back. A `peer-ready` with `resumed: true` does not prove that the
+client still has its old WebRTC connection. When its offer has another DTLS fingerprint, the host
+closes the child peer and makes a new one, and the client signs in again. Host frames use their own Signal rate key
 (`host:<hostId>`, 10 times the per-user limit), so the traffic of an owner's client cannot close the
 host socket. Older hosts ignore `sessions-ended`.
 
@@ -880,13 +887,13 @@ The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 The host excludes the end and checks agent and channel access on each request. The reply contains
 `routines`, `runs`, `days`, `total`, `asOf` and `next`. The last page has `next: null`.
 The cursor keeps the same reference time for scheduled runs. Edits and access changes can change
-the result between requests. The phone refreshes the week on a change. It keeps the pages of an
-open day while the user scrolls. It reads them again when the user reopens the day. A change to
+the result between requests. The phone refreshes the month on a change, at most one time in two
+seconds after the first refresh. It keeps the pages of an open day while the user scrolls. It reads them again when the user reopens the day. A change to
 access clears the pages immediately.
 
 - `week` returns the count, the first four runs and up to six upcoming active runs for each local
-  day. The phone requests the seven days it displays. It uses local midnight at both ends, including
-  across a clock change. A paused schedule contributes at most one future run per day.
+  day. Released phones request the seven days they display. They use local midnight at both ends,
+  including across a clock change. A paused schedule contributes at most one future run per day.
 - `day` returns up to 80 runs in time order. The routine ID and recorded run ID break ties.
 - `drawer` returns up to 12 upcoming runs of active agent routines. `widget` returns up to 64
   upcoming runs and the most recent failure that is still the latest result of its routine.
@@ -896,6 +903,31 @@ access clears the pages immediately.
   even if that routine is no longer visible. The desktop and web clients calculate upcoming runs
   from these schedules. Phone search uses the schedules alone. For this request `total` is the number of
   routines on the page. For the other requests it is the number of visible scheduled routines.
+
+- A request with the optional `overview` field returns one summary in place of the page. The field has a
+  `kind`, its own `from` and `to`, and the filters `agentIds`, `statuses` (`active`, `completed`,
+  `failed`, `paused`) and `frequent`. A channel routine matches when one of its agents matches. The reply
+  has `overview`, and its `routines` and `runs` are empty. The overview has no capability of its own,
+  because the capability lists of protocol 10 are at their limit of 256 names. An older host ignores the
+  field and answers the page request around it. So the phone puts the overview in a small request that
+  helps with an older host: the first `week` of a month, or the `day`.
+  - `month` gives each local day its run count, its failed count, `usual` (a daily, weekday or frequent
+    routine runs) and up to three owners of the other routines. The host counts the runs and does not
+    list them, so the size of the reply does not depend on the number of runs.
+  - `day` sorts the runs into four parts: `failed`, `planned` (active, then paused), `completed` and
+    `frequent`. A routine with more than three runs on that day is one item with `count`, `failed` and
+    `remaining`. It is in `failed` when one of its runs failed. Without `part`, the reply has the size of
+    each part, the first 5 failures, the first 20 planned runs, the newest 5 completed runs and the first
+    5 frequent routines. So the first reply stays small on a day with thousands of runs. With `part`,
+    the reply has up to 80 items of that part, and the `cursor` of the overview starts its next page.
+  - `agents` gives the number of scheduled routines of each agent, with those of its channels.
+- With an older host, the phone makes the same summaries from `week` and `day` pages
+  (`packages/team-client/src/routine-calendar-older-host.ts`). The day counts are exact. The marks of a
+  month day come from its first runs. The phone reads `records` only for a filter, or for a day with more
+  than 80 runs, and only when the counts show at most 4,000 recorded runs. It does not read more: a
+  `records` page can have more than the 10,000 list entries that a WebRTC frame accepts, and the phone
+  reads again on each change. Above that limit, a day shows its first runs and its next runs with a note,
+  and a filter asks the user to update OpenBot on the host.
 
 The range limit is 44 days for records, 48 hours for day and 240 hours for the other requests.
 The host uses the same history limit as the released calendar. It selects the latest 100 runs of

@@ -265,6 +265,7 @@ export const composeMessage = Effect.fn("EmailSend.compose")(function* (
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(input.automatic ? { headers: { "Auto-Submitted": input.automatic } } : {}),
     xMailer: false,
+    newline: "win",
     disableFileAccess: true,
     disableUrlAccess: true,
   });

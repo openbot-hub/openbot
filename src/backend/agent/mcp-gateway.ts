@@ -43,6 +43,7 @@ import {
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
 import { McpHandoffLog } from "../mcp-handoff-log";
+import { forgetRememberedServers } from "../mcp-http-lists";
 import {
   type McpOAuthAuthority,
   type McpSignInAddressOutcome,
@@ -57,6 +58,7 @@ import {
   McpOAuthProxy,
   type McpOAuthProxyTarget,
   mcpOAuthProxyAgentKey,
+  mcpOAuthProxyReleasedPath,
   mcpOAuthProxyRoute,
 } from "../mcp-oauth-proxy";
 import {
@@ -72,6 +74,7 @@ import {
   type McpEndpoint,
   type McpEndpointRefusal,
   type McpServerDrop,
+  type McpSessionChat,
   type McpToolRuntimeSource,
   type McpToolRuntimes,
   mcpFingerprintValues,
@@ -87,11 +90,21 @@ import {
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
-import type { CodexMcpFailureKind } from "./provider-diagnostics";
+import { type CodexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
 const REFUSED_LIST_CHECK_MS = 15_000;
+const CODEX_START_REASONS: ReadonlySet<CodexMcpFailureKind> = new Set([
+  "access_refused",
+  "sign_in_not_renewed",
+  "address_unusable",
+]);
+const LASTING_CODEX_FAILURES: ReadonlySet<CodexMcpFailureKind> = new Set([
+  ...CODEX_START_REASONS,
+  "refused_list",
+  "refused_answer",
+]);
 
 export interface TestMcpServerOptions {
   interactive?: boolean;
@@ -111,6 +124,7 @@ export interface McpServiceSignIn {
 
 export interface McpGatewayHooks {
   emitError(code: string, error: unknown): void;
+  computerUseNotStarted?(provider: AgentProvider, chat: McpSessionChat | null): void;
   googleAppsStopped?(agentId: string, stop: GoogleAppsStopEvent): void;
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
   mcpToolCallLimitMs?(agentId: string): number | null;
@@ -280,13 +294,18 @@ export class McpGateway {
       return { url: withoutMcpAccountFragment(config.url), authorization: null, proxied: false };
     }
     const route = yield* this.#proxy
-      .route(mcpOAuthProxyRoute(config.id, config.url), agentId === null ? null : mcpOAuthProxyAgentKey(agentId))
+      .route(
+        mcpOAuthProxyRoute(config.id, config.url),
+        agentId === null ? null : mcpOAuthProxyAgentKey(agentId),
+        mcpOAuthProxyReleasedPath(config.id, config.url, agentId),
+      )
       .pipe(Effect.result);
     if (Result.isFailure(route)) {
       this.#logger.warn("The MCP sign-in proxy did not start.", { cause: toLogValue(route.failure.cause) });
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
+    if (route.success.releasedBearer !== null) this.#handoff.recordSecret(route.success.releasedBearer);
     return {
       url: route.success.url,
       authorization: route.success.bearer,
@@ -326,8 +345,23 @@ export class McpGateway {
 
   recordFailedStart(config: McpServerConfig, codexKind?: CodexMcpFailureKind): void {
     this.#providerFailedStarts.add(config.id);
-    if (codexKind === "refused_list" || codexKind === "refused_answer")
+    if (codexKind === undefined) return;
+    if (LASTING_CODEX_FAILURES.has(codexKind))
       this.#codexRefusals.set(config.id, { config: savedFingerprint(config), kind: codexKind });
+    else this.#forgetStartReason(config.id);
+  }
+
+  #forgetStartReason(mcpServerId: string): void {
+    if (CODEX_START_REASONS.has(this.#codexRefusals.get(mcpServerId)?.kind ?? "failed"))
+      this.#codexRefusals.delete(mcpServerId);
+  }
+
+  #startNote(config: McpServerConfig): { providerNote?: string } {
+    const start = this.#codexRefusals.get(config.id);
+    if (!start || !CODEX_START_REASONS.has(start.kind) || start.config !== savedFingerprint(config)) return {};
+    const reason = codexMcpFailureText(start.kind, config.name);
+    const provider = agentProviderName("codex");
+    return { providerNote: this.redact(sourceText("error.backend.mcpServerLastStartFailed", { provider, reason })) };
   }
 
   recordCodexStart(config: McpServerConfig): void {
@@ -501,6 +535,7 @@ export class McpGateway {
   }
 
   #reconnect(mcpServerId: string): void {
+    forgetRememberedServers();
     this.#reconnectSequence += 1;
     this.#reconnects.set(mcpServerId, this.#reconnectSequence);
   }
@@ -641,7 +676,7 @@ export class McpGateway {
     return {
       toolCount: outcome.toolCount,
       error,
-      ...(error === null ? this.#providerNote(config, outcome) : {}),
+      ...(error === null ? { ...this.#startNote(config), ...this.#providerNote(config, outcome) } : {}),
     };
   });
 
@@ -843,7 +878,10 @@ export class McpGateway {
             .listEnabled()
             .filter((config) => config.transport === "http" && mcpOAuthAccountKey(config.url) === resource);
     if (result.error === null && signedIn.length > 0) {
-      for (const config of signedIn) this.#reconnect(config.id);
+      for (const config of signedIn) {
+        this.#reconnect(config.id);
+        this.#forgetStartReason(config.id);
+      }
       yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
       const signedInAt = performance.now();
       for (const config of signedIn) this.#signedInAt.set(config.id, signedInAt);
@@ -1045,8 +1083,13 @@ export class McpGateway {
     return builtIn;
   }
 
-  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void {
+  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[], chat: McpSessionChat | null = null): void {
     for (const drop of drops) {
+      const computerUse =
+        drop.name === COMPUTER_USE_MCP_SERVER_NAME &&
+        drop.reason === "failed_to_start" &&
+        refusedTool(drop) === undefined;
+      if (computerUse) this.#hooks.computerUseNotStarted?.(provider, chat);
       if (!this.#claimDropReport(provider, drop)) continue;
       this.#logger.warn("An MCP server was not given to a provider.", {
         provider,
@@ -1058,6 +1101,7 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
+      if (computerUse) continue;
       const alert = this.#builtInStartAlert(provider, drop);
       const texts = alert ? [alert.text] : dropTexts(provider, drop);
       for (const text of texts) this.#hooks.emitError(alert?.code ?? "mcp_server_not_started", this.redact(text));
@@ -1067,11 +1111,6 @@ export class McpGateway {
   #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
     if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
     const label = { provider: agentProviderName(provider) };
-    if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
-      return {
-        code: `${provider}_computer_use_not_started`,
-        text: sourceText("error.backend.computerUseNotStarted", label),
-      };
     const connectsGitHub =
       drop.name === GITHUB_CONNECTOR_MCP_SERVER_NAME &&
       !this.#servers.listEnabled().some((config) => config.name === drop.name);

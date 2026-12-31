@@ -12,11 +12,17 @@ const OWN_TURN_MS = 3_000;
 const OWN_COMMAND_MS = Number(process.env.FAKE_OWN_COMMAND_MS ?? OWN_TURN_MS);
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
+const ROUTINE_TASK = process.env.FAKE_ROUTINE_TASK ?? "";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
 const CHILD_METHOD = "opencode/session/child_update";
 const CROWD = 30;
 const CROWD_ENDED = 27;
 const NL = "\n";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${VERSION}${NL}`);
+  process.exit(0);
+}
 
 interface Session {
   id: string;
@@ -362,7 +368,8 @@ serveFakeAcpAgent({
     session.listens = true;
     logEntry({ event: "prompt", session: session.id });
     const turn = `msg_${session.prompts}`;
-    const prompt = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
+    const sent = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
+    const prompt = ROUTINE_TASK === "" ? sent : sent.includes(ROUTINE_TASK) ? "background shell" : "ping";
     session.tagged = prompt.includes("tagged");
     session.hidesTurn = prompt.includes("unknown state");
     session.history.push({
@@ -427,12 +434,18 @@ serveFakeAcpAgent({
         session.pending = 1;
       }, CHILD_MS);
     } else if (prompt.includes("image")) {
+      const metadata = { path: "kite.png", model: "openai/gpt-image-1", jobID: `image_${turn}` };
+      const toolCalls = [
+        { tool: "glob", status: "completed", input: { pattern: "*.png" } },
+        { tool: "generate_image", status: "completed", input: { prompt: "A red kite" }, metadata },
+      ];
+      const inExecute = prompt.includes("execute");
       send(peer, session, [
         text(`${turn}_a`, "Making the image."),
         {
           sessionUpdate: "tool_call",
           toolCallId: `${turn}_image`,
-          title: "generate_image",
+          title: inExecute ? "execute" : "generate_image",
           kind: "other",
           status: "pending",
           rawInput: { prompt: "A red kite" },
@@ -441,11 +454,12 @@ serveFakeAcpAgent({
           sessionUpdate: "tool_call_update",
           toolCallId: `${turn}_image`,
           status: "completed",
-          rawOutput: { metadata: { path: "kite.png", model: "openai/gpt-image-1", jobID: `image_${turn}` } },
+          rawOutput: { metadata: inExecute ? { toolCalls, truncated: false } : metadata },
         },
         text(`${turn}_b`, "The image is on its way."),
       ]);
-      session.pending = 1;
+      if (SENDS_OWN_TURNS) void runOwnTurn(peer, session, `${turn}_own`, prompt);
+      else session.pending = 1;
     } else if (prompt.includes("own subagent")) {
       const childId = `${session.id}_own_${turn}`;
       send(peer, session, [text(`${turn}_a`, "Starting a subagent.")]);

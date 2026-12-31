@@ -187,6 +187,10 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
+function isIncompleteToolCall(message: string): boolean {
+  return /\bMissing namespace for function_call\b/i.test(message);
+}
+
 export function isCodexCompactionError(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && message.startsWith("Error running remote compact task:");
 }
@@ -434,6 +438,8 @@ export function refusedSessionFailure(
     return sourceText("error.provider.blankHistoryText", { provider: agentProviderName(provider) });
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) });
+  if (isIncompleteToolCall(message))
+    return sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
@@ -515,6 +521,8 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
     isGeneralRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     refusedFailure === sourceText("error.provider.claudeContextFull") ||
+    refusedFailure === sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) }) ||
+    refusedFailure === sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) }) ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );
@@ -1061,6 +1069,24 @@ export function toolResultText(
   const parts = resultParts(item);
   const summarized = summary(parts.join("\n"));
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
+}
+
+export const WEB_SEARCH_STEP = "web_search";
+
+export function webSearchText(item: ThreadItem, redact: (text: string) => string): string | null {
+  if (item.type !== "webSearch" || toolFailed(item)) return null;
+  const action = getRecord(item, "action");
+  const asked = [getString(item, "query"), getString(action, "url")].find((text) => text?.trim());
+  const results = Array.isArray(item.results) ? item.results : null;
+  const found = (results ?? []).flatMap((result) => {
+    const parts = [getString(result, "title"), getString(result, "url")].filter(Boolean);
+    return parts.length > 0 ? [parts.join(" ")] : [];
+  });
+  const parts = [
+    ...(asked ? [JSON.stringify(asked)] : []),
+    ...(found.length > 0 ? [`found ${found.join("; ")}`] : results?.length === 0 ? ["found nothing"] : []),
+  ];
+  return parts.length > 0 ? boundedResultText(item, [parts.join(": ")], redact) : null;
 }
 
 const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);

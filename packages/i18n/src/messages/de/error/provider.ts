@@ -368,6 +368,8 @@ export const messages = {
     "Dieses Modell kann eine Datei oder ein Bild in diesem Chat nicht lesen. OpenBot hat eine neue OpenCode-Sitzung mit dem Chatverlauf gestartet. Sende deine Nachricht ohne die Datei erneut oder wähle ein Modell, das Dateien lesen kann. Wenn du dieses Modell zu einem eigenen Anbieter hinzugefügt hast, entferne in seinen Einstellungen bei „Akzeptiert“ die Auswahl „Bilder“.",
   "error.provider.opencodeOutOfMemory":
     "Dem Modellserver ist für diesen Chat der Speicher ausgegangen. Starte einen neuen Chat, oder lade das Modell mit einer kleineren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein.",
+  "error.provider.modelServerContextFull":
+    "Dem Modellserver ist der Kontext ausgegangen, wahrscheinlich weil andere Chats ihn gleichzeitig genutzt haben. Warte, bis sie fertig sind, und versuche es dann erneut. Wenn das wieder passiert und du das Modell selbst betreibst, lade es mit größerer Kontextlänge.",
   "error.provider.opencodeContextTooSmall":
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Lade das Modell in Ollama oder LM Studio mit einer größeren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein. Oder wähle ein größeres Modell.",
   "error.provider.customEndpointContextTooSmall":
@@ -405,9 +407,9 @@ export const messages = {
   "error.provider.opencodeThinkingLimit":
     "Dieses Modell braucht zum Nachdenken ein Ausgabelimit über {tokens} Token. Wähle einen geringeren Aufwand oder ein anderes Modell, oder lege in deiner OpenCode-Konfiguration ein größeres Ausgabelimit für dieses Modell fest. Versuche es dann erneut.",
   "error.provider.opencodeOutputLimitEndpoint":
-    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
+    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum endete der Durchgang. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
-    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle ein anderes Modell.",
+    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum endete der Durchgang. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle ein anderes Modell.",
   "error.provider.opencodeOutputLimitNoLowerEffort":
     "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Wähle ein anderes Modell und sende deine Nachricht erneut.",
   "error.provider.opencodeContextFull":
@@ -482,6 +484,8 @@ export const messages = {
     "{provider} hat einige Schritte ausgeführt, aber nicht geantwortet. Frag den Agenten, was er getan hat, bevor du es noch einmal versuchst.",
   "error.provider.routineNoReport":
     "{provider} hat einige Schritte ausgeführt, aber keinen Bericht gesendet. Öffne den Lauf, um zu sehen, was der Agent getan hat, bevor du die Routine noch einmal startest.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} hat etwas getan, aber keine Antwort für diesen Schritt geschrieben. Öffne den Chat des Agenten, um zu sehen, was er getan hat, bevor du den Schritt erneut ausführst.",
   "error.provider.acpRefusedNoReason": "{provider} hat ohne Antwort aufgehört. Sende die Nachricht erneut.",
   "error.provider.channelNoAnswer":
     "{provider} hat den Durchlauf ohne Antwort beendet. Klicke im Kanal auf „Weiter“, um die Aufgabe erneut auszuführen, oder auf „Neu zuweisen“, um sie einem anderen Mitglied zu geben.",
@@ -572,6 +576,8 @@ export const messages = {
     "Cursor konnte sich mit deiner Anmeldung nicht mit seinem Server verbinden. Prüfe deine Internetverbindung und melde dich dann erneut bei Cursor an.",
   "error.provider.copilotAccountRefused":
     "GitHub erlaubt diesem Konto die Copilot CLI nicht. Eine erneute Anmeldung hilft nicht. Bitte den Administrator deiner GitHub-Organisation, die Copilot-CLI-Richtlinie zu aktivieren, oder prüfe deinen Copilot-Plan.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor hat für diesen Befehl kein Ergebnis zurückgegeben. Möglicherweise wurde er nicht ausgeführt.",
   "error.provider.cursorNoModels":
     "Cursor hat seine Modellliste nicht gesendet. Wähle „Verbinden“, um dich erneut bei Cursor anzumelden. Wenn diese Meldung bleibt, prüfe, ob dein Cursor-Tarif Modelle enthält.",
   "error.provider.geminiNoModels":
@@ -680,6 +686,8 @@ export const messages = {
     "Das Modell hat diesen Chat nicht akzeptiert, da sein gespeicherter Verlauf eine leere Nachricht enthält. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.duplicateToolResult":
     "Das Modell hat diesen Chat nicht akzeptiert, da sein gespeicherter Verlauf zwei Ergebnisse für einen Werkzeugaufruf enthält. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
+  "error.provider.incompleteToolCall":
+    "Das Modell hat diesen Chat nicht akzeptiert, da ein Werkzeugaufruf in seinem gespeicherten Verlauf unvollständig ist. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.codexHistoryItemMissing":
     "Codex konnte diesen Chat nicht fortsetzen, da ein Element in seinem gespeicherten Verlauf fehlt. OpenBot hat eine neue Codex-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.codexHistoryStepIncomplete":

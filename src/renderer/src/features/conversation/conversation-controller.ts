@@ -10,6 +10,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+import type { DraftSelection } from "@openbot/ui/features/conversation/ComposerEditor";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
@@ -51,9 +52,10 @@ import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
-  ConversationTarget,
+  GptLiveVoiceOffer,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import { createPromptSubmissions } from "./prompt-submissions";
@@ -103,6 +105,7 @@ interface ConversationResources {
   stopThreadImports: (() => void) | undefined;
   sendingThreadDrafts: Set<string>;
   seenMessageIds: Set<string>;
+  draftSelections: Map<string, DraftSelection>;
   typingIdleTimer: ReturnType<typeof setTimeout> | undefined;
   typingAgentId: string | null;
   voiceRecorder: Pick<MediaRecorder, "state" | "stop"> | undefined;
@@ -222,6 +225,7 @@ export function createStableConversationState(
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
+  const [editingOriginalText, setEditingOriginalText] = createSignal<string | undefined>(restoredEdit?.originalText);
   const [editingPendingSave, setEditingPendingSave] = createSignal<StoredQueueEdit["pendingSave"] | null>(
     restoredEdit?.pendingSave ?? null,
   );
@@ -280,6 +284,7 @@ export function createStableConversationState(
             deliveryId,
             editId,
             originalAttachmentIds: editingOriginalAttachmentIds(),
+            originalText: editingOriginalText(),
             backup: editingDraftBackup() ?? EMPTY_DRAFT,
             draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
             pendingSave: editingPendingSave() ?? undefined,
@@ -300,6 +305,7 @@ export function createStableConversationState(
           deliveryId,
           editId,
           originalAttachmentIds: editingOriginalAttachmentIds(),
+          originalText: editingOriginalText(),
           backup: editingDraftBackup() ?? EMPTY_DRAFT,
           draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
           pendingSave: editingPendingSave() ?? undefined,
@@ -396,7 +402,8 @@ export function createStableConversationState(
       return () => clearTimeout(timer);
     },
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
+  const [gptLiveVoiceOffer, setGptLiveVoiceOffer] = createSignal<GptLiveVoiceOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );
@@ -452,6 +459,7 @@ export function createStableConversationState(
     stopThreadImports: undefined,
     sendingThreadDrafts: new Set<string>(),
     seenMessageIds: new BoundedSet<string>(SEEN_MESSAGE_IDS_LIMIT),
+    draftSelections: new BoundedMap(RESOURCE_MAP_LIMIT),
     typingIdleTimer: undefined,
     typingAgentId: null,
     voiceRecorder: undefined,
@@ -499,6 +507,7 @@ export function createStableConversationState(
     resources.threadImports.clear();
     resources.sendingThreadDrafts.clear();
     resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
     resources.runtimeSettingsSaveTails.clear();
     resources.runtimeSettingsAttempts.clear();
   });
@@ -515,6 +524,7 @@ export function createStableConversationState(
       setEditingDeliveryId(null);
       setEditingDraftBackup(null);
       setEditingOriginalAttachmentIds([]);
+      setEditingOriginalText(undefined);
       setEditingPendingSave(null);
       if (persistDrafts) clearStoredQueueEdit();
     }
@@ -533,6 +543,7 @@ export function createStableConversationState(
     if (!previous) return;
     closeServerQueueEdits();
     resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
     resources.agentActivityLabels.clear();
     resources.turnRuntimes.clear();
     resources.runtimeSettingsSaveTails.clear();
@@ -649,6 +660,8 @@ export function createStableConversationState(
     setEditingDraftBackup,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
+    editingOriginalText,
+    setEditingOriginalText,
     editingPendingSave,
     setEditingPendingSave,
     persistDrafts,
@@ -685,6 +698,8 @@ export function createStableConversationState(
     setVoiceStopNotice,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    gptLiveVoiceOffer,
+    setGptLiveVoiceOffer,
     browserPipBounds,
     setBrowserPipBounds,
     browserWindowOpen,

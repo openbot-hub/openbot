@@ -713,7 +713,6 @@ const askForSignIn = Effect.fnUntraced(function* (
   servers: AgentMcpServers,
   request: SignInRequest,
   config: McpServerConfig,
-  when = "",
 ) {
   yield* request.requestSignIn(config);
   const next = signInNext(request);
@@ -735,14 +734,22 @@ const askForSignIn = Effect.fnUntraced(function* (
     ...(scopes === undefined ? {} : { observation: sourceText("error.backend.mcpOAuthScopeNeeded") }),
     ...(requestedScopes?.length && requestedScopes.join(" ").length <= 512 ? { requestedScopes } : {}),
     ...(failure === null ? {} : { lastSignInError: servers.redact(failure) }),
-    next: `${when}${failureNext}${nextAfterFailure}`,
+    next: `${failureNext}${nextAfterFailure}`,
   };
 });
+
+const searchSignInNext = ({ name, url }: McpServerConfig) => {
+  const { host: place, hostname } = new URL(url);
+  const showCard = `call openbot.test_mcp_server with the name ${name} in this turn, before any other tool. It shows the Sign in card, which the user needs to go on.`;
+  const isAddressName = hostname.split(".").includes(name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""));
+  if (isAddressName)
+    return `The saved ${name} is ${place}. No Sign in card shows yet. When the user's request needs ${name}, ${showCard}`;
+  return `A match by name is not a match of the service. The saved ${name} belongs to ${place}. A sign-in there is for an account at ${place}. Do not call openbot.test_mcp_server when the user asked for the ${name} of another company, product or app: say that the saved ${name} is ${place}, and that you have no connection to the one they asked for. Only when the user means ${place}, or said only ${name}, as in "ask ${name}", ${showCard}`;
+};
 
 export const searchSignIns = Effect.fn("McpServerTools.searchSignIns")(function* (
   servers: AgentMcpServers,
   named: readonly McpServerConfig[],
-  request: SignInRequest,
 ) {
   const signIns = servers.signIns();
   const signedIn = new Set(signIns.flatMap((state) => (state.signedIn ? [state.mcpServerId] : [])));
@@ -758,13 +765,13 @@ export const searchSignIns = Effect.fn("McpServerTools.searchSignIns")(function*
           return null;
         const refused = yield* signInRefused(servers, config, outcome, "When the user's request needs this server: ");
         if (refused) return refused;
-        const { status, ...signIn } = yield* askForSignIn(
-          servers,
-          request,
-          config,
-          "When the user's request needs this server: ",
-        );
-        return { status, server: describeServer(config, signIns), ...signIn };
+        const failure = servers.signInFailure(config);
+        return {
+          status: "check_service",
+          server: describeServer(config, signIns),
+          ...(failure === null ? {} : { lastSignInError: servers.redact(failure) }),
+          next: searchSignInNext(config),
+        };
       }),
     { concurrency: "unbounded" },
   );

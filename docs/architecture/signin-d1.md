@@ -87,6 +87,7 @@ Every statement on the two tables, also SQL built at run time:
 | `apps/auth-api/src/server/d1-auth-repository.ts` | latest, find, create, delivery, attempt, consume, rate | delegates to `SigninStore` |
 | `apps/auth-api/src/server/auth-service.ts` | email start and verify rate limits | through the repository |
 | `apps/auth-api/src/server/contact-message.ts` | contact form rate limit | through the repository |
+| `apps/auth-api/src/server/visitor-computer-link.ts` | visitor link rate limit | through the repository |
 | `apps/auth-api/src/server/company-sign-in.ts` | rate limit | through `SigninStore` |
 | `apps/auth-api/src/server/company-sign-in.ts` | SCIM batch: `UPDATE email_login_challenges ... WHERE email = (SELECT email FROM users ...)` | main; `SigninStore.consumeUserChallenges` before it |
 | `apps/auth-api/src/server/extension-sign-in.ts` | rate limit | through `SigninStore` |

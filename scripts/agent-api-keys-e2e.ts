@@ -18,10 +18,12 @@ import {
 import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
 import { API_KEY_FIELD_ID, API_KEY_SCOPE_AGENT, apiKeyFormSpec } from "../src/backend/agent/prompts";
+import { discoverTools, withCatalogTools } from "../src/backend/agent/tool-catalog";
 import { AgentApiKeys } from "../src/backend/agent-api-keys";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { requestApiKeyToolSchema } from "../src/backend/openbot-tools";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
+import { OPENBOT_DYNAMIC_TOOLS, requestApiKeyToolSchema } from "../src/backend/openbot-tools";
 import { PasswordVaultError } from "../src/backend/password-vault";
 import type { RequestId } from "../src/backend/protocol";
 import { decodeVaultSaveInput } from "../src/main/vault-inputs";
@@ -39,6 +41,8 @@ const KEY = "e2e-key-value-4be1c0d7";
 const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
 const NEW_VAULT_KEY = "e2e-vault-key-changed-c3f8";
+const SHARED_KEY_NOTE =
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 const REVERSING_CIPHER = {
   encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
   decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
@@ -360,7 +364,7 @@ try {
       const listed = await Effect.runPromise(keys.list("agent-3"));
       assert.deepEqual(listed, [
         { name: "GITHUB_TOKEN", path: join(vaultFolder, "agent-3", "GITHUB_TOKEN"), source: "vault" },
-        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY") },
+        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY"), note: SHARED_KEY_NOTE },
       ]);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "OPENAI_API_KEY"), "utf8"), KEY);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "GITHUB_TOKEN"), "utf8"), VAULT_KEY);
@@ -953,6 +957,47 @@ try {
       return { accessModesWork, keys: await listed() };
     },
   );
+
+  await step("an agent learns what to do when its commands cannot see the key folder (#45938)", async () => {
+    const pathTools = ["list_api_keys", "request_api_key", "save_api_key"];
+    for (const provider of ["acp", "hermes", "claude", "codex"] as const)
+      for (const tool of pathTools) {
+        const found = discoverTools(
+          {
+            threadId: THREAD,
+            turnId: "turn-1",
+            callId: "call-1",
+            namespace: "openbot",
+            tool: "tool_describe",
+            arguments: { name: `openbot.${tool}` },
+          },
+          provider,
+        );
+        assert.ok(JSON.stringify(found.guidance).includes(MISSING_KEY_FOLDER_RULE), `${provider} ${tool}`);
+      }
+    const folderSearch = discoverTools(
+      {
+        threadId: THREAD,
+        turnId: "turn-1",
+        callId: "call-1",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query: "read file in folder" },
+      },
+      "claude",
+    );
+    assert.ok(
+      !folderSearch.tools.some(({ name }) => name === "openbot.list_api_keys"),
+      "a folder search finds the keys",
+    );
+    for (const provider of ["acp", "hermes"] as const) {
+      const listed = withCatalogTools([{ ...OPENBOT_DYNAMIC_TOOLS, tools: [] }], provider).flatMap(
+        ({ tools }) => tools,
+      );
+      const direct = listed.find((tool) => tool.name === "list_api_keys");
+      assert.ok(direct?.description?.includes(MISSING_KEY_FOLDER_RULE), `${provider} gets the tools with no guidance`);
+    }
+  });
 
   await step("a pasted SSH private key reaches the agent as a file that ssh accepts", async () => {
     const keyFolder = await mkdtemp(join(root, "ssh-key-"));

@@ -31,6 +31,7 @@ import type {
   ServerSummary,
   UpdateStatus,
 } from "@openbot/contracts/ipc";
+import { licenseOrganizations } from "@openbot/contracts/license";
 import {
   Alert,
   AlertActions,
@@ -86,6 +87,7 @@ import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsReadAloudTab } from "./SettingsReadAloudTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
+import { SettingsWisperTab } from "./SettingsWisperTab";
 import {
   dynamicIslandSettingsShown,
   mobileConnectServer,
@@ -197,8 +199,9 @@ export function SettingsModal(props: SettingsModalProps) {
   );
   const license = createLicenseStore(
     () => props.licenseApi,
-    () => props.open && activeTab() === "billing",
+    () => props.open && (activeTab() === "billing" || activeTab() === "profile"),
     trackLicenseEvent,
+    () => props.account.id,
   );
   const credits = createCreditsStore(
     () => props.creditsApi,
@@ -214,7 +217,7 @@ export function SettingsModal(props: SettingsModalProps) {
   );
   const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
   const voice = createSettingsVoiceStore(
-    () => props.open && (activeTab() === "voice" || activeTab() === "read-aloud"),
+    () => props.open && (activeTab() === "voice" || activeTab() === "read-aloud" || activeTab() === "wisper"),
     () => (props.servers ?? []).some((server) => server.kind === "local"),
   );
   const notificationLevels = createNotificationLevelsStore({
@@ -248,8 +251,16 @@ export function SettingsModal(props: SettingsModalProps) {
     props.agentDock !== undefined;
   const glideShown = () =>
     settingsTabShown("glide", { platform: appPlatform(), chatWindow: props.chatWindow === true });
+  const wisperShown = () =>
+    settingsTabShown("wisper", { platform: appPlatform(), chatWindow: props.chatWindow === true });
   createEffect(
     () => activeTab() === "glide" && !glideShown(),
+    (unavailable) => {
+      if (unavailable) setActiveTab("general");
+    },
+  );
+  createEffect(
+    () => activeTab() === "wisper" && !wisperShown(),
     (unavailable) => {
       if (unavailable) setActiveTab("general");
     },
@@ -481,7 +492,17 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Show when={glideShown()}>
           <Tabs.Content value="glide" class="settings-modal-tab-panel" data-tab="glide">
-            <SettingsGlideTab platform={appPlatform()} selectMount={modalElement} />
+            <SettingsGlideTab
+              platform={appPlatform()}
+              selectMount={modalElement}
+              onOpenVoice={() => setActiveTab("voice")}
+            />
+          </Tabs.Content>
+        </Show>
+
+        <Show when={wisperShown()}>
+          <Tabs.Content value="wisper" class="settings-modal-tab-panel" data-tab="wisper">
+            <SettingsWisperTab platform={appPlatform()} store={voice} selectMount={modalElement} />
           </Tabs.Content>
         </Show>
 
@@ -489,6 +510,8 @@ export function SettingsModal(props: SettingsModalProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            licensed={license.state.license?.licensed === true}
+            licenseOrganizations={licenseOrganizations(license.state.license)}
             activity={profileActivity}
             canListSessions={Boolean(props.onListAccountSessions)}
             canRevokeSession={Boolean(props.onRevokeAccountSession)}

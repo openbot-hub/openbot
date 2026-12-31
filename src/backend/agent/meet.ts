@@ -13,6 +13,7 @@ import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import {
   appendMeetMessage,
+  isMeetFailureReason,
   type MeetTranscript,
   meetAction,
   meetCode,
@@ -120,6 +121,7 @@ export function isMeetRetryMessage(input: SendMessageInput) {
 }
 
 class MeetDeclined extends Schema.TaggedError<MeetDeclined>()("MeetDeclined", {}) {}
+class MeetGuestBlocked extends Schema.TaggedError<MeetGuestBlocked>()("MeetGuestBlocked", {}) {}
 class MeetFormTimeout extends Schema.TaggedError<MeetFormTimeout>()("MeetFormTimeout", {}) {}
 class MeetRequestTimeout extends Schema.TaggedError<MeetRequestTimeout>()("MeetRequestTimeout", {}) {}
 class MeetAdmitTimeout extends Schema.TaggedError<MeetAdmitTimeout>()("MeetAdmitTimeout", {}) {}
@@ -138,10 +140,18 @@ function finalStatus(cause: Cause.Cause<unknown> | undefined, guest: string) {
   if (!cause || Cause.hasInterruptsOnly(cause)) return sourceText("status.agent.meetEnded");
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   if (error instanceof MeetDeclined) return sourceText("status.agent.meetDeclined");
+  if (error instanceof MeetGuestBlocked) return sourceText("status.agent.meetGuestBlocked", { guest });
   if (error instanceof MeetFormTimeout) return sourceText("status.agent.meetFormTimeout");
   if (error instanceof MeetRequestTimeout) return sourceText("status.agent.meetRequestTimeout", { guest });
   if (error instanceof MeetAdmitTimeout) return sourceText("status.agent.meetAdmitTimeout", { guest });
   return sourceText("status.agent.meetFailed");
+}
+
+function failureReason(cause: Cause.Cause<unknown> | undefined) {
+  const error = cause && Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (!(error instanceof BrowserOperationError) || !(error.cause instanceof Error)) return;
+  const { message } = error.cause;
+  return isMeetFailureReason(message) ? message : undefined;
 }
 
 interface Meeting {
@@ -232,12 +242,15 @@ const waitForPage = Effect.fn("Meet.waitForPage")(function* (
   code: string,
   accept: (state: unknown) => boolean = (state) => state === true,
 ) {
-  const check = `[...document.querySelectorAll('h1,h2,[role="heading"]')].some(heading =>
-    heading.clientHeight && /you can['’]t join (?:this )?(?:video call|meeting)|request to join was denied|you were denied entry/i.test(heading.innerText)
-  ) ? "declined" : (${code})`;
+  const hasHeading = (text: RegExp) =>
+    `[...document.querySelectorAll('h1,h2,[role="heading"]')].some(heading => heading.clientHeight && ${text}.test(heading.innerText))`;
+  const check = `${hasHeading(/request to join was denied|you were denied entry/i)} ? "declined"
+    : ${hasHeading(/you can['’]t join (?:this )?(?:video call|meeting)/i)} ? "blocked"
+    : (${code})`;
   for (;;) {
     const state = yield* evaluate(page, path, check);
     if (state === "declined") return yield* new MeetDeclined();
+    if (state === "blocked") return yield* new MeetGuestBlocked();
     if (accept(state)) return state;
     yield* Effect.sleep(250);
   }
@@ -253,20 +266,26 @@ const waitingForHost =
 const callOnlyButton = `[...document.querySelectorAll('button[aria-label]')].some(button =>
   button.clientHeight && !button.disabled && /^(?:captions and translation|turn on captions|share screen)/i.test(button.ariaLabel)
 )`;
-const admission = `${waitingForHost} ? "waiting" :
-  !(${inCall} && openbotListener.connected()) ? "joining" :
-  ${callOnlyButton} ? "admitted" : "settling"`;
+const recordingNotice = `[...document.querySelectorAll('dialog,[role="dialog"],[role="alertdialog"]')].some(dialog =>
+  dialog.clientHeight && /transcri|record/i.test(dialog.innerText) &&
+  [...dialog.querySelectorAll('button,[role="button"]')].some(button =>
+    button.clientHeight && [button.ariaLabel, button.innerText].some(text => text?.trim() === "Join now"))
+)`;
+const admission = `!${waitingForHost} && ${inCall} && openbotListener.connected() ?
+    (${callOnlyButton} ? "admitted" : "settling") :
+  ${recordingNotice} ? "notice" :
+  ${waitingForHost} ? "waiting" : "joining"`;
 
 function admissionCheck() {
-  let settlingSince: number | undefined;
+  let settling: { state: unknown; since: number } | undefined;
   return (state: unknown) => {
     if (state === "admitted") return true;
-    if (state !== "settling") {
-      settlingSince = undefined;
+    if (state !== "settling" && state !== "notice") {
+      settling = undefined;
       return false;
     }
-    settlingSince ??= performance.now();
-    return performance.now() - settlingSince >= callSettleMs;
+    if (settling?.state !== state) settling = { state, since: performance.now() };
+    return performance.now() - settling.since >= callSettleMs;
   };
 }
 
@@ -588,7 +607,7 @@ export class AgentMeet {
     this: AgentMeet,
     agentId: string,
     work: MeetWork,
-    end?: { id: string; status: string },
+    end?: { id: string; status: string; reason: string | undefined },
   ) {
     const current = this.#active?.work === work ? this.#active : undefined;
     const history = current?.discussion.history;
@@ -605,6 +624,7 @@ export class AgentMeet {
     if (current) this.#active = undefined;
     if (this.#chat.agents.get(agentId)) {
       if (!current?.carry && work.taskId) this.#chat.archive(agentId, work.taskId);
+      if (end?.reason) this.#chat.publish(agentId, end.reason, false, undefined, end.id);
       if (end) this.#chat.publish(agentId, end.status, false, undefined, end.id);
     }
     if (current?.carry) return;
@@ -691,6 +711,7 @@ export class AgentMeet {
             this.#finish(agentId, work, {
               id,
               status: finalStatus(exit._tag === "Failure" ? exit.cause : undefined, guest),
+              reason: failureReason(exit._tag === "Failure" ? exit.cause : undefined),
             }),
           ),
           Effect.ignore,
@@ -751,19 +772,21 @@ export class AgentMeet {
           }).pipe(Effect.timeoutOrElse({ duration: joinStepMs, orElse: () => Effect.fail(new MeetFormTimeout()) }));
           step = "ask";
           const admitted = admissionCheck();
-          const asked = yield* Effect.gen(function* () {
+          let state = yield* Effect.gen(function* () {
             yield* progress(sourceText("status.agent.meetStepName", { guest }));
             yield* askToJoin(page, path, guest);
             yield* progress(sourceText("status.agent.meetStepRequest", { guest }));
             return yield* waitForPage(page, path, admission, (state) => state === "waiting" || admitted(state));
           }).pipe(Effect.timeoutOrElse({ duration: joinStepMs, orElse: () => Effect.fail(new MeetRequestTimeout()) }));
           step = "admit";
-          if (asked === "waiting") {
+          if (state === "waiting") {
             yield* progress(sourceText("status.agent.meetStepAdmit", { guest }));
-            yield* waitForPage(page, path, admission, admitted).pipe(
+            state = yield* waitForPage(page, path, admission, admitted).pipe(
+              Effect.catchTag("MeetGuestBlocked", () => Effect.fail(new MeetDeclined())),
               Effect.timeoutOrElse({ duration: 180000, orElse: () => admitLimit(page, path) }),
             );
           }
+          if (state === "notice") return yield* browserFailure(new Error(sourceText("status.agent.meetRecorded")));
           if ((yield* evaluate(page, path, "openbotListener.silent()")) !== true)
             return yield* browserFailure("Unexpected audio sender");
           step = "call";

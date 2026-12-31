@@ -86,6 +86,8 @@ export const messages = {
     "압축해도 이 채팅이 작아지지 않아요. 두 번 압축한 뒤에도 모델 컨텍스트 창의 {percent}%를 사용해서 OpenBot이 압축을 멈춰요. 창의 대부분은 도구와 지침이 사용해요. 이 에이전트에 필요 없는 MCP 서버나 컴퓨터 사용을 끄거나, 창이 더 큰 모델을 선택하세요. 그런 다음 새 채팅을 시작하세요.",
   "error.backend.contextCompactionStopped":
     '이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 시도할 때마다 채팅 전체가 모델로 전송되어 요금제 한도를 사용합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
+  "error.backend.contextCompactionStoppedLocal":
+    '이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
   "error.backend.contextCompactionRetrying":
     "공급자가 이 채팅을 압축하지 못해 다시 시도하고 있습니다. 압축이 끝날 때까지 이 채팅의 새 메시지는 대기합니다. 곧 끝나지 않으면 OpenBot이 압축을 중지하고 메시지를 보냅니다.",
   "error.backend.contextCompactionFailed":
@@ -124,6 +126,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "채널에 시작을 확인하지 못한 배정이 있어요. 삭제하기 전에 결과를 확인하세요.",
   "error.backend.channelNotFound": "채널을 찾을 수 없어요.",
+  "error.backend.channelIdNear":
+    "ID가 {id}인 채널이 없어요. 채널 {name}의 ID {nearId}가 거의 같아요. 이 채널을 말한 거라면 해당 ID로 다시 시도해 주세요.",
   "error.backend.channelMemberUnavailable": "채널 멤버를 사용할 수 없어요.",
   "error.backend.channelInstructionsTooLong": "지침을 2,000자 이내로 줄이세요. 더 긴 지침은 저장되지 않아요.",
   "error.backend.channelWaitBeforeNewConversation": "이 채널의 작업이 끝날 때까지 기다린 다음 새 대화를 시작하세요.",
@@ -479,6 +483,16 @@ export const messages = {
     "{provider}이(가) MCP 서버 {name}에 연결할 수 없었어요. 마켓플레이스, 앱에서 {name}을(를) 열고 주소가 올바른지, 서버가 실행 중인지 확인하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}이(가) MCP 서버 {name}에 연결했지만 사용할 수 있는 도구 목록을 받지 못했어요. 서버를 실행하는 앱이 열려 있고 준비된 최신 버전인지 확인하세요. 1분 기다린 다음 새 메시지를 보내세요.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "서버가 접근을 거부해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 마켓플레이스, 앱에서 서버를 열고 다시 로그인하거나 키를 확인하세요. 현재 계정으로는 이 서버를 사용할 수 없을 수도 있어요.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "OpenBot이 로그인을 갱신하지 못해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 이 경고가 다시 나타나면 마켓플레이스, 앱에서 서버를 열고 로그아웃을 선택한 다음 다시 로그인하세요.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "주소에서 사용할 수 있는 응답이 오지 않아 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 마켓플레이스, 앱에서 서버를 열고 주소를 확인하세요.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider}이(가) MCP 서버 {name}을(를) 시작할 수 없어서 서버의 도구를 사용할 수 없어요. {provider}이(가) 이후 메시지에서 다시 시도해요. 이 경고가 다시 나타나면 다른 제공업체의 에이전트는 사용할 수도 있어요.",
+  "error.backend.mcpServerLastStartFailed":
+    "테스트는 성공했지만 {provider}의 마지막 시작은 실패했어요. 다시 시도하려면 새 메시지를 보내세요. 이유: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider}이(가) 서버의 응답을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -501,6 +515,10 @@ export const messages = {
     "GitHub가 응답하지 않아 {provider}이(가) GitHub 도구를 가져올 수 없었어요. 마켓플레이스, 앱에서 GitHub를 열고, 요청하면 다시 연결하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.computerUseNotStarted":
     "{provider}이(가) 컴퓨터 제어를 시작하지 못해서 지금은 에이전트가 다른 앱을 사용할 수 없어요. 새 채팅을 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어에서 설정 상태를 확인하세요.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "메인 채팅에서 {agent}의 컴퓨터 제어가 시작되지 않아 이 에이전트가 그곳에서 다른 앱을 사용할 수 없어요. 이 에이전트와 새 채팅을 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어를 확인하세요.",
+  "error.backend.computerUseNotStartedInThread":
+    "“{thread}”에서 {agent}의 컴퓨터 제어가 시작되지 않아 이 에이전트가 그곳에서 다른 앱을 사용할 수 없어요. 새 채팅이나 스레드를 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어를 확인하세요.",
   "error.backend.codexAutoReviewRequired":
     "조직의 Codex 정책에 따라 자동 검토가 필수예요. 이 에이전트의 작업은 Codex가 승인하거나 거부하므로 OpenBot이 먼저 묻지 않아요.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -510,7 +528,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot이 지금 이 MCP 서버의 로그인을 갱신하지 못했어요. 로그인은 유지되며 다음 요청에서 다시 시도해요. 이 오류가 계속되면 사용자는 OpenBot에서 이 서버에서 로그아웃한 다음 다시 로그인할 수 있어요.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "이 요청에는 OpenBot Google 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
+    "이 요청에는 OpenBot 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
   "error.backend.mcpServerUnreachable": "OpenBot이 서버에 연결할 수 없었어요. URL과 네트워크를 확인하세요.",
   "error.backend.mcpServerUnreachableAt":
     "OpenBot을 실행하는 컴퓨터가 {host}에 연결할 수 없었어요. 그 컴퓨터의 방화벽, VPN, 프록시, DNS 필터가 이 주소를 차단하지 않는지 확인하세요.",
@@ -603,6 +621,9 @@ export const messages = {
   "error.backend.promptInactive": "이 프롬프트는 더 이상 활성 상태가 아니에요.",
   "error.backend.promptAnswerMismatch": "프롬프트 답변이 진행 중인 질문과 맞지 않아요.",
   "error.backend.promptChoiceOnly": "이 질문에는 목록에 있는 선택지로만 답할 수 있어요. 그중 하나로 답해 주세요.",
+  "error.backend.promptTooManyChoices": {
+    other: "이 질문에는 최대 {count}개까지 선택할 수 있어요. 일부를 해제한 다음 답변을 다시 보내 주세요.",
+  },
   "error.backend.uiBlockAnswerInvalid": "이 답변은 에이전트의 블록과 맞지 않아요.",
   "error.backend.uiBlockActionNotAllowed": "서버 소유자 또는 관리자만 이 작업을 선택할 수 있어요.",
   "error.backend.approvalInactive": "이 승인은 더 이상 활성 상태가 아니에요.",
@@ -686,6 +707,8 @@ export const messages = {
   "error.backend.browserInputProtected": "인증 중에는 브라우저 입력이 보호돼요.",
   "error.backend.browserScreenshotViewportCut":
     "캡처 중에 브라우저 보기 크기가 바뀌어서 스크린샷에 에뮬레이션된 뷰포트 전체를 표시하지 못했어요. 스크린샷을 다시 찍어 주세요.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot이 창을 더 이상 그리지 않아 브라우저에서 스크린샷을 찍을 수 없어요. 컴퓨터가 잠금 해제되어 사용 중일 때 OpenBot이 복구를 시도해요. 1분 후에 다시 시도하세요. 그래도 OpenBot 창이 멈춰 있으면 OpenBot을 종료한 후 다시 여세요.",
   "error.backend.browserTypingValueRefused":
     "필드가 텍스트를 받아들이지 않아 값이 그대로입니다. {format} 형식을 사용하세요.",
   "error.backend.browserTypingReadOnly": "필드가 읽기 전용이라 값이 그대로입니다.",

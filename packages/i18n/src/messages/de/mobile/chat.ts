@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Versuche es erneut.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Das Mikrofon konnte nicht gestartet werden. Möglicherweise wird es von einem Anruf oder einer anderen App verwendet. Beende den Anruf oder die App und versuche es erneut.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Das Mikrofon ist nicht gestartet. Schließe andere Apps, die das Mikrofon verwenden oder den Ton dieses Telefons verändern, und versuche es erneut. Wenn das nicht hilft, starte das Telefon neu.",
   "mobile.chat.dictation.unavailable": "Diktat ist nicht verfügbar",
   "mobile.chat.dictation.languageUnsupported": "Die Spracherkennung unterstützt deine Sprache nicht.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -17,6 +19,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Eine andere App verwendet die Spracherkennung. Versuche es erneut.",
   "mobile.chat.dictation.failed": "Die Spracherkennung ist fehlgeschlagen. Versuche es erneut.",
   "mobile.chat.dictation.noWords": "Es wurden keine Wörter erkannt. Versuche es erneut.",
+  "mobile.chat.dictation.cancel": "Diktat abbrechen",
+  "mobile.chat.dictation.phase.sending": "Wird gesendet",
+  "mobile.chat.dictation.phase.waiting": "Wartet auf Senden",
+  "mobile.chat.dictation.phase.failed": "Nicht gesendet",
+  "mobile.chat.dictation.phase.kept": "Als Entwurf behalten",
+  "mobile.chat.dictation.phase.empty": "Keine Wörter erkannt",
   "mobile.chat.dictation.modelLoadFailed":
     "Das Sprachmodell konnte nicht geladen werden. Entferne es und lade es unter Einstellungen > Stimme erneut.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -283,8 +291,14 @@ export const messages = {
   "mobile.chat.liveVoice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",
   "mobile.chat.liveVoice.speakFailed": "Die Antwort konnte nicht vorgelesen werden.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Der Lautsprecher ist nicht gestartet. Schließe andere Apps, die Ton auf diesem Telefon abspielen oder verändern, und versuche es erneut. Wenn das nicht hilft, starte das Telefon neu.",
   "mobile.chat.liveVoice.voiceNotReady": "Wähle eine Antwortstimme unter Einstellungen > Stimme.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Die Antwortstimme ist nicht bereit",
+  "mobile.chat.liveVoice.languageTitle": "Falsche Sprache?",
+  "mobile.chat.liveVoice.languageBody":
+    "Wenn die Live-Sprache deine Worte in der falschen Sprache geschrieben hat, wähle die Sprache, die du sprichst. Dein nächster Anruf rechnet dann damit.",
+  "mobile.chat.liveVoice.languageAction": "Sprache wählen",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Um ein Sprachgespräch zu starten, lade das Sprachmodell unter Einstellungen > Stimme herunter.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -293,6 +307,8 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Dem ElevenLabs-Schlüssel fehlt eine Berechtigung. Prüfe sie unter Einstellungen > Stimme.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs braucht eine Netzwerkverbindung.",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Dein Sprachserver konnte die Antwort nicht vorlesen. Prüfe ihn unter Einstellungen > Sprache.",
   "mobile.chat.liveVoice.gptUnsupported":
@@ -440,6 +456,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Eine Datei",
   "mobile.chat.message.text": "Nachrichtentext",
+  "mobile.chat.message.showFull": "Ganze Nachricht",
   "mobile.chat.message.addReaction": "Reaktion hinzufügen",
   "mobile.chat.message.react": "Mit {emoji} reagieren",
   "mobile.chat.message.moreEmoji": "Weitere Emojis",
@@ -637,6 +654,26 @@ export const messages = {
   "mobile.chat.approval.skill.editsLost": "Deine Änderungen in {files} gehen verloren.",
   "mobile.chat.approval.skill.keepEdits": "Änderungen behalten",
   "mobile.chat.approval.skill.remove": "Entfernen",
+  "mobile.chat.approval.workflow.createTitle": "{title} erstellen?",
+  "mobile.chat.approval.workflow.changeTitle": "{title} ändern?",
+  "mobile.chat.approval.workflow.create": "Workflow erstellen",
+  "mobile.chat.approval.workflow.approve": {
+    one: "{count} Änderung genehmigen",
+    other: "{count} Änderungen genehmigen",
+  },
+  "mobile.chat.approval.workflow.added": "Hinzugefügt",
+  "mobile.chat.approval.workflow.changed": "Geändert",
+  "mobile.chat.approval.workflow.removed": "Entfernt",
+  "mobile.chat.approval.workflow.before": "Vorher:",
+  "mobile.chat.approval.workflow.after": "Nachher:",
+  "mobile.chat.approval.workflow.name": "Name",
+  "mobile.chat.approval.workflow.connections": "Verbindungen",
+  "mobile.chat.approval.workflow.layout": "Positionen der Schritte",
+  "mobile.chat.approval.workflow.showAll": "Alle Änderungen anzeigen",
+  "mobile.chat.approval.workflow.showLess": "Weniger anzeigen",
+  "mobile.chat.approval.workflow.schedule.hourly": "Jede Stunde um :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Am {day}. jedes Monats um {time}",
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Erneut",
   "mobile.chat.approval.report.bugHeadline": "Einen Fehler gefunden? Lass ihn uns beheben.",
   "mobile.chat.approval.report.ideaHeadline": "Eine Idee? Lass sie uns umsetzen.",
@@ -655,6 +692,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Denkt nach…",
   "mobile.chat.activity.starting": "{provider} wird gestartet…",
   "mobile.chat.activity.waitingForProvider": "Warte auf {provider}…",
+  "mobile.chat.activity.backgroundWork": "Warte auf Hintergrundarbeit…",
   "mobile.chat.providerSilent": {
     one: "{provider} hat seit {count} Minute nichts gesendet.",
     other: "{provider} hat seit {count} Minuten nichts gesendet.",
@@ -758,6 +796,9 @@ export const messages = {
   "mobile.chat.queue.keep": "Behalten",
   "mobile.chat.queue.editedElsewhere": "Ein anderes Gerät bearbeitet diese Nachricht.",
   "mobile.chat.queue.waitsForAgent": "Wartet auf anderen Agenten",
+  "mobile.chat.queue.waitsForReport": "Nach dem aktuellen Bericht",
+  "mobile.chat.queue.waitsForReportReason":
+    "Der Agent liest gerade einen Bericht, daher wartet die Nachricht in der Warteschlange.",
   "mobile.chat.queue.waitsForRoutine": "Wartet auf eine Routine",
   "mobile.chat.queue.waitsForRoutineReason":
     "Gerade läuft eine Routine, daher wartet die Nachricht in der Warteschlange.",
