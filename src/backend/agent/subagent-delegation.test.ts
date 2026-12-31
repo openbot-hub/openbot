@@ -391,7 +391,7 @@ describe("subagent-delegation security and secret redaction", () => {
     const scope = Scope.makeUnsafe();
     const parent: DelegatedSubagentParent = { ...PARENT_AGENT, access: "full", excludedFolders: [] };
     const run = async (
-      input: { provider: "codex" | "antigravity"; model: string; tools?: boolean },
+      input: { provider: "codex" | "claude" | "antigravity"; model: string; role?: "implementation"; tools?: boolean },
       autoApprove: boolean,
     ) => {
       const clients: { client: FakeAgentClient; apps: boolean | undefined }[] = [];
@@ -441,7 +441,7 @@ describe("subagent-delegation security and secret redaction", () => {
         await Effect.runPromise(
           runner.run(
             { agent: parent, threadId: "thread-1", turnId },
-            { ...input, role: "research", task: "Read the notes." },
+            { role: "research", ...input, task: "Read the notes." },
           ),
         );
       await Effect.runPromise(runner.dispose());
@@ -472,12 +472,16 @@ describe("subagent-delegation security and secret redaction", () => {
       config: { mcp_servers: { openbot_notes: {} } },
     });
 
-    const silentAcp = await run({ provider: "antigravity", model: "gemini-3-pro" }, false);
-    expect(silentAcp).toMatchObject({ apps: false, asked: 0 });
-    expect(silentAcp.responses["app-child-thread-1"]).toEqual({ decision: "decline" });
-    expect(silentAcp.thread).not.toHaveProperty("openbotAgentId");
+    const silent: Parameters<typeof run>[0][] = [{ provider: "claude", model: "claude-haiku-4-5" }];
+    if (process.platform === "darwin") silent.push({ provider: "antigravity", model: "gemini-3-pro" });
+    for (const input of silent) {
+      const child = await run(input, false);
+      expect(child).toMatchObject({ apps: false, asked: 0 });
+      expect(child.responses["app-child-thread-1"]).toEqual({ decision: "decline" });
+      expect(child.thread).not.toHaveProperty("openbotAgentId");
+    }
 
-    const freeAcp = await run({ provider: "antigravity", model: "gemini-3-pro" }, true);
+    const freeAcp = await run({ provider: "antigravity", model: "gemini-3-pro", role: "implementation" }, true);
     expect(freeAcp).toMatchObject({
       clients: 2,
       apps: true,

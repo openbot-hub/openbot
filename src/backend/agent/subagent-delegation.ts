@@ -70,6 +70,7 @@ const WARM_RELEASE_TIMEOUT_MS = 3_000;
 const STEP_EMIT_COALESCE_MS = 80;
 const MAX_STOPPED_TURNS = 200;
 const DELEGATED_TASK_TIMEOUT_MS = 10 * 60_000;
+const USER_ANSWER_PAUSE_LIMIT_MS = 10 * 60_000;
 const SHORTEST_LIMIT_CHECK_MS = 1_000;
 const FINISHED_DELEGATION_KEPT = "5 minutes";
 const DELEGATED_ANSWER_LIMIT = 48_000;
@@ -172,7 +173,10 @@ interface ActiveChild {
 }
 
 const userAnswerMs = (child: ActiveChild): number =>
-  child.questionsMs + (child.openQuestions > 0 ? Date.now() - child.questionsOpenSince : 0);
+  Math.min(
+    USER_ANSWER_PAUSE_LIMIT_MS,
+    child.questionsMs + (child.openQuestions > 0 ? Date.now() - child.questionsOpenSince : 0),
+  );
 
 function openQuestion(child: ActiveChild): void {
   if (child.openQuestions === 0) child.questionsOpenSince = Date.now();
@@ -464,10 +468,6 @@ function buildSubagentConfinement(
     writableRoots: readOnly ? [] : workspaceWritableRoots(parent, sharedRoot),
     excludedFolders: workspaceExcludedFolders(parent),
   };
-}
-
-function childAsksForApps(parent: DelegatedSubagentParent, provider: AgentProvider): boolean {
-  return provider === "codex" || (provider === "claude" && parent.provider === "claude");
 }
 
 function allowSubagentApproval(
@@ -892,7 +892,7 @@ export class DelegatedSubagentRunner {
           ? "off"
           : asksForChanges
             ? "ask-changes"
-            : runsAppsFreely || childAsksForApps(context.agent, resolved.provider)
+            : runsAppsFreely || resolved.provider === "codex"
               ? "on"
               : "need-approval";
       const sharedRoot = this.#deps.sharedRoot();

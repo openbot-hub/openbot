@@ -1682,10 +1682,6 @@ export class ProviderRuntime implements ProviderPort {
     const { cli, accountEnvironment } = this.#prepareSideClient(provider, accountId);
     if (this.#clientFactory) return this.#clientFactory(provider, cli, confinement, accountEnvironment);
     const {
-      mcpServers,
-      mcpEndpoint,
-      mcpToolRuntimes,
-      reportMcpDrops,
       promptSuggestions: _promptSuggestions,
       history: _history,
       codexTurnContext: _codexTurnContext,
@@ -1694,11 +1690,16 @@ export class ProviderRuntime implements ProviderPort {
       endsQuietWithCallText: _endsQuietWithCallText,
       judgeUnfinishedReply: _judgeUnfinishedReply,
       openBotAgents: _openBotAgents,
-      ...baseCredentials
+      ...withApps
     } = this.#credentials;
+    const {
+      mcpEndpoint: _mcpEndpoint,
+      mcpToolRuntimes: _mcpToolRuntimes,
+      reportMcpDrops: _reportMcpDrops,
+      ...withoutApps
+    } = withApps;
     const context = {
-      ...baseCredentials,
-      ...(apps ? { mcpServers, mcpEndpoint, mcpToolRuntimes, reportMcpDrops } : { mcpServers: () => [] }),
+      ...(apps ? withApps : { ...withoutApps, mcpServers: () => [] }),
       ...(accountEnvironment ? { accountEnvironment } : {}),
     };
     return requireProviderDriver(provider).createClient(
