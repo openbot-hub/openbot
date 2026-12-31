@@ -510,7 +510,7 @@ export function closesPlan(text: string) {
 }
 
 const closingNote =
-  /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:never ?mind\b|(?:cancel|forget|scratch) (?:it|that|this)\b|(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|did|done|finished|handled|paid|signed|submitted|completed) (?:it|that|this)\b|(?:it|that|this)(?:['’]s| is| was| has been) (?:already |now )?(?:sent|done|finished|handled|paid|signed|submitted|completed|cancell?ed)\b)/iu;
+  /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:never ?mind\b|(?:cancel|forget|scratch) (?:it|that|this)\b|(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|did|done|finished|handled|paid|signed|submitted|completed) (?:it|that|this)\b|(?:it|that|this)(?:['’]s| is| was| has been) (?:already |now )?(?:sent|done|finished|handled|paid|signed|submitted|completed|cancell?ed)\b)(?:[\s,.!]+(?:already|now|today|yesterday|thanks|thank you))*[\s.!]*$/iu;
 
 export function closesByReference(text: string) {
   return closingNote.test(text);
