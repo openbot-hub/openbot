@@ -38,6 +38,7 @@ import {
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentContextCategoryUsage,
+  agentProviderDescriptor,
   agentProviderName,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
@@ -114,6 +115,7 @@ import {
 } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
+import { latestInstructionsFile } from "./agent/workspace-instructions";
 import {
   type AgentProvider,
   type AppliedCompaction,
@@ -1532,24 +1534,30 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return new McpToolCheck(claudeTakesNullToolFields(this.#cli.version) ? "claude" : "claude-strict", this.#scope);
   }
 
-  #contextAfterCompaction(threadId: string): HookCallbackMatcher {
+  #contextAfterCompaction(threadId: string, config: ThreadConfig): HookCallbackMatcher {
+    let parts = Promise.resolve<string[]>([]);
+    const waiting = new Set<number>();
     return {
       matcher: "compact",
-      hooks: Array.from({ length: COMPACTION_CONTEXT_HOOKS }, (_, part) => this.#compactionContextHook(threadId, part)),
+      hooks: Array.from({ length: COMPACTION_CONTEXT_HOOKS }, (_, part) => async (input) => {
+        if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
+        if (!waiting.delete(part)) {
+          parts = this.#compactionContextParts(threadId, config);
+          for (let other = 0; other < COMPACTION_CONTEXT_HOOKS; other += 1) if (other !== part) waiting.add(other);
+        }
+        const additionalContext = (await parts)[part];
+        if (additionalContext === undefined) return {};
+        return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } };
+      }),
     };
   }
 
-  #compactionContextHook(threadId: string, part: number): HookCallbackMatcher["hooks"][number] {
-    return async (input) => {
-      if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
-      const text =
-        part === 0
-          ? this.#turnContext.restoreAfterCompaction(threadId)
-          : this.#turnContext.contextAfterCompaction(threadId);
-      const additionalContext = claudeHookContextParts(text)[part];
-      if (additionalContext === undefined) return {};
-      return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } };
-    };
+  async #compactionContextParts(threadId: string, config: ThreadConfig): Promise<string[]> {
+    const lastRead = this.#turnContext.instructionsFile(threadId);
+    const cliReads = config.workspaceOnly ? [] : agentProviderDescriptor("claude").workspaceInstructionFiles;
+    const latest =
+      lastRead === undefined ? null : await Effect.runPromise(latestInstructionsFile(config.cwd, cliReads, lastRead));
+    return claudeHookContextParts(this.#turnContext.restoreAfterCompaction(threadId, latest));
   }
 
   #queryHooks(
@@ -1579,7 +1587,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(config.profileGeneration
         ? {}
         : {
-            SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
+            SessionStart: [this.#contextAfterCompaction(threadId, config), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
             PostToolUse: [currentSkillAfterReload(), noteAfterQuietCall(config.channelTools), ...teammateSend],
             PostToolBatch: [

@@ -165,3 +165,17 @@ export const promptInstructionsFile = Effect.fn("WorkspaceInstructions.prompt")(
     readByCli: yield* cliReadsFile(workspace, found.value, cliReads),
   } satisfies PromptInstructionsFile;
 });
+
+type InstructionsFileContent = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
+
+export const latestInstructionsFile = Effect.fn("WorkspaceInstructions.latest")(function* (
+  workspace: string,
+  cliReads: readonly AgentInstructionFileName[],
+  lastRead: InstructionsFileContent | null,
+): Effect.fn.Return<InstructionsFileContent | null> {
+  const file = yield* promptInstructionsFile(workspace, cliReads);
+  if (file) return file.readByCli ? null : file;
+  if (yield* entryMissing(workspace)) return lastRead;
+  const missing = yield* missingInstructionFileNames(workspace);
+  return missing.length === AGENT_INSTRUCTION_FILE_NAMES.length ? null : lastRead;
+});

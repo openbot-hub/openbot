@@ -230,19 +230,19 @@ export class TurnContext {
     if (file) file.delivered = restored;
   }
 
-  restoreAfterCompaction(threadId: string): string {
-    const file = this.#instructionsFiles.get(threadId);
-    const sent = file?.current ?? null;
-    if (file) file.delivered = sent;
-    if (this.#compacted.delete(threadId)) this.#reminded.add(threadId);
-    else this.#restored.set(threadId, sent);
-    return this.contextAfterCompaction(threadId);
+  instructionsFile(threadId: string): InstructionsFileText | null | undefined {
+    return this.#instructionsFiles.get(threadId)?.current;
   }
 
-  contextAfterCompaction(threadId: string): string {
-    const sent = this.#instructionsFiles.get(threadId)?.current ?? null;
+  restoreAfterCompaction(threadId: string, latest: InstructionsFileText | null): string {
+    const file = this.#instructionsFiles.get(threadId);
+    const sent = readInstructionsFile(latest);
+    const known = sent ?? file?.current ?? null;
+    if (file) this.#instructionsFiles.set(threadId, { current: sent, delivered: sent });
+    if (this.#compacted.delete(threadId)) this.#reminded.add(threadId);
+    else this.#restored.set(threadId, sent);
     return [
-      sent ? instructionsFileUpdate(undefined, sent) : null,
+      known ? instructionsFileUpdate(undefined, sent) : null,
       compactionLanguageReminder(this.#userLanguageSamples.get(threadId)),
     ]
       .filter((block): block is string => block !== null)
