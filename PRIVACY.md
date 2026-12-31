@@ -4143,6 +4143,14 @@ version with the answer on the computer. The phone app sends no new request: the
 feature flag request that it already makes now also has the lowest supported store version.
 
 
+## Tasks that an agent gives to another model
+
+When an agent gives a task to a model of another provider, that provider receives the task text. If
+the other model can use the connected apps of the agent, its provider also receives the tool
+definitions of these apps, and the app data that the model reads for the task. The access settings of
+the agent apply: an app that the agent cannot use is not given to the other model. The task does not
+include the chat of the agent.
+
 ## Pi, Muse, and ACP registry setup
 
 Pi and Muse run on the host selected for the agent. They receive the conversation input, attached

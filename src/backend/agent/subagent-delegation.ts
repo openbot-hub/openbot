@@ -9,6 +9,7 @@ import {
   type AgentSummary,
   type ConversationSubagent,
   type ConversationSubagentStep,
+  type McpServerConfig,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -27,6 +28,7 @@ import {
   isRecord,
 } from "../protocol";
 import { AgentSettingsRefused } from "./agent-settings-refused";
+import type { DelegatedMcpElicitation } from "./attention-registry";
 import {
   DELEGATE_TASK_TOOL,
   type DelegateTaskInput,
@@ -110,6 +112,16 @@ export type DelegatedSubagentParent = Pick<
   | "excludedFolders"
 >;
 
+interface DelegatedApps {
+  readonly servers: (agentId: string, threadId: string) => Effect.Effect<readonly McpServerConfig[]>;
+  readonly codexParams: (
+    agentId: string,
+    client: AgentClient,
+    servers: readonly McpServerConfig[],
+  ) => Effect.Effect<{ readonly config: DynamicRecord; readonly [param: string]: unknown }, unknown>;
+  readonly ask: (request: DelegatedMcpElicitation, signal: AbortSignal) => Effect.Effect<unknown>;
+}
+
 interface DelegatedSubagentDeps {
   readonly listModels: () => AgentModelOption[];
   readonly agentModels: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[];
@@ -123,7 +135,9 @@ interface DelegatedSubagentDeps {
     accountId?: string,
     tools?: boolean,
     confinement?: ProcessConfinement,
+    apps?: boolean,
   ) => AgentClient;
+  readonly apps?: DelegatedApps;
   readonly sharedRoot: () => string;
   readonly writeAreas: () => string[];
   readonly autoApproves: (agentId: string) => boolean;
@@ -253,10 +267,22 @@ function defaultTitle(task: string): string {
   return `${firstLine.slice(0, DEFAULT_TITLE_LIMIT - 1).trimEnd()}…`;
 }
 
+type ChildApps = "on" | "off" | "need-approval";
+
+const APPS_INSTRUCTIONS: Record<ChildApps | "read-only", string> = {
+  on: " The MCP tools are the connected apps of the main agent. Use them only as the task needs.",
+  "read-only":
+    " The MCP tools are the connected apps of the main agent. Use them only to read. Do not send, create, change or delete anything with them.",
+  off: "",
+  "need-approval":
+    " The connected apps of the main agent need the approval of the user and are not available here. If the task needs them, say so in your reply.",
+};
+
 function childInstructions(
   role: DelegateTaskRole | null,
   tools: boolean,
   readOnly: boolean,
+  apps: ChildApps,
 ): {
   base: string;
   developer: string;
@@ -267,9 +293,10 @@ function childInstructions(
     : readOnly
       ? "Do not edit files or make destructive changes. Read-only inspection only."
       : "Work only within the assigned workspace scope.";
+  const appsLine = APPS_INSTRUCTIONS[apps === "on" && readOnly ? "read-only" : apps];
   return {
     base: `You are a delegated subagent working on one scoped subtask. ${roleLine}`,
-    developer: `${roleLine} ${scopeLine} Do not spawn further subagents. Keep your final reply concise and factual.`,
+    developer: `${roleLine} ${scopeLine}${appsLine} Do not spawn further subagents. Keep your final reply concise and factual.`,
   };
 }
 
@@ -397,14 +424,21 @@ function buildSubagentConfinement(
   };
 }
 
+function childAsksForApps(parent: DelegatedSubagentParent, provider: AgentProvider): boolean {
+  return provider === "codex" || (provider === "claude" && parent.provider === "claude");
+}
+
 function allowSubagentApproval(
   req: AppServerRequest,
   parent: DelegatedSubagentParent,
   sharedRoot: string,
   useTools: boolean,
   readOnly: boolean,
+  apps: boolean,
   autoApproves: boolean,
 ): boolean {
+  if (apps && req.method === "item/permissions/requestApproval" && getString(req.params, "appTool"))
+    return autoApproves && !workspaceAccessEnforced(parent);
   if (!useTools || readOnly) return false;
   if (!workspaceAccessEnforced(parent)) return autoApproves && req.method !== "item/permissions/requestApproval";
   if (req.method === "item/fileChange/requestApproval") {
@@ -802,11 +836,21 @@ export class DelegatedSubagentRunner {
         });
       }
 
+      const appServers = useTools
+        ? yield* this.#deps.apps?.servers(context.agent.id, context.threadId) ?? Effect.succeed([])
+        : [];
+      const runsAppsFreely = this.#deps.autoApproves(context.agent.id) && !workspaceAccessEnforced(context.agent);
+      const apps: ChildApps =
+        appServers.length === 0
+          ? "off"
+          : runsAppsFreely || childAsksForApps(context.agent, resolved.provider)
+            ? "on"
+            : "need-approval";
       const sharedRoot = this.#deps.sharedRoot();
       const confinement = buildSubagentConfinement(resolved.provider, context.agent, sharedRoot, useTools, readOnly);
       const poolKey = warmClientKey(resolved.provider, resolved.accountId, useTools, confinement);
       const epoch = this.#epochFor(resolved.provider);
-      const warm = this.#checkoutWarmClient(poolKey);
+      const warm = apps === "on" ? null : this.#checkoutWarmClient(poolKey);
       if (warm) {
         active.client = warm.client;
       } else {
@@ -848,7 +892,14 @@ export class DelegatedSubagentRunner {
           const client =
             warm?.client ??
             (yield* Effect.try({
-              try: () => this.#deps.createSubagentClient(resolved.provider, resolved.accountId, useTools, confinement),
+              try: () =>
+                this.#deps.createSubagentClient(
+                  resolved.provider,
+                  resolved.accountId,
+                  useTools,
+                  confinement,
+                  apps === "on",
+                ),
               catch: (error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) }),
             }));
           active.client = client;
@@ -880,6 +931,8 @@ export class DelegatedSubagentRunner {
             role,
             useTools,
             readOnly,
+            apps,
+            appServers,
             context.agent,
             active,
             (step) => {
@@ -904,6 +957,7 @@ export class DelegatedSubagentRunner {
             const canRelease = Boolean(client.releaseThread || client.deleteThread);
             if (
               executionSucceeded &&
+              apps !== "on" &&
               !active.earlyFinish &&
               canRelease &&
               !active.cancelled &&
@@ -1045,13 +1099,15 @@ export class DelegatedSubagentRunner {
     role: DelegateTaskRole | null,
     useTools: boolean,
     readOnly: boolean,
+    apps: ChildApps,
+    appServers: readonly McpServerConfig[],
     parent: DelegatedSubagentParent,
     active: ActiveChild,
     onStep: (step: ConversationSubagentStep) => void,
   ) {
-    const instructions = childInstructions(role, useTools, readOnly);
+    const instructions = childInstructions(role, useTools, readOnly, apps);
     const completion = yield* Effect.forkChild(
-      this.#awaitChildTurn(client, parent, sharedRoot, useTools, readOnly, active, onStep),
+      this.#awaitChildTurn(client, parent, sharedRoot, useTools, readOnly, apps === "on", active, onStep),
       { startImmediately: true },
     );
     if (active.cancelled) return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
@@ -1075,6 +1131,8 @@ export class DelegatedSubagentRunner {
 
     const effectiveCwd = useTools ? workspace.cwd : cwd;
     let config: DynamicRecord | undefined;
+    let appParams: DynamicRecord =
+      apps === "on" ? { openbotAgentId: parent.id, computerUse: false, withoutPeerMcpServers: true } : {};
     if (!useTools) {
       if (cache.toollessConfig === undefined) {
         cache.toollessConfig = yield* toollessConfig(client, "text").pipe(
@@ -1092,7 +1150,15 @@ export class DelegatedSubagentRunner {
         workspace.runtimeWorkspaceRoots,
         readOnly,
       );
+      if (apps === "on" && this.#deps.apps) {
+        const { config: appConfig, ...codexParams } = yield* this.#deps.apps
+          .codexParams(parent.id, client, appServers)
+          .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
+        config = { ...config, ...appConfig };
+        appParams = codexParams;
+      }
     }
+    const approvalPolicy = apps === "on" && client.provider === "codex" ? "on-request" : "never";
     const sandbox = readOnly ? "read-only" : codexSandboxMode(parent);
     const workspaceOnly = useTools && workspaceAccessEnforced(parent);
     const excludedFolders = useTools ? workspaceExcludedFolders(parent) : [];
@@ -1112,12 +1178,13 @@ export class DelegatedSubagentRunner {
           workspaceOnly,
           excludedFolders,
           writeAreas,
-          approvalPolicy: "never",
+          approvalPolicy,
           dynamicTools: [],
           runtimeWorkspaceRoots: workspace.runtimeWorkspaceRoots,
           environments: [],
           baseInstructions: instructions.base,
           developerInstructions: instructions.developer,
+          ...appParams,
           ...(config ? { config } : {}),
         },
         decodeRecordResponse,
@@ -1144,7 +1211,7 @@ export class DelegatedSubagentRunner {
         {
           threadId: childThreadId,
           cwd: effectiveCwd,
-          approvalPolicy: "never",
+          approvalPolicy,
           input: [{ type: "text", text: task.replaceAll("\0", "") }],
           model: model.id,
           effort: model.defaultReasoningEffort,
@@ -1163,6 +1230,7 @@ export class DelegatedSubagentRunner {
     sharedRoot: string,
     useTools: boolean,
     readOnly: boolean,
+    apps: boolean,
     active: ActiveChild,
     onStep: (step: ConversationSubagentStep) => void,
   ): Effect.Effect<string, DelegatedSubagentFailed> {
@@ -1172,6 +1240,7 @@ export class DelegatedSubagentRunner {
       const answer = () => [...answers.values()].join("");
       let lastError: string | null = null;
       let done = false;
+      const ended = new AbortController();
       const finish = (effect: Effect.Effect<string, DelegatedSubagentFailed>) => {
         if (done) return;
         done = true;
@@ -1202,10 +1271,23 @@ export class DelegatedSubagentRunner {
             reqThreadId === null || (active.childThreadId !== null && reqThreadId === active.childThreadId);
           const decision =
             sameThread &&
-            allowSubagentApproval(req, parent, sharedRoot, useTools, readOnly, this.#deps.autoApproves(parent.id))
+            allowSubagentApproval(req, parent, sharedRoot, useTools, readOnly, apps, this.#deps.autoApproves(parent.id))
               ? "accept"
               : "decline";
           client.respond(req.id, { decision });
+          return;
+        }
+        if (apps && this.#deps.apps && req.method === "mcpServer/elicitation/request" && isRecord(req.params)) {
+          if (active.childThreadId === null || getString(req.params, "threadId") !== active.childThreadId) {
+            client.respond(req.id, { action: "decline", content: null, _meta: null });
+            return;
+          }
+          const { threadId, turnId } = active;
+          void Effect.runPromise(
+            this.#deps.apps.ask({ provider: client.provider, threadId, turnId, params: req.params }, ended.signal),
+          ).then((result) => {
+            if (!done && client.running) client.respond(req.id, result);
+          });
           return;
         }
         client.respondError(req.id, {
@@ -1277,6 +1359,7 @@ export class DelegatedSubagentRunner {
       };
       const cleanup = () => {
         active.cancel = null;
+        ended.abort();
         client.off("exit", exit);
         client.off("request", request);
         client.off("notification", notification);

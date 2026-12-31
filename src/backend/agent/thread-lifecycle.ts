@@ -1827,6 +1827,50 @@ export class ThreadLifecycle {
     return join(this.toolManifestDirectory(), createHash("sha256").update(sessionId).digest("hex"));
   }
 
+  readonly #codexMcpConfig = Effect.fn("ThreadLifecycle.codexMcpConfig")(function* (
+    this: ThreadLifecycle,
+    agentId: string,
+    client: AgentClient,
+    configs: readonly McpServerConfig[],
+    own: CodexOwnServers,
+    toolRuntimes: McpToolRuntimes,
+  ) {
+    const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agentId).pipe(
+      toThreadOperationFailed,
+    );
+    const { servers, dropped, relays } = yield* threadStep(() =>
+      codexMcpServers(usable, own.transports, this.#mcpReconnect),
+    );
+    this.#hooks.reportMcpDrops(client.provider, dropped);
+    const route = yield* codexModelRoute(client);
+    return { servers, relays, route, mcpServers: codexThreadMcpServers(own, servers, route.routesToOpenai) };
+  });
+
+  readonly delegatedMcpServers = Effect.fn("ThreadLifecycle.delegatedMcpServers")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    publicThreadId: string,
+  ) {
+    const allowed = !this.#mcpTaskThread(publicThreadId) || (yield* this.#mcpTaskAppsAllowed(agent, publicThreadId));
+    return this.#agentMcpServersForScope(agent, true, allowed);
+  });
+
+  readonly delegatedCodexParams = Effect.fn("ThreadLifecycle.delegatedCodexParams")(function* (
+    this: ThreadLifecycle,
+    agentId: string,
+    client: AgentClient,
+    configs: readonly McpServerConfig[],
+  ) {
+    const toolRuntimes = this.#toolRuntimes();
+    const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
+    const { relays, mcpServers } = yield* this.#codexMcpConfig(agentId, client, configs, own, toolRuntimes);
+    return {
+      approvalsReviewer: yield* this.#approvalsReviewers.refresh(client),
+      ...(Object.keys(relays).length > 0 ? { openBotMcpRelays: relays } : {}),
+      config: { mcp_servers: mcpServers, mcp_optional_startup_grace_ms: CODEX_MCP_STARTUP_GRACE_MS },
+    };
+  });
+
   private readonly codexConfigEffect = Effect.fn("ThreadLifecycle.codexConfig")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
@@ -1857,13 +1901,13 @@ export class ThreadLifecycle {
     ThreadOperationFailed
   > {
     if (client.provider !== "codex") return {};
-    const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agent.id).pipe(
-      toThreadOperationFailed,
+    const { servers, relays, route, mcpServers } = yield* this.#codexMcpConfig(
+      agent.id,
+      client,
+      configs,
+      own,
+      toolRuntimes,
     );
-    const { servers, dropped, relays } = yield* threadStep(() =>
-      codexMcpServers(usable, own.transports, this.#mcpReconnect),
-    );
-    this.#hooks.reportMcpDrops(client.provider, dropped);
     this.#hooks.recordCodexMcpKeys(
       client,
       new Map(
@@ -1872,8 +1916,6 @@ export class ThreadLifecycle {
           .filter(([, key]) => Object.hasOwn(servers, key)),
       ),
     );
-    const route = yield* codexModelRoute(client);
-    const mcpServers = codexThreadMcpServers(own, servers, route.routesToOpenai);
     return {
       ...(Object.keys(relays).length > 0 ? { openBotMcpRelays: relays } : {}),
       config: {

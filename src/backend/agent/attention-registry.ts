@@ -236,6 +236,13 @@ export interface McpApprovalCard {
   requestedSchema: DynamicRecord;
 }
 
+export interface DelegatedMcpElicitation {
+  provider: AgentProvider;
+  threadId: string;
+  turnId: string;
+  params: DynamicRecord;
+}
+
 interface AutoAnswer {
   state: UiBlockAutoAnswer;
   timer: ReturnType<typeof setTimeout>;
@@ -4110,25 +4117,32 @@ export class AttentionRegistry {
   }
 
   awaitMcpApproval(card: McpApprovalCard, signal: AbortSignal): Effect.Effect<McpFormAnswer | null> {
-    return Effect.callback<McpFormAnswer | null>((resume) => {
-      const params = {
-        threadId: card.threadId,
-        turnId: card.turnId,
-        serverName: card.serverName,
-        mode: "form",
-        message: card.message,
-        requestedSchema: card.requestedSchema,
-      };
-      const owner = this.#requestOwner(params);
-      if (
-        !owner ||
-        !mcpElicitationQuestions(params) ||
-        this.#messagingThread(owner.publicThreadId) ||
-        this.#messagingRequestTurn(owner.agentId, owner.turnId)
-      ) {
-        resume(Effect.succeed(null));
-        return;
-      }
+    const params = {
+      threadId: card.threadId,
+      turnId: card.turnId,
+      serverName: card.serverName,
+      mode: "form",
+      message: card.message,
+      requestedSchema: card.requestedSchema,
+    };
+    const owner = this.#requestOwner(params);
+    if (
+      !owner ||
+      !mcpElicitationQuestions(params) ||
+      this.#messagingThread(owner.publicThreadId) ||
+      this.#messagingRequestTurn(owner.agentId, owner.turnId)
+    )
+      return Effect.succeed(null);
+    return this.#awaitMcpElicitation(card.provider, params, signal).pipe(Effect.map(mcpFormAnswer));
+  }
+
+  awaitDelegatedMcpElicitation(request: DelegatedMcpElicitation, signal: AbortSignal): Effect.Effect<unknown> {
+    const { provider, threadId, turnId, params } = request;
+    return this.#awaitMcpElicitation(provider, { ...params, threadId, turnId }, signal);
+  }
+
+  #awaitMcpElicitation(provider: AgentProvider, params: DynamicRecord, signal: AbortSignal): Effect.Effect<unknown> {
+    return Effect.callback<unknown>((resume) => {
       const id = `mcp-approval:${randomUUID()}`;
       const stop = () => {
         const pending = this.#prompts.get(id);
@@ -4137,11 +4151,11 @@ export class AttentionRegistry {
         this.#expirePrompt(id, pending);
       };
       const client: PromptClient = {
-        provider: card.provider,
+        provider,
         running: true,
         respond: (_requestId, result) => {
           signal.removeEventListener("abort", stop);
-          resume(Effect.succeed(mcpFormAnswer(result)));
+          resume(Effect.succeed(result));
         },
       };
       signal.addEventListener("abort", stop, { once: true });
