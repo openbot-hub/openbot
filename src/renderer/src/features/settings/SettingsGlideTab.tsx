@@ -152,13 +152,14 @@ function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): J
               <SpeedSelect
                 class="settings-modal-select"
                 speed={speed()}
-                savedSpeed={speed()}
+                savedSpeed={savedSpeed()}
                 ultrafast={ultrafastAvailable()}
                 mount={props.selectMount}
                 onChange={(next) => {
                   const fastMode = next !== "standard";
+                  if (fastMode !== preferences().fastMode)
+                    desktopAnalytics.track("glide_settings_action", { setting: "fast_mode", on: fastMode });
                   changeGlidePreferences({ fastMode, ultrafast: next === "ultrafast" });
-                  desktopAnalytics.track("glide_settings_action", { setting: "fast_mode", on: fastMode });
                 }}
               />
             </ItemActions>

@@ -43,6 +43,7 @@ export function SpeedSelect(props: {
   onChange: (speed: AgentSpeed) => void;
 }): JSX.Element {
   const { t } = useText();
+  let open = false;
   return (
     <Select<SpeedOption>
       class={props.class}
@@ -53,8 +54,12 @@ export function SpeedSelect(props: {
       sameWidth={false}
       placement="bottom-end"
       disabled={props.disabled}
+      disallowEmptySelection
+      onOpenChange={(next) => {
+        open = next;
+      }}
       onChange={(option) => {
-        if (!option || option.id === props.savedSpeed || props.disabled) return;
+        if (!open || !option || option.id === props.savedSpeed || props.disabled) return;
         props.onChange(option.id);
       }}
       itemComponent={(item) => (
