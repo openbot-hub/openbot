@@ -6119,6 +6119,7 @@ export class MailboxStore {
       turnId: null,
       error: null,
       planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true },
+      answeredTurnId: undefined,
     });
   }, Effect.uninterruptible).bind(this);
 
