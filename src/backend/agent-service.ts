@@ -1581,7 +1581,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       warmGenerations: this.#warmGenerations,
       listAgents: () => this.listAgents(),
       models: (agent) =>
-        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
+        this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.#backgroundModels(agent))),
+      modelHeld: (agent, model) => this.#backgroundModelHeld(agent, model.id),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
       chat: (agentId, sideThreadId) => {
@@ -2741,7 +2742,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.gen({ self: this }, function* () {
           const modelOf = (agent: AgentSummary) =>
             (background
-              ? backgroundModel(agent, this.agentModels(agent))
+              ? backgroundModel(agent, this.#backgroundModels(agent))
               : this.agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model)) ??
             undefined;
           const leadStarted = yield* Effect.result(this.#providers.ensureProvider(lead.provider));
@@ -3125,7 +3126,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.warn("A background channel summary failed.", {
           channelId,
           provider: lead.provider,
-          model: backgroundModel(lead, this.agentModels(lead))?.id ?? lead.model,
+          model: backgroundModel(lead, this.#backgroundModels(lead))?.id ?? lead.model,
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
           pauseMs,
         }),
@@ -5464,6 +5465,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return own.length ? [...models, ...own] : models;
   }
 
+  #backgroundModelHeld(agent: AgentSummary, model: AgentModelId): boolean {
+    const limit = { ...runAccountOf(agent), model };
+    return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agent.id);
+  }
+
+  #backgroundModels(agent: AgentSummary): AgentModelOption[] {
+    return this.agentModels(agent).filter(
+      ({ provider, id }) => provider !== agent.provider || id === agent.model || !this.#backgroundModelHeld(agent, id),
+    );
+  }
+
   #namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[] {
     const own = this.#accountListConfirmed(provider, accountId)
       ? this.#providers.listedAccountModels(provider, accountId)
@@ -5740,7 +5752,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
     if (!agent || this.#stopping) return null;
     yield* this.#providers.ensureProvider(agent.provider);
-    const models = this.agentModels(agent);
+    const models = this.#backgroundModels(agent);
     const model = kind === "finish-check" ? checkModel(agent, models) : backgroundModel(agent, models);
     if (!model || this.#sharesAgentEndpointCache(agent, model)) return null;
     yield* Effect.sync(() => this.#stopping || this.#profileClients.hasSpare()).pipe(
@@ -5763,7 +5775,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #sideRequestsShareEndpointCache(agentId: string): boolean {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
-    const model = agent && checkModel(agent, this.agentModels(agent));
+    const model = agent && checkModel(agent, this.#backgroundModels(agent));
     return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
   }
 

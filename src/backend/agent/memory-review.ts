@@ -66,6 +66,7 @@ export interface MemoryReviewOptions {
   warmGenerations: WarmGenerations;
   listAgents(): AgentSummary[];
   models(agent: AgentSummary): Effect.Effect<readonly AgentModelOption[], ProviderOperationFailed>;
+  modelHeld(agent: AgentSummary, model: AgentModelOption): boolean;
   usageObserver(agent: AgentSummary, model: AgentModelOption): GenerationObserver;
   chat(agentId: string, threadId: string | null): readonly ConversationMessage[];
   skillQuestions(agentId: string): readonly string[];
@@ -385,6 +386,11 @@ export class MemoryReview {
       const skillModel = backgroundModel(agent, models);
       if (options.stopping()) return;
       if (!model) return yield* this.#saveCursor(conversation);
+      if (options.modelHeld(agent, model)) {
+        conversation.turns += before.turns;
+        conversation.cursor = before.cursor;
+        return;
+      }
       if (!options.profileClients.hasSpare()) {
         conversation.turns += before.turns;
         conversation.cursor = before.cursor;
@@ -411,11 +417,19 @@ export class MemoryReview {
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
       );
-      const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
-        accountId: agent.providerAccountId,
-        hooks: options.usageObserver(agent, model),
-        promptCache: true,
-      });
+      const answer = yield* options.warmGenerations
+        .generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+          accountId: agent.providerAccountId,
+          hooks: options.usageObserver(agent, model),
+          promptCache: true,
+        })
+        .pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() => {
+              if (failure instanceof GenerationUsageLimitError) conversation.cursor = before.cursor;
+            }),
+          ),
+        );
       const json = yield* Effect.try(() => extractJsonObject(answer));
       const result = yield* Schema.decodeUnknownEffect(MemoryReviewResult)(json);
       const lastStep = browsing.at(-1);

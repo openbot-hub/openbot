@@ -89,6 +89,13 @@ log({ method: "process", text: String(process.pid) });
 const CONTROL = ${JSON.stringify(controlPath)};
 let readOnlyProfile = false;
 const finishTurn = (turn, text) => finish(turn.threadId, turn.turnId, text);
+const refusedAtLimit = (turn, model) => {
+  if (!JSON.parse(fs.readFileSync(CONTROL, "utf8")).limitedModels.includes(model)) return false;
+  const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+  write({ method: "error", params: { threadId: turn.threadId, turnId: turn.turnId, error, willRetry: false } });
+  write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "failed", error } } });
+  return true;
+};
 const callNext = (turn) => {
   const call = turn.calls.shift();
   if (!call) return setTimeout(() => finishTurn(turn, turn.reply), 5);
@@ -162,11 +169,13 @@ const callNext = (turn) => {
       if (text.includes(${JSON.stringify(REVIEW_MARKER)})) {
         const control = JSON.parse(fs.readFileSync(CONTROL, "utf8"));
         log({ method: "review", text, model: params.model, result: process.pid });
+        if (refusedAtLimit(turn, params.model)) return;
         return setTimeout(() => finishTurn(turn, control.answer), control.delayMs || 5);
       }
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
       log({ method: "turn", text, result: process.pid });
+      if (refusedAtLimit(turn, params.model)) return;
       return callNext(turn);
     }`,
   onMessage: `if (!message.method && waiting.has(message.id)) {
@@ -263,10 +272,10 @@ function reviews(): string[] {
   return logged("review").map((entry) => entry.text);
 }
 
-function control(answer: unknown, delayMs = 5) {
+function control(answer: unknown, delayMs = 5, limitedModels: readonly string[] = []) {
   writeFileSync(
     controlPath,
-    JSON.stringify({ answer: typeof answer === "string" ? answer : JSON.stringify(answer), delayMs }),
+    JSON.stringify({ answer: typeof answer === "string" ? answer : JSON.stringify(answer), delayMs, limitedModels }),
   );
 }
 
@@ -2073,6 +2082,60 @@ try {
       },
     );
   }
+
+  await check("a review that a usage limit refuses keeps its messages for the next review", async () => {
+    reviewInterval = 2;
+    control({ operations: [] }, 5, ["gpt-6-luna"]);
+    const before = reviews().length;
+    const agent = await createAgent("Refused", "gpt-6.3-astra");
+    await send(agent.id, "The refused lesson.");
+    await reviewed(before + 1);
+    await settle();
+    control({ operations: [] });
+    await chat(agent.id, 2, "Later");
+    await reviewed(before + 2);
+    assert.ok(reviews().at(-1)?.includes("The refused lesson."), "The next review reads the refused messages.");
+    assert.ok(reviews().at(-1)?.includes("Later message 2."), "The next review reads the new messages.");
+    return {
+      models: logged("review")
+        .slice(before)
+        .map((entry) => entry.model),
+    };
+  });
+
+  await check("a review does not use a model that is at its usage limit", async () => {
+    reviewInterval = 20;
+    control({ operations: [] });
+    const spent = await createAgent("Spent", "gpt-6-luna");
+    await chat(spent.id, 3, "Waiting lesson");
+    const before = reviews().length;
+    control({ operations: [] }, 5, ["gpt-6-luna"]);
+    await runCauseEffect(service.sendMessage({ agentId: spent.id, text: "Reach the limit.", attachmentDraftIds: [] }));
+    await waitFor("the usage limit", () =>
+      service.getRuntimeSnapshot().usageLimitedModels?.some((limit) => limit.model === "gpt-6-luna"),
+    );
+    await pause();
+    assert.equal(reviews().length, before, "The agent on the limited model waits with its review.");
+
+    reviewInterval = 2;
+    const large = await createAgent("Backup", "gpt-6.3-astra");
+    await send(large.id, "The light model is at its limit.");
+    await reviewed(before + 1);
+    assert.equal(logged("review").at(-1)?.model, "gpt-6.3-astra", "The review runs on the agent's own model.");
+
+    reviewInterval = 4;
+    control({ operations: [] });
+    await runCauseEffect(service.sendMessage({ agentId: spent.id, text: "The limit ended.", attachmentDraftIds: [] }));
+    await reviewed(before + 2);
+    assert.equal(logged("review").at(-1)?.model, "gpt-6-luna");
+    assert.ok(reviews().at(-1)?.includes("Waiting lesson message 1."), "The review reads the messages that waited.");
+    reviewInterval = 20;
+    return {
+      models: logged("review")
+        .slice(before)
+        .map((entry) => entry.model),
+    };
+  });
 
   await check("The primary agent uses one tool-free review in a real agent session", async () => {
     const member = SIGNED_OUT_CHANNEL_MEMBER_ID;

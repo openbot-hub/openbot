@@ -568,6 +568,9 @@ messaging threads and routine runs do not count. A turn in which the agent chang
 itself starts the count again. While skill learning is not Off, the next review still reads that
 turn, because a saved memory does not hold how the agent did the task; with Off, the turn moves the
 last reviewed message. A deleted side thread is not reviewed, and its running review ends.
+A review does not use a smaller model that `UsageLimitGate` holds: it uses the agent's own model. When
+that model is held too, the messages wait for the next review. A review that a usage limit refuses also
+leaves its messages for the next one (#29069).
 The counts and the last reviewed message are in memory only; after a restart, a review reads the
 latest messages.
 
