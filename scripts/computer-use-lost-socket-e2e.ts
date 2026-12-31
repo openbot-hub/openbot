@@ -772,15 +772,19 @@ async function refusedActionChecks(): Promise<Record<string, boolean>> {
       const { runtime } = rig;
       await callDriver(socketOf(runtime.mcpServerForProviders(AGENT)), "click", { macos_refuses: true });
       await waitFor("the state after macOS refused a click", () => runtime.lastState.status === "restart-required");
-      const { message } = runtime.lastState;
+      const reason = runtime.problemForAgent();
       const again = await Effect.runPromise(runtime.state());
-      assert(again.status === "restart-required" && again.message === message, "A new check changed the reason.");
+      assert(
+        again.status === "restart-required" && runtime.problemForAgent() === reason,
+        "A new check changed the reason.",
+      );
+      assert(again.message === null, "Settings got the reason, so a failed check there hides its own error.");
       assert(
         runtime.missingPermissions().length === 0 && again.permissions.every(({ granted }) => granted),
         "The refusal was shown as a missing permission.",
       );
       assert(runtime.mcpServerForProviders(AGENT) === null, "The agent kept Computer Use after the refusal.");
-      return message ?? "";
+      return reason ?? "";
     } finally {
       await rig.close();
     }
