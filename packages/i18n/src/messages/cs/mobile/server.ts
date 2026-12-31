@@ -994,7 +994,7 @@ export const messages = {
     many: "Každého {count} tahu",
     other: "Každých {count} tahů",
   },
-  "mobile.server.settings.memoryReviewLoadFailed": "Nastavení revize paměti se nepodařilo načíst.",
+  "mobile.server.settings.memoryReviewLoadFailed": "Nastavení kontroly paměti se nepodařilo načíst.",
   "mobile.server.settings.skillLimit": "Dovednosti na agenta",
   "mobile.server.settings.skillLimitDescription": "Kolik dovedností může mít každý agent na tomto serveru.",
   "mobile.server.settings.skillLimitLoadFailed": "Limit dovedností tohoto serveru se nepodařilo načíst.",

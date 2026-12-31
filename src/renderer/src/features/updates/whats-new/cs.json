@@ -1687,7 +1687,7 @@
         "type": "added",
         "items": [
           "Stránka Knihovna v liště okna zobrazuje každý obrázek a soubor z chatů serveru.",
-          "Smažte historii chatu nebo kanálu v jeho nastavení. Nastavení, paměti a rutiny zůstanou zachovány.",
+          "Smažte historii chatu nebo kanálu v jeho nastavení. Nastavení, vzpomínky a rutiny zůstanou zachovány.",
           "Nechte si číst odpovědi nahlas pomocí ElevenLabs nebo xAI a diktujte přes Groq s vlastním klíčem API v Nastavení › Hlas.",
           "Přidejte Mistral jako poskytovatele.",
           "Otevřete stránku vytvořenou agentem jako kartu postranního panelu vedle chatu.",
@@ -1877,7 +1877,7 @@
           "Nastavení serveru obsahuje Auditní záznam změn členů, rolí a přístupů agentů.",
           "Firemní přihlášení: vlastník serveru může připojit Microsoft Entra ID, Okta, Google Workspace nebo jiného poskytovatele OpenID Connect v Členové › Firemní přihlášení. Lidé s firemním e-mailem se pak připojí bez pozvánky.",
           "Nastavte kanálu obrázek nebo ikonu v nastavení kanálu.",
-          "Kanál může uchovávat vlastní paměti a agent může poslat úkol do kanálu z vašeho přímého chatu.",
+          "Kanál může uchovávat vlastní vzpomínky a agent může poslat úkol do kanálu z vašeho přímého chatu.",
           "Vedlejší vlákna mají u každé zprávy možnost Odpovědět.",
           "Stahování a nahrávání na připojeném serveru zobrazuje svůj průběh a neúspěšné nahrání má tlačítko Zkusit znovu."
         ]
@@ -2135,7 +2135,7 @@
       {
         "type": "changed",
         "items": [
-          "Agent může ve výchozím nastavení uchovávat 256 pamětí místo 64. Limit, který jste si nastavili, zůstává beze změny."
+          "Agent může ve výchozím nastavení uchovávat 256 vzpomínek místo 64. Limit, který jste si nastavili, zůstává beze změny."
         ]
       },
       {
@@ -2402,7 +2402,7 @@
           "Přecházejte zpět a vpřed mezi otevřenými chaty pomocí šipek v horní liště postranního panelu.",
           "Zobrazte vizuální odpověď na celou obrazovku. Tlačítko na stránce může vložit odpověď do pole pro zprávu.",
           "Změňte klíč serveru v Nastavení serveru › Obecné › Klíč serveru, pokud byl soubor klíče zkopírován nebo vyzrazen.",
-          "Vyberte „Soukromá síť“ v nastavení Mobilního připojení pro připojení vzdálených zařízení pouze přes Tailscale nebo stejnou Wi-Fi.",
+          "Vyberte „Soukromá síť“ v nastavení Mobile Connect pro připojení vzdálených zařízení pouze přes Tailscale nebo stejnou Wi-Fi.",
           "Na připojeném serveru může vlastník nebo správce připojit Bitwarden, spravovat profily prohlížeče a nastavit „Úkolů současně“ pro každého agenta.",
           "Na macOS a Windows zapněte „Udržovat tento počítač probuzený“ v Nastavení › Obecné, aby rutiny běžely včas, když je počítač připojen k napájení."
         ]
@@ -2412,7 +2412,7 @@
         "items": [
           "Profily prohlížeče nahrazují přepínač „Vlastní relace prohlížeče“. Agent, který používal vlastní relaci, si ji ponechá jako „Pouze tento agent“.",
           "Odeslaná zpráva zobrazuje stav pouze tehdy, když odeslání selže.",
-          "Prázdné stránky, jako jsou Úkoly, rutiny, paměti a pozvánky, vysvětlují, jak fungují."
+          "Prázdné stránky, jako jsou Úkoly, rutiny, vzpomínky a pozvánky, vysvětlují, jak fungují."
         ]
       },
       {
@@ -2587,7 +2587,7 @@
       {
         "type": "changed",
         "items": [
-          "„Pamětí na agenta“ nastavujte v Nastavení serveru › Obecné › Agenti. Nastavení aplikace tuto položku již nezobrazuje."
+          "„Vzpomínek na agenta“ nastavujte v Nastavení serveru › Obecné › Agenti. Nastavení aplikace tuto položku již nezobrazuje."
         ]
       },
       {
@@ -2677,7 +2677,7 @@
       {
         "type": "added",
         "items": [
-          "Vlastníci a správci mohou nastavit Pamětí na agenta pro připojený server v Nastavení serveru › Obecné › Agenti."
+          "Vlastníci a správci mohou nastavit Vzpomínek na agenta pro připojený server v Nastavení serveru › Obecné › Agenti."
         ]
       },
       {
@@ -2892,7 +2892,7 @@
       {
         "type": "added",
         "items": [
-          "Nastavení serveru › Přenos přesune agenty, jejich dovednosti, rutiny a paměti i nastavení serveru na jiný server, a to i mezi počítači.",
+          "Nastavení serveru › Přenos přesune agenty, jejich dovednosti, rutiny a vzpomínky i nastavení serveru na jiný server, a to i mezi počítači.",
           "Slack, Discord a Telegram se nyní zobrazují v Marketplace › Aplikace.",
           "Oznámení o připojení k serveru má tlačítko Podrobnosti, které ukazuje, proč je server nedostupný, a každý krok až do jeho návratu."
         ]
@@ -2964,7 +2964,7 @@
           "Zpráva na Slacku, Discordu nebo Telegramu probudí uspaný hostovaný server. Server na ni odpoví, jakmile nastartuje.",
           "Plátno Rutiny je dostupné ve webové aplikaci i na připojených serverech.",
           "Diktování může používat ElevenLabs Scribe v2 Realtime s vaším vlastním klíčem API. Vyberte jej v Nastavení › Hlas.",
-          "Trvalý odkaz Mobilního připojení přihlásí telefon při každém použití, dokud jej nezrušíte.",
+          "Trvalý odkaz Mobile Connect přihlásí telefon při každém použití, dokud jej nezrušíte.",
           "Agenti na Slacku, Discordu nebo Telegramu si mohou ukládat krátká fakta o pracovním prostoru a číst dřívější zprávy kanálu nebo vlákna.",
           "Vlastník hostovaného serveru jej může restartovat z nabídky serveru."
         ]
@@ -3109,7 +3109,7 @@
         "items": [
           "Na macOS můžete odpovědět agentovi, odpovědět na jeho otázku nebo zastavit jeho práci přímo z Dynamic Island.",
           "Panel náhledu souboru zvýrazňuje kód, umí zalamovat dlouhé řádky a má tlačítko Kopírovat.",
-          "Vyberte, které paměti agenta jsou vždy v promptu. Ostatní uložené paměti mohou agenti prohledávat.",
+          "Vyberte, které vzpomínky agenta jsou vždy v promptu. Ostatní uložené vzpomínky mohou agenti prohledávat.",
           "Přidejte Cobrain z katalogu Aplikací. Agenti mohou načítat, prohledávat a ukládat poznámky ve vaší paměti Cobrain.",
           "Po aktualizaci si zobrazte poznámky k vydání. Znovu je otevřete v Nastavení › Aktualizace."
         ]

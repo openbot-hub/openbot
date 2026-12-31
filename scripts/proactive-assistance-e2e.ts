@@ -2734,6 +2734,12 @@ try {
     corrected("cs"),
   );
   await reviewPlans(
+    ["Zítra ve 14:20 přiletím do Prahy.", "Zítra ve 13:35 se potkáme v Praze."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
     ["Zítra mám schůzku ve Vídni ve 13:35 a můj vlak přijede do Vídně ve 14:20."],
     "cs",
     schedules.en,
