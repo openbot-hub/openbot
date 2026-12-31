@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from "./utils";
+import { clamp, prefersReducedMotion } from "./utils";
 
 export interface SpotlightOptions {
   color?: string | undefined;
@@ -35,7 +35,6 @@ const OPEN_MENU = '[aria-haspopup][aria-expanded="true"]';
 
 let endCurrent: (() => void) | undefined;
 
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 const smooth = (value: number) => {
   const share = clamp(value, 0, 1);
   return share * share * (3 - 2 * share);
