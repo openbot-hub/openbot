@@ -12,7 +12,11 @@ import {
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
 import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
-import { BARK_PLUS_MODEL_DIRECTORY, COHERE_TRANSCRIBE_MODEL_DIRECTORY } from "../src/main/voice-model-service";
+import {
+  BARK_PLUS_MODEL_DIRECTORY,
+  COHERE_NANO_MODEL_DIRECTORY,
+  COHERE_TRANSCRIBE_MODEL_DIRECTORY,
+} from "../src/main/voice-model-service";
 
 export const VOICE_RESOURCES_ROOT = resolve(".openbot-build/voice");
 export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
@@ -27,6 +31,7 @@ export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
   "sense-voice-small": join(VOICE_RESOURCES_ROOT, SENSE_VOICE_MODEL_DIRECTORY),
   "zipformer-thai": join(VOICE_RESOURCES_ROOT, ZIPFORMER_THAI_MODEL_DIRECTORY),
   "lomasub-open": join(VOICE_RESOURCES_ROOT, LOMASUB_OPEN_MODEL_DIRECTORY),
+  "cohere-transcribe-2-nano": join(VOICE_RESOURCES_ROOT, COHERE_NANO_MODEL_DIRECTORY),
 };
 
 export const PCM_FROM_JSON = `data:text/javascript,process.prependListener("message",(m)=>{if(m&&typeof m==="object"&&Array.isArray(m.pcm))m.pcm=Uint8Array.from(m.pcm)});`;

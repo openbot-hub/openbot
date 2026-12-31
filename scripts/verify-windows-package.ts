@@ -74,6 +74,7 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Underdog-Bark-3.0-Plus-LICENSE")),
   access(resolve(resourcesPath, "licenses/OpenAI-Whisper-LICENSE")),
   access(resolve(resourcesPath, "licenses/Cohere-Transcribe-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Cohere-Transcribe-2-Nano-LICENSE")),
   access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/Supertone-Supertonic-3-LICENSE")),
   access(resolve(resourcesPath, "licenses/Pokka-LICENSE")),

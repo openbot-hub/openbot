@@ -75,6 +75,7 @@ const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
   "sense-voice-small": null,
   "zipformer-thai": null,
   "lomasub-open": null,
+  "cohere-transcribe-2-nano": null,
   [ELEVENLABS_VOICE_MODEL_ID]: null,
   "groq-whisper-large-v3-turbo": null,
   "groq-whisper-large-v3": null,

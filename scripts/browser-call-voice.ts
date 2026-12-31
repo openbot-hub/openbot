@@ -90,6 +90,7 @@ export async function checkMeetSpeech(root: string) {
       "sense-voice-small": join(root, "sense"),
       "zipformer-thai": join(root, "zipformer"),
       "lomasub-open": join(root, "lomasub"),
+      "cohere-transcribe-2-nano": join(root, "cohere-nano"),
     },
     apiKeys,
     fetch: fetcher,
