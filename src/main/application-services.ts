@@ -6848,6 +6848,7 @@ export async function createApplicationServices({
         watchKeyDown,
         watchModifierChordState,
         isGlideActive: () => screenAsk?.glideRendererId !== undefined,
+        isPasteKeyHeld: desktop.isPasteKeyHeld,
         getMainWindow: windows.getMainWindow,
         createWindow: (bounds) => createWisperWindow(bounds, language.translate),
         loadWindow: loadWisperRenderer,
