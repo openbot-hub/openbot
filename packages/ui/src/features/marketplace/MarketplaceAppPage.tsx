@@ -5,7 +5,7 @@ import {
   isPasswordManagerId,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
-import { mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
+import { mcpKeyField } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { pluginLinkText } from "@openbot/contracts/plugin-links";
 import type { AppTextKey } from "@openbot/i18n";
@@ -398,10 +398,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   const connection = () => props.app.connections[props.entry.id] ?? NOT_HELD;
   const setup = () => (connection().keySaved ? "key" : pluginAppSetup(props.entry));
   const host = () => model().appHostName ?? t("mcp.connect.thisComputer");
-  const keyField = () => {
-    const fields = mcpFlowFields(props.entry.server.auth?.find((flow) => flow.kind === "key"));
-    return (fields.find((field) => !field.optional) ?? fields[0])?.label ?? "";
-  };
+  const keyField = () => mcpKeyField(props.entry.server.auth?.find((flow) => flow.kind === "key"))?.label ?? "";
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
       return t("marketplace.app.blocked.mac", { name: props.entry.name });

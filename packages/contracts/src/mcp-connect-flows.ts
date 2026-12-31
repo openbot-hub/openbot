@@ -61,6 +61,11 @@ export function mcpFlowFields(flow: McpConnectFlow | null | undefined): McpAuthF
   return flow?.kind === "key" ? flow.fields : [];
 }
 
+export function mcpKeyField(flow: McpConnectFlow | null | undefined): McpAuthField | undefined {
+  const fields = mcpFlowFields(flow);
+  return fields.find((field) => !field.optional) ?? fields[0];
+}
+
 export function applyMcpFlow(
   config: McpServerConfig,
   flow: McpConnectFlow | null | undefined,
@@ -95,6 +100,5 @@ export function savedKeyFlow(
     if (stdio) return pairs.some((pair) => pair.key === field.env);
     return pairs.some((pair) => pair.key.trim().toLowerCase() === field.header?.toLowerCase());
   };
-  const keyField = ({ fields }: McpKeyFlow) => fields.find((field) => !field.optional) ?? fields[0];
-  return (flows ?? []).find((flow): flow is McpKeyFlow => flow.kind === "key" && holds(keyField(flow))) ?? null;
+  return (flows ?? []).find((flow): flow is McpKeyFlow => flow.kind === "key" && holds(mcpKeyField(flow))) ?? null;
 }
