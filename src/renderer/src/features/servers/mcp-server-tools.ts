@@ -221,6 +221,12 @@ export function createMcpServerTest(tools: McpServerTools, id: () => string | un
     entry: null,
   });
   let run = 0;
+  function clear(): void {
+    run += 1;
+    setState((draft) => {
+      draft.entry = null;
+    });
+  }
   const config = () => tools.servers().find((row) => row.id === id());
   const test = createMemo((): McpTestState | undefined => {
     const current = config();
@@ -235,11 +241,7 @@ export function createMcpServerTest(tools: McpServerTools, id: () => string | un
       return signIn?.signedIn === true && !signIn.needsSignIn;
     },
     (signedIn, before) => {
-      if (!signedIn || before !== false) return;
-      run += 1;
-      setState((draft) => {
-        draft.entry = null;
-      });
+      if (signedIn && before === false) clear();
     },
   );
   async function measure(): Promise<void> {
@@ -266,6 +268,7 @@ export function createMcpServerTest(tools: McpServerTools, id: () => string | un
     },
     note: () => (config()?.transport === "stdio" ? tools.toolRuntimeNote() : null),
     run: () => void measure(),
+    clear,
   };
 }
 

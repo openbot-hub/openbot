@@ -347,7 +347,10 @@ function AccountRow(props: {
     () => props.scope,
     () => props.account.id,
   );
-  const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
+  const signInAgain = async () => {
+    const current = test();
+    if (await model().reconnectApp(props.app, props.entry.id, props.account.id)) current?.clear();
+  };
   const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
   const above = () => props.account.renamable || signInNeeded();
   return (
@@ -453,6 +456,10 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
     () => props.scope,
     () => connection().accounts[0]?.id,
   );
+  const reconnect = async () => {
+    const current = test();
+    if (await model().reconnectApp(props.app, props.entry.id)) current?.clear();
+  };
   const shownTest = () => (connection().held && !connection().signInNeeded ? test() : undefined);
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
@@ -526,7 +533,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
                 variant="outline"
                 size="sm"
                 disabled={model().appBusy(props.app.id)}
-                onClick={() => void model().reconnectApp(props.app, props.entry.id)}
+                onClick={() => void reconnect()}
               >
                 {t(label())}
               </Button>

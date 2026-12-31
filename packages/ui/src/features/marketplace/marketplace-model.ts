@@ -170,6 +170,7 @@ export interface MarketplaceServerTest {
   message: () => string | undefined;
   note: () => string | null;
   run: () => void;
+  clear: () => void;
 }
 
 export interface MarketplaceServerSlots {
