@@ -276,10 +276,7 @@ const helpers = new DelegatedSubagentRunner({
   redact: (text) => text,
   scope: () => helperScope,
 });
-const delegate = async (
-  access: DelegatedSubagentParent["access"],
-  input: Pick<DelegateTaskInput, "tools" | "role">,
-) => {
+const delegate = async (access: "full" | "workspace", input: Pick<DelegateTaskInput, "tools" | "role">) => {
   const agent: DelegatedSubagentParent = {
     id: `helper-parent-${access}`,
     provider: "codex",
