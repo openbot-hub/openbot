@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ClientComputerAccess } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -450,6 +450,28 @@ async function main() {
         text(missing).startsWith("The file or folder does not exist") &&
         asked.length === 4,
       { wrote, appended, read, binary, listed, missing, questions: asked.length },
+    );
+
+    await mkdir(join(home, "closed"));
+    await writeFile(join(home, "closed.txt"), "closed");
+    await Promise.all(["closed", "closed.txt"].map((name) => chmod(join(home, name), 0o000)));
+    const questionsBeforeRefusal = asked.length;
+    const refusedStart = await tool({ action: "run", command: "pwd", cwd: "~/closed" });
+    const refusedRead = await tool({ action: "read_file", path: "~/closed.txt" });
+    await chmod(join(home, "closed"), 0o700);
+    check(
+      "when the system refuses an allowed command or file, the agent learns that the approval is not the cause, that no question waits, and which folder or file was refused",
+      [refusedStart, refusedRead].every(
+        (result) =>
+          !result.success &&
+          text(result).includes("The action was allowed") &&
+          text(result).includes("no approval request is waiting") &&
+          !text(result).includes("denied"),
+      ) &&
+        text(refusedStart).includes(join(home, "closed")) &&
+        text(refusedRead).includes(join(home, "closed.txt")) &&
+        asked.length === questionsBeforeRefusal,
+      { refusedStart, refusedRead },
     );
 
     execFileSync("mkfifo", [join(home, "pipe")]);
