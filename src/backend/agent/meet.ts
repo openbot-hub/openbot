@@ -805,11 +805,8 @@ export class AgentMeet {
           }
           call.flushAudio = () => evaluate(page, path, "openbotListener.switchModel()");
           yield* progress(sourceText("status.agent.meetJoined"));
-          yield* progress(
-            selected === call.modelId
-              ? sourceText("status.agent.meetModel", { modelId: call.modelId })
-              : sourceText("status.agent.meetModelFallback"),
-          );
+          yield* progress(sourceText("status.agent.meetModel", { modelId: call.modelId }));
+          if (selected !== call.modelId) yield* progress(sourceText("status.agent.meetModelFallback"));
           let aloneSince: number | undefined;
           let present = true;
           const stillWanted = () =>
@@ -1029,6 +1026,13 @@ export class AgentMeet {
                 call.queuedModels = call.queuedModels.map((queued) => (queued === modelId ? fallback : queued));
                 if (call.modelId !== modelId || this.#active !== call) return;
                 call.modelId = fallback;
+                this.#chat.publish(
+                  agentId,
+                  sourceText("status.agent.meetModel", { modelId: fallback }),
+                  false,
+                  undefined,
+                  id,
+                );
                 this.#chat.publish(agentId, sourceText("status.agent.meetModelFallback"), false, undefined, id);
               }),
             ),
