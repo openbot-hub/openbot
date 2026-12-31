@@ -21,8 +21,7 @@ const POLL_MS = 2 * 60_000;
 const SETTLE_MS = 1_000;
 const FIRST_PASS_MESSAGES = 100;
 const ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
-const MISSING_TRIES = 5;
-const MISSING_TRY_MS = 60_000;
+const MISSING_WINDOW_MS = 10 * 60_000;
 const MISSING_LIMIT = 100;
 
 export interface EmailArrival {
@@ -111,15 +110,10 @@ function rulesFor(options: EmailWatcherOptions, accountId: string): SenderRules 
   return { exact: options.rules(accountId), domains: options.domainRules(accountId) };
 }
 
-interface MissingMail {
-  tries: number;
-  triedAt: number;
-}
-
 interface SeenInbox {
   validity: string;
   uid: number;
-  missing: ReadonlyMap<number, MissingMail>;
+  missing: ReadonlyMap<number, number>;
 }
 
 const NONE_MISSING: SeenInbox["missing"] = new Map();
@@ -130,19 +124,18 @@ function stillMissing(
   before: SeenInbox["missing"],
   now: number,
 ): SeenInbox["missing"] {
-  const missing = new Map<number, MissingMail>();
+  const missing = new Map<number, number>();
   let added = 0;
   let dropped = 0;
   for (const uid of asked) {
     if (received.has(uid)) continue;
-    const last = before.get(uid);
-    const next = last && now - last.triedAt < MISSING_TRY_MS ? last : { tries: (last?.tries ?? 0) + 1, triedAt: now };
-    if (next.tries > MISSING_TRIES || missing.size >= MISSING_LIMIT) {
+    const missedAt = before.get(uid) ?? now;
+    if (now - missedAt > MISSING_WINDOW_MS || missing.size >= MISSING_LIMIT) {
       dropped += 1;
       continue;
     }
-    missing.set(uid, next);
-    if (!last) added += 1;
+    missing.set(uid, missedAt);
+    if (!before.has(uid)) added += 1;
   }
   if (added > 0)
     logger.warn("The mail server did not return a new email yet, and OpenBot asks again.", { count: added });
