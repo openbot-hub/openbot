@@ -27,7 +27,6 @@ import {
   type VoiceModelId,
   type VoiceModelInfo,
   type VoiceSettings,
-  WHISPER_LANGUAGE_ALIASES,
   WHISPER_LANGUAGES,
   type WhisperLanguage,
   XAI_SPEECH_VOICES,
@@ -369,7 +368,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
 const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
   [SPEECH_MODEL_ID]: {
     description: "settings.voice.speech.model.description",
-    badge: "recommended",
+    badge: null,
     isNew: false,
     speed: 3,
     grade: tiers([
@@ -547,19 +546,6 @@ export function byLanguageFit<Model extends CatalogModel>(
   languages: readonly WhisperLanguage[],
 ): Model[] {
   return [...models].sort((left, right) => languageScore(right, languages) - languageScore(left, languages));
-}
-
-const DEFAULT_LANGUAGE_COUNT = 3;
-
-export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
-  const languages: WhisperLanguage[] = [];
-  for (const locale of locales) {
-    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
-    const language = WHISPER_LANGUAGE_ALIASES[code] ?? WHISPER_LANGUAGES.find((candidate) => candidate === code);
-    if (language && !languages.includes(language)) languages.push(language);
-    if (languages.length === DEFAULT_LANGUAGE_COUNT) break;
-  }
-  return languages.length > 0 ? languages : ["en"];
 }
 
 export const FIXED_LANGUAGE: Partial<

@@ -75,6 +75,8 @@ import {
   type Channel,
   type ComputerAccessSetting,
   decodeBrowserProxyComputer,
+  decodeBrowserProxyList,
+  decodeBrowserServerComputerState,
   decodeChannel,
   decodeRemoteAgentImportPreview,
   decodeRemoteInstanceTransferPreview,
@@ -123,6 +125,10 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { decodeBrowserViewSessionResponse } from "@openbot/contracts/team-protocol/browser-view-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
@@ -1495,14 +1501,56 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.browserComputerSharing(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
-      if (sharing)
-        yield* RemoteRequest.use((service) =>
-          service.request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
-            method: "POST",
-            body: {},
-          }),
-        );
+      const { request } = yield* RemoteRequest;
+      const stopServerComputer = Effect.fnUntraced(
+        function* (this: RemoteServerManager, offlineOnly: boolean) {
+          if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)) return;
+          const post = (path: string, body: unknown) =>
+            request(serverId, path, decodeBrowserServerComputerState, { method: "POST", body });
+          const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {});
+          if (computer?.mine && !(offlineOnly && computer.online))
+            yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on: false });
+        }.bind(this),
+      );
+      if (sharing) {
+        yield* request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
+          method: "POST",
+          body: {},
+        });
+        if (!this.#store.sharesBrowserEgress(serverId)) yield* stopServerComputer(true);
+      }
       yield* this.#store.setBrowserEgress(serverId, sharing);
+      this.#emitChanged();
+      if (!sharing) yield* stopServerComputer(false);
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly setBrowserServerComputer = Effect.fn("RemoteManager.setBrowserServerComputer")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      on: boolean,
+    ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+      const sharing = this.browserComputerSharing(serverId);
+      if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY) || (on && sharing === null))
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
+      const { request } = yield* RemoteRequest;
+      const post = <A>(path: string, body: unknown, decode: (value: unknown) => A) =>
+        request(serverId, path, decode, { method: "POST", body });
+      const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {}, decodeBrowserServerComputerState);
+      const startsSharing = on && sharing?.sharing === false;
+      if (startsSharing) yield* this.#store.setBrowserEgress(serverId, true);
+      yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on }, decodeBrowserServerComputerState).pipe(
+        Effect.onError(() =>
+          startsSharing ? this.#store.setBrowserEgress(serverId, false).pipe(Effect.ignore) : Effect.void,
+        ),
+      );
+      if (!on && computer?.mine && sharing?.sharing) {
+        const { computers } = yield* post(BROWSER_PROXIES_ROUTES.list, {}, decodeBrowserProxyList);
+        if (!computers.some(({ mine, profileIds }) => mine && profileIds.length > 0))
+          yield* this.#store.setBrowserEgress(serverId, false);
+      }
       this.#emitChanged();
     },
     (operation) => this.#owned(operation),

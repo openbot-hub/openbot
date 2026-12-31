@@ -53,6 +53,7 @@ import {
   type BrowserProfileSummary,
   type BrowserProxyList,
   type BrowserProxySummary,
+  type BrowserServerComputerState,
   type BrowsingMemoryPreference,
   type BuyHostedSiteSlotsInput,
   type CacheExpiryCompactionSetting,
@@ -96,6 +97,7 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeChannelFolderChangeFromMain,
   decodeChannelFolderListFromMain,
   decodeChannelStorageUsage,
@@ -439,6 +441,7 @@ import {
 import { BITWARDEN_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import { BROWSER_PROFILES_ROUTES } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSING_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/browsing-memory-v1";
 import {
   CACHE_EXPIRY_COMPACTION_ROUTES,
@@ -3200,6 +3203,20 @@ export function setHostBrowserProfileProxy(
   input: SetBrowserProfileProxyInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", BROWSER_PROXIES_ROUTES.profile, ignoreResponse, { ...input }));
+}
+
+export function getHostBrowserServerComputer(
+  request: TeamApiRequest,
+): Effect.Effect<BrowserServerComputerState, TeamAdminRequestError> {
+  return adminCall(() => request("POST", BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState, {}));
+}
+
+export function stopHostBrowserServerComputer(
+  request: TeamApiRequest,
+): Effect.Effect<BrowserServerComputerState, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", BROWSER_SERVER_COMPUTER_ROUTES.set, decodeBrowserServerComputerState, { on: false }),
+  );
 }
 
 export function messagingConnectorOverview(

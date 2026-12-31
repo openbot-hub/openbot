@@ -36,6 +36,7 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_MEET_MODEL_ID,
   decodeChannel,
+  defaultPreferredLanguages,
   defaultVoiceSettings,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceLanguageInput,
@@ -300,6 +301,7 @@ import {
   type BrowserProfileService,
   browserProxyConnection,
   createBrowserProfileService,
+  serverComputerConnection,
 } from "./browser-profile-service";
 import type { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
@@ -704,6 +706,7 @@ import { fitSkillIcon } from "./skill-icon-fit";
 import { SkillLearningPreferenceStore } from "./skill-learning-preference-store";
 import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-dev-callback-server";
+import { createSpeechDefaults } from "./speech-model-default";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { StartupTiming } from "./startup-timing";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
@@ -2418,7 +2421,24 @@ export async function createApplicationServices({
     path: join(userDataPath, "groq-api-key.json"),
     cipher: secretCipher,
   });
-  const speechPreferences = new SpeechPreferenceStore(join(userDataPath, "speech-preference.json"));
+  const voiceResourcesRoot = app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice");
+  const speechModelDirectories = {
+    "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
+    pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
+  };
+  const speechPreferences = new SpeechPreferenceStore(
+    join(userDataPath, "speech-preference.json"),
+    createSpeechDefaults({
+      platform: process.platform,
+      arch: process.arch,
+      resourcesRoot: voiceResourcesRoot,
+      modelDirectories: speechModelDirectories,
+      languages: () =>
+        voicePreferences.get().preferredLanguages ??
+        defaultPreferredLanguages([voiceLocale(), ...app.getPreferredSystemLanguages()]),
+    }),
+  );
   const xaiSpeechKeys = new VoiceApiKeyStore({
     path: join(userDataPath, "xai-api-key.json"),
     cipher: secretCipher,
@@ -2822,6 +2842,8 @@ export async function createApplicationServices({
     runningThreadIds: () => new Set(store.database.readRunningTurnIds().keys()),
     profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
     onProxyStatusChanged: () => browserProxyStatusChanged(),
+    everyProfileComputer: () => serverComputerConnection(browserProxyStore),
+    serverHost: hostMemory !== null,
     computerExit: (memberId) => browserEgress.exit(memberId),
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
@@ -4934,7 +4956,18 @@ export async function createApplicationServices({
   browserProxyStatusChanged = () => service.notifyBrowserProfilesChanged();
   agentBrowserProfiles = browserProfiles;
   browserEgress.on("connected", (memberId) => browser.forgetComputerFailures(memberId));
-  browserEgress.on("changed", () => service.notifyBrowserProfilesChanged());
+  browserEgress.on("changed", () => {
+    Effect.runFork(
+      browser
+        .refreshEveryProfileComputer()
+        .pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => logger.warn("Could not change the browser connection.", toLogValue(error))),
+          ),
+        ),
+    );
+    service.notifyBrowserProfilesChanged();
+  });
   const customProviderChanges = createCustomProviderChanges({
     service,
     customProviders,
@@ -6690,12 +6723,8 @@ export async function createApplicationServices({
   voice.on("modelStatus", forwardVoiceModelStatus);
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
-    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectories: {
-      "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
-      "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
-      pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
-    },
+    resourcesRoot: voiceResourcesRoot,
+    modelDirectories: speechModelDirectories,
     preferences: speechPreferences,
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -6705,9 +6734,15 @@ export async function createApplicationServices({
       suppressedPath: join(userDataPath, "speech-auto-install-disabled"),
     },
   });
-  teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
+  teardown.push(TEARDOWN_ORDER.speech, "speech", () => {
+    stopSpeechLanguage();
+    return Effect.runPromise(speech.shutdown());
+  });
   speech.on("modelStatus", forwardSpeechModelStatus);
   speech.on("localModelStatus", forwardLocalSpeechModelStatus);
+  const stopSpeechLanguage = language.subscribe(() => {
+    void Effect.runPromise(speech.announceStatus());
+  });
   const selectionSpeech: SelectionSpeech | null = desktop
     ? new desktop.SelectionSpeech({
         ...desktopShortcuts,
@@ -6784,7 +6819,14 @@ export async function createApplicationServices({
       })
     : null;
   if (selectionSpeech) {
-    teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => selectionSpeech.destroy());
+    const refreshKeptModel = () => selectionSpeech.refreshKeptModel();
+    const stopReaderLanguage = language.subscribe(refreshKeptModel);
+    voice.on("settings", refreshKeptModel);
+    teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => {
+      stopReaderLanguage();
+      voice.off("settings", refreshKeptModel);
+      selectionSpeech.destroy();
+    });
   }
   const wisper: WisperController | null = desktop
     ? new desktop.WisperController({

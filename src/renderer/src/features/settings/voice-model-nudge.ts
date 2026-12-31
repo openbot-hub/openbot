@@ -1,5 +1,6 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
+  defaultPreferredLanguages,
   isLocalVoiceModelId,
   type LocalVoiceModelId,
   localVoiceModelBytes,
@@ -17,7 +18,7 @@ import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createSignal } from "solid-js";
-import { byLanguageFit, defaultPreferredLanguages, listenModel, weakestGrade } from "./voice-model-catalog";
+import { byLanguageFit, listenModel, weakestGrade } from "./voice-model-catalog";
 import { announceVoiceSettings } from "./voice-settings-channel";
 
 const BANNER_DISMISSED_KEY = "openbot:voice-model-banner-dismissed";

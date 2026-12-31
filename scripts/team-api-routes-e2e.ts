@@ -400,6 +400,10 @@ import {
   BROWSER_PROFILES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
+import {
   BROWSER_SECRET_VAULT_CAPABILITY,
   BROWSER_SECRET_VAULT_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-secret-vault-v1";
@@ -4818,6 +4822,7 @@ try {
       forgetProxyFailure: () => undefined,
       clearTabSession: (tabSession) => Effect.sync(() => record("clearTabSession", tabSession)),
       releaseProfileProxy: () => Effect.void,
+      refreshEveryProfileComputer: () => Effect.sync(() => record("refreshEveryProfileComputer")),
     },
   });
 
@@ -17519,6 +17524,53 @@ try {
       "the host logs no profile name",
       !logged.some((line) => line.includes("Client A") || line.includes("Client B")),
       null,
+    );
+  }
+
+  {
+    const { read, set } = BROWSER_SERVER_COMPUTER_ROUTES;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const memberRead = await call("POST", read, { token: bobToken, json: {} });
+    const memberSet = await call("POST", set, { token: bobToken, json: { on: true } });
+    const before = await call("POST", read, { token: adaToken, json: {} });
+    check(
+      "the host advertises the browser computer of the server, which needs an admin and is off at the start",
+      list(field(compatibility.body, "capabilities")).includes(BROWSER_SERVER_COMPUTER_CAPABILITY) &&
+        errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
+        before.status === 200 &&
+        isDeepStrictEqual(before.body, { computer: null }) &&
+        callsOf("refreshEveryProfileComputer").length === 0,
+      [summary(memberRead), summary(memberSet), summary(before)],
+    );
+    const on = await call("POST", set, { token: adaToken, json: { on: true } });
+    const otherAdmin = await call("POST", read, { token: owner.sessionToken, json: {} });
+    const invalid = await call("POST", set, { token: adaToken, json: { on: "yes" } });
+    check(
+      "an admin turns on their own computer, and another admin sees whose computer it is",
+      on.status === 200 &&
+        field(on.body, "computer", "mine") === true &&
+        typeof field(on.body, "computer", "memberId") === "string" &&
+        otherAdmin.status === 200 &&
+        field(otherAdmin.body, "computer", "mine") === false &&
+        field(otherAdmin.body, "computer", "memberId") === field(on.body, "computer", "memberId") &&
+        invalid.status === 400 &&
+        callsOf("refreshEveryProfileComputer").length === 1,
+      [summary(on), summary(otherAdmin), summary(invalid)],
+    );
+    const taken = await call("POST", set, { token: owner.sessionToken, json: { on: true } });
+    const previous = await call("POST", read, { token: adaToken, json: {} });
+    const off = await call("POST", set, { token: adaToken, json: { on: false } });
+    const after = await call("POST", read, { token: owner.sessionToken, json: {} });
+    check(
+      "one computer is on at a time, and each admin can turn it off",
+      field(taken.body, "computer", "mine") === true &&
+        field(previous.body, "computer", "mine") === false &&
+        off.status === 200 &&
+        isDeepStrictEqual(off.body, { computer: null }) &&
+        isDeepStrictEqual(after.body, { computer: null }) &&
+        callsOf("refreshEveryProfileComputer").length === 3,
+      [summary(taken), summary(previous), summary(off), summary(after)],
     );
   }
 

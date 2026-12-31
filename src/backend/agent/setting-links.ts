@@ -668,10 +668,18 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "agent.browser-profile": {
     title: "Browser profile",
-    place: `${AGENT} > Advanced. On a joined server, only the owner or an admin can change this.`,
+    place: `${AGENT} > Browser. On the phone app: Agent info > Advanced > Browser profile. On a joined server, only the owner or an admin can change this.`,
     about:
       "Which browser profile (Shared, Only this agent, or a named profile with its own sign-ins and proxy) this agent uses.",
     words: "browser cookies sign in logins profile chrome",
+  },
+  "agent.browser-computer": {
+    title: "Browse through my computer",
+    place: `${AGENT} > Browser, and Server settings > Browser profiles. Joined server only. The user turns it on in the OpenBot desktop app on the computer to use; the web and phone apps show it and can turn it off. Only the owner or an admin can change this.`,
+    about:
+      "When on, all agents on the server browse through the internet connection of the computer of the person who turned it on, while OpenBot is open there, and from the server when it is offline. It can help when a site refuses the connection of the server. A browser profile with its own proxy keeps that proxy.",
+    words:
+      "browser my computer internet connection proxy home ip address residential datacenter site blocked blocks refuses access denied captcha country region vpn",
   },
   "agent.new-chat": {
     title: "New chat",
@@ -1641,9 +1649,9 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
     title: "Browser proxy",
     section: BROWSER_PROFILES_SECTION,
-    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address (such as http://127.0.0.1:8080 or socks5://user:password@host:1080), or choose Use your computer… (desktop app on a remote server) to route that profile through a member's own computer connection. On the phone app: Server settings > Browser profiles > Add profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when asked.`,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address (such as http://127.0.0.1:8080 or socks5://user:password@host:1080), or choose Use your computer… (desktop app on a remote server) to route that profile through a member's own computer connection. On the phone app: Server settings > Browser profiles > Add profile > Proxy. Last, select that profile in the agent's settings > Browser > Browser profile (on the phone app: Agent info > Advanced > Browser profile), or move the agent with set_browser_profile when asked.`,
     about:
-      "Only the owner or an admin; a member asks them (a member shares their own computer from the desktop app). The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+      "Only the owner or an admin; a member asks them (a member shares their own computer from the desktop app). The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. To send every profile without its own proxy through a person's own computer, use the switch Browse through my computer at the top of Browser profiles or in the agent's settings > Browser (joined server, turned on in the desktop app). HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
     words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
     matchesQuery: (query) =>
       query.some((term) => PROXY_WORDS.includes(term)) ||

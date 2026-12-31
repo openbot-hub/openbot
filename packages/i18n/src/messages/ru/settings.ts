@@ -1157,13 +1157,13 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Постоянные сочетания",
   "settings.shortcuts.command.readSelection": "Прочитать выделенный текст вслух",
   "settings.shortcuts.readSelection.description":
-    "Выделите текст в приложении и нажмите значок динамика. Начать или остановить чтение можно и сочетанием клавиш. При необходимости OpenBot скачает Supertonic 3 (145 МБ).",
+    "Выделите текст в приложении и нажмите значок динамика. Начать или остановить чтение можно и сочетанием клавиш. При необходимости OpenBot скачает голосовую модель.",
   "settings.shortcuts.readSelection.permission":
     "Разрешите доступ для OpenBot в разделе «Системные настройки» > «Конфиденциальность и безопасность» > «Универсальный доступ».",
   "settings.shortcuts.readSelection.empty":
     "Выделите текст в приложении, которое разрешает доступ к выделенному тексту, и повторите попытку.",
   "settings.shortcuts.readSelection.tooLong": "За один раз можно выделить до 100 000 символов.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic не поддерживает чтение на этом языке.",
+  "settings.shortcuts.readSelection.unsupported": "Голосовая модель не поддерживает чтение на этом языке.",
   "settings.shortcuts.readSelection.failed": "Не удалось прочитать выделенный текст вслух.",
   "settings.shortcuts.command.newThread": "Новая ветка",
   "settings.shortcuts.command.previousThread": "Предыдущая ветка",

@@ -463,7 +463,7 @@ export function createWebConversationRuntime(
         },
       };
   const browserProfiles = adminRequest
-    ? webBrowserProfileCalls(adminRequest, onHostEvent, browserProxiesEnabled)
+    ? webBrowserProfileCalls(adminRequest, onHostEvent, browserProxiesEnabled, hasCapability)
     : undefined;
   const listLevels = remote.listAgentNotificationLevels;
   const agentMemories = adminRequest ? webAgentMemoriesApi(adminRequest, onHostEvent, hasCapability) : undefined;

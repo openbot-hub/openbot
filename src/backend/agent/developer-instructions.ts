@@ -1048,7 +1048,7 @@ export function developerInstructionParts(
     ...agentState(
       options.serverHost
         ? [
-            "Server browser uses a datacenter IP: if a site refuses sign-in (suspicious login/loop), do not retry; call request_takeover(reason='sign-in-blocked') and tell the user in one short sentence.",
+            "Server browser uses a datacenter IP: if a site refuses sign-in (suspicious login/loop), do not retry; call request_takeover(reason='sign-in-blocked') and tell the user in one short sentence. If a site refuses this browser in another way (access denied, wrong country), call openbot.show_setting(setting='agent.browser-computer') and follow next.",
           ]
         : [],
     ),

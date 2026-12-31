@@ -475,6 +475,20 @@ export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>>
   iw: "he",
   jv: "jw",
 };
+
+const DEFAULT_PREFERRED_LANGUAGE_COUNT = 3;
+
+export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
+  const languages: WhisperLanguage[] = [];
+  for (const locale of locales) {
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const language = WHISPER_LANGUAGE_ALIASES[code] ?? WHISPER_LANGUAGES.find((candidate) => candidate === code);
+    if (language && !languages.includes(language)) languages.push(language);
+    if (languages.length === DEFAULT_PREFERRED_LANGUAGE_COUNT) break;
+  }
+  return languages.length > 0 ? languages : ["en"];
+}
+
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
 const TINYASR_BEFORE_WHISPER_LANGUAGES = ["ar", "bn", "hi", "ta", "th"] as const satisfies readonly WhisperLanguage[];
 
@@ -886,6 +900,26 @@ export function localSpeechModel(id: SpeechModelId): LocalSpeechModelInfo | unde
 export function localSpeechModelReads(id: LocalSpeechModelId, language: LocalSpeechLanguage): boolean {
   const model = localSpeechModel(id);
   return model ? model.languages.includes(language) : false;
+}
+
+export interface SpeechDefaults {
+  modelId: LocalSpeechModelId;
+  recommendedModelId: LocalSpeechModelId;
+}
+
+export function recommendedLocalSpeechModelId(
+  candidates: readonly LocalSpeechModelId[],
+  languages: readonly WhisperLanguage[],
+): LocalSpeechModelId {
+  const readable = languages
+    .slice(0, DEFAULT_PREFERRED_LANGUAGE_COUNT)
+    .map((language) => (language === "no" ? "da" : language))
+    .filter(isLocalSpeechLanguage)
+    .filter((language) => candidates.some((id) => localSpeechModelReads(id, language)));
+  const main = readable[0];
+  const suitable = main ? candidates.filter((id) => localSpeechModelReads(id, main)) : candidates;
+  const count = (id: LocalSpeechModelId) => readable.filter((language) => localSpeechModelReads(id, language)).length;
+  return [...suitable].sort((left, right) => count(right) - count(left))[0] ?? SPEECH_MODEL_ID;
 }
 
 export const SPEECH_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;

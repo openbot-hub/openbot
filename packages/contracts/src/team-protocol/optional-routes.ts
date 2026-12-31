@@ -65,6 +65,7 @@ import { BROWSER_PERMISSIONS_CODECS } from "./browser-permissions-v1";
 import { BROWSER_PROFILES_CODECS } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CODECS } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CODECS } from "./browser-secret-vault-v1";
+import { BROWSER_SERVER_COMPUTER_CODECS } from "./browser-server-computer-v1";
 import { BROWSER_SIGN_IN_SITE_CODECS } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CODECS } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
@@ -502,6 +503,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CONVERSATION_UNREAD_FROM_CODECS,
   ...PASSWORD_MANAGERS_CODECS,
   ...BROWSER_PROXIES_CODECS,
+  ...BROWSER_SERVER_COMPUTER_CODECS,
   ...AGENT_NOTIFICATION_LEVELS_CODECS,
   ...NOTIFICATION_RULES_CODECS,
   ...SIDEBAR_PINS_CODECS,

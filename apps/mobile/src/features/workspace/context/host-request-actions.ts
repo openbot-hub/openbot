@@ -170,6 +170,7 @@ import {
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/browsing-memory-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
@@ -474,6 +475,7 @@ import {
   getHostAgentMemoryLimit,
   getHostAgentSkillLimit,
   getHostAuditLog,
+  getHostBrowserServerComputer,
   getHostBrowsingMemory,
   getHostGoogleAppsUsage,
   getHostMcpAccess,
@@ -592,6 +594,7 @@ import {
   startHostUpdate,
   startMcpSignInRelay,
   startMcpSignInRelayWithReturn,
+  stopHostBrowserServerComputer,
   testEventRoutine,
   testMcpServer,
   uninstallAgentSkill,
@@ -1265,6 +1268,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, BROWSER_PROFILES_CAPABILITY, "mobile.server.browserProfiles.unsupported");
   const browserProxiesAdmin = (serverId: string) =>
     capabilityApi(serverId, BROWSER_PROXIES_CAPABILITY, "mobile.server.browserProxies.unsupported");
+  const browserServerComputerAdmin = (serverId: string) =>
+    capabilityApi(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY, "mobile.server.browserProxies.unsupported");
   const updateApi = (serverId: string, access: ServerUpdateAccess) =>
     capabilityApi(
       serverId,
@@ -1501,6 +1506,10 @@ export function createHostRequestActions({
       runTeamRequest(deleteHostBrowserProxy(browserProxiesAdmin(serverId), input)),
     setBrowserProfileProxy: async (input, serverId) =>
       runTeamRequest(setHostBrowserProfileProxy(browserProxiesAdmin(serverId), input)),
+    loadBrowserServerComputer: async (serverId) =>
+      runTeamRequest(getHostBrowserServerComputer(browserServerComputerAdmin(serverId))),
+    stopBrowserServerComputer: async (serverId) =>
+      runTeamRequest(stopHostBrowserServerComputer(browserServerComputerAdmin(serverId))),
     loadMessagingConnections: async (platform, serverId) =>
       runTeamRequest(messagingConnectorOverview(connectorsAdmin(serverId), { platform })),
     connectMessaging: async (input, serverId) =>

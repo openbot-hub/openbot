@@ -91,6 +91,7 @@ import {
   isDetectedModelServer,
   isDiscoverModelsResult,
   isElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
   isPlanStartAfterMs,
   isPreferredVoiceLanguages,
   isProviderDetectionSettings,
@@ -107,6 +108,7 @@ import {
   isVoiceServerSettings,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  type LocalSpeechModelId,
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
@@ -133,6 +135,7 @@ import {
   type SetupAgentSuggestions,
   type SetupHistorySummary,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechModelStatus,
   type SpeechSettings,
   type TelemetryPreference,
@@ -829,6 +832,19 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
     throw new Error("Invalid speech model status.");
   }
   return { modelId, phase, progress, message: nullableString(status, "message") };
+}
+
+function decodeLocalSpeechModelId(value: unknown): LocalSpeechModelId {
+  if (isLocalSpeechModelId(value)) return value;
+  throw new Error("Invalid local speech model.");
+}
+
+export function decodeSpeechDefaults(value: unknown): SpeechDefaults {
+  const { modelId, recommendedModelId } = decodeRecord(value, "speech defaults");
+  return {
+    modelId: decodeLocalSpeechModelId(modelId),
+    recommendedModelId: decodeLocalSpeechModelId(recommendedModelId),
+  };
 }
 
 export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {

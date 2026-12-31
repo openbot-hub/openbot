@@ -490,6 +490,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "기본값({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider}은(는) 한 번에 한 턴씩 실행해요. 이 에이전트의 스레드는 서로를 기다려요.",
+  "mobile.agent.browserComputer.label": "내 컴퓨터로 탐색",
+  "mobile.agent.browserComputer.memberLabel": "멤버의 컴퓨터로 탐색",
+  "mobile.agent.browserComputer.online":
+    "{computer}: 온라인이에요. 이 서버의 모든 에이전트가 이 컴퓨터를 통해 탐색해요.",
+  "mobile.agent.browserComputer.offline":
+    "{computer}: 오프라인이에요. 다시 온라인이 될 때까지 에이전트가 서버에서 탐색해요.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "에이전트가 서버에서 탐색해요. 내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 켜세요.",
+  "mobile.agent.browserComputer.failed": "브라우저 연결을 변경할 수 없어요.",
   "mobile.agent.browserProfile.label": "브라우저 프로필",
   "mobile.agent.browserProfile.shared": "공유",
   "mobile.agent.browserProfile.own": "이 에이전트만",

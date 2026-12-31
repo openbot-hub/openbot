@@ -916,10 +916,11 @@ the same way. Its five pinned files (about 518 MB) go in `runtimes/cohere-transc
 come from an unofficial sherpa-onnx conversion; the license is in
 `build/licenses/Cohere-Transcribe-2-Nano-LICENSE`.
 At startup, a packaged application removes the old `runtimes/whisper` directory if it exists. The
-Supertonic 3 int8 voice model, which reads replies aloud, is downloaded the same way only when the
-user turns on Read replies aloud or selects Download in the Spoken replies section. Its eight pinned
-files go in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate
-utility process that loads the same addon. Its weights are under OpenRAIL-M; the license is in
+voice model that reads replies aloud is downloaded the same way only when the user turns on Read
+replies aloud or selects Download in the Spoken replies section. The default is Pokka Mini, Pokka or
+Supertonic 3, by the preferred languages and the computer. The eight pinned files of Supertonic 3 go
+in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate utility
+process that loads the same addon. The Supertonic 3 weights are under OpenRAIL-M; the license is in
 `build/licenses/Supertone-Supertonic-3-LICENSE`.
 
 The release workflow stops if the macOS update ZIP, the Windows NSIS installer, or the Linux AppImage

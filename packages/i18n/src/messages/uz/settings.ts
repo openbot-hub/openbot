@@ -1127,12 +1127,12 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Oʻzgarmas tugmalar",
   "settings.shortcuts.command.readSelection": "Tanlangan matnni ovoz chiqarib oʻqish",
   "settings.shortcuts.readSelection.description":
-    "Ilovada matn tanlang va karnay belgisini bosing. Oʻqishni boshlash yoki toʻxtatish uchun tezkor tugmadan ham foydalanishingiz mumkin. Zarur boʻlsa, OpenBot Supertonic 3 (145 MB) modelini yuklab oladi.",
+    "Ilovada matn tanlang va karnay belgisini bosing. Oʻqishni boshlash yoki toʻxtatish uchun tezkor tugmadan ham foydalanishingiz mumkin. Zarur boʻlsa, OpenBot ovoz modelini yuklab oladi.",
   "settings.shortcuts.readSelection.permission":
     "Tizim sozlamalari > Maxfiylik va xavfsizlik > Maxsus imkoniyatlar boʻlimida OpenBot dasturiga ruxsat bering.",
   "settings.shortcuts.readSelection.empty": "Tanlovini ulashadigan ilovada matn tanlang, soʻng qayta urinib koʻring.",
   "settings.shortcuts.readSelection.tooLong": "Bir vaqtda koʻpi bilan 100,000 belgi tanlang.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic ushbu tilni oʻqiy olmaydi.",
+  "settings.shortcuts.readSelection.unsupported": "Ovoz modeli ushbu tilni oʻqiy olmaydi.",
   "settings.shortcuts.readSelection.failed": "Tanlangan matnni ovoz chiqarib oʻqib boʻlmadi.",
   "settings.shortcuts.command.newThread": "Yangi tarmoq",
   "settings.shortcuts.command.previousThread": "Oldingi tarmoq",

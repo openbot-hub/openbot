@@ -8,6 +8,8 @@ import {
   isSpeechVoice,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  SPEECH_MODEL_ID,
+  type SpeechDefaults,
   type SpeechSettings,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -17,11 +19,20 @@ import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } f
 
 export class SpeechPreferenceStore {
   readonly #path: string;
-  #settings: SpeechSettings = { ...DEFAULT_SPEECH_SETTINGS };
+  readonly #defaults: () => SpeechDefaults;
+  #settings: SpeechSettings | null = null;
   #writes = Semaphore.makeUnsafe(1);
 
-  constructor(path: string) {
+  constructor(
+    path: string,
+    defaults: () => SpeechDefaults = () => ({ modelId: SPEECH_MODEL_ID, recommendedModelId: SPEECH_MODEL_ID }),
+  ) {
     this.#path = path;
+    this.#defaults = defaults;
+  }
+
+  defaults(): SpeechDefaults {
+    return this.#defaults();
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -34,7 +45,7 @@ export class SpeechPreferenceStore {
           isSpeechVoice(parsed.voice)
             ? {
                 readReplies: parsed.readReplies,
-                modelId: isSpeechModelId(parsed.modelId) ? parsed.modelId : DEFAULT_SPEECH_SETTINGS.modelId,
+                modelId: isSpeechModelId(parsed.modelId) ? parsed.modelId : SPEECH_MODEL_ID,
                 voice: parsed.voice,
                 elevenLabsVoice: isElevenLabsSpeechVoice(parsed.elevenLabsVoice)
                   ? parsed.elevenLabsVoice
@@ -62,7 +73,7 @@ export class SpeechPreferenceStore {
   }
 
   get(): SpeechSettings {
-    return { ...this.#settings };
+    return this.#settings ? { ...this.#settings } : { ...DEFAULT_SPEECH_SETTINGS, modelId: this.#defaults().modelId };
   }
 
   readonly set = Effect.fn("SpeechPreference.set")(function* (this: SpeechPreferenceStore, input: SpeechSettings) {

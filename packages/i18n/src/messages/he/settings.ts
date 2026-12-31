@@ -1082,11 +1082,11 @@ export const messages = {
   "settings.shortcuts.fixed.section": "קיצורים קבועים",
   "settings.shortcuts.command.readSelection": "הקראת הטקסט שנבחר",
   "settings.shortcuts.readSelection.description":
-    "יש לבחור טקסט ביישום וללחוץ על סמל הרמקול. אפשר גם להשתמש בקיצור המקשים כדי להתחיל או לעצור את ההקראה. במידת הצורך, OpenBot יוריד את Supertonic 3 ‏(145 MB).",
+    "יש לבחור טקסט ביישום וללחוץ על סמל הרמקול. אפשר גם להשתמש בקיצור המקשים כדי להתחיל או לעצור את ההקראה. במידת הצורך, OpenBot יוריד את מודל הקול.",
   "settings.shortcuts.readSelection.permission": "יש לאפשר גישה ל-OpenBot בהגדרות המערכת > פרטיות ואבטחה > נגישות.",
   "settings.shortcuts.readSelection.empty": "יש לבחור טקסט ביישום שמאפשר גישה לבחירה ולנסות שוב.",
   "settings.shortcuts.readSelection.tooLong": "ניתן לבחור עד 100,000 תווים בכל פעם.",
-  "settings.shortcuts.readSelection.unsupported": "אין תמיכה בהקראה בשפה זו ב-Supertonic.",
+  "settings.shortcuts.readSelection.unsupported": "מודל הקול אינו תומך בהקראה בשפה זו.",
   "settings.shortcuts.readSelection.failed": "לא ניתן להקריא את הטקסט שנבחר.",
   "settings.shortcuts.command.newThread": "שרשור חדש",
   "settings.shortcuts.command.previousThread": "השרשור הקודם",

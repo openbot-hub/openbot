@@ -1,6 +1,7 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
   type ComputerUseState,
+  defaultPreferredLanguages,
   type LocalVoiceModelId,
   localVoiceModelBytes,
   type MacPermissionId,
@@ -44,7 +45,6 @@ import type { SettingsVoiceStore } from "./settings-voice-store";
 import type { ModelState } from "./VoiceModelPicker";
 import {
   type CatalogModel,
-  defaultPreferredLanguages,
   FIXED_LANGUAGE,
   listenModel,
   parakeetLanguageModel,

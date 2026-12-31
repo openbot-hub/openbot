@@ -15,6 +15,7 @@ import {
   SPEECH_MODEL_ID,
   SPEECH_VOICES,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechInput,
   type SpeechKeyProvider,
   type SpeechModelStatus,
@@ -219,6 +220,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     return this.#preferences.get();
   }
 
+  getDefaults(): SpeechDefaults {
+    return this.#preferences.defaults();
+  }
+
   readonly setSettings = Effect.fn("VoiceSpeech.setSettings")(function* (
     this: VoiceSpeechService,
     settings: SpeechSettings,
@@ -230,7 +235,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         yield* this.#models[previous.modelId].cancel();
       yield* this.announceStatus();
     }
-    if (saved.modelId === SPEECH_MODEL_ID && !voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
+    if (this.#autoInstallModelId() && !voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
       yield* this.#clearAutoInstallSuppression();
       if (this.#autoInstallArmed) yield* this.ensureDefaultModel();
     }
@@ -294,17 +299,18 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   readonly ensureDefaultModel = Effect.fn("VoiceSpeech.ensureDefaultModel")(function* (this: VoiceSpeechService) {
     this.#autoInstallArmed = true;
     const settings = this.#preferences.get();
+    const modelId = this.#autoInstallModelId();
     if (
       this.#shuttingDown ||
       !this.#autoInstallEnabled?.() ||
       this.#autoInstallSuppressed ||
       !voiceAutoUpdateEnabled(settings) ||
       !settings.readReplies ||
-      settings.modelId !== SPEECH_MODEL_ID ||
-      this.#runtimeMissing(SPEECH_MODEL_ID) !== null
+      modelId === null ||
+      this.#runtimeMissing(modelId) !== null
     )
       return;
-    yield* this.#models[SPEECH_MODEL_ID].prepare({ background: true }).pipe(
+    yield* this.#models[modelId].prepare({ background: true }).pipe(
       Effect.catch(() => Effect.void),
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
@@ -322,7 +328,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
-    if (modelId === SPEECH_MODEL_ID) yield* this.#clearAutoInstallSuppression();
+    if (modelId === this.#autoInstallModelId()) yield* this.#clearAutoInstallSuppression();
     return yield* this.#models[modelId].prepare();
   }).bind(this);
 
@@ -337,7 +343,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
-    if (modelId === SPEECH_MODEL_ID) yield* this.#suppressAutoInstall();
+    if (modelId === this.#autoInstallModelId()) yield* this.#suppressAutoInstall();
     return yield* this.#models[modelId].cancel();
   }).bind(this);
 
@@ -350,7 +356,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       if (cloud) return cloud;
     }
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
-    if (modelId === SPEECH_MODEL_ID) yield* this.#suppressAutoInstall();
+    if (modelId === this.#autoInstallModelId()) yield* this.#suppressAutoInstall();
     const removed = yield* this.#requests.withPermit(
       this.#models[modelId].remove(Effect.suspend(() => this.#endHost())),
     );
@@ -484,6 +490,12 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   #selectedLocalModelId(): LocalSpeechModelId {
     const { modelId } = this.#preferences.get();
     return isLocalSpeechModelId(modelId) ? modelId : SPEECH_MODEL_ID;
+  }
+
+  #autoInstallModelId(): LocalSpeechModelId | null {
+    const { modelId } = this.#preferences.get();
+    if (!isLocalSpeechModelId(modelId)) return null;
+    return modelId === SPEECH_MODEL_ID || modelId === this.#preferences.defaults().modelId ? modelId : null;
   }
 
   #suppressAutoInstall(): Effect.Effect<void> {

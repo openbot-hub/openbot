@@ -10,6 +10,8 @@ import {
   LOCAL_SPEECH_MODEL_IDS,
   type LocalSpeechModelId,
   type OpenBotDesktopApi,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  type SpeechDefaults,
   type SpeechKeyProvider,
   type SpeechModelStatus,
   type SpeechSettings,
@@ -86,7 +88,13 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const listeners = new Set<Listener<VoiceModelStatus>>();
   const transcriptListeners = new Set<Listener<VoiceStreamTranscript>>();
   const transfers = new Map<VoiceModelId, { settle: (status: VoiceModelStatus) => void }>();
-  let speechSettings: SpeechSettings = clone(options.speechSettings ?? DEFAULT_SPEECH_SETTINGS);
+  const speechDefaults: SpeechDefaults = {
+    modelId: POKKA_MINI_SPEECH_MODEL_ID,
+    recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID,
+  };
+  let speechSettings: SpeechSettings = clone(
+    options.speechSettings ?? { ...DEFAULT_SPEECH_SETTINGS, modelId: speechDefaults.modelId },
+  );
   const localSpeechStatuses = new Map<LocalSpeechModelId, SpeechModelStatus>(
     LOCAL_SPEECH_MODEL_IDS.map((modelId) => [
       modelId,
@@ -286,6 +294,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       if (changed) announceSpeech();
       return clone(speechSettings);
     },
+    getSpeechDefaults: async () => clone(speechDefaults),
     getSpeechModelStatus: async () => speechStatus(),
     getSpeechModelStatuses: async () => LOCAL_SPEECH_MODEL_IDS.map(localSpeechStatus),
     setSpeechApiKey: async ({ provider, key }) => {

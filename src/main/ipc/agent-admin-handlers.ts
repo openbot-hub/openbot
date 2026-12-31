@@ -20,6 +20,7 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeComputerAccessSetting,
   decodeHostAddedAgent,
   decodeHostAgentTemplatePreview,
@@ -34,6 +35,7 @@ import {
   parseSaveBrowserProxyInput,
   parseSetAgentDefaultChoiceInput,
   parseSetBrowserProfileProxyInput,
+  parseSetBrowserServerComputerInput,
   parseUpdateAgentAdminSettingsInput,
   parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
@@ -107,6 +109,10 @@ import {
   BROWSER_PROXIES_CAPABILITY,
   BROWSER_PROXIES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
@@ -149,6 +155,7 @@ type AgentAdminRemoteServers = Pick<
   RemoteServerManager,
   | "supportsCapability"
   | "browserComputerSharing"
+  | "setBrowserServerComputer"
   | "setBrowserComputerSharing"
   | "computerAccess"
   | "setComputerAccess"
@@ -428,6 +435,25 @@ export function agentAdminIpcHandlers({
           throw new Error(sourceText("error.team.agentSettingsUnsupported"));
         },
         remote: ({ sharing }, serverId) => runCauseEffect(remoteServers.setBrowserComputerSharing(serverId, sharing)),
+      }),
+      getBrowserServerComputer: scopedQueryHandler({
+        local: () => ({ computer: browserProfiles.serverComputer() }),
+        remote: (serverId) =>
+          remoteServers.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState, {
+                  method: "POST",
+                  body: {},
+                }),
+              )
+            : null,
+      }),
+      setBrowserServerComputer: scopedHandler(parseSetBrowserServerComputerInput, {
+        local: async ({ on }) => {
+          if (on) throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          await runCauseEffect(browserProfiles.stopServerComputer());
+        },
+        remote: ({ on }, serverId) => runCauseEffect(remoteServers.setBrowserServerComputer(serverId, on)),
       }),
       getComputerAccess: scopedQueryHandler({
         local: () => null,

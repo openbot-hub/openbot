@@ -150,6 +150,7 @@ import {
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
+import type { BrowserConnection } from "../browser-challenge";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
@@ -697,6 +698,26 @@ const FEEDBACK_SIGNED_OUT_NEXT =
   "The user is not signed in to OpenBot, so OpenBot did not send it. Give the user this link to the same text on GitHub, to check and submit, or ask them to sign in and try again.";
 const SETTING_CARD_ANSWER_NEXT =
   "The OpenBot phone app shows no setting card, so in one or two sentences, tell the user what the setting does, where it is (from setting.place, in a few words), and what to choose there. Do not describe the card.";
+const BROWSER_COMPUTER_NO_CARD_NEXT: Partial<Record<BrowserConnection, string>> = {
+  "this-computer":
+    "No card shows: this server runs on a person's own computer, not on a cloud server, so your browser already uses a personal internet connection. In one plain sentence, tell the user what the site refuses.",
+  "own-proxy":
+    "No card shows: your browser profile has its own proxy, and Browse through my computer does not change that profile. Tell the user in one or two sentences that they can change or remove the proxy in Server settings > Browser profiles.",
+  "member-online":
+    "No card shows, because it would not help: this server already has Browse through my computer on, that computer is online, and your browser uses its connection. In one plain sentence, tell the user what the site refuses.",
+};
+const BROWSER_COMPUTER_LIMITS =
+  "Only the owner or an admin can change it. It helps with many sites but not all, so do not promise that it works, and do not say that you turned it on. When the user says that it is ready, load the page again.";
+
+function browserComputerNext(offline: boolean, inChannel: boolean): string {
+  const card = inChannel
+    ? "The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings, in the Browser group, from their own chat with you."
+    : "The card is in the chat. Its Open button shows the switch in your agent settings. The OpenBot phone app shows no card.";
+  return offline
+    ? `${card} The switch is on, but that computer is offline, so you browse from the server. In one or two sentences, tell the user that the site refuses the connection of the server, and ask for OpenBot to be opened on that computer. ${BROWSER_COMPUTER_LIMITS}`
+    : `${card} In one or two sentences, tell the user that the site refuses the connection of the server, and that they can turn on Browse through my computer in the OpenBot desktop app on their computer: then all agents on this server use the internet connection of that computer while OpenBot is open there. ${BROWSER_COMPUTER_LIMITS}`;
+}
+
 const X_MARKETPLACE_APP_ID = "x";
 const X_MARKETPLACE_APP_NEXT =
   "No card shows. The X app in Marketplace adds one agent, also named X, and gives no tools to you or other agents: do not search for X tools, and do not say that Marketplace has no X app. When the user answers a post on X with @openbot_, the OpenBot extension for Chrome sends the post to the X agent, and its answer waits in the X chat in OpenBot. The X agent never posts, likes, follows or sends messages on X. Do the task with the tools that you have, such as the browser or web search. When you answer a task or a teammate, report this to them. Only when the user wants this X flow: an owner or admin of the server sets it up on a computer, in Marketplace > Apps > X.";
@@ -4661,6 +4682,11 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           "Your provider has no compaction size in OpenBot, so your settings do not show this row. Tell the user that they can start a new chat for you instead.",
         );
+      const connection =
+        setting === "agent.browser-computer" ? (this.#browser.agentConnection?.(senderAgentId) ?? "server") : null;
+      const noCard = connection && BROWSER_COMPUTER_NO_CARD_NEXT[connection];
+      if (noCard) return openBotToolResult({ status: "not_needed", next: noCard });
+      const inChannel = Boolean(this.#channels.store.channelForThread(executionThreadId));
       const shown = this.#settingForCaller(settingLinkSummary(setting), senderAgentId);
       this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
         itemType: settingLinkItemType(setting),
@@ -4676,11 +4702,13 @@ export class OpenBotToolRouter {
             ? "Explain the relevant choice in Settings > Proactivity in the user's language. The user controls it. Do not claim that you changed it."
             : setting === "credits.explainer"
               ? "The card is in the chat. Its Open button shows a short explainer of OpenBot credits, on the desktop app and the web client. The OpenBot phone app shows no setting card and cannot sell credits, so in one or two sentences, answer the user's question about credits, and when they want more credits, tell them to buy them on a computer: the credits button in the narrow bar on the left, in the desktop app or at openbot.run/app. Do not describe the card or show it again."
-              : SETTING_LINK_SCOPES[setting] !== "agent"
-                ? `The card is in the chat. On the OpenBot desktop app, its Open button opens the row in OpenBot Settings of the computer that shows the chat; on the web client, its Open button opens the settings that openbot.run/app supports, and desktop-only settings show only where they are. ${SETTING_CARD_ANSWER_NEXT}`
-                : this.#channels.store.channelForThread(executionThreadId)
-                  ? `The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. ${SETTING_CARD_ANSWER_NEXT}`
-                  : `The card is in the chat. Its Open button shows the row in your agent settings in the side panel. ${SETTING_CARD_ANSWER_NEXT}`,
+              : connection
+                ? browserComputerNext(connection === "member-offline", inChannel)
+                : SETTING_LINK_SCOPES[setting] !== "agent"
+                  ? `The card is in the chat. On the OpenBot desktop app, its Open button opens the row in OpenBot Settings of the computer that shows the chat; on the web client, its Open button opens the settings that openbot.run/app supports, and desktop-only settings show only where they are. ${SETTING_CARD_ANSWER_NEXT}`
+                  : inChannel
+                    ? `The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. ${SETTING_CARD_ANSWER_NEXT}`
+                    : `The card is in the chat. Its Open button shows the row in your agent settings in the side panel. ${SETTING_CARD_ANSWER_NEXT}`,
       });
     }
 

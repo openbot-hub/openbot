@@ -505,6 +505,14 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Standart ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} bir vaqtda bitta bosqichni bajaradi. Ushbu agentning tarmoqlari bir-birini kutadi.",
+  "mobile.agent.browserComputer.label": "Mening kompyuterim orqali koʻrish",
+  "mobile.agent.browserComputer.memberLabel": "Aʼzoning kompyuteri orqali koʻrish",
+  "mobile.agent.browserComputer.online": "{computer} onlayn. Bu serverdagi barcha agentlar saytlarni u orqali ochadi.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} oflayn. U yana onlayn boʻlguncha agentlar saytlarni serverdan ochadi.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agentlar saytlarni serverdan ochadi. Oʻz kompyuteringizdan foydalanish uchun buni OpenBot kompyuter ilovasida yoqing.",
+  "mobile.agent.browserComputer.failed": "Brauzer ulanishini oʻzgartirib boʻlmadi.",
   "mobile.agent.browserProfile.label": "Brauzer profili",
   "mobile.agent.browserProfile.shared": "Umumiy",
   "mobile.agent.browserProfile.own": "Faqat shu agent",

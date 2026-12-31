@@ -167,6 +167,7 @@ import {
   serverCanAdminister,
   serverManagesRemoteControl,
   serverRoleCanAdminister,
+  serverRunsOnOwnDesktop,
   serverSupportsCapability,
 } from "./server-capabilities";
 import type { ServerPlanUpgradeCalls } from "./server-plan-upgrade";
@@ -1249,7 +1250,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               class="settings-modal-tab-panel server-settings-panel"
               data-tab="browser-profiles"
             >
-              <ServerBrowserProfilesPanel {...browserProfiles()} menuMount={modalElement()} />
+              <ServerBrowserProfilesPanel
+                {...browserProfiles()}
+                ownDesktop={serverRunsOnOwnDesktop(props.server)}
+                menuMount={modalElement()}
+              />
             </Tabs.Content>
           )}
         </Show>

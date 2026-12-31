@@ -485,6 +485,13 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "同时运行的话题",
   "mobile.agent.taskLimit.default": "默认（{count}）",
   "mobile.agent.taskLimit.oneTurn": "{provider} 一次只运行一轮。该助手的话题会互相等待。",
+  "mobile.agent.browserComputer.label": "通过我的电脑浏览",
+  "mobile.agent.browserComputer.memberLabel": "通过成员的电脑浏览",
+  "mobile.agent.browserComputer.online": "{computer}已在线。此服务器上的所有助手都通过它浏览。",
+  "mobile.agent.browserComputer.offline": "{computer}已离线。在它重新在线之前，助手会从服务器浏览。",
+  "mobile.agent.browserComputer.desktopOnly":
+    "助手目前从服务器浏览。如需改用你的电脑，请在 OpenBot 桌面应用中开启此选项。",
+  "mobile.agent.browserComputer.failed": "更改浏览器连接失败。",
   "mobile.agent.browserProfile.label": "浏览器配置文件",
   "mobile.agent.browserProfile.shared": "共享",
   "mobile.agent.browserProfile.own": "仅此助手",

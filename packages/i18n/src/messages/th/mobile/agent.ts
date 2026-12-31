@@ -477,6 +477,13 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "เธรดที่ทำงานในเวลาเดียวกัน",
   "mobile.agent.taskLimit.default": "ค่าเริ่มต้น ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} ทำงานทีละรอบ เธรดของเอเจนต์นี้จะรอกัน",
+  "mobile.agent.browserComputer.label": "ท่องเว็บผ่านคอมพิวเตอร์ของฉัน",
+  "mobile.agent.browserComputer.memberLabel": "ท่องเว็บผ่านคอมพิวเตอร์ของสมาชิก",
+  "mobile.agent.browserComputer.online": "{computer} ออนไลน์อยู่ เอเจนต์ทั้งหมดบนเซิร์ฟเวอร์นี้ท่องเว็บผ่านเครื่องนี้",
+  "mobile.agent.browserComputer.offline": "{computer} ออฟไลน์ เอเจนต์จะท่องเว็บจากเซิร์ฟเวอร์จนกว่าเครื่องนี้จะออนไลน์อีกครั้ง",
+  "mobile.agent.browserComputer.desktopOnly":
+    "เอเจนต์ท่องเว็บจากเซิร์ฟเวอร์ หากต้องการใช้คอมพิวเตอร์ของคุณแทน ให้เปิดตัวเลือกนี้ในแอป OpenBot บนเดสก์ท็อป",
+  "mobile.agent.browserComputer.failed": "เปลี่ยนการเชื่อมต่อของเบราว์เซอร์ไม่สำเร็จ",
   "mobile.agent.browserProfile.label": "โปรไฟล์เบราว์เซอร์",
   "mobile.agent.browserProfile.shared": "ใช้ร่วมกัน",
   "mobile.agent.browserProfile.own": "เฉพาะเอเจนต์นี้",

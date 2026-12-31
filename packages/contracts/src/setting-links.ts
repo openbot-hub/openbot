@@ -96,6 +96,7 @@ export const SETTING_LINK_SCOPES = {
   "agent.folders": "agent",
   "agent.busy-message": "agent",
   "agent.browser-profile": "agent",
+  "agent.browser-computer": "agent",
   "agent.new-chat": "agent",
   "agent.delete-history": "agent",
   "agent.starts-new-chats": "agent",
