@@ -150,7 +150,7 @@ interface ChannelGroupEntries {
   entries: ChannelQueueEntry[];
 }
 
-export interface ChannelQueueEntry extends QueueEntry {
+interface ChannelQueueEntry extends QueueEntry {
   request: ChannelRequest;
 }
 
