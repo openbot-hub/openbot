@@ -183,6 +183,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Hlasový model se nepodařilo připravit. Zkuste to znovu.",
   "composer.voice.noSpeechRecorded": "Nebyla zaznamenána žádná řeč.",
   "composer.voice.noSpeechDetected": "Nebyla rozpoznána žádná řeč.",
+  "composer.voice.notUnderstood": "Promiňte, nebylo vám rozumět. Řekněte to prosím znovu.",
   "composer.voice.otherLanguageOffer":
     "Diktování ve výchozím nastavení instaluje angličtinu a váš zvolený jazyk. Pokud jste mluvili jiným jazykem, vyberte ho pro instalaci jeho balíčku ({size}).",
   "composer.voice.transcriptTooShort": "Přepsala se pouze malá část této nahrávky.",

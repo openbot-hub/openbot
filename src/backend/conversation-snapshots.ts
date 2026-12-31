@@ -1,4 +1,4 @@
-import { CLAUDE_JOINED_REPLY_SEPARATOR } from "@openbot/contracts/conversation-narration";
+import { CLAUDE_JOINED_REPLY_SEPARATOR, isVoiceLineItemId } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import type {
   AgentExchangeSummary,
@@ -504,6 +504,7 @@ function isClaudeNarration(message: ConversationMessage): boolean {
     message.author === "assistant" &&
     message.itemType === "commentary" &&
     Boolean(message.turnId) &&
+    !isVoiceLineItemId(message.id) &&
     !isClaudeReasoning(message)
   );
 }

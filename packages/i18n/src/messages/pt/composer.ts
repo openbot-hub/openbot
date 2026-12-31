@@ -188,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.notUnderstood": "Desculpe, não entendi. Fale de novo, por favor.",
   "composer.voice.otherLanguageOffer":
     "O ditado instala inglês e o idioma escolhido por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",

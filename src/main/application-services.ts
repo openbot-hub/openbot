@@ -471,6 +471,7 @@ import { InterfaceSizeService } from "./interface-size-service";
 import { uploadRemoteImports } from "./ipc/attachment-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
+import { layeredVoiceHost } from "./layered-voice-host";
 import { LibraryFoldersService } from "./library-folders-service";
 import { LicenseDesktopService } from "./license-service";
 import { LinkAccountService } from "./link-account-service";
@@ -5524,6 +5525,7 @@ export async function createApplicationServices({
       },
     },
     geminiLive,
+    layeredVoice: layeredVoiceHost(service),
     spokenReplies: {
       subscribe: (listener) => {
         service.on("spokenReply", listener);

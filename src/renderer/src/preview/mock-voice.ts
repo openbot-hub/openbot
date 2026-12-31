@@ -406,6 +406,13 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     askGeminiLive: async () => undefined,
     stopGeminiLive: async () => undefined,
     onGeminiLiveEvent: () => () => undefined,
+    startLayeredVoice: async () => {
+      throw new Error(sourceText("error.voice.layered.noModel"));
+    },
+    askLayeredVoice: async () => undefined,
+    stopLayeredVoice: async () => undefined,
+    onLayeredVoiceEvent: () => () => undefined,
+    onSpokenReplyEvent: () => () => undefined,
   };
   return { voice };
 }

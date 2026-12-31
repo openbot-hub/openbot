@@ -187,6 +187,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.notUnderstood": "Maaf, saya tidak menangkapnya. Tolong ulangi.",
   "composer.voice.otherLanguageOffer":
     "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",

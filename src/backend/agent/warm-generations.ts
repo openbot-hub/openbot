@@ -5,15 +5,17 @@ import { GLIDE_STATE_MARKER, isScreenAssistantProvider } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { Cause, Deferred, Effect, Fiber, Option } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
-import { getString } from "../protocol";
+import { decodeRecordResponse, getString } from "../protocol";
 import type { ProfileClients } from "./profile-clients";
 import {
+  type FastMode,
   type GenerationHooks,
   type GenerationObserver,
   generateTextWithoutTools,
+  isFastMode,
   makeToollessDirectory,
   ProfileGenerationFailed,
-  prepareScreenThread,
+  prepareFastThread,
   removeToollessDirectory,
   startToolless,
   stopToolless,
@@ -25,6 +27,7 @@ import {
 
 const WARM_IDLE_MS = 5 * 60_000;
 const SCREEN_SETUP_JOIN_MS = 150;
+const ABANDON_TIMEOUT_MS = 5_000;
 const MAX_TASK_THREAD_TURNS = 8;
 const GLIDE_DELTA_PREFIX =
   "Continue the current Glide task with this updated screen and state. Follow the exact same JSON format and safety rules.\n";
@@ -89,9 +92,10 @@ export function isProfileBusy({ cause }: { readonly cause: unknown }): boolean {
   return cause instanceof Error && cause.message === sourceText("error.agent.sideQuestionBusy");
 }
 
-function preparedFor({ client, prepared }: WarmClient, model: AgentModelOption): boolean {
+function preparedFor({ client, prepared }: WarmClient, model: AgentModelOption, mode: FastMode): boolean {
   return (
     prepared !== null &&
+    prepared.mode === mode &&
     prepared.settings.model === model.id &&
     prepared.settings.effort === model.defaultReasoningEffort &&
     (client.provider !== "codex" || prepared.settings.serviceTier === (model.fastServiceTier ?? null))
@@ -134,6 +138,7 @@ function warmClient(
     timer: null,
     releasing: new Set(),
     release: (id) => releaseThread(warm, id),
+    abandon: (id, turnId) => abandonTurn(warm, id, turnId),
     onNotification: ({ method, params }) => {
       if (method !== "thread/closed") return;
       const closedId = getString(params, "threadId");
@@ -156,11 +161,25 @@ function releaseThread(entry: WarmClient, id: string) {
     ),
   );
   if (entry.client.provider !== "claude") return released;
-  return Effect.sync(() => {
-    const fiber = Effect.runFork(released);
-    entry.releasing.add(fiber);
-    fiber.addObserver(() => entry.releasing.delete(fiber));
-  });
+  return Effect.sync(() => releaseInBackground(entry, released));
+}
+
+function releaseInBackground(entry: WarmClient, released: Effect.Effect<void>): void {
+  const fiber = Effect.runFork(released);
+  entry.releasing.add(fiber);
+  fiber.addObserver(() => entry.releasing.delete(fiber));
+}
+
+function abandonTurn(entry: WarmClient, id: string, turnId: string | null) {
+  const interrupted =
+    turnId === null || entry.client.provider === "claude"
+      ? Effect.void
+      : entry.client
+          .request("turn/interrupt", { threadId: id, turnId }, decodeRecordResponse)
+          .pipe(Effect.timeout(ABANDON_TIMEOUT_MS), Effect.ignore);
+  return Effect.sync(() =>
+    releaseInBackground(entry, interrupted.pipe(Effect.andThen(Effect.suspend(() => releaseThread(entry, id))))),
+  );
 }
 
 export interface WarmGenerationsOptions {
@@ -257,7 +276,7 @@ export class WarmGenerations {
     const key = warmKey(provider, accountId);
     const parts = mode === "screen" ? splitPrompt(prompt) : { prefixHash: null, full: prompt, delta: null };
     const target = this.#target(provider, accountId);
-    if (target && mode === "screen") {
+    if (target && isFastMode(mode)) {
       const preparing = this.#preparing.get(key);
       if (preparing?.owner === target.owner && !preparing.timedOut) {
         const joined = yield* Deferred.await(preparing.ready).pipe(Effect.timeoutOption(SCREEN_SETUP_JOIN_MS));
@@ -293,7 +312,7 @@ export class WarmGenerations {
         );
       });
     }
-    return yield* this.#useWarm(target, warm, "generate", (entry, prepare, slotCancelled) =>
+    return yield* this.#useWarm(target, warm, "generate", mode, (entry, prepare, slotCancelled) =>
       Effect.gen(function* () {
         const checkCancelled = () => slotCancelled() || externalCancelled?.() === true;
         const activeTask = entry.task;
@@ -391,10 +410,12 @@ export class WarmGenerations {
   readonly prepareScreen = Effect.fn("WarmGenerations.prepareScreen")(function* (
     this: WarmGenerations,
     model: AgentModelOption,
+    mode: FastMode = "screen",
+    accountId?: string,
   ) {
     const { provider } = model;
     if (!isScreenAssistantProvider(provider) || !this.#options.profileClients.hasSpare()) return;
-    const target = this.#target(provider);
+    const target = this.#target(provider, accountId);
     if (!target) return;
     const { key, owner } = target;
     let warm = this.#warm.get(key);
@@ -404,16 +425,17 @@ export class WarmGenerations {
       if (!target.current() || this.#warm.has(key) || !this.#options.profileClients.hasSpare()) return;
       warm = undefined;
     }
-    if ((warm && preparedFor(warm, model)) || this.#opening.has(key) || this.#preparing.has(key)) return;
+    if (warm && mode === "voice" && preparedFor(warm, model, mode)) this.#arm(key, warm);
+    if ((warm && preparedFor(warm, model, mode)) || this.#opening.has(key) || this.#preparing.has(key)) return;
     const ready = Deferred.makeUnsafe<void>();
     this.#preparing.set(key, { owner, ready, timedOut: false });
-    yield* this.#useWarm(target, warm, "prepare", (entry, prepare) =>
+    yield* this.#useWarm(target, warm, "prepare", mode, (entry, prepare) =>
       Effect.gen(function* () {
         yield* prepare;
         const outdated = entry.prepared;
         entry.prepared = null;
         if (outdated) yield* entry.release(outdated.id);
-        entry.prepared = yield* prepareScreenThread(entry.client, entry.cwd, model);
+        entry.prepared = yield* prepareFastThread(entry.client, entry.cwd, model, mode);
       }),
     ).pipe(
       Effect.ensuring(
@@ -430,6 +452,7 @@ export class WarmGenerations {
     target: ClientTarget,
     warm: WarmClient | undefined,
     operation: "prepare" | "generate",
+    mode: ToollessMode,
     use: (
       entry: WarmClient,
       prepare: Effect.Effect<void, ProfileGenerationFailed>,
@@ -474,9 +497,12 @@ export class WarmGenerations {
           }),
         ).pipe(
           Effect.onError((cause) => {
-            if (current.client.provider !== "claude") return this.#drop(key, current);
+            const isVoice = mode === "voice";
+            if (current.client.provider !== "claude" && !(isVoice && Cause.hasInterruptsOnly(cause)))
+              return this.#drop(key, current);
+            const usable = current.prepared !== null || (isVoice && warm !== undefined);
             return Effect.sync(() => {
-              if (Cause.hasInterruptsOnly(cause) && current.prepared && this.#reusable(key, current, target))
+              if (Cause.hasInterruptsOnly(cause) && usable && this.#reusable(key, current, target))
                 this.#arm(key, current);
               else this.#dropInBackground(key, current);
             });
@@ -550,6 +576,7 @@ export class WarmGenerations {
   }
 
   #arm(key: string, warm: WarmClient): void {
+    if (warm.timer) clearTimeout(warm.timer);
     warm.timer = setTimeout(() => {
       warm.timer = null;
       if (this.#warm.get(key) !== warm || warm.busy) return;

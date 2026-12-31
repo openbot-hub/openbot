@@ -954,8 +954,20 @@ const PERSON_IN_MCP_TASK_APPS_NOTE =
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
 
-const SPOKEN_NOTE =
-  "The user said this message in a voice call and hears your answer read aloud. Do the work as usual and follow your instructions. Start with the answer itself, in one or two short spoken sentences, with no lists, tables, links or code. Give more detail only if the user asks for it. When a task needs tools, first say in one short sentence what you do.";
+const SPOKEN_PROGRESS =
+  "The user waits in silence while you work. Thus, each time you have results and need more steps, write one short sentence before the next step: a fact that you found, or a problem. Do not repeat yourself and do not name tools.";
+
+const SPOKEN_ANSWER =
+  "Write the answer as one or two short spoken sentences, at most about 30 words in total, also after long work. Give only the main point and leave out the other details: the user asks when they want more. Write a longer answer only if the user asks for detail. Use no headings, lists, tables, links, file paths or code.";
+
+export const SPOKEN_CONTINUATION_NOTE = `The user heard your last answer in a voice call and still listens. Write no opening sentence and no progress notes: start with your first tool call and no text. ${SPOKEN_ANSWER} Tell only the fact that is new or corrected, and do not list what you checked.`;
+
+const SPOKEN_NOTE = [
+  "The user talks to you in a voice call. They expect to hear an answer, not to read one: all that you write is read aloud. Do the work as usual and follow your instructions, but write as a person talks, in the user's language.",
+  "If you can answer at once, start with the answer itself and use no filler.",
+  SPOKEN_ANSWER,
+  `If you need tools or time, first write one short natural sentence before you do anything else, such as "Let me check that.", "Give me a minute." or "I'm working on it.", with other words each time, and do not list your steps. ${SPOKEN_PROGRESS}`,
+].join(" ");
 
 const MEET_LINK_NOTE =
   "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
@@ -982,7 +994,6 @@ const APP_CHROME_NOTE = `The person's own Chrome is connected through the OpenBo
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
-  const voiceMessage = sources.sendsVoiceAudio ? context.voiceMessage : undefined;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
   const repeatsResult = answersRequest && sources.repeatsHandledResult === true;
@@ -992,6 +1003,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   });
   const voice = sources.liveVoice;
   const relayedVoice = delivery.sender.kind === "user" && voice && delivery.text === voice.shown ? voice : null;
+  const voiceMessage = sources.sendsVoiceAudio && !relayedVoice ? context.voiceMessage : undefined;
   const command =
     sources.separatesCommand &&
     delivery.sender.kind === "user" &&
@@ -1401,19 +1413,31 @@ function liveVoiceInstruction({ request, heard, repeats }: LiveVoiceRelayed): st
   return repeats === "late-words" && isPart ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
 }
 
+const LIVE_VOICE_PROGRESS = `The voice already told the user that you work on this. Thus, never write an opening sentence such as "I'll check that", also when other instructions ask for one: start with your first tool call and no text. ${SPOKEN_PROGRESS}`;
+
+const LAYERED_VOICE_TASKS =
+  "When you have more than one open request, do the parts that do not depend on each other at the same time. As soon as one request has its result, write that result in one short sentence, and then go on with the others.";
+
 function liveVoicePrompt(relayed: LiveVoiceRelayed): string {
   const { request, heard } = relayed;
+  const tasks = relayed.heardWhileWritten ? [LAYERED_VOICE_TASKS] : [];
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
       "This message comes from a live voice call. Do the work as usual and follow your instructions.",
-      "The voice reads your short answer aloud and summarizes long answers. Unless the user asks for detail, answer directly in one or two short spoken sentences without lists, links or code.",
+      "The user expects to hear an answer, not to read one. The voice reads your short answer aloud and summarizes long answers.",
+      SPOKEN_ANSWER,
+      LIVE_VOICE_PROGRESS,
+      ...tasks,
       "--- user's words ---",
       request,
     ].join("\n");
   const call = promptCall(heard).lines;
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
-    "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",
+    "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary.",
+    SPOKEN_ANSWER,
+    LIVE_VOICE_PROGRESS,
+    ...tasks,
     liveVoiceInstruction(relayed),
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),
     "--- request from the voice assistant ---",

@@ -108,6 +108,8 @@ import {
   isVoiceServerSettings,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  type LayeredVoiceEvent,
+  type LayeredVoiceSession,
   type LocalSpeechModelId,
   type MobileConnectedDevice,
   type MobileConnectLink,
@@ -126,6 +128,7 @@ import {
   type RemoteSessionReusePreference,
   type SavedAccount,
   type SavedAccountsState,
+  type ScopedSpokenReplyEvent,
   SETUP_AGENT_LIMITS,
   SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
@@ -187,6 +190,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { spokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
@@ -808,7 +812,9 @@ export function decodeVoiceSettingsState(value: unknown): VoiceSettingsState {
 }
 
 export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscriptionResult {
-  return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
+  const transcription = decodeRecord(value, "voice transcription");
+  const text = requiredString(transcription, "text");
+  return transcription.missedSpeech === true ? { text, missedSpeech: true } : { text };
 }
 
 export function decodeVoiceHasSpeech(value: unknown): boolean {
@@ -897,6 +903,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    layeredVoice: requiredBoolean(settings, "layeredVoice"),
     smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
     ...(autoUpdateModel === undefined ? {} : { autoUpdateModel }),
@@ -940,6 +947,36 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     text: requiredString(event, "text"),
     ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
+}
+
+export function decodeLayeredVoiceSession(value: unknown): LayeredVoiceSession {
+  const session = decodeRecord(value, "layered voice session");
+  return { sessionId: requiredString(session, "sessionId") };
+}
+
+export function decodeLayeredVoiceEvent(value: unknown): LayeredVoiceEvent {
+  const event = decodeRecord(value, "layered voice event");
+  const sessionId = requiredString(event, "sessionId");
+  if (event.type === "ended") return { type: "ended", sessionId, error: nullableString(event, "error") };
+  const callId = requiredString(event, "callId");
+  if (event.type === "ignored") return { type: "ignored", sessionId, callId };
+  if (event.type === "waiting") return { type: "waiting", sessionId, callId, text: requiredString(event, "text") };
+  if (event.type !== "say") throw new Error("Invalid layered voice event.");
+  return {
+    type: "say",
+    sessionId,
+    callId,
+    text: requiredString(event, "text"),
+    last: requiredBoolean(event, "last"),
+    ...(event.onlyInSilence === undefined ? {} : { onlyInSilence: requiredBoolean(event, "onlyInSilence") }),
+  };
+}
+
+export function decodeScopedSpokenReplyEvent(value: unknown): ScopedSpokenReplyEvent {
+  const scoped = decodeRecord(value, "scoped spoken reply event");
+  const event = spokenReplyEvent(scoped.event);
+  if (!event) throw new Error("Invalid spoken reply event.");
+  return { serverId: requiredString(scoped, "serverId"), event };
 }
 
 export function decodeVoiceLiveEvent(value: unknown): VoiceLiveEvent {

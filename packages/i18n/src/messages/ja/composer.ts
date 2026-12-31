@@ -186,6 +186,7 @@ export const messages = {
   "composer.voice.prepareFailed": "音声モデルを準備できませんでした。もう一度お試しください。",
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
+  "composer.voice.notUnderstood": "すみません、聞き取れませんでした。もう一度お願いします。",
   "composer.voice.otherLanguageOffer":
     "音声入力は既定で英語と選択した言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",

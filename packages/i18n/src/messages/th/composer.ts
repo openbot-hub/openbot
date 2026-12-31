@@ -172,6 +172,7 @@ export const messages = {
   "composer.voice.prepareFailed": "ไม่สามารถเตรียมโมเดลเสียงได้ ลองอีกครั้ง",
   "composer.voice.noSpeechRecorded": "ไม่ได้บันทึกเสียงพูด",
   "composer.voice.noSpeechDetected": "ไม่พบเสียงพูด",
+  "composer.voice.notUnderstood": "ขออภัย ฟังไม่ทัน กรุณาพูดอีกครั้ง",
   "composer.voice.otherLanguageOffer":
     "การป้อนด้วยเสียงจะติดตั้งภาษาอังกฤษและภาษาที่คุณเลือกไว้โดยค่าเริ่มต้น หากคุณพูดภาษาอื่น ให้เลือกภาษานั้นเพื่อติดตั้งแพ็ก ({size})",
   "composer.voice.transcriptTooShort": "ถอดความได้เพียงส่วนเล็ก ๆ ของการบันทึกนี้",

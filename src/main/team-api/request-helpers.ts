@@ -52,6 +52,7 @@ import {
 import { CUSTOM_WIDGETS_CAPABILITY } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { DASHBOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
@@ -411,6 +412,7 @@ export function parseJsonBody(request: IncomingMessage, body: Buffer): DynamicRe
         channelIsolation: capabilities.has(CHANNEL_ISOLATION_CAPABILITY),
         channelPicture: capabilities.has(CHANNEL_PICTURE_CAPABILITY),
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
+        channelVoiceRecording: capabilities.has(LAYERED_VOICE_CAPABILITY),
         channelTaskRetry: capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
         channelParallelLimit: capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
         channelAssignmentLimit: capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),

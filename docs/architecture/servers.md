@@ -820,9 +820,62 @@ dictated message outside a voice conversation also waits.
 
 ### Spoken replies
 
-The phone's own voice conversation sends each request through `spoken-message-v1`. The host adds a
-note to the prompt that asks for one or two short spoken sentences (`SPOKEN_NOTE` in
-`src/backend/agent/delivery-content.ts`).
+The voice conversations of the phone and the desktop mark each request as spoken; the phone sends it through
+`spoken-message-v1`. The host adds a note to the prompt (`SPOKEN_NOTE` in `src/backend/agent/delivery-content.ts`).
+It says that the user listens and does not read, asks for one or two short spoken sentences, and asks for one
+short sentence such as "Let me check that." before longer work, then for new facts while the work goes on.
+
+In Fast voice (`src/backend/agent/layered-voice.ts`) a light model talks and the agent works. The voice tells a
+complete answer before the finish check of the turn ends. When the check sends the agent back to work, the voice
+tells only new or corrected facts, and stays silent when there are none.
+The chat keeps what the voice says: direct answers, "Let me check that." and the updates during the work. A
+line about a request is saved as a work note (`commentary`, `voiceLineItemId`) of the turn of that request, so it
+stays between the request and the answer. The chat shows it in both response styles. The spoken version of an
+answer, a question card or an approval card is not saved, because the chat shows the original. The voice reads
+each progress note that the chat shows; a long note is shortened. When the chat hides the notes, the light model
+words the update and the chat keeps that line.
+An answer has one or two sentences, about 30 words (`SPOKEN_ANSWER`). The finish check knows this
+(`answerHeard`), so it does not ask for left-out details, and its next turn gets `SPOKEN_CONTINUATION_NOTE`.
+
+The user can speak at each moment of a Fast voice call, also over the voice. The light model selects what the words do:
+
+- `STOP` cancels all work of the call and the work that started from the chat. A request that is still on its way
+  is cancelled when it arrives. When only a background command runs, the agent gets the words and stops it.
+- `QUIET` stops the voice, and the work goes on. The voice then tells results only, until the user speaks again.
+- `CHANGE` adds to the current work or corrects it. The agent gets the words in the running turn (`steers`).
+- `IGNORE` is for "mhm", noise and words for another person. The voice goes on with its words.
+
+When the user takes the turn, the voice does not go back to old words. Progress updates that wait are dropped. The
+client estimates how much of the current line it played (`heardSpeechLength`). A line of which the user heard about
+one second is not told again; the light model only learns which end was not heard. A result that the user did not
+hear, because it came while the user spoke or was cut in its first second, goes back to the host in `unheardCallIds`.
+The host words it one more time after its answer (`#tellAgain`), or drops it when the user no longer wants it. The
+interrupt button drops the current words and the words that wait. A question card or an approval card is told only while it is open.
+
+The user can give a second task while the first one runs. In the "steer" mode of the agent both tasks share one turn, and the
+prompt asks the agent to do independent tasks at the same time and to write each result at once (`LAYERED_VOICE_TASKS`).
+The result of one task is then often only in a progress note. So in a turn with two or more requests a note is a result,
+not an update: the voice keeps it when the user speaks, and tells it after its answer. A note that waits when the turn
+ends goes into the prompt of the final result.
+
+A member of a joined server uses the same voice through `layered-voice-v1` (`team-protocol/layered-voice-v1.ts`,
+`src/main/team-api/route-layered-voice.ts`). Audio stays on the computer of the member: the client turns speech into text and
+text into speech. `POST /v1/layered-voice/start` takes `{ agentId, taskId?, languages? }` and answers `{ sessionId }`,
+`/ask` takes the words of the member, and `/stop` ends the call. The spoken lines go out as `layered-voice` events
+(`say`, `waiting`, `ignored`, `ended`) only to the member who started the call. A start needs the chat level and an open event
+connection. Another member cannot ask in the call or stop it. A new call of a member ends only the earlier call of that member.
+The call ends when the last event connection of its session closes, or when the member loses the chat level.
+A request that the light model still decides at the end of the call goes to the agent, but not when the access is lost. When the host
+restarted, `ask` answers 409; the desktop app then starts a new session and sends the words one more time. Without the
+capability, the desktop app uses the normal voice conversation. The web client has no local speech models, so it has
+no Fast voice.
+
+The same capability lets a member send the recording of a spoken channel message (`voiceRecordingDraftId`). There is
+no separate capability because the protocol 10 list of a host has no free place (256 names).
+
+The voice also tells the answers of turns that did not start in the call, such as a typed message or the late result of a background
+command, but not of routines. During a call the host keeps the light model session, speech-to-text, the speech
+check and text-to-speech loaded.
 
 The Claude client keeps the text of a turn until it knows if the text is an answer or a progress
 note, so the chat gets it late. For a turn with a spoken message, the client also sends each piece of
@@ -2233,6 +2286,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `gemini-live-voice-early-answers-v1` | Get an answer of Gemini live voice before its finish check ends (`more` in the `gemini-live-voice` event), and later only the new part. Protocol 10 only | Each member who can chat with the agent |
+| `layered-voice-v1` | Start, ask and stop Fast voice with a Claude, GPT or Gemini agent; the `layered-voice` event goes to the member who started it. Send the recording of a spoken channel message. Protocol 10 only | Each member who can chat with the agent; the recording: each member who can write in the channel |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |

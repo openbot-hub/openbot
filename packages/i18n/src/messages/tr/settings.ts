@@ -1045,6 +1045,9 @@ export const messages = {
     "Herhangi bir ajanla sesli konuşmalar, Gemini API anahtarınla Gemini 4 Live'ı kullanır. Sesin, isteklerin ve ajanın yanıtları Google'a gider.",
   "settings.voice.geminiLive.serverDescription":
     "Herhangi bir ajanla sesli konuşmalar, sunucunun Gemini API anahtarıyla Gemini 4 Live'ı kullanır. Sesin, isteklerin ve ajanın yanıtları Google'a gider.",
+  "settings.voice.layered.title": "Hızlı ses",
+  "settings.voice.layered.description":
+    "Ajan çalışırken hızlı bir Claude, GPT veya Gemini modeli sizinle konuşur. Sözleriniz ve ajanın sonuçları bu modelin sağlayıcısına gider. Claude, GPT ve Gemini ajanlarıyla çalışır.",
   "settings.voice.speech.speed.title": "Hız",
   "settings.voice.speech.voice.title": "Ses",
   "settings.voice.speech.voice.description":
@@ -1160,11 +1163,6 @@ export const messages = {
     "En hızlı. 65 dilde dil başına küçük indirme. Konuşulan dili kendisi bulur veya bir dil seçebilirsiniz.",
   "settings.voice.model.parakeetUltra.description":
     "Aynı 25 Avrupa dilinde Parakeet TDT'den daha az hata. Konuşulan dili kendisi bulur.",
-  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra ile daha yüksek doğruluk",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "İngilizce ve 24 Avrupa dilinde daha az dikte hatası ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Bu bilgisayarda zaten var. İngilizce ve 24 Avrupa dilinde daha az dikte hatası.",
   "settings.voice.model.upgrade.newerTitle": "{name} sürümüne güncelle",
   "settings.voice.model.upgrade.newerDescription": "Aynı 25 Avrupa dilinde daha az hata ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

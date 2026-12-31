@@ -66,6 +66,7 @@ import {
   withKeptModels,
   withModelInputs,
   withModelListings,
+  withoutChannelVoiceRecording,
   withoutWorkflowBuilder,
   withSteeringModels,
   withUsageCredits,
@@ -226,6 +227,7 @@ import {
   isFollowUpChange,
   isFollowUpInclusion,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import {
   decodeCreditsHoldResponse,
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
@@ -1154,8 +1156,11 @@ export function agentIpcHandlers({
           )
             throw new Error(sourceText("error.remote.channelsUnsupported"));
           if (input.type === "read") closeChatNotifications(serverId, { channelId: input.channelId });
+          const body = remoteServers.supportsCapability(serverId, LAYERED_VOICE_CAPABILITY)
+            ? input
+            : withoutChannelVoiceRecording(input);
           return runCauseEffect(
-            remoteServers.request(serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body: input }),
+            remoteServers.request(serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body }),
           );
         },
       }),

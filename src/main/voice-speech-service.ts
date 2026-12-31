@@ -157,6 +157,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   #idleTimer: NodeJS.Timeout | null = null;
   #restoreKeptTimer: NodeJS.Timeout | null = null;
   #keptModelId: LocalSpeechModelId | null = null;
+  #callId: string | null = null;
   #autoInstallArmed = false;
   #autoInstallSuppressed = false;
   #shuttingDown = false;
@@ -193,7 +194,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         if (this.#preferences.get().modelId === modelId) this.emit("modelStatus", status);
         const becameReady = status.phase === "ready" && !this.#modelReady[modelId];
         this.#modelReady[modelId] = status.phase === "ready";
-        if (becameReady && this.#keptModelId === modelId) this.#loadIfKept();
+        if (becameReady && this.#kept() === modelId) this.#loadIfKept();
       });
       return service;
     };
@@ -216,6 +217,19 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     else if (!this.#pending) this.#scheduleIdleStop();
   }
 
+  callStarted(callId: string): void {
+    this.#callId = callId;
+    this.#loadIfKept();
+  }
+
+  callEnded(callId: string): void {
+    if (this.#callId !== callId) return;
+    const during = this.#kept();
+    this.#callId = null;
+    if (this.#kept() && this.#kept() !== during) this.#loadIfKept();
+    else if (!this.#pending) this.#scheduleIdleStop();
+  }
+
   getSettings(): SpeechSettings {
     return this.#preferences.get();
   }
@@ -234,6 +248,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       if (isLocalSpeechModelId(previous.modelId) && !this.#localModelRequests[previous.modelId])
         yield* this.#models[previous.modelId].cancel();
       yield* this.announceStatus();
+      if (this.#callId !== null) this.#loadIfKept();
     }
     if (this.#autoInstallModelId() && !voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
       yield* this.#clearAutoInstallSuppression();
@@ -360,7 +375,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const removed = yield* this.#requests.withPermit(
       this.#models[modelId].remove(Effect.suspend(() => this.#endHost())),
     );
-    if (this.#keptModelId && this.#keptModelId !== modelId) this.#loadIfKept();
+    if (this.#kept() && this.#kept() !== modelId) this.#loadIfKept();
     return requestedModelId ? removed : (this.#cloudStatus() ?? removed);
   }).bind(this);
 
@@ -449,7 +464,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       ),
       Effect.ensuring(
         Effect.sync(() => {
-          if (this.#keptModelId && this.#keptModelId !== modelId) this.#scheduleRestoreKept();
+          if (this.#kept() && this.#kept() !== modelId) this.#scheduleRestoreKept();
         }),
       ),
     );
@@ -481,6 +496,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   readonly shutdown = Effect.fn("VoiceSpeech.shutdown")(function* (this: VoiceSpeechService) {
     this.#shuttingDown = true;
     this.#keptModelId = null;
+    this.#callId = null;
     this.#cancelRestoreKept();
     this.#stopHost();
     yield* Scope.close(this.#scope, Exit.void);
@@ -632,7 +648,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #scheduleIdleStop(): void {
     this.#cancelIdleStop();
-    if (!this.#host || this.#keptModelId) return;
+    if (!this.#host || this.#kept()) return;
     this.#idleTimer = setTimeout(() => this.#stopHost(), this.#usedOften() ? FREQUENT_USE_IDLE_MS : HOST_IDLE_MS);
     this.#idleTimer.unref();
   }
@@ -644,7 +660,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #scheduleRestoreKept(): void {
     this.#cancelRestoreKept();
-    if (!this.#keptModelId) return;
+    if (!this.#kept()) return;
     this.#restoreKeptTimer = setTimeout(() => {
       this.#restoreKeptTimer = null;
       this.#loadIfKept();
@@ -659,7 +675,13 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #loadIfKept(): void {
     this.#cancelRestoreKept();
-    if (this.#keptModelId) void Effect.runPromise(this.#load(this.#keptModelId)).catch(() => undefined);
+    const modelId = this.#kept();
+    if (modelId) void Effect.runPromise(this.#load(modelId)).catch(() => undefined);
+  }
+
+  #kept(): LocalSpeechModelId | null {
+    const { modelId } = this.#preferences.get();
+    return this.#callId !== null && isLocalSpeechModelId(modelId) ? modelId : this.#keptModelId;
   }
 
   #cancelIdleStop(): void {

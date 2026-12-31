@@ -393,6 +393,7 @@ import {
   LARGE_AGENT_LISTS_CLOSE_REASON,
   needsLargeAgentLists,
 } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-v1";
 import { ANDROID_LIVE_ACTIVITY_PUSH_CAPABILITY } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
@@ -840,6 +841,7 @@ import { routeHostVoiceModel } from "./team-api/route-host-voice-model";
 import { routeHostedSites } from "./team-api/route-hosted-sites";
 import { routeInstanceTransfer } from "./team-api/route-instance-transfer";
 import { routeInstanceTransferChunks } from "./team-api/route-instance-transfer-chunks";
+import { layeredVoiceEventToWire, routeLayeredVoice } from "./team-api/route-layered-voice";
 import { routeLibraryFolders } from "./team-api/route-library-folders";
 import { routeLiveActivityPush } from "./team-api/route-live-activity-push";
 import { liveVoiceWireEvent, routeLiveVoice, TeamLiveVoiceSessions } from "./team-api/route-live-voice";
@@ -1179,7 +1181,8 @@ type MemberWireEvent =
   | ClientComputerEvent
   | ScreenAssistantPreviewEvent
   | ReturnType<typeof liveVoiceWireEvent>
-  | ReturnType<typeof geminiLiveVoiceWireEvent>;
+  | ReturnType<typeof geminiLiveVoiceWireEvent>
+  | ReturnType<typeof layeredVoiceEventToWire>;
 
 export class TeamApiServer {
   readonly #options: Omit<TeamApiOptions, "sidebarLayout"> & { sidebarLayout: TeamApiSidebarLayout };
@@ -1256,12 +1259,14 @@ export class TeamApiServer {
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   #stopGeminiLiveListener: (() => void) | null = null;
+  #stopLayeredVoiceListener: (() => void) | null = null;
   #stopSpokenReplyListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   #stopClientComputerListener: (() => void) | null = null;
   readonly #screenAssistantSteps = new ScreenAssistantSteps();
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   readonly #geminiLiveSessions = new TeamLiveVoiceSessions();
+  readonly #layeredVoiceSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
   #stopSidebarPinsListener: (() => void) | null = null;
   #stopFollowUpsListener: (() => void) | null = null;
@@ -1459,6 +1464,11 @@ export class TeamApiServer {
         if (event.type === "ended") this.#geminiLiveSessions.remove(event.sessionId);
         if (memberId) this.#sendMemberEvent(memberId, GEMINI_LIVE_VOICE_CAPABILITY, geminiLiveVoiceWireEvent(event));
       }) ?? null;
+    this.#stopLayeredVoiceListener =
+      this.#options.layeredVoice?.subscribe((event, memberId) => {
+        if (event.type === "ended") this.#layeredVoiceSessions.remove(event.sessionId);
+        if (memberId) this.#sendMemberEvent(memberId, LAYERED_VOICE_CAPABILITY, layeredVoiceEventToWire(event));
+      }) ?? null;
     this.#stopSpokenReplyListener =
       this.#options.spokenReplies?.subscribe((event, memberId) => {
         if (memberId) this.#sendMemberEvent(memberId, SPOKEN_MESSAGE_CAPABILITY, event);
@@ -1509,6 +1519,8 @@ export class TeamApiServer {
     this.#stopLiveVoiceListener = null;
     this.#stopGeminiLiveListener?.();
     this.#stopGeminiLiveListener = null;
+    this.#stopLayeredVoiceListener?.();
+    this.#stopLayeredVoiceListener = null;
     this.#stopSpokenReplyListener?.();
     this.#stopSpokenReplyListener = null;
     this.#stopClientBrowserListener?.();
@@ -1592,7 +1604,11 @@ export class TeamApiServer {
   }
 
   activeVoiceCallCount(): number {
-    return this.#liveVoiceSessions.all().length + this.#geminiLiveSessions.all().length;
+    return (
+      this.#liveVoiceSessions.all().length +
+      this.#geminiLiveSessions.all().length +
+      this.#layeredVoiceSessions.all().length
+    );
   }
 
   connectedClientCount(): number {
@@ -2511,6 +2527,23 @@ export class TeamApiServer {
                 connection.sessionId === teamSessionId &&
                 connection.memberId === memberId &&
                 connection.capabilities.has(GEMINI_LIVE_VOICE_CAPABILITY) &&
+                client.readyState === webSockets.WebSocket.OPEN,
+            ),
+        })) === "handled"
+      )
+        return;
+      if (
+        (await routeLayeredVoice(context, {
+          layeredVoice: this.#options.layeredVoice,
+          agents: this.#options.agents,
+          hiddenAgentIds: hidden,
+          sessions: this.#layeredVoiceSessions,
+          hasEventConnection: (teamSessionId, memberId) =>
+            [...this.#eventClients].some(
+              ([client, connection]) =>
+                connection.sessionId === teamSessionId &&
+                connection.memberId === memberId &&
+                connection.capabilities.has(LAYERED_VOICE_CAPABILITY) &&
                 client.readyState === webSockets.WebSocket.OPEN,
             ),
         })) === "handled"
@@ -3838,6 +3871,14 @@ export class TeamApiServer {
             this.#geminiLiveSessions.remove(voice.sessionId);
             void runCauseEffect(geminiLive.stop(voice.sessionId, voice.memberId)).catch(() => undefined);
           }
+        const layeredVoice = this.#options.layeredVoice;
+        if (layeredVoice)
+          for (const voice of this.#layeredVoiceSessions.ofTeamSession(sessionId)) {
+            this.#layeredVoiceSessions.remove(voice.sessionId);
+            void runCauseEffect(layeredVoice.stop(voice.sessionId, voice.memberId, signedIn || dropped)).catch(
+              () => undefined,
+            );
+          }
       }
       if (directTypingRecipientId && !this.#hasDirectTyping(connection.memberId, directTypingRecipientId)) {
         this.#publishDirectTyping(connection.memberId, directTypingRecipientId, false);
@@ -4743,6 +4784,13 @@ export class TeamApiServer {
           this.#geminiLiveSessions.remove(voice.sessionId);
           void runCauseEffect(geminiLive.stop(voice.sessionId, voice.memberId)).catch(() => undefined);
         }
+    const layeredVoice = this.#options.layeredVoice;
+    if (layeredVoice)
+      for (const voice of this.#layeredVoiceSessions.all())
+        if (agentAccessRank(this.agentLevel(voice.memberId, voice.agentId)) < agentAccessRank("chat")) {
+          this.#layeredVoiceSessions.remove(voice.sessionId);
+          void runCauseEffect(layeredVoice.stop(voice.sessionId, voice.memberId, false)).catch(() => undefined);
+        }
     this.#screenAssistantSteps.endUnauthorized((memberId) => {
       const resolved = this.#accessMember(memberId);
       if (canAdministerServer(resolved.role)) return true;
@@ -4841,8 +4889,6 @@ export class TeamApiServer {
         if (capability === MCP_SERVERS_CAPABILITY || capability === MCP_SERVERS_EVENTS_CAPABILITY)
           return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
-        if (capability === ATTACHMENT_THUMBHASH_CAPABILITY)
-          return this.#options.attachmentPreviews?.thumbhash !== undefined;
         if (capability === AGENT_MEET_MODEL_CAPABILITY)
           return this.#options.agents.meetEnabled === true && !!this.#options.agents.meetModelSettings;
         if (capability === AGENT_MEET_CAPABILITY || capability === AGENT_MEET_RECOVERY_CAPABILITY)
@@ -4856,6 +4902,8 @@ export class TeamApiServer {
         )
           return this.#options.liveVoice !== undefined;
         if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
+        if (capability === LAYERED_VOICE_CAPABILITY)
+          return this.#options.layeredVoice !== undefined && this.#options.channels !== undefined;
         if (capability === LIVE_VOICE_THREADS_CAPABILITY)
           return this.#options.liveVoice !== undefined || this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;

@@ -770,6 +770,8 @@ export interface TurnHooks {
   ): Effect.Effect<RoutineReportCheckResult | null, unknown>;
   skipsFinishCheck?(agentId: string, taskId: string | null): boolean;
   repeatsSpokenPart?(deliveryId: string): boolean;
+  answerHeard?(deliveryId: string): boolean;
+  tellsNotes?(deliveryId: string): boolean;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   activeRoutines?(agentId: string): readonly ActiveRoutine[];
   checkRoutineRest?(
@@ -2562,9 +2564,26 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const shownMessageIds = new Set([...requestTurnIds].flatMap((id) => this.#shownMessages.get(id) ?? []));
-    const shownMessages = snapshot.messages
-      .filter((message) => shownMessageIds.has(message.id))
-      .map((message) => redactAnswer(message.text));
+    const toldNotes =
+      deliveries.filter(({ delivery }) => this.#hooks.tellsNotes?.(delivery.id)).length > 1
+        ? snapshot.messages
+            .filter(
+              (message) =>
+                message.turnId === turnId &&
+                message.author === "assistant" &&
+                message.itemType === "commentary" &&
+                message.status === "completed" &&
+                isNarrationItemId(message.id, provider),
+            )
+            .map((message) => redactAnswer(message.text))
+            .join("\n")
+        : "";
+    const shownMessages = [
+      ...(toldNotes.trim().length > 0 ? [toldNotes] : []),
+      ...snapshot.messages
+        .filter((message) => shownMessageIds.has(message.id))
+        .map((message) => redactAnswer(message.text)),
+    ];
     const turnModel = this.#hooks.turnModel(agentId, turnId);
     const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
@@ -2574,6 +2593,9 @@ export class TurnLifecycle {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
       ...(requestFromUser ? { requestFromUser } : {}),
+      ...(requestDeliveries.some(({ delivery }) => this.#hooks.answerHeard?.(delivery.id))
+        ? { answerHeard: true }
+        : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(reports.length > 0 ? { reports } : {}),
       ...(later.length > 0 ? { later } : {}),

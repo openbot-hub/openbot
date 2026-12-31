@@ -567,6 +567,7 @@ const EMPTY_STATE: StoredState = {
 };
 
 export interface CommittedChannelAttachments extends Pick<QueueDelivery, "text" | "attachments"> {
+  voiceRecording?: AttachmentSummary;
   accept: Effect.Effect<void>;
   revert: Effect.Effect<void, StoredStateFailure>;
 }
@@ -614,8 +615,14 @@ export class MailboxStore {
         : [...(input.draftIds ?? []), input.voiceRecordingDraftId],
       effect,
     );
-  readonly #holdChannelDrafts = <A, E>(effect: Effect.Effect<A, E>, input: { draftIds: string[] }) =>
-    this.#holdingDrafts(input.draftIds, effect);
+  readonly #holdChannelDrafts = <A, E>(
+    effect: Effect.Effect<A, E>,
+    input: { draftIds: string[]; voiceRecordingDraftId?: string | undefined },
+  ) =>
+    this.#holdingDrafts(
+      input.voiceRecordingDraftId === undefined ? input.draftIds : [...input.draftIds, input.voiceRecordingDraftId],
+      effect,
+    );
   readonly #holdQueueEditDrafts = <A, E>(
     effect: Effect.Effect<A, E>,
     _agentId: string,
@@ -1213,20 +1220,7 @@ export class MailboxStore {
       if (drafts.length !== new Set(input.draftIds ?? []).size) {
         throw new Error("Duplicate attachment draft.");
       }
-      const voiceDraft =
-        input.voiceRecordingDraftId === undefined
-          ? undefined
-          : this.#state.drafts.find((candidate) => candidate.id === input.voiceRecordingDraftId);
-      if (input.voiceRecordingDraftId !== undefined) {
-        if (
-          !voiceDraft ||
-          voiceDraft.ownerEditId ||
-          input.sender.kind !== "user" ||
-          drafts.includes(voiceDraft) ||
-          playableMediaKind(voiceDraft.mimeType) !== "audio"
-        )
-          throw new Error("Invalid voice recording draft.");
-      }
+      const voiceDraft = this.#voiceRecordingDraft(input.voiceRecordingDraftId, input.sender, drafts);
       const sources = [...drafts, ...(input.sourcePaths ?? [])];
       if (!text && sources.length === 0 && !voiceDraft) throw new Error(sourceText("error.backend.messageEmpty"));
       if (sources.length > MAX_ATTACHMENTS) {
@@ -1353,6 +1347,24 @@ export class MailboxStore {
     }
   }, this.#holdEnqueueDrafts).bind(this);
 
+  #voiceRecordingDraft(
+    id: string | undefined,
+    sender: { kind: string },
+    attached: readonly StoredDraft[],
+  ): StoredDraft | undefined {
+    if (id === undefined) return undefined;
+    const draft = this.#state.drafts.find((candidate) => candidate.id === id);
+    if (
+      !draft ||
+      draft.ownerEditId ||
+      sender.kind !== "user" ||
+      attached.includes(draft) ||
+      playableMediaKind(draft.mimeType) !== "audio"
+    )
+      throw new Error("Invalid voice recording draft.");
+    return draft;
+  }
+
   commitChannelAttachments = Effect.fn("MailboxStore.commitChannelAttachments")(function* (
     this: MailboxStore,
     input: {
@@ -1360,6 +1372,7 @@ export class MailboxStore {
       messageId: string;
       text: string;
       draftIds: string[];
+      voiceRecordingDraftId?: string | undefined;
       sourcePaths?: string[];
       sender?: StoredMessage["sender"];
       assertOpen?: () => void;
@@ -1378,11 +1391,30 @@ export class MailboxStore {
       if (sources.length > MAX_ATTACHMENTS)
         throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
       const sender: StoredMessage["sender"] = input.sender ?? { kind: "user" };
+      const voiceDraft = this.#voiceRecordingDraft(input.voiceRecordingDraftId, sender, drafts);
+      const consumed = voiceDraft ? [...drafts, voiceDraft] : drafts;
+      const consumedIds = new Set(consumed.map(({ id }) => id));
       const createdAt = new Date().toISOString();
       const attachments = yield* this.#files
         .commitMessageTransfer(input.messageId, sender, [], input.messageId, createdAt, sources)
         .pipe(toStoredStateFailure);
-      const discard = this.#files.remove(this.#files.transferRoot(input.messageId)).pipe(toStoredStateFailure);
+      const voiceTransferId = voiceRecordingTransferId(input.messageId);
+      const discard = Effect.all(
+        [
+          this.#files.remove(this.#files.transferRoot(input.messageId)),
+          this.#files.remove(this.#files.transferRoot(voiceTransferId)),
+        ],
+        { discard: true },
+      ).pipe(toStoredStateFailure);
+      const voiceRecording = voiceDraft
+        ? yield* this.#files
+            .commitMessageTransfer(voiceTransferId, sender, [], input.messageId, createdAt, [voiceDraft])
+            .pipe(
+              Effect.map(([committed]) => committed && { ...committed, mimeType: voiceDraft.mimeType }),
+              toStoredStateFailure,
+              Effect.tapError(() => discard),
+            )
+        : undefined;
       yield* storedSync(() => input.assertOpen?.()).pipe(Effect.tapError(() => discard));
       const committedByDraftId = new Map(drafts.map((draft, index) => [draft.id, attachments[index]] as const));
       const message: StoredMessage = {
@@ -1394,28 +1426,30 @@ export class MailboxStore {
           return attachment ? { attachmentId: attachment.id, name: attachment.name } : null;
         }),
         attachments,
+        ...(voiceRecording ? { voiceRecording } : {}),
         replyToMessageId: null,
         createdAt,
       };
       this.#state.messages.push(message);
-      this.#state.drafts = this.#state.drafts.filter((draft) => !ids.has(draft.id));
+      this.#state.drafts = this.#state.drafts.filter((draft) => !consumedIds.has(draft.id));
       this.#changes.messageIds.add(message.id);
-      for (const id of ids) this.#changes.draftIds.add(id);
+      for (const id of consumedIds) this.#changes.draftIds.add(id);
       try {
         this.#persist("channel.attachments-committed", `mailbox:channel-attachments:${input.messageId}`);
       } catch (error) {
         this.#state.messages = this.#state.messages.filter((candidate) => candidate !== message);
-        for (const draft of drafts)
+        for (const draft of consumed)
           if (!this.#state.drafts.some((candidate) => candidate.id === draft.id)) this.#state.drafts.push(draft);
         yield* discard;
         throw error;
       }
-      const paths = drafts.map(({ path }) => path);
+      const paths = consumed.map(({ path }) => path);
       return {
         text: message.text,
         attachments: attachments.map(toAttachmentSummary),
+        ...(voiceRecording ? { voiceRecording: toAttachmentSummary(voiceRecording) } : {}),
         accept: this.#files.removeAttachmentDirectories(paths).pipe(Effect.ignore),
-        revert: storedSync(() => this.#restoreChannelDrafts(message, drafts)).pipe(
+        revert: storedSync(() => this.#restoreChannelDrafts(message, consumed)).pipe(
           Effect.andThen(discard.pipe(Effect.ignore)),
           Effect.uninterruptible,
         ),

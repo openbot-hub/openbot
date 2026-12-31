@@ -168,6 +168,7 @@ export const messages = {
   "composer.voice.prepareFailed": "无法准备语音模型。请重试。",
   "composer.voice.noSpeechRecorded": "未录到语音。",
   "composer.voice.noSpeechDetected": "没有听到语音。",
+  "composer.voice.notUnderstood": "抱歉，我没听清。请再说一遍。",
   "composer.voice.otherLanguageOffer":
     "听写默认安装英语和您选择的语言。如果您说了其他语言，请选择它以安装语言包（{size}）。",
   "composer.voice.transcriptTooShort": "此录音只转写了一小部分。",

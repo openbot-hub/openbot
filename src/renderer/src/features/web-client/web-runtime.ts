@@ -134,6 +134,7 @@ import {
   withModelInputs,
   withModelListings,
   withModelSources,
+  withoutChannelVoiceRecording,
   withSteeringModels,
   withUsageCredits,
   withWorkspaceOnlyLimit,
@@ -279,6 +280,7 @@ import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1"
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   decodeCreditsHoldResponse,
@@ -1860,8 +1862,15 @@ export function createWebWorkspaceRuntime(
       async channelCommand(command) {
         if (command.type === "read" && lockedHostId)
           closeWebChatNotifications(lockedHostId, { channelId: command.channelId });
-        const channel = await channels.channelCommand(command);
-        if (command.type === "send") removeCompletedDrafts(command.attachmentDraftIds);
+        const channel = await channels.channelCommand(
+          capabilities.includes(LAYERED_VOICE_CAPABILITY) ? command : withoutChannelVoiceRecording(command),
+        );
+        if (command.type === "send")
+          removeCompletedDrafts(
+            command.voiceRecordingDraftId
+              ? [...command.attachmentDraftIds, command.voiceRecordingDraftId]
+              : command.attachmentDraftIds,
+          );
         return withChannelPicture(channel);
       },
       async setChannelImage({ channelId, image }) {

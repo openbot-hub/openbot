@@ -188,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Ovoz modelini tayyorlab boʻlmadi. Qayta urinib koʻring.",
   "composer.voice.noSpeechRecorded": "Hech qanday nutq yozib olinmadi.",
   "composer.voice.noSpeechDetected": "Hech qanday nutq aniqlanmadi.",
+  "composer.voice.notUnderstood": "Kechirasiz, tushunmadim. Iltimos, qayta ayting.",
   "composer.voice.otherLanguageOffer":
     "Diktovka sukut boʻyicha ingliz tili va siz tanlagan tilni oʻrnatadi. Agar boshqa tilda gapirgan boʻlsangiz, uning paketini ({size}) oʻrnatish uchun oʻsha tilni tanlang.",
   "composer.voice.transcriptTooShort": "Bu yozuvning faqat kichik qismi matnga aylantirildi.",

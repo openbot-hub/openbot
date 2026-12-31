@@ -19,6 +19,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
 import {
   isReadInFull,
+  isWholeAnswer,
   type LiveVoiceOwner,
   type LiveVoiceRelayed,
   type LiveVoiceReply,
@@ -573,10 +574,6 @@ export class GeminiLiveVoice {
 
 function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
   return lines.map((line) => ({ role: line.role, text: line.text.trim() })).filter((line) => line.text);
-}
-
-function isWholeAnswer(reply: LiveVoiceReply): boolean {
-  return reply.success && reply.note !== true && !onlyAnnouncesNextStep(reply.text);
 }
 
 function successfulAnswer(turnId: string, text: string): RequestAnswer {

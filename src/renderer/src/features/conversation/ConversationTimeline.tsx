@@ -393,9 +393,16 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       </div>
     );
   };
-  const readAloudAction = (message: AgentMessage) => {
+  const speechSource = (message: AgentMessage) => {
+    const serverId = props.server?.id ?? "local";
+    const speakerId = message.senderAgentId;
+    if (channel) return speakerId ? { serverId, agentId: channel.id, speakerId, messageId: message.id } : undefined;
     const agentId = props.agent?.id;
-    if (props.runtime || !agentId || message.author !== "agent" || message.streaming || !message.body.trim()) return;
+    return agentId ? { serverId, agentId, messageId: message.id } : undefined;
+  };
+  const readAloudAction = (message: AgentMessage) => {
+    const source = speechSource(message);
+    if (props.runtime || !source || message.author !== "agent" || message.streaming || !message.body.trim()) return;
     const ready = speechModelReady();
     if (!ready && !speechModelMissing()) return;
     if (!speechTextFromMarkdown(message.body)) return;
@@ -406,8 +413,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       };
     return {
       reading: speechReading()?.messageId === message.id,
-      onToggle: () =>
-        toggleReadAloud({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
+      onToggle: () => toggleReadAloud(source, message.body),
     };
   };
   const unreadReplyInProgress = createMemo(
@@ -458,19 +464,16 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     () => {
       const ids = new Set<string>();
       let spoken = false;
-      let reply: string | undefined;
       for (const message of timelineMessages()) {
-        if (message.author === "you") {
-          if (reply) ids.add(reply);
-          spoken = message.voiceRecording !== undefined;
-          reply = undefined;
-        } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
+        if (message.author === "you") spoken = message.voiceRecording !== undefined;
+        else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) ids.add(message.id);
       }
-      if (reply) ids.add(reply);
       return ids;
     },
     { equals: sameIds },
   );
+  const playsAsReply = (messageId: string) =>
+    channel ? spokenReply(messageId) !== undefined : spokenReplyIds().has(messageId);
   const voicePlayer = (message: AgentMessage | undefined) => {
     if (!message) return;
     const reading = speechReading();
@@ -491,8 +494,8 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
         waiting: undefined,
       };
     }
-    const agentId = props.agent?.id;
-    if (!agentId || !spokenReplyIds().has(message.id) || !speechModelReady() || !readAloudAction(message)) return;
+    const source = speechSource(message);
+    if (!source || !playsAsReply(message.id) || !speechModelReady() || !readAloudAction(message)) return;
     const summary = spokenReply(message.id);
     return {
       kind: "reply" as const,
@@ -503,8 +506,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       duration: summary?.duration ?? own?.duration ?? undefined,
       elapsed: own?.elapsed,
       onSeek: (seconds: number) => seekSpokenReply(message.id, seconds),
-      onToggle: () =>
-        toggleSpokenReply({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
+      onToggle: () => toggleSpokenReply(source, message.body),
     };
   };
   const compaction = (): ContextCompactionView | null => {
@@ -1943,7 +1945,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                   };
                 };
                 const messageReadAloud = () =>
-                  spokenReplyIds().has((message() ?? initialMessage).id) && speechModelReady()
+                  playsAsReply((message() ?? initialMessage).id) && speechModelReady()
                     ? undefined
                     : readAloudAction(message() ?? initialMessage);
                 const menuItems = (): MessageMenuItemsProps => ({

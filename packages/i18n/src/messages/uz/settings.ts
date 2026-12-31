@@ -1091,6 +1091,9 @@ export const messages = {
     "Istalgan agent bilan ovozli suhbatlar Gemini API kalitingiz bilan Gemini 4 Live xizmatidan foydalanadi. Ovozingiz, soʻrovlaringiz va agent javoblari Google xizmatiga yuboriladi.",
   "settings.voice.geminiLive.serverDescription":
     "Istalgan agent bilan ovozli suhbatlar serverning Gemini API kaliti bilan Gemini 4 Live xizmatidan foydalanadi. Ovozingiz, soʻrovlaringiz va agent javoblari Google xizmatiga yuboriladi.",
+  "settings.voice.layered.title": "Tezkor ovoz",
+  "settings.voice.layered.description":
+    "Agent ishlayotganda tezkor Claude, GPT yoki Gemini modeli siz bilan gaplashadi. Soʻzlaringiz va agent natijalari shu model provayderiga yuboriladi. Claude, GPT va Gemini agentlari bilan ishlaydi.",
   "settings.voice.speech.speed.title": "Tezlik",
   "settings.voice.speech.voice.title": "Ovoz",
   "settings.voice.speech.voice.description":
@@ -1233,11 +1236,6 @@ export const messages = {
     "Eng tez. 65 ta til boʻyicha har bir til uchun kichik yuklama. Soʻzlangan tilni oʻzi aniqlaydi yoki bittasini belgilashingiz mumkin.",
   "settings.voice.model.parakeetUltra.description":
     "Oʻsha 25 ta Yevropa tilida Parakeet TDT modeliga qaraganda kamroq xato qiladi. Soʻzlangan tilni oʻzi aniqlaydi.",
-  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra bilan yuqoriroq aniqlik",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "Ingliz va 24 ta Yevropa tilida diktovka xatolari kamroq ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Bu kompyuterda allaqachon mavjud. Ingliz va 24 ta Yevropa tilida diktovka xatolari kamroq.",
   "settings.voice.model.upgrade.newerTitle": "{name} modeliga yangilash",
   "settings.voice.model.upgrade.newerDescription": "Oʻsha 25 ta Yevropa tilida xatolar kamroq ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

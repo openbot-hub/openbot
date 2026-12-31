@@ -2534,7 +2534,9 @@ The check gets the last answer and the tool steps, but not the progress messages
 with `show_message` is a progress message with no step, so the check gets it as a `<shown-message>` and gets the rule
 that the user already read it. Without it, the check told the agent to explain again after a card that the user had
 answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
-got the full text.
+got the full text. The exception is a turn with two or more Fast voice requests (`tellsNotes`): the agent gives the
+result of one request in a progress note and the voice tells it, so the check gets the notes as one `<shown-message>`.
+Without them, the check sent the agent back to work for a result that the user had heard.
 The text of a card or a question is a `<shown-message>` too (`shownCardText`), because the tool step gives only its
 result. Without it, the check asked again for a draft that the user had read on an approval card (#45249). The check
 gets the card as the user left it, so a draft that the user edited has the edited text, but no other typed answer. The

@@ -83,6 +83,7 @@ import {
   restartedResultInput,
   restatedContinuationInput,
   type ShownReport,
+  SPOKEN_CONTINUATION_NOTE,
   shownReportsNote,
   type TagReferenceSource,
   type TaskReportState,
@@ -168,6 +169,14 @@ interface SessionRetry {
   waiting: boolean;
   startFailureReported: boolean;
   resumeTimeouts: Map<string, number>;
+}
+
+export function heardWhileWritten(hooks: TurnInputHooks, deliveryId: string): boolean {
+  return hooks.spoken(deliveryId) || hooks.liveVoiceRelayed(deliveryId)?.heardWhileWritten === true;
+}
+
+export function answerIsHeard(hooks: TurnInputHooks, deliveryId: string): boolean {
+  return hooks.spoken(deliveryId) || hooks.liveVoiceRelayed(deliveryId) !== null;
 }
 
 export interface TurnInputHooks {
@@ -1444,7 +1453,9 @@ export class DrainScheduler {
       this.#usageLimits.tryStarted(agentId, runnerLimitOf(this.#runAgent({ agentId, taskId })));
       yield* this.startDelivery(
         context,
-        planNote ?? undefined,
+        planNote !== null && answerIsHeard(this.#hooks, context.delivery.id)
+          ? `${planNote}\n${SPOKEN_CONTINUATION_NOTE}`
+          : (planNote ?? undefined),
         planNote !== null && this.#planContinuation.mayEndEmpty(agentId, taskId),
       );
     }).pipe(
@@ -2177,7 +2188,7 @@ export class DrainScheduler {
             wakeAfterCommands: inOwnChat(providerThreadId),
             continueCutAnswer: inOwnChat(providerThreadId),
             promptSuggestions: inOwnChat(providerThreadId),
-            ...(client.provider === "claude" && batch.some((item) => this.#hooks.spoken(item.delivery.id))
+            ...(client.provider === "claude" && batch.some((item) => heardWhileWritten(this.#hooks, item.delivery.id))
               ? { speaksReply: true }
               : {}),
             ...this.#threads.writeAreasParam(agent, client),

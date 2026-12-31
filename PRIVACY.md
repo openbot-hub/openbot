@@ -2420,12 +2420,25 @@ Network traffic can also occur when:
   In a voice conversation, the spoken reply runs on this
   computer, also for an agent on a remote server. Speech recognition uses the model chosen in
   **Settings → Voice**: a local model runs on this computer, and ElevenLabs or Groq gets the audio as
-  described above. A message that the user speaks to an agent on this computer keeps its recording,
+  described above. A message that the user speaks to an agent or in a channel keeps its recording,
   a WebM/Opus file in the message's own transfer folder, so that the user can play it again in the
-  chat. The agent, its provider and team members get only the text. A remote server gets only the
-  text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
+  chat. For an agent or a channel on a joined server, the recording goes to that server with the text, if the
+  server supports it, and stays there. The people who can read that chat can play it. The agent and its provider
+  get only the text. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
+- the user turns on Fast voice in **Settings → Voice** and starts a voice conversation with a Claude, GPT or
+  Gemini agent. Speech recognition and the spoken reply work as described above, with the models chosen in
+  **Settings → Voice**. The computer that runs the agent sends the transcribed words of the call to a quick model of
+  the agent's own provider, under a sign-in that is already on that computer. This includes words that the user says before a
+  sentence is complete. The quick model also gets the agent's name, the languages that the user speaks, recent lines of
+  the call, and the progress and the results of the agent, with saved secrets masked. It does not get audio, files or the earlier
+  chat history. For work or questions about the user or the files, the request goes to the agent, whose provider also gets recent
+  lines of the call. Requests, direct answers and progress updates show in the chat. Words that the quick model
+  ignores, such as noise, are not saved. The chat keeps recordings as described above. For an agent on a joined
+  server, the words go through the Team API to that server, which uses its own provider sign-in, and only the member who
+  started the call gets the spoken lines. The call stops when the member ends it, disconnects or loses access.
+  The setting is saved in `speech-preference.json` in the application data folder. It is off by default;
 - the user turns on GPT live voice in **Settings → Voice**, or clicks **Use GPT live voice** in the notice
   of a voice conversation, and starts a voice conversation with an
   agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the

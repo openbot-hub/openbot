@@ -100,6 +100,7 @@ export interface FinishCheckInput {
   agentInstructions?: string;
   agentInstructionsTruncated?: boolean;
   requestFromUser?: boolean;
+  answerHeard?: boolean;
   replies?: readonly string[];
   reports?: readonly string[];
   later?: readonly FinishCheckChatLine[];
@@ -1085,6 +1086,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'The agent ended its last turn with no answer to the user, so the user did not see a result. When the tool steps did the whole request, choose "continue" and tell the agent to give the user its answer.',
         ]
       : ["The agent's last answer to the user:", "<answer>", answer, "</answer>"]),
+    ...(input.answerHeard
+      ? [
+          'The user hears the answer in a voice call and cannot read it. OpenBot told the agent to give only the main point in about 30 words and to leave out details, sources, links and lists. Judge the work from the tool steps, not from the length of the answer. When the work is done and the answer gives its main point, do not choose "continue" for a detail that the answer leaves out, unless the user asked to hear that detail.',
+        ]
+      : []),
     ...(partShown
       ? [
           "",

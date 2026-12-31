@@ -7,7 +7,7 @@ import {
   limitedQuoteText,
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
-import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
@@ -25,6 +25,7 @@ import {
 import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { dialogShown, toast } from "@openbot/ui";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
@@ -1713,7 +1714,11 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     const { t, errorMessage } = currentText();
     try {
-      await updateSpeechSettings(speechPort().voice, { codexLive: true, geminiLive: false });
+      await updateSpeechSettings(speechPort().voice, {
+        codexLive: true,
+        geminiLive: false,
+        layeredVoice: false,
+      });
       toast.success(t("composer.voice.gptLiveNotice.saved"));
     } catch (error) {
       setConversationError(offered, errorMessage(error, t("settings.voice.saveFailed")));
@@ -2978,7 +2983,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function spokenInLiveCall(row: AgentMessage): boolean {
     const ownerId = conversationOwnerId(props);
     const call = ownerId ? controller.voiceSessions.running({ agentId: ownerId, taskId: null }) : null;
-    if (call !== "codex-live" && call !== "gemini-live") return false;
+    if (call !== "codex-live" && call !== "gemini-live" && call !== "layered") return false;
     const typed = row.id.startsWith(PENDING_SEND_ID_PREFIX) || handedOverRowKeys().has(row.id);
     const spokenBeforeStop = answerStop?.waitingIds.has(row.id) === true;
     return ownMessage(row) && !typed && !spokenBeforeStop && !row.routine && !row.exchange && !row.actionMarker;
@@ -3972,7 +3977,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, words));
   }
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = (chat: VoiceChat, startMuted: boolean) => {
+  const startVoiceConversation = (chat: VoiceChat, startMuted: boolean, layered = false) => {
     const { agentId, taskId } = chat;
     const serverId = props.server?.id ?? "local";
     const callAgent = () =>
@@ -4005,8 +4010,13 @@ export function createConversationViewScope(props: ConversationProps) {
       submit: (draft, target, submittedSnapshot, voice) =>
         taskId === null ? actions.submitMessage(draft, target, submittedSnapshot, voice) : speakInThread(draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
-      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, callProvider()),
-      keepsRecording: !channel && taskId === null,
+      progressUpdate: (message) => !channel && isNarrationItemId(message.id, callProvider()),
+      layered,
+      keepsRecording:
+        taskId === null &&
+        (!channel ||
+          serverId === "local" ||
+          props.server?.compatibility?.capabilities.includes(LAYERED_VOICE_CAPABILITY) === true),
       inChannel: Boolean(channel),
       agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
       end: () => endVoiceChat(chat),

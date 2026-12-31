@@ -989,6 +989,9 @@ export const messages = {
     "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้ Gemini 4 Live ผ่าน Gemini API key ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง Google",
   "settings.voice.geminiLive.serverDescription":
     "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้ Gemini 4 Live ผ่าน Gemini API key ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง Google",
+  "settings.voice.layered.title": "เสียงด่วน",
+  "settings.voice.layered.description":
+    "โมเดล Claude, GPT หรือ Gemini ที่รวดเร็วจะคุยกับคุณขณะที่เอเจนต์ทำงาน คำพูดของคุณและผลลัพธ์ของเอเจนต์จะส่งไปยังผู้ให้บริการของโมเดลนั้น ใช้ได้กับเอเจนต์ Claude, GPT และ Gemini",
   "settings.voice.speech.speed.title": "ความเร็ว",
   "settings.voice.speech.voice.title": "เสียง",
   "settings.voice.speech.voice.description": "มีผลในบทสนทนาด้วยเสียงครั้งถัดไป เอเจนต์ที่มีเสียงของตนเองจะใช้เสียงนั้นต่อ",
@@ -1126,10 +1129,6 @@ export const messages = {
   "settings.voice.model.tinyasr.description":
     "เร็วที่สุด ดาวน์โหลดขนาดเล็กต่อภาษา รองรับ 65 ภาษา ตรวจจับภาษาที่พูดเองได้ หรือเลือกภาษาเองได้",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",
-  "settings.voice.model.parakeetUltraNudge.title": "แม่นยำขึ้นด้วย Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description": "ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาอังกฤษและ 24 ภาษายุโรป ({size})",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว ลดข้อผิดพลาดการพิมพ์ด้วยเสียงในภาษาอังกฤษและ 24 ภาษายุโรป",
   "settings.voice.model.upgrade.newerTitle": "อัปเดตเป็น {name}",
   "settings.voice.model.upgrade.newerDescription": "ผิดพลาดน้อยลงใน 25 ภาษายุโรปเดียวกัน ({size})",
   "settings.voice.model.upgrade.newerReadyDescription": "มีอยู่ในคอมพิวเตอร์เครื่องนี้แล้ว ผิดพลาดน้อยลงใน 25 ภาษายุโรปเดียวกัน",

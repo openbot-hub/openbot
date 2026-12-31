@@ -1,6 +1,7 @@
 import { isBoundedString } from "./ipc-bounded-values";
 import { POKKA_MINI_MODEL_BYTES, POKKA_MODEL_BYTES } from "./pokka-models";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 import { TINYASR_TYPICAL_BYTES } from "./tinyasr-models";
 
 export const VOICE_AUDIO_LIMITS = {
@@ -55,10 +56,12 @@ export interface VoiceTranscriptionInput {
   audio: Uint8Array;
   context?: VoiceTranscriptionContext;
   clearSpeechOnly?: boolean;
+  reportMissedSpeech?: boolean;
 }
 
 export interface VoiceTranscriptionResult {
   text: string;
+  missedSpeech?: true;
 }
 
 export const LOCAL_VOICE_MODEL_IDS = [
@@ -950,6 +953,7 @@ export interface SpeechSettings {
   codexLiveVoice: CodexLiveVoice | null;
   codexLiveModel: CodexLiveModel | null;
   geminiLive: boolean;
+  layeredVoice: boolean;
   smartTurn: boolean;
   turnPauseMs: VoiceTurnPause;
   autoUpdateModel?: boolean;
@@ -966,6 +970,7 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   codexLiveVoice: null,
   codexLiveModel: null,
   geminiLive: false,
+  layeredVoice: false,
   smartTurn: false,
   turnPauseMs: 1_500,
 };
@@ -1075,6 +1080,62 @@ export const GEMINI_LIVE_LONG_ANSWER_MARK = "[long answer]";
 export type GeminiLiveEvent =
   | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string; more?: boolean }
   | { type: "ended"; sessionId: string; error: string | null };
+
+export const LAYERED_VOICE_MODELS = {
+  claude: "claude-sonnet-5-6",
+  codex: "gpt-6.1-terra",
+  antigravity: "gemini-4-hydrogen",
+} as const;
+
+export type LayeredVoiceProvider = keyof typeof LAYERED_VOICE_MODELS;
+
+export function isLayeredVoiceProvider(provider: string | undefined): provider is LayeredVoiceProvider {
+  return provider !== undefined && Object.hasOwn(LAYERED_VOICE_MODELS, provider);
+}
+
+export interface LayeredVoiceStart {
+  agentId: string;
+  taskId?: string;
+  languages?: string[];
+}
+
+export interface LayeredVoiceSession {
+  sessionId: string;
+}
+
+export interface LayeredVoiceAsk {
+  sessionId: string;
+  callId: string;
+  text: string;
+  early?: boolean;
+  overReply?: boolean;
+  unheard?: string;
+  unheardCallIds?: string[];
+  silent?: boolean;
+  recordingDraftId?: string;
+}
+
+export interface LayeredVoiceStop {
+  sessionId: string;
+}
+
+export interface ScopedSpokenReplyEvent {
+  serverId: string;
+  event: SpokenReplyEvent;
+}
+
+export type LayeredVoiceEvent =
+  | { type: "say"; sessionId: string; callId: string; text: string; last: boolean; onlyInSilence?: boolean }
+  | { type: "waiting"; sessionId: string; callId: string; text: string }
+  | { type: "ignored"; sessionId: string; callId: string }
+  | { type: "ended"; sessionId: string; error: string | null };
+
+export const LAYERED_VOICE_LIMITS = {
+  maximumIdLength: 200,
+  maximumTextLength: 20_000,
+  maximumLanguages: 20,
+  maximumUnheardCalls: 50,
+} as const;
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {
   modelId: SpeechModelId;

@@ -179,6 +179,7 @@ export const messages = {
   "composer.voice.prepareFailed": "음성 모델을 준비할 수 없었어요. 다시 시도해 주세요.",
   "composer.voice.noSpeechRecorded": "녹음된 음성이 없어요.",
   "composer.voice.noSpeechDetected": "감지된 음성이 없어요.",
+  "composer.voice.notUnderstood": "죄송해요, 잘 듣지 못했어요. 다시 말씀해 주세요.",
   "composer.voice.otherLanguageOffer":
     "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어로 말했다면 선택해 팩({size})을 설치하세요.",
   "composer.voice.transcriptTooShort": "이 녹음의 일부만 받아썼어요.",

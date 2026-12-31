@@ -14,6 +14,7 @@ import {
   type GeminiLiveEvent,
   type HiddenAgentsSnapshot,
   IPC_ENDPOINTS,
+  type LayeredVoiceEvent,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type NotificationRules,
@@ -40,6 +41,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import {
   AGENTS_SYNC_COLLECTION,
   HIDDEN_AGENTS_SYNC_COLLECTION,
@@ -1035,6 +1037,16 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.geminiLiveEvent, event);
   }
 
+  function forwardSpokenReply(serverId: string, event: SpokenReplyEvent): void {
+    for (const window of appWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.voice.spokenReplyEvent, { serverId, event });
+  }
+
+  function forwardLayeredVoiceEvent(event: LayeredVoiceEvent, memberId: string | null = null): void {
+    if (memberId !== null) return;
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.layeredVoiceEvent, event);
+  }
+
   function forwardProviderRuntimeStatus(snapshot: import("@openbot/contracts/ipc").ProviderRuntimeSnapshot): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.providerRuntimes.event, snapshot);
   }
@@ -1195,6 +1207,8 @@ export function createRendererForwarders({
     forwardVoiceStreamTranscript,
     forwardVoiceLiveEvent,
     forwardGeminiLiveEvent,
+    forwardLayeredVoiceEvent,
+    forwardSpokenReply,
     forwardSpeechModelStatus,
     forwardLocalSpeechModelStatus,
     forwardGameEngineStatus,

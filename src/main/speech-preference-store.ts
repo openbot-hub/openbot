@@ -56,6 +56,7 @@ export class SpeechPreferenceStore {
                 codexLiveVoice: isCodexLiveVoice(parsed.codexLiveVoice) ? parsed.codexLiveVoice : null,
                 codexLiveModel: isCodexLiveModel(parsed.codexLiveModel) ? parsed.codexLiveModel : null,
                 geminiLive: parsed.geminiLive === true,
+                layeredVoice: parsed.layeredVoice === true,
                 smartTurn: parsed.smartTurn === true,
                 turnPauseMs: isVoiceTurnPause(parsed.turnPauseMs)
                   ? parsed.turnPauseMs
@@ -88,6 +89,7 @@ export class SpeechPreferenceStore {
       codexLiveVoice: input.codexLiveVoice,
       codexLiveModel: input.codexLiveModel,
       geminiLive: input.geminiLive,
+      layeredVoice: input.layeredVoice,
       smartTurn: input.smartTurn,
       turnPauseMs: input.turnPauseMs,
       ...(input.autoUpdateModel === false ? { autoUpdateModel: false } : {}),

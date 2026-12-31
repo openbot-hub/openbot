@@ -11,7 +11,12 @@ import {
   isKnownAgentProvider,
   providerRunsToolless,
 } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId, showsNarration, wasSteerReadBeforeNote } from "@openbot/contracts/conversation-narration";
+import {
+  isNarrationItemId,
+  showsNarration,
+  voiceLineItemId,
+  wasSteerReadBeforeNote,
+} from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
@@ -96,6 +101,10 @@ import type {
   HiddenAgentsSnapshot,
   HostAnalytics,
   HostAnalyticsInput,
+  LayeredVoiceAsk,
+  LayeredVoiceEvent,
+  LayeredVoiceSession,
+  LayeredVoiceStart,
   ListArchivedAgentTasksInput,
   ListChannelRoutineRunsInput,
   ListRoutineModelsInput,
@@ -238,6 +247,7 @@ import {
   type TeamRole,
   TURN_RETRY_MODEL_LIMIT,
   type TurnRetryOffer,
+  VOICE_AUDIO_LIMITS,
   WORKFLOW_BUILDER_AGENT_ID,
   WORKFLOW_CATALOG_PROVIDERS,
   WORKFLOW_MEDIA_CATALOG_MAX,
@@ -283,6 +293,7 @@ import type {
   ScreenAssistantStep,
 } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
@@ -362,7 +373,7 @@ import type { AgentDashboard } from "./agent/dashboard-tools";
 import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { AgentStop, SectionTeammates } from "./agent/developer-instructions";
-import { DrainScheduler, type TurnInputHooks } from "./agent/drain-scheduler";
+import { answerIsHeard, DrainScheduler, type TurnInputHooks } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { AgentEmail } from "./agent/email-tool";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
@@ -391,6 +402,7 @@ import {
 import type { ImageFitter } from "./agent/image-reader";
 import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
+import { LayeredVoice, type ShownVoiceLine } from "./agent/layered-voice";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import {
   LiveVoice,
@@ -510,6 +522,7 @@ import { localTimezone } from "./agent/routine-tools";
 import { bigFilesTurnNote, DELEGATION_ON_RUNNER_REFUSED, runnerInstructions } from "./agent/runner-files-tool";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import { ScreenAssistantController } from "./agent/screen-assistant-controller";
+import { voiceLayerModel } from "./agent/screen-assistant-model";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
@@ -784,6 +797,7 @@ interface AgentServiceEvents {
   requestAnswered: [requestId: string | number];
   channelWorkFailed: [failure: ChannelWorkFailure];
   geminiLive: [event: GeminiLiveEvent, memberId: string | null];
+  layeredVoice: [event: LayeredVoiceEvent, memberId: string | null];
 }
 
 export interface AgentRetentionOptions {
@@ -946,6 +960,8 @@ const HOLDS_FROM_OUTSIDE_OWN_CHAT: ReadonlySet<string> = new Set([
   "pending-runtime",
 ]);
 const LIVE_VOICE_RELAYED_LIMIT = 50;
+const VOICE_LINE_RECORDING_TYPES: ReadonlySet<string> = new Set(["audio/wav"]);
+const VOICE_WAV_HEADER_BYTES = 44;
 const DELIVERY_MARK_LIMIT = 200;
 const UNHEARD_CHANNEL_STOP_LIMIT = 20;
 
@@ -1168,6 +1184,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #geminiLive: GeminiLiveVoice;
+  readonly #layeredVoice: LayeredVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
   readonly #spokenDeliveries = new Set<string>();
   readonly #spokenReplies = new SpokenReplies({
@@ -1175,6 +1192,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentForThread: (threadId) => this.#conversation.agentForThread(threadId),
     publicThreadId: (agentId, threadId) => this.#conversation.publicThreadId(agentId, threadId),
     emit: (event) => {
+      this.#layeredVoice.hearWriting(event);
       for (const memberId of this.#spokenTurnMembers(event.turnId)) this.emit("spokenReply", event, memberId);
     },
   });
@@ -3612,10 +3630,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       queued: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       queueNoticeDelay: Effect.sleep(2_000),
       busy: (agentId, taskId) => this.#drain.busyWithOtherWork(agentId, taskId),
-      answer: (agentId, threadId, turnId, taskId) => {
-        if (this.#calledThreadId(agentId, taskId) !== threadId) return null;
-        return this.#turnAnswer(agentId, turnId, taskId === null ? undefined : threadId);
-      },
+      answer: (agentId, threadId, turnId, taskId) => this.#answerInCall(agentId, threadId, turnId, taskId),
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
       emit: (event, memberId) => this.emit("liveVoice", event, memberId),
       redact: (text) => this.#mcp.redact(text),
@@ -3646,6 +3661,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
+    });
+    this.#layeredVoice = new LayeredVoice({
+      agent: (agentId) => {
+        const agent = this.#store.get(agentId);
+        if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
+        return agent;
+      },
+      requireThread: (agentId, taskId) => void this.#tasks.requireOpen(agentId, taskId),
+      prepare: (agentId) => this.#prepareVoiceLayer(agentId),
+      generate: (agentId, prompt, onText) => this.#voiceLayerLine(agentId, prompt, onText),
+      send: (agentId, relayed, owner, taskId, recordingId) =>
+        this.#sendLiveVoiceRequest(agentId, relayed, owner?.sender, owner?.privileged ?? true, taskId, recordingId),
+      cancel: (agentId, deliveryId) => this.stopHandoff(agentId, deliveryId),
+      interrupt: (agentId, turnId) => this.interrupt(agentId, turnId),
+      provider: (agentId) => this.#store.get(agentId)?.provider ?? null,
+      thread: (agentId, taskId) => this.#calledThreadId(agentId, taskId),
+      answer: (agentId, threadId, turnId, taskId) => this.#answerInCall(agentId, threadId, turnId, taskId),
+      sentAt: (deliveryId) => {
+        const context = this.#mailbox.getDelivery(deliveryId);
+        return context?.shownAt ?? context?.delivery.createdAt ?? null;
+      },
+      runsInBackground: (agentId, taskId) => {
+        const threadId = this.#calledThreadId(agentId, taskId);
+        return threadId !== null && this.#turn.hasThreadBackgroundWork(agentId, threadId);
+      },
+      reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      inFinishCheck: (deliveryId) => this.#mailbox.deliveryInFinishCheck(deliveryId),
+      turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
+      written: (agentId, threadId, messageId) => this.#writtenText(agentId, threadId, messageId),
+      unfinished: (messageId) => this.#turn.isUnfinishedText(messageId),
+      questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
+      waitsForApproval: (requestId) => this.#attention.pendingApproval(requestId) !== undefined,
+      busy: (agentId, taskId) => this.#drain.busyWithOtherWork(agentId, taskId),
+      showsNotes: () => (options.responseStyle?.() ?? DEFAULT_RESPONSE_STYLE) === "natural",
+      show: (agentId, taskId, line) => this.#showVoiceLine(agentId, taskId, line),
+      joinRecordings: (recordingIds) => this.#joinVoiceRecordings(recordingIds),
+      discardRecordings: (recordingIds) => this.#discardVoiceRecordings(recordingIds),
+      emit: (event, memberId) => this.emit("layeredVoice", event, memberId),
+      redact: (text) => this.#mcp.redact(text),
+      redactForAgent: (text) => this.#mcp.redactForAgent(text),
     });
     this.#browser.onControlChanged((state) => {
       this.#emit({ type: "browser-control-changed", state });
@@ -3740,6 +3795,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 this.#sideRequestsShareEndpointCache(agentId, taskId),
               repeatsSpokenPart: (deliveryId: string) =>
                 this.#liveVoiceRelayed.get(deliveryId)?.repeats === "sent-part",
+              answerHeard: (deliveryId: string) => answerIsHeard(turnInputHooks, deliveryId),
+              tellsNotes: (deliveryId: string) => this.#liveVoiceRelayed.get(deliveryId)?.heardWhileWritten === true,
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
               activeRoutines: (agentId: string) => this.#routines.workingRoutines(agentId),
               checkRoutineRest: (agentId: string, taskId: string | null, input: RoutineRestCheckInput) =>
@@ -9182,6 +9239,79 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return id;
   }
 
+  readonly #showVoiceLine = Effect.fn("AgentService.showVoiceLine")(function* (
+    this: AgentService,
+    agentId: string,
+    taskId: string | null,
+    { role, text, recordingIds, createdAt, turnId, owner }: ShownVoiceLine,
+  ) {
+    const recordingId = yield* this.#joinVoiceRecordings(recordingIds);
+    const recording =
+      recordingId === null
+        ? null
+        : yield* this.#mailbox
+            .keepDraft(recordingId, VOICE_LINE_RECORDING_TYPES)
+            .pipe(Effect.catch(() => Effect.succeed(null)));
+    const id = randomUUID();
+    const message: ConversationMessage = {
+      ...(turnId === null ? { id } : { id: voiceLineItemId(turnId, id), turnId, itemType: "commentary" }),
+      author: role,
+      source: role,
+      ...(role === "user" && owner?.sender ? { senderMember: structuredClone(owner.sender) } : {}),
+      text: redactText(this.#mcp.redact(text)),
+      createdAt,
+      status: "completed",
+      ...(recording && !isString(recording) ? { voiceRecording: recording } : {}),
+    };
+    yield* lifecycleStep("show voice line", () => {
+      if (taskId === null) {
+        this.#appendSystemMessage(agentId, message, "thread.call-line");
+        return;
+      }
+      const threadId = this.#calledThreadId(agentId, taskId);
+      if (threadId !== null) this.#appendSideThreadSystemMessage(agentId, threadId, message, "thread.call-line");
+    });
+    if (taskId === null && role === "assistant" && turnId === null)
+      yield* this.#updateMessagePreview(agentId, message.text, "report");
+  }).bind(this);
+
+  readonly #joinVoiceRecordings = Effect.fn("AgentService.joinVoiceRecordings")(function* (
+    this: AgentService,
+    recordingIds: readonly string[],
+  ) {
+    const recordings: { readonly id: string; readonly path: string }[] = [];
+    for (const id of recordingIds) {
+      const draft = yield* this.#mailbox.draftFile(id).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (draft && VOICE_LINE_RECORDING_TYPES.has(draft.mimeType)) recordings.push({ id, path: draft.path });
+    }
+    const [first] = recordings;
+    if (!first || recordings.length === 1) return first?.id ?? null;
+    const joined = yield* Effect.tryPromise(() =>
+      Promise.all(recordings.map(async ({ path }) => (await readFile(path)).subarray(VOICE_WAV_HEADER_BYTES))),
+    ).pipe(
+      Effect.flatMap((parts) =>
+        this.#mailbox.prepareImportedAttachments(
+          [],
+          [
+            {
+              name: "voice.wav",
+              mimeType: "audio/wav",
+              bytes: encodeVoiceServerWav(Buffer.concat(parts), VOICE_AUDIO_LIMITS.sampleRate),
+            },
+          ],
+        ),
+      ),
+      Effect.map(([draft]) => draft?.id ?? null),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+    yield* this.#discardVoiceRecordings(recordings.map(({ id }) => id));
+    return joined;
+  }).bind(this);
+
+  #discardVoiceRecordings(recordingIds: readonly string[]): Effect.Effect<void> {
+    return Effect.forEach(recordingIds, (id) => this.#mailbox.discardDraft(id).pipe(Effect.ignore), { discard: true });
+  }
+
   appendCallTranscript(agentId: string, text: string) {
     return lifecycleStep("append call transcript", () => {
       this.#appendCallMessage(agentId, text, true);
@@ -11189,6 +11319,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#initialized = false;
     yield* this.#liveVoice.dispose();
     this.#geminiLive.dispose();
+    this.#layeredVoice.dispose();
     this.#routineTimer.dispose();
     yield* this.#memoryHold.dispose();
     this.#hostedSites.dispose();
@@ -11424,6 +11555,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#geminiLive.stop(sessionId, memberId);
   }
 
+  startLayeredVoice(
+    input: LayeredVoiceStart,
+    owner: LiveVoiceOwner | null = null,
+  ): Effect.Effect<LayeredVoiceSession, AgentLifecycleFailed> {
+    return this.#layeredVoice.start(input, owner).pipe(toLifecycleFailed("startLayeredVoice"));
+  }
+
+  askLayeredVoice(input: LayeredVoiceAsk, memberId: string | null = null): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#layeredVoice.ask(input, memberId).pipe(toLifecycleFailed("askLayeredVoice"));
+  }
+
+  stopLayeredVoice(sessionId: string, memberId: string | null = null, finishesRequest = false): Effect.Effect<void> {
+    return this.#layeredVoice.stop(sessionId, memberId, finishesRequest);
+  }
+
   readonly prepareVoiceAgent = Effect.fn("AgentService.prepareVoiceAgent")(function* (
     this: AgentService,
     agentId: string,
@@ -11469,9 +11615,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sender: ConversationMessageSender | undefined,
     privileged: boolean,
     taskId: string | null,
+    recordingId: string | null = null,
   ): Effect.Effect<string, { readonly cause: unknown }> {
     return this.#sendUserMessage(
-      { agentId, text: relayed.shown, ...(taskId === null ? {} : { taskId }) },
+      {
+        agentId,
+        text: relayed.shown,
+        ...(taskId === null ? {} : { taskId }),
+        ...(recordingId === null ? {} : { voiceRecordingDraftId: recordingId }),
+      },
       sender,
       undefined,
       undefined,
@@ -11637,6 +11789,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((message) => message.text);
   }
 
+  #writtenText(agentId: string, threadId: string, messageId: string): string | null {
+    const { messages } = this.#conversation.ensureSnapshot(agentId, threadId);
+    const message = messages.findLast(({ id }) => id === messageId);
+    return message?.author === "assistant" && message.itemType !== "commentary" ? message.text : null;
+  }
+
+  #answerInCall(agentId: string, threadId: string, turnId: string, taskId: string | null): string | null {
+    if (this.#calledThreadId(agentId, taskId) !== threadId) return null;
+    return this.#turnAnswer(agentId, turnId, taskId === null ? undefined : threadId);
+  }
+
   #turnAnswer(agentId: string, turnId: string, threadId?: string): string | null {
     return this.#turnMessages(agentId, turnId, threadId).findLast(isAnswer)?.text ?? null;
   }
@@ -11669,6 +11832,67 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cancelled: () => this.#stopping,
         hooks: sideSessionUsageObserver("voice-summary", this.#store.database.usage, agentId, "codex", model.id),
         promptCache: true,
+      })
+      .pipe(Effect.mapError((failure) => ({ cause: failure.cause })));
+  }).bind(this);
+
+  #voiceLayerModel(agentId: string): { model: AgentModelOption; accountId: string | undefined } | null {
+    const agent = this.#store.get(agentId);
+    const model = agent ? voiceLayerModel(agent.provider, this.#endpoints.available()) : null;
+    if (!model) return null;
+    return { model, accountId: model.provider === "codex" ? this.#liveVoiceAccountId(agent) : undefined };
+  }
+
+  readonly #prepareVoiceLayer = Effect.fn("AgentService.prepareVoiceLayer")(function* (
+    this: AgentService,
+    agentId: string,
+  ) {
+    const layer = this.#voiceLayerModel(agentId);
+    if (!layer) return yield* Effect.fail({ cause: new Error(sourceText("error.voice.layered.noModel")) });
+    const { model, accountId } = layer;
+    yield* Effect.forkDetach(
+      Effect.all(
+        [
+          this.#providers
+            .prepareBackgroundProfile(model.provider)
+            .pipe(Effect.andThen(() => this.#warmGenerations.prepareScreen(model, "voice", accountId))),
+          this.prepareVoiceAgent(agentId),
+        ],
+        { concurrency: 2, discard: true },
+      ).pipe(Effect.ignore),
+    );
+  }).bind(this);
+
+  readonly #voiceLayerLine = Effect.fn("AgentService.voiceLayerLine")(function* (
+    this: AgentService,
+    agentId: string,
+    prompt: string,
+    onText: (text: string) => void,
+  ) {
+    const layer = this.#voiceLayerModel(agentId);
+    if (!layer) return yield* Effect.fail({ cause: new Error(sourceText("error.voice.layered.noModel")) });
+    const { model, accountId } = layer;
+    yield* this.#providers
+      .prepareBackgroundProfile(model.provider)
+      .pipe(Effect.mapError((failure) => ({ cause: failure })));
+    if (this.#stopping || !this.#profileClients.hasSpare())
+      return yield* Effect.fail({ cause: new Error("No generation slot.") });
+    const collectUsage = sideSessionUsageObserver(
+      "voice-layer",
+      this.#store.database.usage,
+      agentId,
+      model.provider,
+      model.id,
+    );
+    return yield* this.#warmGenerations
+      .generateWith(model.provider, model, prompt, {
+        ...(accountId === undefined ? {} : { accountId }),
+        mode: "voice",
+        cancelled: () => this.#stopping,
+        hooks: (notification, prefix) => {
+          collectUsage(notification);
+          if (prefix) onText(prefix);
+        },
       })
       .pipe(Effect.mapError((failure) => ({ cause: failure.cause })));
   }).bind(this);
@@ -13027,8 +13251,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
     if (!runsOnClaude && !compacts) yield* releaseQuestions;
+    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep;
+    const busyMessageMode = waitsForTurn ? "queue" : relayed?.steers ? "steer" : agent.busyMessageMode;
     yield* this.#steerWhenBusy(
-      fromScript || openWelcome || compacts || continuesStep ? { ...agent, busyMessageMode: "queue" } : agent,
+      { ...agent, busyMessageMode },
       task,
       snapshot,
       delivery.delivery.id,
@@ -13052,7 +13278,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const members = new Set<string | null>();
     for (const deliveryId of this.#spokenDeliveries) {
       const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-      if (delivery?.turnId === turnId) members.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? null);
+      if (delivery?.turnId !== turnId) continue;
+      const sentHere = this.#sentHere.has(deliveryId);
+      members.add(sentHere ? null : (this.#mailbox.senderMember(delivery.messageId)?.id ?? null));
     }
     return members;
   }
@@ -14583,6 +14811,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#liveVoice?.observe(event);
     this.#geminiLive?.observe(event);
+    this.#layeredVoice?.observe(event);
     if (event.type === "turn-started") {
       this.#memoryHold.turnStarted(event.agentId);
       this.#silentTurns.watch();

@@ -185,6 +185,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Не удалось подготовить голосовую модель. Повторите попытку.",
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
+  "composer.voice.notUnderstood": "Извините, не удалось разобрать. Повторите, пожалуйста.",
   "composer.voice.otherLanguageOffer":
     "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Если вы говорили на другом языке, выберите его, чтобы установить пакет ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",

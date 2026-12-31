@@ -1093,17 +1093,20 @@ export class ChannelService {
       if (recipientAgentId) yield* channelSync(() => this.requireMember(channel, recipientAgentId));
       const id = randomUUID();
       if (fromChrome) this.#noteChromeMessage(id, actor.id, fromChrome);
-      const committed = command.attachmentDraftIds.length
-        ? yield* this.mailbox
-            .commitChannelAttachments({
-              channelId: channel.id,
-              messageId: id,
-              text: command.text,
-              draftIds: command.attachmentDraftIds,
-              assertOpen: () => this.#openChannel(channel.id),
-            })
-            .pipe(Effect.mapError(channelFailure))
-        : null;
+      const { voiceRecordingDraftId } = command;
+      const committed =
+        command.attachmentDraftIds.length || voiceRecordingDraftId !== undefined
+          ? yield* this.mailbox
+              .commitChannelAttachments({
+                channelId: channel.id,
+                messageId: id,
+                text: command.text,
+                draftIds: command.attachmentDraftIds,
+                voiceRecordingDraftId,
+                assertOpen: () => this.#openChannel(channel.id),
+              })
+              .pipe(Effect.mapError(channelFailure))
+          : null;
       const send = Effect.gen({ self: this }, function* () {
         const { replyToMessageId } = command;
         const { current, referenced, allTasks } = yield* channelSync(() => {
@@ -1146,7 +1149,7 @@ export class ChannelService {
           open.some((task) => task.id !== steerCandidate.id && sameRequest(task, steerCandidate));
         const steerTarget =
           !referenced &&
-          !committed &&
+          !committed?.attachments.length &&
           steerCandidate?.ownerAgentId &&
           !otherCandidates.length &&
           !ownQueued &&
@@ -1244,7 +1247,8 @@ export class ChannelService {
         ];
         const message = this.message(current.id, task.id, { kind: "member", id: actor.id, name: actor.name }, text, id);
         message.message.replyToMessageId = replyToMessageId;
-        if (committed !== null) message.message.attachments = committed.attachments;
+        if (committed?.attachments.length) message.message.attachments = committed.attachments;
+        if (committed?.voiceRecording) message.message.voiceRecording = committed.voiceRecording;
         const affected = continued.flatMap((item) => descendants(allTasks, item.id));
         const activeIds = new Set(continued.map(({ id }) => id));
         const tasks = [task, ...others];

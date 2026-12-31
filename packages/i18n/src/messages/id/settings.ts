@@ -1054,6 +1054,9 @@ export const messages = {
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini Anda. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
   "settings.voice.geminiLive.serverDescription":
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini server. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
+  "settings.voice.layered.title": "Suara cepat",
+  "settings.voice.layered.description":
+    "Model Claude, GPT, atau Gemini yang cepat berbicara dengan Anda saat agen bekerja. Kata-kata Anda dan hasil agen dikirim ke penyedia model itu. Berfungsi dengan agen Claude, GPT, dan Gemini.",
   "settings.voice.speech.speed.title": "Kecepatan",
   "settings.voice.speech.voice.title": "Suara",
   "settings.voice.speech.voice.description":
@@ -1198,11 +1201,6 @@ export const messages = {
     "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
-  "settings.voice.model.parakeetUltraNudge.title": "Akurasi lebih tinggi dengan Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "Lebih sedikit kesalahan dikte dalam bahasa Inggris dan 24 bahasa Eropa ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Sudah ada di komputer ini. Lebih sedikit kesalahan dikte dalam bahasa Inggris dan 24 bahasa Eropa.",
   "settings.voice.model.upgrade.newerTitle": "Perbarui ke {name}",
   "settings.voice.model.upgrade.newerDescription": "Lebih sedikit kesalahan untuk 25 bahasa Eropa yang sama ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

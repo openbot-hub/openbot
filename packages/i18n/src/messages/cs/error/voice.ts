@@ -64,6 +64,9 @@ export const messages = {
   "error.voice.live.limited":
     "Živý hlas dosáhl limitu. Zkuste to později, nebo vypněte živý hlas v Nastavení, abyste mohli mluvit hlasem bez něj.",
   "error.voice.live.off": "Živý hlas Codex je vypnutý. Zapněte ho v Nastavení → Hlas.",
+  "error.voice.layered.off": "Rychlý hlas je vypnutý. Zapněte ho v Nastavení → Hlas.",
+  "error.voice.layered.noModel":
+    "Rychlý hlas funguje jen s agenty Claude, GPT a Gemini. Zkontrolujte, zda je poskytovatel tohoto agenta připojený.",
   "error.voice.geminiLive.off": "Živý hlas Gemini je vypnutý. Zapněte ho v Nastavení → Hlas.",
   "error.voice.geminiLive.serverKeyRequired":
     "Tento server nemá Gemini API klíč. Vlastník nebo správce ho přidá v Nastavení serveru → Výchozí nastavení agentů.",
