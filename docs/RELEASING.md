@@ -985,7 +985,8 @@ When the last update restart did not install the update on Windows or macOS, the
 skip the stage, for each release above 0%, until a different version runs. Without this, a newer
 release at 10% hides the failed update, and OpenBot says that it is up to date. OpenBot shows the
 release with **Restart**. It does not install it by itself before the stage includes the install,
-unless the version is required.
+unless the version is required. A server that root updates (hosted, self-installed or a container)
+skips the stage only for the version that did not install, and a newer release keeps its stage.
 
 The publish job writes the percentage into the four manifests before it uploads them, with
 `scripts/update-rollout.ts`. `scripts/first-rollout-percentage.ts` selects it: 10, or more for

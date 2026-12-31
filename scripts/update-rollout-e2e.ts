@@ -367,11 +367,13 @@ try {
   serviceResults.currentAt10 = await serviceChecks(outside, VERSION, feedUrl("10"));
   serviceResults.earlyOutsideAt10 = await serviceChecks(outside, "0.66.0", feedUrl("10"), undefined, true);
   serviceResults.earlyOutsideAt0 = await serviceChecks(outside, "0.66.0", feedUrl("0"), undefined, true);
-  const failedChecks = (failed: string, scenario: string) =>
-    serviceChecks(outside, "0.66.0", feedUrl(scenario), undefined, false, failed);
+  const failedChecks = (failed: string, scenario: string, onServer = false) =>
+    serviceChecks(outside, "0.66.0", feedUrl(scenario), undefined, false, failed, onServer);
   serviceResults.olderFailedOutsideAt10 = await failedChecks("0.66.1", "10");
   serviceResults.sameFailedOutsideAt10 = await failedChecks(VERSION, "10");
   serviceResults.olderFailedOutsideAt0 = await failedChecks("0.66.1", "0");
+  serviceResults.serverOlderFailedOutsideAt10 = await failedChecks("0.66.1", "10", true);
+  serviceResults.serverSameFailedOutsideAt10 = await failedChecks(VERSION, "10", true);
   earlyAccessSwitch = await earlyAccessTurnedOn(outside, "0.66.0", feedUrl("10"));
   automaticInstallChecks = await downloadedReleaseChecks(inside, outside, "0.66.0");
   assert.deepEqual(automaticInstallChecks, {
@@ -404,6 +406,8 @@ try {
   const offered = { automatic: "available", staged: null, requested: "available" };
   assert.deepEqual(serviceResults.olderFailedOutsideAt10, offered);
   assert.deepEqual(serviceResults.sameFailedOutsideAt10, offered);
+  assert.deepEqual(serviceResults.serverSameFailedOutsideAt10, offered);
+  assert.equal(serviceResults.serverOlderFailedOutsideAt10.automatic, "up-to-date");
   assert.deepEqual(serviceResults.olderFailedOutsideAt0, {
     automatic: "up-to-date",
     staged: null,
@@ -645,6 +649,7 @@ function rolloutService(
   checkIntervalMs: number,
   earlyAccess: boolean,
   notInstalledVersion?: string,
+  serverInstaller = false,
 ) {
   const updater = new ProbeUpdater(userData, version, "linux");
   updater.setFeedURL({ provider: "generic", url: feedUrl });
@@ -654,6 +659,7 @@ function rolloutService(
     autoDownload: false,
     earlyAccess,
     notInstalledUpdate: notInstalled(notInstalledVersion),
+    serverInstaller,
     beforeInstall: async () => undefined,
     platform: "linux",
     initialCheckDelayMs: 0,
@@ -852,6 +858,7 @@ async function serviceChecks(
   laterFeedUrl?: string,
   earlyAccess = false,
   notInstalledVersion?: string,
+  serverInstaller = false,
 ) {
   const { updater, service } = rolloutService(
     userData,
@@ -860,6 +867,7 @@ async function serviceChecks(
     laterFeedUrl ? 100 : 3_600_000,
     earlyAccess,
     notInstalledVersion,
+    serverInstaller,
   );
   const automatic = new Promise<UpdateStatus>((resolvePhase) => {
     service.on("status", (status) => {

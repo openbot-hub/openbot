@@ -6703,9 +6703,10 @@ export async function createApplicationServices({
       updaterEnabled = false;
     }
   }
-  const installRecordPath = recordsInstallAttempts(process.platform)
-    ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
-    : null;
+  const installRecordPath =
+    hostedInstaller || recordsInstallAttempts(process.platform)
+      ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
+      : null;
   const notInstalledUpdate = installRecordPath
     ? Effect.runSync(readNotInstalledUpdate(installRecordPath, app.getVersion()))
     : null;
@@ -6751,8 +6752,14 @@ export async function createApplicationServices({
       ? {
           installRecordPath,
           notInstalledUpdate,
-          openDownloadPage: () =>
-            externalLinks.open(DOWNLOAD_URL).pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+          ...(hostedInstaller
+            ? { serverInstaller: true }
+            : {
+                openDownloadPage: () =>
+                  externalLinks
+                    .open(DOWNLOAD_URL)
+                    .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+              }),
         }
       : {}),
     appImagePath,

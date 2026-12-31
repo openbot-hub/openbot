@@ -271,6 +271,7 @@ interface UpdateServiceOptions {
   handoverPath?: string | undefined;
   installRecordPath?: string | undefined;
   notInstalledUpdate?: NotInstalledUpdate | null | undefined;
+  serverInstaller?: boolean;
   openDownloadPage?: (() => Effect.Effect<void, UpdateOperationFailure>) | undefined;
   updaterCacheDirectory?: string | undefined;
   installedAutomatically?: boolean;
@@ -432,7 +433,11 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         const early = this.#earlyAccess && percentage !== null && percentage > 0;
         const within = early || (percentage !== 0 && (await stagedRollout(info)));
         this.#offer = { version: info.version, releasedAt: releaseTime(info.releaseDate), inRollout: within };
-        const skipsStage = info.version === this.#requestedVersion || Boolean(this.#options.notInstalledUpdate);
+        const failed = this.#options.notInstalledUpdate;
+        const skipsStage =
+          info.version === this.#requestedVersion ||
+          info.version === failed?.version ||
+          (Boolean(failed) && !this.#options.serverInstaller);
         if (percentage !== 0 && skipsStage) return true;
         if (!within && percentage !== null && percentage > 0) this.#rolloutMiss = info.version;
         return within;
@@ -1048,8 +1053,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
               ),
             );
           }
-          const { installRecordPath } = this.#options;
-          if (recordsInstallAttempts(this.#options.platform) && installRecordPath && this.#downloadedVersion) {
+          const { installRecordPath, serverInstaller } = this.#options;
+          const recordsInstall = serverInstaller || recordsInstallAttempts(this.#options.platform);
+          if (recordsInstall && installRecordPath && this.#downloadedVersion) {
             yield* writeUpdateInstallRecord(
               installRecordPath,
               this.#options.currentVersion,
