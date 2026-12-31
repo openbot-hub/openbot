@@ -601,7 +601,7 @@ try {
 
     const long = `long-turn-${day}`;
     current = long;
-    working = "Research the German market.";
+    working = "Actually, research three different suppliers.";
     await start(long);
     await until("09:59");
     assert.deepEqual(reviews, []);
@@ -639,7 +639,7 @@ try {
     await fire(MINUTE, host);
     assert.equal(host.list(finishing).items.length, 1);
     busy = true;
-    working = sent;
+    working = primary ? sent : "I already sent it.";
     await until("11:05");
     assert.equal(alerts(finishing), 0);
     working = null;

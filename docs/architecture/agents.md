@@ -730,8 +730,8 @@ the host waits one minute and tries again. It waits for at least half of the tim
 reminder and the last useful alert time, and for a longer lead until 30 minutes before that time
 (`workHoldEnd` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
 write in the chat, so a long turn cannot hide a deadline (#46388). The alert keeps waiting when a
-message that the agent works on now, or that waits in the queue, is about the same plan or says that
-something is finished or changed: the host reads that message only after its turn. If the model is not
+message that the agent works on now, or that waits in the queue, is about the same plan or is a short
+closing note such as "I already sent it": the host reads that message only after its turn. If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest

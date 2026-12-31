@@ -509,6 +509,12 @@ export function closesPlan(text: string) {
   return finished(text) && !rejected.test(text);
 }
 
+export function closesByReference(text: string) {
+  return (
+    text.length <= 80 && (/\bnever ?mind\b/iu.test(text) || (closesPlan(text) && /\b(?:it|that|this)\b/iu.test(text)))
+  );
+}
+
 export function withdrawsApproval(text: string) {
   return (
     /\b(?:withdraw\w*|revok\w*|rescinded|declin\w*|reject\w*|denied|deny|cancel\w*|on hold|wstrzym\p{L}*|wycof\p{L}*)\b/iu.test(

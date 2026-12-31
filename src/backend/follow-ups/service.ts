@@ -46,13 +46,13 @@ import {
 import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
+  closesByReference,
   compactMail,
   highPriority,
   mailVersion,
   reviewBatch,
   safeOfferText,
   separateReferences,
-  supersedes,
 } from "./assistance-evidence";
 import { type AssistanceModel, assistanceAccountKey, estimateMicros } from "./assistance-review";
 import { type AssistanceState, fingerprint, type Reservation, resetAt } from "./assistance-store";
@@ -367,7 +367,7 @@ export class FollowUps implements RoutineDueSource {
           ({ sender, text }) =>
             senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) &&
             !separateReferences(evidence, text) &&
-            (supersedes(text) || sharesSubject(object, text) || sharesSubject(`${title} ${evidence}`, text, 2)),
+            (closesByReference(text) || sharesSubject(object, text) || sharesSubject(`${title} ${evidence}`, text, 2)),
         );
       },
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
