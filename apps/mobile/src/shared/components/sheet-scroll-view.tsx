@@ -15,11 +15,13 @@ import { withUniwind } from "uniwind";
 import { AndroidBlurHeader, AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
+import { useCoveredSheetPage } from "@/shared/lib/covered-sheet-page";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { isSheetHeader } from "@/shared/lib/sheet-header";
 
 const StyledKeyboardAwareScrollView = withUniwind(KeyboardAwareScrollView);
 const HEADER_BLUR_SCROLL = 32;
+const COVERED_PAGE_TOUCH_BOUNDS = { transform: [{ scale: 4 }] };
 
 interface SheetScrollViewProps extends PropsWithChildren {
   className?: string;
@@ -60,6 +62,7 @@ export function SheetScrollView({
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [sheetWidth, setSheetWidth] = useState<number | null>(null);
+  const covered = useCoveredSheetPage();
   const sideInsets = sheetWidth === null || sheetWidth >= windowWidth - 1;
   const androidCustomHeader = isAndroid && headerShown && !header && headerOverlaysContent && !androidNativeHeader;
   const androidBlurHeader = ANDROID_BLUR && androidCustomHeader;
@@ -105,7 +108,11 @@ export function SheetScrollView({
     : null;
 
   return (
-    <View style={{ flex: 1 }} onLayout={(event) => setSheetWidth(event.nativeEvent.layout.width)}>
+    <View
+      collapsable={isAndroid ? false : undefined}
+      style={[{ flex: 1 }, covered ? COVERED_PAGE_TOUCH_BOUNDS : null]}
+      onLayout={(event) => setSheetWidth(event.nativeEvent.layout.width)}
+    >
       <AndroidBlurTarget target={blurTarget} surface="sheet" enabled={androidBlurHeader}>
         <StyledKeyboardAwareScrollView
           ref={scrollRef}
