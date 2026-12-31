@@ -167,6 +167,7 @@ export const messages = {
   "agentSettings.avatar.style": "Estilo do avatar",
   "agentSettings.avatar.stylePlush": "Pelúcia",
   "agentSettings.avatar.styleFlat": "Plano",
+  "agentSettings.avatar.styleGlow": "Brilho",
   "agentSettings.avatar.shapes": "Formas do avatar",
   "agentSettings.avatar.shapeOption": "Forma {number}",
   "agentSettings.avatar.eyes": "Olhos",
@@ -280,6 +281,14 @@ export const messages = {
   "agentSettings.automation.title": "Scripts locais",
   "agentSettings.automation.description":
     "Permitir que scripts no computador anfitrião enviem mensagens, executem rotinas, respondam perguntas e aceitem ou recusem aprovações",
+  "agentSettings.automation.levelOff": "Desligado",
+  "agentSettings.automation.levelView": "Somente ver",
+  "agentSettings.automation.levelFull": "Completo",
+  "agentSettings.automation.noteOff": "Scripts locais não podem ver nem controlar este agente.",
+  "agentSettings.automation.noteView":
+    "Scripts locais podem ler o nome, o avatar e o status deste agente. Não podem enviar mensagens, executar rotinas nem aceitar aprovações.",
+  "agentSettings.automation.noteFull":
+    "Scripts locais podem ler o status e o avatar, enviar mensagens, executar rotinas, responder perguntas e aceitar ou recusar aprovações.",
   "agentSettings.agentNewChat.title": "O agente inicia novos chats",
   "agentSettings.agentNewChat.description":
     "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes. Outros agentes também podem iniciar um para ele.",

@@ -30,6 +30,7 @@ export const messages = defineMessages("email", {
   "email.place.drafts": "Drafts",
   "email.place.sent": "Sent",
   "email.place.archive": "Archive",
+  "email.place.junk": "Spam",
   "email.place.folder": "Folder",
   "email.place.tag": "Tag",
 
@@ -195,6 +196,7 @@ export const messages = defineMessages("email", {
   "email.compose.removeRecipient": "Remove {address}",
   "email.compose.invalidRecipient": "{address} is not a valid email address",
   "email.compose.replyAll": "Reply all",
+  "email.compose.replyOnly": "Reply only to {name}",
   "email.compose.attach": "Attach files",
   "email.compose.subject": "Subject",
   "email.compose.message": "Message",

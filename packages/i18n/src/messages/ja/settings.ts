@@ -191,11 +191,16 @@ export const messages = {
   "settings.busyMessage.title": "作業中のエージェントの方向を修正",
   "settings.busyMessage.description":
     "新しいメッセージはキューに入らず、エージェントの現在の作業に加わります。対応していないエージェントでは、キューで待機します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",
+  "settings.agentAvatarStyle.description":
+    "すべてのエージェントが同じスタイルの場合、新しいエージェントもそのスタイルで始まります。独自の画像があるエージェントは、画像をそのまま使います。",
+  "settings.agentAvatarStyle.changed": "アバターのスタイルを {style} に変更しました",
   "settings.agentDefaults.title": "デフォルト",
   "settings.agentDefaults.description": "エージェントごとに変更しない限り、エージェントはこのデフォルトに従います。",
   "settings.agentDefaults.value": "デフォルト: {value}",
   "settings.agentDefaults.on": "オン",
   "settings.agentDefaults.off": "オフ",
+  "settings.agentDefaults.viewOnly": "表示のみ",
+  "settings.agentDefaults.full": "フル",
   "settings.agentDefaults.followDefault": "デフォルト ({value})",
   "settings.agentDefaults.count": "{total} 件中 {on} 件がオン",
   "settings.agentDefaults.open": "{name} を開く",
@@ -549,6 +554,10 @@ export const messages = {
   "settings.wisper.mode.description": "話している間キーを押し続けるか、1回押して開始・停止するかを選びます。",
   "settings.wisper.mode.hold": "長押しで話す",
   "settings.wisper.mode.toggle": "押して切り替え",
+  "settings.wisper.inputDevice.title": "マイク",
+  "settings.wisper.inputDevice.description": "Wisperが録音に使用するマイクを選択します。",
+  "settings.wisper.inputDevice.systemDefault": "システムデフォルト",
+  "settings.wisper.inputDevice.unavailable": "利用できないマイク",
   "settings.wisper.keepMicWarm.title": "マイクを待機状態に保つ",
   "settings.wisper.keepMicWarm.description":
     "短いプリロールバッファで音声入力を待機させ、話し始めが途切れないようにします。",
@@ -1022,6 +1031,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "API キーを削除できませんでした。もう一度お試しください。",
   "settings.voice.speech.section": "音声での返信",
   "settings.voice.speech.model.description": "このコンピューター上で返信を読み上げます。31 言語に対応しています。",
+  "settings.voice.speech.model.pokkaMini.description":
+    "中国語、ペルシャ語、アラビア語など14言語に対応する高速なローカル音声です。",
+  "settings.voice.speech.model.pokka.description":
+    "中国語、広東語、ペルシャ語、タイ語など24言語に対応する高品質なローカル音声です。",
   "settings.voice.speech.readReplies.title": "返信を読み上げる",
   "settings.voice.speech.readReplies.description":
     "メッセージを音声入力すると、返信が読み上げられます。止めるには、もう一度音声入力してください。",

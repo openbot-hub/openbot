@@ -222,6 +222,11 @@ import {
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_FOLDERS_CAPABILITY, AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
+import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
+  AGENT_HOST_SETTINGS_CAPABILITY,
+  AGENT_HOST_SETTINGS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY, AGENT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/agent-import-v1";
 import {
   AGENT_IMPORT_V2_CAPABILITY,
@@ -1084,6 +1089,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -3189,7 +3195,7 @@ const fakeAgents: TeamApiAgents = {
     if (input.taskId === "task-busy")
       return agentFailure(
         "compact task context",
-        new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext")),
+        new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext")),
       );
     return Effect.void;
   },
@@ -3652,14 +3658,16 @@ const mailbox: TeamApiMailbox = {
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"
-        ? { path: attachmentPath, mimeType: "text/plain", name: "report one.txt" }
+        ? { path: attachmentPath, mimeType: "text/plain", name: "$report's one.txt" }
         : id === "att-picture"
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
             : id === "att-video" || id === "att-video-no-picture"
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
-              : null,
+              : id === "att-asar"
+                ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+                : null,
     ),
 };
 
@@ -5172,6 +5180,19 @@ try {
               else if (input.taskLimit !== undefined) target.taskLimit = input.taskLimit;
               if (input.allowNewChat === null) delete target.allowNewChat;
               else if (input.allowNewChat !== undefined) target.allowNewChat = input.allowNewChat;
+              if (input.automationLevel === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.automationLevel !== undefined) {
+                target.allowAutomation = input.automationLevel === "full";
+                target.automationLevel = input.automationLevel;
+              } else if (input.allowAutomation === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.allowAutomation !== undefined) {
+                target.allowAutomation = input.allowAutomation;
+                target.automationLevel = input.allowAutomation ? "full" : "off";
+              }
               if (input.quickAcknowledgement === null) delete target.quickAcknowledgement;
               else if (input.quickAcknowledgement !== undefined)
                 target.quickAcknowledgement = input.quickAcknowledgement;
@@ -5223,8 +5244,19 @@ try {
               record("updateAgent", input);
               const target = agents.find((item) => item.id === input.agentId);
               if (!target) throw new Error("Agent not found.");
-              if (input.allowAutomation === null) delete target.allowAutomation;
-              else if (input.allowAutomation !== undefined) target.allowAutomation = input.allowAutomation;
+              if (input.automationLevel === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.automationLevel !== undefined) {
+                target.allowAutomation = input.automationLevel === "full";
+                target.automationLevel = input.automationLevel;
+              } else if (input.allowAutomation === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.allowAutomation !== undefined) {
+                target.allowAutomation = input.allowAutomation;
+                target.automationLevel = input.allowAutomation ? "full" : "off";
+              }
               if (input.busyMessageMode === null) delete target.busyMessageMode;
               else if (input.busyMessageMode !== undefined) target.busyMessageMode = input.busyMessageMode;
               return target;
@@ -11233,6 +11265,92 @@ try {
   }
 
   {
+    const hostWithoutLevel = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_HOST_SETTINGS_CAPABILITY];
+    const hostWithLevel = [...hostWithoutLevel, AGENT_AUTOMATION_LEVEL_CAPABILITY];
+    const defaultsWithoutLevel = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_DEFAULTS_CAPABILITY];
+    const defaultsWithLevel = [...defaultsWithoutLevel, AGENT_AUTOMATION_LEVEL_CAPABILITY];
+    await checkAdvertised(
+      "the host advertises agent-automation-level-v1 to a protocol 10 peer only",
+      AGENT_AUTOMATION_LEVEL_CAPABILITY,
+      10,
+    );
+    const oldHostRead = await call("POST", AGENT_HOST_SETTINGS_ROUTES.settings, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities: hostWithoutLevel,
+    });
+    const oldHostUpdate = await call("POST", AGENT_HOST_SETTINGS_ROUTES.update, {
+      token: adaToken,
+      json: { agentId: "agent-ada", automationLevel: "view" },
+      capabilities: hostWithoutLevel,
+    });
+    const oldDefaultsUpdate = await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "view" },
+      capabilities: defaultsWithoutLevel,
+    });
+    const oldDefaultsChoice = await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "view" },
+      capabilities: defaultsWithoutLevel,
+    });
+    check(
+      "peers without agent-automation-level-v1 omit automationLevel and get 400 when setting view-only",
+      oldHostRead.status === 200 &&
+        field(oldHostRead.body, "automationLevel") === undefined &&
+        errorIs(oldHostUpdate, 400, sourceText("error.team.agentSettingsUnsupported")) &&
+        errorIs(oldDefaultsUpdate, 400, sourceText("error.team.agentSettingsUnsupported")) &&
+        errorIs(oldDefaultsChoice, 400, sourceText("error.team.agentSettingsUnsupported")),
+      [summary(oldHostRead), summary(oldHostUpdate), summary(oldDefaultsUpdate), summary(oldDefaultsChoice)],
+    );
+    const setHostView = await call("POST", AGENT_HOST_SETTINGS_ROUTES.update, {
+      token: adaToken,
+      json: { agentId: "agent-ada", automationLevel: "view", allowAutomation: false },
+      capabilities: hostWithLevel,
+      protocol: 10,
+    });
+    const setDefaultsView = await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "view", allowAutomation: false },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    const setChoiceView = await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "view" },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    const adaOwn = (body: Json | undefined) =>
+      list(field(body, "agents")).find((agent) => field(agent, "agentId") === "agent-ada");
+    check(
+      "peers with agent-automation-level-v1 read and write the view-only level on host settings and defaults",
+      setHostView.status === 200 &&
+        field(setHostView.body, "allowAutomation") === false &&
+        field(setHostView.body, "automationLevel") === "view" &&
+        setDefaultsView.status === 200 &&
+        field(setDefaultsView.body, "defaults", "allowAutomation") === false &&
+        field(setDefaultsView.body, "defaults", "automationLevel") === "view" &&
+        setChoiceView.status === 200 &&
+        field(adaOwn(setChoiceView.body), "allowAutomation") === false &&
+        field(adaOwn(setChoiceView.body), "automationLevel") === "view",
+      [summary(setHostView), summary(setDefaultsView), summary(setChoiceView)],
+    );
+    await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "default" },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "off", allowAutomation: false },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+  }
+
+  {
     const fastCapabilities = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_FAST_MODE_CAPABILITY];
     await checkAdvertised(
       "the host advertises agent-fast-mode-v1 to a protocol 9 peer only",
@@ -11774,7 +11892,7 @@ try {
     });
     check(
       "a refused compaction gets 409 with the host's sentence",
-      errorIs(busy, 409, sourceText("error.agent.waitBeforeCompactContext")),
+      errorIs(busy, 409, sourceText("error.agent.stopBeforeCompactContext")),
       summary(busy),
     );
     const missing = await call("POST", CONTEXT_COMPACT_ROUTES.compact, {
@@ -22512,13 +22630,17 @@ try {
     const { list, update } = WHATSAPP_FAILURE_NOTICES_ROUTES;
     const v10 = { capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const admin = { ...v10, token: adaToken };
+    const adminUz = {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY],
+    };
     const notices = { privateGroups: true, language: "pt" };
     const input = { workspaceId: WHATSAPP_NUMBER, failureNotices: notices };
     const listCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(list);
     const updateCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(update);
     assert(listCodec && updateCodec);
-    const read = async () => {
-      const reply = await call("POST", list, { ...admin, json: {} });
+    const read = async (caller = admin) => {
+      const reply = await call("POST", list, { ...caller, json: {} });
       assert.equal(reply.status, 200);
       return decodeHostWhatsAppFailureNotices(listCodec.response(reply.status, reply.body));
     };
@@ -22533,6 +22655,8 @@ try {
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -22555,16 +22679,25 @@ try {
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageUz"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    for (const language of ["id", "system"]) {
+    const uzWithoutCapability = await call("POST", update, {
+      ...admin,
+      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "uz" } }),
+    });
+    assert.equal(uzWithoutCapability.status, 400);
+    for (const language of ["id", "uz", "system"]) {
+      const caller = language === "uz" ? adminUz : admin;
       const changeLanguage = await call("POST", update, {
-        ...admin,
+        ...caller,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
       });
       assert.equal(changeLanguage.status, 200);
-      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+      assert.deepEqual((await read(caller)).numbers[0]?.failureNotices, { ...notices, language });
+      if (language === "uz")
+        assert.deepEqual((await read(admin)).numbers[0]?.failureNotices, { ...notices, language: "system" });
     }
     const restored = await call("POST", update, {
       ...admin,
@@ -27590,12 +27723,19 @@ try {
     );
     const download = await call("GET", TEAM_API_ROUTES.attachment("att-1"), { token: bobToken });
     check(
-      "an attachment download gives the bytes, the MIME type and an encoded file name",
+      "an attachment download gives the bytes, the MIME type and the encoded name that the user sees, not the name on the disk",
       download.status === 200 &&
         download.text === attachmentBytes &&
         download.headers.get("content-type") === "text/plain" &&
-        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''report%20one.txt",
+        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%27s%20one.txt",
       { status: download.status, headers: Object.fromEntries(download.headers) },
+    );
+    const archive = await call("GET", TEAM_API_ROUTES.attachment("att-asar"), { token: bobToken });
+    check(
+      "an .asar download has a name that a desktop client can write",
+      archive.status === 200 &&
+        archive.headers.get("content-disposition") === "attachment; filename*=UTF-8''app.asar_",
+      { status: archive.status, headers: Object.fromEntries(archive.headers) },
     );
     const ranged = await call("GET", attachmentRangePath("att-1", { start: 11, length: 5 }), { token: bobToken });
     check(

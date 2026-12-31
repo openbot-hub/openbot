@@ -88,6 +88,8 @@ export const messages = {
     "Le modèle d’agent sélectionné « {model} » est indisponible : {provider} ne le liste pas. Utilisez une de ces valeurs que {provider} liste pour ce modèle : {models}.",
   "error.agent.modelProviderMismatch": "Le modèle sélectionné n’appartient pas à ce fournisseur.",
   "error.agent.modelNotListed": "Le modèle « {model} » n’est pas disponible. Modèles disponibles : {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Comptes connectés qui peuvent l’exécuter : {accounts}. Pour en utiliser un, appelez de nouveau start_task avec son provider et son providerAccountId.",
   "error.agent.modelEndpointLoading": "Le modèle « {model} » n’est pas encore disponible. {reason} Réessayez ensuite.",
   "error.agent.endpointLoading":
     "{runner} lit la dernière modification de ce point de terminaison quand sa tâche en cours se termine.",
@@ -122,11 +124,17 @@ export const messages = {
     "Attendez la fin du tour actif et de la file d’attente avant de commencer une nouvelle discussion.",
   "error.agent.stopBeforeClearContext":
     "L’agent travaille, ou des messages attendent dans sa file d’attente. Arrêtez l’agent et retirez les messages en attente, ou attendez qu’il termine. Puis commencez une nouvelle discussion.",
+  "error.agent.compactWhileWorking":
+    "L’agent travaille. Pour compacter le contexte, attendez qu’il termine ou arrêtez-le.",
+  "error.agent.stopBeforeCompactContext":
+    "L’agent travaille ou compacte son contexte, ou des messages attendent dans sa file d’attente. Arrêtez l’agent et retirez les messages en attente, ou attendez qu’il termine. Puis compactez le contexte.",
   "error.agent.waitBeforeCompactContext":
     "Attendez la fin du tour actif et de la file d’attente avant de compacter le contexte.",
   "error.agent.waitBeforeDeleteHistory":
     "Attendez la fin du tour actif et de la file d’attente avant de supprimer l’historique.",
   "error.agent.compactContextUnavailable": "Cet agent ne peut pas compacter son contexte maintenant.",
+  "error.agent.compactProviderUnavailable":
+    "Le fournisseur de cet agent ne fonctionne pas pour le moment. Actualisez les fournisseurs, puis compactez à nouveau le contexte.",
   "error.agent.unknown": "Agent inconnu : {id}",
   "error.agent.onlyUserWidensSettings":
     "Seul l’utilisateur peut donner à un agent l’accès complet ou activer Computer Use. Demandez à l’utilisateur de le modifier dans les réglages de l’agent.",
@@ -264,6 +272,8 @@ export const messages = {
     "{detail}\n\nAucun modèle de secours n’a pris le relais : aucun n’est disponible pour le moment. Vérifiez Modèles de secours dans les réglages de l’agent.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
+  "error.agent.localScriptsViewOnly":
+    "Cet agent autorise uniquement les scripts locaux à voir son nom, son avatar et son état.",
   "error.agent.localScriptsRateLimited":
     "Des scripts locaux ont envoyé à cet agent {limit} demandes de message ou de routine au cours de la dernière heure. Réessayez plus tard.",
   "error.agent.automationOff": "Cet agent n’autorise pas les scripts locaux à exécuter ses routines.",

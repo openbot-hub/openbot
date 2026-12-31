@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "טיוטות",
   "email.place.sent": "נשלחו",
   "email.place.archive": "ארכיון",
+  "email.place.junk": "ספאם",
   "email.place.folder": "תיקייה",
   "email.place.tag": "תגית",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "הסרת {address}",
   "email.compose.invalidRecipient": "{address} אינה כתובת אימייל תקינה",
   "email.compose.replyAll": "השב לכולם",
+  "email.compose.replyOnly": "מענה רק ל-{name}",
   "email.compose.attach": "צירוף קבצים",
   "email.compose.subject": "נושא",
   "email.compose.message": "הודעה",

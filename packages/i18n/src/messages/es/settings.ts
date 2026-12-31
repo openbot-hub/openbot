@@ -194,11 +194,16 @@ export const messages = {
   "settings.busyMessage.title": "Orientar a los agentes mientras trabajan",
   "settings.busyMessage.description":
     "Los mensajes nuevos se incorporan al trabajo actual del agente, no a la cola. Con los agentes que no lo admiten, esperan en la cola. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",
+  "settings.agentAvatarStyle.description":
+    "Cuando todos los agentes tienen el mismo estilo, los agentes nuevos empiezan con él. Los agentes con imagen propia conservan la imagen.",
+  "settings.agentAvatarStyle.changed": "Estilo del avatar cambiado a {style}",
   "settings.agentDefaults.title": "Predeterminados",
   "settings.agentDefaults.description": "Los agentes siguen estos valores, salvo que los cambies para un agente.",
   "settings.agentDefaults.value": "Predeterminado: {value}",
   "settings.agentDefaults.on": "Activado",
   "settings.agentDefaults.off": "Desactivado",
+  "settings.agentDefaults.viewOnly": "Solo lectura",
+  "settings.agentDefaults.full": "Completo",
   "settings.agentDefaults.followDefault": "Predeterminado ({value})",
   "settings.agentDefaults.count": "Activado para {on} de {total}",
   "settings.agentDefaults.open": "Abrir {name}",
@@ -584,6 +589,10 @@ export const messages = {
   "settings.wisper.mode.description": "Elige si mantener la tecla al hablar o pulsar una vez para empezar y detener.",
   "settings.wisper.mode.hold": "Mantener para hablar",
   "settings.wisper.mode.toggle": "Pulsar para alternar",
+  "settings.wisper.inputDevice.title": "Micrófono",
+  "settings.wisper.inputDevice.description": "Elige con qué micrófono graba Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "Predeterminado",
+  "settings.wisper.inputDevice.unavailable": "Micrófono no disponible",
   "settings.wisper.keepMicWarm.title": "Mantener micrófono listo",
   "settings.wisper.keepMicWarm.description":
     "Mantiene activa la captura de audio con un breve búfer previo para no cortar tu primera palabra.",
@@ -1072,6 +1081,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "No se pudo quitar la clave de API. Inténtalo de nuevo.",
   "settings.voice.speech.section": "Respuestas habladas",
   "settings.voice.speech.model.description": "Lee las respuestas en voz alta en este ordenador, en 31 idiomas.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voz local rápida en 14 idiomas, incluidos chino, persa y árabe.",
+  "settings.voice.speech.model.pokka.description":
+    "Voz local de mayor calidad en 24 idiomas, incluidos chino, cantonés, persa y tailandés.",
   "settings.voice.speech.readReplies.title": "Leer las respuestas en voz alta",
   "settings.voice.speech.readReplies.description":
     "Cuando dictas un mensaje, la respuesta se lee en voz alta. Dicta otra vez para detenerla.",

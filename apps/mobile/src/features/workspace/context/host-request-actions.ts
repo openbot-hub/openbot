@@ -105,6 +105,7 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -378,6 +379,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
@@ -680,7 +682,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createEmailHost } from "@/features/email/api/email-host";
-import { createProviderAdmin, decodeAgentStatus } from "@/features/servers/model/provider-admin";
+import { createProviderAdmin, decodeAgentStatus, readHostDefaultModel } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -1539,6 +1541,7 @@ export function createHostRequestActions({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
             noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
+            noticeLanguageUz: has(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
           })),
         ),
       );
@@ -1593,7 +1596,13 @@ export function createHostRequestActions({
     setWhatsAppFailureNotices: async (input, serverId) =>
       runTeamRequest(
         whatsappConnectorSetFailureNotices(
-          capabilityApi(serverId, WHATSAPP_FAILURE_NOTICES_CAPABILITY, "mobile.server.connectors.unsupported"),
+          capabilityApi(
+            serverId,
+            input.failureNotices.language === "uz"
+              ? WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY
+              : WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+            "mobile.server.connectors.unsupported",
+          ),
           input,
         ),
       ),
@@ -1858,6 +1867,7 @@ export function createHostRequestActions({
     testAgentRoutine: async (agentId, routineId, serverId) => {
       await request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), ignoreResponse, undefined, serverId);
     },
+    loadHostDefaultModel: (serverId) => readHostDefaultModel(teamApi(serverId), capabilities.get(serverId) ?? []),
     loadAgentStatus: (serverId) =>
       request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus, undefined, serverId),
     loadAgentModels: async (serverId) => {
@@ -2320,6 +2330,8 @@ export function createHostRequestActions({
         : null,
     updateAgentHostSettings: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_HOST_SETTINGS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_HOST_SETTINGS_ROUTES.update, decodeAgentHostSettings, { ...input }, serverId);
     },
     loadAgentBackupModels: async (agentId, serverId) =>
@@ -2444,10 +2456,14 @@ export function createHostRequestActions({
         : null,
     updateAgentDefaults: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_DEFAULTS_ROUTES.update, decodeAgentDefaultsOverview, { ...input }, serverId);
     },
     setAgentDefaultChoice: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.choice === "view")
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request(
         "POST",
         AGENT_DEFAULTS_ROUTES.choice,

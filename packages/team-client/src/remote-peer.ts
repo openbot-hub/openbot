@@ -32,6 +32,7 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
   TEAM_PROTOCOL_V10,
+  TEAM_THREAD_VIEW_CAPABILITIES,
   TEAM_WEBRTC_CLIENT_PROTOCOL,
   type TeamProtocolSupportV1,
   type TeamProtocolV2AuthFrame,
@@ -224,7 +225,9 @@ import {
   PATH_WATCH_INTERVAL_MS,
   type PathReading,
   type PathWatch,
+  RESTARTS_KEPT_FOR_RECOVERY,
   TRANSPORT_PROGRESS_MIN_BYTES,
+  toPathReading,
 } from "./remote-path-watch";
 import { createLegacyDownloadQueue, startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
@@ -635,7 +638,6 @@ function peerLostAfterMs(state: PeerState): number {
   return SIGNAL_IDLE_CLOSE_MS + state.reconnectGraceMs + SUSPEND_MARGIN_MS;
 }
 const HOST_ICE_RESTART_LIMIT = 10;
-const RESTARTS_KEPT_FOR_RECOVERY = 3;
 const ICE_SERVERS_REUSE_MS = (SIGNAL_TURN_CREDENTIAL_TTL_SECONDS * 1_000) / 2;
 const PREPARED_CONNECTION_LIFETIME_MS = 5 * 60_000;
 
@@ -3080,6 +3082,9 @@ export function createRemoteTeamPeer(
       ...baseCapabilities.filter(
         (capability) =>
           (options.clientKind === "web" || !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)) &&
+          (options.clientKind === "web" ||
+            options.clientKind === "phone" ||
+            !TEAM_THREAD_VIEW_CAPABILITIES.has(capability)) &&
           (options.conditionalReads || capability !== CONDITIONAL_READ_CAPABILITY) &&
           (keepsCapabilitySession || capability !== CAPABILITY_SESSION_CAPABILITY) &&
           (compressesFrames || capability !== FRAME_DEFLATE_CAPABILITY) &&
@@ -3356,15 +3361,7 @@ export function createRemoteTeamPeer(
       Effect.map((stats): PathReading | null => {
         const pair = selectedPair(stats);
         if (!pair) return null;
-        const local = readStats(stats, pair.localCandidateId);
-        const remote = readStats(stats, pair.remoteCandidateId);
-        const bytesReceived = Number(pair.bytesReceived) || 0;
-        return {
-          pairId: String(pair.id),
-          received: bytesReceived + (Number(pair.responsesReceived) || 0),
-          bytesReceived,
-          relayed: local?.candidateType === "relay" || remote?.candidateType === "relay",
-        };
+        return toPathReading(pair, readStats(stats, pair.localCandidateId), readStats(stats, pair.remoteCandidateId));
       }),
       Effect.catch(() => Effect.succeed(null)),
     );

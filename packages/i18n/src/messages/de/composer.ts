@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Du bearbeitest eine Nachricht in der Warteschlange. Speichere die Änderung oder brich sie ab, damit die Nachricht ausgeführt werden kann.",
   "composer.queueEdit.cancel": "Bearbeitung abbrechen",
+  "composer.queueEdit.discardBody":
+    "Du bearbeitest gerade eine andere Nachricht in der Warteschlange. Deine ungespeicherten Änderungen daran gehen verloren.",
   "composer.feedbackFix.body":
     "Bericht #{number} wird korrigiert. Sende die Anfrage, oder brich ab, damit der Bericht bleibt, wie er ist.",
   "composer.feedbackFix.cancel": "Abbrechen",

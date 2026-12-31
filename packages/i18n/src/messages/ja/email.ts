@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "下書き",
   "email.place.sent": "送信済み",
   "email.place.archive": "アーカイブ",
+  "email.place.junk": "迷惑メール",
   "email.place.folder": "フォルダー",
   "email.place.tag": "タグ",
 
@@ -195,6 +196,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} を削除",
   "email.compose.invalidRecipient": "{address} は有効なメールアドレスではありません",
   "email.compose.replyAll": "全員に返信",
+  "email.compose.replyOnly": "{name} にのみ返信",
   "email.compose.attach": "ファイルを添付",
   "email.compose.subject": "件名",
   "email.compose.message": "本文",

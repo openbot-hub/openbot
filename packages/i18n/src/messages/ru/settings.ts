@@ -191,11 +191,16 @@ export const messages = {
   "settings.busyMessage.title": "Направлять агентов во время работы",
   "settings.busyMessage.description":
     "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
+  "settings.agentAvatarStyle.description":
+    "Когда у всех агентов один стиль, новые агенты начинают с него. Агенты со своим изображением сохраняют его.",
+  "settings.agentAvatarStyle.changed": "Стиль аватара изменён на {style}",
   "settings.agentDefaults.title": "По умолчанию",
   "settings.agentDefaults.description": "Агенты следуют этим настройкам, если вы не измените их для агента.",
   "settings.agentDefaults.value": "По умолчанию: {value}",
   "settings.agentDefaults.on": "Вкл.",
   "settings.agentDefaults.off": "Выкл.",
+  "settings.agentDefaults.viewOnly": "Просмотр",
+  "settings.agentDefaults.full": "Полный",
   "settings.agentDefaults.followDefault": "По умолчанию ({value})",
   "settings.agentDefaults.count": "Вкл.: {on} из {total}",
   "settings.agentDefaults.open": "Открыть: {name}",
@@ -592,6 +597,10 @@ export const messages = {
     "Выберите: удерживать клавишу во время речи или нажимать один раз для запуска и остановки.",
   "settings.wisper.mode.hold": "Удерживать для речи",
   "settings.wisper.mode.toggle": "Нажать для переключения",
+  "settings.wisper.inputDevice.title": "Микрофон",
+  "settings.wisper.inputDevice.description": "Выберите микрофон, с которого записывает Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "По умолчанию",
+  "settings.wisper.inputDevice.unavailable": "Недоступный микрофон",
   "settings.wisper.keepMicWarm.title": "Держать микрофон готовым",
   "settings.wisper.keepMicWarm.description":
     "Держит захват звука наготове с коротким предбуфером, чтобы начало первого слова не обрезалось.",
@@ -1104,6 +1113,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Не удалось удалить API-ключ. Повторите попытку.",
   "settings.voice.speech.section": "Озвучивание ответов",
   "settings.voice.speech.model.description": "Читает ответы вслух на этом компьютере, на 31 языке.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Быстрый локальный голос на 14 языках, включая китайский, персидский и арабский.",
+  "settings.voice.speech.model.pokka.description":
+    "Более качественный локальный голос на 24 языках, включая китайский, кантонский, персидский и тайский.",
   "settings.voice.speech.readReplies.title": "Читать ответы вслух",
   "settings.voice.speech.readReplies.description":
     "Когда вы диктуете сообщение, ответ читается вслух. Чтобы остановить его, начните диктовать снова.",

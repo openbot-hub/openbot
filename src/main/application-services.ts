@@ -65,6 +65,7 @@ import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { isValidSemver } from "@openbot/contracts/release-version";
 import {
   LOMASUB_OPEN_MODEL_DIRECTORY,
@@ -341,7 +342,12 @@ import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
-import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
+import {
+  applicationBundlePath,
+  applicationIconName,
+  isMacOs27OrLater,
+  resetMacPermission,
+} from "./computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 import {
   COMPUTER_USE_ACTION_MAX_AGE_MS,
@@ -395,9 +401,8 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailArrivalDelivery, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
-import type { EmailArrival } from "./email/email-watcher";
 import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
@@ -509,7 +514,7 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
-import type { MacScreen } from "./mac-screen-wake";
+import { type MacScreen, wakeMacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
 import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
@@ -783,6 +788,7 @@ import { WatchWidgetPushFailure, WatchWidgetPushService } from "./watch-widget-p
 import { hostWebhookDomain, WEBHOOK_DOMAIN_PREFERENCE_FILE } from "./webhook-domain";
 import { WEBHOOK_EVENT_FILES_DIRECTORY, webhookEventFiles } from "./webhook-event-files";
 import { WebhookRelay } from "./webhook-relay";
+import { captureWindowsDisplay } from "./windows-display-capture";
 import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import type { WisperController } from "./wisper";
@@ -1006,6 +1012,7 @@ export interface ApplicationServiceContext {
   forwardVoiceModelStatus: (status: VoiceModelStatus) => void;
   forwardVoiceStreamTranscript: (transcript: VoiceStreamTranscript) => void;
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
+  forwardLocalSpeechModelStatus: (status: SpeechModelStatus) => void;
   forwardGameEngineStatus: (status: GameEngineStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
@@ -1503,6 +1510,7 @@ export async function createApplicationServices({
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardSpeechModelStatus,
+  forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
@@ -1801,10 +1809,14 @@ export async function createApplicationServices({
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
-      displayImage: (display) => {
-        const pixels = captureMacDisplay(display.id);
-        return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
-      },
+      displayPixels: (display) => captureMacDisplay(display.id),
+    }),
+    ...(process.platform === "win32" && {
+      liveImage: (display, fullRes) =>
+        Effect.sync(() =>
+          captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds), fullRes ? Infinity : 1440),
+        ),
+      displayPixels: (display) => captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds)),
     }),
     ...(process.platform === "linux" &&
       inWaylandSession() && {
@@ -2762,7 +2774,7 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
   const computerMemory =
-    hostMemory === null && process.platform === "darwin"
+    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
       ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
       : null;
   if (computerMemory) {
@@ -2792,6 +2804,7 @@ export async function createApplicationServices({
   const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
   macWindowRepair.start();
   teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
+  const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2819,7 +2832,7 @@ export async function createApplicationServices({
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
     appStoppedDrawing: macWindowRepair.stoppedDrawing,
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+    pagePreload: browserPagePreload,
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
       agentMemoryOn(agentId)
@@ -2878,7 +2891,7 @@ export async function createApplicationServices({
   if (detachedBrowserWindow) {
     teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   }
-  const localSignIn = new LocalSignInWindows();
+  const localSignIn = new LocalSignInWindows(browserPagePreload);
   teardown.push(TEARDOWN_ORDER.localSignIn, "the local sign-in window", () => Effect.runPromise(localSignIn.discard()));
   const browserDock =
     mainWindow && desktop
@@ -3403,9 +3416,15 @@ export async function createApplicationServices({
   };
   const macScreen: MacScreen = {
     locked: screenLocked,
-    wake: () => {
-      execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
-    },
+    wake: () =>
+      wakeMacScreen({
+        locked: screenLocked,
+        turnOnDisplay: () => {
+          execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
+        },
+        hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+        pointer: () => screen.getCursorScreenPoint(),
+      }),
   };
   const computerUseDisplayAwake = new ComputerUseDisplayAwake({
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null || remoteComputerUse.active(),
@@ -3492,6 +3511,8 @@ export async function createApplicationServices({
           return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
         },
         revealPath: (path) => shell.showItemInFolder(path),
+        macos27: () => isMacOs27OrLater(process.platform, process.getSystemVersion()),
+        resetPermission: resetMacPermission,
       })
     : null;
   if (computerUsePermissionHelp) {
@@ -4476,38 +4497,26 @@ export async function createApplicationServices({
     agentIds: () => service.listAgents().map((agent) => agent.id),
     microsoft: { fetch: sessionFetch },
   });
-  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
-    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
-    const mail = yield* email.readArrival(arrival).pipe(
-      Effect.tap((found) =>
-        found
-          ? Effect.void
-          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
-          return null;
-        }),
-      ),
-    );
-    if (!mail || !workflowsOpen) return;
-    yield* workflowRuntime
-      .receiveEmail(arrival, mail)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
-          ),
-        ),
-      );
-  });
+  const emailArrivalDelivery: EmailArrivalDelivery = {
+    wanted: (arrival) => workflowsOpen && workflowRuntime.matchesEmail(arrival),
+    deliver: (arrival, mail) =>
+      workflowsOpen
+        ? workflowRuntime.receiveEmail(arrival, mail).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+              ),
+            ),
+            Effect.asVoid,
+          )
+        : Effect.void,
+  };
   email.setArrivalListener({
     wants: (accountId) =>
       (workflowsOpen && workflowRuntime.wantsEmail(accountId)) || service.followUps.wantsMail(accountId),
     arrived: (arrivals) => {
       service.followUps.arrived(arrivals);
-      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+      Effect.runFork(email.receiveArrivals(arrivals, emailArrivalDelivery));
     },
   });
   emailHandle = email;
@@ -6533,7 +6542,10 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      read: () => ({
+        agents: service.workingAgents(),
+        quitWarningAgentIds: service.quitWarningAgents().map((agent) => agent.id),
+      }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -6683,7 +6695,11 @@ export async function createApplicationServices({
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
+      pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
+    },
     preferences: speechPreferences,
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -6691,6 +6707,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
   speech.on("modelStatus", forwardSpeechModelStatus);
+  speech.on("localModelStatus", forwardLocalSpeechModelStatus);
   const selectionSpeech: SelectionSpeech | null = desktop
     ? new desktop.SelectionSpeech({
         ...desktopShortcuts,
@@ -6817,9 +6834,10 @@ export async function createApplicationServices({
       updaterEnabled = false;
     }
   }
-  const installRecordPath = recordsInstallAttempts(process.platform)
-    ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
-    : null;
+  const installRecordPath =
+    hostedInstaller || recordsInstallAttempts(process.platform)
+      ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
+      : null;
   const notInstalledUpdate = installRecordPath
     ? Effect.runSync(readNotInstalledUpdate(installRecordPath, app.getVersion()))
     : null;
@@ -6865,8 +6883,14 @@ export async function createApplicationServices({
       ? {
           installRecordPath,
           notInstalledUpdate,
-          openDownloadPage: () =>
-            externalLinks.open(DOWNLOAD_URL).pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+          ...(hostedInstaller
+            ? { serverInstaller: true }
+            : {
+                openDownloadPage: () =>
+                  externalLinks
+                    .open(DOWNLOAD_URL)
+                    .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+              }),
         }
       : {}),
     appImagePath,

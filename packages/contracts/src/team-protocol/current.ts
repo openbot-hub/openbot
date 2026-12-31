@@ -37,7 +37,7 @@ import { AGENT_FAST_MODE_CAPABILITY } from "./agent-fast-mode-v1";
 import { AGENT_FIRST_REQUEST_CAPABILITY } from "./agent-first-request-v1";
 import { AGENT_FOLDERS_CAPABILITY } from "./agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "./agent-hidden-v1";
-import { AGENT_HOST_SETTINGS_CAPABILITY } from "./agent-host-settings-v1";
+import { AGENT_AUTOMATION_LEVEL_CAPABILITY, AGENT_HOST_SETTINGS_CAPABILITY } from "./agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "./agent-import-v1";
 import { AGENT_IMPORT_V2_CAPABILITY } from "./agent-import-v2";
 import { AGENT_INSTALL_CAPABILITY } from "./agent-install-v1";
@@ -474,6 +474,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "./whatsapp-every-message-v1";
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "./whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "./whatsapp-status-reactions-v1";
@@ -534,6 +535,7 @@ export {
   AGENT_ACCESS_CAPABILITY,
   AGENT_ACTIVE_QUEUES_CAPABILITY,
   AGENT_ADMIN_CAPABILITY,
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_BACKGROUND_WORK_CAPABILITY,
   AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
@@ -1416,6 +1418,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [GLIDE_CAPABILITY, V10],
   [MEMBER_LICENSED_CAPABILITY, V10],
   [STUDIO_EXPLORE_CAPABILITY, V10],
+  [AGENT_AUTOMATION_LEVEL_CAPABILITY, V10],
+  [WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1450,6 +1454,8 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   DASHBOARD_CARD_TABS_CAPABILITY,
   TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
   AGENT_MEET_TINYASR_CAPABILITY,
+  CHANNEL_STOPPED_WORK_CAPABILITY,
+  CHANNEL_TASK_WAITS_V2_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1473,7 +1479,9 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   SERVER_SAFE_MODE_CAPABILITY,
   OWNER_TRANSFER_CAPABILITY,
   TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY,
+  TEAM_BROWSER_VIEW_DIALOG_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
+  ATTACHMENT_PREVIEW_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),
@@ -1526,12 +1534,13 @@ export const TEAM_BOOTSTRAP_CAPABILITIES = capabilitiesWhere((placement) => plac
 export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   STUDIO_HISTORY_CAPABILITY,
   STUDIO_SHARE_CAPABILITY,
-  CHANNEL_THREADS_CAPABILITY,
 ]);
+export const TEAM_THREAD_VIEW_CAPABILITIES: ReadonlySet<string> = new Set<string>([CHANNEL_THREADS_CAPABILITY]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   TEAM_CURRENT_CAPABILITIES.filter(
     (capability) =>
       !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) &&
+      !TEAM_THREAD_VIEW_CAPABILITIES.has(capability) &&
       !TEAM_HOST_ONLY_CAPABILITIES.has(capability) &&
       capability !== MESSAGE_ATTACHMENTS_CAPABILITY,
   ),

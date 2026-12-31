@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Você está editando uma mensagem na fila. Salve ou cancele a edição para permitir a execução.",
   "composer.queueEdit.cancel": "Cancelar edição",
+  "composer.queueEdit.discardBody":
+    "Você está editando outra mensagem na fila. As alterações não salvas dela serão perdidas.",
   "composer.feedbackFix.body":
     "Corrigindo o relato #{number}. Envie a solicitação ou cancele para manter o relato como está.",
   "composer.feedbackFix.cancel": "Cancelar",

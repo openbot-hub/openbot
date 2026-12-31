@@ -60,15 +60,15 @@
   white-space: nowrap;
 }
 
-.avatar-editor-heading-end {
+.avatar-editor .avatar-style-tabs {
   display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
+  width: auto;
+  margin: 0 10px 8px;
 }
 
-.avatar-style-tabs {
-  text-transform: none;
-  letter-spacing: normal;
+.avatar-style-tabs .ui-sliding-tabs-trigger {
+  flex: 1 1 auto;
+  padding-inline: 6px;
 }
 
 .avatar-editor-actions {
@@ -205,6 +205,10 @@
 
 .avatar-shape-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.avatar-shape-grid-glow {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .avatar-face-choice,

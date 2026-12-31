@@ -160,6 +160,7 @@ import {
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import {
   AGENT_ADMIN_CAPABILITY,
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_ERROR_LINK_CAPABILITY,
   AGENT_HIDDEN_WORK_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
@@ -546,6 +547,7 @@ import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/stud
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
   CHANNELS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
   CRM_CUSTOMERS_SYNC_COLLECTION,
@@ -634,6 +636,7 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
@@ -1210,6 +1213,7 @@ export class TeamApiServer {
   #syncAgentsLoaded = false;
   #syncAgentShape: string | null = null;
   readonly #channelWaitsMarks = new Map<string, string>();
+  readonly #channelThreadParents = new Map<string, string>();
   readonly #pendingLegacyConversationReads = new Map<string, PendingLegacyConversationRead>();
   #legacyConversationScope = Scope.makeUnsafe();
   #hostRestart: HostRestartEvent = { type: HOST_RESTART_EVENT, state: "none", version: null };
@@ -1525,6 +1529,7 @@ export class TeamApiServer {
     }
     this.#eventClients.clear();
     this.#channelWaitsMarks.clear();
+    this.#channelThreadParents.clear();
     this.#workflowPresence.clear();
     this.#pendingLegacyConversationReads.clear();
     this.#localTypingAgentId = null;
@@ -4574,6 +4579,7 @@ export class TeamApiServer {
     if (event.type === "channels-changed") {
       const parentId = this.#options.channels?.store.parentId(event.channelId);
       if (parentId && parentId !== event.channelId) this.#sync.changed(CHANNELS_SYNC_COLLECTION.name, [parentId]);
+      this.#signalChannelThreads(event.channelId);
     }
     if (!changes.length) return;
     for (const change of changes) {
@@ -4590,6 +4596,25 @@ export class TeamApiServer {
         if (change.log) this.#sync.changedLog(change.log);
       }
     }
+  }
+
+  #signalChannelThreads(channelId: string): void {
+    const store = this.#options.channels?.store;
+    if (!store || !this.#sync.hasBaseSubscriber(CHANNEL_THREADS_SYNC_COLLECTION.name)) {
+      this.#channelThreadParents.clear();
+      return;
+    }
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, [channelId]);
+    const threadIds = store.threadIds(channelId);
+    if (threadIds.length === 0) {
+      this.#channelThreadParents.delete(channelId);
+      return;
+    }
+    const { archived, members } = store.get(channelId);
+    const mark = JSON.stringify([archived, members.map((member) => member.agentId)]);
+    if (this.#channelThreadParents.get(channelId) === mark) return;
+    this.#channelThreadParents.set(channelId, mark);
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, threadIds);
   }
 
   #syncResponse(viewer: TeamSyncViewer, method: string, path: string, value: object | null): unknown {
@@ -4865,6 +4890,7 @@ export class TeamApiServer {
         if (capability === WHATSAPP_STATUS_REACTIONS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_FAILURE_NOTICES_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) return this.#options.connectors !== undefined;
+        if (capability === WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_READ_ONLY_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_AGENT_CONNECTOR_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === ONEPASSWORD_CONNECTOR_CAPABILITY) return this.#options.onePasswordConnector !== undefined;
@@ -4957,6 +4983,8 @@ export class TeamApiServer {
         if (capability === AGENT_ARCHIVED_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREADS_ARCHIVE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_HOST_SETTINGS_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
+        if (capability === AGENT_AUTOMATION_LEVEL_CAPABILITY)
+          return this.#options.admin?.agentHost !== undefined || this.#options.admin?.agentDefaults !== undefined;
         if (capability === AGENT_BACKUP_MODELS_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
         if (capability === AGENT_BACKUP_MODEL_EFFORT_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
         if (capability === AGENT_BACKUP_SWITCH_PERCENT_CAPABILITY) return this.#options.admin?.agentHost !== undefined;

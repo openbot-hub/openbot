@@ -71,7 +71,7 @@ export function VoiceCallSession({ request }: { request: VoiceCallRequest }) {
   );
 }
 
-function speakerOf(agent: MobileAgent | undefined): VoiceCallSpeaker | null {
+export function speakerOf(agent: MobileAgent | undefined): VoiceCallSpeaker | null {
   if (!agent) return null;
   return {
     id: agent.id,
@@ -365,6 +365,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     focused: true,
     foreground,
     background: voiceCallRunsInBackground || car || request.audio === "watch",
+    retriesFirstStart: request.fromShortcut,
     endsOnBack: shown,
     conversation: source.conversation,
     agentName: source.agentName,

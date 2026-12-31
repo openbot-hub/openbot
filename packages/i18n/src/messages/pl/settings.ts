@@ -193,11 +193,16 @@ export const messages = {
   "settings.busyMessage.title": "Kieruj agentami podczas pracy",
   "settings.busyMessage.description":
     "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",
+  "settings.agentAvatarStyle.description":
+    "Gdy wszyscy agenci mają ten sam styl, nowi agenci zaczynają z tym stylem. Agenci z własnym obrazem go zachowują.",
+  "settings.agentAvatarStyle.changed": "Zmieniono styl awatara na {style}",
   "settings.agentDefaults.title": "Domyślne",
   "settings.agentDefaults.description": "Agenci stosują te ustawienia, chyba że zmienisz je dla agenta.",
   "settings.agentDefaults.value": "Domyślnie: {value}",
   "settings.agentDefaults.on": "Włączone",
   "settings.agentDefaults.off": "Wyłączone",
+  "settings.agentDefaults.viewOnly": "Tylko podgląd",
+  "settings.agentDefaults.full": "Pełny",
   "settings.agentDefaults.followDefault": "Domyślne ({value})",
   "settings.agentDefaults.count": "Włączone: {on} z {total}",
   "settings.agentDefaults.open": "Otwórz: {name}",
@@ -592,6 +597,10 @@ export const messages = {
     "Wybierz, czy przytrzymywać klawisz podczas mówienia, czy nacisnąć raz, aby rozpocząć i zakończyć.",
   "settings.wisper.mode.hold": "Przytrzymaj, aby mówić",
   "settings.wisper.mode.toggle": "Naciśnij, aby przełączyć",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wybierz mikrofon, z którego nagrywa Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "Domyślny",
+  "settings.wisper.inputDevice.unavailable": "Niedostępny mikrofon",
   "settings.wisper.keepMicWarm.title": "Utrzymuj mikrofon w gotowości",
   "settings.wisper.keepMicWarm.description":
     "Utrzymuje nagrywanie dźwięku z krótkim buforem wyprzedzającym, aby początek pierwszego słowa nie był ucinany.",
@@ -1108,6 +1117,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Nie udało się usunąć klucza API. Spróbuj ponownie.",
   "settings.voice.speech.section": "Odpowiedzi czytane na głos",
   "settings.voice.speech.model.description": "Czyta odpowiedzi na głos na tym komputerze, w 31 językach.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Szybki lokalny głos w 14 językach, w tym po chińsku, persku i arabsku.",
+  "settings.voice.speech.model.pokka.description":
+    "Lokalny głos wyższej jakości w 24 językach, w tym po chińsku, kantońsku, persku i tajsku.",
   "settings.voice.speech.readReplies.title": "Czytaj odpowiedzi na głos",
   "settings.voice.speech.readReplies.description":
     "Gdy dyktujesz wiadomość, odpowiedź jest czytana na głos. Aby ją zatrzymać, zacznij dyktować ponownie.",

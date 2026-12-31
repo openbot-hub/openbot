@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "أنت تعدّل رسالة في قائمة الانتظار. احفظ التعديل أو ألغه لتشغيلها.",
   "composer.queueEdit.cancel": "إلغاء التعديل",
+  "composer.queueEdit.discardBody": "أنت تعدّل رسالة أخرى في قائمة الانتظار. ستفقد تغييراتك غير المحفوظة عليها.",
   "composer.feedbackFix.body": "تصحيح البلاغ #{number}. أرسل الطلب، أو ألغِه لإبقاء البلاغ كما هو.",
   "composer.feedbackFix.cancel": "إلغاء",
   "composer.providerWait.offlineTitle": "لا يوجد اتصال بالإنترنت",

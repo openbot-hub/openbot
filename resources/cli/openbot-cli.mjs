@@ -25,7 +25,8 @@ const USAGE = `Usage:
                              [--pause | --resume] [--json]
   openbot-cli routine delete <agent> <routineId> [--json]
 
-<agent> is an agent ID or an agent name. Only agents with Local scripts on are found.
+<agent> is an agent ID or an agent name. Agents with Local scripts set to View only or Full are listed.
+View only allows "list" and "agent avatar"; all other commands require Full.
 A task or an instruction of "-" is read from standard input.
 "agent create" makes a teammate of <agent>: it gets the agent's model, account and access limits.
 A schedule is JSON, for example '{"kind":"daily","time":"09:00"}' or '{"kind":"custom","expression":"0 9 * * 1-5"}'.
@@ -40,7 +41,7 @@ const EXIT = { done: 0, failed: 1, usage: 2, needsPerson: 3, timedOut: 4, unreac
 const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
-/** @typedef {Agent & {avatarVersion?:string, status?:string, turnStartedAt?:string|null, queuedMessages?:number, server?:string}} ListedAgent */
+/** @typedef {Agent & {access?:"view"|"full", avatarVersion?:string, status?:string, turnStartedAt?:string|null, queuedMessages?:number, server?:string}} ListedAgent */
 /** @typedef {{token:string,url:string,folder:string,addedServer?:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,earlierAnswers?:string[],state?:string}} Delivery */
@@ -194,7 +195,10 @@ async function selectAgent(reference) {
   for (const group of [main, added]) {
     const answers = await Promise.all(group.map(readAgents));
     const found = answers.flatMap(({ target, agents }) =>
-      agents.map(({ avatarVersion, status, turnStartedAt, queuedMessages, server, ...agent }) => ({ agent, target })),
+      agents.map(({ access, avatarVersion, status, turnStartedAt, queuedMessages, server, ...agent }) => ({
+        agent,
+        target,
+      })),
     );
     const exact = found.find(({ agent }) => agent.id === reference);
     if (exact) return exact;

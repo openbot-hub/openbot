@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Kuyruktaki bir mesajı düzenliyorsunuz. Çalışmasına izin vermek için düzenlemeyi kaydedin veya iptal edin.",
   "composer.queueEdit.cancel": "Düzenlemeyi iptal et",
+  "composer.queueEdit.discardBody":
+    "Kuyruktaki başka bir mesajı düzenliyorsunuz. O mesajda kaydedilmemiş değişiklikleriniz kaybolacak.",
   "composer.feedbackFix.body":
     "#{number} numaralı rapor düzeltiliyor. İsteği gönderin veya raporu olduğu gibi bırakmak için iptal edin.",
   "composer.feedbackFix.cancel": "İptal",

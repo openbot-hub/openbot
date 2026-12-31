@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Stai modificando un messaggio in coda. Salva o annulla la modifica per farlo procedere.",
   "composer.queueEdit.cancel": "Annulla la modifica",
+  "composer.queueEdit.discardBody":
+    "Stai modificando un altro messaggio in coda. Le modifiche di quel messaggio non ancora salvate andranno perse.",
   "composer.feedbackFix.body":
     "Correzione della segnalazione #{number}. Invia la richiesta, oppure annulla per lasciare la segnalazione com'è.",
   "composer.feedbackFix.cancel": "Annulla",

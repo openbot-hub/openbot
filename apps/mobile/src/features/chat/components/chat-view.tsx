@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import type { ConversationMessage } from "@openbot/contracts/ipc";
+import { type ConversationMessage, latestTurnAnswer } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { serializeSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,7 +27,7 @@ import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
-import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
+import type { ChatThreadActions, ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
 import { DraftedChatComposer } from "@/features/chat/components/drafted-chat-composer";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
@@ -131,6 +131,7 @@ import { ChatQueueButton } from "./chat-queue-button";
 import { ChatSelectionBar } from "./chat-selection-bar";
 import { addPastedFiles, ChatDropTarget } from "./composer-paste-target";
 import { type ComposerVoice, liveVoice } from "./composer-voice";
+import { useChatDictation } from "./use-chat-dictation";
 import type { ChatQueueController } from "./use-chat-queue";
 import {
   openDictationSettings,
@@ -186,6 +187,9 @@ export interface ChatViewProps {
   channelTurnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   activityAccessory?: ReactNode;
   threadMenu?: ChatThreadMenu;
+  threadActions?: ChatThreadActions;
+  threadTitle?: string;
+  starter?: boolean;
   contextMeter?: ComposerContextMeter;
   promptSuggestion?: string | null;
   onPromptSuggestionUsed?: () => void;
@@ -305,6 +309,9 @@ export function ChatView({
   channelTurnSummaries,
   activityAccessory,
   threadMenu,
+  threadActions,
+  threadTitle,
+  starter = true,
   contextMeter,
   promptSuggestion = null,
   onPromptSuggestionUsed,
@@ -489,7 +496,12 @@ export function ChatView({
   useEffect(() => {
     if (liveTurnId) setRunningTurnSeen(liveTurnId);
   }, [liveTurnId]);
-  const turnEndedBeforePage = pageTurnId !== null && runningTurnSeen === pageTurnId && !activity && showsOnline(server);
+  const turnEndedBeforePage =
+    pageTurnId !== null &&
+    runningTurnSeen === pageTurnId &&
+    !activity &&
+    showsOnline(server) &&
+    latestTurnAnswer(conversationMessages ?? [], pageTurnId) !== undefined;
   const conversationTurnId = turnEndedBeforePage ? null : pageTurnId;
   const lastTurnIds = useRef<readonly string[]>(NO_TURN_IDS);
   const turnIds = useMemo(() => {
@@ -820,12 +832,19 @@ export function ChatView({
   const leaveHiddenMessage = useCallback(() => latestDetachedReturn.current(), []);
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
   const serverOnline = showsOnline(server);
-  const dictation = useComposerDictation({
+  const sharedDictation = useChatDictation({
+    target: draftChat,
+    focused: isFocused,
+    enabled: isFocused && canSend && !readOnly && !notice,
+  });
+  const editDictation = useComposerDictation({
     enabled: isFocused && serverOnline && canSend && !readOnly && !notice,
     focused: isFocused,
     readDraft: () => editDraft ?? getComposerDraft(draftChat),
     onDraft: setDraft,
   });
+  const dictation =
+    !sharedDictation.busy && (editDraft !== null || editDictation.busy) ? editDictation : sharedDictation;
   const writable = canSend && !readOnly && !notice;
   const voiceMissing = !speechNative;
   const composerDictation = useComposerDictationWithSettings(dictation);
@@ -1165,6 +1184,7 @@ export function ChatView({
   }, [outbox]);
   const editOutboxMessage = useRef<(clientMessageId: string) => Promise<void>>(async () => {});
   editOutboxMessage.current = async (clientMessageId) => {
+    if (sharedDictation.active) await sharedDictation.finish();
     let restored: OutboxDraft | null;
     const targetId = target.id;
     try {
@@ -1246,14 +1266,17 @@ export function ChatView({
     if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
   };
   const keepWorking = useCallback(() => latestKeepWorking.current(), []);
-  const latestCardReply = useRef<(text: string) => boolean>(() => false);
-  latestCardReply.current = (text) => {
+  const latestCardReply = useRef<(text: string, replyToMessageId: string) => boolean>(() => false);
+  latestCardReply.current = (text, replyToMessageId) => {
     const pending = sendsToQueue || awaitingTurn || outboxMessages.some((message) => message.state !== "sent");
     if (!writable || pending || !mounted.current || !stillShown(target.id)) return false;
-    deliver(text, null, []);
+    deliver(text, replyToMessageId, []);
     return true;
   };
-  const sendCardReply = useCallback((text: string) => latestCardReply.current(text), []);
+  const sendCardReply = useCallback(
+    (text: string, replyToMessageId: string) => latestCardReply.current(text, replyToMessageId),
+    [],
+  );
   const cancelReply = useCallback(() => setReplyTarget(null), []);
   const respondToApproval = useCallback(
     (approval: PendingApproval, decision: ApprovalDecision, scope?: ApprovalScope) =>
@@ -1350,6 +1373,8 @@ export function ChatView({
                 chatBackground={chatBackground}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
+                threadActions={threadActions}
+                title={threadTitle}
               />
               {target.kind === "agent" ? (
                 <ChatBackdropUndo
@@ -1362,12 +1387,7 @@ export function ChatView({
                   foreground={String(foreground)}
                 />
               ) : null}
-              <KeyboardGestureArea
-                style={{ flex: 1 }}
-                textInputNativeID="chat-composer-input"
-                interpolator="ios"
-                enableSwipeToDismiss
-              >
+              <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
                 <ChatMessageList
                   bubbleSurface={chatBackground}
                   swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
@@ -1448,7 +1468,13 @@ export function ChatView({
                   onDismissSelection={dismissSelection}
                   muted={muted}
                   showStarter={
-                    showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
+                    starter &&
+                    showStarter &&
+                    serverOnline &&
+                    canSend &&
+                    ready &&
+                    !activity &&
+                    projectedMessages.length === 0
                   }
                   topInset={insets.top}
                   onRetryHistory={fetchHistory}
@@ -1617,6 +1643,7 @@ export function ChatView({
                     align="center"
                     className="pt-2 text-text-secondary"
                     style={{
+                      backgroundColor: chatBackground,
                       paddingLeft: insets.left + 24,
                       paddingRight: insets.right + 24,
                       paddingBottom: composerBottomGap(insets.bottom) + 6,

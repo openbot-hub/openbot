@@ -193,12 +193,17 @@ export const messages = {
   "settings.busyMessage.title": "Arahkan agen saat bekerja",
   "settings.busyMessage.description":
     "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
+  "settings.agentAvatarStyle.description":
+    "Jika semua agen memiliki gaya yang sama, agen baru dimulai dengan gaya itu. Agen dengan gambar sendiri tetap memakai gambarnya.",
+  "settings.agentAvatarStyle.changed": "Gaya avatar diubah ke {style}",
   "settings.agentDefaults.title": "Pengaturan bawaan",
   "settings.agentDefaults.description":
     "Agen mengikuti pengaturan bawaan ini kecuali jika Anda mengubahnya untuk agen tertentu.",
   "settings.agentDefaults.value": "Bawaan: {value}",
   "settings.agentDefaults.on": "Aktif",
   "settings.agentDefaults.off": "Nonaktif",
+  "settings.agentDefaults.viewOnly": "Hanya lihat",
+  "settings.agentDefaults.full": "Penuh",
   "settings.agentDefaults.followDefault": "Bawaan ({value})",
   "settings.agentDefaults.count": "{on} dari {total} aktif",
   "settings.agentDefaults.open": "Buka {name}",
@@ -560,6 +565,10 @@ export const messages = {
     "Pilih apakah menahan tombol saat berbicara atau menekan sekali untuk mulai dan berhenti.",
   "settings.wisper.mode.hold": "Tahan untuk bicara",
   "settings.wisper.mode.toggle": "Tekan untuk alih",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Pilih mikrofon yang digunakan Wisper untuk merekam.",
+  "settings.wisper.inputDevice.systemDefault": "Bawaan sistem",
+  "settings.wisper.inputDevice.unavailable": "Mikrofon tidak tersedia",
   "settings.wisper.keepMicWarm.title": "Jaga mikrofon tetap siap",
   "settings.wisper.keepMicWarm.description":
     "Menjaga tangkapan audio siap dengan penyangga awal singkat agar kata pertama tidak terpotong.",
@@ -1054,6 +1063,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Server suara Anda membuat balasan lisan.",
   "settings.voice.speech.section": "Balasan lisan",
   "settings.voice.speech.model.description": "Membacakan balasan di komputer ini dalam 31 bahasa.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Suara lokal cepat dalam 14 bahasa, termasuk Mandarin, Persia, dan Arab.",
+  "settings.voice.speech.model.pokka.description":
+    "Suara lokal berkualitas lebih tinggi dalam 24 bahasa, termasuk Mandarin, Kanton, Persia, dan Thai.",
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",

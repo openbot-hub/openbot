@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "הודעה בתור נמצאת בעריכה. יש לשמור את העריכה או לבטל אותה כדי שההודעה תרוץ.",
   "composer.queueEdit.cancel": "ביטול העריכה",
+  "composer.queueEdit.discardBody": "הודעה אחרת בתור נמצאת בעריכה. השינויים שלא נשמרו בה יאבדו.",
   "composer.feedbackFix.body": "מתקנים את הדיווח #{number}. שלחו את הבקשה, או בטלו כדי להשאיר את הדיווח כפי שהוא.",
   "composer.feedbackFix.cancel": "ביטול",
   "composer.providerWait.offlineTitle": "אין חיבור לאינטרנט",

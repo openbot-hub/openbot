@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Brouillons",
   "email.place.sent": "Envoyés",
   "email.place.archive": "Archives",
+  "email.place.junk": "Indésirables",
   "email.place.folder": "Dossier",
   "email.place.tag": "Étiquette",
 
@@ -196,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "Retirer {address}",
   "email.compose.invalidRecipient": "{address} n’est pas une adresse e-mail valide",
   "email.compose.replyAll": "Répondre à tous",
+  "email.compose.replyOnly": "Répondre à {name} seulement",
   "email.compose.attach": "Joindre des fichiers",
   "email.compose.subject": "Objet",
   "email.compose.message": "Message",

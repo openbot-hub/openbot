@@ -12,8 +12,8 @@ import { Effect } from "effect";
 
 import {
   questionPromptMessageId,
-  questionWaitOf,
   reduceThreadWaits,
+  requestWaitOf,
 } from "../apps/mobile/src/features/workspace/model/thread-waits";
 import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -41,6 +41,8 @@ const KEY = "e2e-key-value-4be1c0d7";
 const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
 const NEW_VAULT_KEY = "e2e-vault-key-changed-c3f8";
+const SHARED_KEY_NOTE =
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 const REVERSING_CIPHER = {
   encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
   decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
@@ -362,7 +364,7 @@ try {
       const listed = await Effect.runPromise(keys.list("agent-3"));
       assert.deepEqual(listed, [
         { name: "GITHUB_TOKEN", path: join(vaultFolder, "agent-3", "GITHUB_TOKEN"), source: "vault" },
-        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY") },
+        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY"), note: SHARED_KEY_NOTE },
       ]);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "OPENAI_API_KEY"), "utf8"), KEY);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "GITHUB_TOKEN"), "utf8"), VAULT_KEY);
@@ -1286,7 +1288,7 @@ try {
     const [waitingItem] = needsYou();
     const asked = events.findLast((event) => event.type === "prompt");
     assert.ok(waitingItem && asked, "the open form is not in the Needs you list");
-    const wait = questionWaitOf(
+    const wait = requestWaitOf(
       reduceThreadWaits([], asked, () => false),
       waitingItem.id,
     );

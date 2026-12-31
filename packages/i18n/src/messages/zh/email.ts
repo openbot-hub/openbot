@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "草稿",
   "email.place.sent": "已发送",
   "email.place.archive": "归档",
+  "email.place.junk": "垃圾邮件",
   "email.place.folder": "文件夹",
   "email.place.tag": "标签",
 
@@ -193,6 +194,7 @@ export const messages = {
   "email.compose.removeRecipient": "移除 {address}",
   "email.compose.invalidRecipient": "{address} 不是有效的邮箱地址",
   "email.compose.replyAll": "全部回复",
+  "email.compose.replyOnly": "仅回复 {name}",
   "email.compose.attach": "附加文件",
   "email.compose.subject": "主题",
   "email.compose.message": "正文",

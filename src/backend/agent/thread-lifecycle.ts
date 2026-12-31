@@ -117,6 +117,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { isPeerMcpServer } from "./mcp-task-access";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import type { MissingChatTools } from "./missing-chat-tools";
+import { codexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
 import { isProviderTimeout } from "./provider-status";
 import { newestFiles, REFUSED_SOUND_NOTE, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
@@ -155,7 +156,7 @@ const logger = createOpenBotLogger("thread-lifecycle");
 
 const CODEX_MCP_ADAPTER_VERSION = 10;
 
-const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, read: null };
+const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, turnedOff: {}, transports: {}, read: null };
 
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
@@ -664,14 +665,10 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
     config: McpServerConfig,
   ) {
-    const relayCodexStdio = codexSandboxMode(agent) === "danger-full-access";
-    const own = yield* Effect.result(
-      this.codexOwnServersEffect(client, configs, this.#toolRuntimes(), relayCodexStdio),
-    );
+    const own = yield* Effect.result(this.codexOwnServersEffect(client, configs, this.#toolRuntimes()));
     if (Result.isFailure(own)) return null;
     return (
-      client.sessionMcpServerName?.(config, agent.workspacePath) ??
-      codexMcpServerKey(config, own.success.transports, relayCodexStdio)
+      client.sessionMcpServerName?.(config, agent.workspacePath) ?? codexMcpServerKey(config, own.success.transports)
     );
   });
 
@@ -939,7 +936,10 @@ export class ThreadLifecycle {
     if (inVain || refreshPending) this.#promisedChatTools.set(key, { threadId, config, refreshes, tools, inVain });
     const allTools = tools.length === usable.length;
     if (chat === "starting" || (chat === "retrying" && !inVain)) return { state: "starting", tools, allTools };
-    return { state: refreshPending && !inVain ? "next_message" : "missing", tools, allTools };
+    if (refreshPending && !inVain) return { state: "next_message", tools, allTools };
+    const error = isMcpStart(chat) ? (client.mcpStartError?.(externalThreadId, found.serverKey) ?? null) : null;
+    const startReason = error === null ? undefined : codexMcpFailureText(codexMcpFailureKind(error), config.name);
+    return { state: "missing", tools, allTools, ...(startReason ? { startReason } : {}) };
   }).bind(this);
 
   readonly forgetKeptToolPromises = Effect.fn("ThreadLifecycle.forgetKeptToolPromises")(function* (
@@ -1563,8 +1563,7 @@ export class ThreadLifecycle {
     const mcpServers = this.#agentMcpServersForScope(agent, mcpTask, mcpTaskApps);
     const toolRuntimes = this.#toolRuntimes();
     const cliServers = cliMcpServers(client, mcpServers);
-    const relayCodexStdio = codexSandboxMode(agent) === "danger-full-access";
-    const own = yield* this.codexOwnServersEffect(client, cliServers, toolRuntimes, relayCodexStdio);
+    const own = yield* this.codexOwnServersEffect(client, cliServers, toolRuntimes);
     const environment = client.onRunner ? {} : this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
     const proxy = client.provider === "codex" ? yield* this.#proxyFingerprint(cliServers) : null;
@@ -1667,7 +1666,7 @@ export class ThreadLifecycle {
     const prepared = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         if (client.provider === "codex") {
-          const approvals = this.#toolApprovals(mcpServers, own, codexSandboxMode(agent) === "danger-full-access");
+          const approvals = this.#toolApprovals(mcpServers, own);
           yield* this.#writeToolManifest(
             externalThreadId,
             this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy),
@@ -1858,24 +1857,23 @@ export class ThreadLifecycle {
     ThreadOperationFailed
   > {
     if (client.provider !== "codex") return {};
-    const relayStdio = codexSandboxMode(agent) === "danger-full-access";
     const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agent.id).pipe(
       toThreadOperationFailed,
     );
     const { servers, dropped, relays } = yield* threadStep(() =>
-      codexMcpServers(usable, own.transports, this.#mcpReconnect, relayStdio),
+      codexMcpServers(usable, own.transports, this.#mcpReconnect),
     );
     this.#hooks.reportMcpDrops(client.provider, dropped);
     this.#hooks.recordCodexMcpKeys(
       client,
       new Map(
         configs
-          .map((server) => [server.id, codexMcpServerKey(server, own.transports, relayStdio)] as const)
+          .map((server) => [server.id, codexMcpServerKey(server, own.transports)] as const)
           .filter(([, key]) => Object.hasOwn(servers, key)),
       ),
     );
     const route = yield* codexModelRoute(client);
-    const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
+    const mcpServers = codexThreadMcpServers(own, servers, route.routesToOpenai);
     return {
       ...(Object.keys(relays).length > 0 ? { openBotMcpRelays: relays } : {}),
       config: {
@@ -1917,11 +1915,10 @@ export class ThreadLifecycle {
     client: AgentClient,
     configs: readonly McpServerConfig[],
     toolRuntimes: McpToolRuntimes,
-    relayStdio: boolean,
   ): Effect.fn.Return<CodexOwnServers, ThreadOperationFailed> {
     if (client.provider !== "codex") return NO_CODEX_OWN_SERVERS;
     const usable = yield* usableMcpServers(configs, toolRuntimes).pipe(toThreadOperationFailed);
-    const servers = (own: CodexOwnTransports) => codexMcpServers(usable, own, () => 0, relayStdio).servers;
+    const servers = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;
     return yield* codexDisabledServers(() => readCodexMcpConfig(client, servers).pipe(toMcpShapeFailed)).pipe(
       Effect.catch((failure) => {
         if (Object.keys(servers({})).length === 0) return Effect.succeed(NO_CODEX_OWN_SERVERS);
@@ -2031,7 +2028,7 @@ export class ThreadLifecycle {
       savedLogins: capabilities.savedLogins,
     };
     return {
-      dynamicTools: visibleDynamicTools(client.provider, dynamicCaps),
+      dynamicTools: visibleDynamicTools(client.provider, dynamicCaps, client.openCodeExecute?.(agent.model) === true),
       ...(client.provider === "claude" ? { directTools: capabilities } : {}),
     };
   }
@@ -2045,13 +2042,9 @@ export class ThreadLifecycle {
     ];
   }
 
-  #toolApprovals(
-    configs: readonly McpServerConfig[],
-    { disabled, transports }: CodexOwnServers,
-    relayStdio: boolean,
-  ): CodexToolApprovals {
+  #toolApprovals(configs: readonly McpServerConfig[], { disabled, transports }: CodexOwnServers): CodexToolApprovals {
     return configs.map((config) => {
-      const key = codexMcpServerKey(config, transports, relayStdio);
+      const key = codexMcpServerKey(config, transports);
       return [key, disabled[key]?.tools ?? {}];
     });
   }
@@ -2117,6 +2110,7 @@ export class ThreadLifecycle {
           agent.excludedFolders,
           agent.computerUse,
           agent.allowAutomation,
+          agent.automationLevel,
           agent.quickAcknowledgement,
           agentMemoryChoice(agent),
           this.#agentContextUpdates(client) ? null : agent.model,
@@ -2318,12 +2312,11 @@ export class ThreadLifecycle {
     yield* checkAgentFolders(agent);
     const configs = cliMcpServers(client, yield* this.#agentMcpServers(agent, publicThreadId));
     const toolRuntimes = this.#toolRuntimes();
-    const relayCodexStdio = codexSandboxMode(agent) === "danger-full-access";
-    const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes, relayCodexStdio);
+    const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
     const proxy = yield* this.#proxyFingerprint(configs);
     const environment = client.onRunner ? {} : this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
-    const approvals = this.#toolApprovals(configs, own, relayCodexStdio);
+    const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
     const [storedFingerprint, storedApprovals, ...storedTexts] = stored.success.split("\n");
     const fingerprintWith = (
@@ -2635,12 +2628,7 @@ export class ThreadLifecycle {
         agent,
         client,
         cliMcpServers(client, configs),
-        yield* this.codexOwnServersEffect(
-          client,
-          cliMcpServers(client, configs),
-          toolRuntimes,
-          codexSandboxMode(agent) === "danger-full-access",
-        ),
+        yield* this.codexOwnServersEffect(client, cliMcpServers(client, configs), toolRuntimes),
         toolRuntimes,
         client.onRunner ? {} : this.#agentEnvironment(agent.id),
         workspace.runtimeWorkspaceRoots,
