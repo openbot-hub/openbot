@@ -172,8 +172,9 @@ export const latestInstructionsFile = Effect.fn("WorkspaceInstructions.latest")(
   workspace: string,
   cliReads: readonly AgentInstructionFileName[],
   lastRead: InstructionsFileContent | null,
-): Effect.fn.Return<InstructionsFileContent | null> {
+): Effect.fn.Return<InstructionsFileContent | null | undefined> {
   const file = yield* promptInstructionsFile(workspace, cliReads);
+  if (file && cliReads.includes(file.fileName)) return undefined;
   if (file) return file.readByCli && lastRead === null ? null : file;
   if (yield* entryMissing(workspace)) return lastRead;
   const missing = yield* missingInstructionFileNames(workspace);

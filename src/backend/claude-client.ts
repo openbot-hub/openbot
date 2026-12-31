@@ -1556,7 +1556,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const lastRead = this.#turnContext.lastInstructionsFile(threadId);
     const cliReads = config.workspaceOnly ? [] : agentProviderDescriptor("claude").workspaceInstructionFiles;
     const latest =
-      lastRead === undefined ? null : await Effect.runPromise(latestInstructionsFile(config.cwd, cliReads, lastRead));
+      lastRead === undefined
+        ? undefined
+        : await Effect.runPromise(latestInstructionsFile(config.cwd, cliReads, lastRead));
     return claudeHookContextParts(this.#turnContext.restoreAfterCompaction(threadId, latest));
   }
 
