@@ -222,6 +222,8 @@ function meetEvent(message: MeetMessage, body: string) {
     return "live";
 }
 
+const pendingFallbackModel = new WeakSet<MeetTranscript<unknown>>();
+
 export function appendMeetMessage<Line extends MeetMessage>(
   previous: MeetTranscript<Line> | undefined,
   message: Line,
@@ -248,15 +250,16 @@ export function appendMeetMessage<Line extends MeetMessage>(
   };
   call.ids.push(message.id);
   call.lastMessageAt = message.createdAt ?? call.lastMessageAt;
+  const afterFallback = pendingFallbackModel.delete(call);
   if (typeof event === "object" && event.kind !== "joining") {
     if (event.kind === "thread") call.taskId = event.taskId;
     else if (event.kind === "model") {
       call.modelId = event.modelId;
-      call.modelFallback = false;
+      call.modelFallback = afterFallback && event.modelId === DEFAULT_MEET_MODEL_ID;
     } else if (event.kind === "model-fallback") {
-      if (call.modelId !== "parakeet-tdt-0.6b-v3" && call.modelId !== DEFAULT_MEET_MODEL_ID)
-        call.modelId = "parakeet-tdt-0.6b-v3";
+      call.modelId = "parakeet-tdt-0.6b-v3";
       call.modelFallback = true;
+      pendingFallbackModel.add(call);
     } else if (event.kind === "interrupted") {
       call.interrupted ??= [];
       if (!call.interrupted.some((item) => item.id === event.id))
