@@ -637,6 +637,8 @@ export const messages = {
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש הודעה ריקה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.duplicateToolResult":
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש שתי תוצאות לקריאה אחת לכלי. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.incompleteToolCall":
+    "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש קריאה לא שלמה לכלי. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexHistoryItemMissing":
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי פריט בהיסטוריה השמורה שלו חסר. OpenBot התחיל סשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexHistoryStepIncomplete":

@@ -597,6 +597,8 @@ export const messages = {
     "已保存的历史记录中有一条空消息，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
   "error.provider.duplicateToolResult":
     "已保存的历史记录中，同一次工具调用有两个结果，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
+  "error.provider.incompleteToolCall":
+    "已保存的历史记录中，有一次工具调用不完整，因此模型未接受此聊天。OpenBot 已带着聊天记录开启新的 {provider} 会话，请重试。",
   "error.provider.codexHistoryItemMissing":
     "Codex 保存的历史记录中缺少一项内容，因此无法继续此聊天。OpenBot 已带着聊天记录开启新的 Codex 会话，请重试。",
   "error.provider.codexHistoryStepIncomplete":
