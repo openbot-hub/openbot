@@ -3245,7 +3245,7 @@ for Glide. With the automatic choice, Glide uses Claude, Codex or Gemini on that
 of them fails, OpenBot can send the same request and picture to another available one. If you
 choose a model, OpenBot uses only the provider of that model. It does not need a chat agent. The server records usage separately for Glide.
 OpenBot can prepare an empty session on the Codex or Claude account. A preparation request to a
-joined server identifies Glide and can include the model and Fast mode setting. It
+joined server identifies Glide and can include the model and speed setting. It
 contains no chat agent ID, request text, audio or picture.
 You can type a request or turn on only the microphone. OpenBot can show its pointer,
 check that it heard you and change the size or color of a reply without a model request.

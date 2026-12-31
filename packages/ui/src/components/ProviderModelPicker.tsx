@@ -6,6 +6,7 @@ import type {
   AgentProviderId,
   AgentProviderStatus,
   AgentReasoningEffort,
+  AgentSpeed,
   AgentStatus,
   ClientAgentModelOption,
   CustomAgentSummary,
@@ -83,6 +84,7 @@ import {
   splitServiceName,
 } from "./provider-model-options";
 import { RunnerChoice, type RunnerChoiceView } from "./RunnerChoice";
+import { SpeedSelect, speedName } from "./SpeedSelect";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
 
 export interface ProviderModelScope {
@@ -740,15 +742,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     if (!accounts.length || (railPool(props.provider) && currentAccount() === null)) return null;
     return providerAccountName(t, accounts, currentAccount() ?? DEFAULT_PROVIDER_ACCOUNT_ID);
   };
-  const savedSpeed = (): Speed =>
+  const savedSpeed = (): AgentSpeed =>
     props.fastMode !== true ? "standard" : props.ultrafast === true ? "ultrafast" : "fast";
-  const speed = (): Speed => {
+  const speed = (): AgentSpeed => {
     const model = selectedModel();
     const saved = savedSpeed();
     if (saved === "standard" || !model?.fastServiceTier) return "standard";
     return saved === "ultrafast" && model.ultrafastServiceTier ? "ultrafast" : "fast";
   };
-  const triggerSpeed = (): Speed => {
+  const triggerSpeed = (): AgentSpeed => {
     if (props.foreignProvider !== undefined) return "standard";
     if (selectedFixed()?.fast === true) return "fast";
     return props.onFastModeChange ? speed() : "standard";
@@ -1514,38 +1516,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     <Show when={ownsSelection() && selectedModel()?.fastServiceTier && props.onFastModeChange}>
                       <div class="provider-model-effort">
                         <span>{t("provider.picker.speed")}</span>
-                        <Select<SpeedOption>
+                        <SpeedSelect
                           class="provider-model-effort-select"
-                          options={selectedModel()?.ultrafastServiceTier ? ALL_SPEEDS : FAST_SPEEDS}
-                          optionValue="id"
-                          optionTextValue={(option) => speedName(option.id, t)}
-                          value={SPEED_OPTIONS[speed()]}
-                          sameWidth={false}
-                          placement="bottom-end"
+                          contentClass="provider-model-effort-content"
+                          speed={speed()}
+                          savedSpeed={savedSpeed()}
+                          ultrafast={Boolean(selectedModel()?.ultrafastServiceTier)}
                           disabled={speedLocked()}
-                          onChange={(option) => {
-                            if (!option || option.id === savedSpeed() || speedLocked()) return;
-                            props.onFastModeChange?.(option.id !== "standard", option.id === "ultrafast");
-                          }}
-                          itemComponent={(item) => (
-                            <SelectItem item={item.item} class="provider-model-speed-item">
-                              <span class="provider-model-speed-name">{speedName(item.item.rawValue.id, t)}</span>
-                              <Text variant="caption" tone="muted">
-                                {t(SPEED_TEXT[item.item.rawValue.id])}
-                              </Text>
-                            </SelectItem>
-                          )}
-                        >
-                          <SelectTrigger size="sm" aria-label={t("provider.picker.speed")}>
-                            <SelectValue<SpeedOption>>
-                              {(state) => {
-                                const option = state.selectedOption();
-                                return option ? speedName(option.id, t) : null;
-                              }}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent class="provider-model-effort-content provider-model-speed-content" />
-                        </Select>
+                          onChange={(next) => props.onFastModeChange?.(next !== "standard", next === "ultrafast")}
+                        />
                       </div>
                     </Show>
                     <Show when={props.scope}>
@@ -1638,35 +1617,6 @@ function fixedModelSettingsText(settings: FixedModelSettings | null, t: AppTrans
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-type Speed = "standard" | "fast" | "ultrafast";
-
-interface SpeedOption {
-  id: Speed;
-}
-
-const SPEED_OPTIONS: Record<Speed, SpeedOption> = {
-  standard: { id: "standard" },
-  fast: { id: "fast" },
-  ultrafast: { id: "ultrafast" },
-};
-const FAST_SPEEDS: SpeedOption[] = [SPEED_OPTIONS.standard, SPEED_OPTIONS.fast];
-const ALL_SPEEDS: SpeedOption[] = [...FAST_SPEEDS, SPEED_OPTIONS.ultrafast];
-
-const SPEED_NAME: Record<Speed, AppTextKey> = {
-  standard: "provider.picker.standard",
-  fast: "provider.picker.fast",
-  ultrafast: "provider.picker.ultrafast",
-};
-const SPEED_TEXT: Record<Speed, AppTextKey> = {
-  standard: "provider.picker.standardText",
-  fast: "provider.picker.fastText",
-  ultrafast: "provider.picker.ultrafastText",
-};
-
-function speedName(speed: Speed, t: AppTranslate): string {
-  return t(SPEED_NAME[speed]);
 }
 
 interface EffortChoice {

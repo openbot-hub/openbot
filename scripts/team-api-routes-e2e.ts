@@ -970,6 +970,7 @@ import { ROUTINE_THREAD_TURN_CAPABILITY } from "@openbot/contracts/team-protocol
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   GLIDE_CAPABILITY,
+  GLIDE_SPEED_CAPABILITY,
   SCREEN_ASSISTANT_CANCEL_ROUTE,
   SCREEN_ASSISTANT_EDIT_LIMIT,
   SCREEN_ASSISTANT_IMAGE_LIMIT,
@@ -24974,7 +24975,7 @@ try {
         isDeepStrictEqual(linkedRun.linkedFailure, linkedFailureRun("routine-ada", "agent-grace").linkedFailure) &&
         unlinkedRun?.status === "succeeded" &&
         !("linkedFailure" in unlinkedRun) &&
-        list(field(compatibility.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY) &&
         !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY),
       [summary(linked), summary(older)],
     );
@@ -26486,6 +26487,27 @@ try {
           isDeepStrictEqual(callsOf("prepareScreenAssistant").at(-1), [preferences]) &&
           isDeepStrictEqual(callsOf("screenAssistantStep").at(-1), [json]),
         [summary(prewarm), summary(step)],
+      );
+      const ultrafast = { ...preferences, ultrafast: true };
+      const fastStep = { ...json, ...ultrafast };
+      const fastPrepare = await call("POST", SCREEN_ASSISTANT_PREPARE_ROUTE, { ...admin, json: ultrafast });
+      const fastAnswer = await call("POST", SCREEN_ASSISTANT_ROUTE, {
+        ...admin,
+        json: stepCodec.request({ requestId: "ultrafast-1", step: fastStep }),
+      });
+      const invalidSpeed = await call("POST", SCREEN_ASSISTANT_PREPARE_ROUTE, {
+        ...admin,
+        json: { ...preferences, ultrafast: "yes" },
+      });
+      check(
+        "the host advertises the Glide speed, passes Ultrafast to the model and refuses an invalid speed",
+        list(field(compatibility.body, "capabilities")).includes(GLIDE_SPEED_CAPABILITY) &&
+          fastPrepare.status === 200 &&
+          fastAnswer.status === 200 &&
+          invalidSpeed.status === 400 &&
+          isDeepStrictEqual(callsOf("prepareScreenAssistant").at(-1), [ultrafast]) &&
+          isDeepStrictEqual(callsOf("screenAssistantStep").at(-1), [fastStep]),
+        [summary(fastPrepare), summary(fastAnswer), summary(invalidSpeed)],
       );
     } finally {
       agents.push(...savedAgents);

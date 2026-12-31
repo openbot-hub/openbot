@@ -46,6 +46,7 @@
     "./components/SearchPicker": "./src/components/SearchPicker.tsx",
     "./components/RunnerChoice": "./src/components/RunnerChoice.tsx",
     "./components/RunnerIcon": "./src/components/RunnerIcon.tsx",
+    "./components/SpeedSelect": "./src/components/SpeedSelect.tsx",
     "./components/SwapLabel": "./src/components/SwapLabel.tsx",
     "./components/TypingDots": "./src/components/TypingDots.tsx",
     "./components/createScrollFades": "./src/components/createScrollFades.ts",

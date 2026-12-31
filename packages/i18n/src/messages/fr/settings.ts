@@ -563,8 +563,9 @@ export const messages = {
   "settings.glide.model.description":
     "Glide utilise un modèle du serveur actif. Vous n’avez pas besoin d’un agent de discussion.",
   "settings.glide.model.automatic": "Automatique",
-  "settings.glide.fastMode.title": "Mode rapide",
-  "settings.glide.fastMode.description": "Le modèle répond plus tôt et utilise davantage l'usage de votre forfait.",
+  "settings.glide.speed.title": "Vitesse",
+  "settings.glide.speed.description":
+    "Une vitesse plus élevée répond plus tôt et utilise davantage l'usage de votre forfait.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dictez du texte dans n'importe quelle app sur cet ordinateur avec un raccourci.",
   "settings.wisper.enable.title": "Activer Wisper",

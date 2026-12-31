@@ -9,6 +9,7 @@ import {
   parseScreenAssistantStep,
   SCREEN_ASSISTANT_PROVIDERS,
   SCREEN_ASSISTANT_REPLY_LIMIT,
+  type ScreenAssistantPreparation,
 } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
@@ -1015,6 +1016,15 @@ async function checkWarmThreads() {
   const fast = screenAssistantModel({ provider: "codex", model: terra.id }, [terra], { fastMode: true });
   const standard = screenAssistantModel({ provider: "codex", model: terra.id }, [terra], { fastMode: false });
   assert.ok(fast && standard);
+  const sol = { ...glideModel("codex", "gpt-6.2-sol", "priority"), ultrafastServiceTier: "ultrafast" };
+  const tier = (model: AgentModelOption, choice: ScreenAssistantPreparation) =>
+    screenAssistantModel({ provider: "codex", model: model.id }, [model], choice)?.fastServiceTier;
+  const ultrafast = { fastMode: true, ultrafast: true };
+  assert.equal(tier(sol, { ...ultrafast, model: sol.id }), "ultrafast");
+  assert.equal(tier(sol, { fastMode: true, model: sol.id }), "priority");
+  assert.equal(tier(sol, { ...ultrafast, fastMode: false, model: sol.id }), undefined);
+  assert.equal(tier(sol, ultrafast), "priority");
+  assert.equal(tier(terra, { ...ultrafast, model: terra.id }), "priority");
 
   const script = new ProviderScript();
   const clients: FakeScreenClient[] = [];

@@ -536,9 +536,9 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide gebruikt een model op de actieve server. Je hebt geen chatagent nodig.",
   "settings.glide.model.automatic": "Automatisch",
-  "settings.glide.fastMode.title": "Snelle modus",
-  "settings.glide.fastMode.description":
-    "Het model antwoordt eerder en gebruikt meer van het gebruik van je abonnement.",
+  "settings.glide.speed.title": "Snelheid",
+  "settings.glide.speed.description":
+    "Een hogere snelheid antwoordt eerder en gebruikt meer van het gebruik van je abonnement.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dicteer tekst in elke app op deze computer met een sneltoets.",
   "settings.wisper.enable.title": "Wisper inschakelen",

@@ -165,10 +165,12 @@ export function screenAssistantModel(
   for (const id of [choice.model, fallback]) {
     const model = models.find((option) => option.provider === provider && option.id === id);
     if (!model) continue;
-    const { fastServiceTier, ...settings } = model;
+    const { fastServiceTier, ultrafastServiceTier, ...settings } = model;
+    const chosenUltrafast = choice.ultrafast === true && id === choice.model;
+    const serviceTier = (chosenUltrafast && ultrafastServiceTier) || fastServiceTier;
     return {
       ...settings,
-      ...(provider === "codex" && fast && fastServiceTier ? { fastServiceTier } : {}),
+      ...(provider === "codex" && fast && serviceTier ? { fastServiceTier: serviceTier } : {}),
       defaultReasoningEffort: model.supportedReasoningEfforts.includes("low") ? "low" : model.defaultReasoningEffort,
     };
   }

@@ -512,8 +512,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Glide model and replies",
     place: `Desktop app only (main window): ${APP} > Glide.`,
     about:
-      "Choose which AI model Glide uses on the active server (Automatic or specific model), Codex Fast mode, Speak replies aloud, and reply Text size and Text color.",
-    words: "glide model fast mode speak replies text size color",
+      "Choose which AI model Glide uses on the active server (Automatic or specific model), Codex Speed (Standard, Fast or Ultrafast), Speak replies aloud, and reply Text size and Text color.",
+    words: "glide model speed fast ultrafast mode speak replies text size color",
   },
   "wisper.enable": {
     title: "Wisper",
