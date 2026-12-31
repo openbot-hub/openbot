@@ -59,7 +59,7 @@ import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
-import { askedAction, askedAppName, type McpAsker } from "./mcp-asker";
+import { askedAction, askedAppName, type McpAsker, shownName } from "./mcp-asker";
 import { openBotToolResult } from "./openbot-tool-result";
 
 const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
@@ -195,22 +195,21 @@ export function promptQuestions(params: unknown): AgentPromptQuestion[] {
     }));
 }
 
-function delegatedConsentQuestion(params: unknown, serverName: string, asker: McpAsker): AgentPromptQuestion {
-  const app = askedAppName(serverName, asker);
+function appConsentQuestion(params: unknown, serverName: string, app: string, asker: McpAsker): AgentPromptQuestion {
   const canRemember = getArray(getRecord(params, "_meta"), "persist").includes("always");
   return {
     id: MCP_ELICITATION_DECISION_QUESTION_ID,
     header: app.slice(0, INPUT_LIMITS.promptHeader),
-    question: sourceText("status.agent.delegatedAppQuestion", { model: asker.model, app }).slice(
+    question: sourceText("status.agent.appConsentQuestion", { name: shownName(asker.name), app: shownName(app) }).slice(
       0,
       INPUT_LIMITS.promptQuestion,
     ),
     detail: askedAction(params, serverName, asker),
     isSecret: false,
     options: [
-      { label: MCP_ELICITATION_ALLOW_ONCE, description: sourceText("status.agent.delegatedAppAllowOnceDetail") },
+      { label: MCP_ELICITATION_ALLOW_ONCE, description: sourceText("status.agent.appConsentAllowOnceDetail") },
       ...(canRemember ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: allowAlwaysDetail(params, app) }] : []),
-      { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.delegatedAppDeclineDetail") },
+      { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.appConsentDeclineDetail") },
     ],
   };
 }
@@ -220,8 +219,13 @@ function elicitationConsentQuestion(
   serverName: string | null,
   asker?: McpAsker,
 ): AgentPromptQuestion | null {
-  if (asker && serverName && serverName !== CODEX_APPS_MCP_SERVER_NAME && mcpToolCallConsent(params))
-    return delegatedConsentQuestion(params, serverName, asker);
+  if (asker && serverName && mcpToolCallConsent(params) && getString(getRecord(params, "_meta"), "tool_name")) {
+    const app =
+      serverName === CODEX_APPS_MCP_SERVER_NAME
+        ? getString(getRecord(params, "_meta"), "connector_name")?.trim()
+        : askedAppName(serverName, asker);
+    if (app) return appConsentQuestion(params, serverName, app, asker);
+  }
   const message = getString(params, "message")?.trim();
   if (!message) return null;
   const subject = serverName === COMPUTER_USE_MCP_SERVER_NAME ? "Computer Use" : (serverName ?? "this plugin");

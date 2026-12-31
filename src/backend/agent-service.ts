@@ -2407,6 +2407,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         approve: (agentId, hostname) => this.#memories.allowSecurityChecks(agentId, hostname),
       },
       agentName: (agentId) => store.get(agentId)?.name,
+      mcpAsker: (agentId) => {
+        const agent = store.get(agentId);
+        return agent
+          ? {
+              name: agent.name,
+              servers: this.enabledMcpServers(agentId).map(({ name }) => name),
+              redact: (text) => this.#mcp.redactForAgent(text),
+            }
+          : undefined;
+      },
       taskTitle: (agentId, publicThreadId) => {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId !== null && this.#tasks.has(agentId, taskId)

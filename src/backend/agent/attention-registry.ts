@@ -1201,6 +1201,7 @@ export interface AttentionRegistryOptions {
   nearWallet?: NearWallet | null | undefined;
   securityChecks?: SecurityCheckApprovals | undefined;
   agentName?(agentId: string): string | undefined;
+  mcpAsker?(agentId: string): McpAsker | undefined;
   taskTitle?(agentId: string, publicThreadId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
@@ -1270,6 +1271,7 @@ export class AttentionRegistry {
   readonly #nearWallet: NearWallet | null;
   readonly #securityChecks: SecurityCheckApprovals | null;
   readonly #agentName: (agentId: string) => string | undefined;
+  readonly #mcpAsker: (agentId: string) => McpAsker | undefined;
   readonly #taskTitle: (agentId: string, publicThreadId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
@@ -1335,6 +1337,7 @@ export class AttentionRegistry {
     this.#nearWallet = options.nearWallet ?? null;
     this.#securityChecks = options.securityChecks ?? null;
     this.#agentName = options.agentName ?? (() => undefined);
+    this.#mcpAsker = options.mcpAsker ?? (() => undefined);
     this.#taskTitle = options.taskTitle ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
@@ -4214,7 +4217,7 @@ export class AttentionRegistry {
     const questions = mcpElicitationQuestions(
       request.params,
       Boolean(appSignIn && this.#continuedAppSignIns.has(appSignIn)),
-      asker,
+      asker ?? (owner ? this.#mcpAsker(owner.agentId) : undefined),
     );
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });

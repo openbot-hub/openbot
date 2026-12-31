@@ -1123,7 +1123,7 @@ export class DelegatedSubagentRunner {
     onStep: (step: ConversationSubagentStep) => void,
   ) {
     const instructions = childInstructions(role, useTools, readOnly, apps);
-    const asker = offersApps(apps) ? { model: model.name, servers: appServers.map(({ name }) => name) } : null;
+    const asker = offersApps(apps) ? { name: model.name, servers: appServers.map(({ name }) => name) } : null;
     const completion = yield* Effect.forkChild(
       this.#awaitChildTurn(client, parent, sharedRoot, useTools, readOnly, asker, active, onStep),
       { startImmediately: true },

@@ -1,11 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 import { cutWithSign } from "../model-text-limit";
 import { getRecord, getString } from "../protocol";
 
 export interface McpAsker {
-  readonly model: string;
+  readonly name: string;
   readonly servers: readonly string[];
   readonly redact: (text: string) => string;
 }
@@ -23,7 +24,12 @@ export function readableToolName(tool: string, server: string): string {
   return shown || tool;
 }
 
+export function shownName(name: string): string {
+  return shownLine(name, LONGEST_NAME * 2);
+}
+
 export function askedAppName(server: string, asker: McpAsker): string {
+  if (server === COMPUTER_USE_MCP_SERVER_NAME) return "Computer Use";
   return asker.servers.find((name) => providerMcpServerName(name) === server) ?? server;
 }
 

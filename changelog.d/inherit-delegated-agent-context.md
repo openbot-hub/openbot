@@ -7,6 +7,11 @@
   as the title and text of a new note. A model that cannot ask gets no apps and tells the agent. An
   agent on a joined server needs the new version on that server.
 
+### Changed
+
+- When a ChatGPT agent asks to use an app, the question names the agent and the app, and shows what
+  the agent will do. Before, it showed technical text such as `run tool "create_note"`.
+
 ### Fixed
 
 - The question of an agent that wants to use an app is in the language of OpenBot, not only its
