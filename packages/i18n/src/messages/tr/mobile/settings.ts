@@ -308,7 +308,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server} bildirim ayarları yüklenemedi.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Bu telefonda sessiz",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Bu sessize almaları daha önce ayarladın. Yalnızca bu telefonda geçerlidir. Yeni sessize almayı “İstisnalar” bölümünde ayarla.",
+    "Bu sessize almaları daha önce ayarladın. Yalnızca bu telefonda geçerlidir. Yeni duraklatmayı “İstisnalar” bölümünde ayarla.",
   "mobile.settings.notificationRules.legacyTitle": "Eski sunucular",
   "mobile.settings.notificationRules.head.agent": "{server} üzerindeki ajan",
   "mobile.settings.notificationRules.head.server": "Sunucu",

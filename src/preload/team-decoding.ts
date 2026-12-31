@@ -280,7 +280,6 @@ function serverNotificationChoice(value: unknown): ServerNotificationChoice {
     own,
     fallback,
     pause: pause && { until: nullableNumber(pause, "until") },
-    everythingPausedUntil: nullableNumber(value, "everythingPausedUntil"),
   };
 }
 
@@ -288,6 +287,7 @@ function server(summary: DynamicRecord): ServerSummary {
   const {
     notificationLevel,
     notificationChoice,
+    everythingPausedUntil,
     kind,
     state,
     role,
@@ -363,6 +363,9 @@ function server(summary: DynamicRecord): ServerSummary {
     notificationsMutedUntil: nullableNumber(summary, "notificationsMutedUntil"),
     notificationLevel,
     ...(notificationChoice === undefined ? {} : { notificationChoice: serverNotificationChoice(notificationChoice) }),
+    ...(everythingPausedUntil === undefined
+      ? {}
+      : { everythingPausedUntil: requiredNumber(summary, "everythingPausedUntil") }),
     id: requiredString(summary, "id"),
     name: requiredString(summary, "name"),
     kind,

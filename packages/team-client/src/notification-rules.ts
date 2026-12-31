@@ -11,6 +11,7 @@ import type {
   NotificationScope,
   ServerNotificationChoice,
   ServerNotificationLevel,
+  ServerSummary,
 } from "@openbot/contracts/ipc";
 import {
   ALL_NOTIFICATION_DEVICES,
@@ -307,8 +308,19 @@ export function serverNotificationChoice(rules: NotificationRules, now: number):
     own: server && server.level !== "default" ? server.level : null,
     fallback: choiceForKinds(rules.defaults.kinds),
     pause: mute ? { until: mute.until } : null,
-    everythingPausedUntil: notificationsPausedUntil(rules, now),
   };
+}
+
+export function ownServerPause(
+  server: Pick<
+    ServerSummary,
+    "everythingPausedUntil" | "notificationChoice" | "notificationsMuted" | "notificationsMutedUntil"
+  >,
+): { until: number | null } | null {
+  if (server.notificationChoice?.pause) return server.notificationChoice.pause;
+  const until = server.notificationsMutedUntil;
+  if (!server.notificationsMuted || (until !== null && until === server.everythingPausedUntil)) return null;
+  return { until };
 }
 
 export function silentServerMute(rules: NotificationRules, now: number): NotificationMute | null {

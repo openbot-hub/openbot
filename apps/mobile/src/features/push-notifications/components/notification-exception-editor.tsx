@@ -201,9 +201,11 @@ export function NotificationExceptionEditor({
         footer={
           pausedUntil === undefined || pausedUntil === null
             ? undefined
-            : rules?.pauses
-              ? t("mobile.settings.notificationRules.pausedFooter")
-              : t("mobile.settings.notificationRules.updateForPause", { servers: server.name })
+            : !rules?.pauses
+              ? t("mobile.settings.notificationRules.updateForPause", { servers: server.name })
+              : exception.mute?.silent
+                ? t("mobile.settings.notificationRules.pausedFooter")
+                : undefined
         }
       >
         <NotificationPauseRow

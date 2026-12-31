@@ -306,7 +306,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "לא ניתן לטעון את הגדרות ההתראות של {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "מושתק בטלפון הזה",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "הגדרת את ההשתקות האלה בעבר. הן חלות רק על הטלפון הזה. הגדר השתקה חדשה ב״חריגים״.",
+    "הגדרת את ההשתקות האלה בעבר. הן חלות רק על הטלפון הזה. הגדר השהיה חדשה ב״חריגים״.",
   "mobile.settings.notificationRules.legacyTitle": "שרתים ישנים",
   "mobile.settings.notificationRules.head.agent": "סוכן ב-{server}",
   "mobile.settings.notificationRules.head.server": "שרת",

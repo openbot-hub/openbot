@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import {
   notificationException,
+  notificationsPausedUntil,
   putNotificationException,
   removeNotificationException,
   serverNotificationChoice,
@@ -88,8 +89,10 @@ export function createMockNotificationRules(options: {
       const rules = rulesOf(serverId);
       const now = Date.now();
       const mute = silentServerMute(rules, now);
+      const everythingPausedUntil = notificationsPausedUntil(rules, now);
       return {
         notificationChoice: serverNotificationChoice(rules, now),
+        ...(everythingPausedUntil === null ? {} : { everythingPausedUntil }),
         ...(mute ? { notificationsMuted: true, notificationsMutedUntil: mute.until } : {}),
       };
     },

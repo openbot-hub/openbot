@@ -313,7 +313,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Impossibile caricare le impostazioni delle notifiche di {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Silenziato su questo telefono",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Hai impostato questi silenzi in precedenza. Valgono solo per questo telefono. Imposta un nuovo silenzio in «Eccezioni».",
+    "Hai impostato questi silenzi in precedenza. Valgono solo per questo telefono. Imposta una nuova pausa in «Eccezioni».",
   "mobile.settings.notificationRules.legacyTitle": "Server meno recenti",
   "mobile.settings.notificationRules.head.agent": "Agente su {server}",
   "mobile.settings.notificationRules.head.server": "Server",

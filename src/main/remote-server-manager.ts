@@ -1102,8 +1102,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           notificationLevel:
             this.cachedNotificationLevels(server.id).server ?? this.#store.notificationLevel(server.id),
           ...(rules && (server.kind === "local" || this.supportsCapability(server.id, NOTIFICATION_RULES_CAPABILITY))
-            ? { notificationChoice: { ...serverNotificationChoice(rules, now), everythingPausedUntil } }
+            ? { notificationChoice: serverNotificationChoice(rules, now) }
             : {}),
+          ...(everythingPausedUntil === null ? {} : { everythingPausedUntil }),
           ...(hidden === undefined ? {} : { hidden }),
         };
       });

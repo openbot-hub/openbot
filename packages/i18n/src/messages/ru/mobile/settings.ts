@@ -327,7 +327,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Не удалось загрузить настройки уведомлений {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Без звука на этом телефоне",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Вы отключили звук раньше. Это действует только на этом телефоне. Новое отключение звука задайте в разделе «Исключения».",
+    "Вы отключили звук раньше. Это действует только на этом телефоне. Новую паузу задайте в разделе «Исключения».",
   "mobile.settings.notificationRules.legacyTitle": "Старые серверы",
   "mobile.settings.notificationRules.head.agent": "Агент на {server}",
   "mobile.settings.notificationRules.head.server": "Сервер",

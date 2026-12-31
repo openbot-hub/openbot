@@ -13,7 +13,11 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { createFormat, translateFor } from "@openbot/i18n";
-import { newestNotificationDefaultsOf, serverHasNotificationDefaults } from "@openbot/team-client/notification-rules";
+import {
+  newestNotificationDefaultsOf,
+  ownServerPause,
+  serverHasNotificationDefaults,
+} from "@openbot/team-client/notification-rules";
 import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -358,6 +362,16 @@ try {
     const resumed = { ...dropped, updatedAt: 301 };
     assert.deepEqual(newestNotificationDefaultsOf([chosen, resumed].map(source)), resumed, "A resume did not win.");
     return { chosen, dropped };
+  });
+
+  await step("A server offers Resume for its own pause only, also without notification rules", async () => {
+    const everythingPausedUntil = Date.now() + FIFTEEN_MINUTES;
+    const paused = (until: number | null) => ({ notificationsMuted: true, notificationsMutedUntil: until });
+    assert.equal(ownServerPause({ ...paused(everythingPausedUntil), everythingPausedUntil }), null);
+    assert.deepEqual(ownServerPause({ ...paused(null), everythingPausedUntil }), { until: null });
+    assert.deepEqual(ownServerPause(paused(everythingPausedUntil)), { until: everythingPausedUntil });
+    assert.equal(ownServerPause({ notificationsMuted: false, notificationsMutedUntil: null }), null);
+    return { everythingPausedUntil };
   });
 
   await step("A pause ends an older mute with no end, and an offline server gets the mute of this device", async () => {

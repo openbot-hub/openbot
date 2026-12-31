@@ -9,6 +9,7 @@ import {
   NOTIFICATION_PAUSES,
   type NotificationPause,
   notificationPauseEnd,
+  ownServerPause,
   type ServerNotificationChange,
 } from "@openbot/team-client/notification-rules";
 import {
@@ -52,14 +53,6 @@ export function notificationPauseText(until: number | null, t: AppTranslate, for
   return t("server.pause.pausedUntil", { time });
 }
 
-export function serverMuteDescription(
-  server: Pick<ServerSummary, "notificationsMutedUntil">,
-  t: AppTranslate,
-  format: AppFormat,
-): string {
-  return notificationPauseText(server.notificationsMutedUntil, t, format);
-}
-
 export type ServerActionMenu = Pick<
   typeof ContextMenu,
   "Item" | "Sub" | "SubTrigger" | "SubContent" | "Portal" | "RadioGroup" | "RadioItem" | "Separator"
@@ -97,18 +90,10 @@ function ServerNotificationItems(props: {
   const Menu = props.menu;
   const choice = () => props.server.notificationChoice;
   const offline = () => props.server.state !== "online";
-  const ownPause = () => {
-    const pause = choice()?.pause;
-    if (pause) return pause;
-    const everything = choice()?.everythingPausedUntil ?? null;
-    if (!props.server.notificationsMuted) return null;
-    return everything !== null && everything === props.server.notificationsMutedUntil
-      ? null
-      : { until: props.server.notificationsMutedUntil };
-  };
+  const ownPause = () => ownServerPause(props.server);
   const quiet = () => {
-    const everything = choice()?.everythingPausedUntil ?? null;
-    return ownPause() ?? (everything === null ? null : { until: everything });
+    const everything = props.server.everythingPausedUntil;
+    return ownPause() ?? (everything === undefined ? null : { until: everything });
   };
   const level = () => {
     const current = choice();

@@ -288,7 +288,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "無法載入 {server} 的通知設定。",
   "mobile.settings.notificationRules.phoneMuteTitle": "在此手機上靜音",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "這些靜音是你之前設定的，僅適用於此手機。請在「例外」中設定新的靜音。",
+    "這些靜音是你之前設定的，僅適用於此手機。請在「例外」中設定新的暫停。",
   "mobile.settings.notificationRules.legacyTitle": "舊版伺服器",
   "mobile.settings.notificationRules.head.agent": "{server} 上的助手",
   "mobile.settings.notificationRules.head.server": "伺服器",

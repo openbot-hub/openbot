@@ -408,7 +408,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server} ning bildirishnoma sozlamalarini yuklab boʻlmadi.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Ushbu telefonda ovozi oʻchirilgan",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Bu ovoz oʻchirishlarni avval oʻrnatgansiz. Ular faqat ushbu telefonga taʼsir qiladi. Yangi cheklovni Istisnolar boʻlimida oʻrnating.",
+    "Bu ovoz oʻchirishlarni avval oʻrnatgansiz. Ular faqat ushbu telefonga taʼsir qiladi. Yangi pauzani Istisnolar boʻlimida oʻrnating.",
   "mobile.settings.notificationRules.legacyTitle": "Eskiroq serverlar",
   "mobile.settings.notificationRules.head.agent": "{server} dagi agent",
   "mobile.settings.notificationRules.head.server": "Server",

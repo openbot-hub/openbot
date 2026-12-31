@@ -328,7 +328,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Nie udało się wczytać ustawień powiadomień serwera {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Wyciszone na tym telefonie",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Te wyciszenia ustawiono wcześniej. Dotyczą tylko tego telefonu. Nowe wyciszenie ustaw w sekcji „Wyjątki”.",
+    "Te wyciszenia ustawiono wcześniej. Dotyczą tylko tego telefonu. Nowe wstrzymanie ustaw w sekcji „Wyjątki”.",
   "mobile.settings.notificationRules.legacyTitle": "Starsze serwery",
   "mobile.settings.notificationRules.head.agent": "Agent na {server}",
   "mobile.settings.notificationRules.head.server": "Serwer",

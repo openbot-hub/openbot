@@ -26,7 +26,7 @@ import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentFace } from "../agents/AgentFace";
-import { NOTIFICATION_PAUSE_LABELS, serverMuteDescription } from "../servers/ServerActionItems";
+import { NOTIFICATION_PAUSE_LABELS, notificationPauseText } from "../servers/ServerActionItems";
 import { ServerMark } from "../servers/ServerRail";
 
 export interface NotificationMatrixAgent extends Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarUrl"> {
@@ -321,7 +321,7 @@ function ServerNotes(props: { server: NotificationMatrixServer; device: Notifica
       if (server.agents.status === "unsupported") keys.push("settings.notificationMatrix.updateServer");
     }
     const texts = keys.map((key) => t(key));
-    if (server.muted) texts.unshift(serverMuteDescription({ notificationsMutedUntil: server.mutedUntil }, t, format));
+    if (server.muted) texts.unshift(notificationPauseText(server.mutedUntil, t, format));
     return texts;
   };
   return (

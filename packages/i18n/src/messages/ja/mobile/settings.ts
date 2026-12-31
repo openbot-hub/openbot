@@ -300,7 +300,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server} の通知設定を読み込めませんでした。",
   "mobile.settings.notificationRules.phoneMuteTitle": "このスマートフォンでミュート中",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "これらのミュートは以前に設定したもので、このスマートフォンにのみ適用されます。新しいミュートは「例外」で設定してください。",
+    "これらのミュートは以前に設定したもので、このスマートフォンにのみ適用されます。新しい一時停止は「例外」で設定してください。",
   "mobile.settings.notificationRules.legacyTitle": "古いサーバー",
   "mobile.settings.notificationRules.head.agent": "{server} のエージェント",
   "mobile.settings.notificationRules.head.server": "サーバー",

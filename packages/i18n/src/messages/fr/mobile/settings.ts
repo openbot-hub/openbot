@@ -256,9 +256,9 @@ export const messages = {
   "mobile.settings.notifications.channelSilent": "Notifications des agents (sans son)",
   "mobile.settings.notifications.soundAndPreview": "Son et aperçu",
   "mobile.settings.notifications.scopeFooter":
-    "Tes choix s’appliquent à tous tes appareils. Une pause ne concerne que ce téléphone.",
+    "Vos choix s’appliquent à tous vos appareils. Une pause ne concerne que ce téléphone.",
   "mobile.settings.notificationRules.notifyAbout": "Me notifier pour",
-  "mobile.settings.notificationRules.notifyAboutFooter": "S’applique à tout, sur tous tes appareils.",
+  "mobile.settings.notificationRules.notifyAboutFooter": "S’applique à tout, sur tous vos appareils.",
   "mobile.settings.notificationRules.level.allHint": "Réponses, résultats, messages et quand un agent a besoin de moi",
   "mobile.settings.notificationRules.level.nothingHint": "Silence, sauf pour les exceptions ci-dessous",
   "mobile.settings.notificationRules.chooseKinds": "Choisir les types",
@@ -271,7 +271,7 @@ export const messages = {
   "mobile.settings.notificationRules.exceptionsFooter":
     "Seulement pour un serveur, un agent ou un canal qui doit être différent.",
   "mobile.settings.notificationRules.updateForPause":
-    "Mets à jour OpenBot sur {servers}. D’ici là, ce choix n’y fonctionne pas entièrement.",
+    "Mettez à jour OpenBot sur {servers}. D’ici là, ce choix n’y fonctionne pas entièrement.",
   "mobile.settings.notificationRules.phoneTitle": "Téléphone et montre",
   "mobile.settings.notificationRules.phoneSend": "Envoyer à mon téléphone et ma montre",
   "mobile.settings.notificationRules.phoneAlways": "Toujours",
@@ -287,9 +287,9 @@ export const messages = {
     other: "Après {count} minutes d’absence",
   },
   "mobile.settings.notificationRules.phoneAwayDetail":
-    "Silencieux quand tu utilises ton ordinateur. Ils reçoivent les notifications quand tu t’en éloignes.",
-  "mobile.settings.notificationRules.phoneAlwaysDetail": "En même temps que sur ton ordinateur.",
-  "mobile.settings.notificationRules.phoneNeverDetail": "Ton téléphone et ta montre restent silencieux.",
+    "Silencieux quand vous utilisez votre ordinateur. Ils reçoivent les notifications quand vous vous en éloignez.",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "En même temps que sur votre ordinateur.",
+  "mobile.settings.notificationRules.phoneNeverDetail": "Votre téléphone et votre montre restent silencieux.",
   "mobile.settings.notificationRules.needsTitle": "Quand un agent a besoin de moi",
   "mobile.settings.notificationRules.updatesTitle": "Nouvelles",
   "mobile.settings.notificationRules.kind.input": "Questions",
@@ -312,7 +312,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Impossible de charger les réglages de notifications de {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "En sourdine sur ce téléphone",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Vous avez réglé ces mises en sourdine plus tôt. Elles ne s’appliquent qu’à ce téléphone. Réglez une nouvelle sourdine dans « Exceptions ».",
+    "Vous avez réglé ces mises en sourdine plus tôt. Elles ne s’appliquent qu’à ce téléphone. Réglez une nouvelle pause dans « Exceptions ».",
   "mobile.settings.notificationRules.legacyTitle": "Serveurs plus anciens",
   "mobile.settings.notificationRules.head.agent": "Agent sur {server}",
   "mobile.settings.notificationRules.head.server": "Serveur",

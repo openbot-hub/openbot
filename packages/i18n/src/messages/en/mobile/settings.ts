@@ -396,7 +396,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.notificationRules.loadFailed": "Could not load the notification settings of {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Muted on this phone",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "You set these mutes before. They apply to this phone only. Set a new mute in Exceptions.",
+    "You set these mutes before. They apply to this phone only. Set a new pause in Exceptions.",
   "mobile.settings.notificationRules.legacyTitle": "Older servers",
   "mobile.settings.notificationRules.head.agent": "Agent on {server}",
   "mobile.settings.notificationRules.head.server": "Server",

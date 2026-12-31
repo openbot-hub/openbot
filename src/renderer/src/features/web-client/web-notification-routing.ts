@@ -190,8 +190,7 @@ export function createWebNotificationRouting(options: {
       return;
     }
     if (teammateTurnCompleted(event)) return;
-    const { muted, level } = untrack(() => notifications.state(hostId));
-    if (muted) return;
+    if (untrack(() => notifications.state(hostId)).mutedHere) return;
     if (event.type === "follow-ups-changed") {
       if (event.alert)
         void rulesOf(hostId, true).then((rules) => {
@@ -225,9 +224,13 @@ export function createWebNotificationRouting(options: {
     }
     const agentId = agentEventAgentId(event);
     if (agentId === null) {
-      const allowed = rulesDecision(hostId, savedRules.get(hostId), event, null, false);
-      if (allowed === null) show(hostId, event, agents, level, null);
-      else if (allowed) show(hostId, event, agents, "all", null);
+      void rulesOf(hostId).then((rules) => {
+        const current = untrack(() => notifications.state(hostId));
+        if (current.muted) return;
+        const allowed = rulesDecision(hostId, rules, event, null, false);
+        if (allowed === null) show(hostId, event, agents, current.level, null);
+        else if (allowed) show(hostId, event, agents, "all", null);
+      });
       return;
     }
     if (requestKey) waitingRequests.add(requestKey);

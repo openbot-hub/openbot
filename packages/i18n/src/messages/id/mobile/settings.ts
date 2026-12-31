@@ -382,7 +382,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Gagal memuat pengaturan notifikasi {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Dibisukan di ponsel ini",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Anda pernah mengatur pembisuan ini. Pengaturan hanya berlaku di ponsel ini. Atur pembisuan baru di Pengecualian.",
+    "Anda pernah mengatur pembisuan ini. Pengaturan hanya berlaku di ponsel ini. Atur jeda baru di Pengecualian.",
   "mobile.settings.notificationRules.legacyTitle": "Server lama",
   "mobile.settings.notificationRules.head.agent": "Agen di {server}",
   "mobile.settings.notificationRules.head.server": "Server",

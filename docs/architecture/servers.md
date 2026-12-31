@@ -2560,7 +2560,8 @@ hosts drop the fields. Clients copy the fields only between servers that send `p
 remove agents from the Live Activity (`withoutTimedNotificationPauses`). `RemoteServerManager` adds a
 silent mute and the pause of everything to `notificationsMuted` of each `ServerSummary`, so sounds, the
 rail and the island follow them, also for a server that does not keep the pause. It also reports
-`notificationChoice`, which the server menu shows.
+`notificationChoice`, which the server menu shows, and `everythingPausedUntil`, so that a menu or a matrix
+offers Resume only for a pause of that server (`ownServerPause`).
 
 Settings › Notifications (`NotificationRules` in `@openbot/ui`, and its own screen on the phone) has one
 choice for everything, the exceptions, and one choice for the phone and watch. The server menu (desktop

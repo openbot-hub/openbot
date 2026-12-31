@@ -373,7 +373,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "โหลดการตั้งค่าการแจ้งเตือนของ {server} ไม่ได้",
   "mobile.settings.notificationRules.phoneMuteTitle": "ปิดเสียงบนโทรศัพท์เครื่องนี้",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "คุณตั้งการปิดเสียงเหล่านี้ไว้ก่อนหน้า ใช้กับโทรศัพท์เครื่องนี้เท่านั้น ตั้งการปิดเสียงใหม่ใน “ข้อยกเว้น”",
+    "คุณตั้งการปิดเสียงเหล่านี้ไว้ก่อนหน้า ใช้กับโทรศัพท์เครื่องนี้เท่านั้น ตั้งการหยุดชั่วคราวใหม่ใน “ข้อยกเว้น”",
   "mobile.settings.notificationRules.legacyTitle": "เซิร์ฟเวอร์รุ่นเก่า",
   "mobile.settings.notificationRules.head.agent": "เอเจนต์บน {server}",
   "mobile.settings.notificationRules.head.server": "เซิร์ฟเวอร์",

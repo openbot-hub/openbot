@@ -86,7 +86,6 @@ export interface ServerNotificationChoice {
   own: Exclude<NotificationRuleLevel, "default"> | null;
   fallback: Exclude<NotificationRuleLevel, "default">;
   pause: { until: number | null } | null;
-  everythingPausedUntil: number | null;
 }
 
 export interface ServerSummary {
@@ -94,6 +93,7 @@ export interface ServerSummary {
   notificationsMutedUntil: number | null;
   notificationLevel: ServerNotificationLevel;
   notificationChoice?: ServerNotificationChoice;
+  everythingPausedUntil?: number;
   id: string;
   name: string;
   kind: "local" | "remote";

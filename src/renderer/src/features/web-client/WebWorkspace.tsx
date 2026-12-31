@@ -969,6 +969,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         notificationsMutedUntil: notice.mutedUntil,
         notificationLevel: notice.level,
         ...(notice.choice ? { notificationChoice: notice.choice } : {}),
+        ...(notice.everythingPausedUntil === null ? {} : { everythingPausedUntil: notice.everythingPausedUntil }),
         remoteDesktopAvailable: false,
         hidden: host.hidden === true,
         ...(appearance === undefined ? {} : { appearance }),
@@ -2849,9 +2850,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       askNotificationPermission();
     const { runtime } = workspace;
     const unsupported = () => Promise.reject(new Error(t("error.team.notificationRulesUnsupported")));
-    const read = current.state === "online" ? await runtime.notificationRulesSettings?.(hostId) : undefined;
     await changeServerNotifications(current, change, {
-      readRules: async () => read?.rules ?? null,
+      readRules: async () =>
+        current.state === "online" ? ((await runtime.notificationRules?.(hostId)) ?? null) : null,
       setException: async (exception) =>
         rememberNotificationRules(
           hostId,

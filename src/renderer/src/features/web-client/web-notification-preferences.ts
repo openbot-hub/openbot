@@ -6,6 +6,7 @@ import {
 } from "@openbot/contracts/ipc";
 import {
   nextNotificationMuteEnd,
+  notificationsPausedUntil,
   serverNotificationChoice,
   silentServerMute,
 } from "@openbot/team-client/notification-rules";
@@ -31,7 +32,9 @@ type Stored = z.infer<typeof storedSchema>;
 
 export interface WebServerNotificationState {
   muted: boolean;
+  mutedHere: boolean;
   mutedUntil: number | null;
+  everythingPausedUntil: number | null;
   level: ServerNotificationLevel;
   choice: ServerNotificationChoice | null;
 }
@@ -103,13 +106,13 @@ export function createWebServerNotifications(accountId: string) {
       const rules = rulesByHost()[hostId];
       const silent = rules && silentServerMute(rules, now);
       const local = entry?.mutedUntil;
-      const ends = [
-        ...(silent ? [silent.until] : []),
-        ...(local === null || (typeof local === "number" && local > now) ? [local] : []),
-      ];
+      const here = local === null || (typeof local === "number" && local > now) ? [local] : [];
+      const ends = [...(silent ? [silent.until] : []), ...here];
       return {
         muted: ends.length > 0,
+        mutedHere: here.length > 0,
         mutedUntil: ends.length === 0 || ends.includes(null) ? null : Math.max(...ends.map(Number)),
+        everythingPausedUntil: rules ? notificationsPausedUntil(rules, now) : null,
         choice: rules ? serverNotificationChoice(rules, now) : null,
         level: synced()[hostId] ?? entry?.level ?? "all",
       };

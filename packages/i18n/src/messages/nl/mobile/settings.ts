@@ -310,7 +310,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Kan de meldingsinstellingen van {server} niet laden.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Gedempt op deze telefoon",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Deze dempingen heb je eerder ingesteld. Ze gelden alleen voor deze telefoon. Stel een nieuwe demping in bij ‘Uitzonderingen’.",
+    "Deze dempingen heb je eerder ingesteld. Ze gelden alleen voor deze telefoon. Stel een nieuwe pauze in bij ‘Uitzonderingen’.",
   "mobile.settings.notificationRules.legacyTitle": "Oudere servers",
   "mobile.settings.notificationRules.head.agent": "Agent op {server}",
   "mobile.settings.notificationRules.head.server": "Server",

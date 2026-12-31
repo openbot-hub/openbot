@@ -337,7 +337,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "تعذّر تحميل إعدادات الإشعارات في {server}.",
   "mobile.settings.notificationRules.phoneMuteTitle": "مكتوم على هذا الهاتف",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "عيّنت هذا الكتم من قبل. ينطبق على هذا الهاتف فقط. عيّن كتمًا جديدًا في الاستثناءات.",
+    "عيّنت هذا الكتم من قبل. ينطبق على هذا الهاتف فقط. عيّن إيقافًا مؤقتًا جديدًا في الاستثناءات.",
   "mobile.settings.notificationRules.legacyTitle": "خوادم أقدم",
   "mobile.settings.notificationRules.head.agent": "وكيل على {server}",
   "mobile.settings.notificationRules.head.server": "خادم",

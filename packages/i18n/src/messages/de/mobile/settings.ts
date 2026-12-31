@@ -313,7 +313,7 @@ export const messages = {
     "Die Mitteilungseinstellungen von {server} konnten nicht geladen werden.",
   "mobile.settings.notificationRules.phoneMuteTitle": "Auf diesem Telefon stumm",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Diese Stummschaltungen hast du früher eingestellt. Sie gelten nur für dieses Telefon. Neue Stummschaltungen stellst du unter „Ausnahmen“ ein.",
+    "Diese Stummschaltungen hast du früher eingestellt. Sie gelten nur für dieses Telefon. Eine neue Pause stellst du unter „Ausnahmen“ ein.",
   "mobile.settings.notificationRules.legacyTitle": "Ältere Server",
   "mobile.settings.notificationRules.head.agent": "Agent auf {server}",
   "mobile.settings.notificationRules.head.server": "Server",
