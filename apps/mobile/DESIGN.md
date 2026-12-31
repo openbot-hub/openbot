@@ -500,6 +500,12 @@ Use `src/shared/components/sheet-scroll-view.tsx` as the root scroll container. 
   bottom safe-area utilities, so it remains reachable on small screens and with the keyboard open.
 - Use `keyboardDismissMode="interactive"` and `keyboardShouldPersistTaps="handled"` for forms,
   following existing screens. Reuse `SheetFormField` instead of rebuilding its platform inputs.
+- On Android, the native sheet (`BottomSheetBehavior`) finds its scroll view only when the sheet itself is laid out. A
+  push inside the sheet does not cause that, so the sheet keeps the scroll view of the first page, which is detached by
+  then. Its bounds then have no sheet offset, and the sheet takes each drag that starts below them. `SheetScrollView`
+  scales a covered page (`useCoveredSheetPage`) so that these bounds cover the full sheet. The page is not on the screen
+  then. Do not replace this with `unstable_sheetFooter` to force a layout: the app stops when a layout occurs while the
+  user drags the sheet. A pull down on the content of a pushed page still does not close the sheet.
 - `SheetScrollView` uses `KeyboardAwareScrollView` to reveal the focused field and keep the last
   action reachable above the keyboard. Keep `mode="insets"` so keyboard clearance does not add a
   layout spacer. Use `disableScrollOnKeyboardHide` to keep the user's position. The keyboard-controller 1.22.8 patch shrinks insets during dismissal and

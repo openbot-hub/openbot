@@ -46,6 +46,7 @@ export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, V
   "sense-voice-small": "no-arena.cfg",
   "zipformer-thai": "no-arena.cfg",
   "lomasub-open": "",
+  "cohere-transcribe-2-nano": "",
 };
 export const SPEECH_SESSION_CONFIG: VoiceSessionConfig = "no-arena.cfg";
 
@@ -126,6 +127,44 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
+const COHERE_NANO_MODEL_REVISION = "9bff1a1247b6d156ed361deecbebbc644faeba79";
+const COHERE_NANO_MODEL_BASE_URL = `https://huggingface.co/Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/${COHERE_NANO_MODEL_REVISION}`;
+
+export const COHERE_NANO_MODEL_DIRECTORY = "cohere-transcribe-2-nano-int8";
+
+const COHERE_NANO_MODEL_FILES: readonly VoiceModelFile[] = [
+  {
+    name: "encoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx`,
+    bytes: 2_434_985,
+    sha256: "c4ef6ee9a3f15c99b3ee709de848e1336fc1cc4d64480ab2edae7abecf9bf76c",
+  },
+  {
+    name: "encoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx.data`,
+    bytes: 371_791_872,
+    sha256: "3598ea22525ec29c7a4f59b13833fd98c68efb9df9cb84702de1c848307ddece",
+  },
+  {
+    name: "decoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx`,
+    bytes: 452_998,
+    sha256: "0550d6079c2e8e8dcf459efc915d31592a711d627bf4e480d1ae7bb74d160a4f",
+  },
+  {
+    name: "decoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx.data`,
+    bytes: 143_052_800,
+    sha256: "edcf36a57a2e885e1c1b0af3748481a068bc768226ec23b06d9307e14482a866",
+  },
+  {
+    name: "tokens.txt",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/tokens.txt`,
+    bytes: 207_432,
+    sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+  },
+];
+
 type DownloadedModelId = Exclude<LocalVoiceModelId, "tinyasr"> | LocalSpeechModelId;
 
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
@@ -139,6 +178,7 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "sense-voice-small": SENSE_VOICE_MODEL_FILES,
   "zipformer-thai": ZIPFORMER_THAI_MODEL_FILES,
   "lomasub-open": LOMASUB_OPEN_MODEL_FILES,
+  "cohere-transcribe-2-nano": COHERE_NANO_MODEL_FILES,
   "supertonic-3": SUPERTONIC_MODEL_FILES,
   "pokka-mini": POKKA_MINI_MODEL_FILES,
   pokka: POKKA_MODEL_FILES,

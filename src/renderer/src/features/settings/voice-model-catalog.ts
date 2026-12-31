@@ -305,6 +305,17 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
       ["A−", COHERE_TRANSCRIBE_LANGUAGES],
     ]),
   },
+  "cohere-transcribe-2-nano": {
+    description: "settings.voice.model.cohereNano.description",
+    badge: null,
+    isNew: true,
+    speed: 3,
+    grade: tiers([
+      ["A", WESTERN_LANGUAGES],
+      ["B+", ["ar"]],
+      ["A−", COHERE_TRANSCRIBE_LANGUAGES],
+    ]),
+  },
   "bark-3.0-plus": {
     description: "settings.voice.model.bark.description",
     badge: null,

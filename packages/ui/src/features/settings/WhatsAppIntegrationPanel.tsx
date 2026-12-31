@@ -10,7 +10,12 @@ import type {
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
-import { groupedPairingCode, maskedWhatsAppNumber, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
+import {
+  connectionKind,
+  groupedPairingCode,
+  maskedWhatsAppNumber,
+  sharedOrchestrator,
+} from "@openbot/contracts/messaging-connections";
 import { WHATSAPP_ORCHESTRATOR_AVATAR } from "@openbot/contracts/whatsapp-app";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -552,6 +557,7 @@ function SendersSection(props: {
   const { t } = useText();
   const senders = () => props.account.allowedSenders;
   const atCap = () => senders().length >= MESSAGING_LIMITS.allowedSenders;
+  const paused = () => connectionKind(props.connection) === "paused";
   return (
     <SettingsSection
       title={t("connector.whatsapp.sendersTitle", { number: numberName(props.connection) })}
@@ -567,7 +573,13 @@ function SendersSection(props: {
           >
             {t("connector.whatsapp.addContact")}
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={props.busy || atCap()} onClick={props.onAddGroup}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={props.busy || atCap() || paused()}
+            onClick={props.onAddGroup}
+          >
             {t("connector.whatsapp.addGroup")}
           </Button>
         </>
@@ -633,6 +645,11 @@ function SendersSection(props: {
         <Show when={atCap()}>
           <Text class="integration-card-note" variant="caption" tone="muted">
             {t("connector.whatsapp.sendersLimit", { count: MESSAGING_LIMITS.allowedSenders })}
+          </Text>
+        </Show>
+        <Show when={paused() && !atCap()}>
+          <Text class="integration-card-note" variant="caption" tone="muted">
+            {t("connector.whatsapp.sendersPaused", { action: t("connector.whatsapp.resume") })}
           </Text>
         </Show>
       </ItemGroup>

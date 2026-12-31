@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId, isSameClaudeNote } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { isStudioProject } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -800,20 +800,20 @@ export interface TurnHooks {
   turnHearsAudio(agentId: string, turnId: string): boolean;
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
-  signInMissing(agentId: string): boolean;
+  signInMissing(agentId: string, turnId: string): boolean;
   holdForSignIn(agentId: string, provider: AgentClient["provider"], deliveryIds: readonly string[]): void;
   mayFailOver(agentId: string, turnId: string | null): boolean;
-  computerOffline(provider: AgentProviderId): Effect.Effect<boolean>;
+  computerOffline(provider: AgentProviderId, agentId: string, turnId: string): Effect.Effect<boolean>;
   offlineBackupReady(agentId: string): boolean;
   waitForConnection(): Effect.Effect<void>;
   wakeChannels(): Effect.Effect<void>;
   threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
-  runsOnBackup(agentId: string, model: string | null): boolean;
-  automaticBackupReady(agentId: string): boolean;
-  backupReadyAt(agentId: string): number | null;
+  runsOnBackup(agentId: string, model: string | null, turnId: string): boolean;
+  automaticBackupReady(agentId: string, turnId: string): boolean;
+  backupReadyAt(agentId: string, turnId: string): number | null;
   blockedBackups(agentId: string, turnId: string | null): BlockedBackups | null;
-  poolHasOtherAccount(agentId: string): boolean;
-  poolMovesOffAccount(agentId: string): boolean;
+  poolHasOtherAccount(agentId: string, turnId: string): boolean;
+  poolMovesOffAccount(agentId: string, turnId: string): boolean;
   mayContinueOnBackup(agentId: string, turnId: string): boolean;
   channelResultPosted(deliveryId: string): boolean;
   channelAnswerMissing(deliveryId: string): boolean;
@@ -1180,6 +1180,7 @@ export class TurnLifecycle {
   readonly #compactionDeadlines = new Map<string, NodeJS.Timeout>();
   readonly #failoverRetries = new Map<string, Set<string>>();
   readonly #offlineRuns = new Map<string, number>();
+  readonly #runnerAccounts = new Map<string, RunAccount>();
   readonly #offlineWaits = new Map<string, OfflineWait>();
   readonly #emptyAnswerRetries = new Set<string>();
   readonly #askedAgain = new Set<string>();
@@ -1507,7 +1508,11 @@ export class TurnLifecycle {
 
   #noteSignInFailure(agentId: string, turnId: string): void {
     const running = this.#runningTurns.get(turnId);
-    if (!running || this.#hooks.signInMissing(agentId) || !this.#mayRunSilentTurnAgain(agentId, turnId, running))
+    if (
+      !running ||
+      this.#hooks.signInMissing(agentId, turnId) ||
+      !this.#mayRunSilentTurnAgain(agentId, turnId, running)
+    )
       return;
     keepNewest(this.#signInRetries, turnId);
   }
@@ -1515,6 +1520,10 @@ export class TurnLifecycle {
   stopNote(threadId: string): StopNote | undefined {
     const movedFrom = this.#movedWorkThread(threadId) ?? "";
     return this.#stopNotes.get(threadId) ?? this.#movedWorkNotes.get(movedFrom) ?? this.#restartStops.note(movedFrom);
+  }
+
+  runnerAccountOf(turnId: string): RunAccount | undefined {
+    return this.#runnerAccounts.get(turnId);
   }
 
   unfinishedWorkAtQuit(): UnfinishedChatWork[] {
@@ -2972,6 +2981,15 @@ export class TurnLifecycle {
     if (!kind) return;
     const note = kind === "form" ? toolFormNote : toolViewNote;
     this.#steerToolNote(client, threadId, turnId, kind, note(getString(item, "server"), getString(item, "tool")));
+  }
+
+  #withSavedNoteId(agentId: string, threadId: string, item: DynamicRecord): DynamicRecord {
+    const { id } = item;
+    if (item.phase !== "commentary" || !isString(id)) return item;
+    const saved = this.#conversation
+      .ensureSnapshot(agentId, threadId)
+      .messages.find((message) => isSameClaudeNote(message.id, id));
+    return saved ? { ...item, id: saved.id } : item;
   }
 
   #steerToolNote(client: AgentClient, threadId: string, turnId: string, kind: ToolNoteKind, text: string): void {
@@ -4497,7 +4515,12 @@ export class TurnLifecycle {
         const start = starting ? (this.#deliveryStarts.get(starting.id) ?? null) : null;
         for (const [id, candidate] of this.#deliveryStarts) if (candidate === start) this.#deliveryStarts.delete(id);
         this.#attention.takeUserDecline(agentId, threadId);
-        const startedBy = this.#store.get(agentId);
+        const owner = this.#store.get(agentId);
+        const startedBy =
+          owner && source.onRunner
+            ? this.#hooks.threadAgent(owner, this.#conversation.publicThreadId(agentId, threadId))
+            : owner;
+        if (startedBy?.runnerId) keepBounded(this.#runnerAccounts, turnId, runAccountOf(startedBy));
         const backgroundOrigin = unprompted ? this.#routineBackgroundOrigin(agentId, threadId, params) : null;
         this.#runningTurns.set(turnId, {
           client: source,
@@ -4610,7 +4633,11 @@ export class TurnLifecycle {
         if (!turnId || !reported) return;
         const showsText = reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId);
         if (reported.keptNote === true && !showsText) return;
-        const item: DynamicRecord = showsText ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE } : reported;
+        const item: DynamicRecord = showsText
+          ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
+          : source.provider === "claude"
+            ? this.#withSavedNoteId(agentId, threadId, reported)
+            : reported;
         if (notification.method === "item/completed" && source.provider === "codex") {
           this.#noteToolView(source, threadId, turnId, item);
           this.soundFiles.note(agentId, item);
@@ -5326,7 +5353,7 @@ export class TurnLifecycle {
           this.#runningTurns.has(errorTurnId) &&
           !this.#limitedTurns.has(errorTurnId)
         ) {
-          const backupReadyAt = this.#hooks.backupReadyAt(agentId);
+          const backupReadyAt = this.#hooks.backupReadyAt(agentId, errorTurnId);
           if (backupReadyAt !== null) {
             this.#limitedTurns.set(errorTurnId, { resetsAt: backupReadyAt });
             this.#backupWaitTurns.add(errorTurnId);
@@ -5366,7 +5393,7 @@ export class TurnLifecycle {
             error?.codexErrorInfo === "usageLimitExceeded" &&
             !planLimit &&
             isWorkspaceCreditsDiagnostic(message) &&
-            this.#hooks.poolMovesOffAccount(agentId);
+            this.#hooks.poolMovesOffAccount(agentId, errorTurnId);
           if (creditsPassOver)
             yield* this.#markFailed(
               agentId,
@@ -5396,7 +5423,7 @@ export class TurnLifecycle {
             runningLimit &&
             !creditsPassOver &&
             !this.#limitedTurns.has(errorTurnId) &&
-            this.#hooks.runsOnBackup(agentId, context.model)
+            this.#hooks.runsOnBackup(agentId, context.model, errorTurnId)
           ) {
             const failure = this.#withSpendReset(errorTurnId, { message, context, quiet: true, ...retryAfter });
             const run = this.#hooks.turnAccount(agentId, errorTurnId);
@@ -5517,7 +5544,7 @@ export class TurnLifecycle {
           POOL_PASS_OVER_CAUSES.has(context.causeCode) &&
           !isRefusedGeminiToken(source.provider, message) &&
           ((context.causeCode === "authentication" && this.#hooks.mayFailOver(agentId, errorTurnId)) ||
-            this.#hooks.poolHasOtherAccount(agentId));
+            this.#hooks.poolHasOtherAccount(agentId, errorTurnId));
         if (passedOver)
           yield* this.#markFailed(
             agentId,
@@ -5561,7 +5588,9 @@ export class TurnLifecycle {
             (context.causeCode === "stalled" && this.#replaysStalledTurn(agentId, errorTurnId)) ||
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
-          const offline = isOfflineDiagnostic(shownMessage) && (yield* this.#hooks.computerOffline(source.provider));
+          const offline =
+            isOfflineDiagnostic(shownMessage) &&
+            (yield* this.#hooks.computerOffline(source.provider, agentId, errorTurnId));
           this.#failoverTurns.set(errorTurnId, {
             message: workspaceCredits === null ? shownMessage : message,
             ...(notedMessage === null ? {} : { shownMessage: notedMessage }),
@@ -5579,7 +5608,7 @@ export class TurnLifecycle {
           !this.#limitedTurns.has(errorTurnId) &&
           context.causeCode !== "empty_answer" &&
           failoverCause &&
-          this.#hooks.runsOnBackup(agentId, context.model)
+          this.#hooks.runsOnBackup(agentId, context.model, errorTurnId)
         )
           yield* this.#markFailed(
             agentId,
@@ -6562,7 +6591,7 @@ export class TurnLifecycle {
       const failedAfterWork =
         stoppedAfterWork &&
         (CONTINUE_CAUSES.has(failover.context.causeCode) ||
-          (failover.continuesAfterWork === true && this.#hooks.automaticBackupReady(agentId)));
+          (failover.continuesAfterWork === true && this.#hooks.automaticBackupReady(agentId, turnId)));
       const mayContinue = spentAfterWork || failedAfterWork;
       const freshAfterLoop = this.#loopRestartTurns.delete(turnId) && compactionFailure?.loop === true;
       const failingSession =
@@ -6849,7 +6878,7 @@ export class TurnLifecycle {
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         deliveries.length > 0 &&
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
-        this.#hooks.signInMissing(agentId);
+        this.#hooks.signInMissing(agentId, turnId);
       const continuedWork = Effect.gen({ self: this }, function* () {
         let workSteps: string | undefined;
         if (running) {
@@ -7831,8 +7860,8 @@ export class TurnLifecycle {
         outcome === "completed" &&
         !this.#handledCommandTurns.has(turnId) &&
         running?.noModelAnswer !== true &&
-        !this.#hooks.signInMissing(agentId) &&
-        !this.#hooks.runsOnBackup(agentId, model);
+        !this.#hooks.signInMissing(agentId, turnId) &&
+        !this.#hooks.runsOnBackup(agentId, model, turnId);
       if (signInWorks && provider !== undefined) this.#removeSignInNotices(agentId, turnId, provider, snapshot);
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);

@@ -96,6 +96,7 @@ export const MODEL_ENGINES: Record<LocalVoiceModelId, VoiceTranscriptionEngine> 
   "sense-voice-small": "sense-voice",
   "zipformer-thai": "zipformer-transducer",
   "lomasub-open": "whisper",
+  "cohere-transcribe-2-nano": "cohere-transcribe",
 };
 const MULTILINGUAL_MODELS: readonly LocalVoiceModelId[] = ["tinyasr", "parakeet-tdt-0.6b-v3", "whisper-turbo"];
 const LANGUAGE_ENGINES: readonly VoiceTranscriptionEngine[] = ["tinyasr", "whisper", "cohere-transcribe"];
@@ -111,6 +112,7 @@ const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "sense-voice-small": 0,
   "zipformer-thai": 0,
   "lomasub-open": 0,
+  "cohere-transcribe-2-nano": 0,
 };
 const TRAILING_SILENCE_SAMPLES: Partial<Record<LocalVoiceModelId, number>> = { "parakeet-unified-en-0.6b": 8_000 };
 
@@ -269,6 +271,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       "sense-voice-small": model("sense-voice-small"),
       "zipformer-thai": model("zipformer-thai"),
       "lomasub-open": model("lomasub-open"),
+      "cohere-transcribe-2-nano": model("cohere-transcribe-2-nano"),
     };
   }
 

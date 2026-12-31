@@ -256,4 +256,13 @@ export const messages = {
   "composer.token.thread": "Tarmoq {name}",
   "composer.token.unavailableTab": "Yopilgan brauzer varagʻi {name}",
   "composer.token.unavailableThread": "Mavjud boʻlmagan tarmoq {name}",
+  "composer.runner.changeFailed": "Kompyuterni oʻzgartirib boʻlmadi.",
+  "composer.runner.copying": "Fayllar nusxalanmoqda: {done}/{total}",
+  "composer.runner.label": "Ishlash joyi",
+  "composer.runner.menu": "Bu chat uchun kompyuter",
+  "composer.runner.noProvider": "AI provayderi yoʻq",
+  "composer.runner.off": "Agentlar uchun qoʻshilmagan",
+  "composer.runner.offline": "Oflayn",
+  "composer.runner.removed": "Olib tashlangan kompyuter",
+  "composer.runner.update": "Yangilash kerak",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1528,6 +1528,8 @@ export const messages = {
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",
   "mobile.server.connectors.whatsapp.sendersLimit": "Satu nomor dapat mengizinkan hingga {count} kontak dan grup.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Nomor ini dijeda. Untuk menambah grup, aktifkan “{setting}” dulu.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Hapus",
   "mobile.server.connectors.whatsapp.addContact": "Tambah kontak",

@@ -95,6 +95,18 @@ OpenBot keeps the proxy password encrypted on the computer that runs OpenBot, se
 proxy, and does not log it or send it back to a client.
 The desktop app, the web client and the mobile app send a new password to that computer only in a
 save, through the encrypted host connection, and do not keep it.
+An owner can let their agents run on another of their own computers (a runner). OpenBot then copies the
+workspace of each agent that runs there, the shared folder and the attachments of its prompts to that
+computer through the encrypted host connection, and copies changed files back. The AI provider that is
+signed in on the runner gets the prompts. OpenBot does not send saved keys, tokens, connected apps, the
+chat database or memories as files. The copies stay on the runner until the user deletes them. When the user deletes
+an agent or its history, OpenBot also deletes the Claude history of its chats on the runner. When the runner is offline
+or off, OpenBot does this after it is back. While an agent
+works there, the runner also keeps its messages and output on its disk, so the work can continue without
+the home computer. OpenBot deletes them a few minutes after the process ends, or after 24 hours when the home
+computer did not read them. With an SSH connection, OpenBot uses the
+SSH program and keys of the user to reach the address that the user wrote. It does not read, copy or
+store the keys.
 An owner or admin of a joined server can also share the internet connection of their own computer
 with that server. While their desktop app is open and sharing is on, the pages of the profiles that
 use that computer, or of all agents on the server when "Browse through my computer" is on, go through it: the sites see the address of that computer, and the bytes go
@@ -2339,12 +2351,13 @@ Network traffic can also occur when:
   TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
   or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
   TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
-  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
-  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
-  app or preferred language packs automatically in the background unless the user cancels or removes
-  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
-  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
-  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Transcribe, Cohere Transcribe 2 Nano or Lomasub-open, from `huggingface.co`, checks its size and
+  SHA-256, and keeps it in `runtimes` in the application data folder. For TinyASR, OpenBot downloads
+  English and the chosen app or preferred language packs automatically in the background unless the
+  user cancels or removes TinyASR, chooses another model, or uses a voice server for dictation.
+  When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the
+  background the next time it recognizes speech, and uses the files that it has until then. The
+  request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
@@ -3754,9 +3767,11 @@ not store channel chats or make routing decisions. This feature adds no mobile c
 
 ## Mobile queue drafts
 
-A phone stores the text that you typed in each chat but did not send in a file in its own
-application storage, so it can show that text again after the app stops. The file stays on the
-phone. Sign-out, session expiry, a change of account and server removal delete it.
+A phone stores the text that you typed in each chat but did not send, and a copy of each file that
+you attached to it, in its own application storage, so it can show them again after you leave the
+chat or the app stops. They stay on the phone. Sign-out, session expiry, a change of account and
+server removal delete them. After you send the message or remove a file, the next start of the app
+deletes the copy of that file.
 
 A phone stores the text and attachment references of an active queue edit in its secure local
 storage, and keeps a copy of each file the edit adds in its own application storage, so it can

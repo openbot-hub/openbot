@@ -1679,6 +1679,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.keep": "إبقاء الربط",
   "mobile.server.connectors.whatsapp.sendersLimit":
     "يمكن لرقم واحد أن يسمح بما يصل إلى {count} من جهات الاتصال والمجموعات.",
+  "mobile.server.connectors.whatsapp.sendersPaused": "هذا الرقم متوقف مؤقتًا. لإضافة مجموعة، شغّل «{setting}» أولًا.",
   "mobile.server.connectors.whatsapp.senderGroup": "مجموعة",
   "mobile.server.connectors.whatsapp.removeSender": "إزالة",
   "mobile.server.connectors.whatsapp.addContact": "إضافة جهة اتصال",

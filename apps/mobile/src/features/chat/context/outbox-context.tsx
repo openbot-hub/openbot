@@ -27,6 +27,7 @@ import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { writeComposerDrafts } from "../model/composer-drafts";
 import type { OutboxMessage } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
 import {
@@ -51,6 +52,7 @@ function createAccountOutbox(scope: string | null): AccountOutbox {
   const workspace: AccountOutbox["workspace"] = { current: null };
   const store = new OutboxStore({
     storage: scope ? createOutboxFiles(scope) : null,
+    messageSaved: writeComposerDrafts,
     deliver: async (message, delivery) => {
       if (!workspace.current) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
       return deliverOutboxMessage(workspace.current(), message, delivery);

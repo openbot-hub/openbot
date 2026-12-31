@@ -461,7 +461,13 @@ export function ConversationSideThread(props: {
             }}
             modelPicker={
               <Show when={current().thread.model}>
-                {(model) => <SideThreadModelPicker agent={current().agent} threadModel={model()} />}
+                {(model) => (
+                  <SideThreadModelPicker
+                    agent={current().agent}
+                    threadModel={model()}
+                    runnerTaskId={current().thread.channel ? undefined : current().thread.task.id}
+                  />
+                )}
               </Show>
             }
             context={contextUsageView(current().thread.contextState)}

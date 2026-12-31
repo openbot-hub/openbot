@@ -911,6 +911,10 @@ its notice are in `build/licenses/NVIDIA-Parakeet-Unified-EN-0.6B-LICENSE`. The 
 Transcribe int8 model, which takes one of its 14 languages, is downloaded the same way when the user
 selects Download in Settings > Voice. Its four pinned files (about 2.9 GB) go in
 `runtimes/cohere-transcribe-14-lang-int8`. Its license is in `build/licenses/Cohere-Transcribe-LICENSE`.
+The optional Cohere Transcribe 2 Nano int8 model, which takes one of the same 14 languages, is downloaded
+the same way. Its five pinned files (about 518 MB) go in `runtimes/cohere-transcribe-2-nano-int8`. They
+come from an unofficial sherpa-onnx conversion; the license is in
+`build/licenses/Cohere-Transcribe-2-Nano-LICENSE`.
 At startup, a packaged application removes the old `runtimes/whisper` directory if it exists. The
 Supertonic 3 int8 voice model, which reads replies aloud, is downloaded the same way only when the
 user turns on Read replies aloud or selects Download in the Spoken replies section. Its eight pinned

@@ -203,6 +203,7 @@ export const messages = {
   "agentSettings.avatar.style": "نمط الصورة الرمزية",
   "agentSettings.avatar.stylePlush": "قطيفة",
   "agentSettings.avatar.styleFlat": "مسطّح",
+  "agentSettings.avatar.styleGlow": "متوهّج",
   "agentSettings.avatar.shapes": "أشكال الصورة الرمزية",
   "agentSettings.avatar.shapeOption": "الشكل {number}",
   "agentSettings.avatar.eyes": "العينان",

@@ -1600,6 +1600,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.keep": "Bogʻlangan holda qoldirish",
   "mobile.server.connectors.whatsapp.sendersLimit":
     "Bitta raqam koʻpi bilan {count} ta kontakt va guruhga ruxsat berishi mumkin.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Bu raqam toʻxtatib turilgan. Guruh qoʻshish uchun avval “{setting}”ni yoqing.",
   "mobile.server.connectors.whatsapp.senderGroup": "Guruh",
   "mobile.server.connectors.whatsapp.removeSender": "Oʻchirish",
   "mobile.server.connectors.whatsapp.addContact": "Kontakt qoʻshish",

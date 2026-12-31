@@ -12,6 +12,7 @@ import {
   type WisperPasteResult,
   type WisperStateEvent,
 } from "@openbot/contracts/ipc";
+import { withSpaceAfterTranscript } from "@openbot/contracts/transcript-text";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
@@ -218,7 +219,11 @@ export class WisperController {
       return { ok: false, reason: "empty" };
     }
     const { pressEnter, keepInClipboard } = this.#config;
-    const result = await this.#options.pasteText({ text, pressEnter, keepInClipboard });
+    const result = await this.#options.pasteText({
+      text: pressEnter ? text : withSpaceAfterTranscript(text),
+      pressEnter,
+      keepInClipboard,
+    });
     this.#emitSession(
       input.id,
       result.ok

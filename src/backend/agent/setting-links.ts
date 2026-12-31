@@ -155,16 +155,17 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "notifications.rules": {
     title: "Notification rules",
-    place: `Desktop app: ${APP} > Notifications > What you hear about. ${WEB_PREFS} > Notifications. On the phone app: Settings > Notifications.`,
+    place: `Desktop app: ${APP} > Notifications > Notify me about. ${WEB_PREFS} > Notifications. On the phone app: Settings > Notifications.`,
     about:
-      "Synced across all devices. Choose what sends notifications (questions, approvals, sign-in requests, browser handoffs, task replies, failures, routines, channel messages, thread replies), turn on Only my agents, add per-server/agent/channel Exceptions with mute or device filters, and under Between devices choose Send to my phone only when I am away with an Away after idle time.",
-    words: "what you hear exceptions between devices away phone mute only my agents approvals channel thread rules",
+      "Synced across all devices. Under Notify me about choose all activity, only when an agent needs me, nothing, or Choose kinds (questions, approvals, sign-in requests, browser handoffs, task replies, failures, routines, channel messages, thread replies). Pause everything for 1 hour or until tomorrow, turn on Only my agents, and add per-server/agent/channel Exceptions. Under Phone and watch choose when to send there: always, after some time away from the computer, or never.",
+    words:
+      "what you hear exceptions between devices away phone watch mute pause nothing only my agents approvals channel thread rules",
   },
   "notifications.desktop": {
     title: "Desktop notifications",
     place: `Desktop app only: ${APP} > Notifications.`,
     about:
-      "Show a system notification when an agent needs attention or finishes. Also has Test notification and Open system settings.",
+      "System notifications when an agent needs attention or finishes. When they are off on this computer, Notifications shows Desktop notifications with Turn on. Also has Test notification and Open system settings.",
     words: "alerts notify popup banner test",
   },
   "notifications.preview": {
@@ -565,7 +566,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Agent profile",
     place: `${AGENT} (top of the side panel). On the phone app: tap the agent's name > Edit.`,
     about:
-      "Edit this agent's Name, Title, Description and Avatar (photo upload, Plush/Flat style, shape, eyes, avatar color). Also in agent settings: Files, Tables, Usage, Apps (desktop/web), Publish template, Provider settings and Working directory.",
+      "Edit this agent's Name, Title, Description and Avatar (photo upload, Plush/Flat/Glow style (the phone app has only Plush and Flat), shape, eyes, avatar color). Also in agent settings: Files, Tables, Usage, Apps (desktop/web), Publish template, Provider settings and Working directory.",
     words: "name title description avatar rename photo icon picture profile edit",
   },
   "agent.model": {

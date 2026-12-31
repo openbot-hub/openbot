@@ -43,6 +43,8 @@ import {
   type McpSignInState,
   mediaApprovalDefaultModelUpdate,
   NO_AGENT_VOICE,
+  NOTIFICATION_SERVER_SCOPE_ID,
+  type NotificationRules,
   openRequestTimes,
   type RoutineFields,
   SERVER_RECAP_EDITION,
@@ -193,6 +195,7 @@ import {
   requestFollowUpStatus,
   requestFollowUps,
 } from "@openbot/team-client/follow-ups";
+import type { ServerNotificationChange } from "@openbot/team-client/notification-rules";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
@@ -276,6 +279,7 @@ import {
 } from "@openbot/team-client/team-api-requests";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
+import { type AvatarStyle, sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import type { GlobalSearchRoutine } from "@openbot/ui/components/GlobalSearch";
 import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@openbot/ui/data";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
@@ -543,6 +547,7 @@ import {
 } from "../servers/server-capabilities";
 import { createServerConnectionToast } from "../servers/server-connection-toast";
 import { offlineNextStep, serverLastOnline, trackServerLastOnline } from "../servers/server-last-online";
+import { changeServerNotifications } from "../servers/server-notification-change";
 import { createServerOpenTiming } from "../servers/server-open-timing";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
 import { serverWaveRunning, sweepToServer } from "../servers/server-sweep";
@@ -660,9 +665,11 @@ const SEARCH_ROUTINE_REQUESTS = 4;
 const SIDEBAR_WAIT_MS = 5000;
 const THREAD_DELETE_WAIT_MS = 3000;
 
-function newAgentAvatar(): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
-  const { avatarSeed, avatarHue } = createFirstAgentDraft();
-  return { avatarSeed, avatarHue, avatarColor: null };
+function newAgentAvatar(
+  style: AvatarStyle | null = null,
+): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor" | "facePicked" | "faceKey"> {
+  const { avatarSeed, avatarHue, avatarColor = null } = createFirstAgentDraft(style);
+  return { avatarSeed, avatarHue, avatarColor };
 }
 
 async function reportedFailure(send: () => Promise<unknown>, options: PromptAnswerOptions | undefined) {
@@ -961,6 +968,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         notificationsMuted: notice.muted,
         notificationsMutedUntil: notice.mutedUntil,
         notificationLevel: notice.level,
+        ...(notice.choice ? { notificationChoice: notice.choice } : {}),
+        ...(notice.everythingPausedUntil === null ? {} : { everythingPausedUntil: notice.everythingPausedUntil }),
         remoteDesktopAvailable: false,
         hidden: host.hidden === true,
         ...(appearance === undefined ? {} : { appearance }),
@@ -1260,6 +1269,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const noAgentIds: ReadonlySet<string> = new Set();
   const hiddenAgentsWork = () => workspace.state.capabilities.includes(AGENT_HIDDEN_WORK_CAPABILITY);
   const {
+    askPermission: askNotificationPermission,
     setMuted,
     setNotificationLevel,
     notifyChannelReplies,
@@ -2758,9 +2768,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const hostServerAuditCalls: HostServerAuditCalls = {
     getAuditLog: async (serverId) => runTeamRequest(getHostAuditLog(hostRequest(serverId))),
   };
+  async function listColoredAgents(fromHost?: boolean) {
+    const agents = await workspace.listShownAgents(fromHost);
+    const colors = new Map(workspace.state.agentColors.map((entry) => [entry.agentId, entry.color]));
+    return agents.map((agent) => ({ ...agent, avatarColor: colors.get(agent.id) ?? null }));
+  }
   async function listWebVoicedAgents() {
     const [agents, voices] = await Promise.all([
-      listAgentsWithAccounts(server(), workspace.listShownAgents, providerAdmin.readAccounts),
+      listAgentsWithAccounts(server(), listColoredAgents, providerAdmin.readAccounts),
       workspace.runtime.listAgentVoices?.() ?? { agents: [] },
     ]);
     const byAgent = new Map(voices.agents.map((entry) => [entry.agentId, entry]));
@@ -2776,7 +2791,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     listModels: () => workspace.runtime.models(),
     listAgents: async (serverId) => {
       hostAdmin(serverId);
-      return listAgentsWithAccounts(server(), () => workspace.listShownAgents(true), providerAdmin.readAccounts);
+      return listAgentsWithAccounts(server(), () => listColoredAgents(true), providerAdmin.readAccounts);
     },
     updateAgent: async (input, serverId) => {
       hostAdmin(serverId);
@@ -2828,9 +2843,45 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setServerSettingsLoaded(true);
     serverSettings.open(trigger);
   }
+  async function changeNotifications(hostId: string, change: ServerNotificationChange): Promise<void> {
+    const current = servers().find((candidate) => candidate.id === hostId);
+    if (!current) return;
+    if (change.type === "resume" || (change.type === "level" && change.level !== "nothing"))
+      askNotificationPermission();
+    const { runtime } = workspace;
+    const unsupported = () => Promise.reject(new Error(t("error.team.notificationRulesUnsupported")));
+    await changeServerNotifications(current, change, {
+      readRules: async () =>
+        current.state === "online" ? ((await runtime.notificationRules?.(hostId)) ?? null) : null,
+      setException: async (exception) =>
+        rememberNotificationRules(
+          hostId,
+          await (runtime.setNotificationException?.(hostId, { exception }) ?? unsupported()),
+        ),
+      removeException: async () =>
+        rememberNotificationRules(
+          hostId,
+          await (runtime.removeNotificationException?.(hostId, { scope: "server", id: NOTIFICATION_SERVER_SCOPE_ID }) ??
+            unsupported()),
+        ),
+      setLevel: (level) => notificationSettings.setServerLevel(hostId, level),
+      setMuted: async (muted, durationMs) => setMuted(hostId, muted, durationMs),
+    });
+  }
+  function rememberNotificationRules(hostId: string, rules: NotificationRules): void {
+    applyNotificationRules(hostId, rules);
+    notificationSettings.rules.applyRules(hostId, rules);
+  }
   const serverActionCallbacks = {
     onOpenSettings: (serverId, trigger) => void openServerSettings(serverId, trigger),
-    onSetMuted: setMuted,
+    onChangeNotifications: (serverId, change) =>
+      void changeNotifications(serverId, change).catch((error: unknown) =>
+        actionToast.error(t("server.notifications.changeFailedTitle"), {
+          error,
+          fallback: t("server.notifications.changeFailedDescription"),
+          report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+        }),
+      ),
     onOpenNotificationSettings: (serverId) => openNotificationSettings(serverId),
     onLeave: (hostId, trigger) => setLeaveRequest({ hostId, trigger }),
     onRemove: (hostId, trigger) => setLeaveRequest({ hostId, trigger, removeOwned: true }),
@@ -4136,6 +4187,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setMobilePane("conversation");
     channels.close();
     showAgents();
+    if (!creating()) setAgentAvatar(newAgentAvatar(sharedAvatarStyle(workspace.state.agents)));
     setCreating(true);
   }
   const openKeyboardSettings = () => {
@@ -5632,6 +5684,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <WebAgentSettings
                   runtime={workspace.runtime}
                   capabilities={workspace.state.capabilities}
+                  agents={workspace.shownAgents()}
                   first={firstAgent()}
                   host={agentHost()}
                   preference={creationPreference()}
@@ -5642,8 +5695,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   accountChoice={agentAccountChoice()}
                   accountUsage={agentAccountUsage()}
                   initialDraft={{ ...createFirstAgentDraft(), ...untrack(agentAvatar) }}
-                  onDraftChange={({ avatarSeed, avatarHue, avatarColor }) =>
-                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor })
+                  onDraftChange={({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey }) =>
+                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey })
                   }
                   onClose={() => setCreating(false)}
                   onSave={() => {
@@ -5652,7 +5705,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       if (firstAgentServerId)
                         startFirstMorning({ accountId: props.accountId, serverId: firstAgentServerId, agentId });
                       await workspace.refresh();
-                      setAgentAvatar(newAgentAvatar());
+                      setAgentAvatar(newAgentAvatar(sharedAvatarStyle(workspace.state.agents)));
                       await select(agentId);
                     };
                   }}

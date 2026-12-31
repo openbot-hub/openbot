@@ -1246,6 +1246,8 @@ export const messages = {
     "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.keep": "연결 유지",
   "mobile.server.connectors.whatsapp.sendersLimit": "번호 하나에 연락처와 그룹을 최대 {count}개까지 허용할 수 있어요.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "이 번호는 일시 중지되어 있어요. 그룹을 추가하려면 먼저 ‘{setting}’을(를) 켜세요.",
   "mobile.server.connectors.whatsapp.senderGroup": "그룹",
   "mobile.server.connectors.whatsapp.removeSender": "제거",
   "mobile.server.connectors.whatsapp.addContact": "연락처 추가",

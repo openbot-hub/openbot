@@ -1466,6 +1466,8 @@ export const messages = {
     "Это последний номер, поэтому Оркестратор WhatsApp и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Оставить привязанным",
   "mobile.server.connectors.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Этот номер на паузе. Чтобы добавить группу, сначала включите «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Группа",
   "mobile.server.connectors.whatsapp.removeSender": "Удалить",
   "mobile.server.connectors.whatsapp.addContact": "Добавить контакт",
