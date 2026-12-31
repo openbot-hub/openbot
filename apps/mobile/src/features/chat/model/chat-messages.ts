@@ -725,11 +725,13 @@ function skillSuggestionSaved(
   const suggestionId = sorted[index]?.id;
   const answersOtherSuggestion = ({ replyToMessageId }: ConversationMessage) =>
     Boolean(replyToMessageId) &&
-    replyToMessageId !== suggestionId &&
     sorted.some((message) => message.id === replyToMessageId && skillSuggestionEvent(message) !== null);
   let answers = 0;
   for (const message of sorted.slice(index + 1)) {
-    if (message.author === "user" && !answersOtherSuggestion(message)) answers += 1;
+    if (message.author === "user") {
+      if (message.replyToMessageId === suggestionId) answers = 1;
+      else if (!answersOtherSuggestion(message)) answers += 1;
+    }
     const event = skillConversationEvent(message);
     if (!event) continue;
     if (

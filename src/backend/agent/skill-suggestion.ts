@@ -12,14 +12,21 @@ const WORK_STEP_LIMIT = 80;
 const WORK_STEP_CHARACTERS = 300;
 const CLEARED_CHAT_CHARACTERS = 24_000;
 
-export function skillSuggestionSaved(messages: readonly ConversationMessage[], index: number): boolean {
+export function skillSuggestionSaved(
+  messages: readonly ConversationMessage[],
+  index: number,
+  earlierAnswers = 0,
+): boolean {
   const suggestion = messages[index];
   const target = suggestion ? skillSuggestionTarget(suggestion) : null;
   if (!suggestion || !target) return false;
   const name = suggestion.skillSuggestion?.name;
-  let answers = 0;
+  let answers = earlierAnswers;
   for (const later of messages.slice(index + 1)) {
-    if (later.author === "user" && !answersOtherSuggestion(messages, later, suggestion.id)) answers += 1;
+    if (later.author === "user") {
+      if (later.replyToMessageId === suggestion.id) answers = 1;
+      else if (!answersOtherSuggestion(messages, later)) answers += 1;
+    }
     const event = skillConversationEvent(later);
     if (!event) continue;
     if (
@@ -35,9 +42,8 @@ export function skillSuggestionSaved(messages: readonly ConversationMessage[], i
 function answersOtherSuggestion(
   messages: readonly ConversationMessage[],
   { replyToMessageId }: ConversationMessage,
-  suggestionId: string,
 ): boolean {
-  if (!replyToMessageId || replyToMessageId === suggestionId) return false;
+  if (!replyToMessageId) return false;
   return messages.some((message) => message.id === replyToMessageId && skillSuggestionTarget(message) !== null);
 }
 
@@ -118,13 +124,21 @@ function referencedSuggestionNote(
   agentName: string,
 ): string | null {
   const index = messages.findIndex((message) => message.id === suggestion.id);
-  if (skillSuggestionSaved(index < 0 ? [suggestion, ...messages] : messages, Math.max(index, 0))) return null;
-  const clearedAt = messages.findIndex((message, at) => at > index && isContextResetMarker(message));
-  const chat = index < 0 ? null : clearedChat(messages, clearedAt < 0 ? clearBefore(messages, index) : clearedAt);
+  const loaded = index >= 0;
+  if (loaded ? skillSuggestionSaved(messages, index) : skillSuggestionSaved([suggestion, ...messages], 0, 2))
+    return null;
+  const cleared =
+    loaded &&
+    (clearBefore(messages, index) !== null ||
+      messages.slice(index + 1).some((message) => isContextResetMarker(message)));
   return skillSuggestionNote(
     target,
     ["A review of this chat asked the user, in your name, the question in the referenced message below."],
-    chat ? clearedChatBlocks(agentName, chat) : [],
+    loaded
+      ? clearedChatBlocks(agentName, cleared ? reviewedChat(messages, index) : [])
+      : [
+          "That question is old. If you no longer have the chat before it, read it with openbot.history_read first. If you cannot find the steps, ask the user and do not make them up.",
+        ],
   );
 }
 
