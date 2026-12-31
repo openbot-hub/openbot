@@ -76,7 +76,8 @@ import {
   TEAM_PROTOCOL_V10,
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { redactText } from "@openbot/logging";
 import type { ConversationMarkerExclusions } from "../../backend/database/conversation-queries";
 import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
@@ -162,6 +163,16 @@ export function validInput<Input, T>(parse: (input: Input) => T, input: Input, m
     return parse(input);
   } catch {
     throw new HttpError(400, message);
+  }
+}
+
+export async function userFacing<T>(run: Promise<T>): Promise<T> {
+  try {
+    return await run;
+  } catch (error) {
+    if (error instanceof Error && matchingSourceKeys(error.message).length > 0)
+      throw new HttpError(409, redactText(error.message));
+    throw error;
   }
 }
 

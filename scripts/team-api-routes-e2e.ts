@@ -4518,6 +4518,7 @@ const layeredLines: Record<string, string> = {
   "Read the long list.": "DELEGATE I am reading the list.",
   "Check the disk before I go.": "DELEGATE I am checking the disk.",
   "Check the mail after I leave.": "DELEGATE I am checking the mail.",
+  "Stop the work in this thread.": "STOP I stopped it.",
 };
 const layeredVoice = new LayeredVoice({
   agent: (agentId) => {
@@ -4525,8 +4526,8 @@ const layeredVoice = new LayeredVoice({
     if (!found) throw new Error(sourceText("error.agent.selectedGone"));
     return found;
   },
-  requireThread: () => {
-    throw new Error(sourceText("error.backend.threadNotFound"));
+  requireThread: (_agentId, taskId) => {
+    if (taskId !== "task-side") throw new Error(sourceText("error.backend.threadNotFound"));
   },
   prepare: () => Effect.void,
   generate: (_agentId, prompt, onText) =>
@@ -4556,9 +4557,12 @@ const layeredVoice = new LayeredVoice({
       return `layered-delivery-${layeredSends}`;
     }),
   cancel: () => Effect.void,
-  interrupt: () => Effect.void,
+  interrupt: (agentId, turnId, taskId) =>
+    Effect.sync(() => {
+      record("interruptLayeredVoice", agentId, turnId, taskId);
+    }),
   provider: () => "claude",
-  thread: () => null,
+  thread: (_agentId, taskId) => (taskId === null ? null : `thread-of-${taskId}`),
   answer: () => null,
   sentAt: () => null,
   runsInBackground: () => false,
@@ -28486,6 +28490,28 @@ try {
         stopsOf(lostSession).some(([, memberId]) => memberId === bobId) &&
         adminCalls === 1,
       [summary(afterAccess), callsOf("stopLayeredVoice"), adminCalls],
+    );
+
+    const sideStart = await post(route.start, bobToken, { ...start, taskId: "task-side" });
+    const sideSession = String(field(sideStart.body, "sessionId"));
+    layeredVoice.observe({
+      type: "conversation",
+      snapshot: {
+        agentId: "agent-ada",
+        threadId: "thread-of-task-side",
+        activeTurnId: "turn-side",
+        revision: 1,
+        messages: [],
+      },
+    });
+    const sideAsk = await askAsBob(sideSession, "layered-side", "Stop the work in this thread.");
+    const sideCame = await finished(bobSocket, "layered-side");
+    check(
+      "a spoken stop in a side thread stops the turn of this thread, not a turn of the main chat",
+      sideAsk.status === 200 &&
+        sideCame &&
+        isDeepStrictEqual(callsOf("interruptLayeredVoice"), [["agent-ada", "turn-side", "task-side"]]),
+      [summary(sideStart), summary(sideAsk), callsOf("interruptLayeredVoice")],
     );
 
     const again = await post(route.start, bobToken, start);

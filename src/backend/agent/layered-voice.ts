@@ -99,7 +99,7 @@ export interface LayeredVoiceHooks {
     recordingId: string | null,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   cancel(agentId: string, deliveryId: string): Effect.Effect<void, { readonly cause: unknown }>;
-  interrupt(agentId: string, turnId: string): Effect.Effect<void, { readonly cause: unknown }>;
+  interrupt(agentId: string, turnId: string, taskId: string | null): Effect.Effect<void, { readonly cause: unknown }>;
   provider(agentId: string): AgentSummary["provider"] | null;
   thread(agentId: string, taskId: string | null): string | null;
   answer(agentId: string, threadId: string, turnId: string, taskId: string | null): string | null;
@@ -1314,7 +1314,7 @@ export class LayeredVoice {
     for (const turnId of turnIds)
       Effect.runFork(
         this.#hooks
-          .interrupt(session.agentId, turnId)
+          .interrupt(session.agentId, turnId, session.taskId)
           .pipe(Effect.catch(() => Effect.sync(() => logger.warn("The work from the chat did not stop.", { turnId })))),
       );
   }

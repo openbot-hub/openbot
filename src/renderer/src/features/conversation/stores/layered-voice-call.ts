@@ -266,7 +266,11 @@ export function createLayeredVoiceCall(
     }
     if (!sessionId) return;
     pauseEnd = { callId, words, attempt };
-    voice.askLayeredVoice({ sessionId, callId, text: words, silent: true }).catch(() => undefined);
+    voice.askLayeredVoice({ sessionId, callId, text: words, silent: true }).catch(() => {
+      if (pauseEnd?.callId !== callId) return;
+      pauseEnd = undefined;
+      if (disposed && unfinished) keepWords(unfinished);
+    });
   }
 
   function hear(event: LayeredVoiceEvent): void {
@@ -276,6 +280,9 @@ export function createLayeredVoiceCall(
       sessionId = undefined;
       early = undefined;
       pause = undefined;
+      pauseEnd = undefined;
+      if (unfinished) keepWords(unfinished);
+      unfinished = "";
       if (asked === undefined) return;
       settleReply("answered");
       obsolete.add(asked);
@@ -414,7 +421,8 @@ export function createLayeredVoiceCall(
         }
         return true;
       } catch {
-        unfinished = earlier;
+        if (disposed && earlier) keepWords(earlier);
+        else unfinished = earlier;
         if (asked === callId) {
           settleReply("answered");
           asked = undefined;

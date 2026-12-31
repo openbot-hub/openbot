@@ -3674,7 +3674,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       send: (agentId, relayed, owner, taskId, recordingId) =>
         this.#sendLiveVoiceRequest(agentId, relayed, owner?.sender, owner?.privileged ?? true, taskId, recordingId),
       cancel: (agentId, deliveryId) => this.stopHandoff(agentId, deliveryId),
-      interrupt: (agentId, turnId) => this.interrupt(agentId, turnId),
+      interrupt: (agentId, turnId, taskId) =>
+        this.interrupt(agentId, turnId, (taskId === null ? null : this.#tasks.threadId(taskId)) ?? undefined),
       provider: (agentId) => this.#store.get(agentId)?.provider ?? null,
       thread: (agentId, taskId) => this.#calledThreadId(agentId, taskId),
       answer: (agentId, threadId, turnId, taskId) => this.#answerInCall(agentId, threadId, turnId, taskId),
