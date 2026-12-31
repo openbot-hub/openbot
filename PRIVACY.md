@@ -2421,10 +2421,10 @@ Network traffic can also occur when:
   computer, also for an agent on a remote server. Speech recognition uses the model chosen in
   **Settings → Voice**: a local model runs on this computer, and ElevenLabs or Groq gets the audio as
   described above. A message that the user speaks to an agent or in a channel keeps its recording,
-  a WebM/Opus file in the message's own transfer folder, so that the user can play it again in the
-  chat. For an agent or a channel on a joined server, the recording goes to that server with the text, if the
-  server supports it, and stays there. The people who can read that chat can play it. The agent and its provider
-  get only the text. Recordings show in the Storage tab of
+  a WebM/Opus or WAV file in the message's own transfer folder, so that the user can play it again in the
+  chat. On a joined server, OpenBot keeps a recording only for a channel message and for Fast voice: the recording
+  goes to that server with the text, if the server supports it, and stays there. The people who can read that chat
+  can play it. The agent and its provider get only the text. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
 - the user turns on Fast voice in **Settings → Voice** and starts a voice conversation with a Claude, GPT or

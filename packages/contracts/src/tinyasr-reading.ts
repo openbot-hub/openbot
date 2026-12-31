@@ -39,11 +39,13 @@ export function readInConversationLanguage<Candidate extends { code: string }, W
 }): TinyAsrReading<Candidate, Word> {
   const expected = candidates.find(({ code }) => code === expectedCode);
   const likely = detected?.candidate ?? expected ?? candidates[0];
+  const expectedCertainty = expected && detected && likely !== expected ? (detect([expected])?.certainty ?? 0) : 0;
+  const detectorTellsCloseLanguagesApart = detected !== null && expectedCertainty >= detected.certainty;
   const keepsLanguage =
     expected !== undefined &&
     (!detected ||
       likely === expected ||
-      detected.certainty < CERTAIN_SWITCH_RATIO * (detect([expected])?.certainty ?? 0));
+      (!detectorTellsCloseLanguagesApart && detected.certainty < CERTAIN_SWITCH_RATIO * expectedCertainty));
   const first = keepsLanguage ? expected : likely;
   const second = first === likely ? expected : likely;
   const words = read(first);
