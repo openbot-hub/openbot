@@ -275,6 +275,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetGuestBlocked":
     "Google Meet did not let {guest} ask to join. Google can block guests that it thinks are automated.",
   "status.agent.meetRefused": "Google Meet refused the guest and did not say why. Select Reconnect to try again.",
+  "status.agent.meetRecorded":
+    "Google Meet is recording or transcribing this call, so the agent cannot join. Ask the host to stop the recording or transcription, then select Reconnect.",
   "status.agent.meetAdmitTimeout": "Nobody admitted {guest} in 3 minutes.",
   "status.agent.meetModel": "Google Meet transcription model — {modelId}",
   "status.agent.meetModelFallback": "The selected speech model is unavailable. This call now uses local Parakeet.",

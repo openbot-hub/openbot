@@ -192,6 +192,8 @@ export const messages = {
   "status.agent.meetStepName": "מזין את שם האורח {guest}.",
   "status.agent.meetStepRequest": "מבקש גישה ל-Google Meet בשם {guest}.",
   "status.agent.meetRefused": "Google Meet דחה את האורח ולא ציין סיבה. יש לבחור ב-“Reconnect” כדי לנסות שוב.",
+  "status.agent.meetRecorded":
+    "Google Meet מקליט או מתמלל את השיחה הזו, ולכן הסוכן לא יכול להצטרף. יש לבקש מהמארח להפסיק את ההקלטה או התמלול, ואז לבחור ב-“Reconnect”.",
   "status.agent.meetNotStarted": "שיחת Google Meet לא התחילה. אפשר לנסות שוב בעוד כמה דקות.",
   "status.agent.meetStoppedAt": "Google Meet נעצר בשלב הזה: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet נעצר בזמן ש-{guest} המתין להצטרף.",

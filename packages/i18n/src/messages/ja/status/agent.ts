@@ -207,6 +207,8 @@ export const messages = {
   "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
   "status.agent.meetRefused":
     "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
+  "status.agent.meetRecorded":
+    "Google Meet がこの通話を録画または文字起こししているため、エージェントは参加できません。主催者に録画または文字起こしの停止を依頼してから、「Reconnect」を選択してください。",
   "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
   "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",

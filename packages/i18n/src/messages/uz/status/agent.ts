@@ -304,6 +304,8 @@ export const messages = {
     "Google Meet {guest} ga qoʻshilish soʻrovini yuborishga ruxsat bermadi. Google avtomatlashtirilgan deb hisoblagan mehmonlarni bloklashi mumkin.",
   "status.agent.meetRefused":
     "Google Meet mehmonni sababsiz rad etdi. Qayta urinish uchun Qayta ulash tugmasini tanlang.",
+  "status.agent.meetRecorded":
+    "Google Meet bu qoʻngʻiroqni yozib olmoqda yoki matnga aylantirmoqda, shuning uchun agent qoʻshila olmaydi. Tashkilotchidan yozib olishni yoki matnga aylantirishni toʻxtatishni soʻrang, keyin Qayta ulanish tugmasini tanlang.",
   "status.agent.meetAdmitTimeout": "3 daqiqa ichida hech kim {guest} ni qabul qilmadi.",
   "status.agent.meetModel": "Google Meet stenogramma modeli — {modelId}",
   "status.agent.meetModelFallback":

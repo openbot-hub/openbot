@@ -182,6 +182,8 @@ export const messages = {
   "status.agent.meetStepName": "正在输入访客名称 {guest}。",
   "status.agent.meetStepRequest": "正在以 {guest} 的身份请求加入 Google Meet。",
   "status.agent.meetRefused": "Google Meet 拒绝了访客，且未说明原因。请选择“Reconnect”重试。",
+  "status.agent.meetRecorded":
+    "Google Meet 正在录制或转写此通话，因此助手无法加入。请让主持人停止录制或转写，然后选择“Reconnect”。",
   "status.agent.meetNotStarted": "Google Meet 通话未能开始。请几分钟后重试。",
   "status.agent.meetStoppedAt": "Google Meet 在此步骤停止：{detail}",
   "status.agent.meetStoppedWaiting": "{guest} 等待加入时，Google Meet 已停止。",
