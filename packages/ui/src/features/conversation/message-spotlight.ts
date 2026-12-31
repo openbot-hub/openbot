@@ -2,7 +2,8 @@ import type { AgentProfile } from "../../data";
 import { spotlight } from "../../spotlight";
 import { agentTint } from "../agents/agent-tint";
 
-const MESSAGE_BOXES = [".message-stack", ".ui-bubble", ".subagents-list", ".chat-action-marker-summary"];
+const MESSAGE_STACK = ".message-stack";
+const MESSAGE_BOXES = [MESSAGE_STACK, ".ui-bubble", ".subagents-list", ".chat-action-marker-summary"];
 
 function messageBox(message: HTMLElement): HTMLElement {
   for (const selector of MESSAGE_BOXES) {
@@ -10,6 +11,11 @@ function messageBox(message: HTMLElement): HTMLElement {
     if (boxes.length === 1 && boxes[0]) return boxes[0];
   }
   return message;
+}
+
+function messageParts(box: HTMLElement): HTMLElement[] {
+  if (!box.matches(MESSAGE_STACK)) return [box];
+  return [...box.children].filter((part) => part instanceof HTMLElement);
 }
 
 export function spotlightMessage(
@@ -22,6 +28,6 @@ export function spotlightMessage(
       const message = find();
       return message ? messageBox(message) : null;
     },
-    { color },
+    { color, parts: messageParts },
   );
 }
