@@ -2334,7 +2334,8 @@ function pageLocate(input: {
       root.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
     let shown = under(document);
     while (shown?.shadowRoot) {
-      const inner = under(shown.shadowRoot);
+      const top = shown.shadowRoot.elementFromPoint(x, y);
+      const inner = top?.localName === "openbot-agent-overlay" ? under(shown.shadowRoot) : top;
       if (!inner || inner === shown) break;
       shown = inner;
     }
