@@ -36,6 +36,10 @@ export function NewAgentScreen(props: {
   let disposed = false;
   const modelOptions = createMemo(() => (state.models.length > 0 ? state.models : undefined));
   const agentStatus = createMemo(() => state.status ?? undefined);
+  const agentsWithColors = createMemo(() => {
+    const { agents, colors } = props.workspace.state;
+    return agents.map((agent) => ({ ...agent, avatarColor: colors[agent.id] ?? null }));
+  });
 
   onSettled(() => {
     void props.workspace
@@ -90,7 +94,7 @@ export function NewAgentScreen(props: {
     <div class="ext-form-screen ext-new-agent">
       <FirstAgentSetup
         value={state.draft}
-        agents={props.workspace.state.agents}
+        agents={agentsWithColors()}
         host={props.host}
         mode="additional"
         submitting={state.busy}

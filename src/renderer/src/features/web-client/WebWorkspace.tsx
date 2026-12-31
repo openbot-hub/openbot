@@ -5641,7 +5641,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <WebAgentSettings
                   runtime={workspace.runtime}
                   capabilities={workspace.state.capabilities}
-                  agents={workspace.state.agents}
+                  agents={workspace.shownAgents()}
                   first={firstAgent()}
                   host={agentHost()}
                   preference={creationPreference()}
