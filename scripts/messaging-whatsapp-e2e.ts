@@ -199,6 +199,8 @@ class FakeSocket implements WhatsAppSocket {
   readonly #phone: FakePhone;
   readonly config: UserFacingSocketConfig;
   ended = false;
+  readonly presences: string[] = [];
+  failUnavailable = false;
   user: { id: string } | undefined;
   readonly ev = {
     on: <T extends keyof BaileysEventMap>(event: T, listener: (arg: BaileysEventMap[T]) => void) => {
@@ -271,6 +273,12 @@ class FakeSocket implements WhatsAppSocket {
 
   receive(messages: WAMessage[], type: "notify" | "append" = "notify"): void {
     this.emit("messages.upsert", { messages, type });
+  }
+
+  async sendPresenceUpdate(type: "available" | "unavailable"): Promise<void> {
+    if (this.ended) throw new Error("socket closed");
+    if (type === "unavailable" && this.failUnavailable) throw new Error("not sent");
+    this.presences.push(type);
   }
 
   async sendMessage(jid: string, content: AnyMessageContent, options?: MiscMessageGenerationOptions) {
@@ -548,8 +556,8 @@ const makeSignalRepository = () => {
   throw new Error("Not used by the fake socket.");
 };
 
-function linkedStore(name: string, device = 9, now?: () => number): WhatsAppAuthStore {
-  const store = WhatsAppAuthStore.open({ path: join(root, name), key: newStoreKey(), ...(now ? { now } : {}) });
+function linkedStore(name: string, device = 9, now?: () => number, key = newStoreKey()): WhatsAppAuthStore {
+  const store = WhatsAppAuthStore.open({ path: join(root, name), key, ...(now ? { now } : {}) });
   store.creds.me = { id: `${OWNER}:${device}@s.whatsapp.net` };
   store.saveCreds();
   return store;
@@ -6329,6 +6337,71 @@ async function checkKeptOrchestrator(): Promise<void> {
   });
 }
 
+async function checkShownInUse(): Promise<void> {
+  await step("a connected number is shown as in use for a moment one time a day (#46371)", async () => {
+    let clock = Date.now();
+    const key = newStoreKey();
+    const open = async (name: string, pushName?: string) => {
+      const device = new FakePhone();
+      const store = linkedStore(name, 6, () => clock, key);
+      if (pushName) store.creds.me = { id: `${OWNER}:6@s.whatsapp.net`, name: pushName };
+      const session = new WhatsAppSession({
+        store,
+        createSocket: device.create,
+        makeSignalRepository,
+        fetchVersion: async () => null,
+        now: () => clock,
+      });
+      session.start();
+      await until(() => session.state === "open", `${name} open`);
+      const close = async () => {
+        await runCauseEffect(session.stop());
+        store.close();
+      };
+      return { device, session, close };
+    };
+    const linked = await open("in-use.db", "Ana");
+    const unnamed = await open("in-use-unnamed.db");
+    const failing = await open("in-use-failing.db", "Ana");
+    const all = [linked, unnamed, failing];
+    const advance = (ms: number) => {
+      clock += ms;
+      for (const { device } of all) device.current().keepAlive();
+    };
+    try {
+      const failed = failing.device.current();
+      failed.failUnavailable = true;
+      const first = linked.device.current();
+      advance(61_000);
+      await until(() => first.presences.length === 2, "the number shown as in use", 25_000);
+      assert.deepEqual(first.presences, ["available", "unavailable"]);
+      assert.deepEqual(unnamed.device.current().presences, [], "A device with no name was shown as in use.");
+      await until(() => failed.ended && failing.session.state === "open", "a new socket after a failed end");
+
+      await linked.close();
+      all.shift();
+      const again = await open("in-use.db", "Ana");
+      all.push(again);
+      const other = await open("in-use-other.db", "Ana");
+      all.push(other);
+      advance(61_000);
+      await until(() => other.device.current().presences.length === 2, "another number shown as in use", 25_000);
+      assert.deepEqual(again.device.current().presences, [], "A restart showed the number as in use again.");
+      assert.deepEqual(failing.device.current().presences, [], "A failed end was tried again on the same day.");
+
+      advance(24 * 60 * 60_000);
+      await until(
+        () => again.device.current().presences.length === 2,
+        "the number shown as in use a day later",
+        25_000,
+      );
+      return { first: first.presences, nextDay: again.device.current().presences };
+    } finally {
+      for (const { close } of all) await close();
+    }
+  });
+}
+
 async function checkConnectFailures(): Promise<void> {
   await step("a WhatsApp link cancelled during the version request leaves its closed store alone", async () => {
     const version = Promise.withResolvers<[number, number, number]>();
@@ -6381,7 +6454,7 @@ async function checkConnectFailures(): Promise<void> {
 try {
   if (!unlinkOnly) {
     await checkConnectFailures();
-    await run();
+    await Promise.all([checkShownInUse(), run()]);
   }
   await checkKeptOrchestrator();
   await checkNoticeLanguages();

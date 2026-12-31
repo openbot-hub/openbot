@@ -499,7 +499,10 @@ while this computer has no Signal connection is lost, except for a hosted server
 - WhatsApp is an unofficial client. WhatsApp can restrict or block a number that it sees as automated,
   and a protocol change of WhatsApp can stop the connection until OpenBot updates. Use a number only
   for OpenBot when you can.
-- WhatsApp removes a linked device after about 14 days without a connection. Link the number again.
+- WhatsApp removes a linked device that is not used for about 30 days, and a connection alone does not
+  count as use. One time a day, OpenBot shows the device as online for 5 seconds, so a number that is
+  connected stays linked. When OpenBot is off for that long, link the number again. WhatsApp also removes
+  the linked devices when the phone is not used for about 14 days.
 - WhatsApp gives a new linked device no history, so the agent sees only what this computer saw after
   the link, for 90 days. Disconnect deletes the saved messages and their files. A hosted server does not start for a WhatsApp message: WhatsApp keeps it until the
   server connects. A message older than one day gets no answer, but it goes into the saved history.
