@@ -1101,8 +1101,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #setStageFailures(version: string, count: number): void {
     if (this.#failedStages(version) === count) return;
     this.#stageFailures = { version, count };
-    if (this.#status.phase === "ready" && this.#downloadedVersion === version)
-      this.#setStatus({ message: this.#notInstalledMessage(version) });
+    if (this.#status.phase !== "ready" || this.#downloadedVersion !== version) return;
+    const message = this.#notInstalledMessage(version);
+    if (message === NOT_INSTALLED_AGAIN_MESSAGE || this.#status.message === NOT_INSTALLED_AGAIN_MESSAGE)
+      this.#setStatus({ message });
   }
 
   #failedInstalls(version: string): number {

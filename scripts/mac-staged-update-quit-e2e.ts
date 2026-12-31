@@ -498,13 +498,15 @@ async function runMemberRequestOnAdministratorMac(failedInstalls: number) {
   const events: string[] = [];
   await mkdir(appBundlePath, { recursive: true });
   await chmod(applications, 0o555);
-  await Effect.runPromise(writeUpdateInstallRecord(installRecordPath, CURRENT, RELEASE, failedInstalls, true));
+  if (failedInstalls > 0)
+    await Effect.runPromise(writeUpdateInstallRecord(installRecordPath, CURRENT, RELEASE, failedInstalls, true));
   const service = new UpdateService(new ProbeUpdater(events), {
     currentVersion: CURRENT,
     enabled: true,
     autoDownload: true,
     platform: "darwin",
     appBundlePath,
+    stageInstall: () => Effect.fail(new UpdateOperationFailure({ cause: new Error("Could not unzip the update.") })),
     installRecordPath,
     notInstalledUpdate: Effect.runSync(readNotInstalledUpdate(installRecordPath, CURRENT)),
     openDownloadPage: () => Effect.sync(() => void events.push("openDownloadPage")),
@@ -517,6 +519,7 @@ async function runMemberRequestOnAdministratorMac(failedInstalls: number) {
     await ready;
     const refusal = await Effect.runPromise(Effect.flip(service.assertUnattendedInstall()));
     assert.equal(String(refusal.cause), `Error: ${sourceText("error.update.needsAdministrator")}`);
+    if (failedInstalls === 0) await Effect.runPromise(Effect.flip(service.stageUpdate()));
     const { phase, message } = service.getStatus();
     const opensDownloadPage = await Effect.runPromise(service.openDownloadPageIfInstallKeepsFailing());
     return {
@@ -621,7 +624,7 @@ for (const platform of ["darwin", "win32"] as const) {
   results.push(result);
 }
 
-for (const failedInstalls of [1, 2]) {
+for (const failedInstalls of [0, 1, 2]) {
   const result = await runMemberRequestOnAdministratorMac(failedInstalls);
   const again = failedInstalls === 2;
   assert.equal(result.phase, "ready");
