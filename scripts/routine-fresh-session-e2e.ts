@@ -863,7 +863,7 @@ try {
       (entry) =>
         entry.mcpServers?.includes(COMPUTER_USE_MCP_SERVER_NAME) &&
         entry.instructions?.includes(
-          `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites unless the user asks for their own browser`,
+          `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
         ),
     ),
   );

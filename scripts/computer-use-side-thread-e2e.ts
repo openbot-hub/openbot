@@ -113,7 +113,7 @@ interface ThreadRead {
 }
 
 const COMPUTER_USE_RULES = {
-  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites unless the user asks for their own browser`,
+  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
   "not-ready": "Computer Use is on for you, but it is not ready",
   "not-in-task": "Computer Use is not available in this task",
   off: "The user turned Computer Use off for you",

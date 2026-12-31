@@ -65,7 +65,7 @@ const OPENBOT_FEATURES_HELP =
   "OpenBot help/features (call openbot.show_setting first for desktop/web/server/agent/channel/phone setup, incl. Glide [overlay], Wisper [dictation], Read aloud, Dynamic Island, Agent dock, Proactivity, Mobile Connect, App Studio [apps/games], Side questions, Hindsight/Mem0, Wrapped). OpenBot bugs: openbot.send_feedback (found_by=agent).";
 
 const OUTPUT_GUIDANCE =
-  "Attach files you made via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
+  "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
 
 const THREE_LIBRARY = "Three.js r187";
 
@@ -149,8 +149,8 @@ const SIDE_THREAD_WARNING =
 
 function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptions, platform: NodeJS.Platform): string {
   return [
-    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites unless the user asks for their own browser (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before first use; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
-    options.agentCursorDrawn ? "OpenBot draws your cursor where you act." : "",
+    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before first use; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
+    options.agentCursorDrawn ? "OpenBot draws your cursor." : "",
     !options.computerUseInputRefused && !options.computerUseForegroundInput
       ? "On background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
       : "",
@@ -918,7 +918,7 @@ function workspaceFolderLines(
                 ? `request per-command approval${platform === "darwin" ? " (also for sandbox-blocked GPU/Metal/system services)" : ""}`
                 : "tell the user to add the folder in Settings > Folders or grant Full access"
           }.`
-        : "Full local file, command, and network access.",
+        : "Full file, command and network access.",
     ...(readOnlyFolders.length
       ? [
           `Read-only added folders (cannot add/rename/delete directly; request approval only for writable nested files/subfolders). If an approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,
