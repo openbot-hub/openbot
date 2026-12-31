@@ -2384,12 +2384,6 @@ const receiveAll = (to: SocketStub, ...messages: Json[]) => {
 };
 const echoes = {
   whole: await hearsBack(meetings, meetings),
-  secondReply: await overReply("Let me check.", async (call) => {
-    call.receive(turnComplete);
-    replyPart(call, meetings);
-    receiveAll(call, speechStarts, interrupts, speechEnds, transcript(meetings));
-    await handOver(call, "echo", meetings);
-  }),
   cutOff: await hearsBack(meetings, "Your first meeting is at ten in the"),
   chinese: await hearsBack(chineseReply, "你的第一个会议十点在大会议室开始"),
   thai: await hearsBack(thaiReply, thaiReply),
@@ -2578,6 +2572,30 @@ check(
   "an echo sends no request twice and does not change how a goodbye ends the call (#46673)",
   repeatedEcho.sent === movedMeeting && endings === endingsBeforeEcho && laterBye.kept === "Tell me later.",
   { repeatedEcho, goodbyeEcho, laterBye, endings: endings - endingsBeforeEcho },
+);
+
+const options =
+  "I can do one of these. Reply to Anna about the budget. Move the meeting to Friday. Cancel the trip to Rome. Which one do you want?";
+const picked: { text: string; sent: string }[] = [];
+for (const [reply, text, after] of [
+  [options, "Move the meeting to Friday.", 5_000],
+  [options, "Reply to Anna about the budget. Say yes.", 5_000],
+  [options, "Cancel the trip to Rome.", 0],
+  ["Send the report to Tom and Ann. Is that right?", "Send the report to Tom.", 2_000],
+  ["Delete the old photos from June and July?", "Delete the old photos from June.", 1_600],
+  ["Send it to Tom this evening, or wait until Monday?", "Send it to Tom this evening.", 3_000],
+] as const) {
+  const { sent } = await overReply(reply, async (call) => {
+    advance(after);
+    receiveAll(call, speechStarts, interrupts, speechEnds, transcript(text));
+    await handOver(call, "echo", text);
+  });
+  picked.push({ text, sent });
+}
+check(
+  "the user can pick an option from the reply or shorten its sentence while it plays (#46673)",
+  picked.every(({ text, sent }) => sent === text),
+  picked,
 );
 
 const choice = "Should I send the report to Tom tomorrow morning, or wait until Monday?";

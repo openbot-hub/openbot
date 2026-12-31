@@ -16,7 +16,7 @@ import {
   waitForGoodbye,
 } from "@openbot/contracts/voice-call-ending";
 import { Option, Schema } from "effect";
-import { isStartOfReplySentence, withoutReplyEcho } from "./reply-echo";
+import { startsReply, withoutReplyEcho } from "./reply-echo";
 
 const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -36,8 +36,7 @@ const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
 const SAME_SPEECH_CALLS_MS = 3_000;
 const QUICK_SPEECH_MS = 10_000;
-const INTERRUPTION_MS = 500;
-const REPLY_WORDS_LIMIT = 4_000;
+const ECHO_START_MS = 1_500;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
@@ -105,6 +104,12 @@ interface SettlingAsk {
   readonly request: string;
   readonly calledAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface SpokenReply {
+  words: string;
+  startedAt: number;
+  hasSound: boolean;
 }
 
 interface UserSpeech {
@@ -233,6 +238,7 @@ function wordsInPrompt(lines: readonly GeminiLiveLine[]): string[] {
 }
 
 const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
+const newReply = (): SpokenReply => ({ words: "", startedAt: Number.NEGATIVE_INFINITY, hasSound: false });
 const newSpeech = (starts = 0): UserSpeech => ({
   words: "",
   starts,
@@ -286,11 +292,10 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
-  let replyWords = "";
+  let reply: SpokenReply = newReply();
   let replyDone = true;
-  let overheard = "";
+  let overheard: SpokenReply | null = null;
   let echoHeard = false;
-  let interruptedAt = Number.NEGATIVE_INFINITY;
   let unheardSince = Number.NEGATIVE_INFINITY;
   let heardAt = 0;
   let unsentWords: string[] = [];
@@ -448,33 +453,33 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   }
 
   function dropEcho(): void {
-    const own = overheard ? withoutReplyEcho(userLine, overheard) : userLine;
+    const own = overheard ? withoutReplyEcho(userLine, overheard.words) : userLine;
     if (own === userLine) return;
     userLine = own;
     echoHeard = true;
   }
 
   function mayBeEcho(): boolean {
-    return overheard !== "" && isStartOfReplySentence(userLine, overheard);
+    return overheard !== null && startsReply(userLine, overheard.words);
   }
 
   function ownRequest(asked: string): string {
-    const own = echoHeard ? withoutReplyEcho(asked, overheard) : asked;
+    const own = overheard && echoHeard ? withoutReplyEcho(asked, overheard.words) : asked;
     return isGoodbye(own) ? asked : own;
   }
 
   function startReply(): void {
     if (!replyDone) return;
     replyDone = false;
-    replyWords = audio.playing() ? `${replyWords}\n` : "";
+    reply = newReply();
   }
 
   function startLine(): void {
     const now = performance.now();
     dropEcho();
-    const isOverReply = audio.playing() || now - interruptedAt <= INTERRUPTION_MS;
+    const isReplyStart = now - reply.startedAt <= ECHO_START_MS;
     const wordsWait = userLine.trim() !== "" || unsentWords.length > 0 || now - unheardSince <= QUICK_SPEECH_MS;
-    overheard = isOverReply && !wordsWait ? replyWords : "";
+    overheard = isReplyStart && !wordsWait ? reply : null;
     echoHeard = false;
     unheardSince = now;
   }
@@ -774,7 +779,10 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   }
 
   function play(data: string): void {
+    const wasPlaying = audio.playing();
     if (!audio.play(data)) return;
+    if (!reply.hasSound && !wasPlaying) reply.startedAt = performance.now();
+    reply.hasSound = true;
     if (step !== "speaking") setStep("speaking");
     ending?.replyStarted();
   }
@@ -786,7 +794,6 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   function onContent(content: GeminiServerContent): void {
     if (content.interrupted === true) {
       void sendSettled();
-      if (audio.playing()) interruptedAt = performance.now();
       replyDone = true;
       audio.stopPlayback();
       silenced = false;
@@ -808,7 +815,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     const spoken = content.outputTranscription?.text;
     if (spoken && !silenced) {
       startReply();
-      replyWords = (replyWords + spoken).slice(-REPLY_WORDS_LIMIT);
+      reply.words += spoken;
       assistantLine += spoken;
       view.transcript?.("assistant", assistantLine);
     }
@@ -1009,11 +1016,10 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     heard = [];
     userLine = "";
     assistantLine = "";
-    replyWords = "";
+    reply = newReply();
     replyDone = true;
-    overheard = "";
+    overheard = null;
     echoHeard = false;
-    interruptedAt = Number.NEGATIVE_INFINITY;
     unheardSince = Number.NEGATIVE_INFINITY;
     heardAt = 0;
     unsentWords = [];
@@ -1061,7 +1067,8 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
       from.removeEventListener("close", finish);
       from.close();
       const said = transcript.trim();
-      const line = (overheard ? withoutReplyEcho(said, overheard) : said) || (usesRequest && !said ? request : "");
+      const line =
+        (overheard ? withoutReplyEcho(said, overheard.words) : said) || (usesRequest && !said ? request : "");
       if (line && !(carried && includesWords(carried, line))) keepWords([line]);
     }
     function listen(event: MessageEvent): void {
