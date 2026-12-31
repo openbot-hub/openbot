@@ -892,6 +892,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude の応答が速くなりますが、トークンあたりの料金が高くなります。Claude サブスクリプションでは、プランの使用量が残っていても、高速モードは常に使用クレジットを使います。",
   "mobile.agent.fastMode.confirm": "オンにする",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "このアカウントで対応しているモデルに OpenAI Daybreak を使用します。変更は次のターンから適用されます。",
+  "mobile.agent.daybreak.standard": "標準",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "コンテキストを圧縮",
   "mobile.agent.compact.compacting": "圧縮を開始しています…",
   "mobile.agent.compact.footer": "プロバイダーがこのチャットのコンテキストを短くします。メッセージは残ります。",

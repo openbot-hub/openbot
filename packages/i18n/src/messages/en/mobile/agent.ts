@@ -882,6 +882,12 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.fastMode.confirmBody":
     "Claude answers faster, but each token costs more. With a Claude subscription, fast mode always uses usage credits, also when your plan has usage left.",
   "mobile.agent.fastMode.confirm": "Turn on",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Uses OpenAI Daybreak on supported models for this account. A change applies from the next turn.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Compact context",
   "mobile.agent.compact.compacting": "Starting compaction…",
   "mobile.agent.compact.footer": "The provider makes the context of this chat shorter. The messages stay.",

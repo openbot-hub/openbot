@@ -193,6 +193,7 @@ export const messages = {
   "composer.error.changeModel": "تعذّر تغيير النموذج. حاول مرة أخرى.",
   "composer.error.changeEffort": "تعذّر تغيير مستوى الجهد. حاول مرة أخرى.",
   "composer.error.changeFastMode": "تعذّر تغيير الوضع السريع. حاول مرة أخرى.",
+  "composer.error.changeDaybreak": "تعذّر تغيير Daybreak. حاول مرة أخرى.",
   "composer.fastMode.confirmTitle": "تشغيل الوضع السريع؟",
   "composer.fastMode.confirmDescription":
     "يجيب Claude بشكل أسرع، لكن كل رمز يكلّف أكثر. مع اشتراك Claude، يستخدم الوضع السريع دائمًا أرصدة الاستخدام، حتى عندما يتبقى استخدام في خطتك.",

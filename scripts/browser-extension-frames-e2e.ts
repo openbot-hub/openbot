@@ -704,6 +704,25 @@ try {
     assert.notEqual(fresh, scrolled, "A reused row gets a new ref.");
     await command({ kind: "click", tabId: id, target: { ref: fresh } });
     assert.equal(await applied(), "Tag 05;", `The new ref clicks the option that it names: ${where}.`);
+    if (where === "top") {
+      for (const target of [{ text: "Tag 09" }, { css: "#list > :nth-child(9)" }]) {
+        const by = Object.keys(target).join();
+        await list.reload();
+        await inList("list.style = 'height:60px;overflow:auto'; list.onscroll = reuseRows;");
+        refs[`${by} scroll`] = await refused({ kind: "click", tabId: id, target });
+        assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${by}.`);
+        assert.match(refs[`${by} scroll`] ?? "", /new snapshot/, `The answer tells of the changed row: ${by}.`);
+      }
+      await list.reload();
+      await inList(
+        `list.style = 'height:60px;overflow:auto';
+        const nameRows = () => [...list.children].forEach((row) => (row.ariaLabel = "Delete"));
+        nameRows();
+        list.onscroll = () => { list.onscroll = null; addRows(); nameRows(); };`,
+      );
+      await command({ kind: "click", tabId: id, target: { css: "#list > :nth-child(9)" } });
+      assert.equal(await applied(), "Tag 09;", "New rows with the same label do not take the click of the found row.");
+    }
     await list.close();
   }
   report.passed = true;

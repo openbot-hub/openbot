@@ -145,6 +145,7 @@ export function relevantPlans(state: FollowUpState, input: Input) {
     ({ item, providerKey, wait }) =>
       item.state === "open" &&
       item.source === "chat" &&
+      !item.channel &&
       item.agentId === signal.agentId &&
       providerKey === signal.providerKey &&
       state.settings.topics.includes(item.topic) &&

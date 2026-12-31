@@ -1,5 +1,6 @@
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type {
+  AccountModelAccessPrograms,
   AgentBackupModelChoice,
   AgentBackupModels,
   AgentModelChoice,
@@ -9,15 +10,18 @@ import type {
   AgentReasoningEffort,
   AgentSummary,
   CustomProviderHarness,
+  CyberAccessProgram,
   ProviderAccountStatus,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_PROVIDERS,
+  accountModelAccessPrograms,
   composedCustomModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   firstChatModel,
+  hasDaybreakAccessProgram,
   sameAgentModelChoice,
   withAgentBackupSwitchPercent,
   workspaceAccessEnforced,
@@ -68,6 +72,7 @@ interface ProviderModels {
   accountsNote?: string;
   accounts?: (Pick<ProviderAccountStatus, "id" | "label" | "state"> & {
     models?: ToolModel[];
+    modelAccessPrograms?: AccountModelAccessPrograms[];
     modelsNotRead?: true;
     missingModels?: string[];
   })[];
@@ -75,7 +80,12 @@ interface ProviderModels {
 }
 
 type ToolModel = Pick<AgentModelOption, "id" | "name"> &
-  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending">>;
+  Partial<
+    Pick<
+      AgentModelOption,
+      "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending" | "cyberAccessPrograms"
+    >
+  >;
 
 function toolModel(model: AgentModelOption): ToolModel {
   return {
@@ -88,6 +98,7 @@ function toolModel(model: AgentModelOption): ToolModel {
           defaultReasoningEffort: model.defaultReasoningEffort,
           supportedReasoningEfforts: model.supportedReasoningEfforts,
         }),
+    ...(hasDaybreakAccessProgram(model.cyberAccessPrograms) ? { cyberAccessPrograms: model.cyberAccessPrograms } : {}),
   };
 }
 
@@ -414,6 +425,9 @@ export function listModelsPayload(
                   const extra = (account.models ?? []).filter(
                     (model) => words.length === 0 || matchesQuery(model, words),
                   );
+                  const accessPrograms = (account.modelAccessPrograms ?? []).filter((entry) =>
+                    listed.some((model) => model.id === entry.id),
+                  );
                   const missing = (account.missingModels ?? []).filter((id) => listed.some((model) => model.id === id));
                   return {
                     id: account.id,
@@ -421,6 +435,7 @@ export function listModelsPayload(
                     state: account.state,
                     ...(account.usesApiKey ? { usesApiKey: true } : {}),
                     ...(extra.length > 0 ? { models: extra.map(toolModel) } : {}),
+                    ...(accessPrograms.length > 0 ? { modelAccessPrograms: accessPrograms } : {}),
                     ...(missing.length > 0 ? { missingModels: missing } : {}),
                     ...(account.id !== DEFAULT_PROVIDER_ACCOUNT_ID && !account.models
                       ? { modelsNotRead: true as const }
@@ -747,6 +762,52 @@ export function agentReasoningEffort(
 ): { reasoningEffort?: AgentReasoningEffort } {
   const model = models.find((candidate) => candidate.provider === agent.provider && candidate.id === agent.model);
   return model?.reasoningEffortConfigurable === false ? {} : { reasoningEffort: agent.reasoningEffort };
+}
+
+function allowedCyberAccessPrograms(
+  choice: { provider: AgentSummary["provider"]; model: string; providerAccountId?: string | undefined },
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): CyberAccessProgram[] | undefined {
+  if (choice.provider !== "codex") return undefined;
+  const accountId = choice.providerAccountId;
+  if (accountId && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID) {
+    const entry = accountModelAccessPrograms(accounts, accountId, choice.model);
+    return hasDaybreakAccessProgram(entry?.cyberAccessPrograms) ? entry?.cyberAccessPrograms : undefined;
+  }
+  const model = models.find((candidate) => candidate.provider === "codex" && candidate.id === choice.model);
+  return hasDaybreakAccessProgram(model?.cyberAccessPrograms) ? model?.cyberAccessPrograms : undefined;
+}
+
+export function agentCyberAccess(
+  agent: Pick<AgentSummary, "provider" | "model" | "providerAccountId" | "cyberAccessProgram">,
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): { cyberAccessProgram?: CyberAccessProgram; availableCyberAccessPrograms?: CyberAccessProgram[] } {
+  const allowed = allowedCyberAccessPrograms(agent, models, accounts);
+  if (!allowed && !agent.cyberAccessProgram) return {};
+  const effective: CyberAccessProgram =
+    agent.cyberAccessProgram && allowed?.includes(agent.cyberAccessProgram) ? agent.cyberAccessProgram : "standard";
+  return {
+    cyberAccessProgram: effective,
+    ...(allowed ? { availableCyberAccessPrograms: allowed } : {}),
+  };
+}
+
+export function requireAllowedCyberAccessProgram(
+  program: CyberAccessProgram | undefined,
+  choice: { provider: AgentSummary["provider"]; model: string; providerAccountId?: string | undefined },
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): void {
+  if (program === undefined || program === "standard") return;
+  if (choice.provider !== "codex") {
+    throw new AgentSettingsRefused("Only ChatGPT (Codex) agents support Daybreak.");
+  }
+  const allowed = allowedCyberAccessPrograms(choice, models, accounts);
+  if (!allowed?.includes(program)) {
+    throw new AgentSettingsRefused("This account and model do not offer that Daybreak option.");
+  }
 }
 
 function ownProviderFirst(models: AgentModelOption[], provider: AgentProvider): AgentModelOption[] {

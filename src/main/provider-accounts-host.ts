@@ -1,11 +1,13 @@
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import {
+  type AccountModelAccessPrograms,
   type AgentEvent,
   type AgentProviderId,
   type AgentStatus,
   type AgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type ProviderAccountPoolStrategy,
+  type ProviderAccountStatus,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { PROVIDER_ACCOUNT_MODELS_LIMIT } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -75,6 +77,10 @@ export class ProviderAccountsHost {
 
   speeds() {
     return accountSpeeds(this.#dependencies.service.getStatus());
+  }
+
+  cyberAccess() {
+    return accountCyberAccess(this.#dependencies.service.getStatus());
   }
 
   pools() {
@@ -266,6 +272,14 @@ function accountChangeKeys(
         accounts.flatMap(({ id, modelSpeeds }) => (modelSpeeds ? [[row.id, id, modelSpeeds]] : [])),
       ),
     ),
+    cyberAccess: JSON.stringify(
+      rows.flatMap(({ row, accounts }) =>
+        accounts.flatMap((account) => {
+          const programs = accountAccessPrograms(account);
+          return programs ? [[row.id, account.id, programs]] : [];
+        }),
+      ),
+    ),
   };
 }
 
@@ -276,7 +290,13 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
           {
             provider: row.id,
             accounts: row.accounts.map(
-              ({ models: _models, modelSpeeds: _speeds, missingModels: _missing, ...account }) => ({
+              ({
+                models: _models,
+                modelSpeeds: _speeds,
+                modelAccessPrograms: _accessPrograms,
+                missingModels: _missing,
+                ...account
+              }) => ({
                 ...account,
                 message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
               }),
@@ -302,7 +322,7 @@ function accountModels(status: AgentStatus) {
               accountId: account.id,
               models: (account.models ?? [])
                 .slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT)
-                .map(({ provider: _provider, listing: _listing, ...model }) => model),
+                .map(({ provider: _provider, listing: _listing, cyberAccessPrograms: _cyber, ...model }) => model),
               ...(account.missingModels
                 ? { missingModels: account.missingModels.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }
                 : {}),
@@ -320,6 +340,28 @@ function accountSpeeds(status: AgentStatus) {
     const accounts = (row.accounts ?? []).flatMap(({ id, modelSpeeds }) =>
       modelSpeeds ? [{ accountId: id, models: modelSpeeds.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }] : [],
     );
+    return accounts.length ? [{ provider: row.id, accounts }] : [];
+  });
+  return { providers };
+}
+
+function accountAccessPrograms(account: ProviderAccountStatus): AccountModelAccessPrograms[] | undefined {
+  const seen = new Set((account.modelAccessPrograms ?? []).map((entry) => entry.id));
+  const own = (account.models ?? []).flatMap((model) =>
+    model.cyberAccessPrograms?.length && !seen.has(model.id)
+      ? [{ id: model.id, cyberAccessPrograms: model.cyberAccessPrograms }]
+      : [],
+  );
+  const combined = [...(account.modelAccessPrograms ?? []), ...own];
+  return combined.length ? combined : account.modelAccessPrograms;
+}
+
+function accountCyberAccess(status: AgentStatus) {
+  const providers = (status.providers ?? []).flatMap((row) => {
+    const accounts = (row.accounts ?? []).flatMap((account) => {
+      const programs = accountAccessPrograms(account);
+      return programs ? [{ accountId: account.id, models: programs.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }] : [];
+    });
     return accounts.length ? [{ provider: row.id, accounts }] : [];
   });
   return { providers };

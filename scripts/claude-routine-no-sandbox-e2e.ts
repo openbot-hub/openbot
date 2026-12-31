@@ -262,6 +262,7 @@ const helperModel: AgentModelOption = {
 const helperScope = Scope.makeUnsafe();
 const helpers = new DelegatedSubagentRunner({
   listModels: () => [helperModel],
+  accountModels: () => [],
   agentModels: () => [helperModel],
   hiddenModels: () => undefined,
   providerStatuses: () => [{ id: "claude", off: false, state: "available", message: null, lastError: null }],

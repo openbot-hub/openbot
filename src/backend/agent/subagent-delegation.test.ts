@@ -134,6 +134,7 @@ function makeRunner(
 ) {
   return new DelegatedSubagentRunner({
     listModels: () => MODELS,
+    accountModels: () => [],
     agentModels: () => MODELS,
     hiddenModels: () => undefined,
     providerStatuses: () => STATUSES,

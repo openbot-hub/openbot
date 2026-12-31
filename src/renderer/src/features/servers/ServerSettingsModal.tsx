@@ -114,7 +114,7 @@ import type {
   ProviderPromptSuggestionsSource,
 } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioOptions, ProviderVoiceAudioSource } from "../settings/provider-voice-audio";
-import { spotlightProviderRow } from "../settings/settings-row-reveal";
+import { spotlightProviderRow, spotlightSettingsRow } from "../settings/settings-row-reveal";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
 import type { LinkServer } from "./OpenBotMcpLinks";
 import { type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
@@ -252,7 +252,7 @@ export interface ServerSettingsModalProps {
   backgroundCompaction?: ServerBackgroundCompactionOptions | undefined;
   initialSection?: ServerSettingsSection | null;
   initialSectionRequest?: number | undefined;
-  focusProvider?: AgentProviderId | null | undefined;
+  focus?: ServerSettingsFocus | null | undefined;
   onSectionChange?: ((section: ServerSettingsSection) => void) | undefined;
   page: SettingsPagePlacement | undefined;
   sectionQuery?: string | undefined;
@@ -269,6 +269,8 @@ export interface ServerHostedSitesOptions {
   trackDelete?: () => (result: HostedSiteDeleteResult) => void;
   onSeePlans?: (() => void) | undefined;
 }
+
+export type ServerSettingsFocus = { provider: AgentProviderId } | { row: AppTextKey };
 
 export type ServerSettingsSection =
   | "general"
@@ -845,17 +847,19 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     },
   );
 
-  let handledProviderRequest: number | undefined;
+  let handledFocusRequest: number | undefined;
   createEffect(
     () => ({
-      provider: props.open ? props.focusProvider : null,
+      focus: props.open ? props.focus : null,
       request: props.initialSectionRequest,
       root: modalElement(),
     }),
-    ({ provider, request, root }) => {
-      if (!provider || !root || request === handledProviderRequest) return;
-      handledProviderRequest = request;
-      return spotlightProviderRow(root, provider);
+    ({ focus, request, root }) => {
+      if (!focus || !root || request === handledFocusRequest) return;
+      handledFocusRequest = request;
+      return "row" in focus
+        ? spotlightSettingsRow(root, { anchor: focus.row }, undefined)
+        : spotlightProviderRow(root, focus.provider);
     },
   );
 

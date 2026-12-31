@@ -11,6 +11,8 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
+  type CyberAccessProgram,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   type QueueDelivery,
   type TeamRole,
   type WorkflowStepStartWait,
@@ -104,6 +106,7 @@ import {
   providerResetDelayMs,
   usageLimitCause,
 } from "./provider-diagnostics";
+import { cyberAccessProgramForTurn } from "./provider-models";
 import { PROVIDER_MISSING_KEYS } from "./provider-refusal";
 import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
@@ -255,6 +258,7 @@ export interface TaskLanes {
   taskReport(taskId: string, messageId: string): TaskReportState | null;
   followUpFailure(taskId: string, delivery: QueueDelivery, reason: string): string | null;
   openThreads(agentId: string): OpenThreadNote[];
+  openedByUser(taskId: string): boolean;
   shownReports(agentId: string, messages: readonly ConversationMessage[], batchIds: ReadonlySet<string>): ShownReport[];
   reportsNoted(reports: readonly ShownReport[]): void;
 }
@@ -1805,8 +1809,8 @@ export class DrainScheduler {
         mainLane && !reminder && !compacts
           ? this.#tasks.shownReports(agent.id, snapshot.messages, new Set(batch.map((item) => item.delivery.id)))
           : [];
-      const openThreads = mainLane && !reminder ? this.#tasks.openThreads(agent.id) : [];
       const openThreadsItem = batch.findIndex((item) => item.delivery.sender.kind === "user");
+      const openThreads = mainLane && !reminder && openThreadsItem !== -1 ? this.#tasks.openThreads(agent.id) : [];
       const question = batch[openThreadsItem]?.delivery.text;
       const meetingContext =
         taskThreadId && question !== undefined ? this.meetingContext(agent, taskThreadId, question) : undefined;
@@ -1895,6 +1899,7 @@ export class DrainScheduler {
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
               channelReturn: quietChannelReturns,
               taskReport: this.taskReport(item),
+              continuesUserThread: this.continuesUserThread(item),
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
               shownTaskReport: this.#mailbox.isShownTaskReport(item.delivery.id),
@@ -2194,6 +2199,12 @@ export class DrainScheduler {
             sandboxPolicy,
             ...(client.provider === "codex" || client.provider === "claude" || client.provider === "openrouter"
               ? this.#serviceTier(ownRun ?? this.#store.get(agent.id) ?? agent, client.provider)
+              : {}),
+            ...(client.provider === "codex"
+              ? this.#cyberAccessProgram(
+                  ownRun ?? agent,
+                  (ownRun ?? this.#store.get(agent.id) ?? agent).cyberAccessProgram,
+                )
               : {}),
           };
           requestedThreadId = providerThreadId;
@@ -3051,6 +3062,13 @@ export class DrainScheduler {
       : null;
   }
 
+  continuesUserThread({ delivery }: DeliveryContext): boolean {
+    if (delivery.sender.kind !== "agent" || delivery.sender.agentId !== delivery.recipientAgentId) return false;
+    if (!this.#mailbox.isTaskFollowUp(delivery.messageId)) return false;
+    const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
+    return taskId !== null && this.#tasks.openedByUser(taskId);
+  }
+
   taskReportWaiting(context: DeliveryContext): string[] {
     const { sender, recipientAgentId, messageId } = context.delivery;
     if (!context.senderTaskId || sender.kind !== "agent" || sender.agentId !== recipientAgentId) return [];
@@ -3441,6 +3459,17 @@ export class DrainScheduler {
       ...this.#providers.accountModels(provider, agent.providerAccountId),
       ...this.#providers.listModels(),
     ]);
+  }
+
+  #cyberAccessProgram(
+    agent: Pick<AgentSummary, "model" | "providerAccountId" | "pinnedAccountId">,
+    program: CyberAccessProgram | undefined,
+  ): { cyberAccessProgram?: CyberAccessProgram } {
+    const accountId = agent.providerAccountId ?? agent.pinnedAccountId;
+    const secondary = accountId !== undefined && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
+    const models = secondary ? this.#providers.accountModels("codex", accountId) : this.#providers.listModels();
+    const model = models.find((candidate) => candidate.provider === "codex" && candidate.id === agent.model);
+    return cyberAccessProgramForTurn(program, model);
   }
 }
 

@@ -154,6 +154,9 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
         },
       ],
     }),
+    cyberAccess: () => ({
+      providers: [],
+    }),
     pools: () => {
       const pool = store.pool(PROVIDER);
       return { pools: pool ? [{ provider: PROVIDER, leftOut: [...pool.leftOut], inUse: null }] : [] };

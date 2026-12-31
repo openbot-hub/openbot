@@ -30,6 +30,7 @@ import {
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentCompactionSizeSettings,
+  decodeAgentCyberAccessSettings,
   decodeAgentDefaultsOverview,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
@@ -62,6 +63,7 @@ import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-p
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -465,6 +467,8 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
+  MessageFocusOptions,
+  MessageFocusRequest,
   PromptAnswerOptions,
 } from "../conversation/conversation-types";
 import { trackedMediaApproval } from "../conversation/credits-card-analytics";
@@ -527,7 +531,11 @@ import type { HostMemoryReviewCalls } from "../servers/ServerMemoryReviewSetting
 import type { OwnerTransferCalls } from "../servers/ServerOwnerTransferSection";
 import { refreshMissingPlanDates, ServerPlanCountryPrompt, ServerPlanReminder } from "../servers/ServerPlanReminder";
 import type { HostAgentAccessCalls } from "../servers/ServerRolesSection";
-import type { ServerHostedSitesOptions, ServerSettingsSection } from "../servers/ServerSettingsModal";
+import type {
+  ServerHostedSitesOptions,
+  ServerSettingsFocus,
+  ServerSettingsSection,
+} from "../servers/ServerSettingsModal";
 import type { HostSharedInstructionsCalls } from "../servers/ServerSharedInstructionsSetting";
 import type { HostSignalHomeCalls } from "../servers/ServerSignalHomeSetting";
 import type { HostSkillLearningCalls } from "../servers/ServerSkillLearningSetting";
@@ -1368,11 +1376,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hiddenAgentIds: hiddenAgentIds(),
     }),
   );
-  const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
-    agentId: string;
-    messageId: string;
-    nonce: number;
-  } | null>(null);
+  const [messageFocusRequest, setMessageFocusRequest] = createSignal<MessageFocusRequest | null>(null);
   createShortcut("globalSearch", () => searchVisibility.setOpen(true));
   const searchVisibleGlobalMessages = createVisibleMessageSearch();
   const searchHitThreads = new Map<string, string>();
@@ -1444,10 +1448,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await openSelectedMessage(agentId, messageId);
     });
   }
-  async function openSelectedMessage(agentId: string, messageId: string): Promise<boolean> {
+  async function openSelectedMessage(
+    agentId: string,
+    messageId: string,
+    options?: MessageFocusOptions,
+  ): Promise<boolean> {
     if (workspace.state.selectedId !== agentId) return false;
     const found = await workspace.openSearchMessage(messageId);
-    if (found) setMessageFocusRequest({ agentId, messageId, nonce: Date.now() });
+    if (found) setMessageFocusRequest({ ownerId: agentId, messageId, nonce: Date.now(), ...options });
     return found;
   }
   function hostAdmin(serverId?: string): WebAdminRuntime {
@@ -1524,7 +1532,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const connectFromComposer = async (provider: AgentProviderId) => {
     const current = server();
-    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", provider);
+    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", { provider });
     else await providerSettings()?.connection?.connect(provider, "composer");
   };
   const composerSignIn = () => {
@@ -1686,6 +1694,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         readWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, agentId),
       updateAgentFastMode: (input, serverId) =>
         updateWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, input),
+      getAgentCyberAccess: (agentId, serverId) =>
+        hostRequest(serverId)("POST", AGENT_CYBER_ACCESS_ROUTES.settings, decodeAgentCyberAccessSettings, { agentId }),
+      updateAgentCyberAccess: ({ agentId, cyberAccessProgram }, serverId) =>
+        hostRequest(serverId)("POST", AGENT_CYBER_ACCESS_ROUTES.update, decodeAgentCyberAccessSettings, {
+          agentId,
+          cyberAccessProgram,
+        }),
       getAgentAdminSettings: (agentId, serverId) =>
         runTeamRequest(getAgentAdminSettings(hostRequest(serverId), agentId)),
       updateAgentAdminSettings: (input, serverId) =>
@@ -2824,7 +2839,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const [serverSettingsSection, setServerSettingsSection] = createSignal<ServerSettingsSection | null>(null);
-  const [serverSettingsProvider, setServerSettingsProvider] = createSignal<AgentProviderId | null>(null);
+  const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
   const [serverSettingsRequest, setServerSettingsRequest] = createSignal(0);
   const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(null);
   const [mcpSignInRequest, setMcpSignInRequest] = createSignal<string | null>(null);
@@ -2840,7 +2855,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverId: string,
     trigger: HTMLElement | null,
     section: ServerSettingsSection | null = null,
-    provider: AgentProviderId | null = null,
+    focus: ServerSettingsFocus | null = null,
   ): Promise<void> {
     if (server()?.id !== serverId || workspace.state.status !== "online") {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
@@ -2850,7 +2865,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (server()?.id !== serverId || workspace.state.status !== "online") return;
     }
     setServerSettingsSection(section);
-    setServerSettingsProvider(provider);
+    setServerSettingsFocus(focus);
     setServerSettingsRequest((count) => count + 1);
     setMobilePane("conversation");
     setHostPage(null);
@@ -4289,9 +4304,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await connectFollowUpHost(id);
       openMarketplace();
     },
-    openMessage: async (id, agentId, messageId) => {
+    openMessage: async (id, { agentId, messageId, channelId }) => {
       await connectFollowUpHost(id);
       showAgentsPage();
+      if (channelId) {
+        userOpensChat("channel", channelId);
+        setMobilePane("conversation");
+        if (await channels.openMessage(channelId, messageId))
+          setMessageFocusRequest({ ownerId: channelId, messageId, nonce: Date.now() });
+        else if (workspace.state.host?.hostId === id && channels.state.selectedId === channelId)
+          toast.error(t("app.errorStatus.messageLoad"), { id: "message-open-failed" });
+        return;
+      }
       agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
       await openMessage(agentId, messageId);
     },
@@ -5383,7 +5407,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         restoreFocusTarget={serverSettings.restoreTarget()}
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
-                        focusProvider={serverSettingsProvider()}
+                        focus={serverSettingsFocus()}
                         onSectionChange={setServerSettingsShownSection}
                         platform="darwin"
                         remoteDesktopSupported={false}
@@ -6029,10 +6053,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     return { messageIds: result.results.map((item) => item.message.id), total: result.total };
                   }}
                   onSearchThreads={threadSearch()}
-                  onOpenSearchMessage={async (messageId) => {
+                  onOpenSearchMessage={async (messageId, options) => {
                     const id = workspace.state.selectedId;
-                    if (id) await openSelectedMessage(id, messageId);
+                    if (id) await openSelectedMessage(id, messageId, options);
                   }}
+                  onReadHistoryDates={async (agentId, messageId) =>
+                    (await workspace.runtime.conversationAround?.(agentId, messageId, 1))?.pageInfo.dates
+                  }
                   onTypingChange={setTyping}
                   onAnswerPrompt={view.answerPrompt}
                   onPromptResolutionPresented={(_agentId, turnId, requestId) =>

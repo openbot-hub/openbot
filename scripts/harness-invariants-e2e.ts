@@ -861,6 +861,8 @@ const CASES: readonly CheckCase[] = [
       const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");
       assert.ok(agentsLead.includes("Profile and AGENTS.md/CLAUDE.md override these defaults:"));
       assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
+      assert.ok(agentsLead.includes("Quick question, quick answer."));
+      assert.ok(agentsLead.includes("Requested content in full."));
 
       const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
       assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));

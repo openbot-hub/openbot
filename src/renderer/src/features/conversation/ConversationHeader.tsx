@@ -41,6 +41,8 @@ export function ConversationHeader() {
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     pendingAccountPick,
     props,
     runningTurnRuntime,
@@ -199,6 +201,7 @@ export function ConversationHeader() {
   });
   const pickerLabel = () => (threadModel() ? t("provider.picker.threadModel") : undefined);
   const pickerFastModeChange = () => (threadModel() ? undefined : fastModeChange());
+  const pickerCyberAccessChange = () => (threadModel() ? undefined : cyberAccessProgramChange());
   const shownForeignProvider = () => (props.agent && !ownModel() ? foreignProvider(props.agent.provider) : undefined);
   return (
     <SharedConversationHeader
@@ -250,6 +253,8 @@ export function ConversationHeader() {
         fastMode: fastMode(),
         ultrafast: ultrafast(),
         onFastModeChange: pickerFastModeChange(),
+        cyberAccessProgram: cyberAccessProgram(),
+        onCyberAccessProgramChange: pickerCyberAccessChange(),
       }}
       remoteControl={
         props.remoteDesktopEnabled !== false && props.server?.kind === "remote" && !props.server.thisComputer

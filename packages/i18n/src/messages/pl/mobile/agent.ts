@@ -981,6 +981,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude odpowiada szybciej, ale każdy token kosztuje więcej. Z subskrypcją Claude tryb szybki zawsze korzysta ze środków na użycie, także gdy w planie zostało jeszcze użycie.",
   "mobile.agent.fastMode.confirm": "Włącz",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Używa OpenAI Daybreak na obsługiwanych modelach tego konta. Zmiana obowiązuje od następnej tury.",
+  "mobile.agent.daybreak.standard": "Standardowy",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Kompaktuj kontekst",
   "mobile.agent.compact.compacting": "Rozpoczynanie kompaktowania…",
   "mobile.agent.compact.footer": "Dostawca skraca kontekst tego czatu. Wiadomości zostają.",

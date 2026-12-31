@@ -204,6 +204,7 @@ export const messages = {
   "composer.error.changeModel": "Не удалось сменить модель. Повторите попытку.",
   "composer.error.changeEffort": "Не удалось изменить уровень усилий. Повторите попытку.",
   "composer.error.changeFastMode": "Не удалось изменить быстрый режим. Повторите попытку.",
+  "composer.error.changeDaybreak": "Не удалось изменить Daybreak. Повторите попытку.",
   "composer.fastMode.confirmTitle": "Включить быстрый режим?",
   "composer.fastMode.confirmDescription":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",

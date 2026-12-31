@@ -38,6 +38,7 @@ import {
   type ClientAgentModelOption,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  type CyberAccessProgram,
   claudeCompactWindowSizes,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -184,6 +185,8 @@ export interface AgentSettingsPanelProps {
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
+  onCyberAccessProgramChange?: ((program: CyberAccessProgram) => void) | undefined;
   browserProfiles?: AgentBrowserProfileOptions | undefined;
   browserComputer?: BrowserServerComputerOptions | undefined;
   notificationLevel?: AgentNotificationLevelOptions | undefined;
@@ -1544,6 +1547,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   fastMode={props.fastMode}
                   ultrafast={props.ultrafast}
                   onFastModeChange={props.onFastModeChange}
+                  cyberAccessProgram={props.cyberAccessProgram}
+                  onCyberAccessProgramChange={props.onCyberAccessProgramChange}
                 />
               </SettingsLinkGroup>
               <Show when={props.backupModelsEditable}>

@@ -992,6 +992,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude odpovídá rychleji, ale každý token stojí více. S předplatným Claude využívá rychlý režim vždy kredity využití, i když vám zbývá limit tarifu.",
   "mobile.agent.fastMode.confirm": "Zapnout",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Používá OpenAI Daybreak u podporovaných modelů tohoto účtu. Změna se použije od dalšího tahu.",
+  "mobile.agent.daybreak.standard": "Standardní",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Zkrátit kontext",
   "mobile.agent.compact.compacting": "Spouštění zkracování…",
   "mobile.agent.compact.footer": "Poskytovatel zkrátí kontext tohoto chatu. Zprávy zůstanou.",

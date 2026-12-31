@@ -1014,6 +1014,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "يجيب Claude بشكل أسرع، لكن كل رمز يكلّف أكثر. مع اشتراك Claude، يستخدم الوضع السريع دائمًا أرصدة الاستخدام، حتى عندما يتبقى استخدام في خطتك.",
   "mobile.agent.fastMode.confirm": "تشغيل",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "يستخدم OpenAI Daybreak على النماذج المدعومة لهذا الحساب. يسري التغيير بدءًا من الدورة التالية.",
+  "mobile.agent.daybreak.standard": "عادي",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "ضغط السياق",
   "mobile.agent.compact.compacting": "جارٍ بدء الضغط…",
   "mobile.agent.compact.footer": "يجعل المزوّد سياق هذه الدردشة أقصر. تبقى الرسائل.",

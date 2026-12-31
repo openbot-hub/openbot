@@ -12,12 +12,14 @@ import type {
   CustomAgentSummary,
   CustomProviderHarness,
   CustomProviderSummary,
+  CyberAccessProgram,
   FixedModelSettings,
   ForeignProviderId,
   ProviderAccountStatus,
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import {
+  accountModelAccessPrograms,
   accountModelSpeed,
   agentProviderCliName,
   agentProviderName,
@@ -26,6 +28,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   fixedModelSettings,
+  hasDaybreakAccessProgram,
   isCustomProviderHarness,
   modelsMissingOnAll,
   PICKER_PROVIDERS,
@@ -62,6 +65,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
 import { Check, ChevronDown } from "../icons";
 import { currentText, type TextValue, useText } from "../text";
+import { CyberAccessSelect, cyberAccessName } from "./CyberAccessSelect";
 import { createScrollFades } from "./createScrollFades";
 import {
   choosableBesidePool,
@@ -111,6 +115,8 @@ interface ProviderModelPickerProps {
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
+  onCyberAccessProgramChange?: ((program: CyberAccessProgram) => void) | undefined;
   disabled?: boolean | undefined;
   disabledReason?: string | undefined;
   runtimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
@@ -296,14 +302,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
   const selectedModel = createMemo(() => {
     const option = modelOption(props.provider, props.value);
+    if (!option) return option;
     const accounts = props.agentStatus?.providers?.find((row) => row.id === props.provider)?.accounts;
     const speed = accountModelSpeed(accounts, props.providerAccountId, props.value);
-    if (!option || !speed) return option;
-    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, ...rest } = option;
+    const access = accountModelAccessPrograms(accounts, props.providerAccountId, props.value);
+    const secondaryAccount =
+      props.providerAccountId !== undefined &&
+      props.providerAccountId !== null &&
+      props.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
+    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, cyberAccessPrograms: _cyber, ...rest } = option;
+    const nextFast = speed ? speed.fastServiceTier : option.fastServiceTier;
+    const nextUltrafast = speed ? speed.ultrafastServiceTier : option.ultrafastServiceTier;
+    const nextCyber = secondaryAccount
+      ? access?.cyberAccessPrograms
+      : access
+        ? access.cyberAccessPrograms
+        : option.cyberAccessPrograms;
     return {
       ...rest,
-      ...(speed.fastServiceTier ? { fastServiceTier: speed.fastServiceTier } : {}),
-      ...(speed.ultrafastServiceTier ? { ultrafastServiceTier: speed.ultrafastServiceTier } : {}),
+      ...(nextFast ? { fastServiceTier: nextFast } : {}),
+      ...(nextUltrafast ? { ultrafastServiceTier: nextUltrafast } : {}),
+      ...(nextCyber ? { cyberAccessPrograms: nextCyber } : {}),
     };
   });
   const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
@@ -639,10 +658,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const keys = visibleKeys();
     const lists = keys.map((key) => modelsHeight(entryModels(key)));
     const speedHeight = props.onFastModeChange && selectedModel()?.fastServiceTier ? PICKER_SPEED_HEIGHT : 0;
+    const cyberHeight =
+      props.onCyberAccessProgramChange && hasDaybreakAccessProgram(selectedModel()?.cyberAccessPrograms)
+        ? PICKER_SPEED_HEIGHT
+        : 0;
     const icons = keys.length + (props.onManageProviders ? 1 : 0);
     return Math.max(
       PICKER_FRAME_HEIGHT +
         speedHeight +
+        cyberHeight +
         (props.scope ? PICKER_SCOPE_HEIGHT : 0) +
         (props.runner ? PICKER_RUNNER_HEIGHT : 0) +
         Math.max(0, ...lists),
@@ -764,6 +788,19 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const value = triggerSpeed();
     return value === "standard" ? null : speedName(value, t);
   };
+  const savedCyberAccess = (): CyberAccessProgram => props.cyberAccessProgram ?? "standard";
+  const cyberAccessPrograms = () => selectedModel()?.cyberAccessPrograms;
+  const cyberAccess = (): CyberAccessProgram => {
+    const saved = savedCyberAccess();
+    const allowed = cyberAccessPrograms();
+    if (saved === "standard" || !allowed?.includes(saved)) return "standard";
+    return saved;
+  };
+  const triggerCyberAccessName = () => {
+    if (props.foreignProvider !== undefined || !props.onCyberAccessProgramChange) return null;
+    const value = cyberAccess();
+    return value === "standard" ? null : cyberAccessName(value, t);
+  };
   const triggerShownName = () => {
     const fullName = triggerModelName();
     const model = splitServiceName(props.provider, fullName).name;
@@ -780,6 +817,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
       triggerModelName(),
       triggerEffort(),
       triggerSpeedName(),
+      triggerCyberAccessName(),
       triggerAccount(),
       triggerPool() ? t("provider.account.poolChip") : null,
     ]
@@ -890,6 +928,13 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   <Show when={!props.compact}>
                     <SwapLabel text={name()} motion={TRIGGER_SWAP} />
                   </Show>
+                </span>
+              )}
+            </Show>
+            <Show when={triggerCyberAccessName()}>
+              {(name) => (
+                <span class="provider-model-trigger-effort">
+                  <SwapLabel text={name()} motion={TRIGGER_SWAP} />
                 </span>
               )}
             </Show>
@@ -1529,6 +1574,26 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           ultrafast={Boolean(selectedModel()?.ultrafastServiceTier)}
                           disabled={speedLocked()}
                           onChange={(next) => props.onFastModeChange?.(next !== "standard", next === "ultrafast")}
+                        />
+                      </div>
+                    </Show>
+                    <Show
+                      when={
+                        ownsSelection() &&
+                        hasDaybreakAccessProgram(cyberAccessPrograms()) &&
+                        props.onCyberAccessProgramChange
+                      }
+                    >
+                      <div class="provider-model-effort">
+                        <span>{t("provider.picker.daybreak")}</span>
+                        <CyberAccessSelect
+                          class="provider-model-effort-select"
+                          contentClass="provider-model-effort-content"
+                          program={cyberAccess()}
+                          savedProgram={savedCyberAccess()}
+                          programs={cyberAccessPrograms() ?? []}
+                          disabled={props.disabled}
+                          onChange={(next) => props.onCyberAccessProgramChange?.(next)}
                         />
                       </div>
                     </Show>

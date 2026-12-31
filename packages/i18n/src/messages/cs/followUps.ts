@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "„Chcete kontrolní seznam ke spuštění?“",
   "followUps.ideaDetail": "Ukládat návrhy na později bez odesílání upozornění.",
   "followUps.agentChats": "Chaty agentů",
+  "followUps.channels": "Kanály",
+  "followUps.channelsDetail":
+    "Zdrojem jsou jen vaše zprávy v zaškrtnutých kanálech. Pokud zaškrtnutí kanálu zrušíte, OpenBot ho nebude používat.",
   "followUps.checkNow": "Zkontrolovat hned",
   "followUps.sourceNotice":
     "Váš poskytovatel modelu vidí části vašich zpráv a vaše priority. Kontroly mohou spotřebovávat váš tarif nebo kredity. OpenBot nikdy neodesílá koncepty.",

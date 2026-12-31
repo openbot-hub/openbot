@@ -53,6 +53,7 @@ import type { ImageFitter } from "./agent/image-reader";
 import { readMuseAccount } from "./agent/muse-login";
 import {
   claudeModelName,
+  codexModelFields,
   modelsAfterOpenCodeDiscoveryFailure,
   opencodeModelRank,
   serviceTierFields,
@@ -783,7 +784,7 @@ interface ProviderModelCatalog {
   modelRank?(model: AgentModelOption): number;
   modelFields?(
     model: ModelListResponse["data"][number],
-  ): Pick<AgentModelOption, "fastServiceTier" | "ultrafastServiceTier" | "steersTurns">;
+  ): Pick<AgentModelOption, "fastServiceTier" | "ultrafastServiceTier" | "cyberAccessPrograms" | "steersTurns">;
   fallback?(previous: AgentModelOption[]): AgentModelOption[];
   source?(
     client: AgentClient,
@@ -1100,7 +1101,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     signInFiles: () => [join(codexHomeDirectory(), CODEX_LOGIN_FILE)],
     catalog: {
       paged: true,
-      modelFields: serviceTierFields,
+      modelFields: codexModelFields,
       source: readCodexModelSource,
       keyModels: readCodexApiModels,
       relistWhileRunning: true,

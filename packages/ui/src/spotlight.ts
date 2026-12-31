@@ -3,6 +3,7 @@ import { prefersReducedMotion } from "./utils";
 
 export interface SpotlightOptions {
   color?: string | undefined;
+  parts?: ((target: HTMLElement) => HTMLElement[]) | undefined;
 }
 
 const FOLLOW_MS = 3500;
@@ -36,6 +37,16 @@ function visibleArea(scroller: HTMLElement | null): FrameBox {
     width: Math.max(0, Math.min(view.width, rect.right + EDGE_ROOM) - x),
     height: Math.max(0, Math.min(view.height, rect.bottom + EDGE_ROOM) - y),
   };
+}
+
+function boxAround(parts: HTMLElement[]): DOMRect {
+  const rects = parts.map((part) => part.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
+  if (rects.length === 0) return new DOMRect();
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  return new DOMRect(left, top, right - left, bottom - top);
 }
 
 function covered(target: HTMLElement, rect: DOMRect, area: FrameBox): boolean {
@@ -73,6 +84,8 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
   let startedAt: number | undefined;
   let goneAt: number | undefined;
 
+  const partsOf = (element: HTMLElement) => options.parts?.(element) ?? [element];
+
   const end = () => {
     cancelAnimationFrame(frame);
     events.abort();
@@ -91,7 +104,7 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
       target = find();
       scroller = target && scrollParent(target);
     }
-    const rect = target?.getBoundingClientRect();
+    const rect = target && boxAround(partsOf(target));
     if (!target || !rect || rect.width === 0 || rect.height === 0) {
       goneAt ??= now;
       if (now - goneAt > GONE_MS) {
@@ -128,12 +141,13 @@ export function spotlight(find: HTMLElement | (() => HTMLElement | null), option
   };
   const leaveOnOutsidePress = (event: PointerEvent) => {
     stopFollowing();
-    if (!(event.target instanceof Node && target?.contains(event.target))) dots.leave();
+    const pressed = event.target;
+    const inside = target && pressed instanceof Node && partsOf(target).some((part) => part.contains(pressed));
+    if (!inside) dots.leave();
   };
   const leaveOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
     stopFollowing();
-    dots.leave();
+    if (event.key === "Escape") dots.leave();
   };
   window.addEventListener("wheel", stopFollowing, { capture: true, passive: true, signal: events.signal });
   window.addEventListener("touchmove", stopFollowing, { capture: true, passive: true, signal: events.signal });

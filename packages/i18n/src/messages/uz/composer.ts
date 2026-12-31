@@ -207,6 +207,7 @@ export const messages = {
   "composer.error.changeModel": "Modelni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.error.changeEffort": "Fikrlash darajasini oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.error.changeFastMode": "Tezkor rejimni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
+  "composer.error.changeDaybreak": "Daybreak ni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.fastMode.confirmTitle": "Tezkor rejim yoqilsinmi?",
   "composer.fastMode.confirmDescription":
     "Claude tezroq javob beradi, ammo har bir token qimmatroq turadi. Claude obunasida tarifingizda limit qolgan boʻlsa ham, tezkor rejim har doim foydalanish kreditlaridan foydalanadi.",

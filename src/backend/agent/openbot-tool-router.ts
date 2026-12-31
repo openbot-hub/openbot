@@ -377,6 +377,7 @@ import type { AgentPinRefusal, MessagePins } from "./message-pins";
 import { type MissingChatToolsNote, namesMissingTool } from "./missing-chat-tools";
 import {
   agentAccountSetup,
+  agentCyberAccess,
   agentReasoningEffort,
   type ListedCustomEndpoint,
   listModelsPayload,
@@ -390,6 +391,7 @@ import {
   requestedRuntime,
   requestedToolModel,
   requestModels,
+  requireAllowedCyberAccessProgram,
   requireListedAccount,
   requireReasoningEffort,
   requireRunnableChange,
@@ -3334,6 +3336,11 @@ export class OpenBotToolRouter {
       ...agentReasoningEffort(
         agent,
         this.#hooks.agentModels({ provider: agent.provider, providerAccountId: agent.providerAccountId }),
+      ),
+      ...agentCyberAccess(
+        agent,
+        this.#hooks.agentModels({ provider: agent.provider, providerAccountId: agent.providerAccountId }),
+        this.#hooks.providerAccounts(agent.provider),
       ),
       ...(agent.pendingRuntime ? { pendingRuntime: agent.pendingRuntime } : {}),
       ...agentAccountSetup(agent),
@@ -6327,6 +6334,7 @@ export class OpenBotToolRouter {
         provider,
         model,
         reasoningEffort,
+        cyberAccessProgram,
         providerAccountId: requestedAccountId,
         providerAccountEmail,
         backupModels,
@@ -6344,6 +6352,7 @@ export class OpenBotToolRouter {
       if (
         Object.values(fields).every((value) => value === undefined) &&
         Object.values(runtimeRequest).every((value) => value === undefined) &&
+        cyberAccessProgram === undefined &&
         requestedAccountId === undefined &&
         providerAccountEmail === undefined &&
         backupModels === undefined &&
@@ -6391,6 +6400,12 @@ export class OpenBotToolRouter {
         throw new Error("This model is of another provider. Pass provider with providerAccountEmail.");
       }
       const { own, returnsToOwn } = ownModelAfterUpdate(target, runtime, providerAccountId);
+      requireAllowedCyberAccessProgram(
+        cyberAccessProgram,
+        own,
+        this.#hooks.agentModels(own),
+        this.#hooks.providerAccounts(own.provider),
+      );
       const requested =
         backupModels === undefined
           ? undefined
@@ -6416,6 +6431,7 @@ export class OpenBotToolRouter {
         ...(fields.avatarSeed === undefined ? {} : { avatarSeed: fields.avatarSeed }),
         ...(fields.notifications === undefined ? {} : { notifications: fields.notifications }),
         ...runtime,
+        ...(cyberAccessProgram === undefined ? {} : { cyberAccessProgram }),
         ...(providerAccountId === undefined ? {} : { providerAccountId }),
         ...(backups === undefined ? {} : { backupModels: backups }),
         ...restrictionInput(access, computerUse),
@@ -6444,6 +6460,11 @@ export class OpenBotToolRouter {
         ...agentReasoningEffort(
           updated,
           this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
+        ),
+        ...agentCyberAccess(
+          updated,
+          this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
+          this.#hooks.providerAccounts(updated.provider),
         ),
         ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
         ...agentAccountSetup(updated),

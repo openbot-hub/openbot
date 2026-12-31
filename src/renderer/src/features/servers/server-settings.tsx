@@ -1,4 +1,3 @@
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { parseHostedServerName } from "@openbot/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -21,7 +20,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { FALLBACK_SERVER_NAME } from "./hosted-server-name";
-import type { ServerSettingsSection } from "./ServerSettingsModal";
+import type { ServerSettingsFocus, ServerSettingsSection } from "./ServerSettingsModal";
 import {
   serverCanAdminister,
   serverRoleCanAdminister,
@@ -52,7 +51,7 @@ const ServerSettings = createSimpleContext({
     const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(
       null,
     );
-    const [serverSettingsProvider, setServerSettingsProvider] = createSignal<AgentProviderId | null>(null);
+    const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
     const [serverSettingsOpen, setServerSettingsOpen] = createSignal(false);
     const [serverSettingsOpenRequest, setServerSettingsOpenRequest] = createSignal(0);
     const [serverSettingsMembers, setServerSettingsMembers] = createSignal<TeamPresenceMember[]>([]);
@@ -169,11 +168,11 @@ const ServerSettings = createSimpleContext({
       serverId: string,
       trigger: HTMLElement | null,
       section: ServerSettingsSection | null = null,
-      provider: AgentProviderId | null = null,
+      focus: ServerSettingsFocus | null = null,
     ): void {
       serverSettingsRequest += 1;
       setServerSettingsSection(section);
-      setServerSettingsProvider(provider);
+      setServerSettingsFocus(focus);
       serverSettingsRestoreTarget = trigger;
       setServerSettingsTargetId(serverId);
       setServerSettingsOpen(true);
@@ -461,7 +460,7 @@ const ServerSettings = createSimpleContext({
     return {
       serverSettingsTarget,
       serverSettingsSection,
-      serverSettingsProvider,
+      serverSettingsFocus,
       serverSettingsShownSection,
       setServerSettingsShownSection,
       serverSettingsOpen,

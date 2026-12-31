@@ -641,6 +641,7 @@ export class CustomEndpoints {
               cause: MODEL_REMOVED_RETURN_CAUSE,
               ...(agent.fastMode ? { fastMode: true } : {}),
               ...(agent.fastMode && agent.ultrafast ? { ultrafast: true } : {}),
+              ...(agent.cyberAccessProgram ? { cyberAccessProgram: agent.cyberAccessProgram } : {}),
             }
           : null;
       const apply = (move: UpdateAgentInput) =>

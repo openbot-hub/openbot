@@ -208,6 +208,7 @@ export const messages = {
   "composer.error.changeModel": "Não foi possível trocar o modelo. Tente novamente.",
   "composer.error.changeEffort": "Falha ao alterar o esforço. Tente de novo.",
   "composer.error.changeFastMode": "Não foi possível alterar o modo rápido. Tente novamente.",
+  "composer.error.changeDaybreak": "Não foi possível alterar o Daybreak. Tente novamente.",
   "composer.fastMode.confirmTitle": "Ativar o modo rápido?",
   "composer.fastMode.confirmDescription":
     "O Claude responde mais rápido, mas cada token custa mais. Com uma assinatura do Claude, o modo rápido sempre usa créditos de uso, mesmo quando o seu plano ainda tem uso disponível.",

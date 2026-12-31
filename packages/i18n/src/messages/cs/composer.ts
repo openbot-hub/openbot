@@ -202,6 +202,7 @@ export const messages = {
   "composer.error.changeModel": "Model se nepodařilo změnit. Zkuste to znovu.",
   "composer.error.changeEffort": "Úsilí se nepodařilo změnit. Zkuste to znovu.",
   "composer.error.changeFastMode": "Rychlý režim se nepodařilo změnit. Zkuste to znovu.",
+  "composer.error.changeDaybreak": "Daybreak se nepodařilo změnit. Zkuste to znovu.",
   "composer.fastMode.confirmTitle": "Zapnout rychlý režim?",
   "composer.fastMode.confirmDescription":
     "Claude odpovídá rychleji, ale každý token stojí více. U předplatného Claude rychlý režim vždy spotřebovává kredity využití, i když vám v tarifu zbývá volná kapacita.",

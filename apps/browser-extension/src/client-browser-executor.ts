@@ -1364,6 +1364,7 @@ interface Located {
   password: boolean;
   payment: boolean;
   dropdown: boolean;
+  scrolled: boolean;
 }
 
 function boxIn(value: unknown, offset = { x: 0, y: 0 }): FrameBox | null {
@@ -1406,7 +1407,17 @@ async function locate(
     !isBoolean(dropdown)
   )
     throw new BrowserCommandError("failed", "The page did not answer.");
-  return { x: x + (offset?.x ?? 0), y: y + (offset?.y ?? 0), label, href, download, password, payment, dropdown };
+  return {
+    x: x + (offset?.x ?? 0),
+    y: y + (offset?.y ?? 0),
+    label,
+    href,
+    download,
+    password,
+    payment,
+    dropdown,
+    scrolled: value.scrolled === true,
+  };
 }
 
 async function mouseStep(
@@ -1436,7 +1447,9 @@ async function locateSame(id: number, target: ClientBrowserTarget, found: Locate
 async function clickTarget(id: number, target: ClientBrowserTarget, found: Located): Promise<void> {
   const guarded = !("x" in target);
   const frame = frameOf(id, target);
-  let point = "ref" in target ? await locateSame(id, target, found, false) : found;
+  if (found.scrolled) await inPage(id, pageScrollShown, null, frame).catch(quietUnlessLost);
+  const byRef = "ref" in target;
+  let point = byRef || found.scrolled ? await locateSame(id, target, found, !byRef) : found;
   for (let attempt = 1; ; attempt += 1) {
     await mouseStep(id, "mouseMoved", point);
     if (guarded) await inPage(id, pageGuardPress, null, frame).catch(quietUnlessLost);
@@ -2372,6 +2385,14 @@ function pagePressMissed(input: { end: boolean }) {
   return { missed };
 }
 
+async function pageScrollShown(_input: null) {
+  const HIDDEN_PAGE_MS = 250;
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const hiddenPage = new Promise((resolve) => setTimeout(resolve, HIDDEN_PAGE_MS));
+  await Promise.race([nextFrame().then(nextFrame), hiddenPage]);
+  return { done: true };
+}
+
 function pageLocate(input: {
   target: ClientBrowserTarget;
   focus: boolean;
@@ -2547,12 +2568,15 @@ function pageLocate(input: {
   while (link && !link.matches("a[href]")) link = aboveInClickPath(link);
   let x = 0;
   let y = 0;
+  let scrolled = false;
   if ("x" in target) {
     x = target.x;
     y = target.y;
   } else {
+    const before = element.getBoundingClientRect();
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     const box = element.getBoundingClientRect();
+    scrolled = box.left !== before.left || box.top !== before.top;
     x = box.left + box.width / 2;
     y = box.top + box.height / 2;
     const shown = shownAt(Math.round(x), Math.round(y));
@@ -2587,5 +2611,6 @@ function pageLocate(input: {
     password: field instanceof HTMLInputElement && field.type === "password",
     dropdown: field instanceof HTMLSelectElement,
     payment: [element, field].some(opaque) || tokens.some((token) => token.startsWith("cc-")),
+    scrolled,
   };
 }

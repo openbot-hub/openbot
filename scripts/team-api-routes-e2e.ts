@@ -290,6 +290,11 @@ import {
   AGENT_QUEUE_TASK_CAPABILITY,
   AGENT_QUEUE_TASK_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+  decodeHostProviderAccountCyberAccess,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -1654,6 +1659,7 @@ const FAST_MODE_MODELS: AgentModelOption[] = [
     supportedReasoningEfforts: ["medium"],
     fastServiceTier: "priority",
     ultrafastServiceTier: "ultrafast",
+    cyberAccessPrograms: ["standard", "daybreakBlue", "daybreakRed"],
   },
   {
     provider: "claude",
@@ -2063,6 +2069,10 @@ const SHARED_MODEL_SPEED: AccountModelSpeed = {
   fastServiceTier: "priority",
   ultrafastServiceTier: "ultrafast",
 };
+const SHARED_MODEL_CYBER_ACCESS = {
+  id: "gpt-fast",
+  cyberAccessPrograms: ["standard" as const, "daybreakBlue" as const],
+};
 const CODE_ACCOUNT = "ac0de000000000001";
 const REFUSED_ACCOUNT_KEY = "key_e2e_refused";
 const ACCOUNT_KEY = "key_e2e_accepted";
@@ -2109,7 +2119,11 @@ function accountModelsStatus(): AgentStatus {
         message: null,
         accounts: [
           { ...account("default"), usesApiKey: true },
-          { ...account(ULTRA_ACCOUNT, [ARGON_MODEL]), modelSpeeds: [SHARED_MODEL_SPEED] },
+          {
+            ...account(ULTRA_ACCOUNT, [ARGON_MODEL]),
+            modelSpeeds: [SHARED_MODEL_SPEED],
+            modelAccessPrograms: [SHARED_MODEL_CYBER_ACCESS],
+          },
           { ...account(FREE_ACCOUNT, []), missingModels: [MISSING_MODEL] },
         ],
         ...(antigravityPool ? { accountPool: antigravityPool } : {}),
@@ -4962,6 +4976,8 @@ try {
   });
   let followUpTime = Date.parse("2028-01-03T08:00:00Z");
   let followUpConnections = false;
+  const followUpChannelRows: ConversationMessage[] = [];
+  const followUpChannel = { id: "launch", rootId: "launch", name: "Launch", agentIds: ["agent-ada"], archived: false };
   const followUpAgents = agents.map((item) => ({ ...item, threadId: `main-${item.id}` }));
   database.replaceAgents("roster", followUpAgents, "agents.created");
   const followUps = new FollowUps({
@@ -5006,6 +5022,14 @@ try {
       },
       measured: () => null,
     },
+    channels: {
+      list: () => [followUpChannel],
+      get: (id) => (id === followUpChannel.id ? followUpChannel : null),
+      messages: (_id, ids) => followUpChannelRows.filter((row) => ids.includes(row.id)),
+      latest: () => [],
+      before: () => [],
+      since: () => [],
+    },
     spare: () => true,
     redact: (text) => text,
     review: ({ sources, open }) =>
@@ -5015,7 +5039,7 @@ try {
             source: 0,
             evidence: sources[0]?.text ?? "",
             replaces: open[0]?.id ?? null,
-            title: "Send the quote",
+            title: sources[0]?.text.includes("invoice") ? "Pay the invoice" : "Send the quote",
             reason: "The customer asked for it.",
             topic: "commitment" as const,
             due: open.length ? "2028-01-07" : "2028-01-06",
@@ -5225,6 +5249,8 @@ try {
                 if (input.fastMode && input.ultrafast) target.ultrafast = true;
                 else delete target.ultrafast;
               }
+              if (input.cyberAccessProgram === "standard") delete target.cyberAccessProgram;
+              else if (input.cyberAccessProgram !== undefined) target.cyberAccessProgram = input.cyberAccessProgram;
               return target;
             }),
           listModels: () => FAST_MODE_MODELS,
@@ -11640,6 +11666,111 @@ try {
   }
 
   {
+    const cyberCapabilities = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY];
+    await checkAdvertised(
+      "the host advertises agent-cyber-access-v1 to a protocol 10 peer only",
+      AGENT_CYBER_ACCESS_CAPABILITY,
+      TEAM_PROTOCOL_V10,
+    );
+    check(
+      "protocol 10 clients do not advertise host-only agent-cyber-access-v1",
+      !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(AGENT_CYBER_ACCESS_CAPABILITY),
+      teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).length,
+    );
+    const writes = callsOf("updateAgent").length;
+    const models = await call("POST", AGENT_CYBER_ACCESS_ROUTES.models, {
+      token: bobToken,
+      json: {},
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    check(
+      "a member reads the models with Daybreak programs",
+      models.status === 200 &&
+        isDeepStrictEqual(models.body, {
+          models: [
+            {
+              provider: "codex",
+              id: "gpt-fast",
+              cyberAccessPrograms: ["standard", "daybreakBlue", "daybreakRed"],
+            },
+          ],
+        }),
+      summary(models),
+    );
+    const memberAccountModels = await call("POST", AGENT_CYBER_ACCESS_ROUTES.accountModels, {
+      token: bobToken,
+      json: {},
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    const adminAccountModels = await call("POST", AGENT_CYBER_ACCESS_ROUTES.accountModels, {
+      token: adaToken,
+      json: {},
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    check(
+      "only an admin reads per-account Daybreak programs",
+      errorIs(memberAccountModels, 403, sourceText("error.team.adminRequired")) &&
+        adminAccountModels.status === 200 &&
+        isDeepStrictEqual(decodeHostProviderAccountCyberAccess(adminAccountModels.body), [
+          { provider: "antigravity", accounts: [{ accountId: ULTRA_ACCOUNT, models: [SHARED_MODEL_CYBER_ACCESS] }] },
+        ]),
+      [summary(memberAccountModels), summary(adminAccountModels)],
+    );
+    const invalidProgram = await call("POST", AGENT_CYBER_ACCESS_ROUTES.update, {
+      token: bobToken,
+      json: { agentId: "agent-ada", cyberAccessProgram: "daybreakGreen" },
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    check(
+      "the host refuses an unknown Daybreak program and writes nothing",
+      invalidProgram.status === 400 && callsOf("updateAgent").length === writes,
+      summary(invalidProgram),
+    );
+    const blue = await call("POST", AGENT_CYBER_ACCESS_ROUTES.update, {
+      token: bobToken,
+      json: { agentId: "agent-ada", cyberAccessProgram: "daybreakBlue" },
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    const readBlue = await call("POST", AGENT_CYBER_ACCESS_ROUTES.settings, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    const standard = await call("POST", AGENT_CYBER_ACCESS_ROUTES.update, {
+      token: bobToken,
+      json: { agentId: "agent-ada", cyberAccessProgram: "standard" },
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    const readStandard = await call("POST", AGENT_CYBER_ACCESS_ROUTES.settings, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities: cyberCapabilities,
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    check(
+      "a member sets Daybreak Blue and resets to Standard through the Team API",
+      blue.status === 200 &&
+        isDeepStrictEqual(blue.body, { cyberAccessProgram: "daybreakBlue" }) &&
+        isDeepStrictEqual(readBlue.body, { cyberAccessProgram: "daybreakBlue" }) &&
+        standard.status === 200 &&
+        isDeepStrictEqual(standard.body, { cyberAccessProgram: null }) &&
+        isDeepStrictEqual(readStandard.body, { cyberAccessProgram: null }) &&
+        isDeepStrictEqual(callsOf("updateAgent").slice(-2), [
+          [{ agentId: "agent-ada", cyberAccessProgram: "daybreakBlue" }],
+          [{ agentId: "agent-ada", cyberAccessProgram: "standard" }],
+        ]),
+      [summary(blue), summary(readBlue), summary(standard), summary(readStandard)],
+    );
+  }
+
+  {
     await checkAdvertised(
       "the host advertises model-steering-v1 to a protocol 9 peer only",
       MODEL_STEERING_CAPABILITY,
@@ -16536,6 +16667,43 @@ try {
           restored.draft === "Draft on the original server" &&
           !(await readFollowUps(adaToken)).items.length,
         [wrongUser.status, invalid.status, undone.status, replay.status],
+      );
+      const channelRow: ConversationMessage = {
+        id: "channel-invoice",
+        author: "user",
+        source: "user",
+        status: "completed",
+        text: "I will pay the invoice Thursday.",
+        senderMember: { id: bobId, name: "Bob" },
+        createdAt: new Date(followUpTime).toISOString(),
+      };
+      followUpChannelRows.push(channelRow);
+      followUps.channelMessage("launch", channelRow);
+      followUpTime += 60_000;
+      await runCauseEffect(followUps.processDue(new Date(followUpTime), () => true));
+      const withChannel = await readFollowUps(bobToken);
+      const chooseChannels = async (channels: unknown) => {
+        const { revision, settings } = await readFollowUps(bobToken);
+        return changeFollowUps(bobToken, { kind: "settings", revision, settings, recent: false, channels });
+      };
+      const invalidChannels = await chooseChannels({ include: [], exclude: "launch" });
+      const excludedChannel = await chooseChannels({ include: [], exclude: ["launch", "other"] });
+      const withoutChannel = await readFollowUps(bobToken);
+      const adaChannels = (await readFollowUps(adaToken)).channels;
+      const includedChannel = await chooseChannels({ include: ["launch"], exclude: [] });
+      check(
+        "A member gets a private item from a channel message, and can exclude and include the channel only for themself",
+        isDeepStrictEqual(
+          withChannel.items.flatMap((item) => (item.channel ? [item.channel] : [])),
+          [{ id: "launch", messageId: "channel-invoice", name: "Launch" }],
+        ) &&
+          invalidChannels.status === 400 &&
+          excludedChannel.status === 200 &&
+          isDeepStrictEqual(withoutChannel.channels, [{ id: "launch", name: "Launch", included: false }]) &&
+          isDeepStrictEqual(withoutChannel.items, [restored]) &&
+          isDeepStrictEqual(adaChannels, [{ id: "launch", name: "Launch", included: true }]) &&
+          isDeepStrictEqual(decodeFollowUpsResponse(includedChannel.body).channels, adaChannels),
+        [withChannel.items.length, invalidChannels.status, excludedChannel.status, includedChannel.status],
       );
       const updatePersonal = (preferences: unknown) =>
         call("POST", FOLLOW_UP_ROUTES.status, { token: bobToken, ...options, json: { preferences } });

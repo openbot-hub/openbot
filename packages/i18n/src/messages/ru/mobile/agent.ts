@@ -982,6 +982,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",
   "mobile.agent.fastMode.confirm": "Включить",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Использует OpenAI Daybreak в поддерживаемых моделях этого аккаунта. Изменение вступит в силу со следующего хода.",
+  "mobile.agent.daybreak.standard": "Обычный",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Сжать контекст",
   "mobile.agent.compact.compacting": "Запуск сжатия…",
   "mobile.agent.compact.footer": "Провайдер сокращает контекст этого чата. Сообщения остаются.",

@@ -68,6 +68,7 @@ import type {
   AgentBackupModelSettings,
   AgentBuiltinMemorySettings,
   AgentCompactionSizeSettings,
+  AgentCyberAccessSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentFastModeSettings,
@@ -80,6 +81,7 @@ import type {
   UpdateAgentBackupModelsInput,
   UpdateAgentBuiltinMemoryInput,
   UpdateAgentCompactionSizeInput,
+  UpdateAgentCyberAccessInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentFastModeInput,
@@ -2615,6 +2617,10 @@ export const IPC_ENDPOINTS = {
     getAgentFastMode: scopedRequest<string, AgentFastModeSettings>()("agent:admin:get-fast-mode"),
     updateAgentFastMode: scopedRequest<UpdateAgentFastModeInput, AgentFastModeSettings>()(
       "agent:admin:update-fast-mode",
+    ),
+    getAgentCyberAccess: scopedRequest<string, AgentCyberAccessSettings>()("agent:admin:get-cyber-access"),
+    updateAgentCyberAccess: scopedRequest<UpdateAgentCyberAccessInput, AgentCyberAccessSettings>()(
+      "agent:admin:update-cyber-access",
     ),
     listBrowserProfiles: scopedQuery<BrowserProfileList>()("agent:admin:list-browser-profiles"),
     createBrowserProfile: scopedRequest<string, BrowserProfileSummary>()("agent:admin:create-browser-profile"),
