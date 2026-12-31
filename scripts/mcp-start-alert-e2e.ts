@@ -130,6 +130,8 @@ async function dropsOf(name: string): Promise<Record<string, McpServerDrop[]>> {
   };
 }
 
+const STOPPED_BEFORE_ANSWER = "connection closed: initialize response: connection closed: initialize response";
+
 const REFUSING_SERVER = `
 const { existsSync } = require("node:fs");
 const bad = !existsSync(process.argv[2] + "/corrected");
@@ -407,7 +409,7 @@ try {
     ["invalid initialize result: invalid type: null, expected struct InitializeResult", "failed"],
     [`expect initialized result, but received: ${closedApp}`, "failed"],
     [`${bothFailed}: ${bothFailed}`, "failed"],
-    ["connection closed: initialize response: connection closed: initialize response", "failed"],
+    [STOPPED_BEFORE_ANSWER, "stopped"],
     ["JSON-RPC error: -32000: App is not open: JSON-RPC error: -32000: App is not open", "failed"],
   ])
     assert.equal(codexMcpFailureKind(`${handshake}${cause}`), kind, `Codex says "${cause}".`);
@@ -461,6 +463,7 @@ try {
     [`${handshake}${proxied(sourceText("error.backend.mcpOAuthRequestRefused"))}`, "access_refused"],
     [`${handshake}${proxied(sourceText("error.backend.mcpOAuthScopeUnavailable"))}`, "failed"],
     ["MCP startup failed: Transport closed", "failed"],
+    [`${handshake}${STOPPED_BEFORE_ANSWER}`, "stopped"],
   ] as const) {
     assert.equal(codexMcpFailureKind(cause), kind, `Codex says "${cause}".`);
     const text = codexMcpFailureText(kind, LONGEST_NAME);
@@ -471,6 +474,13 @@ try {
       assert.ok(shown.length <= NOTICE_LIMIT, `The ${locale} notice shows the full ${kind} alert (${shown.length}).`);
     }
   }
+  const withoutKey = server("Mail", { args: ["-e", 'console.error("Error: No API key."); process.exit(1)'] });
+  const stoppedAlert = codexMcpFailureText("stopped", withoutKey.name);
+  assert.match(stoppedAlert, /Test connection/u, "The alert sends the user to the test that shows the cause.");
+  assert.doesNotMatch(stoppedAlert, /another provider/u, "No provider can start a server that stops by itself.");
+  const stoppedTest = await runCauseEffect(opened.inspect(withoutKey));
+  assert.match(stoppedTest.error ?? "", /No API key/u, "The test shows what the server wrote before it stopped.");
+
   const accessRefused = codexMcpFailureText("access_refused", "Design");
   const lastStart = sourceText("error.backend.mcpServerLastStartFailed", {
     provider: "ChatGPT",
