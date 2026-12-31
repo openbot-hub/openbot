@@ -50,6 +50,7 @@ const logger = createOpenBotLogger("voice-speech-service");
 
 const SPEECH_TIMEOUT_MS = 120_000;
 const HOST_IDLE_MS = 60_000;
+const KEPT_MODEL_RESTORE_MS = 5_000;
 const FREQUENT_USE_IDLE_MS = 10 * 60_000;
 const FREQUENT_USE_WINDOW_MS = 10 * 60_000;
 const FREQUENT_USE_READINGS = 3;
@@ -144,6 +145,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   };
   #nextRequestId = 1;
   #idleTimer: NodeJS.Timeout | null = null;
+  #restoreKeptTimer: NodeJS.Timeout | null = null;
   #keptModelId: LocalSpeechModelId | null = null;
   readonly #modelReady: Record<LocalSpeechModelId, boolean> = {
     [SPEECH_MODEL_ID]: false,
@@ -190,6 +192,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   setKeepLoaded(modelId: LocalSpeechModelId | null): void {
     if (this.#keptModelId === modelId) return;
     this.#keptModelId = modelId;
+    this.#cancelRestoreKept();
     if (modelId) this.#loadIfKept();
     else if (!this.#pending) this.#scheduleIdleStop();
   }
@@ -390,7 +393,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       ),
       Effect.ensuring(
         Effect.sync(() => {
-          if (this.#keptModelId && this.#keptModelId !== modelId) this.#loadIfKept();
+          if (this.#keptModelId && this.#keptModelId !== modelId) this.#scheduleRestoreKept();
         }),
       ),
     );
@@ -420,6 +423,8 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   }).bind(this);
 
   readonly shutdown = Effect.fn("VoiceSpeech.shutdown")(function* (this: VoiceSpeechService) {
+    this.#keptModelId = null;
+    this.#cancelRestoreKept();
     this.#stopHost();
     for (const modelId of LOCAL_SPEECH_MODEL_IDS) yield* this.#models[modelId].shutdown();
   }, Effect.uninterruptible).bind(this);
@@ -469,6 +474,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     const pokkaVoice = engine === "pokka" ? pokkaVoiceFor(input.language, voice) : undefined;
     return Effect.callback<SpeechAudio, VoiceOperationError>((resume) => {
       this.#cancelIdleStop();
+      this.#cancelRestoreKept();
       const host = this.#ensureHost();
       const id = this.#nextRequestId++;
       let settled = false;
@@ -554,7 +560,23 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     return this.#recentReadings.filter((startedAt) => startedAt >= since).length >= FREQUENT_USE_READINGS;
   }
 
+  #scheduleRestoreKept(): void {
+    this.#cancelRestoreKept();
+    if (!this.#keptModelId) return;
+    this.#restoreKeptTimer = setTimeout(() => {
+      this.#restoreKeptTimer = null;
+      this.#loadIfKept();
+    }, KEPT_MODEL_RESTORE_MS);
+    this.#restoreKeptTimer.unref();
+  }
+
+  #cancelRestoreKept(): void {
+    if (this.#restoreKeptTimer) clearTimeout(this.#restoreKeptTimer);
+    this.#restoreKeptTimer = null;
+  }
+
   #loadIfKept(): void {
+    this.#cancelRestoreKept();
     if (this.#keptModelId) void Effect.runPromise(this.#load(this.#keptModelId)).catch(() => undefined);
   }
 
