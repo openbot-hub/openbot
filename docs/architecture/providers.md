@@ -255,8 +255,9 @@ not checked, because the check would start a second copy of the program.
 
 A toolless Claude call (`generateTextWithoutTools`) sends a plain system prompt and no tools in place
 of the `claude_code` preset. It also works with a subscription sign-in. Background calls use the
-lowest effort of the model above `none` (`withBackgroundEffort`). `scripts/background-call-bench.ts` measures the toolless
-calls of Claude and Codex.
+lowest effort of the model above `none` by default (`withBackgroundEffort`), while routine rest,
+unclear-message, routine-report, thread-title, and channel-summary checks allow `none`.
+`scripts/background-call-bench.ts` measures the toolless calls of Claude and Codex.
 
 Pi adds its own system prompt, tools, and skill listing to each request of the Pi-based providers
 (`pi`, `inception`, `deepseek`, `openrouter`). The MCP extension of `pi-mcp.ts` removes Pi's `<docs>`

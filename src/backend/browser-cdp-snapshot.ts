@@ -738,6 +738,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   const textParts: string[] = [];
   let textLength = 0;
   let hasVisualSurface = false;
+  let hasVisualSurfaceInView = false;
   let hasFrame = !includeText && captures.length > 1;
   let hasRoot = true;
   let truncated = false;
@@ -777,6 +778,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           }
           truncated ||= summary.truncated;
           hasVisualSurface ||= summary.hasVisualSurface;
+          hasVisualSurfaceInView ||= summary.hasVisualSurfaceInView;
           hasFrame ||= summary.hasFrame;
           hasOverlays = summary.roots > 0;
           if (!overlayPass && !capture.sessionId && !ownFrame) hasRoot = summary.hasRoot;
@@ -884,6 +886,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     overlayCut: overlayMoves && hasOverlayControl && pageElementCount >= MAX_SNAPSHOT_ELEMENTS,
     keep: { refs: keptRefs, note: hasOverlayControl ? SNAPSHOT_OVERLAY_KEPT_NOTE : undefined },
     hasVisualSurface,
+    hasVisualSurfaceInView,
     hasFrame,
     hasRoot,
     hasPageContent,
@@ -947,6 +950,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         let truncated = false;
         ${SCAN_STATE}
         let hasVisualSurface = document.contentType.startsWith('image/');
+        let hasVisualSurfaceInView = hasVisualSurface;
         let hasFrame = false;
         const isMeaningfulInView = element => {
           if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ checkOpacity: ${pass === "strict"}, checkVisibilityCSS: true })) return false;
@@ -997,7 +1001,10 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
           if (node.nodeType !== 1) return;
           if (!inViewOnly) visitedElements.add(node);
           const tag = node.localName;
-          if ((tag === 'canvas' || tag === 'video') && isMeaningfulInView(node)) hasVisualSurface = true;
+          if (tag === 'canvas' || tag === 'video') {
+            hasVisualSurface = true;
+            if (isMeaningfulInView(node)) hasVisualSurfaceInView = true;
+          }
           if (tag === 'iframe' || tag === 'frame') {
             if (isMeaningfulInView(node)) hasFrame = true;
             try { if (node.contentDocument) queue.push(node.contentDocument); } catch {}
@@ -1040,7 +1047,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         }
         const text = [...inView.parts, ...outside.parts].join(' ');
         if (text.length > maxText) truncated = true;
-        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasFrame, hasRoot: document.documentElement !== null, roots: rootCount };
+        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasVisualSurfaceInView, hasFrame, hasRoot: document.documentElement !== null, roots: rootCount };
       })()`,
       contextId,
       returnByValue: true,
@@ -1052,6 +1059,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
     text: stringValue(value?.text),
     truncated: value?.truncated === true,
     hasVisualSurface: value?.hasVisualSurface === true,
+    hasVisualSurfaceInView: value?.hasVisualSurfaceInView === true,
     hasFrame: value?.hasFrame === true,
     hasRoot: value?.hasRoot !== false,
     roots: numberValue(value?.roots),

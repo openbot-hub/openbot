@@ -1929,8 +1929,8 @@ export class BrowserCdpEngine {
         this.#lastSnapshot = snapshot;
         const lowCoverage =
           !parsed.controlsIncomplete && ((parsed.pageElementCount < 3 && parsed.text.length > 200) || emptyPage);
-        const recommendImage = parsed.hasVisualSurface || parsed.hasFrame || lowCoverage;
-        const imageReason = parsed.hasVisualSurface
+        const recommendImage = parsed.hasVisualSurfaceInView || parsed.hasFrame || lowCoverage;
+        const imageReason = parsed.hasVisualSurfaceInView
           ? "canvas-or-video"
           : parsed.hasFrame
             ? "iframe"
