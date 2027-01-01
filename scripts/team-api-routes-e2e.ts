@@ -1153,6 +1153,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { AgentTaskConversations } from "@openbot/team-client/agent-task-conversations";
 import { decodeRemoteEmailAccountResult } from "@openbot/team-client/email-decoding";
+import { channelsToSave, requestFollowUps } from "@openbot/team-client/follow-ups";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -16817,6 +16818,28 @@ try {
           isDeepStrictEqual(adaChannels, [{ id: "launch", name: "Launch", included: true }]) &&
           isDeepStrictEqual(decodeFollowUpsResponse(includedChannel.body).channels, adaChannels),
         [withChannel.items.length, invalidChannels.status, excludedChannel.status, includedChannel.status],
+      );
+      const beforeSave = await readFollowUps(bobToken);
+      const sentChanges: unknown[] = [];
+      const savedSettings = await requestFollowUps(
+        async (method, path, decode, json) => {
+          sentChanges.push(json);
+          return decode((await call(method, path, { token: bobToken, ...options, json })).body);
+        },
+        {
+          kind: "settings",
+          revision: beforeSave.revision,
+          settings: { ...beforeSave.settings, focus: "Saved with no channel change" },
+          recent: false,
+          channels: channelsToSave(beforeSave, {}),
+        },
+      );
+      check(
+        "The web and phone clients save Proactivity settings when no channel changed",
+        sentChanges.length === 1 &&
+          savedSettings.settings.focus === "Saved with no channel change" &&
+          isDeepStrictEqual(savedSettings.channels, beforeSave.channels),
+        sentChanges,
       );
       const updatePersonal = (preferences: unknown) =>
         call("POST", FOLLOW_UP_ROUTES.status, { token: bobToken, ...options, json: { preferences } });

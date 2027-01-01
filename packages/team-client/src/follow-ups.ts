@@ -80,7 +80,9 @@ export function requestFollowUpServer(
 
 export function requestFollowUps(request: TeamApiRequest, change?: FollowUpChange): Promise<FollowUpSnapshot> {
   const route = change ? FOLLOW_UP_ROUTES.change : FOLLOW_UP_ROUTES.list;
-  return request("POST", route, decodeFollowUpsResponse, decodeTeamProtocolV2Json(change ?? {}));
+  const body = { ...change };
+  if ("channels" in body && !body.channels) delete body.channels;
+  return request("POST", route, decodeFollowUpsResponse, decodeTeamProtocolV2Json(body));
 }
 
 export function requestAssistance(request: TeamApiRequest, change?: AssistanceChange): Promise<AssistanceSnapshot> {
