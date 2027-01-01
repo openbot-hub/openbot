@@ -317,6 +317,22 @@ describe("dashboard page capability host", () => {
     expect(env.store.getSnapshot().pages[0]?.html).toBe(BASELINE);
   });
 
+  it("refuses to mint on Windows instead of attempting a filesystem socket", async () => {
+    const root = await mkdtemp(join(tmpdir(), "openbot-page-capability-win-"));
+    roots.push(root);
+    const store = new DashboardPagesStore(join(root, DASHBOARD_PAGES_FILE));
+    await Effect.runPromise(store.initialize());
+    const host = new DashboardPageCapabilityHost({
+      pages: store,
+      workspaceFor: () => root,
+      platform: "win32",
+    });
+    hosts.push(host);
+    await expect(host.mint({ agentId: "agent-1", routineId: ROUTINE_ID, scheduledFor: SCHEDULED_FOR })).rejects.toThrow(
+      "not supported on Windows",
+    );
+  });
+
   it("keeps a committed write after a lost reply, refuses the old token, and survives a store reload", async () => {
     const env = await setup();
     const minted = await env.mint();

@@ -95,6 +95,7 @@ export interface DashboardPageCapabilityHostOptions {
   workspaceFor: (agentId: string) => string | undefined;
   ttlMs?: number;
   clock?: () => number;
+  platform?: NodeJS.Platform;
 }
 
 class CapabilityRequestError extends Error {
@@ -125,12 +126,16 @@ function hashToken(token: string): string {
  *
  * HTML is stored as rendered content: the service checks size, encoding and the [redacted] marker but
  * does not sanitize markup. The existing Dashboard preview sandbox rules still apply.
+ *
+ * Windows named-pipe/ACL support is a follow-up: mint refuses on win32 and the routine check runs
+ * without page credentials rather than attempting a filesystem Unix socket.
  */
 export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
   readonly #pages: Pick<AgentDashboardPages, "getSnapshot" | "mutate"> | null;
   readonly #workspaceFor: (agentId: string) => string | undefined;
   readonly #ttlMs: number;
   readonly #clock: () => number;
+  readonly #platform: NodeJS.Platform;
   readonly #capabilities = new Map<string, CapabilityRecord>();
   readonly #sockets = new Set<Socket>();
   #server: Server | null = null;
@@ -144,6 +149,7 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
     this.#workspaceFor = options.workspaceFor;
     this.#ttlMs = options.ttlMs ?? DASHBOARD_PAGE_CAPABILITY_TTL_MS;
     this.#clock = options.clock ?? Date.now;
+    this.#platform = options.platform ?? process.platform;
   }
 
   hasPages(agentId: string): boolean {
@@ -154,6 +160,9 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
     if (!this.#pages) throw new Error("Dashboard pages are not available.");
     if (!input.agentId || !input.routineId || !input.scheduledFor) {
       throw new Error("A page capability needs agentId, routineId and scheduledFor.");
+    }
+    if (this.#platform === "win32") {
+      throw new Error("Dashboard page capability sockets are not supported on Windows yet.");
     }
     const socketPath = await this.#ensureListening();
     const token = randomBytes(32).toString("base64url");
