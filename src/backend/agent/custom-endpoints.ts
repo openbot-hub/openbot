@@ -623,9 +623,9 @@ export class CustomEndpoints {
       const backup = nearest || provider === "acp" ? null : this.#hooks.removedModelBackup(agent);
       const fallback = nearest ?? (provider === "acp" ? undefined : providerFallback);
       const keptEffort =
-        family && family.reasoningEffortConfigurable !== false
-          ? ([effortInModelId(agent.model), agent.reasoningEffort].find(
-              (effort) => effort !== null && family.supportedReasoningEfforts.includes(effort),
+        fallback && fallback.reasoningEffortConfigurable !== false
+          ? ([family ? effortInModelId(agent.model) : null, agent.reasoningEffort].find(
+              (effort) => effort !== null && fallback.supportedReasoningEfforts.includes(effort),
             ) ?? null)
           : null;
       const moves = [

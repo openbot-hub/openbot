@@ -2021,8 +2021,11 @@ When a fresh catalog no longer lists an agent's model, `moveAgentsOffUnlistedMod
 whose effort the saved id names (`effortVariant`), else to the newest listed model of the same family
 (`newestOfFamily`: the id without versions, dates and effort words, so `claude-opus-4-6` goes to
 `claude-opus-5-5`), else to the default or the first model. Between two models of one version, the one
-with the same variant wins, so `claude-opus-4-6-thinking` goes to `claude-opus-5-5-thinking`. The effort
-that the saved id names, such as `high` in `gemini-3.1-pro-high`, comes before the stored effort.
+with the same variant wins, so `claude-opus-4-6-thinking` goes to `claude-opus-5-5-thinking`. Each move
+keeps the stored effort when the new model lists it, and takes the default effort of the new model when
+it does not. Inside a family, the effort that the saved id names, such as `high` in
+`gemini-3.1-pro-high`, comes before the stored effort. A move to the default or the first model does not
+read the id, because `max` in `qwen4-max-free` is a name and not an effort.
 
 Free means a display name ending in "Free", or an id in a short explicit list
 (`opencode/big-pickle`): `model/list` carries no price and neither Go endpoint authenticates.
