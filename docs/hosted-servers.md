@@ -681,8 +681,8 @@ On a server, root runs `openbot-hosted-update`:
    when it needs a removal, or when its download or install fails. `stage` runs the installed
    script with the list of the new release, so a package that conflicts with a host package must
    not be in `packages.txt`: an older script would remove the host package or stop.
-   When the connection stops during the download, `stage` continues from the last byte. It stops
-   after three attempts in sequence with less than 1 MiB of progress.
+   When the connection stops or is silent for 60 seconds during the download, `stage` continues
+   from the last byte. It stops after three attempts in sequence with less than 1 MiB of progress.
    `staged.ready` comes after the last file. OpenBot keeps running. The download and unpack use
    idle CPU and disk priority.
 2. `apply` copies `staged` to `app`, and then installs the scripts, AppArmor profile and units of

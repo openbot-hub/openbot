@@ -135,6 +135,7 @@ set -euo pipefail
 source "$1"
 STATE=$2/state
 DOWNLOAD_RETRY_SECONDS=0
+DOWNLOAD_STALL_SECONDS=2
 download "$3" "$2/OpenBot.AppImage" "$4"
 `;
 
@@ -535,7 +536,7 @@ function removeDbusX11Scenario(directory: string) {
 
 async function downloadOverCutConnections(
   work: string,
-  options: { ranges: boolean; cutAfter: (start: number, request: number) => number },
+  options: { ranges: boolean; silent?: boolean; cutAfter: (start: number, request: number) => number },
 ) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
@@ -563,7 +564,10 @@ async function downloadOverCutConnections(
     });
     response.flushHeaders();
     if (end === release.length) response.end(release.subarray(start));
-    else response.write(release.subarray(start, end), () => response.socket?.end());
+    else
+      response.write(release.subarray(start, end), () => {
+        if (!options.silent) response.socket?.end();
+      });
   });
   server.listen(0, "localhost");
   await once(server, "listening");
@@ -606,8 +610,18 @@ async function downloadScenario(directory: string) {
   assert.notEqual(stuck.status, 0, "A download with no progress did not fail.");
   assert.deepEqual(
     stuck.starts,
-    [0, 2 * MEBIBYTE, 2 * MEBIBYTE],
+    [0, 2, 2, 2].map((part) => part * MEBIBYTE),
     "A download with no progress did not stop after three attempts.",
+  );
+  const silent = await downloadOverCutConnections(work, {
+    ranges: true,
+    silent: true,
+    cutAfter: (_start, request) => (request === 1 ? 2 * MEBIBYTE : Number.POSITIVE_INFINITY),
+  });
+  assert.deepEqual(
+    { status: silent.status, complete: silent.complete, starts: silent.starts },
+    { status: 0, complete: true, starts: [0, 2 * MEBIBYTE] },
+    `A download did not continue after a connection went silent: ${silent.stderr}`,
   );
   const withoutRanges = await downloadOverCutConnections(work, {
     ranges: false,
@@ -618,7 +632,7 @@ async function downloadScenario(directory: string) {
     { status: 0, complete: true, starts: [0, 2 * MEBIBYTE, 0] },
     `A download did not start again on a server that cannot continue it: ${withoutRanges.stderr}`,
   );
-  return { resumed: resumed.starts, stuck: stuck.starts, withoutRanges: withoutRanges.starts };
+  return { resumed: resumed.starts, stuck: stuck.starts, silent: silent.starts, withoutRanges: withoutRanges.starts };
 }
 
 rmSync(OUT, { recursive: true, force: true });
