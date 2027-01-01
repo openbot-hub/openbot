@@ -2255,6 +2255,64 @@ const CASES: readonly CheckCase[] = [
       assert.equal(withdrawsFailureReport(aliasedWithdraw), true);
     },
   },
+  {
+    name: "finishCheckPrompt keeps static prefix ahead of dynamic data and deliverSnapshot hoists repeated frameUrls",
+    run: () => {
+      const leftFinish = finishCheckPrompt({
+        request: ["Build report A"],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Done A",
+        continuations: 0,
+      });
+      const rightFinish = finishCheckPrompt({
+        request: ["Build report B"],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Done B",
+        continuations: 0,
+      });
+      const leftBuf = Buffer.from(leftFinish, "utf8");
+      const rightBuf = Buffer.from(rightFinish, "utf8");
+      let shared = 0;
+      const limit = Math.min(leftBuf.length, rightBuf.length);
+      while (shared < limit && leftBuf[shared] === rightBuf[shared]) shared += 1;
+      assert.ok(shared >= 5_000, `finishCheckPrompt shared prefix too small: ${shared}`);
+
+      const frameUrl = "https://embedded.example.com/checkout/widget?session=abc123";
+      const frame = { id: "f1", url: frameUrl, sameOrigin: false };
+      const snap = browserSnapshot({
+        tabId: "t2",
+        url: "https://shop.example.com",
+        title: "Shop",
+        revision: 1,
+        focus: null,
+        text: "Checkout",
+        elements: [
+          browserElement({ ref: "1:e1", tag: "button", role: "button", name: "Pay", frame }),
+          browserElement({ ref: "1:e2", tag: "button", role: "button", name: "Cancel", frame }),
+          browserElement({ ref: "1:e3", tag: "a", role: "link", name: "Help", frame }),
+        ],
+        diagnostics: [],
+      });
+      const delivered = deliverSnapshot(snap, undefined, { threadId: "th2", turnId: "tu2", full: true }, 1, () => true);
+      assert.equal("frames" in delivered.payload && isDynamicRecord(delivered.payload.frames), true);
+      assert.equal(
+        "frames" in delivered.payload && isDynamicRecord(delivered.payload.frames) && delivered.payload.frames.f1,
+        frameUrl,
+      );
+      assert.equal(
+        "elements" in delivered.payload &&
+          Array.isArray(delivered.payload.elements) &&
+          delivered.payload.elements.every(
+            (line) => typeof line === "string" && line.includes("frame=f1") && !line.includes("frameUrl="),
+          ),
+        true,
+      );
+    },
+  },
 ];
 
 let passed = 0;

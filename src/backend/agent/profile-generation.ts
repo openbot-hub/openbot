@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -11,7 +12,6 @@ import {
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { isScreenAssistantProvider } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { type CauseCode, isCauseCode } from "@openbot/telemetry";
 import { Effect, Fiber, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
@@ -28,8 +28,6 @@ import {
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, reportedRetryAfter } from "./provider-diagnostics";
 import { readUsageLimitReset, USAGE_LIMIT_METHOD, type UsageLimitReset } from "./usage-limit-gate";
-
-const logger = createOpenBotLogger("profile-generation");
 
 const GENERATION_TIMEOUT_MS = 120_000;
 const MEDIA_GENERATION_TIMEOUT_MS = 600_000;
@@ -80,7 +78,18 @@ export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   sections: SidebarSection[],
   cancelled?: () => boolean,
 ) {
-  const result = yield* generateTextWithoutTools(client, model, profilePrompt(input, sections), cancelled);
+  const result = yield* generateTextWithoutTools(
+    client,
+    model,
+    profilePrompt(input, sections),
+    cancelled,
+    undefined,
+    "text",
+    [],
+    null,
+    null,
+    true,
+  );
   const parsed = yield* parseGeneratedObject(result);
   const draft = yield* Effect.try({
     try: () => decodeAgentProfileDraft(parsed),
@@ -110,8 +119,9 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   promptCache?: boolean,
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
+  const ephemeral = mode === "media";
   const result = yield* Effect.acquireUseRelease(
-    makeToollessDirectory(),
+    ephemeral ? makeToollessDirectory() : ensureStableToollessDirectory(),
     (cwd) =>
       toollessTurn(
         client,
@@ -137,16 +147,59 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
     (cwd) =>
       Effect.gen(function* () {
         const stopped = yield* Effect.result(stopToolless(client));
-        const removed = yield* Effect.result(removeToollessDirectory(cwd));
-        if (Result.isFailure(removed))
-          logger.warn("A temporary generation folder was not removed.", toLogValue(removed.failure.cause));
+        const removed = ephemeral ? yield* Effect.result(removeToollessDirectory(cwd)) : Result.succeed(undefined);
         if (Result.isFailure(stopped)) cleanupFailure = stopped.failure;
+        else if (Result.isFailure(removed)) cleanupFailure = removed.failure;
       }),
   );
   if (cleanupFailure) return yield* Effect.fail(cleanupFailure);
   if (Result.isFailure(result)) return yield* result.failure;
   return result.success.text;
 });
+
+let processToollessDirectory: Promise<string> | null = null;
+let processToollessPath: string | null = null;
+let exitCleanupRegistered = false;
+
+const cleanupProcessToollessDirectory = () => {
+  if (!processToollessPath) return;
+  try {
+    rmSync(processToollessPath, { recursive: true, force: true });
+  } catch {}
+  processToollessPath = null;
+  processToollessDirectory = null;
+};
+
+export const ensureStableToollessDirectory = () =>
+  profileIo(async () => {
+    if (processToollessDirectory) {
+      try {
+        const existing = await processToollessDirectory;
+        await access(existing);
+        return existing;
+      } catch {
+        processToollessDirectory = null;
+        processToollessPath = null;
+      }
+    }
+    if (!processToollessDirectory) {
+      processToollessDirectory = mkdtemp(join(tmpdir(), "openbot-toolless-"))
+        .then((dir) => {
+          processToollessPath = dir;
+          if (!exitCleanupRegistered) {
+            exitCleanupRegistered = true;
+            process.once("exit", cleanupProcessToollessDirectory);
+          }
+          return dir;
+        })
+        .catch((error) => {
+          processToollessDirectory = null;
+          processToollessPath = null;
+          throw error;
+        });
+    }
+    return processToollessDirectory;
+  });
 
 export const makeToollessDirectory = () => profileIo(() => mkdtemp(join(tmpdir(), "openbot-profile-")));
 

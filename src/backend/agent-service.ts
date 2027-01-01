@@ -566,7 +566,7 @@ import {
   UnclearMessageCheckResult,
   unclearMessageCheckPrompt,
 } from "./agent/unclear-message-check";
-import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
+import { collectProviderUsage, sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import {
   BACKUP_WAIT_RETURN_CAUSE,
   type HigherBackupCheck,
@@ -5869,6 +5869,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const running = activeTurnId
       ? { turnId: activeTurnId, toolSteps: this.#turn.newestToolSteps(activeTurnId, SIDE_QUESTION_PROGRESS_STEPS) }
       : null;
+    const sideQuestionSession = {
+      id: `side-question:${randomUUID()}`,
+      provider: agent.provider,
+      createdAt: new Date().toISOString(),
+    };
     return yield* this.#warmGenerations
       .generateWith(
         agent.provider,
@@ -5887,6 +5892,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         {
           accountId: agent.providerAccountId,
           cancelled: () => this.#stopping,
+          hooks: ({ method, params }) => {
+            try {
+              collectProviderUsage(
+                this.#store.database.usage,
+                { id: agent.id, model: model.id },
+                sideQuestionSession,
+                method,
+                params,
+              );
+            } catch (error) {
+              logger.warn("Could not save the usage of a side question.", { provider: agent.provider, error });
+            }
+          },
           promptCache: true,
         },
       )

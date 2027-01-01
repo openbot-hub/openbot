@@ -7536,11 +7536,17 @@ export class TurnLifecycle {
       const consideredAnswer = judgedAnswer ?? heldNoAnswerNotice?.unfinished?.reply;
       const checkedAnswer =
         consideredAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
+      const earlierPlan = earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+        this.#mailbox.planWaitedForUser(agentId, planTurnId),
+      );
+      const activePlan = turnPlan ?? earlierPlan;
+      const hasOpenPlan = activePlan?.steps.some((step) => step.status !== "completed") === true;
       const continuesRecentWork =
         checkedAnswer !== undefined &&
         !waitsForUser(checkedAnswer) &&
         deliveries.length > 0 &&
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
+        (hasOpenPlan || !isShortAcknowledgement(deliveries)) &&
         usedToolsInRecentRequests(snapshot.messages);
       const finishCheck: FinishCheckMode =
         checkedAnswer === undefined ||
@@ -7574,9 +7580,7 @@ export class TurnLifecycle {
                 taskId: laneTaskId,
                 deliveryIds: deliveries.map(({ delivery }) => delivery.id),
                 plan: turnPlan,
-                earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
-                  this.#mailbox.planWaitedForUser(agentId, planTurnId),
-                ),
+                earlierPlan,
                 answer: consideredAnswer,
                 finishCheck,
                 briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
@@ -10597,4 +10601,16 @@ function startedTaskReports(params: unknown): Map<string, string[]> {
     if (origin !== null && text !== null) reports.set(origin, [...(reports.get(origin) ?? []), text]);
   }
   return reports;
+}
+
+const SHORT_ACK_MAX_CHARACTERS = 30;
+const SHORT_ACK_TEXT = /^(?:thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
+
+function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+  if (deliveries.length !== 1) return false;
+  const entry = deliveries[0];
+  if (!entry || entry.managedAttachments.length > 0 || entry.delivery.attachments.length > 0 || entry.voiceMessage)
+    return false;
+  const text = entry.delivery.text.trim();
+  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && SHORT_ACK_TEXT.test(text);
 }
