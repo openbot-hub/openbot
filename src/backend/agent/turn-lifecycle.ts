@@ -4089,7 +4089,10 @@ export class TurnLifecycle {
 
   turnOrigins(turnId: string): readonly string[] {
     const running = this.#runningTurns.get(turnId);
-    if (running) return running.unprompted ? [...running.reports.values(), ...running.continues] : [];
+    if (running)
+      return running.unprompted && running.continues.length > 0
+        ? [...running.reports.values(), ...running.continues]
+        : [];
     const ended = this.#selfStartedOrigins.get(turnId);
     return ended && !ended.unknownOrigin ? ended.origins : [];
   }

@@ -5806,7 +5806,7 @@ export class OpenBotToolRouter {
       return asker;
     const taskId = this.#tasks.taskForThread(threadId);
     const onlyRoutine =
-      taskId !== null && this.#tasks.isRoutineThread(taskId) && !this.#mailbox.taskHasSender(taskId, () => true);
+      taskId !== null && this.#tasks.isRoutineThread(taskId) && !this.#mailbox.personWroteInTask(taskId);
     return { people: [], routine: onlyRoutine };
   }
 

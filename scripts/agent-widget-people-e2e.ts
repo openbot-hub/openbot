@@ -225,19 +225,27 @@ try {
     !unlinked.success && unlinked.text.includes(UNKNOWN),
     unlinked.text,
   );
-  const routineThread = new AgentThreadStore(database).list(chiefId).find(({ routineId }) => routineId !== null);
-  assert.ok(routineThread, "A routine has a thread.");
-  agents.reopenTask({ agentId: chiefId, taskId: routineThread.taskId });
-  const inRoutineThread = await lastCall("Sam writes in the thread of a routine, unlinked", 1, () =>
-    runCauseEffect(
-      agents.sendMessage({ agentId: chiefId, taskId: routineThread.taskId, text: widgetCall(list, "unlinked") }, SAM),
-    ),
-  );
-  pass(
-    "Work that a person started in the thread of a routine does not get the widgets of other people",
-    !inRoutineThread.success && inRoutineThread.text.includes(UNKNOWN),
-    inRoutineThread.text,
-  );
+  const routineThreads = new AgentThreadStore(database).list(chiefId).filter(({ routineId }) => routineId !== null);
+  for (const [index, [writer, sender]] of (
+    [
+      ["a signed-in person", SAM],
+      ["a signed-out person", undefined],
+    ] as const
+  ).entries()) {
+    const thread = routineThreads[index];
+    assert.ok(thread, "Each routine has its own thread.");
+    agents.reopenTask({ agentId: chiefId, taskId: thread.taskId });
+    const written = await lastCall(`${writer} writes in the thread of a routine, unlinked`, 1, () =>
+      runCauseEffect(
+        agents.sendMessage({ agentId: chiefId, taskId: thread.taskId, text: widgetCall(list, "unlinked") }, sender),
+      ),
+    );
+    pass(
+      `Work that ${writer} started in the thread of a routine does not get the widgets of other people`,
+      !written.success && written.text.includes(UNKNOWN),
+      written.text,
+    );
+  }
   const teammate = await runCauseEffect(
     agents.createAgentProfile({ name: "Editor", description: "Editor", avatarSeed: "editor", avatarHue: null }),
   );
