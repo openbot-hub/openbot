@@ -1082,6 +1082,9 @@ export function developerInstructionParts(
           'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
+    ...(agent.provider === "codex"
+      ? ["Your built-in agent tools see only your own subagents. The user's team of agents: openbot.list_agents."]
+      : []),
     `${options.mcpToolsAtHome ? "" : "For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). "}For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? " Find suggest_marketplace_app via tool_search."
