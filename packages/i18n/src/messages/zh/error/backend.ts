@@ -415,6 +415,8 @@ export const messages = {
     "某个 OpenCode 智能体的模型无法读取 {name} 中工具 {tool} 的输入格式，因此该智能体在那个聊天中不使用 {name}。要使用 {name}，请选择其他模型并开始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为该服务器要求登录。请在 市场、应用 中打开 {name} 并选择“登录”。",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} 无法使用 MCP 服务器 {name}，因为该服务器需要登录应用。请在 市场、应用 中打开 {name}，点击“测试连接情况”，然后添加登录应用。",
   "error.backend.mcpServerKeyForProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为该服务器要求提供密钥。请在 市场、应用 中打开 {name}，选择“编辑”，然后在“请求头”中输入正确的密钥。",
   "error.backend.mcpServerFailedForProvider":

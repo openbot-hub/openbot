@@ -501,6 +501,8 @@ export const messages = {
     "OpenCode エージェントのモデルが {name} のツール {tool} の入力形式を読み取れないため、エージェントはそのチャットでは {name} なしで動作します。{name} を使うには、別のモデルを選んで新しいチャットを始めてください。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} は MCP サーバー {name} を使用できませんでした。サーバーがサインインを求めています。マーケットプレイス、アプリで {name} を開いて「サインイン」を選択してください。",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} は MCP サーバー {name} を使用できませんでした。サーバーにはサインインアプリが必要です。マーケットプレイス、アプリで {name} を開き、「接続をテスト」をクリックしてから、サインインアプリを追加してください。",
   "error.backend.mcpServerKeyForProvider":
     "{provider} は MCP サーバー {name} を使用できませんでした。サーバーがキーを求めています。マーケットプレイス、アプリで {name} を開き、「編集」を選択して、「ヘッダー」に正しいキーを入力してください。",
   "error.backend.mcpServerFailedForProvider":

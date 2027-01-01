@@ -495,6 +495,8 @@ export const messages = {
     "OpenCode agentining modeli {name} serveridagi {tool} vositasining kirish formatini oʻqiy olmaydi, shuning uchun agent ushbu chatda {name}ʼsiz ishlaydi. {name}ʼdan foydalanish uchun boshqa model tanlang va yangi chat boshlang.",
   "error.backend.mcpServerSignInForProvider":
     "Server kirishni soʻragani sababli {provider} {name} MCP serveridan foydalana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching va Kirish bandini tanlang.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "Serverga kirish ilovasi kerakligi sababli {provider} {name} MCP serveridan foydalana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching, “Ulanishni tekshirish” tugmasini bosing, soʻng kirish ilovasini qoʻshing.",
   "error.backend.mcpServerKeyForProvider":
     "Server kalit soʻragani sababli {provider} {name} MCP serveridan foydalana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching, Tahrirlash bandini tanlang va Sarlavhalar ostiga toʻgʻri kalitni kiriting.",
   "error.backend.mcpServerFailedForProvider":

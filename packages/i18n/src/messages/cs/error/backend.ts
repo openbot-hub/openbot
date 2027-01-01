@@ -484,6 +484,8 @@ export const messages = {
     "Model agenta OpenCode neumí přečíst formát vstupu nástroje {tool} ze serveru {name}, takže agent v daném chatu pracuje bez {name}. Chcete-li používat {name}, vyberte jiný model a začněte nový chat.",
   "error.backend.mcpServerSignInForProvider":
     "Poskytovatel {provider} nemohl použít MCP server {name}, protože server vyžaduje přihlášení. Otevřete {name} v Marketplace, Aplikace a zvolte Přihlásit se.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "Poskytovatel {provider} nemohl použít MCP server {name}, protože server potřebuje přihlašovací aplikaci. Otevřete {name} v Marketplace, Aplikace, klikněte na Otestovat připojení a přidejte ji.",
   "error.backend.mcpServerKeyForProvider":
     "Poskytovatel {provider} nemohl použít MCP server {name}, protože server vyžaduje klíč. Otevřete {name} v Marketplace, Aplikace, zvolte Upravit a zadejte správný klíč v části Hlavičky.",
   "error.backend.mcpServerFailedForProvider":

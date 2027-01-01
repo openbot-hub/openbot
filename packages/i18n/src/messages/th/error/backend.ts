@@ -422,6 +422,8 @@ export const messages = {
     "โมเดลของเอเจนต์ OpenCode อ่านรูปแบบอินพุตของเครื่องมือ {tool} จาก {name} ไม่ได้ เอเจนต์จึงทำงานโดยไม่มี {name} ในแชทนั้น หากต้องการใช้ {name} ให้เลือกโมเดลอื่นแล้วเริ่มแชทใหม่",
   "error.backend.mcpServerSignInForProvider":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ขอให้ลงชื่อเข้าใช้ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วเลือก “ลงชื่อเข้าใช้”",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ต้องใช้แอปลงชื่อเข้าใช้ เปิด {name} ใน มาร์เก็ตเพลส, แอป คลิก “ทดสอบการเชื่อมต่อ” แล้วเพิ่มแอปลงชื่อเข้าใช้",
   "error.backend.mcpServerKeyForProvider":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ขอคีย์ เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วป้อนคีย์ที่ถูกต้องใน “ส่วนหัว”",
   "error.backend.mcpServerFailedForProvider":

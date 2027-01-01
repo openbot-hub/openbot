@@ -470,6 +470,8 @@ export const messages = defineMessages("error.backend", {
     "The model of an OpenCode agent cannot read the input format of the tool {tool} from {name}, so the agent works without {name} in that chat. To use {name}, choose a different model and start a new chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} could not use the MCP server {name}, because the server asks for a sign-in. Open {name} in Marketplace, Apps, and choose Sign in.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} could not use the MCP server {name}, because the server needs a sign-in app. Open {name} in Marketplace, Apps, click Test connection, then add the sign-in app.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} could not use the MCP server {name}, because the server asks for a key. Open {name} in Marketplace, Apps, choose Edit, and enter the correct key under Headers.",
   "error.backend.mcpServerFailedForProvider":

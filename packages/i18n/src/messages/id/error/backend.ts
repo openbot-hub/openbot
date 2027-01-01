@@ -487,6 +487,8 @@ export const messages = {
     "Model agen OpenCode tidak dapat membaca format masukan alat {tool} dari {name} sehingga agen bekerja tanpa {name} di obrolan itu. Untuk menggunakan {name}, pilih model lain dan mulai obrolan baru.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} gagal menggunakan server MCP {name} karena server meminta Anda masuk. Buka {name} di Marketplace > Aplikasi, lalu pilih Masuk.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} gagal menggunakan server MCP {name} karena server memerlukan aplikasi untuk masuk. Buka {name} di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi untuk masuk.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} gagal menggunakan server MCP {name} karena server meminta kunci. Buka {name} di Marketplace > Aplikasi, pilih Edit, lalu masukkan kunci yang benar di bagian Header.",
   "error.backend.mcpServerFailedForProvider":

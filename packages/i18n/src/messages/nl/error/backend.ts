@@ -501,6 +501,8 @@ export const messages = {
     "Het model van een OpenCode-agent kan het invoerformaat van de tool {tool} van {name} niet lezen, dus de agent werkt in die chat zonder {name}. Kies een ander model en start een nieuwe chat om {name} te gebruiken.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} kon de MCP-server {name} niet gebruiken, omdat de server om inloggen vraagt. Open {name} in Marktplaats, Apps, en kies Inloggen.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} kon de MCP-server {name} niet gebruiken, omdat de server een inlog-app nodig heeft. Open {name} in Marktplaats, Apps, klik op Verbinding testen en voeg daarna de inlog-app toe.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} kon de MCP-server {name} niet gebruiken, omdat de server om een sleutel vraagt. Open {name} in Marktplaats, Apps, kies Bewerken en vul bij Headers de juiste sleutel in.",
   "error.backend.mcpServerFailedForProvider":

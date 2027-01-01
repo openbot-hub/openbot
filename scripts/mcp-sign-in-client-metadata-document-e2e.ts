@@ -952,6 +952,21 @@ async function runUnsigned(): Promise<UnsignedCase> {
     check(entry, !oauth.asksForSignIn(server.url), "a check wrote the record while a sign-in ran");
     attempt?.abandon();
 
+    const noRegistration = await fakeServer(false, false, false);
+    try {
+      const provider = "ChatGPT";
+      const name = "no_registration";
+      store.save({ ...httpConfig(noRegistration.url), id: "", name });
+      notices.length = 0;
+      notice = Promise.withResolvers<void>();
+      host.gateway.reportSignInFailure("codex", name, "sign-in notice");
+      await notice.promise;
+      const expected = sourceText("error.backend.mcpServerSignInAppForProvider", { provider, name });
+      check(entry, notices.join() === expected, `with no app registration the notice is ${notices.join()}`);
+    } finally {
+      await noRegistration.close();
+    }
+
     const lan = { ...saved(), url: "http://192.0.2.1:8123/api/mcp" };
     const endpoint = await runCauseEffect(host.gateway.endpoint(lan, "agent-a"));
     check(entry, "url" in endpoint && endpoint.url === lan.url, "an http address of the network is not direct");
