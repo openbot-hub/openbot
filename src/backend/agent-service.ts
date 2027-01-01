@@ -3855,7 +3855,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         noteMcpCall: (externalThreadId, server, failed) => this.#threads.noteMcpCall(externalThreadId, server, failed),
         forgetMcpCalls: (externalThreadId) => this.#threads.forgetMcpCalls(externalThreadId),
-        noteTurnContextDelivered: (externalThreadId) => this.#threads.noteTurnContextDelivered(externalThreadId),
+        noteTurnContextDelivered: (externalThreadId, promptsSinceInstructions) =>
+          this.#threads.noteTurnContextDelivered(externalThreadId, promptsSinceInstructions),
         forgetDeliveredTurnContext: (externalThreadId) => {
           this.#drain.forgetThreadFraming(externalThreadId);
           return this.#threads.forgetDeliveredTurnContext(externalThreadId);

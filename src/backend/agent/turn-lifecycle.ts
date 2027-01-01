@@ -798,7 +798,7 @@ export interface TurnHooks {
   emitToolUsage(usage: ToolUsageSignal): void;
   noteMcpCall(externalThreadId: string, server: string, failed: boolean): void;
   forgetMcpCalls(externalThreadId: string): void;
-  noteTurnContextDelivered?(externalThreadId: string): Effect.Effect<void>;
+  noteTurnContextDelivered?(externalThreadId: string, promptsSinceInstructions?: number): Effect.Effect<void>;
   forgetDeliveredTurnContext?(externalThreadId: string): Effect.Effect<void>;
   noteMcpKeyAnswer(provider: AgentProvider, externalThreadId: string, toolName: string, refused: boolean): void;
   turnModel(agentId: string, turnId: string): string | null;
@@ -5044,8 +5044,10 @@ export class TurnLifecycle {
             return context !== null && isSlashCommand(context.delivery.text);
           }) === true;
         const contextCleared = running?.compacted === true || running?.turnContextReset === true || slashCommand;
+        const promptsSinceInstructions =
+          typeof turn?.promptsSinceInstructions === "number" ? turn.promptsSinceInstructions : undefined;
         if (status === "completed" && running && !running.unprompted && !running.noModelAnswer && !contextCleared)
-          yield* this.#hooks.noteTurnContextDelivered?.(threadId) ?? Effect.void;
+          yield* this.#hooks.noteTurnContextDelivered?.(threadId, promptsSinceInstructions) ?? Effect.void;
         else if (status !== "completed" || running?.noModelAnswer === true || contextCleared)
           yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
         this.#compaction.threadIdle(agentId, threadId, source);

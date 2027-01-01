@@ -3996,6 +3996,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const persisted = resume && this.#flavor.reopenKeepsPrompts ? readDeliveredTurnContext(params) : null;
             const persistedInstructionsSent =
               persisted?.developerInstructions &&
+              persisted.promptsSinceInstructions !== undefined &&
               persisted.developerInstructions === turnContextDigest(developerInstructions)
                 ? developerInstructions
                 : null;
@@ -4007,7 +4008,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 kept !== undefined ? kept.instructionsSent : held === undefined ? persistedInstructionsSent : null,
               contextUsed: kept?.contextUsed ?? null,
               reportedWindow: null,
-              promptsSinceInstructions: kept?.promptsSinceInstructions ?? 0,
+              promptsSinceInstructions:
+                kept !== undefined
+                  ? kept.promptsSinceInstructions
+                  : held === undefined && persistedInstructionsSent !== null
+                    ? (persisted?.promptsSinceInstructions ?? 0)
+                    : 0,
               configOptions,
               currentModelId,
               mcp,
@@ -9546,7 +9552,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       method: "turn/completed",
       params: {
         threadId: thread.id,
-        turn: { id: turn.id, status, ...completedTurnFields, ...(workContinues ? { workContinues: true } : {}) },
+        turn: {
+          id: turn.id,
+          status,
+          ...completedTurnFields,
+          ...(workContinues ? { workContinues: true } : {}),
+          ...(thread.promptsSinceInstructions > 0 ? { promptsSinceInstructions: thread.promptsSinceInstructions } : {}),
+        },
       },
     });
     thread.activeTurn = null;

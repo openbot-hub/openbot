@@ -31,6 +31,7 @@ export interface DeliveredTurnContext {
   readonly savedLogins?: boolean | undefined;
   readonly turnStyleReminder?: boolean | undefined;
   readonly developerInstructions?: string | null | undefined;
+  readonly promptsSinceInstructions?: number | undefined;
 }
 
 export function turnContextDigest(text: string): string {
@@ -89,6 +90,12 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
   const savedLogins = typeof value.savedLogins === "boolean" ? value.savedLogins : undefined;
   const turnStyleReminder = typeof value.turnStyleReminder === "boolean" ? value.turnStyleReminder : undefined;
   const developerInstructions = readNullableString(value.developerInstructions);
+  const promptsSinceInstructions =
+    isNumber(value.promptsSinceInstructions) &&
+    Number.isInteger(value.promptsSinceInstructions) &&
+    value.promptsSinceInstructions > 0
+      ? value.promptsSinceInstructions
+      : undefined;
   if (
     agentContext === undefined &&
     instructionsFile === undefined &&
@@ -97,7 +104,8 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     sectionTeammates === undefined &&
     savedLogins === undefined &&
     turnStyleReminder === undefined &&
-    developerInstructions === undefined
+    developerInstructions === undefined &&
+    promptsSinceInstructions === undefined
   )
     return null;
   return {
@@ -109,6 +117,7 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     ...(savedLogins !== undefined ? { savedLogins } : {}),
     ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
     ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+    ...(promptsSinceInstructions !== undefined ? { promptsSinceInstructions } : {}),
   };
 }
 

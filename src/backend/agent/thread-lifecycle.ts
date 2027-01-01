@@ -1889,9 +1889,16 @@ export class ThreadLifecycle {
   readonly noteTurnContextDelivered = Effect.fn("ThreadLifecycle.noteTurnContextDelivered")(function* (
     this: ThreadLifecycle,
     sessionId: string,
+    promptsSinceInstructions?: number,
   ): Effect.fn.Return<void> {
-    const snapshot = this.#sessionTurnContext.get(sessionId);
-    if (!snapshot) return;
+    const base = this.#sessionTurnContext.get(sessionId);
+    if (!base) return;
+    const snapshot =
+      promptsSinceInstructions !== undefined &&
+      Number.isInteger(promptsSinceInstructions) &&
+      promptsSinceInstructions > 0
+        ? { ...base, promptsSinceInstructions }
+        : base;
     const generation = this.#turnContextGenerations.get(sessionId) ?? 0;
     const serialized = JSON.stringify(snapshot);
     if (this.#writtenTurnContext.get(sessionId) === serialized) return;
@@ -1899,7 +1906,7 @@ export class ThreadLifecycle {
       Effect.gen({ self: this }, function* () {
         if (
           (this.#turnContextGenerations.get(sessionId) ?? 0) !== generation ||
-          this.#sessionTurnContext.get(sessionId) !== snapshot
+          this.#sessionTurnContext.get(sessionId) !== base
         )
           return;
         if (this.#writtenTurnContext.get(sessionId) === serialized) return;
@@ -1911,7 +1918,7 @@ export class ThreadLifecycle {
             Effect.sync(() => {
               if (
                 (this.#turnContextGenerations.get(sessionId) ?? 0) === generation &&
-                this.#sessionTurnContext.get(sessionId) === snapshot
+                this.#sessionTurnContext.get(sessionId) === base
               )
                 this.#writtenTurnContext.set(sessionId, serialized);
             }),
