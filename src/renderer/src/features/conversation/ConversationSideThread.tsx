@@ -4,12 +4,10 @@ import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
-import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@openbot/ui/features/conversation/threads/BranchDivider";
 import { TaskAnswerCard } from "@openbot/ui/features/tasks/TaskPanel";
-import { teamMemberName, teamMemberPicture } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createProjection, createSignal, onSettled, Show, untrack } from "solid-js";
@@ -98,7 +96,7 @@ export function ConversationSideThread(props: {
     shownSubagentId,
     toggleSubagentPanel,
     typedPromptAnswersOf,
-    readerListed,
+    memberAuthor,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
@@ -359,16 +357,7 @@ export function ConversationSideThread(props: {
       name: channel.name,
       member: (message: AgentMessage) =>
         message.author === "you" && !channel.ownMessage(message) ? message.senderMember : undefined,
-      author: (sender: ConversationMessageSender): ChatMessageAuthor => {
-        const member = view.presence.members.find((candidate) => candidate.id === sender.id);
-        return {
-          kind: "member",
-          name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
-          avatarSeed: sender.id,
-          inChannel: readerListed(),
-          picture: teamMemberPicture(member, sender.id),
-        };
-      },
+      author: (sender: ConversationMessageSender) => ({ ...memberAuthor(sender), chatColor: undefined }),
     };
   };
   const shown = () => {

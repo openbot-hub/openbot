@@ -83,7 +83,6 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@openbot/ui/features/conversation/UnreadMessages";
 import { UsageReadingCard } from "@openbot/ui/features/conversation/UsageReadingCard";
 import { VoicePlayer } from "@openbot/ui/features/conversation/VoicePlayer";
-import { teamMemberName, teamMemberPicture } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { NearPaymentRecordCard } from "@openbot/ui/features/vault/NearPaymentRecordCard";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
@@ -237,7 +236,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     markUnreadMessages,
     markingRead,
     messageVirtualizer,
-    readerListed,
+    memberAuthor,
     newMessageCount,
     shownMessages,
     timelineMessages,
@@ -621,16 +620,6 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   const otherSender = (message: AgentMessage | undefined): ConversationMessageSender | undefined => {
     const sender = message?.author === "you" ? message.senderMember : undefined;
     return sender && !props.isOwnSender(sender.id) ? sender : undefined;
-  };
-  const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
-    const member = props.presence.members.find((candidate) => candidate.id === sender.id);
-    return {
-      kind: "member",
-      name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
-      avatarSeed: sender.id,
-      chatColor: member?.chatColor,
-      ...(channel ? { inChannel: readerListed(), picture: teamMemberPicture(member, sender.id) } : {}),
-    };
   };
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameIds });
   const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameIds });
