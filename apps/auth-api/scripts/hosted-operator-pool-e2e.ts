@@ -484,8 +484,10 @@ async function silentServerWatch() {
   const start = Date.UTC(2026, 10, 12, 12);
   const originalFetch = globalThis.fetch;
   const messages: unknown[] = [];
+  let discordFails = false;
   const routedFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input instanceof Request ? input.url : input) !== ALERT_URL) return new Response(null, { status: 404 });
+    if (discordFails) return new Response(null, { status: 500 });
     messages.push(JSON.parse(String(init?.body)));
     return new Response(null, { status: 204 });
   };
@@ -533,6 +535,16 @@ async function silentServerWatch() {
       "a good run of the server watch ends the alert, and the next silence alerts at once",
       isDeepStrictEqual(next, { healthy: [], silentAgain: alert(14) }),
       next,
+    );
+    database.exec(serverWatchRunSql(start + 100 * MINUTE));
+    discordFails = true;
+    const refused = await tick(110);
+    discordFails = false;
+    const retry = { refused, next: await tick(115), later: await tick(120) };
+    check(
+      "an alert that Discord does not take is sent again at the next check",
+      isDeepStrictEqual(retry, { refused: [], next: alert(15), later: [] }),
+      retry,
     );
   } finally {
     globalThis.fetch = originalFetch;

@@ -994,7 +994,7 @@ try {
   );
 
   const alerts: string[] = [];
-  const alert = (text: string) => Effect.sync(() => void alerts.push(text));
+  const alert = (text: string) => Effect.sync(() => alerts.push(text) > 0);
   const resetEvents = async (sentCount: number, bounces: number, complaints: number, at: number) => {
     await database.prepare("DELETE FROM mail_delivery_events").run();
     const rows = [

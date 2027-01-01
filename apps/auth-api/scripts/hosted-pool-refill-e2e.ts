@@ -194,7 +194,7 @@ async function run() {
           { clientId: "id", clientSecret: "secret", user: "u@example.test", password: "pw" },
           contabo.fetch,
         ),
-        alert: (text) => Effect.sync(() => void alerts.push(text)),
+        alert: (text) => Effect.sync(() => alerts.push(text) > 0),
         authApiUrl: "https://api.openbot.run",
         now,
       }),
