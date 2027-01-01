@@ -458,6 +458,7 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
     );
     const chosenPath = input.systemCandidates === undefined && configuredCliPath("cursor") !== null;
     let found = false;
+    let managedFailed = false;
     for (const candidate of candidates) {
       if (!(yield* isExecutable(candidate.executable))) continue;
       const attempt = yield* Effect.result(
@@ -468,7 +469,15 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       if (Result.isSuccess(attempt)) {
         const version = cursorBuildVersion(attempt.success.stdout);
         if (version === null) {
-          if (candidate.source === "managed" || chosenPath) found = true;
+          if (candidate.source === "managed" || chosenPath) {
+            found = true;
+            managedFailed ||= candidate.source === "managed";
+            logStartFailure(
+              "cursor",
+              candidate,
+              new CodexCliError(sourceText("error.provider.cursorNotStarted"), "invalid"),
+            );
+          }
           continue;
         }
         if (olderVersion(version, OLDEST_CURSOR_ACP_BUILD)) continue;
@@ -478,6 +487,14 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       const error = attempt.failure.cause;
 
       if (endsCliSearch(error)) throw error;
+      managedFailed ||= candidate.source === "managed";
+      logStartFailure("cursor", candidate, error);
+    }
+    if (managedFailed && process.platform === "win32") {
+      throw new CodexCliError(
+        sourceText("error.provider.windowsBlockedStart", { provider: agentProviderName("cursor") }),
+        "invalid",
+      );
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.cursorNotStarted") : sourceText("error.provider.cursorMissing"),

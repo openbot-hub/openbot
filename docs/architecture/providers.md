@@ -2936,7 +2936,10 @@ entries in its `dist-package` folder; staging renames that folder to `bin`. The 
 is not usable on Windows, where the launcher is a `.cmd` file, so staging writes
 `cursor-package.json` and `verifyInstalledRuntime` reads the version from it. A lock install also
 checks the SHA-256 of each file in `files`. `resolveCursorCli` looks for `cursor-agent` on `PATH`,
-never `cursor`, which starts the Cursor editor.
+never `cursor`, which starts the Cursor editor. That is the first time that OpenBot starts a new copy. When
+the managed copy does not start on Windows, or prints no Cursor version, the error names a security program
+as a possible cause and gives the next step (`error.provider.windowsBlockedStart`, #46969). The log keeps
+the exit code only.
 
 Sign in is an ACP `authenticate` call with `cursor_login`, in a separate process, as for Gemini.
 `CURSOR_API_KEY` in the environment also signs the CLI in. A confined Cursor process gets
