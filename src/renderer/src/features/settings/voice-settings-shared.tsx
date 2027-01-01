@@ -230,6 +230,7 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
     const saved = settings();
     const downloadsPacks = saved === null || voiceAutoUpdateEnabled(saved);
     const downloaded = store().state.tinyAsrPacks;
+    if (saved && saved.language !== AUTOMATIC_VOICE_LANGUAGE) return defaultTinyAsrLanguages(locale(), []);
     return defaultTinyAsrLanguages(
       locale(),
       navigator.languages.filter(
@@ -279,7 +280,6 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
     activeModel,
     server,
     serverDictates,
-    tinyAsrDefaultLanguages,
     preferredLanguages,
     chosenLanguages,
     canBeAutomatic,
@@ -292,7 +292,7 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
 export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
   const { t, format } = useText();
   const listen = useListenModelState(store, () => format.locale);
-  const { settings, activeModel, serverDictates, tinyAsrDefaultLanguages } = listen;
+  const { settings, activeModel, serverDictates } = listen;
 
   const fixedLanguage = () => {
     const model = activeModel();
@@ -304,7 +304,7 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));
   const thaiModelSize = () => {
-    const languages = settings()?.preferredLanguages ?? tinyAsrDefaultLanguages();
+    const languages = settings()?.preferredLanguages ?? defaultTinyAsrLanguages(format.locale, []);
     return format.fileSize(tinyAsrBytesForLanguages([...languages, "th"], { explicitLanguage: "th" }));
   };
   const modelLanguages = createMemo(() => (serverDictates() ? undefined : activeModel()?.languages));
