@@ -3855,6 +3855,7 @@ export class OpenBotToolRouter {
           mayPublish,
           visible,
           redact: (text) => this.#hooks.redactMcp(redactText(text)),
+          workspacePath: this.#store.get(senderAgentId)?.workspacePath,
         },
       );
     }
