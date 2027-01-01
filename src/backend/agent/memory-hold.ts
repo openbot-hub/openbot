@@ -96,6 +96,10 @@ export class MemoryHold {
     return typeof this.#chosenTurnLimit() === "number";
   }
 
+  limitsOwnTurnsOnly(): boolean {
+    return this.#memory?.host === "computer" && this.#chosenTurnLimit() === null;
+  }
+
   turnLimit(): number | null {
     const chosen = this.#chosenTurnLimit();
     if (chosen === "unlimited") return null;

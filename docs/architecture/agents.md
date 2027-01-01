@@ -2155,10 +2155,11 @@ account has older settings gets `agent-busy`, because it waits for the agent's o
 separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 automatic value: 2, 8 or 16 by the memory of a server, or one turn for each 1 GiB of memory on a desktop
-computer, at least 4 (`DesktopMemory.turnLimit`). Low memory still holds a new turn. A desktop computer also
+computer, at least 4 (`DesktopMemory.turnLimit`). A turn on a runner does not count in the automatic value of a
+desktop computer and does not wait for it (`MemoryHold.limitsOwnTurnsOnly`); a chosen limit counts it. Low memory still holds a new turn. A desktop computer also
 starts at most 4 turns between two memory readings (5 seconds), with every limit, so a batch of agents
 does not fill the memory before a reading shows it (`MemoryHold.startsWaitForReading`). The next message of a
-person does not wait for a reading, and a wait for a reading shows no hold reason. Server Settings > General
+person does not wait for a reading, and a wait for a reading shows no hold reason. Server Settings > Agent defaults
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
 

@@ -22,6 +22,7 @@ import type { ProviderIdleRelease } from "../src/backend/agent/provider-runtime"
 import type { AgentService } from "../src/backend/agent-service";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { HostMemory } from "../src/backend/host-memory";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
 import { StoredStateFailure } from "../src/backend/stored-state-effects";
 import { HttpError } from "../src/main/team-api/http-error";
@@ -254,12 +255,14 @@ async function newWorld(
     failingRequeues = 0,
     connected = true,
     providerIdleRelease,
+    hostMemory = null,
     before = null,
   }: {
     before?: Link["before"];
     failingRequeues?: number;
     connected?: boolean;
     providerIdleRelease?: ProviderIdleRelease;
+    hostMemory?: HostMemory | null;
   } = {}) => {
     const link = newLink();
     if (!connected) setLink(link, false);
@@ -293,6 +296,7 @@ async function newWorld(
         endedPrograms: () => Effect.succeed([]),
       },
       ...(providerIdleRelease ? { providerIdleRelease } : {}),
+      hostMemory,
       preferredProvider: agentProvider,
       offProviders: AGENT_PROVIDERS.filter((provider) => provider !== agentProvider),
       timezone: () => "UTC",
@@ -741,6 +745,46 @@ async function mainChatDecides(): Promise<void> {
   check("a new thread follows the main chat", computerOf(later) === RUNNER_ID);
   await choose(agents, agent.id, null, HOME_COMPUTER);
   check("the threads follow the main chat back home", computerOf(later) === null && computerOf(following) === null);
+  await close();
+  await world.close();
+}
+
+async function homeTurnLimit(): Promise<void> {
+  const world = await newWorld("agents-home-turn-limit");
+  const { agents, close } = await world.openHome({
+    hostMemory: {
+      host: "computer",
+      level: () => "ok",
+      recentShortage: () => false,
+      turnLimit: () => 1,
+      reserveTurn: () => () => {},
+      subscribe: () => () => {},
+    },
+  });
+  const remote = await createAgent(agents, "Ada");
+  const local = await createAgent(agents, "Ben");
+  const waiting = await createAgent(agents, "Cleo");
+  await choose(agents, remote.id, null, RUNNER_ID);
+  await send(agents, remote.id, "STEP:held-far");
+  await waitFor("the turn on the runner", () => world.starts("held-far").length === 1);
+  await send(agents, local.id, "STEP:held-near");
+  check(
+    "a turn on a runner takes no place of the home computer",
+    await until(() => world.starts("held-near").length === 1),
+  );
+  await send(agents, waiting.id, "STEP:held-next");
+  await new Promise<void>((done) => realTimeout(done, 500));
+  check("the home computer keeps its own limit", world.starts("held-next").length === 0);
+  world.release("held-far");
+  await chatSays(agents, remote.id, "Result of held-far");
+  await waitForIdle(agents, remote.id);
+  await send(agents, remote.id, "STEP:held-far-again");
+  check(
+    "a full home computer does not hold a turn on a runner",
+    await until(() => world.starts("held-far-again").length === 1),
+  );
+  for (const step of ["held-far-again", "held-near", "held-next"]) world.release(step);
+  await chatSays(agents, waiting.id, "Result of held-next");
   await close();
   await world.close();
 }
@@ -1946,6 +1990,7 @@ const scenarios = {
   spentOnRunner,
   runnerInstructionsFit,
   homeThread,
+  homeTurnLimit,
   removedComputer,
   mainChatDecides,
   signedOutChannel,

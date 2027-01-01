@@ -1090,20 +1090,32 @@ async function testDesktopPacesAgentStarts(): Promise<void> {
       await settledAt("four agents start before the next memory reading", 4);
       assert.deepEqual(waitingHolds(), [null, null], "a wait for the next memory reading shows no limit");
 
+      const announced: string[] = [];
+      service.on("event", (event) => {
+        if (event.type === "queue-changed" && event.snapshot.hold) announced.push(event.snapshot.hold.reason);
+      });
+      chosen = 5;
       await runCauseEffect(service.sendMessage({ agentId: agentIds[7] ?? "", text: "PERSON-7" }));
       await settledAt("the message of a person does not wait for a memory reading", 5);
+      await read(NORMAL);
+      await settledAt("a chosen limit stays full after a memory reading", 5);
+      assert.deepEqual(announced, ["turn-limit", "turn-limit"], "each waiting chat gets the reason one time");
+      chosen = null;
 
       await read(freeMemoryPressure(300 * MIB));
       await settledAt("no agent starts after a reading of critical memory", 5);
       assert.deepEqual(waitingHolds(), ["server-busy", "server-busy"]);
+      await read(null);
+      await settledAt("one failed reading does not end critical memory", 5);
 
+      await read(null, 40);
+      await settledAt("the next agents start when readings fail for 30 seconds after critical memory", 7);
       await read(NORMAL);
-      await settledAt("the next agents start when memory is free", 7);
 
       await ask(8);
       await ask(9);
       service.turnLimitsChanged();
-      await settledAt("the eighth turn fills a computer with 16 GB", 8);
+      await settledAt("the eighth turn fills a computer with 8 GB", 8);
       await read(MAC_WARNING);
       await settledAt("a memory reading does not go above the automatic limit", 8);
       assert.deepEqual(waitingHolds(), ["server-busy"]);

@@ -42,7 +42,9 @@ export class DesktopMemory implements HostMemory {
   constructor(options: DesktopMemoryOptions) {
     this.#options = options;
     this.#readPressure = options.readPressure ?? platformPressure(process.platform);
-    this.#turnLimit = desktopTurnLimit(options.totalBytes ?? totalmem());
+    this.#turnLimit = desktopTurnLimit(
+      options.totalBytes ?? Math.min(totalmem(), process.constrainedMemory() || Number.POSITIVE_INFINITY),
+    );
   }
 
   start(): void {
@@ -92,8 +94,8 @@ export class DesktopMemory implements HostMemory {
 
   readonly tick = Effect.fn("DesktopMemory.tick")(function* (this: DesktopMemory) {
     const pressure = yield* Effect.result(this.#readPressure);
-    if (pressure._tag === "Success") this.#level = this.#nextLevel(pressure.success);
-    else if (!this.#readErrorLogged) {
+    this.#level = this.#nextLevel(pressure._tag === "Success" ? pressure.success : PRESSURE_WARNING);
+    if (pressure._tag === "Failure" && !this.#readErrorLogged) {
       this.#readErrorLogged = true;
       this.#options.onError("This computer could not read its memory pressure.", pressure.failure);
     }
