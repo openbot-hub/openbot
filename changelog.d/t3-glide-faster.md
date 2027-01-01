@@ -10,7 +10,7 @@
   not locked no longer counts as locked. On Windows, the first click in a menu that you open again works, and
   windows without a title show in the window list.
 - On Windows and Linux, Glide no longer opens and closes many times when you hold its shortcut a little too long.
-  The shortcuts for **Ask about the screen**, reading selected text and dictation have the same fix.
+  The shortcuts for **Ask about the screen**, reading selected text and Wisper have the same fix.
 - On Windows, Glide no longer says that a click was not sent when the click opened another window. It looks at the
   screen and continues.
 - When an app refuses a step, Glide now knows why and tries a different way. A long task can recover more times.
