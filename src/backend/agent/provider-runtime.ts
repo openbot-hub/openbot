@@ -75,17 +75,17 @@ import {
   chooseInstalledFirst,
   cliPathEnvironment,
   cliSpawnTarget,
-  codexIdentity,
   configuredCliPath,
   forgetLoginPath,
   forgetWindowsLookups,
   isCompleteCodex,
   isWindowsBlockedCopy,
   loginShellUnread,
-  noteCodexWithoutToolHost,
+  markCodexWithoutToolHost,
   noteManagedStartFailure,
   recoverLoginPath,
   refreshCodexProxyExceptions,
+  setCodexWithoutToolHost,
 } from "./../cli";
 import { forgetCursorUsageCache, readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
@@ -772,7 +772,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     installed: boolean,
   ) => Effect.Effect<void, ProviderOperationFailed>;
-  readonly #saveCodexWithoutToolHost: (identity: string | null) => Effect.Effect<void, ProviderOperationFailed>;
+  readonly #saveCodexWithoutToolHost: (identities: readonly string[]) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #providerAccounts: ProviderAccounts | null;
 
   constructor(options: {
@@ -783,8 +783,8 @@ export class ProviderRuntime implements ProviderPort {
       provider: AgentProvider,
       installed: boolean,
     ) => Effect.Effect<void, ProviderOperationFailed>;
-    codexWithoutToolHost?: string | null;
-    saveCodexWithoutToolHost?: (identity: string | null) => Effect.Effect<void, ProviderOperationFailed>;
+    codexWithoutToolHost?: readonly string[];
+    saveCodexWithoutToolHost?: (identities: readonly string[]) => Effect.Effect<void, ProviderOperationFailed>;
     conversation: ConversationRuntime;
     hooks: ProviderHooks;
     emit: (event: AgentEvent) => void;
@@ -836,7 +836,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#preferredReasoningEffort = options.preferredReasoningEffort;
     this.#clientFactory = options.clientFactory;
     this.#bundledExecutables = { ...options.bundledExecutables };
-    if (options.codexWithoutToolHost && this.#codexCopyOnDisk()) noteCodexWithoutToolHost(options.codexWithoutToolHost);
+    if (options.codexWithoutToolHost && this.#codexCopyOnDisk()) setCodexWithoutToolHost(options.codexWithoutToolHost);
     this.#credentials = options.credentials;
     this.#mcpHandoff = options.mcpHandoff ?? new McpHandoffLog();
     this.#redactMcp = options.redactMcp;
@@ -1308,19 +1308,18 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   checkInstalledCodexAgain(): void {
-    if (!this.#codexCopyOnDisk()) noteCodexWithoutToolHost(null);
+    if (!this.#codexCopyOnDisk()) setCodexWithoutToolHost([]);
   }
 
   noteCodexToolHostMissing(client: AgentClient): boolean {
     const cli = this.#cli.get("codex");
     if (client.provider !== "codex" || client.onRunner || cli?.source !== "system") return false;
     if (cli.incomplete || cli.executable === configuredCliPath("codex")) return true;
-    const identity = codexIdentity(cli);
-    noteCodexWithoutToolHost(identity);
+    const marked = markCodexWithoutToolHost(cli);
     const incomplete: AgentCliInfo = { ...cli, incomplete: true };
     this.#cli.set("codex", incomplete);
     this.#cliSources.set("codex", incomplete);
-    const save = this.#saveCodexWithoutToolHost(identity).pipe(
+    const save = this.#saveCodexWithoutToolHost(marked).pipe(
       Effect.catch(() => Effect.sync(() => logger.warn("The incomplete Codex was not saved."))),
     );
     const copyOnDisk = this.#codexCopyOnDisk();
@@ -5224,8 +5223,8 @@ export class ProviderRuntime implements ProviderPort {
     else if (provider === "opencode") this.#copyChosen.add(provider);
     if (installed !== this.#installedChosen.has(provider)) {
       if (installed && provider === "codex") {
-        yield* this.#saveCodexWithoutToolHost(null);
-        noteCodexWithoutToolHost(null);
+        yield* this.#saveCodexWithoutToolHost([]);
+        setCodexWithoutToolHost([]);
       }
       yield* this.#saveInstalledChoice(provider, installed);
       if (installed) this.#installedChosen.add(provider);

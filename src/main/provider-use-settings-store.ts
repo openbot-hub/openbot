@@ -13,7 +13,7 @@ const ProviderUseFile = Schema.Struct({
   version: Schema.Literal(1),
   off: Schema.Array(Schema.Literals(AGENT_PROVIDERS.filter((provider) => provider !== "acp"))),
   installed: Schema.optional(Schema.Array(Schema.String)),
-  codexWithoutToolHost: Schema.optional(Schema.String),
+  codexWithoutToolHost: Schema.optional(Schema.Array(Schema.String)),
 });
 const decodeProviderUseFile = Schema.decodeUnknownResult(ProviderUseFile);
 
@@ -26,7 +26,7 @@ export class ProviderUseSettingsStore {
   readonly #writes = Semaphore.makeUnsafe(1);
   #off: AgentProviderId[] = [];
   #installed: ManagedProviderId[] = [];
-  #codexWithoutToolHost: string | null = null;
+  #codexWithoutToolHost: readonly string[] = [];
   #readOnly = false;
 
   constructor(path: string) {
@@ -41,7 +41,7 @@ export class ProviderUseSettingsStore {
           ? {
               off: [...decoded.success.off],
               installed: (decoded.success.installed ?? []).filter(isManagedProviderId),
-              codexWithoutToolHost: decoded.success.codexWithoutToolHost ?? null,
+              codexWithoutToolHost: decoded.success.codexWithoutToolHost ?? [],
             }
           : null;
       }),
@@ -66,18 +66,18 @@ export class ProviderUseSettingsStore {
     return [...this.#installed];
   }
 
-  codexWithoutToolHost(): string | null {
+  codexWithoutToolHost(): readonly string[] {
     return this.#codexWithoutToolHost;
   }
 
   readonly setCodexWithoutToolHost = Effect.fn("ProviderUseSettings.setCodexWithoutToolHost")(function* (
     this: ProviderUseSettingsStore,
-    identity: string | null,
+    identities: readonly string[],
   ) {
     return yield* this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {
-        yield* this.#write(this.#off, this.#installed, identity);
-        this.#codexWithoutToolHost = identity;
+        yield* this.#write(this.#off, this.#installed, identities);
+        this.#codexWithoutToolHost = identities;
       }).pipe(Effect.uninterruptible),
     );
   }).bind(this);
@@ -125,7 +125,7 @@ export class ProviderUseSettingsStore {
       version: 1,
       off,
       ...(installed.length > 0 ? { installed } : {}),
-      ...(codexWithoutToolHost ? { codexWithoutToolHost } : {}),
+      ...(codexWithoutToolHost.length > 0 ? { codexWithoutToolHost } : {}),
     };
     return writePreferenceFile(this.#path, file, { createDirectory: true });
   }

@@ -3858,9 +3858,9 @@ export async function createApplicationServices({
             )
         : Effect.void,
     codexWithoutToolHost: providerUse.codexWithoutToolHost(),
-    saveCodexWithoutToolHost: (identity) =>
+    saveCodexWithoutToolHost: (identities) =>
       providerUse
-        .setCodexWithoutToolHost(identity)
+        .setCodexWithoutToolHost(identities)
         .pipe(
           Effect.mapError(
             (error) => new AgentLifecycleFailed({ operation: "saveCodexWithoutToolHost", cause: error.cause }),
