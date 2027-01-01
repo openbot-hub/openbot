@@ -540,6 +540,17 @@ export const messages = {
     "Redacta una publicación de LinkedIn sobre nuestra nueva versión, pero no la programes.",
   "marketplace.plugin.trypost.prompt.analytics":
     "¿Cuáles de mis publicaciones del mes pasado tuvieron más interacción?",
+  "marketplace.plugin.adaptlypost.tagline": "Programación de publicaciones en redes sociales",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost permite a los agentes ver tus cuentas conectadas y redactar, programar y publicar posts en Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat y Discord. Los agentes también pueden subir contenido multimedia, gestionar colas de publicación, posts masivos y recurrentes y feeds RSS, crear textos e imágenes con IA, leer analíticas y responder comentarios, mensajes directos y reseñas de Google. Inicia sesión en tu cuenta de AdaptlyPost desde el navegador o pega un token de API de Settings › API Tokens. Todos los planes de AdaptlyPost incluyen acceso a la API. Los agentes pueden publicar un post al instante, así que revisa cada post antes de aprobarlo.",
+  "marketplace.plugin.adaptlypost.app":
+    "Cuentas, posts, colas, contenido multimedia, analíticas y bandeja de entrada, a través del servidor MCP de AdaptlyPost con inicio de sesión en el navegador o un token de API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "¿Qué cuentas de redes sociales están conectadas a AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "¿Qué publicaciones están programadas para esta semana?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Redacta una publicación de LinkedIn sobre nuestra nueva versión, pero no la programes.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "En AdaptlyPost, abre Settings > API Tokens y crea un token. Empieza por adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub y más de 1000 aplicaciones",
   "marketplace.plugin.composio.description":
     "Composio conecta tus agentes con Gmail, Slack, GitHub y más de 1000 aplicaciones más mediante un único servidor MCP. Inicia sesión con tu cuenta de Composio. Cuando un agente necesita una aplicación, te pide que la conectes.",

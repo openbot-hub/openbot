@@ -2355,6 +2355,65 @@ const TRYPOST: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/trypost",
 };
 
+const ADAPTLYPOST: MarketplacePluginDetail = {
+  id: "plugin-adaptlypost",
+  slug: "adaptlypost",
+  name: "AdaptlyPost",
+  tagline: "Social media scheduling",
+  description:
+    "AdaptlyPost lets agents list your connected accounts, and draft, schedule and publish posts on Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat and Discord. Agents can also upload media, run posting queues, bulk and recurring posts and RSS feeds, write AI captions and images, read analytics, and answer comments, direct messages and Google reviews. Sign in to your AdaptlyPost account through the browser, or paste an API token from Settings › API Tokens. All AdaptlyPost plans include API access. Agents can publish a post immediately, so review each post before you approve it.",
+  category: "automation",
+  creatorName: "AdaptlyPost",
+  iconUrl: "https://adaptlypost.com/logo_small.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-accounts", text: "Which social media accounts are connected to AdaptlyPost?" },
+    { id: "prompt-week", text: "Which posts are scheduled for this week?" },
+    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+  ],
+  apps: [
+    {
+      id: "app-adaptlypost-mcp",
+      name: "AdaptlyPost",
+      description:
+        "Accounts, posts, queues, media, analytics and inbox, over AdaptlyPost's MCP server with browser sign-in or an API token.",
+      iconUrl: "https://adaptlypost.com/logo_small.png",
+      server: {
+        name: "adaptlypost",
+        transport: "http",
+        url: "https://mcp.adaptlypost.com/mcp",
+        auth: [
+          { id: "adaptlypost-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "adaptlypost-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                hint: "In AdaptlyPost, open Settings > API Tokens and create a token. It starts with adaptly_.",
+              },
+            ],
+            docsUrl: "https://adaptlypost.com/api-tokens",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://adaptlypost.com",
+  privacyPolicyUrl: "https://adaptlypost.com/privacy",
+  termsUrl: "https://adaptlypost.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/adaptlypost",
+};
+
 const BULKPUBLISH: MarketplacePluginDetail = {
   id: "plugin-bulkpublish",
   slug: "bulkpublish",
@@ -11367,6 +11426,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   OMNISEND,
   POSTIZ,
   TRYPOST,
+  ADAPTLYPOST,
   BULKPUBLISH,
   COMPOSIO,
   PLUGENT,

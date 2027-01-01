@@ -534,6 +534,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.draft":
     "新しいリリースについての LinkedIn 投稿の下書きを作ってください。ただし、予約はしないでください。",
   "marketplace.plugin.trypost.prompt.analytics": "先月の投稿のうち、エンゲージメントが最も高かったものはどれですか？",
+  "marketplace.plugin.adaptlypost.tagline": "ソーシャルメディアの投稿予約",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost を使うと、エージェントは接続済みのアカウントを一覧表示し、Instagram、TikTok、YouTube、X、LinkedIn、Facebook、Pinterest、Threads、Bluesky、Mastodon、Google Business Profile、Tumblr、Telegram、WordPress、Reddit、Snapchat、Discord への投稿の下書き作成、予約、公開ができます。メディアのアップロード、投稿キュー・一括投稿・定期投稿・RSS フィードの管理、AI によるキャプションと画像の作成、分析の閲覧、コメント・ダイレクトメッセージ・Google のクチコミへの返信もできます。ブラウザーで AdaptlyPost アカウントにサインインするか、Settings › API Tokens の API トークンを貼り付けます。AdaptlyPost のすべてのプランに API アクセスが含まれます。エージェントは投稿をすぐに公開できるため、承認する前に各投稿を確認してください。",
+  "marketplace.plugin.adaptlypost.app":
+    "アカウント、投稿、キュー、メディア、分析、受信トレイを、ブラウザーでのサインインまたは API トークンで使う AdaptlyPost の MCP サーバーで提供します。",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "AdaptlyPost に接続されている SNS アカウントはどれですか?",
+  "marketplace.plugin.adaptlypost.prompt.week": "今週に予約されている投稿を教えてください。",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "新しいリリースについての LinkedIn 投稿の下書きを作ってください。ただし、予約はしないでください。",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "AdaptlyPost で Settings > API Tokens を開き、トークンを作成してください。トークンは adaptly_ で始まります。",
   "marketplace.plugin.composio.tagline": "Gmail、Slack、GitHub など 1,000 以上のアプリ",
   "marketplace.plugin.composio.description":
     "Composio は、1 つの MCP サーバーでエージェントを Gmail、Slack、GitHub など 1,000 以上のアプリに接続します。Composio アカウントでサインインしてください。エージェントがアプリを必要とすると、そのアプリの接続を求めます。",

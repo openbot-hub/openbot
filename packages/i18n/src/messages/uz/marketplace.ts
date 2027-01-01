@@ -565,6 +565,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.draft":
     "Yangi relizimiz haqida LinkedIn posti qoralamasini yoz, lekin uni rejalashtirma.",
   "marketplace.plugin.trypost.prompt.analytics": "Oʻtgan oydagi postlarimdan qaysi biri eng koʻp faollik toʻpladi?",
+  "marketplace.plugin.adaptlypost.tagline": "Ijtimoiy tarmoqlarda rejalashtirish",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost agentlarga ulangan akkauntlaringizni ko'rish hamda Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat va Discord'da postlar qoralamasini tayyorlash, rejalashtirish va chop etish imkonini beradi. Agentlar media yuklashi, nashr navbatlari, ommaviy va takroriy postlar hamda RSS tasmalarini boshqarishi, sun'iy intellekt yordamida izoh va rasmlar yaratishi, tahlillarni o'qishi va izohlar, shaxsiy xabarlar hamda Google sharhlariga javob berishi ham mumkin. Brauzer orqali AdaptlyPost akkauntingizga kiring yoki Settings › API Tokens bo'limidan API tokenni joylang. Barcha AdaptlyPost tariflarida API'dan foydalanish mavjud. Agentlar postni darhol chop etishi mumkin, shuning uchun har bir postni tasdiqlashdan oldin tekshiring.",
+  "marketplace.plugin.adaptlypost.app":
+    "Akkauntlar, postlar, navbatlar, media, tahlillar va kiruvchi xabarlar, brauzerda kirish yoki API token bilan AdaptlyPost MCP serveri orqali.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "AdaptlyPost'ga qaysi ijtimoiy tarmoq akkauntlari ulangan?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Bu haftaga qaysi postlar rejalashtirilgan?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Yangi relizimiz haqida LinkedIn posti qoralamasini yoz, lekin uni rejalashtirma.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "AdaptlyPost'da Settings > API Tokens bo'limini oching va token yarating. U adaptly_ bilan boshlanadi.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub va yana 1 000+ ilova",
   "marketplace.plugin.composio.description":
     "Composio agentlaringizni bitta MCP server orqali Gmail, Slack, GitHub va 1 000 dan ortiq boshqa ilovalarga ulaydi. Composio hisobingiz bilan kiring. Agentga biror ilova kerak boʻlganda, u sizdan oʻsha ilovani ulashni soʻraydi.",

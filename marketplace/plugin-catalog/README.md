@@ -336,6 +336,28 @@ registration and the S256 challenge method.
   In the MCP servers settings, select **Sign out** on the TryPost server. Select **Sign in**
   and choose the workspace that contains the posts and channels.
 
+## AdaptlyPost
+
+The listing connects to AdaptlyPost's own MCP server at `https://mcp.adaptlypost.com/mcp`
+(<https://github.com/adaptlypost/agent>). It answers 401 with a `Bearer` challenge. The
+protected-resource metadata names AdaptlyPost's AuthKit server, which has dynamic client
+registration, client ID metadata documents and S256, so the user signs in through the browser and
+types no key. One sign-in reaches every workspace of the user; each tool takes a workspace.
+
+The same address also takes an API token from Settings › API Tokens in AdaptlyPost as
+`Authorization: Bearer adaptly_…`, so the listing keeps a key flow for hosts without a browser. All
+AdaptlyPost plans include API access, with a 7-day trial.
+
+`create_post` can publish immediately. A workspace that requires approval saves the post as a draft
+that waits for an Admin or Editor, and the answer has `awaitingApproval: true`.
+
+Troubleshooting:
+
+- A tool answers 401 with the key flow: the token is wrong, expired or was revoked. Create a new
+  token in Settings › API Tokens, or sign in instead.
+- A tool answers 403: the role or the token cannot do that action. `get_me` lists what the
+  connection can do.
+
 ## Adobe Analytics
 
 The listing connects to Adobe's own MCP server at `https://aa-mcp.adobe.io/mcp`

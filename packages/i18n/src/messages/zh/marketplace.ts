@@ -468,6 +468,16 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "本周排期了哪些帖子？",
   "marketplace.plugin.trypost.prompt.draft": "起草一篇关于我们新版本的 LinkedIn 帖子，但不要排期。",
   "marketplace.plugin.trypost.prompt.analytics": "我上个月的帖子中，哪些互动最多？",
+  "marketplace.plugin.adaptlypost.tagline": "社交媒体排期",
+  "marketplace.plugin.adaptlypost.description":
+    "借助 AdaptlyPost，智能体可以列出你已连接的账号，并在 Instagram、TikTok、YouTube、X、LinkedIn、Facebook、Pinterest、Threads、Bluesky、Mastodon、Google Business Profile、Tumblr、Telegram、WordPress、Reddit、Snapchat 和 Discord 上起草、排期和发布帖子。智能体还可以上传媒体，管理发布队列、批量帖子、周期帖子和 RSS 订阅源，用 AI 生成文案和图片，查看数据分析，并回复评论、私信和 Google 评价。在浏览器中登录你的 AdaptlyPost 账号，或粘贴 Settings › API Tokens 中的 API 令牌。所有 AdaptlyPost 套餐都包含 API 访问权限。智能体可以立即发布帖子，因此请在批准前检查每条帖子。",
+  "marketplace.plugin.adaptlypost.app":
+    "账号、帖子、队列、媒体、数据分析和收件箱，通过 AdaptlyPost 的 MCP 服务器提供，可在浏览器中登录或使用 API 令牌。",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "哪些社交媒体账号已连接到 AdaptlyPost？",
+  "marketplace.plugin.adaptlypost.prompt.week": "本周排期了哪些帖子？",
+  "marketplace.plugin.adaptlypost.prompt.draft": "起草一篇关于我们新版本的 LinkedIn 帖子，但不要排期。",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "在 AdaptlyPost 中打开 Settings > API Tokens 并创建令牌。令牌以 adaptly_ 开头。",
   "marketplace.plugin.composio.tagline": "Gmail、Slack、GitHub 等 1000 多款应用",
   "marketplace.plugin.composio.description":
     "Composio 通过一个 MCP 服务器把你的智能体连接到 Gmail、Slack、GitHub 以及 1,000 多个其他应用。请用你的 Composio 账号登录。智能体需要某个应用时，会请你连接该应用。",

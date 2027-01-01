@@ -521,6 +521,16 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "ما المنشورات التي حُدد موعد نشرها هذا الأسبوع؟",
   "marketplace.plugin.trypost.prompt.draft": "اكتب مسودة منشور على LinkedIn عن إصدارنا الجديد، لكن لا تجدول نشره.",
   "marketplace.plugin.trypost.prompt.analytics": "أي منشورات لي من الشهر الماضي حققت أكبر تفاعل؟",
+  "marketplace.plugin.adaptlypost.tagline": "جدولة منشورات وسائل التواصل الاجتماعي",
+  "marketplace.plugin.adaptlypost.description":
+    "يتيح AdaptlyPost للوكلاء عرض حساباتك المتصلة، وكتابة مسودات المنشورات وجدولتها ونشرها على Instagram وTikTok وYouTube وX وLinkedIn وFacebook وPinterest وThreads وBluesky وMastodon وGoogle Business Profile وTumblr وTelegram وWordPress وReddit وSnapchat وDiscord. يمكن للوكلاء أيضًا رفع الوسائط، وإدارة قوائم انتظار النشر والمنشورات المجمّعة والمتكررة وخلاصات RSS، وكتابة التعليقات التوضيحية وإنشاء الصور بالذكاء الاصطناعي، وقراءة التحليلات، والرد على التعليقات والرسائل المباشرة ومراجعات Google. سجّل الدخول إلى حسابك في AdaptlyPost عبر المتصفح، أو الصق رمز API من Settings › API Tokens. تتضمن جميع خطط AdaptlyPost الوصول إلى API. يمكن للوكلاء نشر منشور فورًا، لذا راجع كل منشور قبل الموافقة عليه.",
+  "marketplace.plugin.adaptlypost.app":
+    "الحسابات والمنشورات وقوائم الانتظار والوسائط والتحليلات وصندوق الوارد، عبر خادم MCP الخاص بـ AdaptlyPost مع تسجيل الدخول في المتصفح أو رمز API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "ما حسابات وسائل التواصل الاجتماعي المتصلة بـ AdaptlyPost؟",
+  "marketplace.plugin.adaptlypost.prompt.week": "ما المنشورات التي حُدد موعد نشرها هذا الأسبوع؟",
+  "marketplace.plugin.adaptlypost.prompt.draft": "اكتب مسودة منشور على LinkedIn عن إصدارنا الجديد، لكن لا تجدول نشره.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "في AdaptlyPost، افتح Settings > API Tokens وأنشئ رمزًا. يبدأ بـ adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail وSlack وGitHub وأكثر من 1000 تطبيق آخر",
   "marketplace.plugin.composio.description":
     "يربط Composio وكلاءك بـ Gmail وSlack وGitHub وأكثر من 1000 تطبيق آخر عبر خادم MCP واحد. سجّل الدخول بحساب Composio. عندما يحتاج وكيل إلى تطبيق، يطلب منك ربط ذلك التطبيق.",

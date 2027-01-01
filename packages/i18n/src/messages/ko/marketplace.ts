@@ -489,6 +489,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "이번 주에 예약된 게시물은 뭐야?",
   "marketplace.plugin.trypost.prompt.draft": "새 릴리스에 대한 LinkedIn 게시물 초안을 써 줘. 하지만 예약은 하지 마.",
   "marketplace.plugin.trypost.prompt.analytics": "지난달 내 게시물 중 참여가 가장 많았던 건 뭐야?",
+  "marketplace.plugin.adaptlypost.tagline": "소셜 미디어 게시 예약",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost를 사용하면 에이전트가 연결된 계정을 나열하고 Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat, Discord에 게시물 초안을 작성하고 예약하고 게시할 수 있습니다. 에이전트는 미디어 업로드, 게시 대기열, 대량 게시물과 반복 게시물, RSS 피드 관리, AI 캡션과 이미지 생성, 분석 확인, 댓글과 다이렉트 메시지, Google 리뷰에 대한 답변도 할 수 있습니다. 브라우저에서 AdaptlyPost 계정에 로그인하거나 Settings › API Tokens에서 API 토큰을 붙여 넣으세요. 모든 AdaptlyPost 요금제에 API 액세스가 포함됩니다. 에이전트가 게시물을 바로 게시할 수 있으므로 승인하기 전에 각 게시물을 검토하세요.",
+  "marketplace.plugin.adaptlypost.app":
+    "계정, 게시물, 대기열, 미디어, 분석, 받은편지함을 브라우저 로그인 또는 API 토큰을 사용하는 AdaptlyPost MCP 서버로 제공합니다.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "AdaptlyPost에 연결된 소셜 미디어 계정은 무엇인가요?",
+  "marketplace.plugin.adaptlypost.prompt.week": "이번 주에 예약된 게시물은 뭐야?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "새 릴리스에 대한 LinkedIn 게시물 초안을 써 줘. 하지만 예약은 하지 마.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "AdaptlyPost에서 Settings > API Tokens를 열고 토큰을 만드세요. 토큰은 adaptly_로 시작합니다.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub 외 1,000개 이상의 앱",
   "marketplace.plugin.composio.description":
     "Composio는 MCP 서버 하나로 에이전트를 Gmail, Slack, GitHub 등 1,000개 이상의 앱에 연결해요. Composio 계정으로 로그인하세요. 에이전트에게 앱이 필요하면 그 앱을 연결해 달라고 요청해요.",

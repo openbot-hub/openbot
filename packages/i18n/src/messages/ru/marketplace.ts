@@ -539,6 +539,17 @@ export const messages = {
     "Составь черновик поста в LinkedIn о нашем новом релизе, но не планируй его.",
   "marketplace.plugin.trypost.prompt.analytics":
     "У каких моих публикаций за прошлый месяц было больше всего вовлечённости?",
+  "marketplace.plugin.adaptlypost.tagline": "Планировщик публикаций в соцсетях",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost позволяет агентам просматривать подключённые аккаунты, а также готовить черновики, планировать и публиковать посты в Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat и Discord. Агенты также могут загружать медиафайлы, вести очереди публикаций, массовые и повторяющиеся посты и RSS-ленты, создавать подписи и изображения с помощью ИИ, читать аналитику и отвечать на комментарии, личные сообщения и отзывы Google. Войдите в аккаунт AdaptlyPost в браузере или вставьте API-токен из Settings › API Tokens. Все тарифы AdaptlyPost включают доступ к API. Агенты могут опубликовать пост сразу, поэтому проверяйте каждый пост перед одобрением.",
+  "marketplace.plugin.adaptlypost.app":
+    "Аккаунты, посты, очереди, медиафайлы, аналитика и входящие через MCP-сервер AdaptlyPost со входом в браузере или по API-токену.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Какие аккаунты соцсетей подключены к AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Какие публикации запланированы на эту неделю?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Составь черновик поста в LinkedIn о нашем новом релизе, но не планируй его.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "В AdaptlyPost откройте Settings > API Tokens и создайте токен. Он начинается с adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub и ещё более 1000 приложений",
   "marketplace.plugin.composio.description":
     "Composio подключает ваших агентов к Gmail, Slack, GitHub и более чем 1000 других приложений через один сервер MCP. Войдите в свой аккаунт Composio. Когда агенту нужно приложение, он попросит вас его подключить.",

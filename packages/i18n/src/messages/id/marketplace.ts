@@ -544,6 +544,17 @@ export const messages = {
     "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Postingan saya yang mana yang mendapat interaksi terbanyak bulan lalu?",
+  "marketplace.plugin.adaptlypost.tagline": "Penjadwalan media sosial",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost memungkinkan agen menampilkan akun yang terhubung, serta membuat draf, menjadwalkan, dan memublikasikan postingan di Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat, dan Discord. Agen juga dapat mengunggah media, mengelola antrean publikasi, postingan massal dan berulang, serta feed RSS, membuat teks dan gambar dengan AI, membaca analitik, dan membalas komentar, pesan langsung, serta ulasan Google. Masuk ke akun AdaptlyPost Anda melalui browser, atau tempel token API dari Settings › API Tokens. Semua paket AdaptlyPost mencakup akses API. Agen dapat langsung memublikasikan postingan, jadi periksa setiap postingan sebelum Anda menyetujuinya.",
+  "marketplace.plugin.adaptlypost.app":
+    "Akun, postingan, antrean, media, analitik, dan kotak masuk, melalui server MCP AdaptlyPost dengan masuk lewat browser atau token API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Akun media sosial mana saja yang terhubung ke AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Postingan apa saja yang dijadwalkan untuk minggu ini?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "Di AdaptlyPost, buka Settings > API Tokens dan buat token. Token diawali dengan adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain",
   "marketplace.plugin.composio.description":
     "Composio menghubungkan agen Anda ke Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain melalui satu server MCP. Masuk dengan akun Composio Anda. Saat agen membutuhkan aplikasi, agen meminta Anda menghubungkannya.",

@@ -554,6 +554,17 @@ export const messages = {
     "Schreib einen Entwurf für einen LinkedIn-Beitrag über unser neues Release, plane ihn aber nicht ein.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Welche meiner Beiträge vom letzten Monat hatten die meiste Interaktion?",
+  "marketplace.plugin.adaptlypost.tagline": "Planung für Social Media",
+  "marketplace.plugin.adaptlypost.description":
+    "Mit AdaptlyPost listen Agenten deine verbundenen Konten auf und entwerfen, planen und veröffentlichen Beiträge auf Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat und Discord. Agenten können außerdem Medien hochladen, Warteschlangen, Massen- und wiederkehrende Beiträge sowie RSS-Feeds betreiben, KI-Bildunterschriften und -Bilder erstellen, Analysen lesen und auf Kommentare, Direktnachrichten und Google-Bewertungen antworten. Melde dich im Browser bei deinem AdaptlyPost-Konto an oder füge ein API-Token aus Settings › API Tokens ein. Alle AdaptlyPost-Tarife enthalten API-Zugriff. Agenten können einen Beitrag sofort veröffentlichen, prüfe deshalb jeden Beitrag, bevor du ihn freigibst.",
+  "marketplace.plugin.adaptlypost.app":
+    "Konten, Beiträge, Warteschlangen, Medien, Analysen und Posteingang über den MCP-Server von AdaptlyPost mit Anmeldung im Browser oder einem API-Token.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Welche Social-Media-Konten sind mit AdaptlyPost verbunden?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Welche Posts sind für diese Woche geplant?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Schreib einen Entwurf für einen LinkedIn-Beitrag über unser neues Release, plane ihn aber nicht ein.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "Öffne in AdaptlyPost Settings > API Tokens und erstelle ein Token. Es beginnt mit adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub und über 1.000 weitere Apps",
   "marketplace.plugin.composio.description":
     "Composio verbindet deine Agenten über einen MCP-Server mit Gmail, Slack, GitHub und über 1.000 weiteren Apps. Melde dich mit deinem Composio-Konto an. Wenn ein Agent eine App braucht, bittet er dich, diese App zu verbinden.",

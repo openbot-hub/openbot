@@ -553,6 +553,17 @@ export const messages = {
     "Scrivi la bozza di un post LinkedIn sulla nostra nuova release, ma non pianificarlo.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Quali dei miei post del mese scorso hanno ottenuto più coinvolgimento?",
+  "marketplace.plugin.adaptlypost.tagline": "Pianificazione dei social media",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost permette agli agenti di elencare gli account collegati e di scrivere bozze, programmare e pubblicare post su Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat e Discord. Gli agenti possono anche caricare contenuti multimediali, gestire code di pubblicazione, post in blocco e ricorrenti e feed RSS, creare didascalie e immagini con l'IA, leggere le statistiche e rispondere a commenti, messaggi diretti e recensioni Google. Accedi al tuo account AdaptlyPost dal browser oppure incolla un token API da Settings › API Tokens. Tutti i piani AdaptlyPost includono l'accesso all'API. Gli agenti possono pubblicare un post subito, quindi controlla ogni post prima di approvarlo.",
+  "marketplace.plugin.adaptlypost.app":
+    "Account, post, code, contenuti multimediali, statistiche e posta in arrivo, tramite il server MCP di AdaptlyPost con accesso dal browser o un token API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Quali account social sono collegati ad AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Quali post sono pianificati per questa settimana?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Scrivi la bozza di un post LinkedIn sulla nostra nuova release, ma non pianificarlo.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "In AdaptlyPost apri Settings > API Tokens e crea un token. Inizia con adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub e oltre 1.000 altre app",
   "marketplace.plugin.composio.description":
     "Composio connette i tuoi agenti a Gmail, Slack, GitHub e a più di 1.000 altre app tramite un unico server MCP. Accedi con il tuo account Composio. Quando un agente ha bisogno di un'app, ti chiede di connetterla.",

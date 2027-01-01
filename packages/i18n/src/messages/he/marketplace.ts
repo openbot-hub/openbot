@@ -505,6 +505,16 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "אילו פוסטים מתוכננים לשבוע הנוכחי?",
   "marketplace.plugin.trypost.prompt.draft": "נסח פוסט ב-LinkedIn על הגרסה החדשה שלנו, אבל אל תתזמן אותו.",
   "marketplace.plugin.trypost.prompt.analytics": "אילו מהפוסטים שלי מהחודש שעבר זכו למעורבות הגבוהה ביותר?",
+  "marketplace.plugin.adaptlypost.tagline": "תזמון פוסטים ברשתות חברתיות",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost מאפשר לסוכנים להציג את החשבונות המחוברים שלך, ולכתוב טיוטות, לתזמן ולפרסם פוסטים ב-Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat ו-Discord. הסוכנים יכולים גם להעלות מדיה, לנהל תורי פרסום, פוסטים מרובים וחוזרים ופידים של RSS, ליצור כיתובים ותמונות בעזרת AI, לקרוא נתוני ביצועים ולהשיב לתגובות, להודעות ישירות ולביקורות ב-Google. התחבר לחשבון AdaptlyPost שלך בדפדפן, או הדבק אסימון API מ-Settings › API Tokens. כל התוכניות של AdaptlyPost כוללות גישה ל-API. סוכנים יכולים לפרסם פוסט מיד, לכן בדוק כל פוסט לפני שאתה מאשר אותו.",
+  "marketplace.plugin.adaptlypost.app":
+    "חשבונות, פוסטים, תורים, מדיה, נתוני ביצועים ותיבת דואר נכנס, דרך שרת ה-MCP של AdaptlyPost עם התחברות בדפדפן או אסימון API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "אילו חשבונות רשתות חברתיות מחוברים ל-AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "אילו פוסטים מתוכננים לשבוע הנוכחי?",
+  "marketplace.plugin.adaptlypost.prompt.draft": "נסח פוסט ב-LinkedIn על הגרסה החדשה שלנו, אבל אל תתזמן אותו.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "ב-AdaptlyPost, פתח את Settings > API Tokens וצור אסימון. הוא מתחיל ב-adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub ועוד יותר מ-1,000 אפליקציות",
   "marketplace.plugin.composio.description":
     "Composio מחבר את הסוכנים שלך ל-Gmail, Slack, GitHub ולעוד יותר מ-1,000 אפליקציות אחרות דרך שרת MCP אחד. יש להתחבר עם חשבון Composio שלך. כשסוכן צריך אפליקציה, הוא מבקש ממך לחבר אותה.",

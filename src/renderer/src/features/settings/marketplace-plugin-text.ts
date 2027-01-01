@@ -40,6 +40,8 @@ const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
     "marketplace.plugin.hubspot.hint.serviceKey",
   "Access token": "marketplace.auth.accessToken",
   "In Tessie, open Settings > Developer and create an access token.": "marketplace.plugin.tessie.hint.accessToken",
+  "In AdaptlyPost, open Settings > API Tokens and create a token. It starts with adaptly_.":
+    "marketplace.plugin.adaptlypost.hint.apiKey",
 };
 
 const source: Readonly<Record<string, Message>> = en;

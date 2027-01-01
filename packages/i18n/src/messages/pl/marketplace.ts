@@ -541,6 +541,18 @@ export const messages = {
     "Przygotuj szkic posta na LinkedIn o naszym nowym wydaniu, ale nie planuj jego publikacji.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Które z moich postów z ubiegłego miesiąca wywołały największe zaangażowanie?",
+  "marketplace.plugin.adaptlypost.tagline": "Planowanie postów w mediach społecznościowych",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost pozwala agentom wyświetlać połączone konta oraz tworzyć szkice, planować i publikować posty na Instagramie, TikToku, YouTube, X, LinkedIn, Facebooku, Pintereście, Threads, Bluesky, Mastodonie, Google Business Profile, Tumblrze, Telegramie, WordPressie, Reddicie, Snapchacie i Discordzie. Agenci mogą też przesyłać multimedia, prowadzić kolejki publikacji, posty zbiorcze i cykliczne oraz kanały RSS, tworzyć podpisy i obrazy za pomocą AI, czytać statystyki oraz odpowiadać na komentarze, wiadomości prywatne i opinie w Google. Zaloguj się do konta AdaptlyPost w przeglądarce albo wklej token API z Settings › API Tokens. Wszystkie plany AdaptlyPost obejmują dostęp do API. Agenci mogą od razu opublikować post, więc sprawdź każdy post, zanim go zatwierdzisz.",
+  "marketplace.plugin.adaptlypost.app":
+    "Konta, posty, kolejki, multimedia, statystyki i skrzynka odbiorcza przez serwer MCP AdaptlyPost z logowaniem w przeglądarce lub tokenem API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts":
+    "Które konta w mediach społecznościowych są połączone z AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Jakie posty są zaplanowane na ten tydzień?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Przygotuj szkic posta na LinkedIn o naszym nowym wydaniu, ale nie planuj jego publikacji.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "W AdaptlyPost otwórz Settings > API Tokens i utwórz token. Zaczyna się od adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub i ponad 1000 innych aplikacji",
   "marketplace.plugin.composio.description":
     "Composio łączy twoich agentów z Gmailem, Slackiem, GitHubem i ponad 1000 innych aplikacji przez jeden serwer MCP. Zaloguj się kontem Composio. Gdy agent potrzebuje aplikacji, poprosi cię o jej połączenie.",

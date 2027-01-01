@@ -485,6 +485,16 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "โพสต์ใดบ้างที่ตั้งเวลาไว้สำหรับสัปดาห์นี้",
   "marketplace.plugin.trypost.prompt.draft": "ร่างโพสต์ LinkedIn เกี่ยวกับรุ่นใหม่ของเรา แต่ยังไม่ต้องตั้งเวลา",
   "marketplace.plugin.trypost.prompt.analytics": "โพสต์ไหนของฉันเมื่อเดือนที่แล้วมีการมีส่วนร่วมมากที่สุด",
+  "marketplace.plugin.adaptlypost.tagline": "การตั้งเวลาโพสต์โซเชียลมีเดีย",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost ช่วยให้เอเจนต์แสดงรายการบัญชีที่เชื่อมต่อไว้ และร่าง ตั้งเวลา และเผยแพร่โพสต์บน Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat และ Discord ได้ เอเจนต์ยังอัปโหลดสื่อ จัดการคิวการโพสต์ โพสต์จำนวนมากและโพสต์ที่เกิดซ้ำ และฟีด RSS สร้างคำบรรยายและรูปภาพด้วย AI อ่านข้อมูลวิเคราะห์ และตอบกลับความคิดเห็น ข้อความส่วนตัว และรีวิวบน Google ได้ด้วย ลงชื่อเข้าใช้บัญชี AdaptlyPost ผ่านเบราว์เซอร์ หรือวางโทเค็น API จาก Settings › API Tokens ทุกแพ็กเกจของ AdaptlyPost มีสิทธิ์เข้าถึง API เอเจนต์เผยแพร่โพสต์ได้ทันที ดังนั้นโปรดตรวจสอบแต่ละโพสต์ก่อนอนุมัติ",
+  "marketplace.plugin.adaptlypost.app":
+    "บัญชี โพสต์ คิว สื่อ ข้อมูลวิเคราะห์ และกล่องข้อความ ผ่านเซิร์ฟเวอร์ MCP ของ AdaptlyPost โดยลงชื่อเข้าใช้ในเบราว์เซอร์หรือใช้โทเค็น API",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "บัญชีโซเชียลมีเดียใดบ้างที่เชื่อมต่อกับ AdaptlyPost",
+  "marketplace.plugin.adaptlypost.prompt.week": "โพสต์ใดบ้างที่ตั้งเวลาไว้สำหรับสัปดาห์นี้",
+  "marketplace.plugin.adaptlypost.prompt.draft": "ร่างโพสต์ LinkedIn เกี่ยวกับรุ่นใหม่ของเรา แต่ยังไม่ต้องตั้งเวลา",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "ใน AdaptlyPost ให้เปิด Settings > API Tokens แล้วสร้างโทเค็น โทเค็นจะขึ้นต้นด้วย adaptly_",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub และแอปอื่นอีกกว่า 1,000 แอป",
   "marketplace.plugin.composio.description":
     "Composio เชื่อมต่อเอเจนต์ของคุณกับ Gmail, Slack, GitHub และแอปอื่นอีกกว่า 1,000 แอปผ่านเซิร์ฟเวอร์ MCP เดียว ลงชื่อเข้าใช้ด้วยบัญชี Composio ของคุณ เมื่อเอเจนต์ต้องใช้แอปใด เอเจนต์จะขอให้คุณเชื่อมต่อแอปนั้น",

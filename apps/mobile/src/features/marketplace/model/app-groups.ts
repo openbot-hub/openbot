@@ -170,6 +170,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
   ],
   marketing: [
     SEARCH_CONSOLE_SLUG,
+    "adaptlypost",
     "adspirer",
     "ahrefs",
     "beehiiv",

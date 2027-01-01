@@ -470,6 +470,16 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.week": "本週排期了哪些貼文？",
   "marketplace.plugin.trypost.prompt.draft": "起草一篇關於我們新版本的 LinkedIn 貼文，但不要排期。",
   "marketplace.plugin.trypost.prompt.analytics": "我上個月的貼文中，哪些互動最多？",
+  "marketplace.plugin.adaptlypost.tagline": "社群媒體排期",
+  "marketplace.plugin.adaptlypost.description":
+    "藉助 AdaptlyPost，智慧體可以列出你已連線的帳號，並在 Instagram、TikTok、YouTube、X、LinkedIn、Facebook、Pinterest、Threads、Bluesky、Mastodon、Google Business Profile、Tumblr、Telegram、WordPress、Reddit、Snapchat 和 Discord 上起草、排期和發布貼文。智慧體還可以上傳媒體，管理發布佇列、批次貼文、週期貼文和 RSS 訂閱源，用 AI 生成文案和圖片，檢視資料分析，並回複評論、私信和 Google 評價。在瀏覽器中登入你的 AdaptlyPost 帳號，或貼上 Settings › API Tokens 中的 API 令牌。所有 AdaptlyPost 方案都包含 API 存取權限。智慧體可以立即發布貼文，因此請在批准前檢查每條貼文。",
+  "marketplace.plugin.adaptlypost.app":
+    "帳號、貼文、佇列、媒體、資料分析和收件箱，透過 AdaptlyPost 的 MCP 伺服器提供，可在瀏覽器中登入或使用 API 令牌。",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "哪些社群媒體帳號已連線到 AdaptlyPost？",
+  "marketplace.plugin.adaptlypost.prompt.week": "本週排期了哪些貼文？",
+  "marketplace.plugin.adaptlypost.prompt.draft": "起草一篇關於我們新版本的 LinkedIn 貼文，但不要排期。",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "在 AdaptlyPost 中開啟 Settings > API Tokens 並建立令牌。令牌以 adaptly_ 開頭。",
   "marketplace.plugin.composio.tagline": "Gmail、Slack、GitHub 等 1000 多款應用",
   "marketplace.plugin.composio.description":
     "Composio 透過一個 MCP 伺服器把你的智慧體連線到 Gmail、Slack、GitHub 以及 1,000 多個其他應用。請用你的 Composio 帳號登入。智慧體需要某個應用時，會請你連線該應用。",

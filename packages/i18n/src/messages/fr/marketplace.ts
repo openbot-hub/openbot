@@ -549,6 +549,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.draft":
     "Rédigez un post LinkedIn sur notre nouvelle version, mais ne le planifiez pas.",
   "marketplace.plugin.trypost.prompt.analytics": "Lesquels de mes posts du mois dernier ont eu le plus d’engagement ?",
+  "marketplace.plugin.adaptlypost.tagline": "Planification des publications sur les réseaux sociaux",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost permet aux agents de lister vos comptes connectés, et de rédiger, programmer et publier des posts sur Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat et Discord. Les agents peuvent aussi importer des médias, gérer des files de publication, des posts en masse et récurrents et des flux RSS, rédiger des légendes et créer des images par IA, lire les statistiques, et répondre aux commentaires, aux messages privés et aux avis Google. Connectez-vous à votre compte AdaptlyPost dans le navigateur, ou collez un jeton d'API depuis Settings › API Tokens. Tous les forfaits AdaptlyPost incluent l'accès à l'API. Les agents peuvent publier un post immédiatement : vérifiez chaque post avant de l'approuver.",
+  "marketplace.plugin.adaptlypost.app":
+    "Comptes, posts, files, médias, statistiques et boîte de réception, via le serveur MCP d'AdaptlyPost avec connexion dans le navigateur ou un jeton d'API.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Quels comptes de réseaux sociaux sont connectés à AdaptlyPost ?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Quels posts sont planifiés pour cette semaine ?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Rédigez un post LinkedIn sur notre nouvelle version, mais ne le planifiez pas.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "Dans AdaptlyPost, ouvrez Settings > API Tokens et créez un jeton. Il commence par adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub et plus de 1 000 autres apps",
   "marketplace.plugin.composio.description":
     "Composio connecte vos agents à Gmail, Slack, GitHub et plus de 1 000 autres apps via un seul serveur MCP. Connectez-vous avec votre compte Composio. Quand un agent a besoin d’une app, il vous demande de la connecter.",

@@ -532,6 +532,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.draft":
     "Yeni sürümümüz hakkında bir LinkedIn gönderisi taslağı hazırla ama zamanlama.",
   "marketplace.plugin.trypost.prompt.analytics": "Geçen ayki gönderilerimden hangisi en çok etkileşim aldı?",
+  "marketplace.plugin.adaptlypost.tagline": "Sosyal medya zamanlaması",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost, ajanların bağlı hesaplarınızı listelemesini ve Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat ve Discord'da gönderi taslağı hazırlamasını, planlamasını ve yayınlamasını sağlar. Ajanlar ayrıca medya yükleyebilir, yayın kuyruklarını, toplu ve yinelenen gönderileri ve RSS akışlarını yönetebilir, yapay zekâ ile açıklama ve görsel oluşturabilir, analizleri okuyabilir ve yorumlara, doğrudan mesajlara ve Google yorumlarına yanıt verebilir. Tarayıcıdan AdaptlyPost hesabınızda oturum açın veya Settings › API Tokens bölümünden bir API token'ı yapıştırın. Tüm AdaptlyPost planları API erişimi içerir. Ajanlar bir gönderiyi hemen yayınlayabilir, bu yüzden onaylamadan önce her gönderiyi kontrol edin.",
+  "marketplace.plugin.adaptlypost.app":
+    "Hesaplar, gönderiler, kuyruklar, medya, analizler ve gelen kutusu; tarayıcıda oturum açma veya API token'ı ile AdaptlyPost'un MCP sunucusu üzerinden.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "AdaptlyPost'a hangi sosyal medya hesapları bağlı?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Bu hafta için hangi gönderiler zamanlandı?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Yeni sürümümüz hakkında bir LinkedIn gönderisi taslağı hazırla ama zamanlama.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "AdaptlyPost'ta Settings > API Tokens bölümünü açın ve bir token oluşturun. adaptly_ ile başlar.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub ve 1.000'den fazla uygulama",
   "marketplace.plugin.composio.description":
     "Composio, ajanlarınızı tek bir MCP sunucusu üzerinden Gmail, Slack, GitHub ve 1.000'den fazla başka uygulamaya bağlar. Composio hesabınızla oturum açın. Bir ajanın bir uygulamaya ihtiyacı olduğunda, o uygulamayı bağlamanızı ister.",

@@ -561,6 +561,17 @@ export const messages = {
   "marketplace.plugin.trypost.prompt.draft":
     "Připrav návrh příspěvku na LinkedIn o našem novém vydání, ale neplánuj ho.",
   "marketplace.plugin.trypost.prompt.analytics": "Který z mých příspěvků za minulý měsíc měl nejvyšší zapojení?",
+  "marketplace.plugin.adaptlypost.tagline": "Plánování příspěvků na sociální sítě",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost umožňuje agentům zobrazit propojené účty a připravovat, plánovat a publikovat příspěvky na Instagramu, TikToku, YouTube, X, LinkedInu, Facebooku, Pinterestu, Threads, Bluesky, Mastodonu, Google Business Profile, Tumblru, Telegramu, WordPressu, Redditu, Snapchatu a Discordu. Agenti také mohou nahrávat média, spravovat fronty publikování, hromadné a opakované příspěvky a RSS kanály, vytvářet popisky a obrázky pomocí AI, číst statistiky a odpovídat na komentáře, přímé zprávy a recenze Google. Přihlaste se ke svému účtu AdaptlyPost v prohlížeči, nebo vložte API token ze Settings › API Tokens. Všechny tarify AdaptlyPost zahrnují přístup k API. Agenti mohou příspěvek publikovat okamžitě, proto každý příspěvek před schválením zkontrolujte.",
+  "marketplace.plugin.adaptlypost.app":
+    "Účty, příspěvky, fronty, média, statistiky a doručená pošta přes MCP server AdaptlyPost s přihlášením v prohlížeči nebo API tokenem.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Které účty sociálních sítí jsou propojené s AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Které příspěvky jsou naplánované na tento týden?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Připrav návrh příspěvku na LinkedIn o našem novém vydání, ale neplánuj ho.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "V AdaptlyPost otevřete Settings > API Tokens a vytvořte token. Začíná na adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub a přes 1 000 dalších aplikací",
   "marketplace.plugin.composio.description":
     "Composio propojuje vaše agenty s Gmailem, Slackem, GitHubem a více než 1 000 dalšími aplikacemi přes jeden server MCP. Přihlaste se ke svému účtu Composio. Když agent potřebuje nějakou aplikaci, požádá vás o její připojení.",

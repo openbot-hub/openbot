@@ -525,6 +525,16 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.trypost.prompt.week": "Which posts are scheduled for this week?",
   "marketplace.plugin.trypost.prompt.draft": "Draft a LinkedIn post about our new release, but do not schedule it.",
   "marketplace.plugin.trypost.prompt.analytics": "Which of my posts from last month had the most engagement?",
+  "marketplace.plugin.adaptlypost.tagline": "Social media scheduling",
+  "marketplace.plugin.adaptlypost.description":
+    "AdaptlyPost lets agents list your connected accounts, and draft, schedule and publish posts on Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat and Discord. Agents can also upload media, run posting queues, bulk and recurring posts and RSS feeds, write AI captions and images, read analytics, and answer comments, direct messages and Google reviews. Sign in to your AdaptlyPost account through the browser, or paste an API token from Settings › API Tokens. All AdaptlyPost plans include API access. Agents can publish a post immediately, so review each post before you approve it.",
+  "marketplace.plugin.adaptlypost.app":
+    "Accounts, posts, queues, media, analytics and inbox, over AdaptlyPost's MCP server with browser sign-in or an API token.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Which social media accounts are connected to AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Which posts are scheduled for this week?",
+  "marketplace.plugin.adaptlypost.prompt.draft": "Draft a LinkedIn post about our new release, but do not schedule it.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "In AdaptlyPost, open Settings > API Tokens and create a token. It starts with adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub and 1,000+ more apps",
   "marketplace.plugin.composio.description":
     "Composio connects your agents to Gmail, Slack, GitHub and more than 1,000 other apps through one MCP server. Sign in with your Composio account. When an agent needs an app, it asks you to connect that app.",

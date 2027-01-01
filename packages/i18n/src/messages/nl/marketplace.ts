@@ -526,6 +526,17 @@ export const messages = {
     "Stel een LinkedIn-bericht op over onze nieuwe release, maar plan het niet in.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Welke van mijn berichten van vorige maand kregen de meeste interactie?",
+  "marketplace.plugin.adaptlypost.tagline": "Social media inplannen",
+  "marketplace.plugin.adaptlypost.description":
+    "Met AdaptlyPost kunnen agents je gekoppelde accounts tonen en posts opstellen, inplannen en publiceren op Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, Bluesky, Mastodon, Google Business Profile, Tumblr, Telegram, WordPress, Reddit, Snapchat en Discord. Agents kunnen ook media uploaden, publicatiewachtrijen, bulk- en terugkerende posts en RSS-feeds beheren, AI-bijschriften en -afbeeldingen maken, statistieken lezen en reageren op opmerkingen, directe berichten en Google-reviews. Log in op je AdaptlyPost-account in de browser, of plak een API-token uit Settings › API Tokens. Alle AdaptlyPost-abonnementen bevatten API-toegang. Agents kunnen een post direct publiceren, dus controleer elke post voordat je hem goedkeurt.",
+  "marketplace.plugin.adaptlypost.app":
+    "Accounts, posts, wachtrijen, media, statistieken en inbox, via de MCP-server van AdaptlyPost met aanmelding in de browser of een API-token.",
+  "marketplace.plugin.adaptlypost.prompt.accounts": "Welke socialemedia-accounts zijn gekoppeld aan AdaptlyPost?",
+  "marketplace.plugin.adaptlypost.prompt.week": "Welke berichten staan deze week gepland?",
+  "marketplace.plugin.adaptlypost.prompt.draft":
+    "Stel een LinkedIn-bericht op over onze nieuwe release, maar plan het niet in.",
+  "marketplace.plugin.adaptlypost.hint.apiKey":
+    "Open in AdaptlyPost Settings > API Tokens en maak een token. Het begint met adaptly_.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub en meer dan 1000 andere apps",
   "marketplace.plugin.composio.description":
     "Composio koppelt je agents via één MCP-server met Gmail, Slack, GitHub en meer dan 1000 andere apps. Log in met je Composio-account. Als een agent een app nodig heeft, vraagt hij je die app te koppelen.",
