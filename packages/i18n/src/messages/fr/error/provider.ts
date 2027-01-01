@@ -211,6 +211,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT n’est pas téléchargé. Téléchargez-le dans OpenBot pour continuer.",
   "error.provider.codexToolHostMissing":
     "Il manque à Codex un élément nécessaire pour exécuter des commandes. Dans Réglages du serveur > Fournisseurs > ChatGPT, utilisez la version d’OpenBot, ou réinstallez Codex. Puis renvoyez le message. Sur un serveur, un propriétaire ou un admin s’en charge.",
+  "error.provider.codexToolHostSilent":
+    "Codex n’a pas pu démarrer l’élément qui exécute les commandes. Redémarrez OpenBot sur l’ordinateur où tourne cet agent, puis renvoyez le message.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex n’a pas pu démarrer l’élément qui exécute les commandes. Un message de macOS attend peut-être une réponse sur l’ordinateur où tourne cet agent. Si vous le voyez, répondez-y. Sinon, redémarrez-y OpenBot. Puis renvoyez le message.",
   "error.provider.claudeOutdated":
     "Claude Code {version} est trop ancien. OpenBot nécessite la version 2.1.232 ou plus récente.",
   "error.provider.claudeNotStarted": "La CLI Claude a été trouvée mais n’a pas pu démarrer.",

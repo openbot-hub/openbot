@@ -466,6 +466,7 @@ import { ProviderAccounts } from "./agent/provider-accounts";
 import {
   geminiAppealLink,
   isBalanceDiagnostic,
+  isCodexToolHostSilent,
   isGeminiAccountDisabled,
   isGeminiLocationRefusal,
   isLastingGeminiRefusal,
@@ -1940,6 +1941,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       conversation: this.#conversation,
       hooks: {
         bindClient: (client) => {
+          if (client.provider === "codex")
+            client.on("diagnostic", (message) => {
+              if (isCodexToolHostSilent(message)) this.#turn.noteCodexToolHostSilent(client);
+            });
           client.on("notification", (notification) => {
             if (
               client.provider === "codex" &&

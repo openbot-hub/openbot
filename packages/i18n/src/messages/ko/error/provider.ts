@@ -193,6 +193,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT가 다운로드되지 않았어요. 계속하려면 OpenBot에서 다운로드하세요.",
   "error.provider.codexToolHostMissing":
     "Codex에 명령을 실행하는 데 필요한 구성 요소가 없어요. 서버 설정 > 제공자 > ChatGPT에서 OpenBot 버전을 사용하거나 Codex를 다시 설치한 다음 메시지를 다시 보내 주세요. 서버에서는 소유자나 관리자가 할 수 있어요.",
+  "error.provider.codexToolHostSilent":
+    "Codex가 명령을 실행하는 구성 요소를 시작하지 못했어요. 이 에이전트를 실행하는 컴퓨터에서 OpenBot을 다시 시작한 다음 메시지를 다시 보내 주세요.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex가 명령을 실행하는 구성 요소를 시작하지 못했어요. 이 에이전트를 실행하는 컴퓨터에서 macOS 메시지가 응답을 기다리고 있을 수 있어요. 메시지가 보이면 응답하고, 없으면 그 컴퓨터에서 OpenBot을 다시 시작해 주세요. 그런 다음 메시지를 다시 보내 주세요.",
   "error.provider.claudeOutdated":
     "Claude Code {version}이(가) 너무 오래되었어요. OpenBot에는 2.1.232 이상이 필요해요.",
   "error.provider.claudeNotStarted": "Claude CLI를 찾았지만 시작할 수 없었어요.",

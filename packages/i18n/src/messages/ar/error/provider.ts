@@ -182,6 +182,10 @@ export const messages = {
   "error.provider.codexMissing": "لم يُنزَّل ChatGPT. نزّله في OpenBot للمتابعة.",
   "error.provider.codexToolHostMissing":
     "ينقص Codex جزء يحتاج إليه لتشغيل الأوامر. في إعدادات الخادم > المزوّدون > ChatGPT، استخدم إصدار OpenBot، أو ثبّت Codex مرة أخرى. ثم أرسل الرسالة مرة أخرى. على الخادم، يقوم بذلك مالك أو مسؤول.",
+  "error.provider.codexToolHostSilent":
+    "تعذّر على Codex تشغيل الجزء الذي ينفّذ الأوامر. أعد تشغيل OpenBot على الكمبيوتر الذي يشغّل هذا الوكيل، ثم أرسل الرسالة مرة أخرى.",
+  "error.provider.codexToolHostSilentMac":
+    "تعذّر على Codex تشغيل الجزء الذي ينفّذ الأوامر. قد تكون هناك رسالة من macOS تنتظر ردًا على الكمبيوتر الذي يشغّل هذا الوكيل. إذا رأيتها، فاستجب لها. وإلا، فأعد تشغيل OpenBot هناك. ثم أرسل الرسالة مرة أخرى.",
   "error.provider.claudeOutdated": "إصدار Claude Code {version} قديم جدًا. يتطلب OpenBot الإصدار 2.1.232 أو أحدث.",
   "error.provider.claudeNotStarted": "عُثر على Claude CLI لكن تعذّر تشغيله.",
   "error.provider.claudeNotStartedHint":

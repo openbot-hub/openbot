@@ -173,6 +173,10 @@ export const messages = {
   "error.provider.codexMissing": "尚未下载 ChatGPT。请在 OpenBot 中下载后继续。",
   "error.provider.codexToolHostMissing":
     "Codex 缺少运行命令所需的组件。请在“服务器选项 > 提供商 > ChatGPT”中使用 OpenBot 的版本，或重新安装 Codex，然后重新发送消息。在服务器上，由所有者或管理员操作。",
+  "error.provider.codexToolHostSilent":
+    "Codex 无法启动运行命令的组件。请在运行此智能体的电脑上重启 OpenBot，然后重新发送消息。",
+  "error.provider.codexToolHostSilentMac":
+    "Codex 无法启动运行命令的组件。运行此智能体的电脑上可能有一条 macOS 提示在等待处理。如果看到，请处理该提示；如果没有，请在那台电脑上重启 OpenBot。然后重新发送消息。",
   "error.provider.claudeOutdated": "Claude Code {version} 太旧。OpenBot 需要 2.1.232 或更新的版本。",
   "error.provider.claudeNotStarted": "已找到 Claude CLI，但无法启动。",
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但无法启动。请在新的终端中运行 `claude --version`。",

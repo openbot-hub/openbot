@@ -194,6 +194,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT není staženo. Pro pokračování ho stáhněte v OpenBot.",
   "error.provider.codexToolHostMissing":
     "V Codexu chybí část, kterou potřebuje ke spouštění příkazů. V Nastavení serveru > Poskytovatelé > ChatGPT použijte verzi od OpenBotu, nebo Codex nainstalujte znovu. Potom zprávu pošlete znovu. Na serveru to udělá vlastník nebo správce.",
+  "error.provider.codexToolHostSilent":
+    "Codexu se nepodařilo spustit část, která provádí příkazy. Restartujte OpenBot na počítači, na kterém běží tento agent, a potom zprávu pošlete znovu.",
+  "error.provider.codexToolHostSilentMac":
+    "Codexu se nepodařilo spustit část, která provádí příkazy. Na počítači, na kterém běží tento agent, může na odpověď čekat zpráva macOS. Pokud ji vidíte, odpovězte na ni. Pokud ne, restartujte tam OpenBot. Potom zprávu pošlete znovu.",
   "error.provider.claudeOutdated":
     "Claude Code {version} je příliš staré. OpenBot vyžaduje verzi 2.1.232 nebo novější.",
   "error.provider.claudeNotStarted": "Claude CLI bylo nalezeno, ale nepodařilo se ho spustit.",

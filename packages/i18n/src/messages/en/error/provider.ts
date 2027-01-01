@@ -190,6 +190,10 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexMissing": "ChatGPT is not downloaded. Download it in OpenBot to continue.",
   "error.provider.codexToolHostMissing":
     "Codex is missing a part that it needs to run commands. In Server settings > Providers > ChatGPT, use OpenBot's version, or install Codex again. Then send the message again. On a server, an owner or admin does this.",
+  "error.provider.codexToolHostSilent":
+    "Codex could not start the part that runs commands. Restart OpenBot on the computer that runs this agent, then send the message again.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex could not start the part that runs commands. macOS may show a message that waits for an answer on the computer that runs this agent. If you see one, answer it. If not, restart OpenBot there. Then send the message again.",
   "error.provider.claudeOutdated": "Claude Code {version} is too old. OpenBot requires 2.1.232 or newer.",
   "error.provider.claudeNotStarted": "Claude CLI was found but could not be started.",
   "error.provider.claudeNotStartedHint":

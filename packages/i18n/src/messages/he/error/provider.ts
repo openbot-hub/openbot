@@ -186,6 +186,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT לא הורד. יש להוריד אותו ב-OpenBot כדי להמשיך.",
   "error.provider.codexToolHostMissing":
     "ל-Codex חסר רכיב שנדרש להרצת פקודות. בהגדרות השרת > ספקים > ChatGPT, יש להשתמש בגרסה של OpenBot, או להתקין שוב את Codex. לאחר מכן יש לשלוח שוב את ההודעה. בשרת, בעלים או מנהל עושים זאת.",
+  "error.provider.codexToolHostSilent":
+    "Codex לא הצליח להפעיל את הרכיב שמריץ פקודות. יש להפעיל מחדש את OpenBot במחשב שבו הסוכן הזה פועל, ואז לשלוח שוב את ההודעה.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex לא הצליח להפעיל את הרכיב שמריץ פקודות. ייתכן שהודעה של macOS ממתינה לתגובה במחשב שבו הסוכן הזה פועל. אם היא מופיעה, יש להגיב לה. אם לא, יש להפעיל שם מחדש את OpenBot. לאחר מכן יש לשלוח שוב את ההודעה.",
   "error.provider.claudeOutdated": "Claude Code {version} ישן מדי. OpenBot דורש גרסה 2.1.232 ומעלה.",
   "error.provider.claudeNotStarted": "Claude CLI נמצא אך לא ניתן להפעיל אותו.",
   "error.provider.claudeNotStartedHint":

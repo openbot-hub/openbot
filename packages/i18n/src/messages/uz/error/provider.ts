@@ -206,6 +206,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT yuklab olinmagan. Davom etish uchun uni OpenBotda yuklab oling.",
   "error.provider.codexToolHostMissing":
     "Codexda buyruqlarni bajarish uchun kerakli qism yoʻq. Server sozlamalari > Provayderlar > ChatGPT boʻlimida OpenBot versiyasidan foydalaning yoki Codexni qayta oʻrnating. Keyin xabarni yana yuboring. Serverda buni egasi yoki administrator bajaradi.",
+  "error.provider.codexToolHostSilent":
+    "Codex buyruqlarni bajaradigan qismni ishga tushira olmadi. Ushbu agent ishlayotgan kompyuterda OpenBotni qayta ishga tushiring, keyin xabarni yana yuboring.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex buyruqlarni bajaradigan qismni ishga tushira olmadi. Ushbu agent ishlayotgan kompyuterda macOS xabari javob kutayotgan boʻlishi mumkin. Uni koʻrsangiz, javob bering. Koʻrmasangiz, oʻsha yerda OpenBotni qayta ishga tushiring. Keyin xabarni yana yuboring.",
   "error.provider.claudeOutdated":
     "Claude Code {version} juda eski. OpenBot 2.1.232 yoki yangiroq versiyani talab qiladi.",
   "error.provider.claudeNotStarted": "Claude CLI topildi, ammo uni ishga tushirib boʻlmadi.",

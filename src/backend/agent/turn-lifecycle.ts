@@ -1022,6 +1022,8 @@ type RevertOutcome = "removed" | "kept" | "unknown";
 
 type ToolNoteKind = "form" | "view" | "access";
 
+const CODEX_TOOL_HOST_WAIT_MS = 50_000;
+
 interface RunningTurn extends TokenCounter {
   client: AgentClient;
   agentId: string;
@@ -1732,6 +1734,22 @@ export class TurnLifecycle {
 
   turnSession(turnId: string): string | undefined {
     return this.#runningTurns.get(turnId)?.threadId;
+  }
+
+  noteCodexToolHostSilent(client: AgentClient): void {
+    const turns = [...this.#runningTurns.values()].filter((turn) => turn.client === client);
+    const quietSince = Date.now() - CODEX_TOOL_HOST_WAIT_MS;
+    const waiting = turns.length > 1 ? turns.filter((turn) => turn.lastEventAt <= quietSince) : turns;
+    const context = { provider: "codex", causeCode: "timeout", severity: "warning" } as const;
+    const message = sourceText(
+      client.commandPlatform === "darwin"
+        ? "error.provider.codexToolHostSilentMac"
+        : "error.provider.codexToolHostSilent",
+    );
+    for (const { agentId, threadId } of waiting)
+      if (this.#conversationPlace(agentId, threadId) === "mainChat")
+        this.#hooks.emitError("codex_tool_host_silent", message, agentId, context);
+      else this.#hooks.emitFailure({ code: "codex_tool_host_silent", agentId, ...context });
   }
 
   runsTurnsOf(client: AgentClient): boolean {
