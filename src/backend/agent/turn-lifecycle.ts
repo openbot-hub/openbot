@@ -4087,6 +4087,13 @@ export class TurnLifecycle {
     Effect.uninterruptible,
   ).bind(this);
 
+  turnOrigins(turnId: string): readonly string[] {
+    const running = this.#runningTurns.get(turnId);
+    if (running) return running.unprompted ? [...running.reports.values(), ...running.continues] : [];
+    const ended = this.#selfStartedOrigins.get(turnId);
+    return ended && !ended.unknownOrigin ? ended.origins : [];
+  }
+
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): DeliveryContext[] {
     const running = this.#runningTurns.get(turnId);
     if (!running?.unprompted) return [];

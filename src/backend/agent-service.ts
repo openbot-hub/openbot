@@ -4384,6 +4384,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         storedActivity: () => this.#store.database.readLatestMessageTimes(new Date().toISOString()),
         turnStoppedByAgent: (turnId) => this.#turn.isStoppedByAgent(turnId),
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
+        turnOrigins: (turnId) => this.#turn.turnOrigins(turnId),
         requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
         requestsBehindBackgroundWork: (agentId, turnId) => this.#turn.requestsBehindBackgroundWork(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),

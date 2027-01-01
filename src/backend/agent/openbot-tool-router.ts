@@ -970,6 +970,7 @@ export interface OpenBotToolRouterHooks {
   storedActivity(): ReadonlyMap<string, number>;
   turnStoppedByAgent(turnId: string): boolean;
   turnUnfinished(turnId: string): boolean;
+  turnOrigins: (turnId: string) => readonly string[];
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   requestsBehindBackgroundWork(agentId: string, turnId: string): readonly DeliveryContext[] | null;
   startedTask(turnId: string): void;
@@ -5794,16 +5795,19 @@ export class OpenBotToolRouter {
 
   #workAsker(agentId: string, turnId: string, threadId: string): WorkAsker {
     if (this.#routineTurn(agentId, turnId)) return { people: [], routine: true };
-    const own = this.#mailbox.turnWork(agentId, turnId);
-    const works =
-      own.length > 0
-        ? own
-        : this.#mailbox.deliveryWork(
-            this.#hooks.requestsBehindSelfStartedTurn(agentId, turnId).map(({ delivery }) => delivery.id),
-          );
-    return works.length > 0
-      ? ownWorkAsker(this.#mailbox, agentId, works)
-      : { people: [], routine: this.#tasks.isRoutineThreadId(threadId) };
+    const asker = ownWorkAsker(
+      (agent, turn) => this.#mailbox.turnWork(agent, turn),
+      this.#hooks.turnOrigins,
+      agentId,
+      turnId,
+    );
+    const known = asker.routine || asker.people.length > 0;
+    if (known || this.#mailbox.turnWork(agentId, turnId).length > 0 || this.#hooks.turnOrigins(turnId).length > 0)
+      return asker;
+    const taskId = this.#tasks.taskForThread(threadId);
+    const onlyRoutine =
+      taskId !== null && this.#tasks.isRoutineThread(taskId) && !this.#mailbox.taskHasSender(taskId, () => true);
+    return { people: [], routine: onlyRoutine };
   }
 
   #requestersOf(

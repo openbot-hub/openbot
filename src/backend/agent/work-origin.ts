@@ -163,34 +163,34 @@ export interface WorkAsker {
 }
 
 export function ownWorkAsker(
-  sources: Pick<WorkOriginSources, "turnWork">,
+  turnWork: WorkOriginSources["turnWork"],
+  turnOrigins: (turnId: string) => readonly string[],
   agentId: string,
-  works: readonly (TurnWork | null)[],
+  turnId: string,
 ): WorkAsker {
   const nobody: WorkAsker = { people: [], routine: false };
   const people = new Set<string>();
-  const seen = new Set<string>();
-  const pending = [...works];
+  const turns = new Set([turnId]);
   let routine = false;
-  for (const work of pending) {
-    if (!work || work.outside || work.startedItself || work.channelId !== null || work.channelAnswerTaskId !== null)
-      return nobody;
-    if (work.sender.kind === "routine") {
-      routine = true;
-      continue;
+  for (const turn of turns) {
+    const works = turnWork(agentId, turn);
+    const origins = works.length > 0 ? [] : turnOrigins(turn);
+    if (works.length === 0 && origins.length === 0) return nobody;
+    for (const origin of origins) turns.add(origin);
+    for (const work of works) {
+      if (!work || work.outside || work.startedItself || work.channelId !== null || work.channelAnswerTaskId !== null)
+        return nobody;
+      if (work.sender.kind === "routine") {
+        routine = true;
+      } else if (work.sender.kind === "user") {
+        const person = work.senderMemberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+        if (isMcpTaskSender(person)) return nobody;
+        people.add(person);
+      } else {
+        if (work.sender.agentId !== agentId || work.sourceTurnId === null) return nobody;
+        turns.add(work.sourceTurnId);
+      }
     }
-    if (work.sender.kind === "user") {
-      const person = work.senderMemberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
-      if (isMcpTaskSender(person)) return nobody;
-      people.add(person);
-      continue;
-    }
-    if (work.sender.agentId !== agentId || work.sourceTurnId === null) return nobody;
-    if (seen.has(work.sourceTurnId)) continue;
-    seen.add(work.sourceTurnId);
-    const source = sources.turnWork(agentId, work.sourceTurnId);
-    if (source.length === 0) return nobody;
-    pending.push(...source);
   }
   return { people: [...people], routine: routine && people.size === 0 };
 }

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +29,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { CustomWidgetStore } = await import("../src/backend/custom-widget-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -209,11 +211,32 @@ try {
 
   const linked = await inChat("the chat of Alex continues, linked", ALEX, list, "linked");
   pass("A chat that continues by itself keeps its person", linked.success && onlyAlex(linked.text), linked.text);
+  const nested = await lastCall("the chat of Alex continues and starts a task", 2, () =>
+    say(mark("start_task", { title: "Nested task", brief: widgetCall(list) }, "linked"), ALEX),
+  );
+  pass(
+    "A side thread that a continued chat started keeps the person",
+    nested.success && onlyAlex(nested.text),
+    nested.text,
+  );
   const unlinked = await inChat("the chat of Alex continues, unlinked", ALEX, list, "unlinked");
   pass(
     "A turn with no known person says so and does not say that there are no widgets",
     !unlinked.success && unlinked.text.includes(UNKNOWN),
     unlinked.text,
+  );
+  const routineThread = new AgentThreadStore(database).list(chiefId).find(({ routineId }) => routineId !== null);
+  assert.ok(routineThread, "A routine has a thread.");
+  agents.reopenTask({ agentId: chiefId, taskId: routineThread.taskId });
+  const inRoutineThread = await lastCall("Sam writes in the thread of a routine, unlinked", 1, () =>
+    runCauseEffect(
+      agents.sendMessage({ agentId: chiefId, taskId: routineThread.taskId, text: widgetCall(list, "unlinked") }, SAM),
+    ),
+  );
+  pass(
+    "Work that a person started in the thread of a routine does not get the widgets of other people",
+    !inRoutineThread.success && inRoutineThread.text.includes(UNKNOWN),
+    inRoutineThread.text,
   );
   const teammate = await runCauseEffect(
     agents.createAgentProfile({ name: "Editor", description: "Editor", avatarSeed: "editor", avatarHue: null }),
