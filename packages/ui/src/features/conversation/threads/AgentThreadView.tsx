@@ -6,6 +6,7 @@ import type {
   AgentTaskHold,
   AttachmentSummary,
   AvatarColor,
+  ConversationMessageSender,
   DraftAttachment,
   InstalledSkill,
   QueueDelivery,
@@ -48,7 +49,7 @@ import { agentActivityExitDuration } from "@openbot/ui/features/conversation/act
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { type ChangeMarkerActions, ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
-import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
+import { type ChatMessageAuthor, ChatMessageRow, messageSide } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
@@ -273,7 +274,8 @@ export interface AgentThreadQueue {
 
 export interface AgentThreadChannel {
   name: string;
-  member: (message: AgentMessage) => { id: string; name: string } | undefined;
+  member: (message: AgentMessage) => ConversationMessageSender | undefined;
+  author: (member: ConversationMessageSender) => ChatMessageAuthor;
 }
 
 export interface AgentThreadViewProps {
@@ -868,8 +870,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const author = (message: AgentMessage): ChatMessageAuthor => {
     if (message.meetSpeaker) return { kind: "member", name: message.meetSpeaker, avatarSeed: message.meetSpeaker };
-    const member = props.channel?.member(message);
-    if (member) return { kind: "member", name: member.name, avatarSeed: member.id };
+    const channel = props.channel;
+    const member = channel?.member(message);
+    if (channel && member) return channel.author(member);
     if (message.author === "you") {
       const style = props.channel ? "classic" : (props.bubbleStyle ?? "classic");
       return ownMessageAuthor({
@@ -1402,12 +1405,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     facts,
                   };
                 };
+                const showAuthor = () => showsAuthor(message()) || (props.channel ? false : undefined);
                 const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
                 const opensRun = createMemo((): "agent" | "user" | undefined => {
                   const current = message();
                   if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
                   if (!stepsInMenu() && props.stepsAbove?.(current.id)) return undefined;
-                  return author(current).kind === "agent" ? "agent" : "user";
+                  return messageSide(author(current));
                 });
                 createEffect(
                   () => ({ id: message().id, kind: opensRun() ?? false }),
@@ -1425,7 +1429,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     if (known !== undefined) return known || undefined;
                     if (!continuesRunIds().has(next.id)) return undefined;
                     if (next.uiBlock !== undefined && next.questionPrompt === undefined) return undefined;
-                    return author(next).kind === "agent" ? "agent" : "user";
+                    return messageSide(author(next));
                   }
                   return liveCardContinuesRun() ? "agent" : undefined;
                 };
@@ -1521,7 +1525,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           <ChatMessageRow
                             message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                             author={author(message())}
-                            showAuthor={showsAuthor(message()) ? true : undefined}
+                            showAuthor={showAuthor()}
                             showFull={props.showFullMessage?.(message())}
                             agents={props.agents}
                             skills={props.skills}

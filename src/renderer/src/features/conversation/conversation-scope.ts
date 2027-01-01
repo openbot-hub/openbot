@@ -1034,9 +1034,9 @@ export function createConversationViewScope(props: ConversationProps) {
   const viewIsMounted = createScopeGuard();
   let attachmentPicker: HTMLInputElement | undefined;
   const ownMessagesBefore = new Map<string, ReadonlySet<string>>();
+  const readerListed = createMemo(() => props.presence.members.some((member) => props.isOwnSender(member.id)));
   const readerKnown = () =>
-    (props.presence.serverId === null || props.presence.serverId === props.server?.id) &&
-    props.presence.members.some((member) => props.isOwnSender(member.id));
+    (props.presence.serverId === null || props.presence.serverId === props.server?.id) && readerListed();
   const ownMessage = (message: AgentMessage) =>
     channel
       ? channel.ownMessage(message)
@@ -4197,6 +4197,7 @@ export function createConversationViewScope(props: ConversationProps) {
     panelTeammateThread,
     shownSubagentId,
     shownTeammateThread,
+    readerListed,
     toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,
