@@ -32,6 +32,17 @@ export const schedules = {
     place: "برلين",
     elsewhere: "لشبونة",
   },
+  cs: {
+    joined: "Zítra můj vlak přijede do Berlína ve 14:20 a ve 13:35 se v Berlíně sejdu s Kaiem.",
+    another: ["Moje letadlo přistane v Brně zítra ve 14:20.", "Zítra ve 13:35 mám v Brně schůzku."],
+    arrival: "Můj vlak přijede do Berlína zítra ve 14:20.",
+    meeting: "Zítra ve 13:35 se v Berlíně sejdu s Kaiem.",
+    message: "Váš vlak přijede 45 minut po začátku schůzky.",
+    draft: "Můžeme se sejít až po příjezdu mého vlaku?",
+    tentative: "Možná se zítra ve 13:35 v Berlíně sejdu s Kaiem.",
+    place: "Berlíně",
+    elsewhere: "Lisabonu",
+  },
   de: {
     joined: "Morgen kommt mein Zug um 14:20 Uhr in Berlin an und ich treffe Kai um 13:35 Uhr in Berlin.",
     another: ["Ich komme morgen um 14:20 in München an.", "Ich habe morgen um 13:35 einen Termin in München."],
@@ -185,6 +196,20 @@ export const schedules = {
     tentative: "Belki yarın saat 13:35'te Berlin'de Kai ile buluşurum.",
     place: "Berlin",
     elsewhere: "Lizbon",
+  },
+  uz: {
+    joined: "Ertaga poyezdim soat 14:20 da Berlinga yetib boradi va soat 13:35 da Berlinda Kay bilan uchrashaman.",
+    another: [
+      "Samolyotim ertaga soat 14:20 da Toshkentga qoʻnadi.",
+      "Ertaga soat 13:35 da Toshkentda uchrashuvim bor.",
+    ],
+    arrival: "Poyezdim ertaga soat 14:20 da Berlinga yetib boradi.",
+    meeting: "Ertaga soat 13:35 da Berlinda Kay bilan uchrashaman.",
+    message: "Poyezdingiz uchrashuv boshlanganidan 45 daqiqa keyin yetib boradi.",
+    draft: "Poyezdim yetib borgandan keyin uchrasha olamizmi?",
+    tentative: "Ehtimol, ertaga soat 13:35 da Berlinda Kay bilan uchrasharman.",
+    place: "Berlin",
+    elsewhere: "Lissabon",
   },
   zh: {
     joined: "明天我的火车14点20分到达柏林，但我13点35分在柏林和凯见面。",

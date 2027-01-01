@@ -35,6 +35,13 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
     if (lastTwo >= 11) return "many";
     return "other";
   },
+  cs: (count) => {
+    const absolute = Math.abs(count);
+    if (!Number.isInteger(absolute)) return "many";
+    if (absolute === 1) return "one";
+    if (absolute >= 2 && absolute <= 4) return "few";
+    return "other";
+  },
   de: (count) => (Math.abs(count) === 1 ? "one" : "other"),
   es: romancePlural,
   fr: (count) => (count >= 0 && count < 2 ? "one" : "other"),
@@ -53,6 +60,7 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
   pt: (value) => romancePlural(value, true),
   ru: (value) => slavicPlural(value, true),
   tr: english,
+  uz: english,
   zh: invariant,
 };
 
@@ -62,12 +70,7 @@ function intlRules(locale: string): Intl.PluralRules | undefined {
   if (typeof Intl === "undefined" || typeof Intl.PluralRules !== "function") return undefined;
   const cached = rulesByLocale.get(locale);
   if (cached) return cached;
-  let rules: Intl.PluralRules;
-  try {
-    rules = new Intl.PluralRules(locale);
-  } catch {
-    rules = new Intl.PluralRules("en");
-  }
+  const rules = new Intl.PluralRules(locale);
   rulesByLocale.set(locale, rules);
   return rules;
 }

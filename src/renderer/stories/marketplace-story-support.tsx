@@ -1,4 +1,5 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
+import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import {
   AVATAR_HUES,
   type ClientAgentSummary,
@@ -31,6 +32,10 @@ import {
   X_APP_ID,
 } from "@openbot/ui/features/marketplace/marketplace-model";
 import {
+  STORY_MARKETPLACE_AGENTS,
+  STORY_MARKETPLACE_SKILLS,
+} from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import {
   createMarketplaceNavigation,
   type MarketplaceNavigation,
 } from "@openbot/ui/features/marketplace/marketplace-view";
@@ -38,21 +43,22 @@ import { McpConnectDialog } from "@openbot/ui/features/settings/McpConnectDialog
 import type { McpConnectSubject } from "@openbot/ui/features/settings/McpConnectShell";
 import type { MarketplacePluginApp } from "@openbot/ui/features/settings/marketplace-plugins";
 import { currentText } from "@openbot/ui/text";
-import type { JSX } from "@solidjs/web";
 import { createSignal, createStore, onSettled, Show, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import { McpServerControls } from "../src/features/servers/McpServerControls";
 import { McpServerForm } from "../src/features/servers/McpServerForm";
 import type { McpPanelSignInApp } from "../src/features/servers/McpSignInAppSection";
-import { createMcpSignInChecks, type McpServerTools } from "../src/features/servers/mcp-server-tools";
+import {
+  createMcpServerTest,
+  createMcpSignInChecks,
+  type McpServerTools,
+} from "../src/features/servers/mcp-server-tools";
 import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin-catalog";
 import {
   STORY_AGENT_SUMMARIES,
   STORY_MARKETPLACE_AGENT_DETAILS,
-  STORY_MARKETPLACE_AGENTS,
   STORY_MARKETPLACE_PLUGINS,
   STORY_MARKETPLACE_SKILL_DETAILS,
-  STORY_MARKETPLACE_SKILLS,
   STORY_MCP_SERVERS,
 } from "../src/preview/fixtures";
 import { CONNECTED_CONNECTOR_DETAILS, STORY_CONNECTOR_DETAILS, storyConnectorSet } from "./connector-fixtures";
@@ -272,9 +278,14 @@ function startSkills(agents: readonly ClientAgentSummary[]): Record<string, Inst
   return skills;
 }
 
-type HeldState = "connected" | "signInNeeded";
+type HeldState = "connected" | "signInNeeded" | "keyMissing";
 
 const STORY_SIGN_IN_CALLBACK = "http://127.0.0.1:47823/mcp/callback";
+
+function storyAppServers(id: string | undefined): McpServerConfig[] {
+  const [server] = STORY_MCP_SERVERS;
+  return id && server ? [{ ...server, id }] : [];
+}
 
 export interface StoryProps {
   member?: boolean;
@@ -291,10 +302,8 @@ export interface StoryProps {
   noSkills?: boolean;
   signInAppNeeded?: boolean;
   dialogSkill?: string;
-  agentStates?: Readonly<Record<string, "added" | "update">>;
   xAgent?: boolean;
   startServers?: readonly McpServerConfig[];
-  children?: (context: { model: MarketplaceModel; nav: MarketplaceNavigation }) => JSX.Element;
 }
 
 const X_LISTING: MarketplaceAgentDetail = {
@@ -339,7 +348,7 @@ function storyXApp(agent: MarketplaceAgent | null): MarketplaceApp {
     category: "productivity",
     status: agent ? "connected" : "idle",
     agent,
-    extensionUrl: X_EXTENSION_URL,
+    extensionUrl: CHROME_EXTENSION_URL,
   };
 }
 
@@ -348,7 +357,7 @@ const APPLE_APPS = MARKETPLACE_PLUGINS.filter((plugin) => plugin.slug === "apple
 const FIRST_HELD: Readonly<Record<string, HeldState>> = { [STORY_MARKETPLACE_PLUGINS[0]?.slug ?? ""]: "connected" };
 
 function storyConnection(
-  name: string,
+  { name, auth }: Pick<MarketplacePluginApp["server"], "name" | "auth">,
   held: HeldState | undefined,
   accounts: readonly MarketplaceAppAccount[] | undefined,
 ): MarketplaceAppConnection {
@@ -365,6 +374,8 @@ function storyConnection(
     signInNeeded,
     accounts: held ? [{ id: `${name}-row`, name, signInNeeded, signedIn: true, renamable: false }] : [],
     multipleAccounts: false,
+    keySaved: held === "connected" && auth?.[0]?.kind === "key",
+    withoutKey: held === "keyMissing" ? "missing" : undefined,
   };
 }
 
@@ -372,6 +383,15 @@ function pluginStatus(held: HeldState | undefined): MarketplaceApp["status"] {
   if (held === "signInNeeded") return "attention";
   return held ? "connected" : "idle";
 }
+
+const customApp = (server: McpServerConfig): MarketplaceApp => ({
+  kind: "custom",
+  id: `custom:${server.id}`,
+  name: server.name,
+  tagline: server.transport === "stdio" ? server.command : server.url,
+  status: "connected",
+  server,
+});
 
 export function MarketplaceStory(props: StoryProps) {
   const {
@@ -388,10 +408,8 @@ export function MarketplaceStory(props: StoryProps) {
     noSkills,
     signInAppNeeded,
     dialogSkill,
-    agentStates,
     xAgent,
     startServers,
-    children,
   } = untrack(() => ({ ...props }));
   const details = connected ? CONNECTED_CONNECTOR_DETAILS : STORY_CONNECTOR_DETAILS;
   const agents = empty ? [] : STORY_MARKETPLACE_AGENTS;
@@ -421,7 +439,7 @@ export function MarketplaceStory(props: StoryProps) {
     deletedLibrarySkills: string[];
   }>({
     deletedLibrarySkills: [],
-    added: { ...(agentStates ?? { [STORY_MARKETPLACE_AGENTS[1]?.id ?? ""]: "added" }) },
+    added: { [STORY_MARKETPLACE_AGENTS[1]?.id ?? ""]: "added" },
     installed: noSkills ? {} : startSkills(userAgents),
     apps: [
       ...connectorApps,
@@ -442,20 +460,11 @@ export function MarketplaceStory(props: StoryProps) {
           category: plugin.category,
           plugin,
           connections: Object.fromEntries(
-            plugin.apps.map((entry) => [entry.id, storyConnection(entry.server.name, state, listed)]),
+            plugin.apps.map((entry) => [entry.id, storyConnection(entry.server, state, listed)]),
           ),
         };
       }),
-      ...(startServers ?? STORY_MCP_SERVERS.slice(signInAppNeeded ? 1 : 0, signInAppNeeded ? 2 : 1)).map(
-        (server): MarketplaceApp => ({
-          kind: "custom",
-          id: `custom:${server.id}`,
-          name: server.name,
-          tagline: server.transport === "stdio" ? server.command : server.url,
-          status: "connected",
-          server,
-        }),
-      ),
+      ...(startServers ?? STORY_MCP_SERVERS.slice(signInAppNeeded ? 1 : 0, signInAppNeeded ? 2 : 1)).map(customApp),
     ],
     busy: {},
     notice: "",
@@ -496,7 +505,7 @@ export function MarketplaceStory(props: StoryProps) {
         const kept = current?.multipleAccounts ? listed : undefined;
         app.connections = {
           ...app.connections,
-          [appId]: storyConnection(entry?.server.name ?? appId, on ? "connected" : undefined, kept),
+          [appId]: storyConnection(entry?.server ?? { name: appId }, on ? "connected" : undefined, kept),
         };
       }
       settleStatus(app);
@@ -590,14 +599,7 @@ export function MarketplaceStory(props: StoryProps) {
   const customServers = () => state.apps.flatMap((app) => (app.kind === "custom" ? [app.server] : []));
   const putServer = (server: McpServerConfig) =>
     setState((draft) => {
-      const app: MarketplaceApp = {
-        kind: "custom",
-        id: `custom:${server.id}`,
-        name: server.name,
-        tagline: server.transport === "stdio" ? server.command : server.url,
-        status: "connected",
-        server,
-      };
+      const app = customApp(server);
       const index = draft.apps.findIndex((entry) => entry.id === app.id);
       if (index === -1) draft.apps.push(app);
       else draft.apps[index] = app;
@@ -814,6 +816,7 @@ export function MarketplaceStory(props: StoryProps) {
       : {
           form: (form) => <McpServerForm tools={serverTools} id={form.id} onClose={form.onClose} />,
           controls: (controls) => <McpServerControls tools={serverTools} id={controls.id} />,
+          test: (id) => createMcpServerTest({ ...serverTools, servers: () => storyAppServers(id()) }, id),
         },
     runPrompt: fn(),
     copyLink: fn(),
@@ -857,7 +860,6 @@ export function MarketplaceStory(props: StoryProps) {
           />
         )}
       </Show>
-      {children?.({ model, nav })}
     </>
   );
 }

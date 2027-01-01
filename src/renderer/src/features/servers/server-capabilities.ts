@@ -10,6 +10,7 @@ import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-pro
 import { supportsTeamCapability, type TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { LOCAL_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/local-servers-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
@@ -115,11 +116,14 @@ export function serverSupportsCapability(
       capability === "hosted-sites-v1" ||
       capability === "agent-admin-v1" ||
       capability === "agent-host-settings-v1" ||
+      capability === "agent-automation-level-v1" ||
       capability === "agent-backup-models-v1" ||
       capability === "agent-backup-model-effort-v1" ||
       capability === "agent-backup-switch-percent-v1" ||
       capability === "agent-task-limit-v1" ||
       capability === "agent-plan-card-v1" ||
+      capability === "agent-auto-continue-v1" ||
+      capability === "agent-compaction-size-v1" ||
       capability === "agent-email-send-v1" ||
       capability === "agent-builtin-memory-v1" ||
       capability === "agent-defaults-v1" ||
@@ -216,6 +220,7 @@ export function serverSupportsCapability(
       capability === "side-question-v1" ||
       capability === "side-question-threads-v1" ||
       capability === "live-voice-threads-v1" ||
+      capability === "live-voice-languages-v1" ||
       capability === "workflows-github-v1" ||
       capability === "agent-notification-levels-v1" ||
       capability === "notification-rules-v1" ||
@@ -244,6 +249,8 @@ export function serverSupportsCapability(
       capability === "vault-import-v1" ||
       capability === "plugin-catalog-v1" ||
       capability === "outlook-mcp-v1" ||
+      capability === "search-console-mcp-v1" ||
+      capability === "glide-speed-v1" ||
       capability === "agent-waits-v1" ||
       capability === "agent-queue-task-v1" ||
       capability === "background-processes-v1" ||
@@ -260,6 +267,7 @@ export function serverSupportsCapability(
       capability === "workspace-directory-v1" ||
       capability === "studio-history-v1" ||
       capability === "studio-share-v1" ||
+      capability === "studio-apps-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
@@ -296,6 +304,15 @@ export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefine
   return serverCanAdminister(server, "webhook-agent-secret-v1");
 }
 
+export function serverHidesWebhookRoutines(server: ServerSummary | undefined): boolean {
+  return (
+    server?.kind === "remote" &&
+    Boolean(server.role) &&
+    !serverRoleCanAdminister(server) &&
+    serverSupportsCapability(server, "events-v1")
+  );
+}
+
 export function serverSetsWebhookDomain(server: ServerSummary | undefined): boolean {
   return serverCanAdminister(server, "webhook-domain-v1");
 }
@@ -319,6 +336,12 @@ export function relaySignInProviders(server: ServerSummary | undefined): readonl
   return server?.kind === "remote"
     ? providerSignInRelayProviders((capability) => serverSupportsCapability(server, capability))
     : [];
+}
+
+export function serverRunsOnOwnDesktop(server: ServerSummary | undefined): boolean {
+  return (
+    server?.kind === "local" || (server?.role === "owner" && serverSupportsCapability(server, LOCAL_SERVERS_CAPABILITY))
+  );
 }
 
 export function serverRotatesHostKey(server: ServerSummary | undefined): server is ServerSummary {

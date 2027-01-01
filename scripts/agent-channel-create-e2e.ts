@@ -4,12 +4,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
-import { uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { AGENT_PROVIDERS, type AgentEvent, AVATAR_HUES } from "@openbot/contracts/ipc";
+import { UI_API_KEY_SCOPE_FIELD_ID, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { type ToolLog, toolCallHarness } from "./provider-fakes/tool-calls";
+import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-channel-create-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-channel-create-"));
@@ -30,7 +34,7 @@ const { handleChannelAgentTool } = await import("../src/backend/agent/channel-ag
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
-const { API_KEY_FIELD_ID, API_KEY_SCOPE_FIELD_ID, apiKeyFormSpec } = await import("../src/backend/agent/prompts");
+const { API_KEY_FIELD_ID, apiKeyFormSpec } = await import("../src/backend/agent/prompts");
 const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { VaultService } = await import("../src/main/vault-service");
 const { VaultStore } = await import("../src/main/vault-store");
@@ -44,130 +48,47 @@ const PNG = Buffer.from(
   "base64",
 );
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-const held = new Set();
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  setup: `const held = new Set();
 const steered = new Map();
 const delegations = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const callTool = (threadId, turnId, text) => {
-  const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
-  const match = calls.at(-1);
-  const delegated = match && match[1].match(/DELEGATE-([a-z-]+)-(agent-[0-9a-f-]+)/);
+const callFromText = (threadId, turnId, text) => {
+  let call = markedCall(text);
+  const delegated = call && JSON.stringify(call).match(/DELEGATE-([a-z-]+)-(agent-[0-9a-f-]+)/);
   if (delegated) {
     const turn = (delegations.get(delegated[1]) || 0) + 1;
     delegations.set(delegated[1], turn);
-    if (turn === 2)
-      match[1] = JSON.stringify({ __tool: "create_channel", name: delegated[1], memberAgentIds: [delegated[2]] });
-    if (turn > 2) return setTimeout(() => finish(threadId, turnId), 20);
+    if (turn === 2) call = { __tool: "create_channel", name: delegated[1], memberAgentIds: [delegated[2]] };
+    if (turn > 2) call = null;
   }
-  if (!match) return setTimeout(() => finish(threadId, turnId), 20);
-  const id = "tool-" + turnId;
-  waiting.set(id, { threadId, turnId });
-  const { __tool, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
-  return write({
-    id,
-    method: "item/tool/call",
-    params: {
-      threadId,
-      turnId,
-      callId: "call-" + turnId,
-      namespace: "openbot",
-      tool: "tool_call",
-      arguments: { name: "openbot." + __tool, arguments: args },
-    },
-  });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+  if (!call) return setTimeout(() => finish(threadId, turnId), 20);
+  const { __tool, ...args } = call;
+  return callTool(threadId, turnId, __tool, args);
+};`,
+  cases: `case "turn/start": {
+      const turnId = startTurn(message);
+      const text = inputText(message);
       const hold = (text.match(/HOLD-TURN-\\w+/g) || []).find((mark) => !held.has(mark));
-      if (hold) {
-        held.add(hold);
-        const timer = setInterval(() => {
-          if (!existsSync(${JSON.stringify(heldRelease)} + turnId)) return;
-          clearInterval(timer);
-          const input = steered.get(turnId);
-          if (!input) return finish(params.threadId, turnId);
-          const item = { type: "userMessage", id: "user-" + turnId, content: input };
-          write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-          callTool(params.threadId, turnId, input.map((part) => part.text || "").join("\\n"));
-        }, 10);
-        return log({ held: turnId });
-      }
-      return callTool(params.threadId, turnId, text);
+      if (!hold) return callFromText(params.threadId, turnId, text);
+      held.add(hold);
+      const timer = setInterval(() => {
+        if (!require("node:fs").existsSync(${JSON.stringify(heldRelease)} + turnId)) return;
+        clearInterval(timer);
+        const input = steered.get(turnId);
+        if (!input) return finish(params.threadId, turnId);
+        const item = { type: "userMessage", id: "user-" + turnId, content: input };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+        callFromText(params.threadId, turnId, input.map((part) => part.text || "").join("\\n"));
+      }, 10);
+      return log({ held: turnId });
     }
     case "turn/steer": {
       steered.set(params.expectedTurnId, params.input || []);
-      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      return reply(message, { turnId: params.expectedTurnId });
+    }`,
 });
-`;
 
 interface ChannelToolArgs {
   task?: string;
@@ -189,14 +110,8 @@ interface ChannelToolArgs {
   query?: string;
   hue?: number;
   key?: string;
+  confirm?: string;
   quote?: string;
-}
-
-interface ToolLog {
-  held?: string;
-  turnId: string;
-  result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
-  error: unknown;
 }
 
 const report: {
@@ -206,58 +121,12 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function fakeLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
+const fakeLogs = () => readJsonLines<ToolLog & { held?: string }>(fakeLog);
 const toolLogs = () => fakeLogs().filter((entry) => !entry.held);
 const heldTurns = () => fakeLogs().flatMap((entry) => (entry.held ? [entry.held] : []));
 const releaseHeldTurn = () => writeFile(`${heldRelease}${heldTurns().at(-1)}`, "");
 
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const vault = new VaultService({
@@ -274,7 +143,7 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
@@ -293,42 +162,19 @@ const channels = () => agents.channels;
 const channelOf = (channelId: string) => channels().store.get(channelId);
 const memberIds = (channelId: string) => channelOf(channelId).members.map((member) => member.agentId);
 
-function idle(agentId: string) {
-  return waitFor("the chat turn to end", () =>
-    agents
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
-}
+const idle = (agentId: string) => waitForIdle(agents, agentId);
+const { logged, callFromChat: chatCall } = toolCallHarness({ agents, calls: report.calls, toolLogs });
 
-async function logged(name: string, before: number) {
-  const entry = await waitFor(`${name} tool result`, () => toolLogs()[before]);
-  const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
-  report.calls.push({ name, turnId: entry.turnId, success: entry.result?.success ?? null, text });
-  return { success: entry.result?.success === true, text };
-}
+const callText = (tool: string, args: ChannelToolArgs) =>
+  `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
 
-async function callFromChat(
+const callFromChat = (
   name: string,
   agentId: string,
   tool: string,
   args: ChannelToolArgs,
   sender: { id: string; name: string } = PERSON,
-) {
-  const before = toolLogs().length;
-  await runCauseEffect(
-    agents.sendMessage(
-      { agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` },
-      sender,
-    ),
-  );
-  const result = await logged(name, before);
-  await idle(agentId);
-  return result;
-}
-
-const callText = (tool: string, args: ChannelToolArgs) =>
-  `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
+) => chatCall(name, agentId, callText(tool, args), sender);
 
 function threadsIdle(agentId: string) {
   return waitFor("the side thread turns to end", () =>
@@ -412,12 +258,21 @@ try {
     imagePath: "channel.png",
   });
   pass("An icon and an image together are refused", !both.success && both.text.includes("not both"), both.text);
-  const badHue = await callFromChat("create with an unknown hue", lead.id, "create_channel", {
-    name: "launch",
-    memberAgentIds: [lead.id],
-    icon: { name: "megaphone", hue: 31 },
-  });
-  pass("An unknown hue is refused", !badHue.success && channelCount() === 0, badHue.text);
+  for (const hue of [200, 205]) {
+    const badHue = await callFromChat(`create with the unknown hue ${hue}`, lead.id, "create_channel", {
+      name: "launch",
+      memberAgentIds: [lead.id],
+      icon: { name: "megaphone", hue },
+    });
+    pass(
+      `The unknown hue ${hue} is refused with the accepted colors`,
+      !badHue.success &&
+        AVATAR_HUES.every((accepted) => new RegExp(`\\b${accepted} [a-z]+`).test(badHue.text)) &&
+        !badHue.text.includes("null") &&
+        channelCount() === 0,
+      badHue.text,
+    );
+  }
   const miscopied = await callFromChat("create with a miscopied member id", lead.id, "create_channel", {
     name: "launch",
     memberAgentIds: [lead.id, tester.id.slice(0, -1)],
@@ -513,6 +368,19 @@ try {
     iconAgain.text,
   );
 
+  const badIcon = await callFromChat("set an icon with an unknown hue", lead.id, "update_channel", {
+    channelId,
+    icon: { name: "star", hue: 205 },
+  });
+  pass(
+    "An update with an unknown hue names the accepted colors and keeps the icon",
+    !badIcon.success &&
+      badIcon.text.includes("215 blue") &&
+      channelOf(channelId).icon?.name === "code" &&
+      channelOf(channelId).icon?.hue === 245,
+    badIcon.text,
+  );
+
   const noLead = await callFromChat("remove the lead", lead.id, "update_channel", {
     channelId,
     removeMemberAgentIds: [writer.id],
@@ -565,6 +433,16 @@ try {
     name: "x",
   });
   pass("An unknown channel is refused", !unknown.success && unknown.text.includes("list_channels"), unknown.text);
+  const nearId = `${channelId.slice(0, 20)}${channelId[20] === "4" ? "7" : "4"}${channelId.slice(21)}`;
+  const near = await callFromChat("update a near channel ID", lead.id, "update_channel", {
+    channelId: nearId,
+    name: "x",
+  });
+  pass(
+    "A near channel ID names the channel and changes nothing",
+    !near.success && near.text.includes(`has the ID ${channelId}`) && channelOf(channelId).name !== "x",
+    near.text,
+  );
 
   const savedText = { name: channelOf(channelId).name, title: channelOf(channelId).title };
   const astralName = `🏭${"x".repeat(79)}`;
@@ -620,6 +498,27 @@ try {
     renamedLong.text,
   );
 
+  const sendToChannel = (text: string, sender: { id: string; name: string }) =>
+    runCauseEffect(
+      channels().command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: lead.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        sender,
+      ),
+    );
+  const channelTasksEnd = () =>
+    waitFor("the channel tasks to end", () =>
+      channels()
+        .store.tasks(channelId)
+        .every((task) => !["queued", "running", "waiting"].includes(task.state)),
+    );
   const fromChannel = async (
     name: string,
     tool: string,
@@ -629,27 +528,10 @@ try {
     beforeResult?: () => Promise<void>,
   ) => {
     const before = toolLogs().length;
-    await runCauseEffect(
-      channels().command(
-        {
-          type: "send",
-          operationId: randomUUID(),
-          channelId,
-          text: `${CALL_MARK} <<ARGS${rawArgs ?? JSON.stringify({ __tool: tool, ...args })}ARGS>>`,
-          recipientAgentId: lead.id,
-          replyToMessageId: null,
-          attachmentDraftIds: [],
-        },
-        sender,
-      ),
-    );
+    await sendToChannel(`${CALL_MARK} <<ARGS${rawArgs ?? JSON.stringify({ __tool: tool, ...args })}ARGS>>`, sender);
     await beforeResult?.();
     const result = await logged(name, before);
-    await waitFor("the channel tasks to end", () =>
-      channels()
-        .store.tasks(channelId)
-        .every((task) => !["queued", "running", "waiting"].includes(task.state)),
-    );
+    await channelTasksEnd();
     return result;
   };
   const ownChannel = await fromChannel(
@@ -739,21 +621,6 @@ try {
     `${adminInTask.text} ${adminUpdateInTask.text}`,
   );
   const beforeMixedTask = toolLogs().length;
-  const sendToChannel = (text: string, sender: { id: string; name: string }) =>
-    runCauseEffect(
-      channels().command(
-        {
-          type: "send",
-          operationId: randomUUID(),
-          channelId,
-          text,
-          recipientAgentId: lead.id,
-          replyToMessageId: null,
-          attachmentDraftIds: [],
-        },
-        sender,
-      ),
-    );
   const startMixedTask = async (hold: string, tool: string, args: ChannelToolArgs) => {
     const heldBefore = heldTurns().length;
     await sendToChannel(`Plan the week. ${hold}`, MEMBER);
@@ -779,23 +646,13 @@ try {
   };
   await startMixedTask("HOLD-TURN-task", "create_channel", { name: "from-mixed-task", memberAgentIds: [lead.id] });
   const mixedTask = await logged("create from a request of a member and an admin", beforeMixedTask);
-  await waitFor("the mixed channel task to end", () =>
-    channels()
-      .store.tasks(channelId)
-      .every((task) => !["queued", "running", "waiting"].includes(task.state)),
-  );
+  await channelTasksEnd();
   pass(
     "A channel request that a member started cannot use create_channel, also after an admin continues it",
     refusesMember(mixedTask) && channelCount() === countBeforeTask + 2,
     mixedTask.text,
   );
 
-  const channelTasksEnd = () =>
-    waitFor("the channel tasks to end", () =>
-      channels()
-        .store.tasks(channelId)
-        .every((task) => !["queued", "running", "waiting"].includes(task.state)),
-    );
   const ownerMessageId = channels()
     .store.tasks(channelId)
     .flatMap((task) => task.sourceMessageIds)
@@ -919,43 +776,96 @@ try {
   );
   const formArgs = { name: "FORM_TOKEN", title: "Form token" };
   const formKey = "e2e-form-key-6369-b2";
-  const promptsBefore = prompts.length;
-  const fromForm = await fromChannel(
-    "request a key in a channel task",
-    "request_api_key",
-    formArgs,
-    PERSON,
-    undefined,
-    async () => {
-      const prompt = await waitFor("the key form", () =>
-        prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
-      );
-      const spec = apiKeyFormSpec({ ...formArgs, vault: true });
-      assert.ok(spec?.type === "form", "the router would refuse this form");
-      const scope = spec.fields?.find((field) => field.id === API_KEY_SCOPE_FIELD_ID)?.value;
-      const values = {
-        [API_KEY_FIELD_ID]: formKey,
-        ...(scope === undefined ? {} : { [API_KEY_SCOPE_FIELD_ID]: scope }),
-      };
-      await runCauseEffect(
-        agents.respondToPrompt({
-          requestId: prompt.requestId,
-          answers: uiBlockAnswersFromResponse(spec, { actionId: "submit", values }),
-        }),
-      );
-    },
-  );
+  const requestWithForm = (args: { name: string; title: string; replace?: boolean }, key: string) => {
+    const promptsBefore = prompts.length;
+    return fromChannel(
+      `request ${args.name} in a channel task`,
+      "request_api_key",
+      args,
+      PERSON,
+      undefined,
+      async () => {
+        const prompt = await waitFor("the key form", () =>
+          prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
+        );
+        const spec = apiKeyFormSpec({ ...args, vault: true });
+        assert.ok(spec?.type === "form", "the router would refuse this form");
+        const scope = spec.fields?.find((field) => field.id === UI_API_KEY_SCOPE_FIELD_ID)?.value;
+        const values = {
+          [API_KEY_FIELD_ID]: key,
+          ...(scope === undefined ? {} : { [UI_API_KEY_SCOPE_FIELD_ID]: scope }),
+        };
+        await runCauseEffect(
+          agents.respondToPrompt({
+            requestId: prompt.requestId,
+            answers: uiBlockAnswersFromResponse(spec, { actionId: "submit", values }),
+          }),
+        );
+      },
+    );
+  };
+  const fromForm = await requestWithForm(formArgs, formKey);
   pass(
     "request_api_key shows its form in a channel task, and the answer saves the key to the Vault",
     fromForm.success && vaultKey("FORM_TOKEN") === formKey && !fromForm.text.includes(formKey),
     fromForm.text,
   );
 
+  const promptsBeforeSaved = prompts.length;
+  const savedAgain = await callFromChat("request a saved key", lead.id, "request_api_key", {
+    name: "ENV_TOKEN",
+    title: "Env token",
+  });
+  pass(
+    "request_api_key opens no form for a saved key, and gives its path and the reason (#45938)",
+    savedAgain.success &&
+      savedAgain.text.includes('"status":"already_saved"') &&
+      savedAgain.text.includes("replace: true") &&
+      !savedAgain.text.includes(envKey) &&
+      prompts.length === promptsBeforeSaved &&
+      vaultKey("ENV_TOKEN") === envKey,
+    savedAgain.text,
+  );
+  const changedEnvKey = "e2e-env-key-45938-new";
+  const changedByForm = await requestWithForm({ name: "ENV_TOKEN", title: "Env token", replace: true }, changedEnvKey);
+  pass(
+    "request_api_key with replace: true shows the form and changes the saved key (#45938)",
+    changedByForm.success &&
+      changedByForm.text.includes('"status":"saved"') &&
+      vaultKey("ENV_TOKEN") === changedEnvKey &&
+      !changedByForm.text.includes(changedEnvKey),
+    changedByForm.text,
+  );
+
   const saveOwnKey = (name: string, key: string) =>
     runCauseEffect(vault.items.saveApiKey({ name, key }, { id: lead.id, name: lead.name }, true));
   await saveOwnKey("FORM_TOKEN", "e2e-own-key-35833-d4");
+  const listedOverShared = await callFromChat("list an own key over a shared key", lead.id, "list_api_keys", {});
+  const refusedOverShared = await callFromChat("remove one of two keys", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+  });
+  const guessedOverShared = await callFromChat("guess the word for one of two keys", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+    confirm: "FORM_TOKEN",
+  });
+  const confirmWord = /confirm: \\"([^"\\]+)\\"/.exec(refusedOverShared.text)?.[1];
+  pass(
+    "With an own key and a Vault key of one name, the list shows both, and a removal by name deletes nothing (#46224)",
+    listedOverShared.text.split("The Vault also has a key with this name").length === 2 &&
+      !refusedOverShared.success &&
+      refusedOverShared.text.includes("Nothing was deleted") &&
+      confirmWord !== undefined &&
+      !listedOverShared.text.includes(confirmWord) &&
+      !guessedOverShared.success &&
+      guessedOverShared.text === refusedOverShared.text &&
+      refusedOverShared.text.includes("Server settings > Vault") &&
+      vaultKey("FORM_TOKEN") === "e2e-own-key-35833-d4" &&
+      vault.items.sharedApiKeys().some((key) => key.name === "FORM_TOKEN" && key.value === formKey),
+    `${listedOverShared.text}\n${refusedOverShared.text}`,
+  );
   const removedOverShared = await callFromChat("remove an own key over a shared key", lead.id, "remove_api_key", {
     name: "FORM_TOKEN",
+    confirm: confirmWord ?? "",
   });
   pass(
     "Removing an own key says that a Vault key with the same name remains (#35833)",
@@ -990,7 +900,7 @@ try {
   const runner = agents.createRoutine({
     agentId: lead.id,
     name: "Injected",
-    instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "create_channel", name: "from-run", memberAgentIds: [lead.id] })}ARGS>>`,
+    instruction: callText("create_channel", { name: "from-run", memberAgentIds: [lead.id] }),
     active: false,
     timezone: "UTC",
     schedule: { kind: "daily", time: "09:00" },

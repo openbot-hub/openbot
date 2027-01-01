@@ -18,19 +18,17 @@ import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { Duration, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
+import type { EmailSignInFlow } from "./email/email-operations";
 import type { McpHostSignIns } from "./mcp-host-sign-ins";
 import type { ProviderAccountsHost } from "./provider-accounts-host";
 import type { ProviderHostSignIns } from "./provider-host-sign-ins";
 import { HttpError } from "./team-api/http-error";
-
-export type SignInRelayProvider = ProviderSignInRelayProvider;
 
 const SIGN_IN_RELAY_TTL_MS = 10 * 60_000;
 const FLOW_LIMIT = 16;
 const REPLAY_TIMEOUT = Duration.seconds(10);
 const SUCCESS_PAGE_TIMEOUT = Duration.seconds(3);
 const PRINTED_LINK_AGE_MS = 60 * 60_000;
-export type SignInRelayView = SignInRelayStatus;
 
 export interface RelaySignIn {
   key: string;
@@ -132,14 +130,14 @@ export class SignInRelayHost {
     });
   });
 
-  startProvider(memberId: string, provider: SignInRelayProvider, sessionId?: string) {
+  startProvider(memberId: string, provider: ProviderSignInRelayProvider, sessionId?: string) {
     return this.#startProvider(memberId, provider, sessionId);
   }
 
   readonly #startProvider = Effect.fn("SignInRelayHost.startProvider")(function* (
     this: SignInRelayHost,
     memberId: string,
-    provider: SignInRelayProvider,
+    provider: ProviderSignInRelayProvider,
     sessionId?: string,
   ) {
     const { providers } = this.#dependencies;
@@ -182,6 +180,20 @@ export class SignInRelayHost {
     });
   });
 
+  startEmail(memberId: string, address: string, signIn: EmailSignInFlow): { flowId: string; expiresAt: number } {
+    const receive = (query: URLSearchParams) => Effect.sync(() => signIn.receive(query));
+    return this.#open(memberId, {
+      key: `email\n${address.toLowerCase()}`,
+      status: () => {
+        const result = signIn.result();
+        return { pageUrl: signIn.pageUrl, result: result && { toolCount: 0, error: result.error } };
+      },
+      deliver: receive,
+      refuse: receive,
+      cancel: () => signIn.cancel,
+    });
+  }
+
   startReplay(memberId: string, signIn: RelaySignIn): { flowId: string; expiresAt: number } {
     return this.#open(memberId, { ...signIn, deliver: replaySignInCallback, refuse: replaySignInCallback });
   }
@@ -208,7 +220,7 @@ export class SignInRelayHost {
     });
   }
 
-  status(memberId: string, flowId: string): SignInRelayView {
+  status(memberId: string, flowId: string): SignInRelayStatus {
     return view(this.#flow(memberId, flowId));
   }
 
@@ -302,7 +314,7 @@ function linkEndsAt(text: string, end: number): boolean {
   return /[.,;:!?]/.test(next) && (end + 1 === text.length || /[\s<>"'`)\]]/.test(text.charAt(end + 1)));
 }
 
-function view(flow: Flow): SignInRelayView {
+function view(flow: Flow): SignInRelayStatus {
   const { pageUrl, result } = flow.target.status();
   return { authorizeUrl: pageUrl, callback: pageUrl ? loopbackCallback(pageUrl) : null, result };
 }

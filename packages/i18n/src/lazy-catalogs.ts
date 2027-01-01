@@ -33,6 +33,12 @@ const loaders: Record<LoadableLocale, () => Promise<LoadedCatalogs>> = {
       import("./messages/ar/source"),
       import("./messages/ar/format"),
     ),
+  cs: () =>
+    loadCatalogs(
+      import("./messages/cs/index").then((m) => m.cs),
+      import("./messages/cs/source"),
+      import("./messages/cs/format"),
+    ),
   de: () =>
     loadCatalogs(
       import("./messages/de/index").then((m) => m.de),
@@ -116,6 +122,12 @@ const loaders: Record<LoadableLocale, () => Promise<LoadedCatalogs>> = {
       import("./messages/tr/index").then((m) => m.tr),
       import("./messages/tr/source"),
       import("./messages/tr/format"),
+    ),
+  uz: () =>
+    loadCatalogs(
+      import("./messages/uz/index").then((m) => m.uz),
+      import("./messages/uz/source"),
+      import("./messages/uz/format"),
     ),
   zh: () =>
     loadCatalogs(

@@ -233,9 +233,10 @@
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"].app-frame-sidebar-compact
   :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
+    .conversation-panel > .conversation-header,
     .side-panel-overlay > .side-panel-header,
-    .direct-conversation > .direct-conversation-header
+    .direct-conversation > .direct-conversation-header,
+    .app-frame-panes > .payment-due-notice
   ) {
   --conversation-header-shift: max(0px, calc(var(--top-row-tabs-start) - var(--left-panel-width)));
 }
@@ -251,10 +252,7 @@
 .app-window
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"]
-  :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
-    .direct-conversation > .direct-conversation-header
-  ) {
+  :is(.conversation-panel > .conversation-header, .direct-conversation > .direct-conversation-header) {
   max-width: calc(100% - var(--conversation-header-shift, 0px));
   margin-inline-start: var(--conversation-header-shift, 0px);
   transition:
@@ -298,9 +296,10 @@
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"].app-frame-sidebar-closed
   :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
+    .conversation-panel > .conversation-header,
     .side-panel-overlay > .side-panel-header,
-    .direct-conversation > .direct-conversation-header
+    .direct-conversation > .direct-conversation-header,
+    .app-frame-panes > .payment-due-notice
   ) {
   --conversation-header-shift: var(--top-row-tabs-start);
 }
@@ -390,8 +389,7 @@
 :root:not([data-openbot-window-glass])
   .app-window
   > .app-frame-edge-layout
-  .dashboard-header
-  > .dashboard-tab-row
+  :is(.dashboard-header > .dashboard-tab-row, .studio-header > .studio-tab-area)
   > .tab-shape {
   --tab-shape-fill: var(--openbot-bg-canvas);
   display: block;
@@ -445,7 +443,7 @@
     .agent-threads-tab.ui-sliding-tabs-trigger[aria-selected="true"]:not([data-renaming], [data-dragged=""]),
     .agent-threads-switcher.ui-button:not(:hover, [aria-expanded="true"])
   ) {
-  background: transparent;
+  background-color: transparent;
 }
 
 :root:not([data-openbot-window-glass])
@@ -460,8 +458,7 @@
 :root:not([data-openbot-window-glass])
   .app-window
   > .app-frame-edge-layout
-  .side-panel-docked
-  > .side-panel-header:has(> .tab-shape:not([data-hidden]))
+  :is(.side-panel-docked > .side-panel-header, .studio-header > .studio-tab-area):has(> .tab-shape:not([data-hidden]))
   .side-panel-tab[data-selected]:not([data-dragged=""]) {
   background: transparent;
 }
@@ -1629,7 +1626,11 @@
   :root:not([data-openbot-window-glass])
     .app-window
     > .app-frame-edge
-    :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
+    :is(
+      .conversation-panel > .conversation-header,
+      .side-panel-docked > .side-panel-header,
+      .studio-header > .studio-tab-area
+    )
     > .tab-shape {
     transition: none;
   }

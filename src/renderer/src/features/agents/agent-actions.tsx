@@ -11,22 +11,25 @@ import {
   startUndoCountdown,
   type UndoCountdown,
 } from "@openbot/ui/features/agents/AgentDeleteUndoToast";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
-import { toAgentProfile, withoutAgent } from "../../app-message-projection";
+import { withoutAgent } from "../../app-message-projection";
 import { createStoredProfile } from "../../app-stored-values";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useConversation } from "../conversation/conversation-context";
 import { agentConversationKey } from "../conversation/conversation-keys";
+import { startFirstMorning } from "../first-morning/first-morning-store";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { type NewAgentDraft, newAgentInput } from "./agent-create-input";
@@ -39,12 +42,14 @@ const AgentActions = createSimpleContext({
   name: "Agent actions",
   init: () => {
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const { signedInAccount } = useAuth();
     const scopeIsCurrent = createScopeGuard();
     const {
       agentList,
       agentListSettled,
       setAgentList,
       agentSetupOpen,
+      setAgentSetupOpen,
       agentSetupDraft,
       setAgentSetupError,
       creatingAgent,
@@ -91,11 +96,17 @@ const AgentActions = createSimpleContext({
       if (creatingAgent()) return;
       const analytics = desktopAnalytics.scope();
       const submitted = { ...draft };
+      const account = signedInAccount();
+      const server = activeServer();
+      const firstOnJoinedServer = server?.kind === "remote" && agentListSettled() && agentList().length === 0;
       setCreatingAgent(true);
       setAgentSetupError(null);
       try {
         const newAgent = addNewAgent(await requestNewAgent(submitted));
         openCreatedAgent(newAgent.id);
+        setAgentSetupOpen(false);
+        if (firstOnJoinedServer && account)
+          startFirstMorning({ accountId: account.id, serverId: server.id, agentId: newAgent.id });
         const properties = analyticsAgentProperties(newAgent.id);
         analytics.track("agent_action", { action: "create", result: "succeeded", ...(properties ?? {}) });
       } catch (error) {
@@ -142,9 +153,7 @@ const AgentActions = createSimpleContext({
         });
         const { t, errorMessage } = currentText();
         actionToast.error(t("agent.error.duplicateTitle"), {
-          ...{
-            description: errorMessage(error, t("agent.error.duplicateFailed")),
-          },
+          description: errorMessage(error, t("agent.error.duplicateFailed")),
           report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
         throw error;

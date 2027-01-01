@@ -32,6 +32,10 @@ export const messages = {
     one: "{count} adet dosya",
     other: "{count} adet dosya",
   },
+  "files.countMore": {
+    one: "{count}+ adet dosya",
+    other: "{count}+ adet dosya",
+  },
   "files.chatCount": {
     one: "{count} adet sohbet",
     other: "{count} adet sohbet",
@@ -74,6 +78,7 @@ export const messages = {
   "files.library.otherFiles": "Diğer dosyalar",
   "files.library.searchIn": "{name} içinde ara",
   "files.library.empty": "Burada dosya yok",
+  "files.library.leftOut": "Bazı dosyalar gösterilmiyor. Kitaplık en fazla {limit} dosya gösterir.",
   "files.library.recent": "Son",
   "files.library.unsorted": "Klasör dışı",
   "files.library.favorites": "Favoriler",
@@ -133,6 +138,7 @@ export const messages = {
   "files.storage.allFiles": "Bütün dosyalar",
   "files.storage.allFilesOn": "{host} sunucusundaki bütün dosyalar",
   "files.storage.allFilesDescription": "Bütün ajanların ve sohbetlerin dosyaları",
+  "files.storage.leftOut": "Bazı dosyalar gösterilmiyor. Bu liste en fazla {limit} dosya gösterir.",
   "files.storage.openBotOn": "{host} üzerindeki OpenBot",
   "files.storage.measuring": "Boyut hesaplanıyor…",
   "files.storage.measureAgain": "Yeniden ölç",

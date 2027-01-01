@@ -31,15 +31,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .agent-row-agent-status-working .agent-row-thinking-dots i {
-    animation: agent-row-ball-hop 960ms cubic-bezier(0.5, 0, 0.5, 1) infinite;
+    animation: agent-row-ball-hop 960ms step-end infinite;
   }
 
   .agent-row-agent-status-working .agent-row-thinking-dots i:nth-child(2) {
-    animation-delay: 130ms;
+    animation-delay: 120ms;
   }
 
   .agent-row-agent-status-working .agent-row-thinking-dots i:nth-child(3) {
-    animation-delay: 260ms;
+    animation-delay: 240ms;
   }
 }
 
@@ -47,29 +47,62 @@
   animation: none;
 }
 
+.agent-row-agent-status-routine-running::after {
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--openbot-accent-strong);
+  border-top-color: var(--openbot-accent-text);
+  border-right-color: var(--openbot-accent-text);
+  border-radius: var(--openbot-radius-pill);
+  content: "";
+}
+
+.agent-row-agent-status-routine-running svg {
+  width: 9px;
+  height: 9px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-row-agent-status-routine-running::after {
+    animation: ui-spin 1200ms steps(12) infinite;
+  }
+}
+
+.agent-row-agent-status-routine-running.agent-row-agent-status-still::after {
+  animation: none;
+}
+
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons])
+  .agent-row-agent-status-routine-running::after,
+.agent-dock[data-ambient-motion="paused"] .agent-row-agent-status-routine-running::after {
+  animation-play-state: paused;
+}
+
 @keyframes agent-row-ball-hop {
   0%,
-  62%,
+  62.5%,
   100% {
     translate: 0 0;
     scale: 1 1;
   }
 
-  8% {
-    scale: 1.1 0.9;
+  12.5% {
+    translate: 0 -0.81px;
+    scale: 1.08 0.92;
   }
 
-  26% {
+  25% {
     translate: 0 -1.75px;
     scale: 0.94 1.06;
   }
 
-  44% {
-    translate: 0 0;
-    scale: 1.08 0.92;
+  37.5% {
+    translate: 0 -0.43px;
+    scale: 1.05 0.95;
   }
 
-  54% {
-    scale: 0.98 1.02;
+  50% {
+    translate: 0 0;
+    scale: 1.01 0.99;
   }
 }

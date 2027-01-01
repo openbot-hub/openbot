@@ -44,6 +44,7 @@ interface ChannelStoppedTasksProps {
   name: (agentId: string | null) => string;
   onResume: (taskId: string, recipientAgentId: string | null) => Promise<boolean>;
   onCancel?: ((taskId: string) => Promise<boolean>) | undefined;
+  cancelEndsOtherWork?: ((taskId: string) => boolean) | undefined;
   onRetry: (taskId: string, revision: number, type: RetryAction) => Promise<boolean>;
   assignmentLimit?: { limit: number; onLimit: (limit: number) => Promise<boolean> } | undefined;
   pending: boolean;
@@ -125,8 +126,20 @@ function createRetainedRows(rows: () => readonly TaskRow[]) {
   };
 }
 
+export function stoppedTaskReason(
+  task: Pick<ChannelTask, "error"> & Partial<Pick<ChannelTask, "assignmentCount">>,
+  { t, sourceText }: Pick<ReturnType<typeof useText>, "t" | "sourceText">,
+): string | null {
+  if (!task.error) return null;
+  if (task.error === CHANNEL_ASSIGNMENT_LIMIT_ERROR)
+    return task.assignmentCount ? t("channel.stoppedTask.handoffs", { count: task.assignmentCount }) : null;
+  const reason = sourceText(task.error);
+  return reason === t("error.backend.channelTaskStopped") ? null : reason;
+}
+
 export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
-  const { t, format, sourceText } = useText();
+  const text = useText();
+  const { t, format } = text;
   const panelId = `channel-tasks-${createUniqueId()}`;
   const [view, setView] = createSignal<"tasks" | "activity" | null>(null);
   const [cancel, setCancel] = createSignal<Task | null>(null);
@@ -185,15 +198,13 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
   const currentName = (agentId: string) => props.agents.find((agent) => agent.id === agentId)?.name;
   const subject = (task: Task) =>
     markdownPreviewText(withCurrentAgentNames(task.instruction, currentName)) || props.name(task.ownerAgentId);
-  const reason = (task: Task) => {
-    if (task.error !== CHANNEL_ASSIGNMENT_LIMIT_ERROR) return task.error ? sourceText(task.error) : null;
-    return task.assignmentCount ? t("channel.stoppedTask.handoffs", { count: task.assignmentCount }) : null;
-  };
+  const endsOtherWork = (task: Task) => props.cancelEndsOtherWork?.(task.id) ?? false;
   function announce(
     done: Task[],
     action: "resume" | "cancel" | RetryAction,
     agentId: string | null,
     limit: number | undefined,
+    endsRequest: boolean,
   ) {
     const [first] = done;
     if (!first || action === "pause-retry") return;
@@ -202,7 +213,7 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
     const description = limit === undefined ? task : t("channel.stoppedTask.handoffsNow", { count: limit });
     const title =
       action === "cancel"
-        ? t("channel.retry.canceled")
+        ? t(endsRequest ? "channel.retry.requestCanceled" : "channel.retry.canceled")
         : action === "retry-now"
           ? t("channel.retry.retrying", { name: owner })
           : agentId
@@ -222,6 +233,7 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
     locked = true;
     setBusy(true);
     setCancel(null);
+    const endsRequest = action === "cancel" && tasks.some(endsOtherWork);
     const done: Task[] = [];
     try {
       if (limit !== undefined && !(await props.assignmentLimit?.onLimit(limit))) return;
@@ -238,7 +250,7 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
         if (!ok) break;
         done.push(task);
       }
-      if (!disposed) announce(done, action, agentId, limit);
+      if (!disposed) announce(done, action, agentId, limit, endsRequest);
     } finally {
       locked = false;
       setBusy(false);
@@ -246,7 +258,8 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
   }
   const cancelDescription = () => {
     const task = cancel();
-    return task ? `${subject(task)} — ${t("channel.retry.confirm")}` : t("channel.retry.confirm");
+    if (!task) return t("channel.retry.confirm");
+    return `${subject(task)} — ${t(endsOtherWork(task) ? "channel.retry.confirmRequest" : "channel.retry.confirm")}`;
   };
   const canContinue = (tasks: Task[]) =>
     tasks.every((task) => !task.ownerAgentId || props.members.some((member) => member.agentId === task.ownerAgentId));
@@ -262,8 +275,8 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
     if (task.state === "queued") return t("chat.marker.status.queued");
     if (task.state === "cancelled") return t("chat.marker.status.cancelled");
     if (task.retry?.at != null) return t("channel.retry.in", { time: remaining(task.retry.at) });
-    const message = reason(task);
-    if (message && message !== t("error.backend.channelTaskStopped")) return message;
+    const reason = stoppedTaskReason(task, text);
+    if (reason) return reason;
     return task.state === "paused" ? t("channel.retry.paused") : t("chat.taskList.stopped");
   };
   function Subject(input: { task: Task }) {

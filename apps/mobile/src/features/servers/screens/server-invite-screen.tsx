@@ -2,13 +2,13 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { PERMANENT_INVITE_EXPIRES_AT_MS } from "@openbot/contracts/invite-links";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { runTeamEffect } from "@openbot/team-client";
-import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { Share } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { copyValue } from "@/features/servers/components/openbot-mcp-parts";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { SERVER_ROLE_KEYS, SERVER_ROLE_LABEL_KEYS } from "@/features/servers/model/server-role";
 import { useServerMembers } from "@/features/servers/model/use-server-members";
@@ -19,6 +19,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
+import { organizationExcludesGuests } from "@/features/workspace/model/server-status";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -54,6 +55,7 @@ export function ServerInviteScreen() {
     invites,
     pendingInvites,
     activeMembers,
+    countedMembers,
     memberLimit,
     membersFull,
     action,
@@ -97,7 +99,6 @@ export function ServerInviteScreen() {
 
   function invite() {
     setInviteFailure(undefined);
-    let failure: unknown;
     void perform(async () => {
       try {
         if (method === "email") {
@@ -113,48 +114,28 @@ export function ServerInviteScreen() {
           );
         }
       } catch (cause) {
-        failure = cause;
+        setInviteFailure(cause);
         throw cause;
       }
-    }).then((done) => {
-      if (!done && failure !== undefined) setInviteFailure(failure);
     });
   }
 
   function revoke(inviteId: string) {
-    let failure: unknown;
     void perform(async () => {
       try {
         await runTeamEffect(teamDirectory.revokeInvite(inviteId));
       } catch (cause) {
-        failure = cause;
+        const text = currentText();
+        showFailureAlert(
+          cause,
+          "team",
+          text.t("mobile.server.members.revokeFailedTitle"),
+          text.errorMessage(cause, text.t("mobile.server.members.updateFailed")),
+        );
         throw cause;
       }
       if (created?.inviteId === inviteId) setCreated(null);
-    }).then((done) => {
-      if (done || failure === undefined) return;
-      const text = currentText();
-      showFailureAlert(
-        failure,
-        "team",
-        text.t("mobile.server.members.revokeFailedTitle"),
-        text.errorMessage(failure, text.t("mobile.server.members.updateFailed")),
-      );
     });
-  }
-
-  function copy(url: string) {
-    void Clipboard.setStringAsync(url)
-      .then(() => haptics.notification("success"))
-      .catch((error: unknown) => {
-        const text = currentText();
-        showFailureAlert(
-          error,
-          "other",
-          text.t("mobile.server.members.copyFailed"),
-          text.t("mobile.server.members.copyFailedBody"),
-        );
-      });
   }
 
   const createdNote = created
@@ -167,11 +148,13 @@ export function ServerInviteScreen() {
           : t("mobile.server.members.oneTimeCreated", { date: format.date(created.expiresAt, EXPIRY_FORMAT) })
     : null;
 
+  const inviteBlocked = membersFull && !organizationExcludesGuests(server);
+
   return (
     <SettingsContent>
       <SheetSaveAction
         dirty={method !== "email" || email.trim() !== ""}
-        canSave={(method !== "email" || Boolean(normalizedEmail)) && !permanentLimitReached && !membersFull}
+        canSave={(method !== "email" || Boolean(normalizedEmail)) && !permanentLimitReached && !inviteBlocked}
         pending={action.isPending}
         label={method === "email" ? t("mobile.server.members.send") : t("mobile.server.members.create")}
         pendingLabel={t("mobile.server.members.inviting")}
@@ -180,6 +163,18 @@ export function ServerInviteScreen() {
       <SettingsSection title={t("mobile.server.members.inviteWith")}>
         {(["email", "link", "permanent"] as const).map((choice) => {
           const Icon = METHOD_TEXT[choice].icon;
+          const supportingText =
+            server.organization !== undefined
+              ? choice === "email"
+                ? t("mobile.server.organization.emailHint")
+                : choice === "permanent"
+                  ? `${t("mobile.server.members.permanentHint", { limit: INPUT_LIMITS.maxPermanentInvites })} ${t("mobile.server.organization.linkHint")}`
+                  : t("mobile.server.organization.linkHint")
+              : choice === "email"
+                ? t("mobile.server.members.emailHint")
+                : choice === "permanent"
+                  ? t("mobile.server.members.permanentHint", { limit: INPUT_LIMITS.maxPermanentInvites })
+                  : t("mobile.server.members.linkHint");
           return (
             <SettingsRow
               key={choice}
@@ -187,13 +182,7 @@ export function ServerInviteScreen() {
               disabled={action.isPending}
               disclosure={false}
               leading={<Icon size={20} color={muted} />}
-              supportingText={
-                choice === "email"
-                  ? t("mobile.server.members.emailHint")
-                  : choice === "permanent"
-                    ? t("mobile.server.members.permanentHint", { limit: INPUT_LIMITS.maxPermanentInvites })
-                    : t("mobile.server.members.linkHint")
-              }
+              supportingText={supportingText}
               trailing={choice === method ? <Check size={18} color={accent} /> : null}
               onPress={() => choose(choice)}
             >
@@ -218,13 +207,13 @@ export function ServerInviteScreen() {
             if (inviteFailure !== undefined) setInviteFailure(undefined);
           }}
           onSubmitEditing={() => {
-            if (normalizedEmail && !membersFull && !action.isPending) invite();
+            if (normalizedEmail && !inviteBlocked && !action.isPending) invite();
           }}
         />
       ) : null}
       <SettingsSection
         footer={
-          membersFull
+          inviteBlocked
             ? server.planRaisesMemberLimit === true
               ? t(
                   server.role === "owner" ? "mobile.server.members.planFull" : "mobile.server.members.planFullAskOwner",
@@ -234,7 +223,7 @@ export function ServerInviteScreen() {
             : permanentLimitReached
               ? t("mobile.server.members.permanentLimit")
               : activeMembers
-                ? t("mobile.server.members.limitCount", { count: activeMembers.length, limit: memberLimit })
+                ? t("mobile.server.members.limitCount", { count: countedMembers?.length ?? 0, limit: memberLimit })
                 : undefined
         }
       >
@@ -279,7 +268,7 @@ export function ServerInviteScreen() {
               {created.inviteUrl}
             </Typography.Paragraph>
           </SettingsRow>
-          <SettingsRow disclosure={false} disabled={inviteUsed} onPress={() => copy(created.inviteUrl)}>
+          <SettingsRow disclosure={false} disabled={inviteUsed} onPress={() => copyValue(created.inviteUrl)}>
             <Typography.Paragraph className="text-accent">{t("mobile.server.members.copyLink")}</Typography.Paragraph>
           </SettingsRow>
           <SettingsRow

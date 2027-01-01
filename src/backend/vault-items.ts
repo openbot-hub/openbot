@@ -80,6 +80,7 @@ export interface VaultTypedLogin {
   origin: string;
   username: string;
   password: string;
+  keepOtherPassword?: true;
 }
 
 export interface VaultAgent {
@@ -120,6 +121,7 @@ export interface VaultItems {
   reload(): Effect.Effect<VaultStatus>;
   apiKeys(agentId: string): VaultAgentKey[];
   sharedApiKeys(): Omit<VaultAgentKey, "own">[];
+  apiKeyAgentIds(): string[];
   hasCards(agentId: string): boolean;
   hasContacts(agentId: string): boolean;
   listForAgent(agentId: string): {
@@ -140,7 +142,7 @@ export interface VaultItems {
   saveLogin(
     login: VaultTypedLogin,
     agent: VaultAgent,
-  ): Effect.Effect<VaultAgentResult & { created: boolean; changed: boolean }, PasswordVaultError>;
+  ): Effect.Effect<VaultAgentResult & { created: boolean; changed: boolean; keptOther?: true }, PasswordVaultError>;
   saveApiKey(
     apiKey: VaultAgentApiKey,
     agent: VaultAgent,

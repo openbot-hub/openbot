@@ -38,6 +38,7 @@ const TARGET_TOOLS = new Set([
   "hover",
   "scroll",
   "select_option",
+  "fill_date",
   "set_checked",
   "upload_files",
   "wait_for",
@@ -49,11 +50,50 @@ function refTarget(ref: string): DynamicRecord {
 
 const CSS_NTH = /^(.+?)\s*>>\s*nth=(\d+)$/su;
 
+function coerceTargetRecord(value: DynamicRecord): DynamicRecord {
+  let coerced: DynamicRecord = value;
+  for (const field of ["revision", "x", "y", "nth"] as const) {
+    const raw = coerced[field];
+    if (typeof raw === "string" && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/u.test(raw.trim())) {
+      const parsed = Number(raw.trim());
+      if (Number.isFinite(parsed)) coerced = { ...coerced, [field]: parsed };
+    }
+  }
+  if (coerced.exact === "true" || coerced.exact === "false") {
+    coerced = { ...coerced, exact: coerced.exact === "true" };
+  }
+  return coerced;
+}
+
+function coerceSecretToolTargets(tool: string, args: DynamicRecord): DynamicRecord {
+  if (tool !== "submit_secret" && tool !== "fill_card") return args;
+  let next = args;
+  if (isDynamicRecord(next.submitTarget)) next = { ...next, submitTarget: coerceTargetRecord(next.submitTarget) };
+  if (Array.isArray(next.targets))
+    next = {
+      ...next,
+      targets: next.targets.map((target) => (isDynamicRecord(target) ? coerceTargetRecord(target) : target)),
+    };
+  else if (isDynamicRecord(next.targets))
+    next = {
+      ...next,
+      targets: Object.fromEntries(
+        Object.entries(next.targets).map(([key, target]) => [
+          key,
+          isDynamicRecord(target) ? coerceTargetRecord(target) : target,
+        ]),
+      ),
+    };
+  return next;
+}
+
 function repairTarget(value: unknown): DynamicRecord | undefined {
   const target = targetForm(value);
-  if (target?.kind !== "css" || typeof target.selector !== "string" || target.nth !== undefined) return target;
-  const nth = CSS_NTH.exec(target.selector.trim());
-  return nth ? { ...target, selector: nth[1], nth: Number(nth[2]) } : target;
+  if (!target) return undefined;
+  const coerced = coerceTargetRecord(target);
+  if (coerced.kind !== "css" || typeof coerced.selector !== "string" || coerced.nth !== undefined) return coerced;
+  const nth = CSS_NTH.exec(coerced.selector.trim());
+  return nth ? { ...coerced, selector: nth[1], nth: Number(nth[2]) } : coerced;
 }
 
 function targetForm(value: unknown): DynamicRecord | undefined {
@@ -110,6 +150,9 @@ function repairFields(tool: string, fields: DynamicRecord): DynamicRecord {
     const flag = typeof replace === "boolean" ? replace : clear;
     if (typeof flag === "boolean") args = { ...rest, mode: flag ? "replace" : "append" };
   }
+  if (tool === "set_environment" && (args.reducedMotion === "true" || args.reducedMotion === "false")) {
+    args = { ...args, reducedMotion: args.reducedMotion === "true" };
+  }
   if (tool === "wait_for") {
     const { snapshot: _snapshot, state, condition, ...named } = args;
     const redundant = typeof condition === "string" && named[condition] !== undefined;
@@ -141,7 +184,8 @@ function repairFields(tool: string, fields: DynamicRecord): DynamicRecord {
 }
 
 export function repairBrowserToolInput(tool: string, value: unknown): { value: unknown } {
-  if (!isDynamicRecord(value) || SECRET_TOOLS.has(tool)) return { value };
+  if (!isDynamicRecord(value)) return { value };
+  if (SECRET_TOOLS.has(tool)) return { value: coerceSecretToolTargets(tool, value) };
   let args = value;
   const wrapped = args.arguments;
   if (

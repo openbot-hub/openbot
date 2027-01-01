@@ -13,6 +13,7 @@ import {
 } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
 import { measuredRowsWritten, measureRows } from "./measured-account-live";
+import { compactSql, outcome } from "./probe-outcome";
 
 export { HostState };
 
@@ -77,7 +78,6 @@ export type ProbeRequest =
   | { op: "state"; hostId: string }
   | { op: "writes"; hostId: string }
   | { op: "host-state-retry" }
-  | { op: "minute-cron" }
   | { op: "session-start"; userId: string; hostId: string; authSessionHash: string }
   | { op: "session-ticket"; sessionId: string; signedInTokenHash: string }
   | { op: "end-session"; userId: string; sessionId: string }
@@ -96,15 +96,13 @@ interface ProbeOptions {
   failInvalidate?: boolean;
   laggingReplica?: boolean;
   hostReads?: boolean;
+  truthSource?: "d1" | "object";
 }
 
 const listingCalls = { reads: 0, fills: 0 };
+const hostStateCalls = { invalidates: 0 };
 
 const HOST_STATE_RETRY_TARGETS = JSON.stringify(["host-state:"]);
-
-function compactSql(sql: string): string {
-  return sql.replace(/\s+/g, " ").trim();
-}
 
 class CountedStatement implements D1PreparedStatement {
   constructor(
@@ -259,6 +257,10 @@ function countedListings(store: HostStateStore): HostStateStore {
       if (entries.listing) listingCalls.fills += 1;
       return store.fill(hostId, generation, now, entries);
     },
+    invalidate: (hostId, scope) => {
+      hostStateCalls.invalidates += 1;
+      return store.invalidate(hostId, scope);
+    },
   };
 }
 
@@ -279,18 +281,7 @@ async function pendingRetries(env: ProbeEnv, hostId?: string): Promise<number> {
   return row?.pending ?? 0;
 }
 
-async function outcome<A>(operation: Effect.Effect<A, object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return {
-    ok: false as const,
-    code: "code" in failure ? String(failure.code) : failure.constructor.name,
-    status: "status" in failure ? Number(failure.status) : null,
-  };
-}
-
-function ticketEpoch(ticket: string): number | null {
+export function ticketEpoch(ticket: string): number | null {
   const epoch = decodeJwt(ticket).authEpoch;
   return typeof epoch === "number" ? epoch : null;
 }
@@ -419,19 +410,17 @@ async function run(
       const result = await outcome(plane.licenseChanged(request.ownerUserId));
       return result.ok ? { ok: true } : result;
     }
-    case "minute-cron": {
-      const result = await outcome(
-        retryPendingHostStateInvalidations(
-          { DB: database, ...(env.HOST_STATE ? { HOST_STATE: env.HOST_STATE } : {}), HOST_STATE_MODE: options.mode },
-          options.clock,
-        ),
-      );
-      return result.ok ? { ok: true, pending: await pendingRetries(env) } : result;
-    }
     case "host-state-retry": {
       const result = await outcome(
         retryPendingHostStateInvalidations(
-          { DB: database, ...(env.HOST_STATE ? { HOST_STATE: env.HOST_STATE } : {}), HOST_STATE_MODE: options.mode },
+          {
+            DB: database,
+            ...(env.HOST_STATE ? { HOST_STATE: env.HOST_STATE } : {}),
+            HOST_STATE_MODE: options.mode,
+            ...(options.truthSource === "object"
+              ? { HOST_TRUTH_SOURCE: "object", HOST_TRUTH_MODE: "read", TICKET_TRUTH_MODE: "read" }
+              : {}),
+          },
           options.clock,
         ),
       );
@@ -453,9 +442,11 @@ export default {
     hostCalls.length = 0;
     listingCalls.reads = 0;
     listingCalls.fills = 0;
+    hostStateCalls.invalidates = 0;
     const hostDisplay = hostReads
       ? hostD1DisplayReads({ DB: database, HOST_DB: hostReads, HOST_D1_MODE: "read" }) !== database
       : false;
+    const objectSource = body.options.truthSource === "object";
     const plane = new RemoteControlPlane(
       {
         DB: database,
@@ -465,6 +456,7 @@ export default {
         REMOTE_SIGNAL_URL: "wss://signal.probe.test",
         ...(hostState ? { HOST_STATE: hostState } : {}),
         HOST_STATE_MODE: body.options.mode,
+        ...(objectSource ? { HOST_TRUTH_SOURCE: "object", HOST_TRUTH_MODE: "read", TICKET_TRUTH_MODE: "read" } : {}),
         ...(hostReads ? { HOST_DB: hostReads, HOST_D1_MODE: "read" } : {}),
       },
       {
@@ -473,6 +465,18 @@ export default {
         fetch: async () => new Response(null, { status: 200 }),
         hostState: probeHostState(env, body.options),
         hostCredentials: new HostCredentialCache(),
+        ...(objectSource
+          ? {
+              truthSource: {
+                host: () => Effect.succeed({ state: "unavailable" as const }),
+                session: () => Effect.succeed({ state: "unavailable" as const }),
+                hostSessions: () => Effect.succeed(null),
+                start: () => Effect.succeed({ state: "unavailable" as const }),
+                end: () => Effect.succeed({ state: "unavailable" as const }),
+                copy: () => Effect.void,
+              },
+            }
+          : {}),
       },
     );
     const result = await run(plane, body.request, env, body.options, database);
@@ -484,6 +488,7 @@ export default {
       hostDisplay,
       rowsRead: count.rowsRead,
       listingCalls: { ...listingCalls },
+      hostStateCalls: { ...hostStateCalls },
     });
   },
 };

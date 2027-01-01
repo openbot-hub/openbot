@@ -2,16 +2,20 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { Effect, Fiber, Result } from "effect";
-import { app } from "electron";
+import { app, utilityProcess } from "electron";
 import { PiProcessClosedError, PiRpc } from "../src/backend/pi-rpc";
 import type { LaunchedProcess, ProcessLaunch, ProcessLaunchOptions } from "../src/backend/process-launch";
 import { launchedProcessOutput } from "../src/backend/process-launch-output";
 import { stopWindowsProcessTree } from "../src/backend/windows-process-tree";
 import { forkProcessLauncherHost, ProcessLauncher, type ProcessLauncherHost } from "../src/main/process-launcher";
-import { runOutputCases } from "./process-launcher-e2e-output";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { nodeProgram, runOutputCases } from "./process-launcher-e2e-output";
 
 const reportPath = process.env.PROCESS_LAUNCHER_E2E_REPORT ?? "";
 const hostPath = process.env.PROCESS_LAUNCHER_E2E_HOST ?? "";
+const blockingHostPath = process.env.PROCESS_LAUNCHER_E2E_BLOCKING_HOST ?? "";
+const CHECK_MS = 500;
+const KEPT_MS = 11 * CHECK_MS;
 const SPAWN_SAMPLES = 20;
 const LARGE_OUTPUT_BYTES = 5 * 1024 * 1024;
 
@@ -39,25 +43,16 @@ spawn(process.execPath, ["-e", ${JSON.stringify(ORPHAN_PARENT)}], { stdio: "inhe
 process.stdin.resume();
 `;
 
-function nodeProgram(source: string): ProcessLaunchOptions {
-  return {
-    command: process.execPath,
-    args: ["-e", source],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-  };
-}
-
-interface Outcome {
+export interface Outcome {
   stdout: string;
   stdoutBytes: number;
   stderr: string;
   exit: { code: number | null; signal: NodeJS.Signals | null } | null;
   error: { message: string; code: string | null } | null;
-  exitAfterError: boolean;
 }
 
-function settle(child: LaunchedProcess, settleAfterErrorMs = 300): Promise<Outcome> {
-  const outcome: Outcome = { stdout: "", stdoutBytes: 0, stderr: "", exit: null, error: null, exitAfterError: false };
+function settle(child: LaunchedProcess): Promise<Outcome> {
+  const outcome: Outcome = { stdout: "", stdoutBytes: 0, stderr: "", exit: null, error: null };
   child.stdout.on("data", (chunk: Buffer) => {
     outcome.stdoutBytes += chunk.length;
     if (outcome.stdout.length < 4096) outcome.stdout += chunk.toString();
@@ -68,12 +63,11 @@ function settle(child: LaunchedProcess, settleAfterErrorMs = 300): Promise<Outco
   return new Promise((resolve) => {
     child.once("exit", (code, signal) => {
       outcome.exit = { code, signal };
-      if (outcome.error) outcome.exitAfterError = true;
       resolve(outcome);
     });
     child.once("error", (error) => {
       outcome.error = { message: error.message, code: "code" in error ? String(error.code) : null };
-      setTimeout(() => resolve(outcome), settleAfterErrorMs);
+      setTimeout(() => resolve(outcome), 300);
     });
   });
 }
@@ -119,15 +113,6 @@ function directSpawn(options: ProcessLaunchOptions): LaunchedProcess {
   });
 }
 
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function closeWithin(child: LaunchedProcess, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), timeoutMs);
@@ -149,7 +134,7 @@ async function stopWithOrphanPipe(start: (options: ProcessLaunchOptions) => Laun
   const outcome = await done;
   const stopMs = Number((performance.now() - before).toFixed(1));
   const holderPid = Number(/holder:(\d+)/.exec(outcome.stderr)?.[1] ?? Number.NaN);
-  const holderAliveAtStop = Number.isInteger(holderPid) && processAlive(holderPid);
+  const holderAliveAtStop = Number.isInteger(holderPid) && isProcessAlive(holderPid);
   const closed = closeWithin(child, 10_000);
   if (holderAliveAtStop) process.kill(holderPid);
   return { exit: outcome.exit, stopMs, holderAliveAtStop, closedAfterHolder: await closed, holdMs: ORPHAN_HOLD_MS };
@@ -173,7 +158,7 @@ async function readWithOrphanPipe(start: ProcessLaunch, cancel = false) {
   const waitMs = Math.round(performance.now() - exitTime);
   const pipesClosed = await closed;
   const holder = Number(/holder:(\d+)/.exec(errorText)?.[1]);
-  const holderAlive = Number.isInteger(holder) && processAlive(holder);
+  const holderAlive = Number.isInteger(holder) && isProcessAlive(holder);
   if (holderAlive) process.kill(holder);
   return {
     waitMs,
@@ -214,7 +199,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line", (line
       Effect.runPromise(Effect.result(rpc.request({ type: "get_messages" }, 5_000))),
     ]);
     const holder = Number(answer.holder);
-    const holderAlive = Number.isInteger(holder) && processAlive(holder);
+    const holderAlive = Number.isInteger(holder) && isProcessAlive(holder);
     if (holderAlive) process.kill(holder);
     return {
       holderAlive,
@@ -263,6 +248,53 @@ async function cancelBeforeReady(fallback: boolean) {
       started: [expired, cancelled, retry].filter((child) => child.pid !== undefined).length,
       retryOutput: output.stdout,
     };
+  } finally {
+    launcher.dispose();
+  }
+}
+
+async function silentHost(blockMs: number, waitMs: number, { idle = false, mainStallMs = 0 } = {}) {
+  let forks = 0;
+  let block = () => {};
+  const launcher = new ProcessLauncher(() => {
+    forks += 1;
+    const child = utilityProcess.fork(forks === 1 ? blockingHostPath : hostPath, [], { stdio: "ignore" });
+    block = () => child.postMessage({ kind: "block", ms: blockMs });
+    return {
+      send: (request) => child.postMessage(request),
+      onEvent: (listener) => child.on("message", listener),
+      onExit: (listener) => child.once("exit", listener),
+      kill: () => child.kill(),
+    };
+  }, CHECK_MS);
+  try {
+    const running = launcher.launch(nodeProgram(ORPHAN_PIPE_PROGRAM));
+    let closes = 0;
+    running.on("close", () => {
+      closes += 1;
+    });
+    let errorText = "";
+    running.stderr.on("data", (chunk: Buffer) => {
+      errorText += chunk.toString();
+    });
+    await firstOutput(running);
+    const holder = Number(/holder:(\d+)/.exec(errorText)?.[1]);
+    if (!idle) block();
+    const until = performance.now() + mainStallMs;
+    while (performance.now() < until);
+    await closeWithin(running, waitMs);
+    const { pid } = running;
+    const deadline = performance.now() + 5_000;
+    while (closes > 0 && pid !== undefined && isProcessAlive(pid) && performance.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    const programAlive = pid !== undefined && isProcessAlive(pid);
+    const next = settle(launcher.launch(nodeProgram(EXIT_PROGRAM)));
+    const answered = await Promise.race([
+      next.then(({ stdout }) => stdout === "again"),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000)),
+    ]);
+    if (Number.isInteger(holder) && isProcessAlive(holder)) process.kill(holder);
+    return { forks, closes, signal: running.signalCode, programAlive, answered };
   } finally {
     launcher.dispose();
   }
@@ -320,6 +352,18 @@ async function run() {
     pi: await piWithOrphanPipe(),
   };
 
+  const [hung, slow, idle] = await Promise.all([
+    silentHost(60_000, 20_000),
+    silentHost(4 * CHECK_MS, KEPT_MS),
+    silentHost(0, KEPT_MS, { idle: true }),
+  ]);
+  const silent = {
+    hung,
+    slow,
+    idle,
+    mainStall: await silentHost(0, KEPT_MS, { idle: true, mainStallMs: KEPT_MS }),
+  };
+
   const launcherTiming = await measureSpawns(launcher.launch);
   const directTiming = await measureSpawns(directSpawn);
 
@@ -344,6 +388,7 @@ async function run() {
         pending,
         output,
         orphanPipe,
+        silent,
         timing: { launcher: launcherTiming, direct: directTiming },
       },
       null,

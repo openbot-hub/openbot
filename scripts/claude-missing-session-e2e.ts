@@ -1,24 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary, defaultProviderModel } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  isRecord,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { isRecord } from "../src/backend/protocol";
+import { readJsonLines } from "./complete-lines";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-missing-session-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-missing-session-"));
@@ -26,6 +19,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const spawnLog = join(root, "claude-spawns.jsonl");
 const claudeExecutable = join(root, "claude");
+const promptLog = join(root, "claude-prompts.jsonl");
 const missingList = join(root, "missing-sessions.txt");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,20 +35,9 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.332 (Claude Code)\\n");
-  process.exit(0);
-}
-fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, argv: args }) + "\\n");
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.332",
+  body: `fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, argv: args }) + "\\n");
 const resume = option("--resume");
 const sessionId = resume ?? option("--session-id") ?? randomUUID();
 let missing = [];
@@ -62,7 +45,6 @@ try {
   missing = fs.readFileSync(${JSON.stringify(missingList)}, "utf8").split("\\n").filter(Boolean);
 } catch {}
 const refused = resume !== null && missing.includes(resume);
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const usage = { input_tokens: 0, output_tokens: 0 };
 const refuse = () =>
   process.stdout.write(
@@ -71,143 +53,25 @@ const refuse = () =>
       duration_ms: 0, duration_api_ms: 0, num_turns: 0, total_cost_usd: 0, usage, permission_denials: [] }) + "\\n",
     () => process.exit(1),
   );
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    const initialize = message.type === "control_request" && message.request?.subtype === "initialize";
-    if (refused && !initialize && (message.type === "control_request" || message.type === "user")) return refuse();
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user")
-      write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
-        duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, permission_denials: [] });
-  }
+const turn = () =>
+  write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, permission_denials: [] });`,
+  onMessage: `const initialize = message.type === "control_request" && message.request?.subtype === "initialize";
+    if (message.type === "user" && !refused)
+      fs.appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify({ sessionId, content: JSON.stringify(message.message.content) }) + "\\n");
+    if (refused && !initialize && (message.type === "control_request" || message.type === "user")) return refuse();`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 const report: {
   passed: boolean;
   checks: typeof checks;
   error?: string;
 } = { passed: false, checks };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function claudeSpawns(): { pid: number; resume: string | null; sessionId: string | null }[] {
-  let text = "";
-  try {
-    text = readFileSync(spawnLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => spawnEntry(JSON.parse(line)));
+  return readJsonLines<unknown>(spawnLog).map(spawnEntry);
 }
 
 function spawnEntry(entry: unknown) {
@@ -221,18 +85,8 @@ function spawnEntry(entry: unknown) {
   return { pid, resume: option("--resume"), sessionId: option("--session-id") };
 }
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-async function settle<T>(label: string, read: () => T | null | undefined | false, timeoutMs?: number) {
-  return waitFor(label, read, timeoutMs).catch(() => null);
+async function settle<T>(label: string, read: () => T | null | undefined | false) {
+  return waitFor(label, read).catch(() => null);
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
@@ -246,7 +100,7 @@ const startService = () =>
     browser,
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    clientFactory: (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
 let agents = startService();
 
@@ -265,12 +119,6 @@ function sessionRows(agentId: string) {
 
 function activeSession(agentId: string): string | null {
   return sessionRows(agentId).find((row) => row.state === "active")?.externalSessionId ?? null;
-}
-
-function idle(agentId: string): boolean {
-  return !agents
-    .listQueue(agentId)
-    .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 }
 
 async function send(agentId: string, text: string) {
@@ -296,7 +144,7 @@ async function createLostAgent(name: string) {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor(`the first turn of ${name} to end`, () => idle(agent.id) && activeSession(agent.id));
+  await waitFor(`the first turn of ${name} to end`, () => isIdle(agents, agent.id) && activeSession(agent.id));
   return agent.id;
 }
 
@@ -359,7 +207,7 @@ async function askInChannel(channelId: string, leadId: string, text: string) {
           (item.state === "completed" || item.state === "failed" || item.state === "paused"),
       ),
   );
-  await settle("the channel member to be idle", () => idle(leadId));
+  await settle("the channel member to be idle", () => isIdle(agents, leadId));
   return { state: task?.state ?? null, error: task?.error ?? null };
 }
 
@@ -415,6 +263,128 @@ async function checkChannelRecovery(label: string, channelId: string, leadId: st
   );
 }
 
+const FIRST_CONTACT = "48200000000";
+const SECOND_CONTACT = "48300000000";
+
+async function askFromWhatsApp(agentId: string, contact: string, text: string) {
+  const chat = `${contact}@s.whatsapp.net`;
+  const historyCursors: (string | null)[] = [];
+  agents.messaging.setContextSource((link, origin) =>
+    Effect.sync(() => {
+      historyCursors.push(link.historyCursor);
+      return { workspaceName: null, place: link.title, messages: [], cursor: origin.platformMessageId };
+    }),
+  );
+  const ends: { status: string; answer: string | null; reason: string | null }[] = [];
+  const stopListening = agents.messaging.onActivity((activity) => {
+    if (activity.type === "finished" && activity.link.platformChannelId === chat)
+      ends.push({ status: activity.status, answer: activity.answer, reason: activity.reason ?? null });
+  });
+  try {
+    const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+    agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+    const platformMessageId = randomUUID();
+    const received = await runCauseEffect(
+      agents.messaging.receive({
+        connectionId: connection.connectionId,
+        agentId,
+        platformChannelId: chat,
+        threadKey: "",
+        isDirect: true,
+        title: "Client",
+        text,
+        sourcePaths: [],
+        origin: { authorId: contact, authorName: "Client", platformMessageId },
+        idempotencyKey: `whatsapp:${platformMessageId}`,
+      }),
+    );
+    if (received.status !== "queued") throw new Error(`The WhatsApp message was not queued: ${received.status}.`);
+    const { linkId, threadId } = received.link;
+    await settle(
+      "the WhatsApp request to end",
+      () => ends.length > 0 && mailbox.unresolvedMessagingDeliveries(linkId).length === 0 && isIdle(agents, agentId),
+    );
+    return {
+      ends,
+      historyCursors,
+      linkId,
+      platformMessageId,
+      session: store.database.activeProviderSession(threadId, "claude")?.externalSessionId ?? null,
+    };
+  } finally {
+    stopListening();
+  }
+}
+
+async function checkWhatsAppRecovery(label: string, agentId: string, lost: string) {
+  const spawnsBefore = claudeSpawns().length;
+  const { ends, historyCursors, session } = await askFromWhatsApp(
+    agentId,
+    FIRST_CONTACT,
+    "A WhatsApp message after Claude Code lost the session.",
+  );
+  const spawns = claudeSpawns().slice(spawnsBefore);
+  check(
+    `${label}: the contact gets one answer and no failure`,
+    ends.length === 1 && ends[0]?.status === "completed" && ends[0].answer === "Done.",
+    { ends },
+  );
+  check(
+    `${label}: the new session gets the earlier messages of the chat again`,
+    historyCursors.length === 2 && historyCursors[0] !== null && historyCursors[1] === null,
+    { historyCursors },
+  );
+  check(
+    `${label}: OpenBot tried to resume the lost WhatsApp session once`,
+    spawns.filter((spawn) => spawn.resume === lost).length === 1,
+    { spawns },
+  );
+  check(
+    `${label}: a new Claude session replaces the lost WhatsApp session`,
+    session !== null && session !== lost && UUID.test(session),
+    { session },
+  );
+}
+
+const CONTACT_REQUEST = "Is order 7714 ready?";
+const TEAMMATE_RESULT = "It ships on Friday.";
+
+async function queueTeammateResult(agentId: string, teammateId: string, linkId: string, platformMessageId: string) {
+  const receipt = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: teammateId },
+      messaging: { linkId, platformMessageId, authorId: SECOND_CONTACT, authorName: "Client" },
+      recipientAgentIds: [agentId],
+      text: TEAMMATE_RESULT,
+      sourcePaths: [],
+      expectsReply: false,
+    }),
+  );
+  const deliveryId = receipt.deliveries[0]?.id;
+  if (!deliveryId) throw new Error("The teammate result has no delivery.");
+  return deliveryId;
+}
+
+async function checkTeammateResultRecovery(label: string, deliveryId: string, lost: string) {
+  await settle("the teammate result to end", () => {
+    const status = mailbox.getDelivery(deliveryId)?.delivery.status;
+    return status === "completed" || status === "failed" || status === "interrupted";
+  });
+  const delivery = mailbox.getDelivery(deliveryId)?.delivery;
+  check(`${label}: the turn completes`, delivery?.status === "completed", {
+    status: delivery?.status,
+    error: delivery?.error,
+  });
+  const prompts = readJsonLines<{ sessionId: string; content: string }>(promptLog).filter(
+    ({ sessionId, content }) => sessionId !== lost && content.includes(TEAMMATE_RESULT),
+  );
+  check(
+    `${label}: the new session gets the contact's request with the result`,
+    prompts.length === 1 && prompts[0]?.content.includes(CONTACT_REQUEST) === true,
+    { prompts },
+  );
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const atStart = await createLostAgent("Refused at start");
@@ -423,11 +393,23 @@ try {
   const channelLead = await createLostAgent("Refused in channel");
   const lostChannel = await createLostChannel(channelLead);
   const lostRetryChannel = await createLostChannel(channelLead, "backup");
+  const whatsAppAgent = await createLostAgent("Refused in WhatsApp");
+  const { session: lostInWhatsApp } = await askFromWhatsApp(whatsAppAgent, FIRST_CONTACT, "First WhatsApp message.");
+  const resultAgent = await createLostAgent("Refused on a teammate result");
+  const asked = await askFromWhatsApp(resultAgent, SECOND_CONTACT, CONTACT_REQUEST);
+  const lostBeforeResult = asked.session;
   const lostAtStart = activeSession(atStart);
   const lostInTurn = activeSession(inTurn);
-  if (!lostAtStart || !lostInTurn) throw new Error("An agent has no Claude session.");
-  await writeFile(missingList, `${lostAtStart}\n${lostInTurn}\n${lostChannel.session}\n${lostRetryChannel.session}\n`);
+  if (!lostAtStart || !lostInTurn || !lostInWhatsApp || !lostBeforeResult)
+    throw new Error("An agent has no Claude session.");
+  await writeFile(
+    missingList,
+    [lostAtStart, lostInTurn, lostChannel.session, lostRetryChannel.session, lostInWhatsApp, lostBeforeResult].join(
+      "\n",
+    ),
+  );
   await runCauseEffect(agents.stop());
+  const resultDelivery = await queueTeammateResult(resultAgent, atStart, asked.linkId, asked.platformMessageId);
   agents = startService();
   await runCauseEffect(agents.initialize());
 
@@ -444,6 +426,9 @@ try {
     "4. refusal in a channel that retries by itself: the retry rule keeps all its retries",
     agents.channels.store.tasks(lostRetryChannel.channelId).every((task) => !task.retry && task.revision === 0),
   );
+
+  await checkWhatsAppRecovery("5. refusal in a WhatsApp turn", whatsAppAgent, lostInWhatsApp);
+  await checkTeammateResultRecovery("6. refusal on a teammate result for WhatsApp", resultDelivery, lostBeforeResult);
 
   report.passed = checks.every((entry) => entry.passed);
 } catch (error) {

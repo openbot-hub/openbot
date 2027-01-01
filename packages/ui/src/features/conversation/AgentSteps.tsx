@@ -12,8 +12,6 @@ import { ActivityShine } from "./ActivityShine";
 import { useTurnDuration } from "./RunGroup";
 import { type TraceKeyboard, TraceWaterfallDialog } from "./TraceWaterfall";
 
-export type { AgentStep, AgentStepsFacts } from "../../data";
-
 const STEPS_MAX_HEIGHT = 220;
 
 const MEMORY_ACTION_LABEL = {
@@ -115,7 +113,7 @@ function stepBody(step: AgentStep, newest: boolean, text: TextValue): JSX.Elemen
 }
 
 function FailedStep(props: { text: string; error: string | undefined; newest: boolean }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const outputId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const expanded = () => (open() ? "true" : "false");
@@ -142,7 +140,7 @@ function FailedStep(props: { text: string; error: string | undefined; newest: bo
       </Button>
       <Show when={open()}>
         <pre id={outputId} class="agent-step-error" dir="auto">
-          {props.error}
+          {sourceText(props.error ?? "")}
         </pre>
       </Show>
     </div>

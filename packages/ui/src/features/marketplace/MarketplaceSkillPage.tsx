@@ -22,7 +22,7 @@ import {
   Switch,
   Text,
 } from "@openbot/ui";
-import { skillExamplePrompt, skillInstructions } from "@openbot/ui/components/SkillPreview";
+import { skillExamplePrompt, skillInstructions } from "@openbot/ui/components/skill-preview-text";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { useText } from "@openbot/ui/text";
@@ -30,9 +30,8 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { IntegrationPage, type IntegrationStatus } from "../settings/IntegrationLayout";
 import { AddToAgents, type DialogSkill } from "./MarketplaceAgentsDialog";
 import { useInstalls } from "./MarketplaceCards";
-import { CopyListingLink, DetailState, InformationSection, SkillIcon, TryCard } from "./MarketplaceParts";
+import { CopyListingLink, DetailState, InformationSection, SkillIcon, TryCard, VerifiedMark } from "./MarketplaceParts";
 import { LibraryDangerZone, libraryEntry } from "./MarketplaceSkillLibrary";
-import { VerifiedMark } from "./MarketplaceSkills";
 import { GithubTrustNote, githubOrigin } from "./marketplace-github";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import type { MarketplaceAgent, MarketplaceModel } from "./marketplace-model";

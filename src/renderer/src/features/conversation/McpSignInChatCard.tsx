@@ -3,8 +3,8 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { McpSignInCard, type McpSignInCardState } from "@openbot/ui/features/conversation/McpSignInCard";
 import { isPluginAppConfig } from "@openbot/ui/features/settings/marketplace-plugins";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, Show } from "solid-js";
-import { marketplacePlugins } from "../settings/marketplace-plugin-source";
+import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import { ensureMarketplacePlugins, marketplacePlugins } from "../settings/marketplace-plugin-source";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -41,6 +41,9 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
   const [sent, setSent] = createSignal(false);
   const [checking, setChecking] = createSignal(false);
   const [notNeeded, setNotNeeded] = createSignal(false);
+  onSettled(() => {
+    void ensureMarketplacePlugins();
+  });
   const state = (): McpSignInCardState => {
     if (notNeeded()) return sent() ? "not-needed-sent" : "not-needed";
     if (sent()) return "sent";
@@ -60,7 +63,7 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
     setChecking(true);
     try {
       return await withinDeadline(
-        savedRow(serverId).then(async (row) => {
+        Promise.all([savedRow(serverId), ensureMarketplacePlugins()]).then(async ([row]) => {
           if (!row?.enabled || !heldByAppWithoutSignIn(row)) return false;
           return (await test({ config: row }, serverId)).error === null;
         }),
@@ -79,12 +82,16 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
   const address = () => {
     if (!URL.canParse(props.config.url)) return props.config.url;
     const url = new URL(props.config.url);
-    return `${url.origin}${url.pathname}`;
+    const site = url.protocol === "https:" ? url.host : url.origin;
+    return url.pathname === "/" ? site : `${site}${url.pathname}`;
   };
+  const iconUrl = () =>
+    marketplacePlugins().find((plugin) => plugin.apps.some((app) => isPluginAppConfig(props.config, app)))?.iconUrl;
   return (
     <McpSignInCard
       name={props.config.name}
       address={address()}
+      iconUrl={iconUrl()}
       state={state()}
       unavailableText={t("chat.mcpSignIn.unavailable", { name: props.config.name })}
       notNeededText={t("chat.mcpSignIn.notNeeded", { name: props.config.name })}

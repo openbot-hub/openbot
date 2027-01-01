@@ -1,6 +1,6 @@
 import {
-  type ChatTagReference,
   chatTagReferences,
+  chatTagText,
   EVERYONE_MENTION,
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
@@ -12,16 +12,11 @@ export function mentionDraft(source: string) {
   for (const reference of chatTagReferences(source)) {
     text += source.slice(cursor, reference.start);
     const start = text.length;
-    text += mentionText(reference);
+    text += chatTagText(reference);
     mentions.push({ start, end: text.length, reference, wire: source.slice(reference.start, reference.end) });
     cursor = reference.end;
   }
   return { text: text + source.slice(cursor), mentions };
-}
-
-function mentionText(reference: ChatTagReference): string {
-  if (reference.kind === "quote") return `“${reference.name}”`;
-  return reference.kind === "tab" || reference.kind === "thread" ? reference.name : `@${reference.name}`;
 }
 
 export function editMentionDraft(source: string, next: string): string {

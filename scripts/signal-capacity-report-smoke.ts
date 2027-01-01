@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { exportJWK } from "jose";
+import { listenOnLoopback } from "./electron-fixture";
+import { freePort } from "./free-port";
 
 const logger = createOpenBotLogger("signal-capacity-report-smoke");
 const root = resolve(import.meta.dirname, "..");
@@ -46,22 +48,6 @@ const networkRoutePath = join(networkDirectory, "route");
 const networkDevicePath = join(networkDirectory, "dev");
 writeFileSync(networkRoutePath, ROUTE_PAGE);
 writeFileSync(networkDevicePath, devicePage(NETWORK_BASE.received, NETWORK_BASE.sent));
-
-const listen = (server: Server) =>
-  new Promise<number>((done) =>
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      done(address.port);
-    }),
-  );
-
-async function freePort() {
-  const server = createServer();
-  const port = await listen(server);
-  await new Promise((done) => server.close(done));
-  return port;
-}
 
 async function portIsFree(port: number) {
   const server = createServer();
@@ -156,8 +142,8 @@ async function webhookRequest(routeId: string, headers: Record<string, string>) 
 }
 
 const [turnPort, capturePort, signalPort, healthPort, controlPlanePort] = await Promise.all([
-  listen(turnServer),
-  listen(captureServer),
+  listenOnLoopback(turnServer),
+  listenOnLoopback(captureServer),
   freePort(),
   freePortRun(4),
   freePort(),
@@ -381,13 +367,20 @@ try {
     encoding: "utf8",
   });
   assert.equal(nginx.status, 0, `The nginx render exits with 0: ${nginx.stderr}`);
+  const nginxUpstreams = [
+    ...nginx.stdout.matchAll(/upstream (openbot_signal_worker_\d+)\s*\{[^}]*server (127\.0\.0\.1:\d+);/gu),
+  ].map((match) => [match[1], match[2]]);
+  assert.deepEqual(nginxUpstreams, [
+    ["openbot_signal_worker_8101", "127.0.0.1:8101"],
+    ["openbot_signal_worker_8102", "127.0.0.1:8102"],
+  ]);
   const nginxRoutes = [...nginx.stdout.matchAll(/server_name (\S+);[\s\S]*?proxy_pass (\S+);/gu)].map((match) => [
     match[1],
     match[2],
   ]);
   assert.deepEqual(nginxRoutes, [
-    ["signal-smoke2.example.com", "http://127.0.0.1:8101"],
-    ["signal-smoke3.example.com", "http://127.0.0.1:8102"],
+    ["signal-smoke2.example.com", "http://openbot_signal_worker_8101"],
+    ["signal-smoke3.example.com", "http://openbot_signal_worker_8102"],
   ]);
   assert.ok(!nginx.stdout.includes("${"), "The nginx render replaces each value.");
   assert.ok(

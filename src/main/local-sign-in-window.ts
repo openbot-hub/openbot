@@ -22,6 +22,7 @@ import {
 import { sessionBrowserUserAgent } from "../backend/browser-identity";
 import {
   browserRequestHeaders,
+  browserSignInCookieFitsSite,
   isAllowedBrowserPermission,
   normalizeBrowserUrl,
   preferredBrowserLanguageCodes,
@@ -108,7 +109,12 @@ function signInCookie(cookie: Cookie): BrowserSignInCookie | null {
 
 export class LocalSignInWindows {
   readonly #sessions = new PrivateSessionPool("openbot-sign-in");
+  readonly #pagePreload: string;
   #pending: PendingSignIn | null = null;
+
+  constructor(pagePreload: string) {
+    this.#pagePreload = pagePreload;
+  }
 
   target(): (LocalSignInTarget & { host: string }) | null {
     const pending = this.#pending;
@@ -167,6 +173,7 @@ export class LocalSignInWindows {
 
   readonly collect = Effect.fn("LocalSignInWindows.collect")(function* (
     this: LocalSignInWindows,
+    wholeSite: boolean,
   ): Effect.fn.Return<BrowserSignInCookie[], LocalSignInFailed> {
     const pending = this.#pending;
     if (!pending) return [];
@@ -176,8 +183,12 @@ export class LocalSignInWindows {
       try: () => pending.session.cookies.get({}),
       catch: () => new LocalSignInFailed({ cause: new Error(sourceText("error.backend.browserSignInReadFailed")) }),
     });
+    const fitsHost = (cookie: Cookie) => browserSignInCookieFitsHost(cookie.domain ?? "", pending.host);
     return cookies
-      .filter((cookie) => browserSignInCookieFitsHost(cookie.domain ?? "", pending.host))
+      .filter(
+        (cookie) => fitsHost(cookie) || (wholeSite && browserSignInCookieFitsSite(cookie.domain ?? "", pending.host)),
+      )
+      .sort((first, second) => Number(fitsHost(second)) - Number(fitsHost(first)))
       .flatMap((cookie) => signInCookie(cookie) ?? [])
       .slice(0, COOKIE_LIMIT);
   });
@@ -268,6 +279,9 @@ export class LocalSignInWindows {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: true,
+      preload: this.#pagePreload,
+      additionalArguments: ["--openbot-sign-in-window"],
       session: pending.session,
     };
     const window = new BrowserWindow({

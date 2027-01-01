@@ -4,6 +4,7 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AttachmentSummary,
+  BrowserTakeoverRequest,
   RespondToApprovalInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -91,10 +92,16 @@ import {
   teamChannelsApi,
   uploadAttachmentDraft,
 } from "@openbot/team-client/team-api-requests";
+import {
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import { createAgentInitialMessage } from "@openbot/ui/features/agents/agent-initial-message";
 import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { currentText } from "@openbot/ui/text";
-import { createStore, flush } from "solid-js";
+import { createSignal, createStore, flush } from "solid-js";
 import { type AgentPicture, createAgentPictures } from "./agent-pictures";
 import { createAgentSettingsApi } from "./agent-settings";
 import { track, withResult } from "./analytics";
@@ -116,6 +123,25 @@ export interface OpenChat {
   queue: QueueDelivery[];
   steers: boolean | null;
   queueAction: string | null;
+}
+
+function emptyChat(agentId: string, taskId: string | null, draftThread: boolean, status: OpenChat["status"]): OpenChat {
+  return {
+    agentId,
+    taskId,
+    draftThread,
+    status,
+    messages: [],
+    threadId: null,
+    revision: -1,
+    activeTurnId: null,
+    sending: false,
+    error: null,
+    loadError: null,
+    queue: [],
+    steers: null,
+    queueAction: null,
+  };
 }
 
 export type QueuedMessageAction = "steer" | "sendNow";
@@ -162,6 +188,7 @@ export interface WorkspaceState {
   chat: OpenChat | null;
   prompts: PendingPrompt[];
   approvals: PendingApproval[];
+  browserSteps: BrowserTakeoverRequest[];
 }
 
 export const decodeAgents = guardedListDecoder(isClientAgentSummary, "agents");
@@ -184,9 +211,13 @@ export function isChatMessage(message: ConversationMessage): boolean {
   return SHOWN_ITEM_TYPES.has(message.itemType) && (message.text.length > 0 || files);
 }
 
+function waitsInQueue(delivery: QueueDelivery): boolean {
+  return delivery.status === "queued" && delivery.position !== null;
+}
+
 function waitingDeliveries(queue: readonly QueueDelivery[]): QueueDelivery[] {
   return queue
-    .filter((delivery) => delivery.status === "queued")
+    .filter(waitsInQueue)
     .sort(
       (a, b) =>
         (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) ||
@@ -196,7 +227,7 @@ function waitingDeliveries(queue: readonly QueueDelivery[]): QueueDelivery[] {
 
 export function queuedUserDelivery(chat: OpenChat, message: ConversationMessage): QueueDelivery | null {
   if (chat.taskId !== null || message.author !== "user") return null;
-  return chat.queue.find((delivery) => delivery.id === message.id && delivery.status === "queued") ?? null;
+  return chat.queue.find((delivery) => delivery.id === message.id && waitsInQueue(delivery)) ?? null;
 }
 
 export function queuedMessageAction(chat: OpenChat, deliveryId: string): QueuedMessageAction | null {
@@ -255,6 +286,7 @@ export function createWorkspace(
     chat: null,
     prompts: [],
     approvals: [],
+    browserSteps: [],
   });
   const has = (capability: string) => capabilities.includes(capability);
   const sync = syncLink
@@ -778,22 +810,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(taskId === null ? agentId : null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId,
-        draftThread: false,
-        status: "loading",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        loadError: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, taskId, false, "loading");
     });
     flush();
     void reloadChat();
@@ -804,22 +821,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId: null,
-        draftThread: true,
-        status: "ready",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        loadError: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, null, true, "ready");
     });
     flush();
   }
@@ -1054,24 +1056,30 @@ export function createWorkspace(
     return true;
   }
 
-  const wholeApprovalReads = new Set<string>();
-  function readWholeApprovals(): void {
-    if (!has(PENDING_APPROVAL_CAPABILITY)) return;
-    for (const approval of state.approvals.filter(approvalIsCut)) {
-      const key = JSON.stringify([approval.agentId, approval.turnId, approval.requestId]);
-      if (wholeApprovalReads.has(key)) continue;
-      wholeApprovalReads.add(key);
-      void runTeamEffect(
-        readPendingApproval(request, { agentId: approval.agentId, requestId: approval.requestId }),
-      ).then(
-        (whole) =>
-          setState((draft) => {
-            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
-          }),
-        () => wholeApprovalReads.delete(key),
-      );
-    }
-  }
+  const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+  const wholeApprovalReads = createWholeApprovalReads({
+    read: async ({ agentId, requestId }) =>
+      has(PENDING_APPROVAL_CAPABILITY)
+        ? await runTeamEffect(readPendingApproval(request, { agentId, requestId }))
+        : "unsupported",
+    apply: (whole) => {
+      let applied = false;
+      setState((draft) => {
+        const current = draft.approvals;
+        const next = withWholeApproval(current, whole);
+        applied = next !== current;
+        if (applied) draft.approvals = [...next];
+      });
+      return applied;
+    },
+    show: (states) => {
+      setWholeApprovalStates(states);
+    },
+  });
+  const wholeApproval: WholeApprovalControls = {
+    state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+    retry: wholeApprovalReads.retry,
+  };
 
   function handleEvent(event: RemoteTeamEvent): void {
     if (sync && !sync.hostEvent(event)) return;
@@ -1182,9 +1190,18 @@ export function createWorkspace(
             keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
             event.snapshot.attentionComplete,
           );
+          draft.browserSteps = reconcilePendingRequests(
+            draft.browserSteps,
+            event.snapshot.pendingBrowserTakeovers,
+            event.snapshot.attentionComplete,
+          );
         });
         flush();
-        readWholeApprovals();
+        wholeApprovalReads.follow(
+          state.approvals
+            .filter(approvalIsCut)
+            .map(({ agentId, turnId, requestId }) => ({ agentId, turnId, requestId })),
+        );
         return;
       case "approval":
         setState((draft) => {
@@ -1201,6 +1218,19 @@ export function createWorkspace(
         });
         return;
       }
+      case "browser-takeover-requested":
+        setState((draft) => {
+          draft.browserSteps = [
+            ...draft.browserSteps.filter((step) => String(step.requestId) !== String(event.request.requestId)),
+            event.request,
+          ];
+        });
+        return;
+      case "browser-takeover-resolved":
+        setState((draft) => {
+          draft.browserSteps = draft.browserSteps.filter((step) => String(step.requestId) !== String(event.requestId));
+        });
+        return;
       case "agent-input-resolved":
         setState((draft) => {
           if (event.kind === "prompt")
@@ -1232,12 +1262,30 @@ export function createWorkspace(
     reloadChannel,
     sendToChannel,
     createChannel,
+    saveChannelFile: async (attachment: AttachmentSummary) => {
+      const channelId = state.channel?.channelId;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (draft.channel?.channelId === channelId && draft.channel)
+            draft.channel.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChannelError: () =>
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.error = null;
         draft.channel.loadError = null;
       }),
+    saveChatFile: async (attachment: AttachmentSummary) => {
+      const generation = chatGeneration;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (generation === chatGeneration && draft.chat)
+            draft.chat.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChatError: () =>
       setState((draft) => {
         if (!draft.chat) return;
@@ -1253,6 +1301,7 @@ export function createWorkspace(
     sendQueuedNow,
     answerPrompt,
     answerApproval,
+    wholeApproval,
     threadsAvailable: () => has(AGENT_TASKS_CAPABILITY),
     transcribe: has(VOICE_TRANSCRIPTION_CAPABILITY) ? transcribe : null,
     uploadImage,

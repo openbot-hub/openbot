@@ -2,17 +2,26 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
-import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, shownFailureDetail } from "./acp-flavor";
-import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
+import {
+  ACP_WORK_HOLD_MAX_MS,
+  type AcpChatProcess,
+  type AcpFlavor,
+  ANTIGRAVITY_GOAL_MARKERS,
+  antigravityModelRefused,
+  shownFailureDetail,
+} from "./acp-flavor";
+import { googleTokenRequestUnreachable, type LoggedSignIn, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_ACCOUNT_DISABLED,
+  GEMINI_CREDITS_DEPLETED,
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_LICENSE_REFUSED,
+  GEMINI_LOCATION_UNSUPPORTED,
   GEMINI_MEDIA_BUDGET_EXCEEDED,
   GEMINI_UNREADABLE_HISTORY,
   GOOGLE_RESET_FIELDS,
@@ -20,10 +29,11 @@ import {
   geminiAppealLink,
 } from "./agent/provider-diagnostics";
 import { ANTIGRAVITY_CONTEXT_COMPACTION } from "./agent-client";
+import { readAntigravityLastStep } from "./antigravity-last-step";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
 import { matchAntigravityPrompt } from "./invented-prompt";
-import { getRecord, getString, isRecord } from "./protocol";
+import { getRecord, getString, isRecord, type ThreadItem } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
 const GEMINI_BARE_QUOTA_CHUNK =
@@ -105,7 +115,7 @@ const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)
 
 const GEMINI_REQUEST_FAILURES = [
   ["error.provider.geminiAccountDisabled", GEMINI_ACCOUNT_DISABLED],
-  ["error.provider.antigravityLocationUnsupported", /\bUser location is not supported\b/iu],
+  ["error.provider.antigravityLocationUnsupported", GEMINI_LOCATION_UNSUPPORTED],
   ["error.provider.antigravityLicenseRefused", GEMINI_LICENSE_REFUSED],
   [
     "error.provider.antigravityModelAtCapacity",
@@ -146,6 +156,7 @@ const GEMINI_FAILURE_CAUSES: Partial<Record<GeminiRequestFailureKey, CauseCode>>
   "error.provider.antigravityRateLimited": "rate_limit",
   "error.provider.antigravityModelUnavailable": "model_not_found",
   "error.provider.antigravityNetwork": "network",
+  "error.provider.antigravityLocationUnsupported": "provider_unavailable",
 };
 
 function geminiRequestFailureText(key: GeminiRequestFailureKey, text: string, fullText = text): string {
@@ -203,6 +214,8 @@ export function geminiSavedKeyLimitFailure(text: string, error?: unknown): strin
     GEMINI_UNREADABLE_HISTORY.test(reason)
   )
     return null;
+  if (GEMINI_CREDITS_DEPLETED.test(reason))
+    return sourceText("error.provider.geminiKeyCreditsDepleted", { detail: shownFailureDetail(reason) });
   const key = GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
   if (key !== "error.provider.antigravityRateLimited") return null;
   return sourceText(
@@ -246,6 +259,8 @@ const GEMINI_TERMINATED_ANSWER = /^\s*(?:\u26A0 )?Agent execution terminated due
 const GEMINI_EXECUTOR_ERROR = /\bagent executor error: [^\n]+/u;
 const GEMINI_API_ERROR_MESSAGE = /\bError \d{3}, Message: (.+?), Status: /u;
 const GEMINI_PROMPT_LOG = "Sending user message to conversation ";
+const GEMINI_PROMPT_LOG_SESSION = /\bSending user message to conversation (\S+)/gu;
+const GEMINI_FAILED_ROUTINE = /^[A-Z]\d{4} \S+\s+(\d+) [^\n]*\bagent executor error: /gmu;
 const GEMINI_REFUSED_TOOL =
   /\bbuilding toolbox: tool "(mcp_[^"]+)" advertises an invalid parameter schema\b|\bUnable to submit request because `(mcp_[^`]+)` functionDeclaration\b/gu;
 const GOOGLE_REFUSED_FIELD =
@@ -255,15 +270,13 @@ const GOOGLE_FIELD_STEP = /\.(\w+)(?:\[([^\]]*)\])?/gu;
 const GEMINI_LOG_RECENT_MS = 10 * 60_000;
 const GEMINI_LOG_TAIL_BYTES = 256 * 1024;
 
-const GEMINI_SIGN_IN_FAILED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=error\b[^\n]*)\n/gu;
+const GEMINI_SIGN_IN_ENDED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=(error|success)\b[^\n]*)\n/gu;
 const GEMINI_SIGN_IN_REFUSED = /\bfailure_kind=(verification_required|ineligible|tos_violation)\b/u;
 const GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE =
   /\berror_stage=(?:token_exchange|user_status|load_code_assist|onboard_user|validate)\b/u;
 const GEMINI_SIGN_IN_NETWORK_ERROR = /\berror_kind=(?:net_error|deadline_exceeded)\b/u;
 
-function geminiSignInFailure(log: string) {
-  const fields = [...log.matchAll(GEMINI_SIGN_IN_FAILED)].at(-1)?.[1];
-  if (!fields) return null;
+function geminiSignInFailure(fields: string) {
   const refused = GEMINI_SIGN_IN_REFUSED.exec(fields)?.[1];
   if (refused === "verification_required") return "error.provider.geminiSignInVerifyAccount";
   if (refused) return "error.provider.geminiSignInAccountRefused";
@@ -314,7 +327,7 @@ function existingLogNames(folder: string): Set<string> | null {
   }
 }
 
-export function antigravitySignInRefusal(argv: readonly string[]): () => Promise<string | null> {
+export function antigravitySignInLog(argv: readonly string[]): () => Promise<LoggedSignIn | null> {
   const folder = antigravityLogFolder(argv);
   const before = folder ? existingLogNames(folder) : null;
   if (!folder || !before) return () => Promise.resolve(null);
@@ -322,8 +335,11 @@ export function antigravitySignInRefusal(argv: readonly string[]): () => Promise
     const names = await readdir(folder).catch(() => []);
     for (const name of names) {
       if (!name.endsWith(".log") || before.has(name)) continue;
-      const failure = geminiSignInFailure(await readFile(join(folder, name), "utf8").catch(() => ""));
-      if (failure) return sourceText(failure);
+      const log = await readFile(join(folder, name), "utf8").catch(() => "");
+      const [, fields, outcome] = [...log.matchAll(GEMINI_SIGN_IN_ENDED)].at(-1) ?? [];
+      if (outcome === "success") return { state: "completed" };
+      const failure = fields ? geminiSignInFailure(fields) : null;
+      if (failure) return { state: "failed", message: sourceText(failure) };
     }
     return null;
   };
@@ -411,17 +427,29 @@ export function geminiAccountWithoutModels(reason: string | null | undefined): r
   return reason === sourceText("error.provider.geminiNoModels") || geminiRefusedAccount(reason);
 }
 
+function mayServeOtherChats(log: string, sessionId: string): boolean {
+  if (Buffer.byteLength(log) >= GEMINI_LOG_TAIL_BYTES) return true;
+  return Array.from(log.matchAll(GEMINI_PROMPT_LOG_SESSION)).some((match) => match[1] !== sessionId);
+}
+
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
-  since = Date.now() - GEMINI_LOG_RECENT_MS,
+  chatProcess: AcpChatProcess | null,
+  { since = Date.now() - GEMINI_LOG_RECENT_MS, chatFailed = true } = {},
 ): string | null {
   const prompt = `${GEMINI_PROMPT_LOG}${sessionId}`;
-  for (const log of antigravityRecentLogs(argv, since)) {
+  if (chatProcess && chatProcess.pid === null) return null;
+  for (const log of antigravityRecentLogs(argv, since, chatProcess ? `-${chatProcess.pid}.log` : undefined)) {
     const at = log.lastIndexOf(prompt);
     if (at < 0) continue;
-    const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
-    return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
+    if (!chatProcess?.shared || !mayServeOtherChats(log, sessionId)) {
+      const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
+      return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
+    }
+    const later = log.slice(at);
+    const failures = new Set(Array.from(later.matchAll(GEMINI_FAILED_ROUTINE), (match) => match[1]));
+    return chatFailed && failures.size === 1 ? later : null;
   }
   return null;
 }
@@ -430,7 +458,12 @@ function namedRefusedMcpTools(text: string): string[] {
   return Array.from(text.matchAll(GEMINI_REFUSED_TOOL), (match) => match[1] ?? match[2] ?? "");
 }
 
-function antigravityRefusedMcpTools(text: string, argv: readonly string[], sessionId: string): string[] {
+function antigravityRefusedMcpTools(
+  text: string,
+  argv: readonly string[],
+  sessionId: string,
+  chatProcess: AcpChatProcess | null,
+): string[] {
   const answered = namedRefusedMcpTools(text);
   if (answered.length > 0) return answered;
   const home = flagValue(argv, GEMINI_DIR_FLAG);
@@ -439,22 +472,35 @@ function antigravityRefusedMcpTools(text: string, argv: readonly string[], sessi
   const schemas = join(home, appData, "mcp");
   const google = googleRefusedMcpTools(text, schemas);
   if (google.length > 0 || !GEMINI_TERMINATED_ANSWER.test(text)) return google;
-  const log = antigravityLastPromptLog(argv, sessionId);
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess);
   if (log === null) return [];
   const named = namedRefusedMcpTools(log);
   return named.length > 0 ? named : googleRefusedMcpTools(log, schemas);
 }
 
-function antigravityLoggedFailure(text: string, argv: readonly string[], sessionId: string): string | null {
+function antigravityLoggedFailure(
+  text: string,
+  argv: readonly string[],
+  sessionId: string,
+  chatProcess: AcpChatProcess | null,
+): string | null {
   if (!GEMINI_TERMINATED_ANSWER.test(text)) return null;
-  const causes = antigravityLastPromptLog(argv, sessionId)?.match(new RegExp(GEMINI_EXECUTOR_ERROR.source, "gu"));
+  const causes = antigravityLastPromptLog(argv, sessionId, chatProcess)?.match(
+    new RegExp(GEMINI_EXECUTOR_ERROR.source, "gu"),
+  );
   return causes?.at(-1)?.trim() ?? null;
 }
 
 const GEMINI_SILENT_FAILURE = /\bagent executor error: [^\n]+|\bError \d{3}, Message: [^\n]+/gu;
 
-function antigravitySilentFailure(argv: readonly string[], sessionId: string, since: number): string | null {
-  return antigravityLastPromptLog(argv, sessionId, since)?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
+function antigravitySilentFailure(
+  argv: readonly string[],
+  sessionId: string,
+  since: number,
+  chatProcess: AcpChatProcess | null,
+): string | null {
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess, { since, chatFailed: false });
+  return log?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
 }
 
 function antigravityAccountLink(text: string, argv: readonly string[]): string | null {
@@ -576,6 +622,12 @@ function antigravitySessionFiles(argv: readonly string[], sessionId: string): st
   ];
 }
 
+function antigravitySessionLastStep(argv: readonly string[], sessionId: string): string | null | undefined {
+  const home = flagValue(argv, GEMINI_DIR_FLAG);
+  const appData = flagValue(argv, APP_DATA_DIR_FLAG);
+  return home && appData ? readAntigravityLastStep(join(home, appData), sessionId) : undefined;
+}
+
 function antigravitySubagentUsage(argv: readonly string[], sessionId: string): DynamicRecord[] {
   const home = flagValue(argv, GEMINI_DIR_FLAG);
   const appData = flagValue(argv, APP_DATA_DIR_FLAG);
@@ -583,15 +635,27 @@ function antigravitySubagentUsage(argv: readonly string[], sessionId: string): D
   return readAntigravitySubagentUsage(join(home, appData), sessionId).map((usage) => ({ ...usage }));
 }
 
+const TIMER_TOOL = /^(?:Run(?:ning)? )?schedule\??$/u;
+
+function isAntigravityTimer(step: ThreadItem): boolean {
+  const input = step.arguments;
+  if (step.toolKind !== "other" || !isString(step.name) || !TIMER_TOOL.test(step.name) || !isRecord(input))
+    return false;
+  return input.IsDaemon !== true && (input.DurationSeconds !== undefined || input.CronExpression !== undefined);
+}
+
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
+  sessionLastStep: antigravitySessionLastStep,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
+  refusesDamagedPictures: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
-  mcpResourceLinksAsText: true,
-  mcpListLimit: { ms: 5_000, since: "1.5.11" },
+  mcpResultsAsText: true,
+  cancelsMcpForms: true,
+  mcpListLimit: { ms: 5_000, since: "1.5.11", confirmsSince: "1.5.31" },
   sessionMeta: { antigravity: { disabledTools: ["schedule", "run_workflow"] } },
   approvedEditSweep: /^\s*Tool call was approved but never executed\.?\s*$/u,
   mcpCallInputNamesServer: true,
@@ -642,6 +706,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   streamAnswerBeforePromptReturns: true,
   usageUpdatePerResponse: true,
   backgroundCallsStayOpen: true,
+  subagentToolCallId: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:./iu,
   commandBackgroundWaitMs: antigravityCommandWaitMs,
   resumesAnswerAfterThought: {
     report:
@@ -650,9 +715,12 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   promptOpenForBackgroundTasks: true,
   silentTurnLimitMs: 15 * 60_000,
   openToolStallMs: 30 * 60_000,
+  awaitedCommandStallMs: ACP_WORK_HOLD_MAX_MS,
+  awaitsTimer: isAntigravityTimer,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
+  promptOutlastsSelfWakesSince: "1.5.15",
   toolPlan: (name, update, input) =>
     isStepListTool(name) && update.status === "completed" ? stepListPlan(input) : null,
   contextCompaction: ANTIGRAVITY_CONTEXT_COMPACTION,
@@ -660,6 +728,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   sessionProcesses: true,
   modelsLoadWithSession: true,
+  listFixedAtStart: true,
   listedModelRefused: antigravityModelRefused,
   keepModelsOnRefreshFailure: true,
   modelHearsAudio: (modelId) => modelId.startsWith("gemini-"),

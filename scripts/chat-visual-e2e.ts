@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { isAgentProvider } from "@openbot/contracts/agent-providers";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
-import type { FrameLocator, Locator, Page } from "playwright-core";
-import { argument, ChannelClient, connectChannelE2e, WAIT_MS, waitFor, writeReport } from "./channel-e2e-support";
+import type { FrameLocator, Locator } from "playwright-core";
+import { argument, ChannelClient, connectChannelE2e, waitFor, writeReport } from "./channel-e2e-support";
 
 declare global {
   interface Window {
@@ -21,6 +21,7 @@ const CONTEXT_TEXT = "The counter shows 3.";
 const NOTE_TEXT = "Plan B costs 12 euros per month and ships on Friday.";
 const SHORTCUT_TEXT = "ships on Friday";
 const INLINE_QUOTE_TEXT = "12 euros per month";
+const OPTION_COUNT = 12;
 const PHOTO_URL = "https://example.com/photo.png";
 const VIDEO_URL = "https://example.com/video";
 const SITE_URL = "https://example.com/";
@@ -34,6 +35,8 @@ const PAGE = `<!doctype html><html><body>
 <button id="count" type="button">Count: 0</button>
 <button id="pick" type="button">Pick B</button>
 <button id="context" type="button">Share count</button>
+<button id="open" type="button" popovertarget="options">Show options</button>
+<div id="options" popover></div>
 <img id="chart" alt="Chart" width="240" height="120">
 <p id="note">${NOTE_TEXT}</p>
 <a id="photo" href="${PHOTO_URL}">Photo</a>
@@ -55,6 +58,7 @@ draw.fillStyle = "gray"; draw.fillRect(20, 40, 60, 80); draw.fillRect(110, 10, 6
 document.getElementById("chart").src = canvas.toDataURL("image/png");
 document.getElementById("count").onclick = (event) => { count += 1; event.currentTarget.textContent = "Count: " + count; };
 document.getElementById("pick").onclick = () => openbotPage.sendMessage(${JSON.stringify(PICK_TEXT)});
+for (let option = 1; option <= ${OPTION_COUNT}; option += 1) document.getElementById("options").append(Object.assign(document.createElement("p"), { textContent: "Option " + option }));
 document.getElementById("context").onclick = () => openbotPage.setContext("The counter shows " + count + ".");
 document.getElementById("photo").onclick = (event) => { event.preventDefault(); document.getElementById("gallery").hidden = false; };
 document.getElementById("video").onclick = (event) => { document.getElementById("player").hidden = false; event.stopPropagation(); return false; };
@@ -72,6 +76,7 @@ interface Report {
   agent?: { id: string; provider: string; model: string };
   channelId?: string;
   inline?: { framesInChat: number; count: string; quoteId: string; openedInPanel: boolean };
+  popover?: { closed: number; opened: number; visibleOptions: number; closedAgain: number };
   fullScreen?: { countBefore: string; countAfter: string; closedWithEscape: boolean };
   imageViewer?: boolean;
   pick?: { composerText: string; replyingToPage: boolean; messagesBefore: number; messagesAfter: number };
@@ -81,6 +86,7 @@ interface Report {
   globalSearch?: boolean;
   pageErrors: string[];
   screenshots: string[];
+  restoreError?: string;
   passed: boolean;
 }
 
@@ -92,14 +98,13 @@ const client = new ChannelClient(desktop);
 let restore: AgentSummary | null = null;
 const name = `E2E visual ${crypto.randomUUID().slice(0, 4)}`;
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const conversation = (page: Page) => page.getByRole("main", { name: english("conversation.view.label") });
-const sidebarRow = (page: Page) =>
-  page
+const conversation = () => desktop.getByRole("main", { name: english("conversation.view.label") });
+const sidebarRow = () =>
+  desktop
     .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${literal(name)}[,.]`) })
+    .getByRole("button", { name: new RegExp(`^${RegExp.escape(name)}[,.]`) })
     .first();
-const composer = (page: Page) => page.getByRole("textbox", { name: english("channel.composer.label") });
+const composer = () => desktop.getByRole("textbox", { name: english("channel.composer.label") });
 
 async function shot(label: string, target: Locator): Promise<void> {
   const path = resolve(OUT, `${label}.png`);
@@ -107,9 +112,9 @@ async function shot(label: string, target: Locator): Promise<void> {
   report.screenshots.push(path);
 }
 
-const panel = (page: Page) => page.getByRole("complementary", { name: english("preview.panel.label") });
-const quoteChip = (page: Page, text: string) =>
-  composer(page).getByLabel(english("composer.token.quote", { name: text }), { exact: true });
+const panel = () => desktop.getByRole("complementary", { name: english("preview.panel.label") });
+const quoteChip = (text: string) =>
+  composer().getByLabel(english("composer.token.quote", { name: text }), { exact: true });
 
 async function clickInPage(frame: Locator, target: Locator): Promise<void> {
   const [x, y] = await target.evaluate((element) => {
@@ -141,6 +146,17 @@ async function selectInNote(page: FrameLocator, text: string): Promise<void> {
 }
 
 const chipQuoteId = (chip: Locator) => chip.evaluate((element) => element.getAttribute("data-quote-message-id") ?? "");
+
+const frameHeight = (frame: Locator) => frame.evaluate((element) => Math.round(element.getBoundingClientRect().height));
+
+const visibleOptions = (page: FrameLocator) =>
+  page.locator("#options p").evaluateAll(
+    (options) =>
+      options.filter((option) => {
+        const box = option.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === option;
+      }).length,
+  );
 
 const keepLinksInScript = () =>
   desktop.evaluate(() => {
@@ -214,11 +230,11 @@ try {
   );
 
   await keepLinksInScript();
-  await sidebarRow(desktop).click();
+  await sidebarRow().click();
 
-  const inlineFrame = conversation(desktop).getByRole("article").locator("iframe").last();
+  const inlineFrame = conversation().getByRole("article").locator("iframe").last();
   await inlineFrame.waitFor({ timeout: UI_WAIT_MS });
-  const framesInChat = await conversation(desktop).getByRole("article").locator("iframe").count();
+  const framesInChat = await conversation().getByRole("article").locator("iframe").count();
   const inlinePage: FrameLocator = inlineFrame.contentFrame();
   const inlineCounter = inlinePage.getByRole("button", { name: /^Count: / });
   await inlineCounter.waitFor({ timeout: UI_WAIT_MS });
@@ -226,10 +242,32 @@ try {
   await clickInPage(inlineFrame, inlineCounter);
   const inlineCount = await inlineCounter.innerText();
   assert.equal(inlineCount, "Count: 1", "The page in the chat does not run its script.");
-  await shot("inline", conversation(desktop));
+  await shot("inline", conversation());
+
+  const closed = await frameHeight(inlineFrame);
+  await clickInPage(inlineFrame, inlinePage.getByRole("button", { name: "Show options" }));
+  const visible = await waitFor(
+    desktop,
+    "the page shows all options of its popover",
+    () => visibleOptions(inlinePage),
+    (count) => count === OPTION_COUNT,
+    UI_WAIT_MS,
+  );
+  const openHeight = await frameHeight(inlineFrame);
+  await shot("popover", conversation());
+  await desktop.keyboard.press("Escape");
+  const closedAgain = await waitFor(
+    desktop,
+    "the page gets its height back after the popover closes",
+    () => frameHeight(inlineFrame),
+    (height) => height === closed,
+    UI_WAIT_MS,
+  );
+  report.popover = { closed, opened: openHeight, visibleOptions: visible, closedAgain };
+  assert.ok(openHeight > closed, "The page did not grow for its popover.");
 
   await inlineFrame.hover();
-  await conversation(desktop)
+  await conversation()
     .getByRole("button", { name: english("chat.visual.fullScreen"), exact: true })
     .click();
   await waitFor(desktop, "the page goes full screen", () => inFullScreen(inlineFrame), Boolean, UI_WAIT_MS);
@@ -262,18 +300,18 @@ try {
   const quoteButton = actions.getByRole("button", { name: english("chat.selection.quote"), exact: true });
   await quoteButton.waitFor({ timeout: UI_WAIT_MS });
   await quoteButton.click();
-  const inlineChip = quoteChip(desktop, INLINE_QUOTE_TEXT);
+  const inlineChip = quoteChip(INLINE_QUOTE_TEXT);
   await inlineChip.waitFor({ timeout: UI_WAIT_MS });
   await quoteButton.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   const inlineQuoteId = await chipQuoteId(inlineChip);
   assert.match(inlineQuoteId, /^attachment-file:/u, "The quote from the chat does not name the page file.");
 
   await inlineFrame.hover();
-  await conversation(desktop)
+  await conversation()
     .getByRole("button", { name: english("chat.visual.openInSidePanel"), exact: true })
     .last()
     .click();
-  const frame = panel(desktop).locator("iframe").first();
+  const frame = panel().locator("iframe").first();
   await frame.waitFor({ timeout: UI_WAIT_MS });
   const page: FrameLocator = frame.contentFrame();
   const counter = page.getByRole("button", { name: /^Count: / });
@@ -332,28 +370,28 @@ try {
   await waitFor(
     desktop,
     "the composer holds the page's text",
-    () => composer(desktop).innerText(),
+    () => composer().innerText(),
     (text) => text.includes(PICK_TEXT),
     UI_WAIT_MS,
   );
-  const replyingToPage = (await conversation(desktop).getByText(english("composer.reply.toAgent")).count()) > 0;
+  const replyingToPage = (await conversation().getByText(english("composer.reply.toAgent")).count()) > 0;
   const messagesAfter = (await client.read(channel.id)).messages.length;
   report.pick = {
-    composerText: await composer(desktop).innerText(),
+    composerText: await composer().innerText(),
     replyingToPage,
     messagesBefore,
     messagesAfter,
   };
   assert.equal(replyingToPage, false, "The composer shows a reply block for the page.");
   assert.equal(messagesAfter, messagesBefore, "The page sent a message itself.");
-  await shot("composer-reply", conversation(desktop));
+  await shot("composer-reply", conversation());
 
   await clickInPage(frame, page.getByRole("button", { name: "Share count" }));
-  const chip = composer(desktop).getByLabel(english("composer.token.quote", { name: CONTEXT_TEXT }), { exact: true });
+  const chip = quoteChip(CONTEXT_TEXT);
   await chip.waitFor({ timeout: UI_WAIT_MS });
-  await shot("context-chip", conversation(desktop));
+  await shot("context-chip", conversation());
   const sentAfter = (await client.read(channel.id)).throughSequence;
-  await composer(desktop).click();
+  await composer().click();
   await desktop.keyboard.press("Enter");
   const sent = await waitFor(
     desktop,
@@ -363,7 +401,6 @@ try {
         (message) => message.sequence > sentAfter && message.author.kind === "member",
       ),
     Boolean,
-    WAIT_MS,
   );
   const sentText = sent?.message.text ?? "";
   report.context = { chip: true, sentText };
@@ -380,7 +417,7 @@ try {
   await quoteButton.waitFor({ timeout: UI_WAIT_MS });
   await shot("quote-action", desktop.locator("body"));
   await quoteButton.click();
-  const noteChip = quoteChip(desktop, NOTE_TEXT);
+  const noteChip = quoteChip(NOTE_TEXT);
   await noteChip.waitFor({ timeout: UI_WAIT_MS });
   await quoteButton.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   const button = await chipQuoteId(noteChip);
@@ -390,14 +427,14 @@ try {
   await selectInNote(page, SHORTCUT_TEXT);
   await quoteButton.waitFor({ timeout: UI_WAIT_MS });
   await desktop.keyboard.press(`${shortcutModifier}+Shift+Period`);
-  const shortcutChip = quoteChip(desktop, SHORTCUT_TEXT);
+  const shortcutChip = quoteChip(SHORTCUT_TEXT);
   await shortcutChip.waitFor({ timeout: UI_WAIT_MS });
   const shortcut = await chipQuoteId(shortcutChip);
   assert.equal(shortcut, button, "The two quotes name different files.");
   assert.equal(inlineQuoteId, button, "The chat and the side panel quote different files.");
-  await shot("quote-chips", conversation(desktop));
+  await shot("quote-chips", conversation());
 
-  await conversation(desktop)
+  await conversation()
     .getByRole("button", { name: english("conversation.sidePanel.close"), exact: true })
     .click();
   await frame.waitFor({ state: "hidden", timeout: UI_WAIT_MS });
@@ -419,10 +456,13 @@ try {
   await releaseLinks().catch(() => undefined);
   await client.cleanup();
   if (restore)
-    await client.update(restore.id, { provider: restore.provider, model: restore.model }).catch(() => undefined);
+    await client.update(restore.id, { provider: restore.provider, model: restore.model }).catch((error: unknown) => {
+      report.passed = false;
+      report.restoreError = error instanceof Error ? error.message : String(error);
+      process.exitCode = 1;
+    });
   writeReport("chat-visual-e2e", report);
   await session.close();
 }
 
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (!report.passed) process.exitCode = 1;

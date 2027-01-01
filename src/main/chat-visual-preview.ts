@@ -24,7 +24,8 @@ const PREVIEW_TIMEOUT = "20 seconds";
 const INITIAL_HEIGHT = 600;
 const CONSOLE_LINE_LIMIT = 40;
 const CONSOLE_LINE_LENGTH = 500;
-const MAX_CAPTURE_PIXELS = 4_194_304;
+const MAX_CAPTURE_PIXELS = 1_600_000;
+const PREVIEW_JPEG_QUALITY = 85;
 const SCRIPT_WORLD = 1_017;
 const SETTLED_HEIGHT_SCRIPT = `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() =>
   setTimeout(() => resolve(Math.ceil(document.documentElement.getBoundingClientRect().height)), 250))))`;
@@ -41,19 +42,23 @@ function settledHeight(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : CHAT_VISUAL_MIN_HEIGHT;
 }
 
-function boundedPng(image: NativeImage): string {
+function boundedPreviewDataUrl(image: NativeImage): string {
   const size = image.getSize();
   if (size.width <= 0 || size.height <= 0) throw new Error("The page drew nothing.");
   const area = size.width * size.height;
-  if (area <= MAX_CAPTURE_PIXELS) return image.toDataURL();
-  const scale = Math.sqrt(MAX_CAPTURE_PIXELS / area);
-  return image
-    .resize({
-      width: Math.max(1, Math.floor(size.width * scale)),
-      height: Math.max(1, Math.floor(size.height * scale)),
-      quality: "good",
-    })
-    .toDataURL();
+  const fitted =
+    area <= MAX_CAPTURE_PIXELS
+      ? image
+      : image.resize({
+          width: Math.max(1, Math.floor(size.width * Math.sqrt(MAX_CAPTURE_PIXELS / area))),
+          height: Math.max(1, Math.floor(size.height * Math.sqrt(MAX_CAPTURE_PIXELS / area))),
+          quality: "good",
+        });
+  const png = fitted.toPNG();
+  const jpeg = fitted.toJPEG(PREVIEW_JPEG_QUALITY);
+  return jpeg.length > 0 && jpeg.length < png.length
+    ? `data:image/jpeg;base64,${jpeg.toString("base64")}`
+    : `data:image/png;base64,${png.toString("base64")}`;
 }
 
 export class ChatVisualPreviewer implements ChatVisualPreviewHost {
@@ -184,7 +189,7 @@ export class ChatVisualPreviewer implements ChatVisualPreviewHost {
         catch: () => previewFailure("OpenBot could not capture the page."),
       });
       const imageUrl = yield* Effect.try({
-        try: () => boundedPng(image),
+        try: () => boundedPreviewDataUrl(image),
         catch: () => previewFailure("The page drew nothing."),
       });
       return { imageUrl, contentHeight, console: [...console] };

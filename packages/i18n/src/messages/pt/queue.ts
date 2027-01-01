@@ -9,6 +9,10 @@ export const messages = {
   "queue.hold.unnamed": "Em espera: este agente está trabalhando em {channel}",
   "queue.hold.providerRestart": "Aguardando - {provider} reinicia quando as tarefas em execução terminarem",
   "queue.hold.signIn": "Aguardando – {provider} precisa de login",
+  "queue.hold.turnLimit": "Aguardando. Este servidor executa tantos tópicos quanto o limite permite.",
+  "queue.hold.usageLimitReset": "Aguardando – limite de uso, envio: {reset}",
+  "queue.hold.usageLimit": "Aguardando – limite de uso, envio quando o limite terminar",
+  "queue.hold.usageLimitChange": "Outras opções",
   "queue.item.label": "Mensagem da fila {position}: {preview}",
   "queue.item.labelEditing": "Mensagem da fila {position}, em edição: {preview}",
   "queue.item.editing": "Em edição",
@@ -24,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Uma rotina está em execução, então a mensagem espera na fila.",
   "queue.item.steerFallback.agentRequest":
     "Uma solicitação de outro agente está em execução, então a mensagem espera na fila.",
+  "queue.item.steerFallback.agentReport": "O agente está lendo um relatório, então a mensagem espera na fila.",
   "queue.item.runAsTask": "Executar em novo tópico",
   "queue.item.runAsTaskLabel": "Executar a mensagem na fila {position} em um novo tópico",
   "queue.item.deleteLabel": "Excluir mensagem da fila {position}",
