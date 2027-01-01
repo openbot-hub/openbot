@@ -4,7 +4,7 @@
     "date": "2027-01-01",
     "notices": [
       "새 서버 기능과 수정 사항을 사용하려면 참여한 서버를 0.99.0으로 업데이트해 주세요.",
-      "Claude 에이전트를 Opus에서 다른 모델로 바뀌었다면, Opus를 다시 선택해 주세요. Opus는 Claude Max 및 Ultra 요금제의 모델 선택에 다시 나타나요."
+      "Claude 에이전트가 Opus에서 다른 모델로 바뀌었다면, Opus를 다시 선택해 주세요. Opus는 Claude Max 및 Ultra 요금제의 모델 선택에 다시 나타나요."
     ],
     "groups": [
       {
