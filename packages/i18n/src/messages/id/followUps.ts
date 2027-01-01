@@ -26,7 +26,7 @@ export const messages = {
   "followUps.commitmentDetail":
     "“Penawaran Anda harus dikirim pukul 3. Mau saya buatkan drafnya?” Tanpa tanggal, hanya agen utama yang bisa mengirimi Anda pesan.",
   "followUps.waitingDetail":
-    "Simpan balasan yang tertunda. Tanpa tanggal, hanya agen utama yang bisa mengirimi Anda pesan.",
+    "Simpan balasan yang tertunda. Tanpa tanggal, hanya agen utama atau pemeriksaan GitHub yang gagal yang bisa memberi tahu Anda.",
   "followUps.replyApproved": "{person} menyetujui “{subject}”.",
   "followUps.replyReceived": "{person} membalas tentang “{subject}”.",
   "followUps.replyUnconfirmed":

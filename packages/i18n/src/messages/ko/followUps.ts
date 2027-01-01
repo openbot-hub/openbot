@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "아이디어",
   "followUps.commitmentDetail":
     "“견적서 마감이 3시예요. 초안을 작성할까요?” 날짜가 없으면 기본 에이전트만 메시지를 보낼 수 있어요.",
-  "followUps.waitingDetail": "아직 끝나지 않은 답장을 저장해요. 날짜가 없으면 기본 에이전트만 메시지를 보낼 수 있어요.",
+  "followUps.waitingDetail":
+    "아직 끝나지 않은 답장을 저장해요. 날짜가 없으면 기본 에이전트나 실패한 GitHub 검사만 알려 드려요.",
   "followUps.replyApproved": "{person} 님이 ‘{subject}’을(를) 승인했습니다.",
   "followUps.replyReceived": "{person} 님이 ‘{subject}’에 대해 답장했습니다.",
   "followUps.replyUnconfirmed": "기한까지 ‘{subject}’에 대한 {person} 님의 답장을 확인하지 못했습니다.",

@@ -24,7 +24,8 @@ export const messages = {
   "followUps.goal": "ขั้นตอนถัดไป",
   "followUps.idea": "ไอเดีย",
   "followUps.commitmentDetail": "“ต้องส่งใบเสนอราคาภายในบ่ายสาม ให้ช่วยร่างไหม” หากไม่มีวันที่ เฉพาะเอเจนต์หลักเท่านั้นที่ส่งข้อความถึงคุณได้",
-  "followUps.waitingDetail": "เก็บการตอบกลับที่ยังค้างอยู่ หากไม่มีวันที่ เฉพาะเอเจนต์หลักเท่านั้นที่ส่งข้อความถึงคุณได้",
+  "followUps.waitingDetail":
+    "เก็บการตอบกลับที่ยังค้างอยู่ หากไม่มีวันที่ เฉพาะเอเจนต์หลักหรือการตรวจสอบ GitHub ที่ล้มเหลวเท่านั้นที่แจ้งเตือนคุณได้",
   "followUps.replyApproved": "{person} อนุมัติ “{subject}” แล้ว",
   "followUps.replyReceived": "{person} ตอบกลับเรื่อง “{subject}” แล้ว",
   "followUps.replyUnconfirmed": "ฉันยืนยันไม่ได้ว่า {person} ตอบกลับเรื่อง “{subject}” ภายในกำหนด",

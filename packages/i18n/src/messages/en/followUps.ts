@@ -24,7 +24,8 @@ export const messages = defineMessages("followUps", {
   "followUps.idea": "Ideas",
   "followUps.commitmentDetail":
     "“Your quote is due at 3. Want a draft?” With no date, only the primary agent can message you.",
-  "followUps.waitingDetail": "Save open replies. With no date, only the primary agent can message you.",
+  "followUps.waitingDetail":
+    "Save open replies. With no date, only the primary agent or a failed GitHub check can alert you.",
   "followUps.replyApproved": "{person} approved “{subject}”.",
   "followUps.replyReceived": "{person} replied about “{subject}”.",
   "followUps.replyUnconfirmed": "I could not confirm a reply from {person} about “{subject}” by the deadline.",

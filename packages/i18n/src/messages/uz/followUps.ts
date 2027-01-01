@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "Gʻoyalar",
   "followUps.commitmentDetail":
     "“Narx taklifingiz soat 3 da topshirilishi kerak. Qoralama tayyorlaymi?” Sana boʻlmasa, sizga faqat asosiy agent yozishi mumkin.",
-  "followUps.waitingDetail": "Kutilayotgan javoblarni saqlang. Sana boʻlmasa, sizga faqat asosiy agent yozishi mumkin.",
+  "followUps.waitingDetail":
+    "Kutilayotgan javoblarni saqlang. Sana boʻlmasa, sizni faqat asosiy agent yoki muvaffaqiyatsiz GitHub tekshiruvi ogohlantiradi.",
   "followUps.replyApproved": "{person} “{subject}” ni tasdiqladi.",
   "followUps.replyReceived": "{person} “{subject}” boʻyicha javob berdi.",
   "followUps.replyUnconfirmed": "{person} dan “{subject}” boʻyicha muddatgacha javob kelganini tasdiqlay olmadim.",

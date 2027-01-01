@@ -26,7 +26,8 @@ export const messages = {
   "followUps.idea": "Idées",
   "followUps.commitmentDetail":
     "« Le devis est à envoyer avant 15 h. Je le prépare ? » Sans date, seul l’agent principal peut vous écrire.",
-  "followUps.waitingDetail": "Conserver les réponses en attente. Sans date, seul l’agent principal peut vous écrire.",
+  "followUps.waitingDetail":
+    "Conserver les réponses en attente. Sans date, seuls l’agent principal ou l’échec d’une vérification GitHub peuvent vous alerter.",
   "followUps.replyApproved": "{person} a approuvé « {subject} ».",
   "followUps.replyReceived": "{person} a répondu au sujet de « {subject} ».",
   "followUps.replyUnconfirmed":

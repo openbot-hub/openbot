@@ -25,7 +25,7 @@ export const messages = {
   "followUps.goal": "後續步驟",
   "followUps.idea": "想法",
   "followUps.commitmentDetail": "「報價要在下午三點前發出。要我幫你起草嗎？」沒有日期時，只有主助手可以給你發訊息。",
-  "followUps.waitingDetail": "儲存待處理的回覆。沒有日期時，只有主助手可以給你發訊息。",
+  "followUps.waitingDetail": "儲存待處理的回覆。沒有日期時，只有主助手或失敗的 GitHub 檢查會提醒你。",
   "followUps.replyApproved": "{person} 已批准「{subject}」。",
   "followUps.replyReceived": "{person} 已回覆關於「{subject}」的郵件。",
   "followUps.replyUnconfirmed": "截止前，我未能確認 {person} 對「{subject}」的回覆。",

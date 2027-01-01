@@ -26,7 +26,8 @@ export const messages = {
   "followUps.idea": "Идеи",
   "followUps.commitmentDetail":
     "«Смету нужно отправить до 15:00. Подготовить черновик?» Без даты написать вам может только основной агент.",
-  "followUps.waitingDetail": "Сохранять незакрытые ответы. Без даты написать вам может только основной агент.",
+  "followUps.waitingDetail":
+    "Сохранять незакрытые ответы. Без даты вас оповестит только основной агент или неудачная проверка GitHub.",
   "followUps.replyApproved": "Получено одобрение от {person} по теме «{subject}».",
   "followUps.replyReceived": "Получен ответ от {person} по теме «{subject}».",
   "followUps.replyUnconfirmed": "Не удалось подтвердить ответ от {person} по теме «{subject}» до истечения срока.",

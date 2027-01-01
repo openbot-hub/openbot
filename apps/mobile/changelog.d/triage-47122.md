@@ -1,4 +1,4 @@
 ### Fixed
 
 - Settings > Proactivity now says which follow-ups send no alert: an item with no date, unless your primary
-  agent suggests it, and a deadline with no time at "Normal" and "Daily summary".
+  agent suggests it or a GitHub check fails, and a deadline with no time at "Normal" and "Daily summary".

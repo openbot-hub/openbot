@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "Fikirler",
   "followUps.commitmentDetail":
     "“Teklifi saat üçe kadar göndermen gerekiyor. Taslak hazırlayayım mı?” Tarih yoksa sana yalnızca birincil ajan yazabilir.",
-  "followUps.waitingDetail": "Bekleyen yanıtları kaydet. Tarih yoksa sana yalnızca birincil ajan yazabilir.",
+  "followUps.waitingDetail":
+    "Bekleyen yanıtları kaydet. Tarih yoksa seni yalnızca birincil ajan veya başarısız bir GitHub kontrolü uyarabilir.",
   "followUps.replyApproved": "{person}, “{subject}” konusunu onayladı.",
   "followUps.replyReceived": "{person}, “{subject}” hakkında yanıt verdi.",
   "followUps.replyUnconfirmed":

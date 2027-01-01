@@ -26,7 +26,7 @@ export const messages = {
   "followUps.commitmentDetail":
     "‘Je offerte moet om drie uur klaar zijn. Zal ik een concept maken?’ Zonder datum kan alleen de primaire agent je een bericht sturen.",
   "followUps.waitingDetail":
-    "Bewaar openstaande antwoorden. Zonder datum kan alleen de primaire agent je een bericht sturen.",
+    "Bewaar openstaande antwoorden. Zonder datum krijg je alleen bericht van de primaire agent of bij een mislukte GitHub-controle.",
   "followUps.replyApproved": "{person} heeft ‘{subject}’ goedgekeurd.",
   "followUps.replyReceived": "{person} heeft gereageerd op ‘{subject}’.",
   "followUps.replyUnconfirmed": "Ik kon vóór de deadline geen reactie van {person} op ‘{subject}’ bevestigen.",

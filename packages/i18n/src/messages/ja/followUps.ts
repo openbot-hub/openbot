@@ -26,7 +26,7 @@ export const messages = {
   "followUps.commitmentDetail":
     "「見積書の期限は15時です。下書きを作成しましょうか？」日付がない場合、メッセージを送れるのはメインエージェントだけです。",
   "followUps.waitingDetail":
-    "未完了の返信を保存します。日付がない場合、メッセージを送れるのはメインエージェントだけです。",
+    "未完了の返信を保存します。日付がない場合、通知が届くのはメインエージェントからの連絡か GitHub チェックの失敗だけです。",
   "followUps.replyApproved": "{person}さんが「{subject}」を承認しました。",
   "followUps.replyReceived": "{person}さんから「{subject}」について返信がありました。",
   "followUps.replyUnconfirmed": "期限までに「{subject}」について{person}さんからの返信を確認できませんでした。",

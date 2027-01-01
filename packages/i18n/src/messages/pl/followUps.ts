@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "Pomysły",
   "followUps.commitmentDetail":
     "„Masz wysłać wycenę do 15. Przygotować szkic?” Bez daty może do Ciebie napisać tylko główny agent.",
-  "followUps.waitingDetail": "Zapisuj zaległe odpowiedzi. Bez daty może do Ciebie napisać tylko główny agent.",
+  "followUps.waitingDetail":
+    "Zapisuj zaległe odpowiedzi. Bez daty powiadomi Cię tylko główny agent lub nieudana kontrola GitHub.",
   "followUps.replyApproved": "Mam potwierdzenie od {person} w sprawie „{subject}”.",
   "followUps.replyReceived": "Jest odpowiedź od {person} w sprawie „{subject}”.",
   "followUps.replyUnconfirmed":

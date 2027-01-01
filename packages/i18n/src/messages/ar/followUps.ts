@@ -25,7 +25,7 @@ export const messages = {
   "followUps.idea": "الأفكار",
   "followUps.commitmentDetail":
     "«موعد إرسال عرض السعر الساعة الثالثة. هل أعدّ مسودة؟» من دون موعد، لا يمكن أن يراسلك إلا الوكيل الأساسي.",
-  "followUps.waitingDetail": "احفظ الردود المعلّقة. من دون موعد، لا يمكن أن يراسلك إلا الوكيل الأساسي.",
+  "followUps.waitingDetail": "احفظ الردود المعلّقة. من دون موعد، لا ينبّهك إلا الوكيل الأساسي أو فحص GitHub فاشل.",
   "followUps.replyApproved": "تمت الموافقة على «{subject}» من قِبل {person}.",
   "followUps.replyReceived": "وصل رد من {person} بشأن «{subject}».",
   "followUps.replyUnconfirmed": "لم أتمكن من تأكيد وصول رد من {person} بشأن «{subject}» قبل الموعد النهائي.",

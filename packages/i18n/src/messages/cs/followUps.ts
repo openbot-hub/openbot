@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "Nápady",
   "followUps.commitmentDetail":
     "„Vaše nabídka má termín v 15:00. Chcete připravit koncept?“ Bez data vám může napsat jen hlavní agent.",
-  "followUps.waitingDetail": "Ukládat čekající odpovědi. Bez data vám může napsat jen hlavní agent.",
+  "followUps.waitingDetail":
+    "Ukládat čekající odpovědi. Bez data vás může upozornit jen hlavní agent nebo neúspěšná kontrola GitHub.",
   "followUps.replyApproved": "{person} schválil/a „{subject}“.",
   "followUps.replyReceived": "{person} odpověděl/a k tématu „{subject}“.",
   "followUps.replyUnconfirmed": "Nepodařilo se mi do termínu potvrdit odpověď od {person} k tématu „{subject}“.",

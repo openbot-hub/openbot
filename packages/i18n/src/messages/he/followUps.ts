@@ -25,7 +25,7 @@ export const messages = {
   "followUps.idea": "רעיונות",
   "followUps.commitmentDetail":
     "״צריך לשלוח את הצעת המחיר עד שלוש. להכין טיוטה?״ ללא תאריך, רק הסוכן הראשי יכול לכתוב לך.",
-  "followUps.waitingDetail": "שמירת תשובות פתוחות. ללא תאריך, רק הסוכן הראשי יכול לכתוב לך.",
+  "followUps.waitingDetail": "שמירת תשובות פתוחות. ללא תאריך, רק הסוכן הראשי או בדיקת GitHub שנכשלה יכולים להתריע לך.",
   "followUps.replyApproved": "התקבל אישור מאת {person} בנושא ״{subject}״.",
   "followUps.replyReceived": "התקבלה תשובה מאת {person} בנושא ״{subject}״.",
   "followUps.replyUnconfirmed": "לא הצלחתי לאמת שהתקבלה תשובה מאת {person} בנושא ״{subject}״ עד המועד שנקבע.",

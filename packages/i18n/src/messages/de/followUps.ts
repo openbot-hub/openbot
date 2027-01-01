@@ -25,7 +25,8 @@ export const messages = {
   "followUps.idea": "Ideen",
   "followUps.commitmentDetail":
     "„Dein Angebot ist um 15 Uhr fällig. Soll ich es entwerfen?“ Ohne Datum kann dir nur der Hauptagent schreiben.",
-  "followUps.waitingDetail": "Offene Antworten speichern. Ohne Datum kann dir nur der Hauptagent schreiben.",
+  "followUps.waitingDetail":
+    "Offene Antworten speichern. Ohne Datum meldet sich nur der Hauptagent oder eine fehlgeschlagene GitHub-Prüfung.",
   "followUps.replyApproved": "{person} hat „{subject}“ genehmigt.",
   "followUps.replyReceived": "{person} hat zu „{subject}“ geantwortet.",
   "followUps.replyUnconfirmed": "Ich konnte bis zur Frist keine Antwort von {person} zu „{subject}“ bestätigen.",
