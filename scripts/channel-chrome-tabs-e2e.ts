@@ -142,7 +142,10 @@ const turn = (message) => {
   log({ event: "user", text });
   if (!text.includes("HOLD-")) finish();
 };`,
-  onMessage: `if (message.type === "control_response" && message.response?.request_id)
+  onMessage: `if (message.type === "control_request" && message.request?.subtype === "interrupt")
+      setTimeout(() => frame({ type: "result", subtype: "error_during_execution", is_error: true, errors: [], duration_ms: 1,
+        duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] }), 10);
+    if (message.type === "control_response" && message.response?.request_id)
       log({ event: "answer", id: message.response.request_id, text: JSON.stringify(message.response) });`,
 });
 
@@ -980,9 +983,10 @@ try {
       await claudeBrowser(pid, "open", { url: "https://example.org/", browser: "chrome" }),
       await claudeBrowser(pid, "snapshot", { tabId }),
     ];
-    const [listed = "", , read = ""] = answers;
+    const [listed = "", opened = "", read = ""] = answers;
     return {
-      passed: saysNothing(listed) && read.includes(reason) && chromeCommands.length === before,
+      passed:
+        saysNothing(listed) && opened.includes(reason) && read.includes(reason) && chromeCommands.length === before,
       answers,
     };
   };
@@ -1051,6 +1055,52 @@ try {
   const unknownWake = await refusedInWake(claudePid, wakeTabId, "the turn started by itself");
   check("a turn after background work with no known request reaches no Chrome", unknownWake.passed, unknownWake);
   await tellClaude(claudePid, { finish: true });
+
+  const wakerTurn = () =>
+    agents.getRuntimeSnapshot().activeTurns.find(({ agentId }) => agentId === waker.id)?.turnId ?? null;
+  const leadsToNoChrome = async (title: string, name: string, reason: string, during: () => Promise<unknown>) => {
+    await askClaude(name, "session-ann");
+    await endWithWork(claudePid, `${name}-first`);
+    await tellClaude(claudePid, { wake: `${name}-first` });
+    await tellClaude(claudePid, { start: `${name}-second` });
+    await during();
+    await wakerRests();
+    await waitFor("the chat to rest", () => wakerTurn() === null);
+    await tellClaude(claudePid, { wake: `${name}-second` });
+    const answer = await refusedInWake(claudePid, wakeTabId, reason);
+    check(title, answer.passed && !answer.answers.some((text) => text.includes(wakeTabId)), answer);
+    await tellClaude(claudePid, { finish: true });
+  };
+  await leadsToNoChrome(
+    "work of a turn that another task with no known request joined reaches no Chrome",
+    "mixed",
+    "the turn started by itself",
+    async () => {
+      await tellClaude(claudePid, { wake: "another-work-of-nobody" });
+      await tellClaude(claudePid, { finish: true });
+    },
+  );
+  await leadsToNoChrome(
+    "work of a turn that another person joined reaches no Chrome",
+    "joined",
+    "messages from more than one person",
+    async () => {
+      const { deliveries } = await runCauseEffect(
+        agents.sendMessage({ agentId: waker.id, text: "HOLD-by-bob also read the footer" }, BOB, undefined, null),
+      );
+      await joinTurn(waker.id, deliveries[0]?.id ?? "", wakerTurn() ?? "");
+      await claudeHeld("by-bob");
+      await tellClaude(claudePid, { finish: true });
+    },
+  );
+  await leadsToNoChrome(
+    "work of a turn that the person stopped reaches no Chrome",
+    "stopped",
+    "the turn started by itself",
+    async () => {
+      await runCauseEffect(agents.interrupt(waker.id, wakerTurn() ?? ""));
+    },
+  );
 
   const wakeRoutine = agents.createRoutine({
     agentId: waker.id,

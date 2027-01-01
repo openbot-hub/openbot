@@ -174,12 +174,18 @@ export function answersOthersRefusal(browser: ClientBrowser | null, requesters: 
   return failure(requesters.some((id) => browser?.tabs(id)) ? ANSWERS_OTHERS : NOT_SHARED);
 }
 
-function appRefusal(browser: ClientBrowser | null, requesters: readonly string[], openedTab: string | null): string {
+function appRefusal(
+  browser: ClientBrowser | null,
+  requesters: readonly string[],
+  openedTab: string | null,
+  sharedBefore: boolean,
+): string {
   const [requester] = onlyRequester(requesters);
   if (requester === undefined) return requesters.some((id) => browser?.tabs(id)) ? MANY_REQUESTERS : NOT_SHARED;
   if (browser?.tabs(requester)) return FAILURES["not-found"];
   if (browser?.dropped(requester)) return CHROME_DROPPED;
-  return openedTab?.startsWith(`${TAB_PREFIX}${memberKey(requester)}:`) ? APP_SHARING_STOPPED : NOT_SHARED;
+  const worksInChrome = sharedBefore || openedTab?.startsWith(`${TAB_PREFIX}${memberKey(requester)}:`);
+  return worksInChrome ? APP_SHARING_STOPPED : NOT_SHARED;
 }
 
 function chromeFailureText(
@@ -484,7 +490,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   if (!browser || !memberId)
     return failure(
       fromApp
-        ? appRefusal(browser, requesters, openedHere || (selfStarted && sender) ? calledTab : null)
+        ? appRefusal(browser, requesters, openedHere ? calledTab : null, selfStarted && sender !== null)
         : notSharedText(browser, requesters),
     );
   const member = memberId;

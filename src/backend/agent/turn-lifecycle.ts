@@ -1161,6 +1161,7 @@ export class TurnLifecycle {
   readonly #runningTurns = new Map<string, RunningTurn>();
   readonly #unreadReports = new Map<string, Map<string, string>>();
   readonly #selfStartedOrigins = new Map<string, SelfStartedOrigins>();
+  readonly #unknownOriginTurns = new Set<string>();
   readonly #lastResults = new Map<
     string,
     {
@@ -1894,6 +1895,7 @@ export class TurnLifecycle {
     this.#creditsRefusedTurns.clear();
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
+    this.#unknownOriginTurns.clear();
     this.#lastResults.clear();
     this.#interimReplies.clear();
     this.#quietTurns.clear();
@@ -4074,9 +4076,20 @@ export class TurnLifecycle {
   }
 
   requestsBehindBackgroundWork(agentId: string, turnId: string): DeliveryContext[] | null {
-    if (!this.selfStartedTurn(turnId)) return null;
-    const known = this.#runningTurns.get(turnId)?.continues.length;
-    return known ? this.requestsBehindSelfStartedTurn(agentId, turnId) : [];
+    const running = this.#runningTurns.get(turnId);
+    if (!running || !this.selfStartedTurn(turnId)) return null;
+    if (running.continues.length === 0) return [];
+    const turns = new Set([...running.reports.values(), ...running.continues]);
+    const requests: DeliveryContext[] = [];
+    for (const turn of turns) {
+      const found = this.#mailbox.completedDeliveriesOfTurn(agentId, turn);
+      const selfStarted = this.#selfStartedOrigins.get(turn);
+      const stopped = selfStarted ? selfStarted.state === "stopped" : found.length === 0;
+      if (stopped || this.#unknownOriginTurns.has(turn)) return [];
+      requests.push(...found);
+      for (const origin of selfStarted?.origins ?? []) turns.add(origin);
+    }
+    return requests;
   }
 
   #requestsBehindTurn(agentId: string, turnId: string): { requests: DeliveryContext[]; turns: string[] } {
@@ -4626,6 +4639,7 @@ export class TurnLifecycle {
         const started = this.#runningTurns.get(turnId);
         if (started && reports && unprompted) started.reports = reports;
         if (started?.unprompted) this.#noteSelfStartedOrigins(turnId, started.continues);
+        if (started?.unprompted && started.continues.length === 0) keepNewest(this.#unknownOriginTurns, turnId);
         const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
         snapshot.activeTurnId = turnId;
         if (laneId === null || laneId === MESSAGING_LANE) {
@@ -5076,6 +5090,7 @@ export class TurnLifecycle {
         if (origin !== null && report !== null && running.continues.length > 0)
           running.taskReports.set(origin, [...(running.taskReports.get(origin) ?? []), report]);
         else if (running.continues.length === 0) running.taskReports.clear();
+        if (running.continues.length === 0) keepNewest(this.#unknownOriginTurns, turnId);
         if (origin !== null)
           this.#noteSelfStartedOrigins(turnId, [...(this.#selfStartedOrigins.get(turnId)?.origins ?? []), origin]);
         return;
