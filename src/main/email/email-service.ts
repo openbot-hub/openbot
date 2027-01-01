@@ -109,7 +109,7 @@ import {
   unmarkDraft,
   writeDraft,
 } from "./email-drafts";
-import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
+import { CONNECTION_FAILURES, emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
 import {
   type FolderList,
   folderWithRole,
@@ -228,7 +228,7 @@ const MORE_PAGE_CACHE_SIZE = 60;
 const LISTED_ID_CACHE_SIZE = 2_000;
 const MORE_PAGE_FRESH_MS = 60_000;
 const SIGN_IN_CODES: ReadonlySet<EmailErrorCode> = new Set(["auth", "app-password", "oauth-only"]);
-const CONNECTION_CODES: ReadonlySet<EmailErrorCode> = new Set([...SIGN_IN_CODES, "network", "tls", "timeout"]);
+const CONNECTION_CODES: ReadonlySet<EmailErrorCode> = new Set([...SIGN_IN_CODES, ...CONNECTION_FAILURES]);
 
 function nextHue(accounts: readonly StoredEmailAccount[]): number {
   const used = new Set(accounts.map((account) => account.hue));
@@ -500,7 +500,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     onState: (accountId, error) => {
       if (error === "oauth-only") microsoftTokens.drop(accountId);
       if (error) lostConnections.set(accountId, { code: error, at: Date.now() });
-      else lostConnections.delete(accountId);
+      else if (lostConnections.has(accountId)) sync.kick(accountId);
       if (states.get(accountId) === error) return;
       states.set(accountId, error);
       options.onChanged();

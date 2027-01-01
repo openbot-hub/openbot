@@ -948,8 +948,10 @@ and no capability or client change is needed. `application-services.ts` gives th
   first page and names the mailbox in `problems`, with the hint that new mail can be missing. A page
   has a problem when its load, the folder list or the watcher connection failed after the page was last
   known to be current, or when the server refuses the sign-in. A page is current when it loads, and when
-  a later folder list shows the same folder version. Another folder that loads or fails does not change it. `email_mailboxes` still shows the state of the whole mailbox. Directly after a start, or
-  in the first minutes of an outage, no failure is known yet, so the answer can be without the hint.
+  a later folder list shows the same folder version. Another folder that loads or fails does not change
+  it. When the watcher connects again after a loss, the sync loads the folder list and the inbox pages
+  again. `email_mailboxes` still shows the state of the whole mailbox. Directly after a start, or in
+  the first minutes of an outage, no failure is known yet, so the answer can be without the hint.
 - `email_read` reads up to 5 conversations. Each shows the newest 6 messages without quoted text,
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
