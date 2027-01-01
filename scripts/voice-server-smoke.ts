@@ -521,6 +521,10 @@ async function checkVoicesOfTheModel(page: Page) {
     await page.keyboard.type(voice);
   };
   await typeOther("dropped");
+  await page.getByRole("option", { name: "narrator", exact: true }).click();
+  const selectedAgain = await shownVoice("narrator");
+  check("a click on the selected voice drops a voice that is only typed", selectedAgain === "narrator", selectedAgain);
+  await typeOther("dropped");
   await page.getByRole("option", { name: "nova", exact: true }).click();
   const listedAfterTyping = await shownVoice("nova");
   check("a listed voice replaces a voice that is only typed", listedAfterTyping === "nova", listedAfterTyping);

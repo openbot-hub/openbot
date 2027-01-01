@@ -234,8 +234,8 @@ function VoiceSelect(props: {
       options={options()}
       value={props.routes.voice}
       onChange={(next) => {
-        if (next === null) return;
         typed = next === OTHER_VOICE ? typed : "";
+        if (next === null) return;
         if (next !== OTHER_VOICE) return props.onChange(next);
         keepOpen = true;
         setList((draft) => {
