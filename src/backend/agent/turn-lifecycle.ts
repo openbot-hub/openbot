@@ -5044,11 +5044,11 @@ export class TurnLifecycle {
             return context !== null && isSlashCommand(context.delivery.text);
           }) === true;
         const contextCleared = running?.compacted === true || running?.turnContextReset === true || slashCommand;
-        if (status === "completed" && running && !running.noModelAnswer && !contextCleared)
+        if (status === "completed" && running && !running.unprompted && !running.noModelAnswer && !contextCleared)
           yield* this.#hooks.noteTurnContextDelivered?.(threadId) ?? Effect.void;
         else if (status !== "completed" || running?.noModelAnswer === true || contextCleared)
           yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
-        if (status === "completed") this.#compaction.threadIdle(agentId, threadId, source);
+        this.#compaction.threadIdle(agentId, threadId, source);
         yield* this.#requeueUnreadSteers(agentId, threadId, turnId, getArray(turn, "unreadSteers").filter(isString));
         const followUps = getArray(turn, "followUpSteers")
           .filter(isString)

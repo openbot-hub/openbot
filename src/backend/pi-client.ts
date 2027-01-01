@@ -1402,6 +1402,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const provider = getString(model, "provider");
       const modelId = getString(model, "id");
       if (getString(live, "sessionFile") !== threadId || !provider || !modelId) return null;
+      const thinkingLevel = getString(live, "thinkingLevel");
       const session = yield* providerCall(() => stat(threadId));
       if (session.size > PI_PROMPT_SUGGESTION_MAX_SESSION_BYTES) return null;
       yield* removeStaleSuggestionFolders().pipe(Effect.ignore);
@@ -1440,7 +1441,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         () => rpc.stop().pipe(Effect.ignore),
       );
       yield* selectPiModel(rpc, this.provider, { provider, modelId }, this.#startTimeoutMs());
-      yield* rpc.request({ type: "set_thinking_level", level: "off" }).pipe(Effect.ignore);
+      if (thinkingLevel) yield* rpc.request({ type: "set_thinking_level", level: thinkingLevel });
       yield* rpc.request({ type: "prompt", message: prompt });
       return yield* Deferred.await(reply);
     },
