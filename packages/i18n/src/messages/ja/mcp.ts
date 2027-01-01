@@ -25,8 +25,10 @@ export const messages = {
   "mcp.local.docs": "セットアップガイド",
   "mcp.signIn.description":
     "{name} アカウントにサインインしてください。OpenBot はそのアカウントで使えるツールを取得し、パスワードは取得しません。",
+  "mcp.signIn.preparing": "サインインを準備中…",
   "mcp.signIn.waiting": "ブラウザーを待機中…",
   "mcp.signIn.continue": "{name} に進む",
+  "mcp.signIn.connectAgain": "再接続",
   "mcp.signIn.pageDescription": "このページは {host} のブラウザーで開いています。ここでサインインしてください。",
   "mcp.signIn.copyHint": "ページが読み込まれない場合は、リンクをコピーして別のブラウザーで開いてください。",
   "mcp.signIn.copyLink": "リンクをコピー",
@@ -120,9 +122,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     other: "ブラウザーでサインインを完了してください。OpenBot は {count} 分後に待機をやめます。",
   },
-  "mcp.panel.signInWaitingOn": {
-    other: "{host} でサインインページを開いています。OpenBot は {count} 分後に待機をやめます。",
-  },
   "mcp.panel.addSignInApp": "サインインアプリを追加",
   "mcp.panel.appTitle": "サインインアプリ",
   "mcp.panel.appDescription":
@@ -160,6 +159,10 @@ export const messages = {
     "ブラウザーが OpenBot に戻らない場合は、表示されているアドレスをコピーしてここに貼り付けてください。",
   "mcp.signIn.relayPasteRequired":
     "OpenBot はブラウザーからサインインを自動で受け取れません。完了したら、ブラウザーに表示されたアドレスをコピーしてここに貼り付けてください。",
+  "mcp.signIn.relayStepAllow": "サインインしてアクセスを許可します。",
+  "mcp.signIn.relayStepNotLoaded": "最後のページは読み込まれません。これは正常です。",
+  "mcp.signIn.relayStepCopy": "アドレスバーをクリックし、アドレス全体をコピーします。",
+  "mcp.signIn.relayStepPaste": "OpenBot に戻り、下にアドレスを貼り付けます。",
   "mcp.signIn.relayAddress": "ブラウザーのアドレス",
   "mcp.signIn.relaySend": "送信",
   "mcp.panel.callbackUrlRelayed":

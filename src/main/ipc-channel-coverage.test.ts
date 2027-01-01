@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { IPC_ENDPOINTS, type IpcEndpoint, type IpcEndpointGroup } from "@openbot/contracts/ipc";
@@ -174,7 +172,7 @@ describe("IPC channel coverage", () => {
       const start = match.index + match[0].length;
       const channel = argumentAt(source, start, 0)?.argument ?? "(unreadable)";
       if (channel !== WRAPPER_CHANNEL_PARAMETER) unguarded.push(`${match[1]} registers ${channel}`);
-      else if (!callArguments(source, start).includes(SENDER_CHECK)) {
+      else if (!argumentAt(source, start, 1)?.argument.includes(SENDER_CHECK)) {
         unguarded.push(`${match[1]}(${channel}) runs its handler without ${SENDER_CHECK}`);
       }
     }
@@ -211,6 +209,42 @@ describe("IPC channel coverage", () => {
     ]);
 
     expect(aliasedTwins([...mainSources, ...preloadSources])).toEqual([]);
+  });
+
+  it("allows untypedRequest only for browserInput.sendLiveViewInput", () => {
+    const endpointsSource = withoutCommentsAndLiterals(
+      readFileSync(join(repositoryRoot, "packages/contracts/src/ipc-endpoints.ts"), "utf8"),
+    );
+    const untypedCallers = [...endpointsSource.matchAll(/(\w+)\s*:\s*untypedRequest\s*\(/g)]
+      .map((match) => match[1])
+      .sort();
+
+    expect(untypedCallers).toEqual(["sendLiveViewInput"]);
+  });
+
+  it("subscribes to ipcRenderer events in preload/index.ts only inside listen", () => {
+    const preloadIndex = readSource("src/preload/index.ts");
+    const directCalls = [...preloadIndex.matchAll(/\bipcRenderer\.(?:on|once)\s*\(/g)];
+
+    expect(directCalls).toHaveLength(1);
+    expect(preloadIndex.slice(directCalls[0]?.index ?? 0, (directCalls[0]?.index ?? 0) + 40)).toContain(
+      "ipcRenderer.on(endpoint.channel",
+    );
+  });
+
+  it("declares HttpError only in src/main/team-api/http-error.ts", () => {
+    const declarers = mainSources.filter((file) => /\bclass\s+HttpError\b/.test(readSource(file))).sort();
+
+    expect(declarers).toEqual(["src/main/team-api/http-error.ts"]);
+  });
+
+  it("keeps src/main/start.ts limited to electron, @openbot/i18n, and local modules", () => {
+    const raw = readFileSync(join(repositoryRoot, "src/main/start.ts"), "utf8");
+    const specifiers = [...raw.matchAll(/^\s*import\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["']([^"']+)["']/gm)]
+      .map((match) => match[1] ?? "")
+      .filter((specifier) => specifier !== "electron" && specifier !== "@openbot/i18n" && !specifier.startsWith("./"));
+
+    expect(specifiers).toEqual([]);
   });
 });
 
@@ -318,19 +352,6 @@ function argumentAt(
   }
   if (remaining !== 0) return null;
   return { argument: source.slice(argumentStart, index).trim(), start: argumentStart, end: index };
-}
-
-function callArguments(source: string, start: number): string {
-  let depth = 0;
-  let index = start;
-  while (index < source.length) {
-    const character = source[index];
-    if (character === "(" || character === "[" || character === "{") depth += 1;
-    else if (character === ")" && depth === 0) break;
-    else if (character === ")" || character === "]" || character === "}") depth -= 1;
-    index += 1;
-  }
-  return source.slice(start, index);
 }
 
 function channelOf(call: ChannelCall): string | null {

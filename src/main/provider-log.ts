@@ -1,37 +1,43 @@
 import { join } from "node:path";
 import { teeLogLines } from "@openbot/logging";
-import { Effect, Fiber } from "effect";
-import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
+import { Effect } from "effect";
+import {
+  enqueueRemoteDiagnosticLog,
+  flushAllRemoteDiagnosticLogs,
+  flushRemoteDiagnosticLog,
+} from "./remote-diagnostics";
 
 const PROVIDER_LOG_PREFIXES = [
   "provider-runtime",
   "provider-runtimes",
   "provider-models",
+  "provider-key-check",
   "provider-turn",
   "acp-client",
   "agent-error",
   "live-voice",
 ] as const;
 
-export function startProviderLog(logsDirectory: string): () => void {
-  const directory = join(logsDirectory, "providers");
-  return teeLogLines(PROVIDER_LOG_PREFIXES, (line) => {
-    Effect.runFork(appendRemoteDiagnosticLog(directory, "providers", `${line}\n`));
+function startDiagnosticTee(directory: string, name: string, prefixes: readonly string[]): () => void {
+  const stop = teeLogLines(prefixes, (line) => {
+    enqueueRemoteDiagnosticLog(directory, name, `${line}\n`);
   });
+  return () => {
+    stop();
+    Effect.runFork(flushRemoteDiagnosticLog(directory, name));
+  };
+}
+
+export function startProviderLog(logsDirectory: string): () => void {
+  return startDiagnosticTee(join(logsDirectory, "providers"), "providers", PROVIDER_LOG_PREFIXES);
 }
 
 export function startAccountLog(logsDirectory: string): () => void {
-  const directory = join(logsDirectory, "account");
-  return teeLogLines(["central-auth"], (line) => {
-    Effect.runFork(appendRemoteDiagnosticLog(directory, "account", `${line}\n`));
-  });
+  return startDiagnosticTee(join(logsDirectory, "account"), "account", ["central-auth"]);
 }
 
 export function startAgentLog(logsDirectory: string): () => void {
-  const directory = join(logsDirectory, "agents");
-  return teeLogLines(["agent-removal"], (line) => {
-    Effect.runFork(appendRemoteDiagnosticLog(directory, "agents", `${line}\n`));
-  });
+  return startDiagnosticTee(join(logsDirectory, "agents"), "agents", ["agent-removal"]);
 }
 
 const MAIN_LOG_PREFIXES = [
@@ -43,25 +49,16 @@ const MAIN_LOG_PREFIXES = [
   "signal-ingress",
   "drain-scheduler",
   "linux-gpu",
+  "agent-folders",
 ] as const;
-
-const pendingLogAppends = new Set<Fiber.Fiber<void>>();
-
-function writeMainLog(directory: string, line: string): void {
-  const operation = appendRemoteDiagnosticLog(directory, "main", `${line}\n`);
-  const fiber = Effect.runFork(operation);
-  pendingLogAppends.add(fiber);
-  fiber.addObserver(() => {
-    pendingLogAppends.delete(fiber);
-  });
-}
 
 export function startMainLog(logsDirectory: string): void {
   const directory = join(logsDirectory, "main");
-  teeLogLines(MAIN_LOG_PREFIXES, (line) => writeMainLog(directory, line));
+  teeLogLines(MAIN_LOG_PREFIXES, (line) => {
+    enqueueRemoteDiagnosticLog(directory, "main", `${line}\n`);
+  });
 }
 
 export const flushMainLog = Effect.fn("MainLog.flush")(function* () {
-  const writes = Array.from(pendingLogAppends);
-  if (writes.length) yield* Fiber.awaitAll(writes);
+  yield* flushAllRemoteDiagnosticLogs();
 });

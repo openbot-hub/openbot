@@ -1,8 +1,9 @@
 import { type NativeImage, nativeImage } from "electron";
 import type { ImageFitResult } from "../backend/agent/image-reader";
 
-const MAX_EDGE = 2048;
+const MAX_EDGE = 1568;
 const MAX_KEPT_BYTES = 3 * 1024 * 1024;
+const OPAQUE_PNG_JPEG_MIN_BYTES = 100 * 1024;
 const MAX_PIXELS = 120_000_000;
 const SCREENSHOT_JPEG_QUALITY = 85;
 export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -31,24 +32,55 @@ function hasNoVisiblePixel(bitmap: Buffer): boolean {
   return true;
 }
 
-export function fitImageForAgent(bytes: Uint8Array): ImageFitResult {
+function isOpaque(bitmap: Buffer): boolean {
+  for (let index = 3; index < bitmap.length; index += 4) if (bitmap[index] !== 255) return false;
+  return true;
+}
+
+function encodePngOrOpaqueJpeg(image: NativeImage, pngBytes: Buffer): { mime: "png" | "jpeg"; data: Buffer } {
+  if (pngBytes.length > MAX_KEPT_BYTES) return { mime: "jpeg", data: image.toJPEG(SCREENSHOT_JPEG_QUALITY) };
+  if (pngBytes.length > OPAQUE_PNG_JPEG_MIN_BYTES && isOpaque(image.toBitmap())) {
+    const jpegBytes = image.toJPEG(SCREENSHOT_JPEG_QUALITY);
+    if (jpegBytes.length > 0 && jpegBytes.length < pngBytes.length) return { mime: "jpeg", data: jpegBytes };
+  }
+  return { mime: "png", data: pngBytes };
+}
+
+export function fitImageForAgent(bytes: Uint8Array, unchangedUpToBytes = 0): ImageFitResult {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const jpeg = file[0] === 0xff && file[1] === 0xd8;
   const png = file.length >= 24 && file.subarray(0, 8).equals(PNG_SIGNATURE);
   if (!jpeg && !png) return "unsupported";
-  const facts = jpeg ? jpegFacts(file) : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20) };
+  const facts = jpeg
+    ? jpegFacts(file)
+    : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20), separateColorScans: false };
   if (facts.pixels > MAX_PIXELS) return "tooLarge";
-  if (facts.pixels === 0) return "unsupported";
+  if (facts.pixels === 0) return "damaged";
   const source = nativeImage.createFromBuffer(file);
-  if (source.isEmpty()) return "unsupported";
+  if (source.isEmpty()) return "damaged";
   const { width, height } = source.getSize();
   const { orientation } = facts;
   const turned = orientation >= 5 && orientation <= 8;
   const sourceWidth = turned ? height : width;
   const sourceHeight = turned ? width : height;
-  if (Math.max(width, height) <= MAX_EDGE && file.length <= MAX_KEPT_BYTES && !STORED_PIXEL[orientation]) {
+  const fits =
+    Math.max(width, height) <= MAX_EDGE &&
+    file.length <= MAX_KEPT_BYTES &&
+    !STORED_PIXEL[orientation] &&
+    !facts.separateColorScans;
+  if (file.length <= unchangedUpToBytes) {
     const dataUrl = `data:image/${jpeg ? "jpeg" : "png"};base64,${file.toString("base64")}`;
     return { dataUrl, width, height, sourceWidth, sourceHeight };
+  }
+  if (fits) {
+    const chosen = png ? encodePngOrOpaqueJpeg(source, file) : { mime: "jpeg" as const, data: file };
+    return {
+      dataUrl: `data:image/${chosen.mime};base64,${chosen.data.toString("base64")}`,
+      width,
+      height,
+      sourceWidth,
+      sourceHeight,
+    };
   }
   const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
   const resized =
@@ -60,11 +92,12 @@ export function fitImageForAgent(bytes: Uint8Array): ImageFitResult {
         })
       : source;
   const fitted = upright(resized, orientation);
-  const encodedPng = png ? fitted.toPNG() : null;
-  const encoded = encodedPng && encodedPng.length <= MAX_KEPT_BYTES ? encodedPng : fitted.toJPEG(85);
+  const chosen = png
+    ? encodePngOrOpaqueJpeg(fitted, fitted.toPNG())
+    : { mime: "jpeg" as const, data: fitted.toJPEG(SCREENSHOT_JPEG_QUALITY) };
   const size = fitted.getSize();
   return {
-    dataUrl: `data:image/${encoded === encodedPng ? "png" : "jpeg"};base64,${encoded.toString("base64")}`,
+    dataUrl: `data:image/${chosen.mime};base64,${chosen.data.toString("base64")}`,
     width: size.width,
     height: size.height,
     sourceWidth,
@@ -90,9 +123,11 @@ export function upright(image: NativeImage, orientation: number): NativeImage {
   return nativeImage.createFromBitmap(Buffer.from(pixels.buffer), { width: outWidth, height: outHeight });
 }
 
-export function jpegFacts(file: Buffer): { orientation: number; pixels: number } {
+export function jpegFacts(file: Buffer): { orientation: number; pixels: number; separateColorScans: boolean } {
   let orientation = 1;
   let pixels = 0;
+  let baselineComponents = 0;
+  let separateColorScans = false;
   let offset = 2;
   while (offset + 4 <= file.length) {
     const marker = file[offset + 1] ?? 0;
@@ -104,17 +139,21 @@ export function jpegFacts(file: Buffer): { orientation: number; pixels: number }
       offset += 2;
       continue;
     }
-    if (marker === 0xda) break;
+    if (marker === 0xda) {
+      separateColorScans = (file[offset + 4] ?? 0) < baselineComponents;
+      break;
+    }
     const end = Math.min(file.length, offset + 2 + file.readUInt16BE(offset + 2));
     const frame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
     if (frame && offset + 9 <= end)
       pixels = Math.max(pixels, file.readUInt16BE(offset + 5) * file.readUInt16BE(offset + 7));
+    if (marker === 0xc0 && offset + 10 <= end) baselineComponents = file[offset + 9] ?? 0;
     if (marker === 0xe1 && file.toString("latin1", offset + 4, offset + 10) === "Exif\0\0") {
       orientation = exifOrientation(file, offset + 10, end);
     }
     offset = end;
   }
-  return { orientation, pixels };
+  return { orientation, pixels, separateColorScans };
 }
 
 function exifOrientation(file: Buffer, tiff: number, end: number): number {

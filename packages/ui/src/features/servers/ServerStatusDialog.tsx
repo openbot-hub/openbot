@@ -1,13 +1,13 @@
 import type { HostedServerIssue } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "../../confirm-dialog";
 import { ErrorReference } from "../../error-reference";
 import { Download, Moon, RefreshCw, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
 import type { ServerWorkspacePhase } from "./ServerConnectionNotice";
-import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
+import { formatElapsed, StepRow, type StepStatus } from "./server-steps";
 
 type Cause = "update" | "wake" | "connection";
 type Step = "update" | "wake" | "connect" | "load";
@@ -30,6 +30,7 @@ export interface ServerStatusDialogProps {
   updateVersion?: string | null;
   remainingSeconds?: number;
   detail?: string | null;
+  nextStep?: string | null;
   reference?: string | null;
   since: number;
 }
@@ -134,19 +135,11 @@ export function ServerStatusDialog(props: ServerStatusDialogProps) {
       <ol class="restart-server-steps" aria-label={t("server.status.steps")}>
         <For each={steps()}>
           {(step) => (
-            <li
-              class="restart-server-step"
-              data-status={status(step)}
-              aria-current={status(step) === "active" ? "step" : undefined}
-            >
-              <span class="restart-server-step-icon" aria-hidden="true">
-                <StepIcon status={status(step)} />
-              </span>
-              <span class="restart-server-step-text">
-                <span class="restart-server-step-label">{t(STEP_TEXT[step].label)}</span>
-                <span class="restart-server-step-detail">{stepDetail(step)}</span>
-              </span>
-            </li>
+            <StepRow status={status(step)} label={t(STEP_TEXT[step].label)} detail={stepDetail(step)}>
+              <Show when={step === "connect" && current() === "connect" && props.nextStep}>
+                {(text) => <span class="restart-server-step-detail">{text()}</span>}
+              </Show>
+            </StepRow>
           )}
         </For>
       </ol>

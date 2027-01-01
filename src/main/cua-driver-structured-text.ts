@@ -1,6 +1,8 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { jsonWithoutBinaryText } from "../backend/mcp-result-text";
 import { withBrowserSetupHint } from "./cua-driver-browser-setup";
+import type { LinuxDesktopShell } from "./linux-desktop-entry";
 
 const CLICK_TOOL = "click";
 const RUN_STEPS_TOOL = "run_steps";
@@ -9,22 +11,43 @@ const UNCONFIRMED_CODE = "effect_unconfirmed";
 const UNCONFIRMED_PRESS = /(?:^|: )AX action failed: AXUIElementPerformAction\(AXPress\) returned (-25204|-25205)$/u;
 const FAILED_ACTION_LINE = "ERROR (action): ";
 
-const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for clients that show only text:";
+const STRUCTURED_TEXT_LABEL = "structuredContent JSON:";
 
-const MAX_STRUCTURED_TEXT_CHARS = 65_536;
+const MAX_STRUCTURED_TEXT_CHARS = 24_576;
 
-const ELEMENT_ADDRESS_NOTE =
-  "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
+const ELEMENT_ADDRESS_NOTE = "Use element_token as snapshot_id:row using this snapshot_id and the tree row number.";
 
-const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was not foreground after the click/u;
+const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 
-const CLICK_SENT_LEAD =
-  "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
+const MENU_STOPPED_LEAD =
+  "The app opened a menu, so the driver stopped the remaining steps; earlier ones ran, so do not run this step list again. Call get_window_state (or get_desktop_state if no menu shows). If open, choose the item in a separate call with the same pid and window_id, not run_steps; if closed or clicking fails, call invoke_menu with the full path. Handle later menus in separate calls.";
+
+const FRONT_TIME_REPORT = "input interrupted: borrowed focus expired";
+
+const FRONT_TIME_LEAD =
+  "The calls before the failed one took effect; do not rerun the full list. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call (without it, focus expires after 2s total or 250ms idle). If bring_to_front is disallowed or refused, send each missing action separately.";
+
+const FOCUS_LEFT_REPORT = "foreground_unavailable: focus left the guarded window";
+
+const FOCUS_LEFT_LEAD =
+  "Driver refused input: could not confirm window focus (in run_steps, earlier steps ran; do not rerun them). Call get_window_state to see what is missing. Call bring_to_front with the same pid and window_id, then send only the first missing action again once. If refused again, stop targeting this window. Then use desktop input for it, with each action in its own call and not in run_steps: call get_desktop_state, and if the control is unobstructed, click with scope desktop and x,y (no pid/window_id/element_token). To type, click the field first, verify focus in a new screenshot, then call type_text with scope desktop (no pid/window_id). Check each result; if occluded or refused, tell the user.";
+
+const LAUNCH_TOOL = "launch_app";
+const UNFINISHED_LAUNCH =
+  /Launch of "[^\n]*" timed out after \d+s — the target likely has no registered handler|the standard-user launch helper did not finish within \d+s/u;
+const UNREPORTED_LAUNCH = /the standard-user launch helper exited with code 0x[\da-f]+ without a result/u;
+
+const STOPPED_WAITING = "The driver only stopped waiting for Windows, so its message does not prove launch failure.";
+const LOST_LAUNCH_REPORT =
+  "The launch helper exited without reporting, so launch may have succeeded; kill_app can refuse to close it (close the app window or ask the user).";
+
+const unknownLaunchLead = (reason: string) =>
+  `Launch outcome is unknown: the app may already be open or still opening. Do not launch it again before you call list_windows with no app/pid. ${reason} If a newly opened window appears (not a pre-existing one), use it. Otherwise call get_desktop_state for a Windows prompt; if one is open, ask the user to handle it and do not relaunch. If none, call list_windows once more; if still missing, launch at most once more, then tell the user.`;
 
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
 const COVERED_WINDOW_LEAD =
-  "The window is active, but another window still covers part or all of it (observed.occluding_window). Do not say that it is in front or that the user can see it. Call get_desktop_state now to see what shows. A click with delivery_mode foreground or scope desktop goes to the other window at a covered point, so do not send one there. An element action, or a background click with this pid and window_id, can still reach this window. When it must be visible, move it to a free place with set_window_frame, or ask the user to move the other window.";
+  "Window is active but occluded (observed.occluding_window); do not claim it is visible or in front. Call get_desktop_state to inspect. Avoid foreground/desktop clicks on covered points (element actions or background clicks with pid/window_id still work). Move it via set_window_frame or ask the user to uncover it.";
 
 const DISABLED_CODE = "element_disabled";
 const DISABLED_CONTROL_TOOLS: ReadonlySet<string> = new Set([CLICK_TOOL, RUN_STEPS_TOOL, SET_VALUE_TOOL]);
@@ -32,13 +55,13 @@ const DISABLED_CONTROL = /refusing (AXPress|set_value): the target reports AXEna
 const BACKGROUND_ONLY_DISABLED = 'retry with delivery_mode:"foreground"';
 
 const DISABLED_CONTROL_FACTS =
-  "The driver sent nothing to this control. The app reports it as disabled, but some apps, such as Logic Pro, report that also for controls that work. Look at the control in the window picture. If it is dimmed, or if a missing selection or field explains the report, follow the driver message below.";
+  "The driver sent nothing to this control. It reports disabled, though some apps (e.g. Logic Pro) still allow interaction. Check the screenshot: if dimmed or missing required input, follow the driver message.";
 
-const DISABLED_PRESS_LEAD = `${DISABLED_CONTROL_FACTS} If it looks usable, do not press it by element again. Do these steps once: call bring_to_front with its pid and window_id, call get_window_state for a new picture, then call click with the x,y of the control in that picture, the same pid and window_id, delivery_mode foreground and no element_token. Then call get_desktop_state, not get_window_state: a menu that the click opened is a separate window, so the window picture looks unchanged. Do not click again before that. If the window is not on the main display, or the click does not work, do not click again: ask the user in one plain sentence to operate the control.`;
+const DISABLED_PRESS_LEAD = `${DISABLED_CONTROL_FACTS} If usable, do not click by element again. Once: call bring_to_front with its pid and window_id, call get_window_state, then click at its x,y with same pid/window_id, delivery_mode foreground, no element_token. Then call get_desktop_state (menus open as separate windows). If off the main display or ineffective, ask the user in one sentence.`;
 
-const DISABLED_VALUE_LEAD = `${DISABLED_CONTROL_FACTS} If it looks usable, do not send set_value to it again. If it is a button or a picker, call click with its element_token: that answer says how to continue. For another control, ask the user in one plain sentence to set it.`;
+const DISABLED_VALUE_LEAD = `${DISABLED_CONTROL_FACTS} If usable, do not retry set_value. If it is a button/picker, call click with its element_token; otherwise ask the user in one sentence to set it.`;
 
-const MESSAGE_HINT = "Do what the message says before the driver message.";
+const MESSAGE_HINT = "Follow the message before the driver message.";
 
 const UNSENT_CLICK_TOOLS: ReadonlySet<string> = new Set([CLICK_TOOL, RUN_STEPS_TOOL]);
 const UNSENT_CLICK =
@@ -47,10 +70,9 @@ const NO_POINTER_FALLBACK = "foreground_unavailable: this Wayland element has no
 const NO_BACKGROUND_INPUT = "the requested target has no focus-free input backend";
 
 const UNSENT_CLICK_LEAD =
-  "The driver sent no pointer click to this element: the element has no action that this click can use, or its window is closed. In run_steps, the steps before this click did run. Do not click this element again by its element_token, role or name, in any delivery mode. Call get_window_state for a new picture first. A GNOME menu button shows as two elements with the same name: a button with no actions, and in it a toggle button with the action click. If you wanted to press such a button and the window shows that toggle button, click the toggle button once, then read the window before another click. If there is no such toggle button, for example for a row of a list, call click once with the x,y of the control in that picture, the same pid and window_id, delivery_mode foreground and no element_token, then read the window. If that click is refused or changes nothing, do not click again: ask the user in one plain sentence to click the control.";
+  "The driver sent no pointer click: the element lacks a usable click action or its window closed (in run_steps, earlier steps ran). Do not retry clicking by element_token, role, or name. Call get_window_state first. For a GNOME menu button (parent button + inner toggle button with click), click the toggle button once and reread. Otherwise, call click once with the x,y of the control in that picture (same pid/window_id, delivery_mode foreground, no element_token) and reread. If still refused or unchanged, ask the user in one sentence.";
 
-const UNSENT_CLICK_STEP_LEAD =
-  "The driver sent no pointer click in this step. Do what the message of this answer says.";
+const UNSENT_CLICK_STEP_LEAD = "The driver sent no pointer click in this step. Follow the message above.";
 
 const INCOMPLETE_TYPING_CODE = "type_text_incomplete";
 const NO_TYPING_PROGRESS =
@@ -60,29 +82,60 @@ const RESEND_HINT =
 const LIST_WINDOWS_TOOL = "list_windows";
 const HIDDEN_WINDOW_TYPING_RULE =
   "Do not type or set this text again while its window is not on the screen. The text can be there already, and an empty read of a hidden window proves nothing. If the window cannot be made visible, tell the user to look at it.";
-const UNCONFIRMED_TYPING_HINT =
-  "Call list_windows to see if the window is on the screen, before you type anything again. Do what the message says.";
+const UNCONFIRMED_TYPING_HINT = "Call list_windows to check visibility before typing again; follow the message.";
 const UNCONFIRMED_TYPING_FACTS =
-  "but the field did not show the text in time. The text can still arrive late, and it can then be there twice. A window that is hidden or on another Space can read as empty until it is visible, so an empty read of a hidden window proves nothing. Do not type the text again now.";
+  "but the field did not show it in time; it may arrive late (it can then be there twice) or read empty while hidden/on another Space. Do not type the text again now.";
 const VISIBLE_WINDOW_STEPS =
-  "If its is_on_screen is true, do not bring it to the front: call get_window_state without since. If it is false, call bring_to_front with the same pid and window_id, then get_window_state without since. The field of a visible window can be slow: if the text is not there, call get_window_state one more time, after the result of the first call. Type only what two new reads of the visible window, both made after this answer, show as missing. A read from before you typed does not count. Do not type again if the window is not in the list, if it does not become visible, or if you may not bring it to the front: tell the user that the text can be there already, and that the window must be visible to check it.";
+  "If is_on_screen is true, call get_window_state without since (do not raise). If false, call bring_to_front (same pid/window_id), then get_window_state without since. If missing, call get_window_state once more after the result of the first call. Type only what two new reads of the visible window, both made after this answer, show as missing (A read from before you typed does not count). If unlisted, hidden, or raising is disallowed, tell the user.";
 
-const REPEATED_TEXT_MIN_CHARS = 256;
-const BINARY_TEXT_MIN_CHARS = 1_024;
-const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
+const NO_WINDOW_FOR_PID = /No windows found for pid \d+\. Provide window_id\./u;
+const UNLISTED_APP_LEAD =
+  "An app missing from the full window list (common on this desktop for apps like Chrome/Chromium opened before Computer Use started) cannot be reached by any Computer Use tool; empty results do not prove it is closed. First call list_windows with no app/pid to check alternate names. If still missing while running, ask the user to save work, fully quit it (e.g. Chrome three-dots menu -> Exit, not just closing the window), and open it again while OpenBot stays open. Never close/restart/duplicate it yourself. Once reopened, look it up by app name (new pid); if still missing, tell the user.";
 
-export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string, atPoint = false): string | null {
+const PASSWORD_HELPER_REFUSAL =
+  /security or consent prompt \((?:(?:org\.kde\.)?polkit-kde-authentication-agent-1|ksecretd|kwalletd[56])\), so nothing was sent/u;
+const PASSWORD_HELPER_LEAD =
+  "The driver sent nothing (in run_steps, earlier steps ran). A background KDE password helper (polkit-kde-authentication-agent-1, ksecretd, kwalletd) blocked all app input, sometimes falsely when no prompt is open, and the named helper may not own the open prompt. Call list_windows now, after this refusal and before you answer, and read the entry of every password helper, not only of the one that the driver names. Do this after each refusal. If any has width and height > 0, a prompt is open: ask the user to answer it and wait. If all are 0, tell the user a KDE helper is blocking input and no prompt is visible; ask them to answer any prompt or do this step manually. Do not retry input, stop helpers, or change driver settings. If the user retries or asks about this later, call list_windows again before you answer.";
+
+const REPEATED_TEXT_MIN_CHARS = 40;
+const OMIT_IF_IN_TEXT_KEYS: ReadonlySet<string> = new Set(["tree_markdown", "tree_diff"]);
+const PRESERVED_METADATA_KEYS: ReadonlySet<string> = new Set([
+  "snapshot_id",
+  "since",
+  "since_status",
+  "degraded_reason",
+  "element_token",
+  "code",
+  "effect",
+  "status",
+  "retryable",
+]);
+const TRIVIAL_STEP_KEYS: ReadonlySet<string> = new Set(["index", "ok"]);
+
+export function rewriteCallAnswer(
+  parsed: DynamicRecord,
+  tool?: string,
+  atPoint = false,
+  waylandShell: LinuxDesktopShell | null = null,
+  onWindows = false,
+): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
   const changed =
     withUnconfirmedPress(parsed.result, tool) ??
-    withBrowserSetupHint(parsed.result) ??
+    withBrowserSetupHint(parsed.result, onWindows) ??
     withDisabledControlLead(parsed.result, tool) ??
     withUnsentClickLead(parsed.result, tool, atPoint) ??
     withUnconfirmedTyping(parsed.result) ??
-    withClickSentLead(parsed.result) ??
-    withCoveredWindowLead(parsed.result);
-  const copied = withStructuredText(changed ?? parsed.result) ?? changed;
+    withStoppedInputLead(parsed.result, tool, MENU_STOPPED_REPORT, MENU_STOPPED_LEAD) ??
+    withStoppedInputLead(parsed.result, tool, FRONT_TIME_REPORT, FRONT_TIME_LEAD) ??
+    withStoppedInputLead(parsed.result, tool, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
+    withRefusedInputLead(parsed.result, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
+    withUnfinishedLaunchLead(parsed.result, tool) ??
+    withCoveredWindowLead(parsed.result) ??
+    (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
+    (waylandShell === "kde" ? withPasswordHelperLead(parsed.result) : null);
+  const copied = withStructuredText(changed ?? parsed.result, tool) ?? changed;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
 }
@@ -168,8 +221,56 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
   return !unsafeInteger && isDynamicRecord(parsed) ? parsed : null;
 }
 
-function withClickSentLead(result: unknown): DynamicRecord | null {
-  return withDriverText(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? afterLead(CLICK_SENT_LEAD, text) : null));
+function withStoppedInputLead(
+  result: unknown,
+  tool: string | undefined,
+  report: string,
+  lead: string,
+): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || !stoppedWith(report, structured, tool)) return null;
+  if (result.isError === true) return withDriverText(result, (text) => afterLead(lead, text));
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, lead);
+}
+
+function stoppedWith(report: string, { steps }: DynamicRecord, tool: string | undefined): boolean {
+  if (tool !== RUN_STEPS_TOOL || !Array.isArray(steps)) return false;
+  return steps.some(
+    (step) =>
+      isDynamicRecord(step) && step.ok === false && typeof step.message === "string" && step.message.includes(report),
+  );
+}
+
+function withRefusedInputLead(result: unknown, report: string, lead: string): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !isDynamicRecord(result.structuredContent)) return null;
+  const { refusal } = result.structuredContent;
+  if (!isDynamicRecord(refusal) || typeof refusal.message !== "string" || !refusal.message.includes(report))
+    return null;
+  return withDriverText(result, (text) => afterLead(lead, text));
+}
+
+export function isUnfinishedLaunch(driverText: string): boolean {
+  return unfinishedLaunchLead(driverText) !== null;
+}
+
+function unfinishedLaunchLead(driverText: string): string | null {
+  if (UNFINISHED_LAUNCH.test(driverText)) return unknownLaunchLead(STOPPED_WAITING);
+  return UNREPORTED_LAUNCH.test(driverText) ? unknownLaunchLead(LOST_LAUNCH_REPORT) : null;
+}
+
+function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (tool !== LAUNCH_TOOL) return null;
+  const led = withDriverText(result, (text) => {
+    const lead = unfinishedLaunchLead(text);
+    return lead === null ? null : afterLead(lead, text);
+  });
+  if (!led) return null;
+  const structured = isDynamicRecord(led.structuredContent) ? led.structuredContent : {};
+  return {
+    ...led,
+    structuredContent: { ...structured, code: UNCONFIRMED_CODE, effect: "unverifiable", retryable: false },
+  };
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {
@@ -316,14 +417,48 @@ function withCoveredWindowLead(result: unknown): DynamicRecord | null {
   if (!isDynamicRecord(structured) || structured.code !== ACTIVATED_WINDOW_CODE) return null;
   const effect = structured.exact_window_effect;
   if (!isDynamicRecord(effect) || effect.unobstructed !== false) return null;
-  const [driverText] = textItems(result.content);
-  if (driverText === undefined) return null;
-  const content = result.content.map((item) =>
-    isDynamicRecord(item) && item.text === driverText
-      ? { ...item, text: `${COVERED_WINDOW_LEAD}\nDriver message: ${driverText}` }
-      : item,
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, COVERED_WINDOW_LEAD);
+}
+
+function withUnlistedAppLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (tool !== LIST_WINDOWS_TOOL)
+    return withDriverText(result, (text) => (NO_WINDOW_FOR_PID.test(text) ? afterLead(UNLISTED_APP_LEAD, text) : null));
+  if (!isDynamicRecord(result) || result.isError === true || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || !Array.isArray(structured.windows) || structured.windows.length > 0) return null;
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNLISTED_APP_LEAD);
+}
+
+function withPasswordHelperLead(result: unknown): DynamicRecord | null {
+  const led = withDriverText(result, (text) =>
+    PASSWORD_HELPER_REFUSAL.test(text) ? afterLead(PASSWORD_HELPER_LEAD, text) : null,
   );
-  return { ...result, content, structuredContent: { message: COVERED_WINDOW_LEAD, ...structured } };
+  if (!led || !isDynamicRecord(led.structuredContent)) return led;
+  const { steps, ...structured } = led.structuredContent;
+  const reported = Array.isArray(steps) ? { steps: steps.map(withPasswordHelperHint) } : {};
+  return { ...led, structuredContent: { ...withPasswordHelperHint(structured), ...reported } };
+}
+
+function withPasswordHelperHint<T>(value: T): T | DynamicRecord {
+  if (!isDynamicRecord(value) || typeof value.hint !== "string") return value;
+  const said = isDynamicRecord(value.refusal) ? value.refusal.message : value.message;
+  return typeof said === "string" && PASSWORD_HELPER_REFUSAL.test(said) ? { ...value, hint: MESSAGE_HINT } : value;
+}
+
+function withSuccessLead(
+  result: DynamicRecord & { structuredContent: DynamicRecord },
+  content: readonly unknown[],
+  lead: string,
+): DynamicRecord | null {
+  const [driverText] = textItems(content);
+  if (driverText === undefined) return null;
+  return {
+    ...result,
+    content: content.map((item) =>
+      isDynamicRecord(item) && item.text === driverText ? { ...item, text: afterLead(lead, driverText) } : item,
+    ),
+    structuredContent: { message: lead, ...result.structuredContent },
+  };
 }
 
 function withErrorReason(result: unknown): DynamicRecord | null {
@@ -356,13 +491,13 @@ function refusalWithMessage(answer: DynamicRecord): string | null {
   });
 }
 
-function withStructuredText(result: unknown): DynamicRecord | null {
+function withStructuredText(result: unknown, tool?: string): DynamicRecord | null {
   if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
   const structured = result.structuredContent;
   if (!isDynamicRecord(structured)) return null;
   const texts = textItems(result.content);
   if (texts.some((text) => text.startsWith(STRUCTURED_TEXT_LABEL))) return null;
-  const copy = compactCopy(structured, texts);
+  const copy = compactCopy(structured, texts, tool === RUN_STEPS_TOOL);
   if (Object.keys(copy).length === 0) return null;
   return { ...result, content: [...result.content, { type: "text", text: structuredText(copy) }] };
 }
@@ -373,12 +508,57 @@ function textItems(content: readonly unknown[]): string[] {
   );
 }
 
-function compactCopy(structured: DynamicRecord, texts: readonly string[]): DynamicRecord {
+function compactCopyArray(items: readonly unknown[], texts: readonly string[]): readonly unknown[] {
+  return items.map((entry) => {
+    if (isRepeatedText(entry, texts)) return "[see above]";
+    if (Array.isArray(entry)) return compactCopyArray(entry, texts);
+    if (isDynamicRecord(entry)) return compactCopy(entry, texts, false);
+    return entry;
+  });
+}
+
+function compactRunSteps(steps: readonly unknown[], texts: readonly string[]): readonly unknown[] | null {
+  const compacted = compactCopyArray(steps, texts);
+  const summarized = texts.some((text) => /\bsteps?\b|\bok\b/u.test(text));
+  if (
+    summarized &&
+    compacted.length > 0 &&
+    compacted.every(
+      (step) =>
+        isDynamicRecord(step) && step.ok === true && Object.keys(step).every((key) => TRIVIAL_STEP_KEYS.has(key)),
+    )
+  ) {
+    return null;
+  }
+  return compacted;
+}
+
+function compactCopy(structured: DynamicRecord, texts: readonly string[], isRunSteps: boolean): DynamicRecord {
   const elements = structured.elements;
   const hasElements = Array.isArray(elements);
-  const fields = Object.entries(structured)
-    .filter(([key]) => !(hasElements && (key === "elements" || key === "_note")))
-    .map(([key, value]) => [key, isRepeatedText(value, texts) ? "[the same text is in the result text above]" : value]);
+  const fields: Array<[string, unknown]> = [];
+  for (const [key, rawValue] of Object.entries(structured)) {
+    if (hasElements && (key === "elements" || key === "_note")) continue;
+    if (
+      OMIT_IF_IN_TEXT_KEYS.has(key) &&
+      typeof rawValue === "string" &&
+      rawValue.length > 0 &&
+      isInTexts(rawValue, texts)
+    )
+      continue;
+    if (!PRESERVED_METADATA_KEYS.has(key) && isRepeatedText(rawValue, texts)) continue;
+    if (isRunSteps && key === "steps" && Array.isArray(rawValue)) {
+      const steps = compactRunSteps(rawValue, texts);
+      if (steps !== null) fields.push([key, steps]);
+      continue;
+    }
+    const nextValue = Array.isArray(rawValue)
+      ? compactCopyArray(rawValue, texts)
+      : isDynamicRecord(rawValue)
+        ? compactCopy(rawValue, texts, false)
+        : rawValue;
+    fields.push([key, nextValue]);
+  }
   const address = hasElements && elements.length > 0 ? elementAddress(elements, structured.snapshot_id) : {};
   return { ...Object.fromEntries(fields), ...address };
 }
@@ -394,21 +574,16 @@ function elementAddress(elements: readonly unknown[], snapshotId: unknown): Dyna
   return Object.keys(tokens).length > 0 ? { element_tokens: tokens } : {};
 }
 
+function isInTexts(value: string, texts: readonly string[]): boolean {
+  return texts.some((text) => text.includes(value));
+}
+
 function isRepeatedText(value: unknown, texts: readonly string[]): boolean {
-  return typeof value === "string" && value.length >= REPEATED_TEXT_MIN_CHARS && texts.some((t) => t.includes(value));
-}
-
-function readableText(value: string): string {
-  return isBinaryText(value) ? `[${value.length} characters of base64 data]` : value;
-}
-
-function isBinaryText(value: string): boolean {
-  if (value.length < BINARY_TEXT_MIN_CHARS) return false;
-  return (value.startsWith("data:") && value.includes(";base64,")) || BASE64_TEXT.test(value.replace(/\r?\n/gu, ""));
+  return typeof value === "string" && value.length >= REPEATED_TEXT_MIN_CHARS && isInTexts(value, texts);
 }
 
 function structuredText(copy: DynamicRecord): string {
-  const json = JSON.stringify(copy, (_key, value) => (typeof value === "string" ? readableText(value) : value));
+  const json = jsonWithoutBinaryText(copy);
   if (json.length <= MAX_STRUCTURED_TEXT_CHARS) return `${STRUCTURED_TEXT_LABEL}\n${json}`;
   const lastKept = json.charCodeAt(MAX_STRUCTURED_TEXT_CHARS - 1);
   const end = lastKept >= 0xd800 && lastKept <= 0xdbff ? MAX_STRUCTURED_TEXT_CHARS - 1 : MAX_STRUCTURED_TEXT_CHARS;

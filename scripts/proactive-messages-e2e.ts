@@ -1,20 +1,27 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { AGENT_WELCOME_ITEM_TYPE, type AgentSummary, type ConversationMessage } from "@openbot/contracts/ipc";
 import {
   defaultFollowUpSettings,
+  type FollowUpChannelChoice,
   type FollowUpsEvent,
   isFollowUpSnapshot,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { earlierFollowUpMessage } from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
+import type { ChannelStore } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { channelPersonMessage, channelSignal, followUpChannels } from "../src/backend/follow-ups/channels";
 import { HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
-import type { ComposeInput, ReviewResult } from "../src/backend/follow-ups/review";
+import type { ComposeInput, ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
 import { type FollowUpPost, FollowUps, type FollowUpsOptions } from "../src/backend/follow-ups/service";
+import { recentSignals } from "../src/backend/follow-ups/sources";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { createChannelService } from "./channel-service-e2e-support";
 
 const output = resolve(import.meta.dirname, "../.openbot-build/proactive-messages-e2e");
 mkdirSync(output, { recursive: true });
@@ -52,6 +59,7 @@ const composed: ComposeInput[] = [];
 let now = Date.parse("2027-01-04T07:00:00.000Z");
 let serial = 0;
 let busy = false;
+let working: string | null = null;
 let sharing = false;
 
 const options: FollowUpsOptions = {
@@ -134,7 +142,7 @@ function say(member: string, text: string, target = service) {
     activeTurnId: null,
     eventType: "message.created",
   });
-  target.completed("ada", [message]);
+  target.completed("ada", database.readConversationMessages("ada", "main-ada", [message.id]));
 }
 async function fire(advance = 0, target = service) {
   now += advance;
@@ -150,6 +158,357 @@ function pass(name: string) {
   checks.push(name);
   process.stdout.write(`PASS ${name}\n`);
 }
+async function channelFollowUps() {
+  now = Date.now();
+  const second = { ...agent, id: "grace", name: "Grace", threadId: "main-grace", avatarSeed: "grace" };
+  const roster = [agent, second];
+  database.replaceAgents("channel-roster", roster, "agents.created");
+  const person = { id: "robin", name: "Robin" };
+  const other = { id: "lee", name: "Lee" };
+  const reviews: ReviewInput[] = [];
+  const emitted: { member: string; alert: boolean; posts: number }[] = [];
+  const turns: string[] = [];
+  let answer: (input: ReviewInput) => ReviewResult = () => ({ items: [], resolved: [] });
+  let store: ChannelStore | null = null;
+  let closed: string | null = null;
+  const host = new FollowUps({
+    ...options,
+    agents: () => roster,
+    agent: (id) => roster.find((entry) => entry.id === id),
+    channels: followUpChannels(() => {
+      assert.ok(store);
+      return store;
+    }),
+    sources: options.sources && { ...options.sources, canChat: (_member, id) => id !== closed },
+    review: (input) => {
+      reviews.push(input);
+      return Effect.succeed(answer(input));
+    },
+    turn: (agentId) => {
+      turns.push(agentId);
+      return Effect.succeed(true);
+    },
+  });
+  host.subscribe((member, event, posts) => emitted.push({ member, alert: event.alert, posts: posts.length }));
+  const { service: channels } = createChannelService(database, join(stateDir, "channels"), {
+    agents: () => roster,
+    personMessage: (row) => {
+      const message = channelPersonMessage(row);
+      if (message) host.channelMessage(row.channelId, message);
+    },
+  });
+  store = channels.store;
+  const create = async (name: string, channelId = randomUUID(), members = roster) => {
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name,
+            title: "",
+            instructions: "",
+            members: members.map(({ id }) => ({ agentId: id })),
+            leadAgentId: "grace",
+          },
+        },
+        person,
+      ),
+    );
+    return channelId;
+  };
+  const tell = async (channelId: string, text: string, actor = person) => {
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: "ada",
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        actor,
+      ),
+    );
+    const sent = channels.store.messages(channelId).findLast((row) => row.author.id === actor.id);
+    assert.ok(sent);
+    now = Math.max(now, Date.now());
+    return sent.id;
+  };
+  const reply = (channelId: string, author: AgentSummary, text: string) => {
+    const id = randomUUID();
+    channels.store.captureMessage(channels.store.get(channelId), {
+      id,
+      channelId,
+      sequence: 0,
+      author: { kind: "agent", id: author.id, name: author.name },
+      taskId: null,
+      superseded: false,
+      message: { id, author: "assistant", status: "completed", createdAt: iso(Date.now()), text },
+    });
+  };
+  const read = (member = person.id) => {
+    const value = host.list(member);
+    assert.ok(isFollowUpSnapshot(value));
+    return value;
+  };
+  const date = iso(now + 2 * 24 * HOUR).slice(0, 10);
+  const quote = `${date} at 11:00`;
+  const note = `Remind me to send the harbour invoice on ${quote}.`;
+  answer = (input) => ({
+    items: input.sources.flatMap(({ text }, source) =>
+      text.startsWith("Remind me") || text.startsWith("I will")
+        ? [
+            {
+              source,
+              evidence: text,
+              title: text.slice(0, text.indexOf(" on ")).replace("Remind me to send", "Send"),
+              reason: "You asked for it.",
+              draft: "",
+              due: `${/\d{4}-\d{2}-\d{2}/u.exec(text)?.[0]}T11:00`,
+              dateQuote: /\d{4}-\d{2}-\d{2} at 11:00/u.exec(text)?.[0] ?? "",
+              topic: "commitment" as const,
+              replaces: null,
+            },
+          ]
+        : [],
+    ),
+    resolved: [],
+  });
+  const harbour = await create("Harbour");
+  const quiet = await create("Quiet");
+  const { revision, settings } = read();
+  host.change(person.id, {
+    kind: "settings",
+    revision,
+    settings: {
+      ...settings,
+      ...defaultFollowUpSettings("UTC"),
+      enabled: true,
+      alerts: true,
+      startHour: 0,
+      endHour: 24,
+    },
+    recent: false,
+  });
+  assert.deepEqual(
+    read()
+      .channels?.map(({ id, name, included }) => ({ id, name, included }))
+      .sort(byName),
+    [
+      { id: harbour, name: "Harbour", included: true },
+      { id: quiet, name: "Quiet", included: true },
+    ],
+  );
+  const save = (channels?: FollowUpChannelChoice, agentIds: string[] | null = null) => {
+    const { revision, settings } = read();
+    return host.change(person.id, {
+      kind: "settings",
+      revision,
+      settings: { ...settings, agentIds },
+      recent: false,
+      channels,
+    });
+  };
+  const messageId = await tell(harbour, note);
+  await tell(harbour, note.replace("harbour", "garden"), other);
+  await fire(10 * MINUTE, host);
+  const saved = read();
+  assert.equal(saved.items.length, 1);
+  const [item] = saved.items;
+  assert.ok(item);
+  assert.deepEqual(item.channel, { id: harbour, messageId, name: "Harbour" });
+  assert.equal(item.messageId, null);
+  assert.equal(item.agentId, "grace");
+  assert.equal(item.dueAt, `${date}T11:00:00.000Z`);
+  const own = reviews.filter((input) => input.sources.some(({ text }) => text.includes("harbour")));
+  assert.equal(own.length, 1);
+  assert.ok(own.every((input) => input.sources.every(({ text }) => !text.includes("garden"))));
+  pass("A reminder in a channel with two agents gives one item that links to the message, only for its writer");
+
+  const thread = randomUUID();
+  await runCauseEffect(
+    channels.threadCommand(
+      { type: "create", operationId: randomUUID(), threadId: thread, channelId: harbour, title: "Invoices" },
+      person,
+    ),
+  );
+  await tell(thread, note);
+  const inThread = await tell(thread, note.replace("harbour invoice", "ferry timetable"));
+  await fire(10 * MINUTE, host);
+  assert.equal(read().items.length, 2);
+  assert.deepEqual(read().items.find((entry) => entry.channel?.id === thread)?.channel, {
+    id: thread,
+    messageId: inThread,
+    name: "Harbour",
+  });
+  pass("A side thread is a source and shows the name of its channel. A repeated reminder stays one item");
+
+  save({ include: [], exclude: [quiet, "missing"] });
+  assert.deepEqual(
+    read()
+      .channels?.filter(({ included }) => !included)
+      .map(({ id }) => id),
+    [quiet],
+  );
+  const before = reviews.length;
+  await tell(quiet, note.replace("harbour invoice", "museum tickets"));
+  await fire(HOUR, host);
+  assert.equal(reviews.length, before);
+  assert.equal(read().items.length, 2);
+  save({ include: [quiet], exclude: [] });
+  host.change(person.id, { kind: "review" });
+  await fire(MINUTE, host);
+  assert.ok(read().items.some((entry) => entry.channel?.id === quiet));
+  pass("A channel that is off is not read. A check after it is on again finds its message");
+
+  const rows = (count: number, minutes: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `recent-${minutes}-${index}`,
+      author: "user" as const,
+      source: "user" as const,
+      status: "completed" as const,
+      createdAt: iso(now - (minutes + count - index) * MINUTE),
+      text: note,
+      senderMember: person,
+    }));
+  const recent = (direct: number, inChannels: number) => {
+    const found = recentSignals(
+      {
+        readLatestConversation: (agentId, threadId) => ({
+          agentId,
+          threadId,
+          revision: 0,
+          messages: rows(direct, 60),
+          hasMoreBefore: false,
+          activeTurnId: null,
+        }),
+      },
+      [person.id],
+      [agent],
+      now,
+      rows(inChannels, 0).map((message) => channelSignal(agent, harbour, message)),
+    );
+    return [found.filter((signal) => !signal.channelId).length, found.filter((signal) => signal.channelId).length];
+  };
+  assert.deepEqual(
+    [recent(20, 20), recent(20, 2), recent(3, 20), recent(20, 0)],
+    [
+      [6, 6],
+      [10, 2],
+      [3, 9],
+      [12, 0],
+    ],
+  );
+  pass("A check of recent messages reads at most 12, and busy channels leave half of them for direct chats");
+
+  now = Date.parse(`${date}T10:30:00.000Z`);
+  await fire(0, host);
+  await fire(HOUR, host);
+  assert.deepEqual(turns, []);
+  assert.ok(emitted.some(({ member, alert, posts }) => member === person.id && alert && posts === 0));
+  pass("A channel item gives a private alert. No agent writes about it in a chat or a channel");
+
+  save(undefined, ["ada"]);
+  assert.equal(read().items.length, 3);
+  assert.ok(read().items.every(({ agentId }) => agentId === "ada"));
+  save(undefined, ["grace"]);
+  assert.equal(read().items.length, 3);
+  assert.ok(read().items.every(({ agentId }) => agentId === "grace"));
+  const usual = answer;
+  const finished = read().items.find((entry) => entry.channel?.messageId === inThread);
+  assert.ok(finished);
+  answer = ({ sources }) => ({
+    items: [],
+    resolved: sources.map(({ text }, source) => ({
+      id: finished.id,
+      source,
+      outcome: "done" as const,
+      evidence: text,
+      match: "ferry timetable",
+    })),
+  });
+  await tell(thread, "I sent the ferry timetable.");
+  await fire(10 * MINUTE, host);
+  assert.equal(read().items.find(({ id }) => id === finished.id)?.state, "done");
+  answer = usual;
+  save();
+  pass("The items of a channel stay and still close when another agent of the channel reads it");
+
+  const original = read().items.find((entry) => entry.channel?.id === harbour);
+  assert.ok(original);
+  const revised = await tell(harbour, note.replace(date, iso(now + 5 * 24 * HOUR).slice(0, 10)));
+  answer = (input) => ({
+    items: usual(input).items.map((entry) => ({ ...entry, replaces: original.id, match: "harbour invoice" })),
+    resolved: [],
+  });
+  await fire(10 * MINUTE, host);
+  answer = usual;
+  const changed = read().items.find(({ id }) => id === original.id);
+  assert.equal(changed?.channel?.messageId, revised);
+  assert.equal(changed.previous, undefined);
+  assert.equal(changed.channel.previous?.messageId, original.channel?.messageId);
+  assert.equal(earlierFollowUpMessage(changed)?.message.messageId, original.channel?.messageId);
+  host.change(person.id, { kind: "undo", id: changed.id, updatedAt: changed.updatedAt });
+  const undone = read().items.find(({ id }) => id === original.id);
+  assert.equal(undone?.dueAt, original.dueAt);
+  assert.deepEqual(undone?.channel, original.channel);
+  pass("A changed channel item keeps its earlier message, and the person can undo the change");
+
+  save({ include: [], exclude: [harbour] });
+  assert.deepEqual(
+    read().items.map((entry) => entry.channel?.id),
+    [quiet],
+  );
+  await runCauseEffect(channels.command({ type: "archive", operationId: randomUUID(), channelId: harbour }, person));
+  await runCauseEffect(channels.command({ type: "archive", operationId: randomUUID(), channelId: quiet }, person));
+  assert.deepEqual(
+    read().channels?.map(({ id }) => id),
+    [quiet],
+  );
+  pass("An archived channel stays in the list only while it has items, so the person can still turn it off");
+  const [last] = read().items;
+  assert.ok(last?.channel);
+  const source = channels.store.message(quiet, last.channel.messageId);
+  assert.ok(source);
+  channels.store.deleteMessage(channels.store.get(quiet), source);
+  assert.deepEqual(read().items, []);
+  pass("An excluded channel drops the items of its messages and threads. A deleted message drops its item");
+
+  const dock = await create("Dock");
+  const lastSource = () => reviews.at(-1)?.sources.at(-1);
+  reply(dock, second, "The hidden price is 900.");
+  await tell(dock, note.replace("harbour invoice", "crane offer"));
+  reply(dock, second, "The hidden discount is 40.");
+  reply(dock, agent, "The crane offer is noted.");
+  closed = second.id;
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /crane offer/u);
+  assert.equal(lastSource()?.agentMessage, undefined);
+  assert.equal(lastSource()?.agentAnswer?.text, "The crane offer is noted.");
+  closed = null;
+  reply(dock, second, "The open price is 700.");
+  await tell(dock, note.replace("harbour invoice", "rope order"));
+  reply(dock, second, "The rope order is noted.");
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /rope order/u);
+  assert.equal(lastSource()?.agentMessage, "The open price is 700.");
+  assert.equal(lastSource()?.agentAnswer?.text, "The rope order is noted.");
+  pass("A review reads the replies of a channel agent only while the person can open that agent");
+
+  save(undefined, [agent.id]);
+  await tell(dock, note.replace("harbour invoice", "anchor plan"));
+  await create("Dock", dock, [second]);
+  say(person.id, note.replace("harbour invoice", "sail repair"), host);
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /sail repair/u);
+  assert.ok(reviews.every(({ sources }) => sources.every(({ text }) => !text.includes("anchor plan"))));
+  pass("A channel message without a chosen agent in the channel does not stop the check of a direct chat");
+}
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 const chat = () => database.readLatestConversation("ada", "main-ada", 50).messages;
 const proactive = () => chat().filter((message) => message.turnId?.startsWith("proactive-"));
 const of = (member: string) => events.filter((entry) => entry.member === member);
@@ -525,6 +884,217 @@ try {
   assert.ok(offers(active, "I will call the client today at 18:00."));
   assert.ok(!offers(active, "I will call the client today at 22:00."));
   pass("After fifteen reviews the agent can still promise a check-in during alert hours");
+  for (const primary of [false, true]) {
+    const kind = primary ? "The primary agent" : "An agent";
+    const day = primary ? "2027-01-06" : "2027-01-05";
+    const at = (time: string) => Date.parse(`${day}T${time}:00.000Z`);
+    const reviews: number[] = [];
+    const answer = (evidence: string, source: number, items: ReviewInput["open"] = []): ReviewResult => {
+      reviews.push(now);
+      const [item] = items;
+      if (item && evidence === sent)
+        return { items: [], resolved: [{ id: item.id, source, evidence, outcome: "done" }] };
+      return {
+        items: [
+          {
+            source,
+            evidence,
+            title: "Send the quote",
+            reason: "The client waits for it.",
+            topic: "commitment",
+            due: `${day}T11:00`,
+            dateQuote: "11:00 today",
+            replaces: null,
+            draft: null,
+          },
+        ],
+        resolved: [],
+      };
+    };
+    const sent = "I already sent the quote to the client.";
+    let current = "";
+    const host = new FollowUps({
+      ...options,
+      spare: (_id, besideWork) => besideWork === true || !busy,
+      chatTexts: () => (working ? [{ sender: current, text: working }] : []),
+      review: (input) =>
+        Effect.sync(() => {
+          const source = input.sources.findIndex(({ text }) => text === promise || text === sent);
+          const found = input.sources[source];
+          return found ? answer(found.text, source, input.open) : { items: [], resolved: [] };
+        }),
+      assistance: {
+        describe: () => ({ model: "test", remainingPercent: null }),
+        available: () => true,
+        measured: () => null,
+        generate: (request) =>
+          Effect.sync(() => {
+            assert.ok(request.start());
+            const found = request.prompt.includes(sent) ? sent : promise;
+            const at = request.prompt.lastIndexOf(found);
+            const source = at < 0 ? undefined : /"source":(\d+)[^{]*$/u.exec(request.prompt.slice(0, at))?.[1];
+            const [open] = host.list(current).items;
+            const items = open ? [{ ...open, id: "t1" }] : [];
+            return JSON.stringify(source ? answer(found, Number(source), items) : { items: [], resolved: [] });
+          }),
+      },
+    });
+    host.subscribe((id, event, posts) => events.push({ member: id, event, posts }));
+    const until = async (time: string) => {
+      while (now < at(time)) await fire(MINUTE, host);
+    };
+    const alerts = (member: string) => of(member).filter(({ event }) => event.alert).length;
+    const start = async (member: string, earlier: string[] = []) => {
+      now = at("08:00");
+      reviews.length = 0;
+      const { revision, settings } = host.list(member);
+      host.change(member, { kind: "settings", revision, settings: { ...settings, enabled: true }, recent: false });
+      if (primary) {
+        const before = await runCauseEffect(host.assistance(member));
+        const [choice] = before.choices;
+        assert.ok(choice);
+        const { agentId, selection } = choice;
+        await runCauseEffect(
+          host.assistance(member, {
+            kind: "settings",
+            revision: before.revision,
+            settings: { ...before.settings, agentId, selection, allowUnpriced: true, contact: true },
+          }),
+        );
+      }
+      for (const text of earlier) say(member, text, host);
+      say(member, promise, host);
+      busy = true;
+    };
+    const posts = proactive().length;
+
+    const long = `long-turn-${day}`;
+    current = long;
+    working = primary
+      ? "Cancel that subscription page and build a different one."
+      : "I finished this mockup. Build the landing page and deploy it when finished.";
+    await start(long);
+    await until("09:59");
+    assert.deepEqual(reviews, []);
+    assert.equal(host.list(long).pending, 1);
+    await until("10:29");
+    assert.deepEqual(reviews, [at("10:00")]);
+    assert.equal(host.list(long).items.length, 1);
+    assert.equal(alerts(long), 0);
+    await until("11:05");
+    assert.equal(alerts(long), 1);
+    assert.equal(proactive().length, posts);
+    working = null;
+    pass(`${kind} in one long turn gets the check before the deadline and gives one private alert`);
+
+    const pause = `pause-${day}`;
+    await start(pause);
+    await until("08:30");
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, []);
+    now += MINUTE / 4;
+    busy = false;
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, [now]);
+    assert.equal(host.list(pause).pending, 0);
+    busy = true;
+    pass(`${kind} checks a waiting message at the end of a turn, not at the next minute`);
+
+    for (const [name, work, alertAt] of [
+      ["change", "Move the quote to tomorrow.", "10:50"],
+      ["not-sent", "I did not send the quote yet, please draft it.", "10:50"],
+      ["half", "I finished half of the quote.", "10:50"],
+      ["finished", sent, "10:50"],
+      ["other-item", "I sent the logo. Build the landing page.", "10:30"],
+      ["chinese", "我需要你把首页的标题改大一点，然后把数据库迁移到新的服务器", "10:30"],
+      ["japanese", "ログインページのデザインを修正してください", "10:30"],
+    ] as const) {
+      const other = `${name}-${day}`;
+      current = other;
+      working = work;
+      await start(other);
+      await until(alertAt === "10:50" ? "10:49" : "10:29");
+      assert.equal(alerts(other), 0, name);
+      await until(alertAt);
+      assert.equal(alerts(other), 1, name);
+      working = null;
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+    }
+    pass(`${kind} alerts later when its work names the plan, and at the usual time for other work in any language`);
+
+    const backlog = `backlog-${day}`;
+    current = backlog;
+    await start(
+      backlog,
+      Array.from({ length: 26 }, (_, index) => `I need a specification for project P-${100 + index}.`),
+    );
+    await until("10:29");
+    assert.equal(host.list(backlog).items.length, 1);
+    await until("11:05");
+    assert.equal(alerts(backlog), 1);
+    pass(`${kind} finds a deadline behind 26 other waiting messages`);
+
+    const quiet = `quiet-${day}`;
+    await start(quiet);
+    const muted = host.list(quiet);
+    host.change(quiet, {
+      kind: "settings",
+      revision: muted.revision,
+      settings: { ...muted.settings, alerts: false },
+      recent: false,
+    });
+    await until("11:05");
+    assert.deepEqual(reviews, []);
+    pass(`${kind} runs no check beside its work when alerts are off`);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+
+    if (!primary) {
+      const corrected = `corrected-${day}`;
+      await start(corrected);
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+      assert.equal(reviews.length, 1);
+      busy = true;
+      say(corrected, sent, host);
+      await until("09:59");
+      assert.equal(reviews.length, 1);
+      assert.equal(host.list(corrected).items[0]?.state, "open");
+      await until("11:05");
+      assert.equal(host.list(corrected).items[0]?.state, "done");
+      assert.equal(alerts(corrected), 0);
+      pass("A message that finishes the plan is read before the deadline while the agent works, so no alert comes");
+    }
+
+    const finishing = `finishing-${day}`;
+    current = finishing;
+    await start(finishing);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+    assert.equal(host.list(finishing).items.length, 1);
+    busy = true;
+    working = sent;
+    await until("10:48");
+    assert.equal(alerts(finishing), 0);
+    working = null;
+    busy = false;
+    say(finishing, sent, host);
+    host.turnEnded("ada");
+    await until("11:05");
+    assert.equal(host.list(finishing).items[0]?.state, "done");
+    assert.equal(alerts(finishing), 0);
+    pass(`${kind} holds the alert while a message that can finish the plan runs, and reads it when the turn ends`);
+  }
+  busy = false;
+  await channelFollowUps();
+
   writeFileSync(
     join(output, "report.json"),
     `${JSON.stringify({ passed: true, checks, message: message.text, composed: composed.length, turn: turn.text }, null, 2)}\n`,

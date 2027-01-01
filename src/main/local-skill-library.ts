@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, posix, relative, resolve, sep, win32 } from "node:path";
 import type { AgentSummary, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -10,12 +9,12 @@ import { parse as parseYaml } from "yaml";
 import type { LocalSkillListing, UnreadableLocalSkill } from "../backend/agent/skill-tools";
 import { isHeldTargetError } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import {
   archiveDirectory,
   inspectArchive,
   inspectSkillFile,
-  normalizedFiles,
   numberedSkillBundle,
   quotedSkillMarkdown,
   readSkillArchive,
@@ -24,6 +23,7 @@ import {
   withQuotedFrontmatter,
 } from "./skill-package";
 
+const { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 const logger = createOpenBotLogger("local-skill-library");
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
@@ -46,6 +46,7 @@ export class LocalSkillLibrary {
   constructor(
     readonly root: string,
     private readonly agents: () => AgentSummary[],
+    private readonly platform: NodeJS.Platform = process.platform,
   ) {}
 
   list(): Effect.Effect<MarketplaceSkillDetail[], LocalSkillFailure> {
@@ -198,6 +199,10 @@ export class LocalSkillLibrary {
     );
   }
 
+  sourceRelativePath(sourcePath: string): string | null {
+    return skillSourceRelativePath(sourcePath, this.platform);
+  }
+
   createFromBundle(bytes: Uint8Array): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
     return this.serialize(Effect.suspend(() => this.publishNew(bytes)));
   }
@@ -272,11 +277,11 @@ export class LocalSkillLibrary {
 
   private sameRevision(id: string, bytes: Uint8Array): Effect.Effect<number | null, LocalSkillFailure> {
     return Effect.gen({ self: this }, function* () {
-      const incoming = yield* localSync(() => normalizedFiles(bytes));
+      const incoming = yield* localSync(() => readSkillArchive(bytes).files);
       for (const revision of (yield* this.revisions(id)).sort((a, b) => b - a)) {
         const stored = yield* Effect.result(
           this.bundle(id, revision).pipe(
-            Effect.flatMap((saved) => localSync(() => normalizedFiles(withQuotedFrontmatter(saved)))),
+            Effect.flatMap((saved) => localSync(() => readSkillArchive(withQuotedFrontmatter(saved)).files)),
           ),
         );
         if (Result.isFailure(stored)) {
@@ -400,15 +405,11 @@ export class LocalSkillLibrary {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<Uint8Array, LocalSkillFailure> {
       const agent = this.agents().find((item) => item.id === agentId);
       if (!agent) return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.chooseLocalAgent")) });
-      if (
-        !sourcePath ||
-        isAbsolute(sourcePath) ||
-        sourcePath.includes("\\") ||
-        sourcePath.split("/").some((part) => part === ".." || !part)
-      )
+      const relativePath = this.sourceRelativePath(sourcePath);
+      if (relativePath === null)
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localRelativeFolder")) });
       const root = yield* localIO(() => realpath(agent.workspacePath));
-      const path = resolve(root, sourcePath);
+      const path = resolve(root, relativePath);
       if (!path.startsWith(`${root}${sep}`))
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localSourceOutside")) });
       yield* rejectLinks(root, path);
@@ -460,6 +461,13 @@ export class LocalSkillLibrary {
   private serialize<A>(operation: Effect.Effect<A, LocalSkillFailure>): Effect.Effect<A, LocalSkillFailure> {
     return this.#writes.withPermit(Effect.uninterruptible(operation));
   }
+}
+
+function skillSourceRelativePath(sourcePath: string, platform: NodeJS.Platform): string | null {
+  const windows = platform === "win32";
+  if (windows ? win32.parse(sourcePath).root : posix.isAbsolute(sourcePath) || sourcePath.includes("\\")) return null;
+  const relativePath = (windows ? sourcePath.replaceAll("\\", "/") : sourcePath).replace(/\/$/u, "");
+  return relativePath.split("/").some((part) => part === ".." || !part) ? null : relativePath;
 }
 
 export function isLocalSkillId(id: string): boolean {

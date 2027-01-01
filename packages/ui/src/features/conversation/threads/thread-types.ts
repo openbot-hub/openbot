@@ -54,6 +54,7 @@ export interface ThreadHeaderProps {
   besideIds?: readonly string[] | undefined;
   archived: readonly ThreadItem[];
   activeId: string;
+  mainWaitsFor?: SidebarWaitReason | undefined;
   canStartNew: boolean;
   onOpen: (id: string) => void;
   onNew: () => void;
@@ -68,6 +69,8 @@ export interface ThreadHeaderProps {
   olderArchived?: { loading: boolean } | undefined;
   onShowOlderArchived?: (() => void) | undefined;
   onRename?: ((id: string, title: string) => void) | undefined;
+  renameRequest?: string | undefined;
+  onRenameStarted?: (() => void) | undefined;
   onDelete?: ((id: string) => void) | undefined;
   onMoveToSide?: ((id: string) => void) | undefined;
   agentId?: string | undefined;

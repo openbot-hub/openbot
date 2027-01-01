@@ -1,6 +1,7 @@
 import type { WorkflowQueuedEvent } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
 import { LOWERCASE_FUNCTION } from "../database/text-functions";
 import type { OpenBotDatabase } from "../openbot-database";
 
@@ -61,16 +62,13 @@ export function publicQueuedEvent(entry: StoredQueuedEvent): WorkflowQueuedEvent
 
 export class WorkflowQueueStore {
   readonly #database: OpenBotDatabase;
-  readonly #createId: () => string;
 
-  constructor(options: { database: OpenBotDatabase; createId?: () => string }) {
+  constructor(options: { database: OpenBotDatabase }) {
     this.#database = options.database;
-    this.#createId = options.createId ?? (() => crypto.randomUUID());
   }
 
-  enqueue(input: NewQueuedEvent, now = new Date()): { queued: boolean; entry: StoredQueuedEvent | null } {
+  enqueue(input: NewQueuedEvent, now = new Date()): boolean {
     const db = this.#database.connection;
-    const id = this.#createId();
     const receivedAt = now.toISOString();
     const item = trimItem(input.item);
     const result = db
@@ -79,21 +77,17 @@ export class WorkflowQueueStore {
            queue_id, workflow_id, node_id, source, dedup_key, item, payload, received_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, input.workflowId, input.nodeId, input.source, input.dedupKey, item, input.payload, receivedAt);
-    if (Number(result.changes) === 0) return { queued: false, entry: null };
-    return {
-      queued: true,
-      entry: {
-        id,
-        workflowId: input.workflowId,
-        nodeId: input.nodeId,
-        source: input.source,
-        dedupKey: input.dedupKey,
+      .run(
+        crypto.randomUUID(),
+        input.workflowId,
+        input.nodeId,
+        input.source,
+        input.dedupKey,
         item,
-        payload: input.payload,
+        input.payload,
         receivedAt,
-      },
-    };
+      );
+    return Number(result.changes) > 0;
   }
 
   count(workflowId: string): number {
@@ -195,7 +189,7 @@ export class WorkflowQueueStore {
 
   workflowsWithWaiting(): string[] {
     return databaseRows(
-      this.#database.connection.prepare("SELECT DISTINCT workflow_id FROM workflow_trigger_queue").all(),
+      cachedStatement(this.#database.connection, "SELECT DISTINCT workflow_id FROM workflow_trigger_queue").all(),
     ).map((row) => requiredStringColumn(row, "workflow_id"));
   }
 }

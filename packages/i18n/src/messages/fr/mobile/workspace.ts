@@ -28,7 +28,8 @@ export const messages = {
     "Cet hôte ne prend pas en charge la gestion des fichiers. Mettez à jour OpenBot sur l’hôte.",
   "mobile.workspace.error.agentUnavailableOnHost": "L’agent est indisponible sur cet hôte.",
   "mobile.workspace.error.agentUnavailable": "L’agent est indisponible.",
-  "mobile.workspace.error.formUnavailable": "Ce formulaire n’est plus disponible.",
+  "mobile.workspace.error.formUnavailable":
+    "Ce formulaire est fermé. Si l’agent a encore besoin de votre réponse, envoyez-la dans un message.",
   "mobile.workspace.error.approvalInactive":
     "Cette demande n’est plus en attente. Un autre appareil y a répondu, ou la tâche s’est arrêtée.",
   "mobile.workspace.error.approvalOffline": "Connectez-vous au serveur pour répondre à cette demande.",
@@ -45,6 +46,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Impossible d’enregistrer l’ordre des serveurs",
   "mobile.workspace.alert.serverOrderBody": "L’ordre précédent a été conservé. Réessayez.",
   "mobile.workspace.error.connectFailed": "La connexion au serveur a échoué.",
-  "mobile.workspace.error.disconnectFailed": "Le serveur ne s’est pas déconnecté correctement.",
   "mobile.workspace.error.queueEditRejected": "L’hôte n’a pas accepté cette modification.",
 } as const satisfies PartialTranslation<typeof source>;

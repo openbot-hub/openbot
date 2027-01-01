@@ -1,5 +1,10 @@
-import { GOOGLE_APP_NAMES, type GoogleApp, type GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
-import { Button, CreditCard } from "@openbot/ui";
+import {
+  GOOGLE_APP_NAMES,
+  GOOGLE_APPS_SEARCH_CALLS,
+  type GoogleApp,
+  type GoogleAppsStop,
+} from "@openbot/contracts/google-apps-usage";
+import { Button } from "@openbot/ui";
 import { CreditAmount } from "@openbot/ui/features/credits/CreditIcon";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -16,7 +21,8 @@ export interface GoogleAppsStopCardProps {
   app: GoogleApp;
   admin: boolean;
   phase: GoogleAppsStopPhase;
-  freeCalls: number;
+  freeCalls?: number | undefined;
+  resetsAt: number;
   limitCredits?: number | null | undefined;
   balance?: number | null | undefined;
   onClose: () => void;
@@ -42,15 +48,21 @@ function WithAmount(props: { text: string; credits: number }) {
 }
 
 function StoppedText(props: GoogleAppsStopCardProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const limit = () => (typeof props.limitCredits === "number" ? props.limitCredits : null);
   const balance = () => (typeof props.balance === "number" ? props.balance : null);
+  const needsCredits = () =>
+    props.freeCalls === undefined
+      ? t("chat.googleAppsStop.creditsNoCount")
+      : t("chat.googleAppsStop.credits", { free: format.number(props.freeCalls) });
+  const resetDay = () => format.date(props.resetsAt, { month: "long", day: "numeric", timeZone: "UTC" });
   return (
     <Show
       when={props.stop === "limit"}
       fallback={
         <>
-          {t("chat.googleAppsStop.credits", { free: props.freeCalls })}
+          {needsCredits()} {t("chat.googleAppsStop.search", { search: format.number(GOOGLE_APPS_SEARCH_CALLS) })}{" "}
+          {t("chat.googleAppsStop.resets", { date: resetDay() })}
           <Show when={balance() !== null}>
             {" "}
             <WithAmount text={t("chat.googleAppsStop.balance", { amount: AMOUNT_MARK })} credits={balance() ?? 0} />
@@ -88,7 +100,6 @@ export function GoogleAppsStopCard(props: GoogleAppsStopCardProps) {
     <UiBlockCard
       class="approval-card"
       status="pending"
-      icon={<CreditCard />}
       title={title()}
       subtitle={subtitle()}
       actions={

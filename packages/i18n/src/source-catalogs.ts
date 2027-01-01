@@ -1,6 +1,7 @@
 import type { TranslatedLocale } from "./locale";
 import type { PartialTranslation } from "./message";
 import { source as ar } from "./messages/ar/source";
+import { source as cs } from "./messages/cs/source";
 import { source as de } from "./messages/de/source";
 import { source as en } from "./messages/en/source";
 import { source as es } from "./messages/es/source";
@@ -16,10 +17,32 @@ import { source as pt } from "./messages/pt/source";
 import { source as ru } from "./messages/ru/source";
 import { source as th } from "./messages/th/source";
 import { source as tr } from "./messages/tr/source";
+import { source as uz } from "./messages/uz/source";
 import { source as zh } from "./messages/zh/source";
 import { source as zhHant } from "./messages/zh-Hant/source";
 
-const catalogs = { en, ar, de, es, fr, he, id, it, ja, ko, nl, pl, pt, ru, th, tr, zh, "zh-Hant": zhHant } as const;
+const catalogs = {
+  en,
+  ar,
+  cs,
+  de,
+  es,
+  fr,
+  he,
+  id,
+  it,
+  ja,
+  ko,
+  nl,
+  pl,
+  pt,
+  ru,
+  th,
+  tr,
+  uz,
+  zh,
+  "zh-Hant": zhHant,
+} as const;
 
 export function sourceTranslation(locale: TranslatedLocale): PartialTranslation<typeof en> | undefined {
   return catalogs[locale];

@@ -3,7 +3,7 @@ import type { OpenCodePlugin } from "./opencode-plugin";
 
 const PLUGIN_ID = "openbot-go-key";
 
-const ACCOUNT_WORKSPACE_HEADER = "x-org-id";
+const ACCOUNT_WORKSPACE_HEADERS = ["x-org-id", "x-opencode-org-id"];
 
 export const OPENCODE_GO_KEY_PLUGIN: OpenCodePlugin = {
   id: PLUGIN_ID,
@@ -15,8 +15,10 @@ export const OPENCODE_GO_KEY_PLUGIN: OpenCodePlugin = {
       if (!current) return;
       const info = { ...current.provider, integrationID: ${JSON.stringify(PLUGIN_ID)} };
       if (current.sourceConnection && info.headers) {
-        const { ${JSON.stringify(ACCOUNT_WORKSPACE_HEADER)}: accountWorkspace, ...headers } = info.headers;
-        info.headers = headers;
+        const workspaceHeaders = ${JSON.stringify(ACCOUNT_WORKSPACE_HEADERS)};
+        info.headers = Object.fromEntries(
+          Object.entries(info.headers).filter(([name]) => !workspaceHeaders.includes(name.toLowerCase())),
+        );
       }
       providers.add({ info, models: [...current.models.values()] });
     });

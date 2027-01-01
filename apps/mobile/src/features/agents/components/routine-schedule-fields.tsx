@@ -27,7 +27,8 @@ import { SwitchHost } from "@/shared/components/switch-host";
 import { haptics } from "@/shared/lib/haptics";
 import { useNativeLabelFont } from "@/shared/lib/native-label-font";
 import { type MobileText, useText } from "@/shared/lib/text";
-import { RoutineDatePicker, RoutineTimePicker } from "./routine-schedule-time";
+import { DateRow } from "./date-row";
+import { RoutineTimePicker } from "./routine-schedule-time";
 
 const PROBLEM_TEXT = {
   invalidDate: "mobile.agent.record.problem.invalidDate",
@@ -35,7 +36,7 @@ const PROBLEM_TEXT = {
   cronTooLong: "mobile.agent.record.problem.cronTooLong",
 } as const satisfies Record<RoutineDraftProblem, MobileTextKey>;
 
-const INTERVAL_TEXT = {
+export const INTERVAL_TEXT = {
   minutes: "mobile.agent.record.intervalMinutes",
   hours: "mobile.agent.record.intervalHours",
   days: "mobile.agent.record.intervalDays",
@@ -272,7 +273,12 @@ export function RoutineScheduleFields({
     case "once":
       fields = (
         <>
-          <RoutineDatePicker date={draft.date} disabled={disabled} onChange={(date) => onChange({ ...draft, date })} />
+          <DateRow
+            label={t("mobile.agent.record.date")}
+            date={draft.date}
+            disabled={disabled}
+            onChange={(date) => onChange({ ...draft, date })}
+          />
           {timeRow(draft.time, (time) => onChange({ ...draft, time }))}
         </>
       );

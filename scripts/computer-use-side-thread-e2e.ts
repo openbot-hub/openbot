@@ -1,17 +1,15 @@
-import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import {
-  AGENT_PROVIDERS,
-  COMPUTER_USE_MCP_SERVER_ID,
-  COMPUTER_USE_MCP_SERVER_NAME,
-  type McpServerConfig,
-} from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { linkedServerSender } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser, linkedServerSender } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-side-thread-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-computer-use-side-thread-"));
@@ -28,65 +26,31 @@ mkdirSync(home, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { COMPUTER_USE_RESTART_NEXT } = await import("../src/backend/agent/openbot-tool-router");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const CALL_MARK = "CU-CALL";
-const MODEL = "gpt-6-luna";
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: ${JSON.stringify(MODEL)}, displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": {
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `const { existsSync } = require("node:fs");
+const calls = new Map();`,
+  cases: `    case "thread/start": {
       const threadId = "thread-" + process.pid + "-" + (++threads);
       const servers = (params.config && params.config.mcp_servers) || {};
-      appendFileSync(LOG, JSON.stringify({ start: threadId, servers: Object.keys(servers).filter((name) => servers[name].enabled !== false), instructions: params.developerInstructions || "" }) + "\\n");
-      return write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
+      log({ start: threadId, servers: Object.keys(servers).filter((name) => servers[name].enabled !== false), instructions: params.developerInstructions || "" });
+      return reply(message, { thread: { id: threadId, turns: [] } });
     }
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const text = inputText(message);
+      startTurn(message, turnId);
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<LABEL(\\w+)LABEL>>(?:<<READ([\\w-]+)READ>>)?/g)].at(-1) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId, label: match[1] });
+      calls.set(id, { threadId: params.threadId, turnId, label: match[1] });
       const call = () => write({
         id,
         method: "item/tool/call",
@@ -100,43 +64,21 @@ const answer = (message) => {
         },
       });
       if (!match[1].startsWith("held")) return call();
-      appendFileSync(LOG, JSON.stringify({ held: match[1] }) + "\\n");
+      log({ held: match[1] });
       const timer = setInterval(() => {
         if (!existsSync(LOG + "." + match[1])) return;
         clearInterval(timer);
         call();
       }, 10);
       return;
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        appendFileSync(LOG, JSON.stringify({ label: turn.label, threadId: turn.threadId, turnId: turn.turnId, result: message.result ?? null }) + "\\n");
-        finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `if (!message.method && calls.has(message.id)) {
+      const { label, threadId, turnId } = calls.get(message.id);
+      calls.delete(message.id);
+      log({ label, threadId, turnId, result: message.result ?? null });
+      finish(threadId, turnId);
+    }`,
 });
-`;
 
 interface ToolLog {
   label: string;
@@ -158,6 +100,7 @@ interface StartLog {
 interface AgentProfileBody {
   computerUse?: boolean;
   computerUseReady?: boolean;
+  computerUseProblem?: string;
   computerUseNext?: string;
   computerUseInThisThread?: boolean;
 }
@@ -171,7 +114,7 @@ interface ThreadRead {
 }
 
 const COMPUTER_USE_RULES = {
-  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} for every GUI task`,
+  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
   "not-ready": "Computer Use is on for you, but it is not ready",
   "not-in-task": "Computer Use is not available in this task",
   off: "The user turned Computer Use off for you",
@@ -184,68 +127,22 @@ const report: {
   error?: string;
 } = { reads: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const computerUseServer: McpServerConfig = {
+const computerUseServer = mcpServerConfig({
   id: COMPUTER_USE_MCP_SERVER_ID,
   name: COMPUTER_USE_MCP_SERVER_NAME,
   transport: "stdio",
-  enabled: true,
   command: process.execPath,
   args: ["--version"],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
+});
 
+const DRIVER_PROBLEM = "The Computer Use driver did not start.";
 let computerUseReady = true;
+let computerUseNeedsRestart = false;
 const computerUseStops: string[] = [];
 let operatorId = "";
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function logLines(): (ToolLog | StartLog | HeldLog)[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .slice(0, text.lastIndexOf("\n") + 1)
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  return readJsonLines(fakeLog);
 }
 
 async function profileRead(label: string): Promise<ThreadRead> {
@@ -288,10 +185,7 @@ async function readInTurn(label: string, taskId: string | null, duringTurn: () =
   return { ...(await profileRead(label)), taskId };
 }
 
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -305,6 +199,8 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   credentials: NO_PROVIDER_CREDENTIALS,
   computerUseMcpServer: () => (computerUseReady ? computerUseServer : null),
+  computerUseProblem: () => DRIVER_PROBLEM,
+  computerUseNeedsRestart: () => computerUseNeedsRestart,
   stopComputerUse: (agentId) => {
     computerUseStops.push(agentId);
     return Effect.void;
@@ -385,6 +281,35 @@ try {
     stopped.computerUse === "not-ready" && stopped.namesSettings && stopped.body?.computerUseReady === false,
     JSON.stringify(stopped),
   );
+  pass(
+    "read_agent gives the reason when the driver does not run, and no reason when Computer Use is ready",
+    stopped.body?.computerUseProblem === DRIVER_PROBLEM && main.body?.computerUseProblem === undefined,
+    JSON.stringify([stopped.body, main.body]),
+  );
+
+  const hasSteps = () =>
+    logLines().some((log) => "start" in log && log.instructions.includes(`Reason and steps: "${DRIVER_PROBLEM}"`));
+  const hadSteps = hasSteps();
+  computerUseReady = false;
+  computerUseNeedsRestart = true;
+  await runCauseEffect(
+    agents.startTask({ agentId: agent.id, text: `${CALL_MARK} <<LABELrestartLABEL>><<READselfREAD>>` }),
+  );
+  const restart = await profileRead("restart");
+  computerUseNeedsRestart = false;
+  computerUseReady = true;
+  pass(
+    "Only when a person must restart OpenBot, read_agent says that the agent gives the steps and does not restart it",
+    restart.body?.computerUseProblem === DRIVER_PROBLEM &&
+      restart.body.computerUseNext === COMPUTER_USE_RESTART_NEXT &&
+      stopped.body?.computerUseNext === undefined,
+    JSON.stringify([restart.body, stopped.body]),
+  );
+  pass(
+    "When a person must restart OpenBot, the agent has the steps from the start, and read_agent accepts the ID self",
+    restart.body?.computerUse === true && !hadSteps && hasSteps(),
+    JSON.stringify([restart.body, hadSteps, hasSteps()]),
+  );
 
   const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
   const linkedReply = await readInTurn("heldLinkedReply", linked.taskId, refreshForAnotherReason);
@@ -394,6 +319,16 @@ try {
       linkedReply.body?.computerUseReady === true &&
       linkedReply.body.computerUseNext === undefined,
     JSON.stringify(linkedReply),
+  );
+  computerUseReady = false;
+  computerUseNeedsRestart = true;
+  const linkedRestart = await readInTurn("heldLinkedRestart", linked.taskId, async () => {});
+  computerUseNeedsRestart = false;
+  computerUseReady = true;
+  pass(
+    "A task from a linked server gets no restart steps, because a restart does not give it Computer Use",
+    linkedRestart.body?.computerUseReady === false && linkedRestart.body.computerUseNext === undefined,
+    JSON.stringify(linkedRestart.body),
   );
 
   const becomeReady = async () => {
@@ -428,6 +363,15 @@ try {
     }),
   );
   computerUseReady = false;
+  computerUseNeedsRestart = true;
+  const restartOfTeammate = await readInTurn("heldRestartTeammate", null, async () => {}, teammate.id);
+  computerUseNeedsRestart = false;
+  pass(
+    "read_agent for another agent gives the reason, but no steps for this agent",
+    restartOfTeammate.body?.computerUseProblem === DRIVER_PROBLEM &&
+      restartOfTeammate.body.computerUseNext === undefined,
+    JSON.stringify(restartOfTeammate.body),
+  );
   const readTeammate = await readInTurn("heldTeammate", null, becomeReady, teammate.id);
   pass(
     "read_agent for another agent gives no note about this session",

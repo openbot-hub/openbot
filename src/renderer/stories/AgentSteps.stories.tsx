@@ -1,5 +1,6 @@
+import type { AgentStep } from "@openbot/ui/data";
 import { AgentActivityIndicator } from "@openbot/ui/features/conversation/AgentActivity";
-import { type AgentStep, AgentStepsDisclosure } from "@openbot/ui/features/conversation/AgentSteps";
+import { AgentStepsDisclosure } from "@openbot/ui/features/conversation/AgentSteps";
 import { createSignal, onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENTS } from "./fixtures";
@@ -99,7 +100,7 @@ export const Finished: Story = {
       <AgentStepsDisclosure
         steps={[...STEPS, ...MEMORY]}
         defaultOpen={false}
-        facts={{ durationMs: 74_000, failed: 1, closesTurn: true }}
+        facts={{ durationMs: 74_000, failed: 1, failedApps: [], closesTurn: true }}
       />
     </div>
   ),
@@ -146,7 +147,7 @@ export const FailedSteps: Story = {
           },
         ]}
         defaultOpen
-        facts={{ durationMs: 42_000, failed: 2, closesTurn: true }}
+        facts={{ durationMs: 42_000, failed: 2, failedApps: [], closesTurn: true }}
       />
     </div>
   ),

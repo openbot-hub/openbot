@@ -20,6 +20,8 @@ const meta = {
     busyMessageModeEditable: true,
     newChatEditable: true,
     quickAcknowledgementEditable: true,
+    autoContinueEditable: true,
+    compactionSizeEditable: true,
     browserProfiles: {
       profiles: [
         { id: "0a1b2c3d4e5f60718293a4b5c6d7e8f9", name: "Client A", hue: 215 },
@@ -121,6 +123,8 @@ export const RemoteAgent: Story = {
     busyMessageModeEditable: false,
     newChatEditable: false,
     quickAcknowledgementEditable: false,
+    autoContinueEditable: false,
+    compactionSizeEditable: false,
     browserProfiles: undefined,
   },
 };
@@ -154,6 +158,45 @@ export const NewBrowserProfile: Story = {
       </main>
     );
   },
+};
+export const SuggestedSetting: Story = {
+  args: {
+    agent: { ...STORY_AGENT, avatarColor: "#ff4d14" },
+    reveal: { settingId: "agent.model", nonce: 1 },
+  },
+};
+export const BrowserComputerOff: Story = {
+  args: { browserComputer: { computer: null, canTurnOn: true, onChange: fn(async () => undefined) } },
+};
+export const BrowserComputerOnline: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "sam", name: "Sam", online: true, mine: true },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerOffline: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "sam", name: "Sam", online: false, mine: true },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerOfMember: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "ana", name: "Ana", online: true, mine: false },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerWebClient: Story = {
+  args: { browserComputer: { computer: null, canTurnOn: false, onChange: fn(async () => undefined) } },
 };
 export const SaveFailure: Story = {
   args: {

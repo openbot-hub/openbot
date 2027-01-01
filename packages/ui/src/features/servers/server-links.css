@@ -45,6 +45,7 @@
 
 .server-links-thread[data-state="ineligible"] .server-links-thread-line,
 .server-links-thread[data-state="unverified"] .server-links-thread-line,
+.server-links-thread[data-state="unpublished"] .server-links-thread-line,
 .server-links-thread[data-state="waiting"] .server-links-thread-line {
   opacity: 0.5;
   stroke-dasharray: 8 9;
@@ -236,6 +237,7 @@
 
 .server-links-node[data-density="orbits"][data-link="ineligible"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="unverified"] .server-links-plush::after,
+.server-links-node[data-density="orbits"][data-link="unpublished"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="waiting"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="linking"] .server-links-plush::after {
   position: absolute;
@@ -247,4 +249,54 @@
 
 .server-links-node[data-density="orbits"][data-hovered] .server-links-node-name {
   opacity: 1;
+}
+
+.runner-map-face {
+  --runner-icon-size: calc(var(--server-links-node) * 0.46);
+
+  border: 1px solid color-mix(in srgb, var(--server-links-color) 45%, transparent);
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--server-links-color) 16%, var(--openbot-bg-surface));
+  color: var(--openbot-text-primary);
+}
+
+.runner-map-face:has(img) {
+  --runner-icon-size: 100%;
+}
+
+.runner-map-face .runner-icon > img {
+  border-radius: var(--openbot-radius-pill);
+}
+
+.runner-map-name {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-frame);
+  text-overflow: ellipsis;
+}
+
+.runner-map-node {
+  width: 124px;
+}
+
+.runner-map-node .server-links-node-here {
+  background: color-mix(in srgb, var(--server-links-color) 18%, var(--openbot-bg-frame));
+}
+
+.runner-map-label {
+  position: absolute;
+  padding: var(--openbot-space-0-5) var(--openbot-space-2);
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-frame);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  white-space: nowrap;
+}
+
+.runner-map-label[data-connection="offline"] {
+  color: var(--openbot-text-muted);
 }

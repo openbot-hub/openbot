@@ -23,15 +23,20 @@ export const messages = {
   "followUps.waiting": "Respuestas",
   "followUps.goal": "Próximos pasos",
   "followUps.idea": "Ideas",
-  "followUps.commitmentDetail": "«El presupuesto vence a las tres. ¿Preparo un borrador?»",
-  "followUps.waitingDetail": "«¿Maya aprobó el presupuesto?»",
+  "followUps.commitmentDetail":
+    "«El presupuesto vence a las tres. ¿Preparo un borrador?» Sin fecha, solo el agente principal puede escribirte.",
+  "followUps.waitingDetail":
+    "Guardar respuestas pendientes. Sin fecha, solo te avisan el agente principal o una comprobación fallida de GitHub.",
   "followUps.replyApproved": "{person} aprobó «{subject}».",
   "followUps.replyReceived": "{person} respondió sobre «{subject}».",
   "followUps.replyUnconfirmed": "No pude confirmar una respuesta de {person} sobre «{subject}» dentro del plazo.",
   "followUps.replyRequest": "Hola, {person}. ¿Hay novedades sobre «{subject}»?",
-  "followUps.goalDetail": "«¿Quieres una lista de tareas para el lanzamiento?»",
+  "followUps.goalDetail": "Guardar próximos pasos. Sin fecha, solo el agente principal puede escribirte.",
   "followUps.ideaDetail": "Guardar sugerencias para más tarde sin enviar avisos.",
   "followUps.agentChats": "Chats con agentes",
+  "followUps.channels": "Canales",
+  "followUps.channelsDetail":
+    "Solo se usan tus mensajes en los canales marcados. Si desmarcas un canal, OpenBot no lo usa.",
   "followUps.checkNow": "Revisar ahora",
   "followUps.sourceNotice":
     "Tu proveedor del modelo ve partes de tus mensajes y tus prioridades. Las revisiones pueden usar tu plan o tus créditos. OpenBot nunca envía borradores.",
@@ -158,6 +163,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "El proveedor no indica la cuota restante. Fija la reserva en el 0 % para permitir las comprobaciones.",
   "followUps.modelPause": "Vuelve a elegir el agente y el modelo para reanudar las revisiones.",
+  "followUps.selectAgain": "Vuelve a elegir",
   "followUps.reviewFailed": "El modelo no pudo terminar esta revisión.",
   "followUps.conflict": "Conflicto de horarios",
   "followUps.conflictTiming": "Tu reunión empieza a las {meeting}. Llegas a las {arrival}.",
@@ -191,8 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Con antelación",
   "followUps.attentionOffDetail": "Los asuntos se quedan en la lista de seguimiento.",
   "followUps.attentionLowDetail":
-    "Un resumen al empezar tu horario de avisos. Un asunto urgente puede llegar por separado.",
-  "followUps.attentionNormalDetail": "Los avisos llegan cerca de la fecha límite.",
+    "Un resumen al empezar tu horario de avisos. Un asunto urgente puede llegar por separado. Una fecha límite sin hora normalmente no genera avisos.",
+  "followUps.attentionNormalDetail":
+    "Los avisos llegan cerca de la fecha límite. Una fecha límite sin hora normalmente no genera avisos.",
   "followUps.attentionHighDetail":
     "Los avisos llegan antes, también para los asuntos que vencen un día sin hora concreta.",
   "followUps.calendar": "Revisar reuniones del calendario",

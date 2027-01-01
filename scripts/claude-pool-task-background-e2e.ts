@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  type AgentBackupModelChoice,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   WORKFLOW_BUILDER_AGENT_ID,
@@ -17,21 +17,17 @@ import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
+import type { BackgroundMoveCause } from "../src/backend/agent-client";
+import type { AgentCliInfo } from "../src/backend/cli";
+import { CLAUDE_CLI_API_KEY_ACCOUNT_TYPE, getString, type ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
 import type { WorkflowTools } from "../src/backend/workflows/workflow-tools";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser, unusedInCheck } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-pool-task-background-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-pool-task-background-"));
@@ -63,20 +59,10 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { chatFailureReason } = await import("../src/backend/messaging/messaging-types");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const standInClaude = (version: string) => `#!${process.execPath}
-const fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("${version} (Claude Code)\\n");
-  process.exit(0);
-}
-if (args[0] === "auth") process.exit(0);
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
+const standInClaude = (version: string) =>
+  claudeProgram({
+    version,
+    body: `if (args[0] === "auth") process.exit(0);
 const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const log = (entry) => fs.appendFileSync(${JSON.stringify(processLog)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
 log({ event: "start", version: "${version}", sessionId, configDir: process.env.CLAUDE_CONFIG_DIR ?? null });
@@ -88,7 +74,6 @@ const exit = (reason) => {
   process.exit(0);
 };
 process.on("SIGTERM", () => exit("SIGTERM"));
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const say = (text) =>
   write({ type: "assistant", message: { id: "msg_" + process.pid + "_" + randomUUID(), type: "message", role: "assistant",
     model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null,
@@ -131,190 +116,103 @@ setInterval(() => {
     summary: "Done.", output_file: "", session_id: sessionId, uuid: randomUUID() });
   write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
   log({ event: "background-ended" });
-  if (background.includes(${JSON.stringify(HOLD)})) hold("background", "Background work done.");
+  if (background.includes(${JSON.stringify(`${BACKGROUND} and ${HOLD}`)})) hold("background", "Background work done.");
   else answer("Background work done.");
 }, 25).unref();
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user" && line.includes(${JSON.stringify(BACKGROUND)}) && !background) {
-      background = line;
-      log({ event: "background-started" });
-      answer("Started.");
-      write({ type: "system", subtype: "background_tasks_changed", tasks: [{ id: "bg-" + process.pid, type: "local_agent" }],
-        session_id: sessionId, uuid: randomUUID() });
-    } else if (message.type === "user" && fs.existsSync(${JSON.stringify(root)} + "/limit-" + accountName)) refuse();
-    else if (message.type === "user") {
-      const held = new RegExp(${JSON.stringify(`${HOLD}:([a-z]+)`)}).exec(line);
-      if (held) hold(held[1], "Done.");
-      else {
-        log({ event: "answered", text: line });
-        answer("Done.");
-      }
-    }
+const turn = (message) => {
+  const line = JSON.stringify(message);
+  if (line.includes(${JSON.stringify(BACKGROUND)}) && !background) {
+    background = line;
+    log({ event: "background-started", text: line });
+    const task = { task_id: "bg-" + process.pid, task_type: "local_bash", description: "Build in " + process.pid };
+    write({ type: "system", subtype: "task_started", ...task, is_backgrounded: true, session_id: sessionId, uuid: randomUUID() });
+    answer("Started.");
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
+    return;
   }
-});
-process.stdin.on("end", () => exit("stdin"));
-`;
+  if (fs.existsSync(${JSON.stringify(root)} + "/limit-" + accountName)) return refuse();
+  const held = new RegExp(${JSON.stringify(`${HOLD}:([a-z]+)`)}).exec(line);
+  if (held) return hold(held[1], "Done.");
+  log({ event: "answered", text: line });
+  answer("Done.");
+};`,
+    onEnd: 'exit("stdin");',
+  });
 
 const flag = (kind: "limit" | "signed-out", account: string) => join(root, `${kind}-${account}`);
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
 
 let signedInEmail: string | null = "claude@example.com";
 let savedKey: string | null = null;
 let firstAccountType = "claude";
 let withoutExtraModel: string | null = null;
 
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-  readonly #accountName: string;
+class AccountStandIn extends ClaudeStandIn {
+  readonly accountName: string;
 
-  constructor(cli: ClaudeCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
-    super();
-    this.#accountName = basename(accountEnvironment?.CLAUDE_CONFIG_DIR ?? DEFAULT_PROVIDER_ACCOUNT_ID);
-    this.#real = accountEnvironment
-      ? new ClaudeAgentClient(
-          cli,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          () => accountEnvironment,
-        )
-      : new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
+  constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
+    super(
+      new ClaudeAgentClient(
+        cli,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        accountEnvironment && (() => accountEnvironment),
+      ),
+      CLAUDE_MODEL,
+    );
+    this.accountName = basename(accountEnvironment?.CLAUDE_CONFIG_DIR ?? DEFAULT_PROVIDER_ACCOUNT_ID);
   }
 
-  get running(): boolean {
-    return this.#real.running;
-  }
+  readonly workedSessions = new Set<string>();
 
-  start(): void {
-    this.#real.start();
-  }
+  runsBackgroundWork = () => this.real.runsBackgroundWork();
 
-  stop() {
-    return this.#real.stop();
-  }
-
-  runsBackgroundWork = () => this.#real.runsBackgroundWork();
-
-  get accountName(): string {
-    return this.#accountName;
-  }
+  unfinishedBackgroundWork = (threadId: string, cause: BackgroundMoveCause) =>
+    this.real.unfinishedBackgroundWork(threadId, cause);
 
   crash(): void {
-    Effect.runFork(this.#real.stop());
+    Effect.runFork(this.real.stop());
     this.emit("exit", new Error("Claude session stream ended unexpectedly."));
   }
 
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
   holdsBackgroundWork(threadId: string) {
-    return this.#real.holdsBackgroundWork(threadId);
+    return this.real.holdsBackgroundWork(threadId);
   }
 
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() =>
-          decoder({
-            account: existsSync(flag("signed-out", this.#accountName))
-              ? null
-              : {
-                  type: this.#accountName === DEFAULT_PROVIDER_ACCOUNT_ID ? firstAccountType : "claude",
-                  email: signedInEmail,
-                },
-          }),
-        );
-      case "account/rateLimits/read":
-        return providerSync(() =>
-          decoder({ rateLimits: { limitId: "claude", primary: null, secondary: null }, rateLimitsByLimitId: null }),
-        );
-      case "model/list":
-        return providerSync(() =>
-          decoder({
-            data: [
-              { model: CLAUDE_MODEL, displayName: "Claude" },
-              ...(this.#accountName === withoutExtraModel ? [] : [{ model: EXTRA_MODEL, displayName: "Opus" }]),
-            ],
-          }),
-        );
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+  override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    const session = method === "turn/start" ? getString(params, "threadId") : undefined;
+    if (session) this.workedSessions.add(session);
+    if (this.running && method === "account/read")
+      return providerSync(() =>
+        decoder({
+          account: existsSync(flag("signed-out", this.accountName))
+            ? null
+            : {
+                type: this.accountName === DEFAULT_PROVIDER_ACCOUNT_ID ? firstAccountType : "claude",
+                email: signedInEmail,
+              },
+        }),
+      );
+    if (this.running && method === "account/rateLimits/read")
+      return providerSync(() =>
+        decoder({ rateLimits: { limitId: "claude", primary: null, secondary: null }, rateLimitsByLimitId: null }),
+      );
+    if (this.running && method === "model/list")
+      return providerSync(() =>
+        decoder({
+          data: [
+            { model: CLAUDE_MODEL, displayName: "Claude" },
+            ...(this.accountName === withoutExtraModel ? [] : [{ model: EXTRA_MODEL, displayName: "Opus" }]),
+          ],
+        }),
+      );
+    return super.request(method, params, decoder, timeoutMs);
   }
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 interface ProcessEntry {
   pid: number;
@@ -338,30 +236,7 @@ const report: { steps: Step[]; processes: ProcessEntry[]; passed: boolean; texts
   passed: false,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-async function waitForAsync(label: string, read: () => Promise<boolean>, timeoutMs = 20_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await read())) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function entries(): ProcessEntry[] {
-  if (!existsSync(processLog)) return [];
-  return completeLines(readFileSync(processLog, "utf8"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const entries = () => readJsonLines<ProcessEntry>(processLog);
 
 function live(): number[] {
   const exited = new Set(entries().flatMap((entry) => (entry.event === "exit" ? [entry.pid] : [])));
@@ -391,11 +266,10 @@ assert.ok(third, "The third Claude account was not created.");
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const claudeClients: ClaudeStandIn[] = [];
-const noWorkflowCall = () => Effect.die(new Error("Not used by this check."));
+const claudeClients: AccountStandIn[] = [];
 const workflowTools: WorkflowTools = {
-  list: noWorkflowCall,
-  listWithGraphs: noWorkflowCall,
+  list: unusedInCheck,
+  listWithGraphs: unusedInCheck,
   get: () =>
     Effect.succeed({
       summary: { id: "leads", title: "Lead form", steps: 0, updatedAt: "2026-12-25T00:00:00.000Z", lastRun: null },
@@ -403,19 +277,22 @@ const workflowTools: WorkflowTools = {
       graph: { nodes: [], edges: [], strokes: [] },
       triggers: [],
     }),
-  create: noWorkflowCall,
-  rename: noWorkflowCall,
-  remove: noWorkflowCall,
-  saveGraph: noWorkflowCall,
-  startRun: noWorkflowCall,
+  create: unusedInCheck,
+  rename: unusedInCheck,
+  remove: unusedInCheck,
+  saveGraph: unusedInCheck,
+  startRun: unusedInCheck,
+  requestRuns: () => [],
   agentRunWorks: () => false,
-  runStep: noWorkflowCall,
-  runs: noWorkflowCall,
-  run: noWorkflowCall,
-  stepSettings: noWorkflowCall,
-  runGraph: noWorkflowCall,
-  stepRanAs: noWorkflowCall,
-  giveAnswer: noWorkflowCall,
+  runStep: unusedInCheck,
+  runs: unusedInCheck,
+  run: unusedInCheck,
+  stepSettings: unusedInCheck,
+  runGraph: unusedInCheck,
+  stepRanAs: unusedInCheck,
+  stepWait: unusedInCheck,
+  giveAnswer: unusedInCheck,
+  githubAccess: unusedInCheck,
 };
 const agents = new AgentService({
   store,
@@ -432,7 +309,7 @@ const agents = new AgentService({
   bundledExecutables: { claude: installedClaude },
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli, _confinement, accountEnvironment) => {
-    const client = new ClaudeStandIn(cli, accountEnvironment);
+    const client = new AccountStandIn(cli, accountEnvironment);
     claudeClients.push(client);
     return client;
   },
@@ -514,6 +391,149 @@ async function failedChannelTask(agentId: string): Promise<string> {
   return JSON.stringify([assignment, agents.channels.store.tasks(channelId)]);
 }
 
+async function leftOutSteps(secondId: string, thirdId: string) {
+  const pool = (leftOut: string[]) => runCauseEffect(agents.setProviderAccountPool("claude", true, leftOut));
+  const author = { id: "local", name: "Alex" };
+  const operation = (channelId: string) => ({ channelId, operationId: randomUUID() });
+  const holds = (entry: ProcessEntry, text: string) =>
+    entry.text?.includes(text) === true && !entry.text.includes("Answer format");
+  const newest = (text: string) => entries().findLast((entry) => holds(entry, text));
+  const accountOfProcess = (pid: number | undefined) => {
+    const folder = entries().find((entry) => entry.event === "start" && entry.pid === pid)?.configDir;
+    return folder ? basename(folder) : DEFAULT_PROVIDER_ACCOUNT_ID;
+  };
+  const begun = (text: string) =>
+    waitFor(`"${text}" to start`, () =>
+      entries().find((entry) => entry.event === "background-started" && holds(entry, text)),
+    );
+  const continued = (text: string) =>
+    waitFor(`"${text}" to continue on the pool account`, () => {
+      const entry = newest(text);
+      return entry && accountOfProcess(entry.pid) === secondId ? entry : null;
+    });
+  await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
+  const chat = await create("Chat");
+  const tasks = await create("Tasks");
+  const member = await create("Member");
+  const busy = await create("Busy");
+  const both = await create("Both");
+  const pinned = await create("Pinned");
+  const queued = await create("Queued");
+  await pool([secondId, thirdId]);
+  await runCauseEffect(agents.updateAgent({ agentId: pinned, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, pinned));
+  assert.equal(store.get(pinned)?.pinnedAccountId, DEFAULT_PROVIDER_ACCOUNT_ID);
+
+  await send(chat, `${BACKGROUND} build-chat`);
+  const task = await runCauseEffect(agents.startTask({ agentId: tasks, text: `${BACKGROUND} build-task` }));
+  const channelId = randomUUID();
+  const say = (text: string) =>
+    runCauseEffect(
+      agents.channels.command(
+        {
+          ...operation(channelId),
+          type: "send",
+          text,
+          recipientAgentId: member,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        author,
+      ),
+    );
+  const draft = { name: "Left out", title: "", instructions: "", leadAgentId: member, members: [{ agentId: member }] };
+  await runCauseEffect(agents.channels.command({ ...operation(channelId), type: "save", draft }, author));
+  await say(`${BACKGROUND} build-channel`);
+  await send(busy, `${BACKGROUND} build-busy`);
+  await send(both, `${BACKGROUND} both-chat`);
+  const bothTask = await runCauseEffect(agents.startTask({ agentId: both, text: `${BACKGROUND} both-task` }));
+  await Promise.all(["both-chat", "both-task"].map(begun));
+  await send(pinned, `${BACKGROUND} build-pinned`);
+  const names = ["build-chat", "build-task", "build-channel", "build-busy", "build-pinned"];
+  const [chatWork, taskWork, channelWork, busyWork, pinnedWork] = await Promise.all(names.map(begun));
+  assert.ok(chatWork && taskWork && channelWork && busyWork && pinnedWork);
+  await waitFor("the first turns to end", () => [tasks, member, both].every(idle));
+  await send(queued, `${BACKGROUND} build-queued`);
+  const queuedWork = await begun("build-queued");
+  await runCauseEffect(agents.updateAgent({ agentId: queued, providerAccountId: thirdId }));
+  step("an account change of the user waits for the background work", queued, () => {
+    assert.equal(accountOf(queued), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.equal(store.get(queued)?.pendingRuntime?.providerAccountId, thirdId);
+  });
+
+  await pool([DEFAULT_PROVIDER_ACCOUNT_ID, secondId, thirdId]);
+  await send(chat, "Every account is left out.");
+  step("background work continues when no pool account is ready", chat, () => {
+    assert.equal(accountOf(chat), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(chatWork.pid), "The background work stopped with no account to move to.");
+  });
+
+  const running = send(busy, `${HOLD}:busy`);
+  await waitFor("the held turn to run", () => entries().some((entry) => entry.name === "busy"));
+  await pool([DEFAULT_PROVIDER_ACCOUNT_ID, thirdId]);
+  await waitFor("the waiting change to apply", () => accountOf(queued) !== DEFAULT_PROVIDER_ACCOUNT_ID);
+  await waitFor("the process on the left-out account to stop", () => !live().includes(queuedWork.pid));
+  step("a waiting change does not keep an agent on a left-out account", queued, () => {
+    assert.ok(!live().includes(queuedWork.pid), "The process on the left-out account still runs.");
+  });
+  const chatAgain = await continued("build-chat");
+  const taskAgain = await continued("build-task");
+  await Promise.all(["both-chat", "both-task"].map(continued));
+  await waitFor("both threads to rest", () => idle(both));
+  await send(both, "Next both-message.");
+  step("a chat and a thread of one agent each continue once in one new session", both, () => {
+    const onPool = (text: string) =>
+      entries().filter((entry) => holds(entry, text) && accountOfProcess(entry.pid) === secondId);
+    assert.equal(onPool("both-task").length, 1);
+    assert.deepEqual([...new Set(onPool("both-").map(({ pid }) => pid))].length, 2);
+    for (const threadId of [store.get(both)?.threadId ?? "", bothTask.threadId])
+      assert.equal(store.database.listProviderSessions(threadId).length, 2);
+  });
+  await waitFor("the channel member to move", () => accountOf(member) === secondId);
+  step("a chat with background work leaves a left-out account at once and continues", chat, () => {
+    assert.equal(accountOf(chat), secondId);
+    assert.ok(!live().includes(chatWork.pid), "The process on the left-out account still runs.");
+    assert.match(chatAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+    assert.doesNotMatch(chatAgain.text ?? "", /SendMessage/u);
+  });
+  step("a thread with background work leaves a left-out account and continues", tasks, () => {
+    assert.ok(!live().includes(taskWork.pid), "The process on the left-out account still runs.");
+    assert.match(taskAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+    assert.equal(
+      entries().find((entry) => entry.event === "start" && entry.pid === taskAgain.pid)?.sessionId,
+      store.database.listProviderSessions(task.threadId).find((session) => session.state === "active")
+        ?.externalSessionId,
+    );
+  });
+  step("a running turn ends before the agent leaves a left-out account", busy, () => {
+    assert.equal(accountOf(busy), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(busyWork.pid), "The running turn stopped.");
+  });
+  writeFileSync(join(root, "release-busy"), "");
+  await running;
+  await continued("build-busy");
+  await say("What is the state?");
+  const channelAgain = await continued("What is the state?");
+  step("a channel member learns at its next message what stopped", member, () => {
+    assert.ok(!live().includes(channelWork.pid), "The process on the left-out account still runs.");
+    assert.match(channelAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+  });
+  step("an agent that chose the left-out account keeps it and its background work", pinned, () => {
+    assert.equal(accountOf(pinned), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(pinnedWork.pid), "The background work of the pinned agent stopped.");
+  });
+  step("no background work wakes an agent on the left-out account", chat, () => {
+    const moved = new Set([chatWork.pid, taskWork.pid, channelWork.pid, busyWork.pid]);
+    assert.ok(!entries().some((entry) => moved.has(entry.pid) && entry.event === "background-ended"));
+  });
+  for (const pid of live()) writeFileSync(join(root, `finish-${pid}`), "");
+  await waitFor("the continued work to end", () =>
+    [chatAgain, taskAgain, pinnedWork].every(({ pid }) =>
+      entries().some((entry) => entry.pid === pid && entry.event === "background-ended"),
+    ),
+  );
+  await waitFor("the agents to be idle", () => [chat, tasks, member, busy, both, pinned].every(idle));
+}
+
 async function ownProcessSteps(accountId: string) {
   await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
   const owner = await create("Owner");
@@ -524,8 +544,8 @@ async function ownProcessSteps(accountId: string) {
       (entry) => entry.event === "start" && entries().some((e) => e.pid === entry.pid && e.text?.includes(text)),
     );
   const works = (taskId: string) => agents.readTask(owner, taskId).activeTurnId !== null;
-  const heldTask = async (name: string, text = `${HOLD}:${name}`) => {
-    const task = await runCauseEffect(agents.startTask({ agentId: owner, text }));
+  const heldTask = async (name: string, text = `${HOLD}:${name}`, model?: AgentBackupModelChoice) => {
+    const task = await runCauseEffect(agents.startTask({ agentId: owner, text, ...(model ? { model } : {}) }));
     await waitFor(`the ${name} thread to work`, () => works(task.id) && entries().some((entry) => entry.name === name));
     return task.id;
   };
@@ -534,6 +554,78 @@ async function ownProcessSteps(accountId: string) {
     await waitFor(`the ${name} thread to end`, () => !works(taskId) && idle(owner));
   };
   const sharedProcess = () => claudeClients.find((client) => client.accountName === "default" && client.running);
+  const holdOf = (agentId: string, taskId: string) =>
+    agents.listTasks(agentId).tasks.find((task) => task.id === taskId)?.hold ?? null;
+
+  const onFirst = { provider: "claude", model: CLAUDE_MODEL, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID } as const;
+  const onSecondAccount = await heldTask("account");
+  const onFirstAccount = await heldTask("first", `${HOLD}:first`, onFirst);
+  const sessionOf = (taskId: string) =>
+    store.database.listProviderSessions(agents.readTask(owner, taskId).threadId ?? "").at(-1)?.externalSessionId ?? "";
+  const processOf = (taskId: string) =>
+    claudeClients.findLast((client) => client.running && client.workedSessions.has(sessionOf(taskId)));
+  const secondProcess = processOf(onSecondAccount);
+  step("threads on two accounts of one provider work at the same time", owner, () => {
+    assert.ok(works(onSecondAccount) && works(onFirstAccount), "One thread waited for the other.");
+    assert.ok(secondProcess, "The second account has no process.");
+    assert.notEqual(secondProcess, processOf(onFirstAccount));
+  });
+  await send(owner, "Main chat beside both accounts.");
+  step("the main chat works beside threads on two accounts", owner, () => {
+    assert.ok(works(onSecondAccount) && works(onFirstAccount), "A thread stopped.");
+  });
+
+  await runCauseEffect(agents.stopTask({ agentId: owner, taskId: onFirstAccount }));
+  await waitFor("the thread on the first account to stop", () => !works(onFirstAccount));
+  step("Stop ends only the thread on its account", owner, () => {
+    assert.ok(works(onSecondAccount), "Stop ended the thread on the other account.");
+  });
+
+  await runCauseEffect(
+    agents.sendMessage({ agentId: owner, taskId: onFirstAccount, text: `${HOLD}:lost`, attachmentDraftIds: [] }),
+  );
+  await waitFor("the first account to work again", () => entries().some((entry) => entry.name === "lost"));
+  secondProcess?.crash();
+  await waitFor("the thread of the lost process to end", () => !works(onSecondAccount));
+  step("a lost process ends only the work of its account", owner, () => {
+    assert.ok(works(onFirstAccount), "The thread on the other account stopped.");
+    const mine = agents.listTasks(owner).tasks.find((task) => task.id === onFirstAccount);
+    assert.equal(mine?.state, "running");
+  });
+  await release("lost", onFirstAccount);
+  step("the other account finishes its work after the loss", owner, () => {
+    assert.equal(agents.listTasks(owner).tasks.find((task) => task.id === onFirstAccount)?.outcome, "completed");
+  });
+
+  const beforeMove = sessionOf(onFirstAccount);
+  agents.setTaskModel({ agentId: owner, taskId: onFirstAccount, model: null });
+  await runCauseEffect(
+    agents.sendMessage({ agentId: owner, taskId: onFirstAccount, text: "After the move.", attachmentDraftIds: [] }),
+  );
+  await waitFor("the moved thread to answer", () => entries().some((entry) => entry.text?.includes("After the move.")));
+  await waitFor("the moved thread to end", () => !works(onFirstAccount) && idle(owner));
+  step("a thread that moves to the other account leaves no session on the first", owner, () => {
+    const moved = answeredBy("After the move.");
+    assert.notEqual(moved?.configDir ?? null, null, "The thread stayed on the first account.");
+    const open = live().filter((pid) =>
+      entries().some((entry) => entry.pid === pid && entry.event === "start" && entry.sessionId === beforeMove),
+    );
+    assert.ok(
+      open.every((pid) => pid === moved?.pid),
+      "The session is open in two processes.",
+    );
+  });
+
+  const leaving = await heldTask("leaving");
+  const leftProcess = processOf(leaving);
+  assert.ok(leftProcess?.running);
+  await release("leaving", leaving);
+  await runCauseEffect(agents.updateAgent({ agentId: owner, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }));
+  step("an agent that moves stops the process of the account that it left", owner, () => {
+    assert.equal(leftProcess.running, false);
+  });
+  await runCauseEffect(agents.updateAgent({ agentId: owner, providerAccountId: accountId }));
+  await send(owner, "Back on the second account.");
 
   const crashed = await heldTask("crash");
   signedInEmail = null;
@@ -601,13 +693,18 @@ async function ownProcessSteps(accountId: string) {
     assert.equal(onNewer.length, 2, "the shared process and the agent's own process run the new version");
   });
 
+  const neighbor = await create("Neighbor");
   const changed = await heldTask("settings");
   await runCauseEffect(agents.providerSpawnSettingsChanged("claude"));
   const waiting = send(owner, "Main chat with new variables.");
   const second = await runCauseEffect(agents.startTask({ agentId: owner, text: "Thread with new variables." }));
-  await waitFor("the new work to wait", () =>
-    agents.listTasks(owner).tasks.some((task) => task.id === second.id && task.hold === "agent-restarting"),
-  );
+  const ownHold = await waitFor("the new work to wait", () => holdOf(owner, second.id));
+  const neighborThread = await runCauseEffect(agents.startTask({ agentId: neighbor, text: "Neighbor thread." }));
+  const neighborHold = await waitFor("the other agent to wait", () => holdOf(neighbor, neighborThread.id));
+  step("only an agent that waits for the provider restart says so", owner, () => {
+    assert.equal(ownHold, "agent-busy");
+    assert.equal(neighborHold, "agent-restarting");
+  });
   await release("settings", changed);
   await waiting;
   step("a message waits for the running thread when the variables changed", owner, () => {
@@ -896,15 +993,13 @@ try {
     entries().some((entry) => entry.pid === started.pid && entry.event === "background-ended"),
   );
   await waitFor("the task to settle", () => idle(worker));
-  await waitFor("Claude's turn for the background result to end", () =>
-    (() => {
-      const conversation = agents.readTask(worker, task.id);
-      return (
-        conversation.activeTurnId === null && JSON.stringify(conversation.messages).includes("Background work done.")
-      );
-    })(),
-  );
-  await waitForAsync("Claude to read the background result", async () => {
+  await waitFor("Claude's turn for the background result to end", () => {
+    const conversation = agents.readTask(worker, task.id);
+    return (
+      conversation.activeTurnId === null && JSON.stringify(conversation.messages).includes("Background work done.")
+    );
+  });
+  await waitFor("Claude to read the background result", async () => {
     for (const client of claudeClients)
       if (await runCauseEffect(client.holdsBackgroundWork(session.externalSessionId))) return false;
     return true;
@@ -913,6 +1008,7 @@ try {
   step("the pool move runs after the background work ends", worker, () => {
     assert.equal(accountOf(worker), second.id, "The agent did not move after its background work ended.");
   });
+  await leftOutSteps(second.id, third.id);
   await ownProcessSteps(second.id);
   await signedOutPoolSteps(second.id, third.id);
   await builderKeySteps([second.id, third.id]);

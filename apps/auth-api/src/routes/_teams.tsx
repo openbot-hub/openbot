@@ -5,6 +5,7 @@ import { TeamsPage } from "../components/teams/TeamsPage";
 const PAGE_ROUTES = [
   "/_teams/teams",
   "/_teams/ar/teams",
+  "/_teams/cs/teams",
   "/_teams/de/teams",
   "/_teams/es/teams",
   "/_teams/fr/teams",
@@ -19,6 +20,7 @@ const PAGE_ROUTES = [
   "/_teams/ru/teams",
   "/_teams/th/teams",
   "/_teams/tr/teams",
+  "/_teams/uz/teams",
   "/_teams/zh/teams",
 ] as const;
 

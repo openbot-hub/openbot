@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { AGENT_PROVIDERS, type AgentEvent, PLAN_CONTINUATION_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makeRunCheck } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-midturn-compaction-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-midturn-compaction-"));
@@ -16,11 +18,15 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const accountsRoot = join(root, "provider-accounts");
 const NOTE_MARKER = "OpenBot note, not a message from the user";
 const CODEX_ERROR = "Error running remote compact task: Connection failed: error sending request";
 const COMPACTION_TIMEOUT_MS = 200;
 const AUTO_COMPACT_LIMIT = 30_000;
 const CONTEXT_WINDOW = 100_000;
+const AUDIO_MODEL = "gpt-6.3-astra";
+const ACCOUNT_AUDIO_MODEL = "gpt-6.2-sol";
+const AUDIO_TRIMS = 6;
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -29,35 +35,29 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-type FakeTurn = "ok" | "fail" | "stall" | "loop" | "refused";
+type FakeTurn = "ok" | "fail" | "stall" | "loop" | "audio" | "slowAudio" | "refused";
 const turns = (...list: FakeTurn[]) => `<<TURNS${JSON.stringify(list)}TURNS>>`;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.167.0\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const NOTE = ${JSON.stringify(NOTE_MARKER)};
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.167.0",
+  logPath: fakeLog,
+  setup: `const NOTE = ${JSON.stringify(NOTE_MARKER)};
 const CODEX_ERROR = ${JSON.stringify(CODEX_ERROR)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let count = 0;
 const scripts = new Map();
 const stalled = new Set();
+const account = (process.env.CODEX_HOME || "").startsWith(${JSON.stringify(accountsRoot)}) ? "added" : "own";
+threads = turns = process.pid * 1000;
+const repeats = {
+  loop: { left: 20, totalTokens: 60000 },
+  audio: { left: ${AUDIO_TRIMS}, totalTokens: 10000, tookMs: 500 },
+  slowAudio: { left: 20, totalTokens: 10000, tookMs: 3000 },
+};
 const looping = new Set();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const compaction = (threadId, turnId) => {
   const item = { type: "contextCompaction", id: "compact-" + turnId };
   write({ method: "item/started", params: { threadId, turnId, item } });
@@ -83,99 +83,66 @@ const run = (threadId, turnId, kind) => {
     compaction(threadId, turnId);
     return stalled.add(turnId);
   }
-  if (kind === "loop") {
-    let left = 20;
+  if (repeats[kind]) {
+    let { left, totalTokens, tookMs } = repeats[kind];
     looping.add(turnId);
     const again = () => {
       if (!looping.has(turnId)) return;
       if (left-- === 0) {
         looping.delete(turnId);
-        return finish(threadId, turnId);
+        return setTimeout(() => finish(threadId, turnId), 20);
       }
-      const item = { type: "contextCompaction", id: "compact-" + turnId + "-" + left };
+      const startedAtMs = tookMs === undefined ? null : Date.now();
+      const item = { type: "contextCompaction", id: "compact-" + turnId + "-" + left, startedAtMs, completedAtMs: null };
       write({ method: "item/started", params: { threadId, turnId, item } });
       log({ method: "compaction", threadId, turnId });
       setTimeout(() => {
         if (!looping.has(turnId)) return;
-        write({ method: "item/completed", params: { threadId, turnId, item } });
-        const usage = { total: { totalTokens: 60000 }, last: { totalTokens: 60000 }, modelContextWindow: 100000 };
+        const completedAtMs = tookMs === undefined ? null : startedAtMs + tookMs;
+        write({ method: "item/completed", params: { threadId, turnId, item: { ...item, completedAtMs } } });
+        const usage = { total: { totalTokens }, last: { totalTokens }, modelContextWindow: 100000 };
         write({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: usage } });
         setTimeout(again, 10);
-      }, 10);
+      }, 250);
     };
     return again();
   }
-  finish(threadId, turnId);
-};
-function finish(threadId, turnId) {
-  setTimeout(() => {
-    const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-    write({ method: "item/completed", params: { threadId, turnId, item } });
-    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-  }, 20);
-}
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
+  setTimeout(() => finish(threadId, turnId), 20);
+};`,
+  cases: `    case "model/list": return reply(message, { data: [
+      { model: "gpt-6-luna", displayName: "GPT-6 Luna", inputModalities: ["text", "image"] },
+      { model: ${JSON.stringify(AUDIO_MODEL)}, displayName: "GPT-6.3 Astra", inputModalities: ["text", "image", "audio"] },
+      { model: ${JSON.stringify(ACCOUNT_AUDIO_MODEL)}, displayName: "GPT-6.2 Sol", inputModalities: account === "added" ? ["text", "audio"] : ["text"] },
+    ] });
     case "config/read": {
-      if (!params.cwd) return write({ id: message.id, result: config });
+      if (!params.cwd) return reply(message, config);
       const limited = { ...config, config: { ...config.config, model_auto_compact_token_limit: ${AUTO_COMPACT_LIMIT} } };
-      return setTimeout(() => write({ id: message.id, result: limited }), 50);
+      return setTimeout(() => reply(message, limited), 50);
     }
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
     case "thread/resume":
-      write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+      reply(message, { thread: { id: params.threadId, turns: [] } });
       return write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId: "turn-saved", tokenUsage } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
-      const turnId = "turn-" + (++count);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const turnId = "turn-" + (++turns);
+      const text = inputText(message);
       const note = text.includes(NOTE);
       if (!note) {
         const named = [...text.split("--- current message ---").at(-1).matchAll(/<<TURNS([\\s\\S]*?)TURNS>>/g)].at(-1);
         scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
       }
       const kind = (scripts.get(params.threadId) || []).shift() || "ok";
-      log({ method: "turn", threadId: params.threadId, turnId, note, kind, text });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      log({ method: "turn", threadId: params.threadId, turnId, note, kind, text, account });
+      startTurn(message, turnId);
       return run(params.threadId, turnId, kind);
     }
     case "turn/interrupt": {
       log({ method: "interrupt", threadId: params.threadId, turnId: params.turnId, stalled: stalled.has(params.turnId) });
       stalled.delete(params.turnId);
       looping.delete(params.turnId);
-      write({ id: message.id, result: {} });
+      reply(message, {});
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
 });
-`;
 
 const report: {
   compactionRunDeadlineMs: number;
@@ -185,38 +152,6 @@ const report: {
   error?: string;
 } = { compactionRunDeadlineMs: COMPACTION_TIMEOUT_MS * 10, checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface LoggedEntry {
   method: "turn" | "interrupt" | "compaction";
   threadId: string;
@@ -225,33 +160,30 @@ interface LoggedEntry {
   kind?: FakeTurn;
   text?: string;
   stalled?: boolean;
+  account?: "own" | "added";
 }
 
 function logged(): LoggedEntry[] {
-  try {
-    return completeLines(readFileSync(fakeLog, "utf8"))
-      .filter(Boolean)
-      .map((line): LoggedEntry => JSON.parse(line));
-  } catch {
-    return [];
-  }
+  return readJsonLines(fakeLog);
 }
 
-async function check(name: string, run: () => Promise<unknown>) {
-  const detail = await run();
-  report.checks.push({ name, passed: true, detail });
-}
+const check = makeRunCheck(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
+await runCauseEffect(accounts.load());
+const added = await runCauseEffect(accounts.create("codex"));
+assert.ok(added, "The added ChatGPT account was not created.");
 const events: AgentEvent[] = [];
 function newService() {
   const created = new AgentService({
     store,
     mailbox,
     browser,
+    providerAccounts: accounts,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     contextCompactionTimeoutMs: COMPACTION_TIMEOUT_MS,
@@ -264,7 +196,7 @@ let service = newService();
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-async function newAgent(name: string) {
+async function newAgent(name: string, model?: string) {
   const agent = await runCauseEffect(
     service.createAgent({
       name,
@@ -272,6 +204,7 @@ async function newAgent(name: string) {
       avatarSeed: name.toLowerCase(),
       avatarHue: null,
       initialMessage: "Hello.",
+      ...(model ? { model } : {}),
     }),
   );
   await waitFor(`${name}'s first turn`, () =>
@@ -305,6 +238,8 @@ async function request(name: string, script: FakeTurn[], existing?: { id: string
     deliveryError: mailbox.getDelivery(deliveryId)?.delivery.error ?? null,
     turns: entries.filter((entry) => entry.method === "turn").map(({ kind, note }) => ({ kind, note })),
     interrupts: entries.filter((entry) => entry.method === "interrupt").map(({ stalled }) => ({ stalled })),
+    accounts: [...new Set(entries.flatMap((entry) => entry.account ?? []))],
+    turnTexts: entries.filter((entry) => entry.method === "turn").map((entry) => entry.text ?? ""),
     compactions: entries.filter((entry) => entry.method === "compaction").length,
     continuationTexts: entries
       .filter((entry) => entry.method === "turn" && entry.note)
@@ -398,6 +333,54 @@ try {
     assert.equal(third.status, "completed", "The third message did not complete.");
     assert.equal(third.threadIds[0], second.threadIds[0], "OpenBot started another fresh session.");
     return { first, second, third };
+  });
+
+  await check("audio that Codex removes from a chat with room does not stop the turn", async () => {
+    const agent = await newAgent("Listening", AUDIO_MODEL);
+    const result = await request("Listening", ["audio"], agent);
+    assert.equal(result.status, "completed", "The audio turn did not complete.");
+    assert.equal(result.compactions, AUDIO_TRIMS, "OpenBot did not let each audio removal run.");
+    assert.deepEqual(result.interrupts, [], "OpenBot stopped the audio turn.");
+    assert.deepEqual(result.errors, [], "An error showed.");
+    return result;
+  });
+
+  await check("the audio turn of an agent on an added ChatGPT account does not stop either", async () => {
+    await waitFor("the models of the added account", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "codex")
+        ?.accounts?.some((row) => row.id === added.id && row.models),
+    );
+    const results = [];
+    for (const model of [AUDIO_MODEL, ACCOUNT_AUDIO_MODEL]) {
+      const agent = await newAgent("Added", model);
+      await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: added.id }));
+      const result = await request("Added", ["audio"], agent);
+      assert.deepEqual(result.accounts, ["added"], `${model}: the turn did not run on the added account.`);
+      assert.equal(result.status, "completed", `${model}: the audio turn did not complete.`);
+      assert.equal(result.compactions, AUDIO_TRIMS, `${model}: OpenBot did not let each audio removal run.`);
+      assert.deepEqual(result.errors, [], `${model}: an error showed.`);
+      results.push(result);
+    }
+    return results;
+  });
+
+  await check("slow compactions, and a model without audio, still stop at the third compaction", async () => {
+    const slow = await request("Slow", ["slowAudio"], await newAgent("Slow", AUDIO_MODEL));
+    assert.equal(slow.compactions, 3, "OpenBot did not stop the slow loop at its third compaction.");
+    assert.deepEqual(slow.errors, [freshSessionError]);
+    const again = await request("Slow", ["slowAudio"], slow.agent);
+    assert.deepEqual(again.errors, [loopError]);
+    const next = await request("Slow", ["ok"], slow.agent);
+    const noted = next.turnTexts.find((text) => text.includes("OpenBot stopped a recent turn of yours"));
+    assert.ok(noted, "The agent did not get a note about the stop.");
+    assert.ok(noted.includes("compacted again and again"), "The note does not give the reason of the stop.");
+    assert.ok(!noted.includes("did not end"), "The note gives the reason of the time limit.");
+    const deaf = await request("Deaf", ["audio"], await newAgent("Deaf", "gpt-6-luna"));
+    assert.equal(deaf.compactions, 3, "OpenBot did not stop the loop of a model without audio.");
+    assert.deepEqual(deaf.errors, [freshSessionError]);
+    return { slow, again, next, deaf };
   });
 
   await check("the meter shows the Codex limit in a new chat, and in a resumed chat whose turn fails", async () => {

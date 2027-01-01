@@ -1,12 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const COMPUTER_USE = process.argv.includes("--computer-use");
 const OUT = resolve(
@@ -130,51 +131,13 @@ interface Report {
   secondDelivery?: { status: string; error: string | null } | null;
   thirdDelivery?: { status: string; shownError: string | null; startsAfter: number } | null;
   refusedAfterStep?: Record<string, RefusedAfterStep>;
+  agentsInTurn?: { name: string; keptProcess: boolean }[];
+  oldestKeptProcessAfterFourth?: boolean;
   error?: string;
 }
 
 const report: Report = { passed: false };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const protocol = () => readJsonLines<ProtocolLine>(logPath);
 
 await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -183,26 +146,20 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "opencode",
   ...(COMPUTER_USE
     ? {
         credentials: {
           ...NO_PROVIDER_CREDENTIALS,
           mcpServers: () => [
-            {
+            mcpServerConfig({
               id: COMPUTER_USE_MCP_SERVER_ID,
               name: COMPUTER_USE_MCP_SERVER_NAME,
-              transport: "stdio" as const,
-              enabled: true,
+              transport: "stdio",
               command: process.execPath,
               args: [resolve(import.meta.dirname, "provider-fakes/stdio-mcp-server.ts")],
-              env: [],
-              envPassthrough: [],
-              workingDirectory: "",
-              url: "",
-              headers: [],
-            },
+            }),
           ],
         },
       }
@@ -235,6 +192,33 @@ async function refusedAfterStep(agentId: string, word: string): Promise<RefusedA
   };
 }
 
+async function promptPid(agentId: string, text: string): Promise<number> {
+  const prompt = await waitFor(`the ${text} message to run`, () =>
+    protocol().find((line) => line.method === "session/prompt" && line.text?.endsWith(text)),
+  );
+  await waitFor(`the ${text} message to end`, () => isIdle(agents, agentId));
+  return prompt.pid;
+}
+
+async function openAgent(name: string): Promise<{ id: string; name: string; pid: number }> {
+  const initialMessage = `Opening of ${name}.`;
+  const { id } = await runCauseEffect(
+    agents.createAgent({
+      name,
+      description: "Answers in turn with other agents.",
+      avatarSeed: name.toLowerCase(),
+      avatarHue: null,
+      initialMessage,
+    }),
+  );
+  return { id, name, pid: await promptPid(id, initialMessage) };
+}
+
+async function keepsProcess(agent: { id: string; pid: number }, text: string): Promise<boolean> {
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  return (await promptPid(agent.id, text)) === agent.pid;
+}
+
 function continuedOnce(refused: RefusedAfterStep | undefined): boolean {
   const [first, second, ...more] = refused?.prompts ?? [];
   return (
@@ -245,9 +229,6 @@ function continuedOnce(refused: RefusedAfterStep | undefined): boolean {
     more.length === 0
   );
 }
-
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
 try {
   await runCauseEffect(agents.initialize());
@@ -262,7 +243,7 @@ try {
   );
   await waitFor(
     "the first turn to end",
-    () => protocol().some((line) => line.method === "session/prompt") && idle(agent.id),
+    () => protocol().some((line) => line.method === "session/prompt") && isIdle(agents, agent.id),
   );
 
   const firstPid = protocol().find((line) => line.method === "session/prompt")?.pid ?? 0;
@@ -280,12 +261,12 @@ try {
   await waitFor(
     "the second message to settle",
     () =>
-      idle(agent.id) &&
+      isIdle(agents, agent.id) &&
       (protocol().some(continuing) ||
         agents.listQueue(agent.id).deliveries.some((delivery) => delivery.status === "failed")),
     30_000,
   );
-  await waitFor("the agent to be idle", () => idle(agent.id), 30_000);
+  await waitFor("the agent to be idle", () => isIdle(agents, agent.id), 30_000);
   report.continuationPrompt = protocol().find(continuing)?.text ?? null;
   const second = agents.listQueue(agent.id).deliveries.find((delivery) => delivery.text === "Second message.");
   report.secondDelivery = second ? { status: second.status, error: second.error ?? null } : null;
@@ -316,8 +297,19 @@ try {
   const refused: Record<string, RefusedAfterStep> = {};
   for (const word of Object.keys(REFUSALS)) refused[word] = await refusedAfterStep(agent.id, word);
   report.refusedAfterStep = refused;
+  const opened = [await openAgent("Ada"), await openAgent("Bob"), await openAgent("Cid")] as const;
+  report.agentsInTurn = [];
+  for (const other of opened)
+    report.agentsInTurn.push({
+      name: other.name,
+      keptProcess: await keepsProcess(other, `Next question for ${other.name}.`),
+    });
+  await openAgent("Dot");
+  report.oldestKeptProcessAfterFourth = await keepsProcess(opened[0], "Last question for Ada.");
   report.passed =
     Object.values(refused).every(continuedOnce) &&
+    report.agentsInTurn.every(({ keptProcess }) => keptProcess) &&
+    report.oldestKeptProcessAfterFourth !== COMPUTER_USE &&
     refused.GENERAL?.status === "completed" &&
     refused.REJECTED?.status === "completed" &&
     refused.STUBBORN?.status === "failed" &&

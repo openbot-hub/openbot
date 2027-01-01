@@ -24,16 +24,21 @@ export const messages = {
   "followUps.waiting": "Réponses",
   "followUps.goal": "Prochaines étapes",
   "followUps.idea": "Idées",
-  "followUps.commitmentDetail": "« Le devis est à envoyer avant 15 h. Je le prépare ? »",
-  "followUps.waitingDetail": "« Maya a-t-elle validé le budget ? »",
+  "followUps.commitmentDetail":
+    "« Le devis est à envoyer avant 15 h. Je le prépare ? » Sans date, seul l’agent principal peut vous écrire.",
+  "followUps.waitingDetail":
+    "Conserver les réponses en attente. Sans date, seuls l’agent principal ou l’échec d’une vérification GitHub peuvent vous alerter.",
   "followUps.replyApproved": "{person} a approuvé « {subject} ».",
   "followUps.replyReceived": "{person} a répondu au sujet de « {subject} ».",
   "followUps.replyUnconfirmed":
     "Je n’ai pas pu confirmer de réponse de {person} au sujet de « {subject} » avant l’échéance.",
   "followUps.replyRequest": "Bonjour {person}, y a-t-il du nouveau au sujet de « {subject} » ?",
-  "followUps.goalDetail": "« Vous voulez une liste de tâches pour le lancement ? »",
+  "followUps.goalDetail": "Conserver les prochaines étapes. Sans date, seul l’agent principal peut vous écrire.",
   "followUps.ideaDetail": "Conserver les suggestions pour plus tard, sans alerte.",
   "followUps.agentChats": "Discussions avec les agents",
+  "followUps.channels": "Canaux",
+  "followUps.channelsDetail":
+    "Seuls vos messages dans les canaux cochés servent de source. Si vous décochez un canal, OpenBot ne l’utilise pas.",
   "followUps.checkNow": "Vérifier",
   "followUps.sourceNotice":
     "Le fournisseur du modèle voit des extraits de vos messages et vos priorités. Les vérifications peuvent utiliser votre forfait ou vos crédits. OpenBot n’envoie jamais de brouillons.",
@@ -162,6 +167,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Le fournisseur ne précise pas le quota restant. Réglez la réserve sur 0 % pour autoriser les vérifications.",
   "followUps.modelPause": "Sélectionnez à nouveau l’agent et le modèle pour reprendre les vérifications.",
+  "followUps.selectAgain": "À choisir à nouveau",
   "followUps.reviewFailed": "Le modèle n’a pas pu terminer cette vérification.",
   "followUps.conflict": "Conflit d’horaires",
   "followUps.conflictTiming": "Votre rendez-vous commence à {meeting}. Vous arrivez à {arrival}.",
@@ -196,8 +202,9 @@ export const messages = {
   "followUps.attentionHigh": "En avance",
   "followUps.attentionOffDetail": "Les éléments restent dans la liste de suivi.",
   "followUps.attentionLowDetail":
-    "Un résumé au début de votre plage d’alertes. Un élément urgent peut quand même arriver séparément.",
-  "followUps.attentionNormalDetail": "Les alertes arrivent peu avant l’échéance.",
+    "Un résumé au début de votre plage d’alertes. Un élément urgent peut quand même arriver séparément. En général, une échéance sans heure ne déclenche pas d’alerte.",
+  "followUps.attentionNormalDetail":
+    "Les alertes arrivent peu avant l’échéance. En général, une échéance sans heure ne déclenche pas d’alerte.",
   "followUps.attentionHighDetail":
     "Les alertes arrivent plus tôt, même pour les éléments à échéance un jour donné sans heure précise.",
   "followUps.calendar": "Vérifier les réunions du calendrier",

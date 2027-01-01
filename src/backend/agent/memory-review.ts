@@ -14,7 +14,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
-import type { AgentClient } from "../agent-client";
 import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
 import type { AgentMemories } from "./agent-memories";
@@ -33,18 +32,19 @@ import {
   withCardAnswers,
 } from "./memory-review-prompt";
 import type { ProfileClients } from "./profile-clients";
-import { type GenerationObserver, GenerationUsageLimitError, generateTextWithoutTools } from "./profile-generation";
+import { type GenerationObserver, GenerationUsageLimitError } from "./profile-generation";
 import type { ProviderOperationFailed } from "./provider-runtime";
 import {
   addsFilterMarker,
   type LearnedSkillDraft,
   revisionKeepsSkill,
   type SkillLearner,
-  SkillWriterResult,
   skillWriterPrompt,
   writerCanRevise,
+  writtenSkill,
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionSaved } from "./skill-suggestion";
+import type { WarmGenerations } from "./warm-generations";
 import { mixesInUnknownScript, scriptsOf, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("memory-review");
@@ -63,9 +63,9 @@ class MemoryReviewFailed extends Schema.TaggedError<MemoryReviewFailed>()("Memor
 export interface MemoryReviewOptions {
   memories: AgentMemories;
   profileClients: ProfileClients;
+  warmGenerations: WarmGenerations;
   listAgents(): AgentSummary[];
   models(agent: AgentSummary): Effect.Effect<readonly AgentModelOption[], ProviderOperationFailed>;
-  createProfileClient(agent: AgentSummary): AgentClient;
   usageObserver(agent: AgentSummary, model: AgentModelOption): GenerationObserver;
   chat(agentId: string, threadId: string | null): readonly ConversationMessage[];
   skillQuestions(agentId: string): readonly string[];
@@ -79,7 +79,7 @@ export interface MemoryReviewOptions {
   stopping(): boolean;
   idleMs?: number;
   interval?(): number;
-  cursors?: MemoryReviewCursors;
+  cursors: MemoryReviewCursors;
   browsing?: Pick<UserBrowsingLog, "pending" | "reviewed" | "forgetAgent">;
 }
 
@@ -162,7 +162,7 @@ export class MemoryReview {
     if (conversation) yield* this.#stopIdle(conversation);
     const running = this.#running;
     if (running?.key === key) yield* Fiber.interrupt(running.fiber);
-    yield* this.#options.cursors?.set(agentId, threadId, null) ?? Effect.void;
+    yield* this.#options.cursors.set(agentId, threadId, null);
   }).bind(this);
 
   readonly cancel = Effect.fn("MemoryReview.cancel")(function* (this: MemoryReview, agentId: string) {
@@ -179,7 +179,7 @@ export class MemoryReview {
 
   #forgetAgentData(agentId: string): Effect.Effect<void> {
     return Effect.andThen(
-      this.#options.cursors?.forgetAgent(agentId) ?? Effect.void,
+      this.#options.cursors.forgetAgent(agentId),
       this.#options.browsing?.forgetAgent(agentId) ?? Effect.void,
     );
   }
@@ -277,7 +277,7 @@ export class MemoryReview {
     const known = this.#conversations.get(key);
     if (known) return known;
     const cursors = this.#options.cursors;
-    if (cursors) yield* cursors.load();
+    yield* cursors.load();
     const added = this.#conversations.get(key);
     if (added) return added;
     const conversation: ReviewedConversation = {
@@ -285,7 +285,7 @@ export class MemoryReview {
       agentId,
       threadId,
       turns: 0,
-      cursor: cursors?.get(agentId, threadId) ?? null,
+      cursor: cursors.get(agentId, threadId),
       heldLines: [],
       idle: null,
       waiting: false,
@@ -296,7 +296,7 @@ export class MemoryReview {
 
   #saveCursor(conversation: ReviewedConversation): Effect.Effect<void> {
     if (this.#conversations.get(conversation.key) !== conversation) return Effect.void;
-    return this.#options.cursors?.set(conversation.agentId, conversation.threadId, conversation.cursor) ?? Effect.void;
+    return this.#options.cursors.set(conversation.agentId, conversation.threadId, conversation.cursor);
   }
 
   readonly #stopIdle = Effect.fn("MemoryReview.stopIdle")(function* (
@@ -375,11 +375,22 @@ export class MemoryReview {
       conversation.turns = 0;
       const excerpt = reviewExcerpt(messages, conversation.cursor);
       this.#moveCursor(conversation, messages);
-      if (!excerpt.some((message) => message.author === "user")) return yield* this.#saveCursor(conversation);
+      if (
+        !excerpt.some(
+          (message) => message.author === "user" && message.source !== "routine" && message.itemType !== "routine",
+        )
+      )
+        return yield* this.#saveCursor(conversation);
       const agent = options.listAgents().find((candidate) => candidate.id === agentId);
       if (!agent || options.stopping()) return;
       const memoryEnabled = agentOpenBotMemoryActive(agent);
       if (!memoryEnabled && !this.#skillLearningOn()) return yield* this.#saveCursor(conversation);
+      const expandedExcerpt = excerpt.flatMap(withCardAnswers);
+      const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
+      if (browsing.length === 0 && !hasMeaningfulUserMessage(expandedExcerpt))
+        return yield* this.#saveCursor(conversation);
+      const earlySkillInput = memoryEnabled ? undefined : yield* this.#skillInput(agentId, messages);
+      if (!memoryEnabled && !earlySkillInput) return yield* this.#saveCursor(conversation);
       const models = yield* options.models(agent);
       const model = checkModel(agent, models);
       const skillModel = backgroundModel(agent, models);
@@ -391,42 +402,40 @@ export class MemoryReview {
         conversation.waiting = true;
         return;
       }
-      const base = yield* Effect.try(() => options.memories.reviewBase(agentId));
-      const redacted = base.memories.map((entry) => ({
-        ...entry,
-        memory: { ...entry.memory, text: options.redact(entry.memory.text) },
-      }));
+      const skillInput = earlySkillInput !== undefined ? earlySkillInput : yield* this.#skillInput(agentId, messages);
+      const base = memoryEnabled
+        ? yield* Effect.try(() => options.memories.reviewBase(agentId))
+        : { epoch: 0, memories: [], limit: 0, essentialBytes: 0 };
+      const redacted = memoryEnabled
+        ? base.memories.map((entry) => ({
+            ...entry,
+            memory: { ...entry.memory, text: options.redact(entry.memory.text) },
+          }))
+        : [];
       const hidden = new Set(
         redacted
           .filter((entry, index) => entry.memory.text !== base.memories[index]?.memory.text)
           .map((entry) => entry.memory.id),
       );
-      const skillInput = yield* this.#skillInput(agentId, messages);
-      if (!memoryEnabled && !skillInput) return yield* this.#saveCursor(conversation);
-      const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
       const prompt = memoryReviewPrompt(
         agent,
-        { ...base, memories: memoryEnabled ? redacted : [] },
-        excerpt.flatMap(withCardAnswers).map((message) => redactedMessage(message, options.redact)),
+        { ...base, memories: redacted },
+        expandedExcerpt.map((message) => redactedMessage(message, options.redact)),
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
+        memoryEnabled,
       );
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
-      const answer = yield* options.profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model),
-          prompt,
-          cancelled,
-          options.usageObserver(agent, model),
-        ),
-      );
+      const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+        accountId: agent.providerAccountId,
+        hooks: options.usageObserver(agent, model),
+        promptCache: true,
+      });
       const json = yield* Effect.try(() => extractJsonObject(answer));
-      const result = yield* Schema.decodeUnknownEffect(MemoryReviewResult)(json);
+      const memoryResult = memoryEnabled ? yield* Schema.decodeUnknownEffect(MemoryReviewResult)(json) : null;
       const lastStep = browsing.at(-1);
       if (lastStep) yield* options.browsing?.reviewed(agentId, lastStep.at) ?? Effect.void;
-      const operations = memoryEnabled
-        ? withoutUnknownScripts(result.operations, scriptsOf(prompt)).filter(
+      const operations = memoryResult
+        ? withoutUnknownScripts(memoryResult.operations, scriptsOf(prompt)).filter(
             (operation) => operation.type === "add" || !hidden.has(operation.memoryId),
           )
         : [];
@@ -524,9 +533,7 @@ export class MemoryReview {
       if (shown && (shown.description !== current.description || shown.instructions !== current.instructions))
         return yield* Effect.fail(new Error("The skill holds redacted text, so the review does not rewrite it."));
       if (current && !writerCanRevise(current))
-        return yield* Effect.fail(
-          new Error("The skill is too long to write again, so the review does not rewrite it."),
-        );
+        return yield* Effect.fail(new Error("The skill is too long for the writer, so the review does not change it."));
       const free = userAsked ? !options.profileClients.busy() : options.profileClients.hasSpare();
       if (!free || options.stopping()) return null;
       const prompt = skillWriterPrompt(
@@ -535,19 +542,12 @@ export class MemoryReview {
         excerpt.map((message) => redactedMessage(message, options.redact)),
         shown,
       );
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
-      const answer = yield* options.profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model),
-          prompt,
-          cancelled,
-          options.usageObserver(agent, model),
-        ),
-      );
-      const written = yield* Schema.decodeUnknownEffect(SkillWriterResult)(
-        yield* Effect.try(() => extractJsonObject(answer)),
-      );
+      const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+        accountId: agent.providerAccountId,
+        hooks: options.usageObserver(agent, model),
+        promptCache: true,
+      });
+      const written = yield* writtenSkill(answer, current);
       if (current && !revisionKeepsSkill(current, written.instructions))
         return yield* Effect.fail(
           new Error("The revision drops text or letters of the skill, so the review does not save it."),
@@ -699,6 +699,21 @@ const REVIEW_TURN_PREFIX = "memory-review-";
 
 function isReviewTurn(turnId: string | undefined): boolean {
   return turnId?.startsWith(REVIEW_TURN_PREFIX) === true;
+}
+
+const TRIVIAL_USER_MESSAGE_MAX_CHARACTERS = 20;
+const TRIVIAL_USER_MESSAGE =
+  /^(?:hi|hey|hello|yo|sup|thanks|thank you|thx|ty|bye|goodbye|cheers|good morning|good afternoon|good evening|good night)[\p{P}\p{S}\s]*$/iu;
+
+function hasMeaningfulUserMessage(messages: readonly ConversationMessage[]): boolean {
+  if (messages.some((message) => message.author === "assistant" && message.text.includes("?"))) return true;
+  return messages.some((message) => {
+    if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") return false;
+    if ((message.attachments?.length ?? 0) > 0) return true;
+    const text = message.text.trim();
+    if (text.length === 0) return false;
+    return text.length > TRIVIAL_USER_MESSAGE_MAX_CHARACTERS || !TRIVIAL_USER_MESSAGE.test(text);
+  });
 }
 
 function reviewExcerpt(messages: readonly ConversationMessage[], cursor: string | null) {

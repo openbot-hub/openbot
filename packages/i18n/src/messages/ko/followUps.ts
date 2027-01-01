@@ -23,15 +23,20 @@ export const messages = {
   "followUps.waiting": "답장",
   "followUps.goal": "다음 단계",
   "followUps.idea": "아이디어",
-  "followUps.commitmentDetail": "“견적서 마감이 3시예요. 초안을 작성할까요?”",
-  "followUps.waitingDetail": "“마야가 예산을 승인했나요?”",
+  "followUps.commitmentDetail":
+    "“견적서 마감이 3시예요. 초안을 작성할까요?” 날짜가 없으면 기본 에이전트만 메시지를 보낼 수 있어요.",
+  "followUps.waitingDetail":
+    "아직 끝나지 않은 답장을 저장해요. 날짜가 없으면 기본 에이전트나 실패한 GitHub 검사만 알려 드려요.",
   "followUps.replyApproved": "{person} 님이 ‘{subject}’을(를) 승인했습니다.",
   "followUps.replyReceived": "{person} 님이 ‘{subject}’에 대해 답장했습니다.",
   "followUps.replyUnconfirmed": "기한까지 ‘{subject}’에 대한 {person} 님의 답장을 확인하지 못했습니다.",
   "followUps.replyRequest": "{person} 님, 안녕하세요. ‘{subject}’에 대해 새 소식이 있나요?",
-  "followUps.goalDetail": "“출시 준비 목록을 만들어 드릴까요?”",
+  "followUps.goalDetail": "다음 단계를 저장해요. 날짜가 없으면 기본 에이전트만 메시지를 보낼 수 있어요.",
   "followUps.ideaDetail": "알림 없이 제안을 저장해 나중에 볼 수 있어요.",
   "followUps.agentChats": "에이전트와의 채팅",
+  "followUps.channels": "채널",
+  "followUps.channelsDetail":
+    "선택한 채널에서 내가 보낸 메시지만 사용해요. 선택을 해제한 채널은 OpenBot이 사용하지 않아요.",
   "followUps.checkNow": "지금 확인",
   "followUps.sourceNotice":
     "모델 제공업체가 메시지 일부와 우선순위를 확인해요. 이때 요금제 한도나 크레딧을 사용할 수 있어요. OpenBot은 초안을 보내지 않아요.",
@@ -155,6 +160,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "제공자가 남은 사용량을 알려 주지 않습니다. 확인을 허용하려면 예비 사용량을 0%로 설정하세요.",
   "followUps.modelPause": "확인을 재개하려면 에이전트와 모델을 다시 선택하세요.",
+  "followUps.selectAgain": "다시 선택하세요",
   "followUps.reviewFailed": "모델에서 확인을 완료하지 못했습니다.",
   "followUps.conflict": "일정 충돌",
   "followUps.conflictTiming": "약속 시간은 {meeting}이고 도착 시간은 {arrival}이에요.",
@@ -187,8 +193,9 @@ export const messages = {
   "followUps.attentionLow": "일일 요약",
   "followUps.attentionHigh": "일찍",
   "followUps.attentionOffDetail": "후속 작업은 목록에 남아 있어요.",
-  "followUps.attentionLowDetail": "알림 시작 시간에 요약을 한 번 보내요. 긴급한 항목은 따로 올 수 있어요.",
-  "followUps.attentionNormalDetail": "마감이 가까워지면 알림이 와요.",
+  "followUps.attentionLowDetail":
+    "알림 시작 시간에 요약을 한 번 보내요. 긴급한 항목은 따로 올 수 있어요. 시간이 없는 마감은 보통 알림이 오지 않아요.",
+  "followUps.attentionNormalDetail": "마감이 가까워지면 알림이 와요. 시간이 없는 마감은 보통 알림이 오지 않아요.",
   "followUps.attentionHighDetail": "알림이 더 일찍 와요. 시간 없이 날짜만 정해진 항목도 포함돼요.",
   "followUps.calendar": "캘린더 회의 확인",
   "followUps.calendars": "캘린더",
