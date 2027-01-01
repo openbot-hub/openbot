@@ -2569,6 +2569,15 @@ export const messages = {
     "Najdi vedoucí IT v logistických firmách v Polsku s více než 500 zaměstnanci.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Které účty na mém seznamu projevují zájem o nástroje pro datové sklady?",
+  "marketplace.plugin.n1p.tagline": "Mozek firmy pro podnikání jednoho člověka",
+  "marketplace.plugin.n1p.description":
+    "N1P je operační systém pro podnikání jednoho člověka: mozek firmy (positioning, publikum, nabídky, tón komunikace), prodejní texty a obsah. Agenti čtou mozek firmy, aktualizují vždy jedno pole, ukládají texty a obsah na správné obrazovky N1P a zveřejňují aktualizace, které majitel vidí. Nic se nemaže natrvalo: odebrané položky se přesunou do koše N1P a lze je obnovit. Každý uživatel se přihlásí ke svému účtu N1P v prohlížeči.",
+  "marketplace.plugin.n1p.app":
+    "Čtení mozku firmy v N1P, aktualizace vždy jednoho pole s možností vrácení, ukládání prodejních textů a obsahu a zveřejňování aktualizací přes server MCP služby N1P s přihlášením v prohlížeči.",
+  "marketplace.plugin.n1p.prompt.readBrain":
+    "Přečti si můj mozek firmy v N1P a řekni mi, která pole jsou prázdná nebo slabá.",
+  "marketplace.plugin.n1p.prompt.positioning": "Přepiš můj positioning v N1P podle toho, co už v mém mozku firmy je.",
+  "marketplace.plugin.n1p.prompt.content": "Napiš karusel o mé hlavní nabídce a ulož ho do mé knihovny obsahu v N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "Desktopová aplikace Figma",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "V OpenPanel otevřete Settings → API Clients: vytvořte klienta read nebo root a zkopírujte jeho token MCP.",
