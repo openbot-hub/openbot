@@ -125,6 +125,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Kontekstni ixchamlashdan oldin faol bosqich va navbat tugashini kuting.",
   "error.agent.waitBeforeDeleteHistory": "Tarixni oʻchirishdan oldin faol bosqich va navbat tugashini kuting.",
   "error.agent.compactContextUnavailable": "Ushbu agent hozir kontekstini ixchamlay olmaydi.",
+  "error.agent.endpointReloadWaits":
+    "{provider} joriy vazifalari tugagach qayta ishga tushadi. Shundan keyin qayta urining.",
   "error.agent.compactProviderUnavailable":
     "Bu agentning provayderi hozir ishlamayapti. Provayderlarni yangilang, soʻng kontekstni qayta ixchamlang.",
   "error.agent.unknown": "Nomaʼlum agent: {id}",

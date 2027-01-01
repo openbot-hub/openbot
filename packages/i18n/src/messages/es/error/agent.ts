@@ -129,6 +129,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Espera a que terminen el turno activo y la cola antes de eliminar el historial.",
   "error.agent.compactContextUnavailable": "Este agente no puede compactar su contexto ahora.",
+  "error.agent.endpointReloadWaits":
+    "{provider} se reinicia cuando terminen sus tareas en curso. Inténtalo de nuevo después.",
   "error.agent.compactProviderUnavailable":
     "El proveedor de este agente no funciona ahora. Actualiza los proveedores y vuelve a compactar el contexto.",
   "error.agent.unknown": "Agente desconocido: {id}",

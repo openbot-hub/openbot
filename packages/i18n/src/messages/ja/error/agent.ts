@@ -132,6 +132,8 @@ export const messages = {
     "コンテキストを圧縮する前に、実行中のターンとキューが終わるのを待ってください。",
   "error.agent.waitBeforeDeleteHistory": "履歴を削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.compactContextUnavailable": "このエージェントは今コンテキストを圧縮できません。",
+  "error.agent.endpointReloadWaits":
+    "{provider} は実行中のタスクが終わると再起動します。その後でもう一度お試しください。",
   "error.agent.compactProviderUnavailable":
     "このエージェントのプロバイダーが現在動作していません。プロバイダーを更新してから、もう一度コンテキストを圧縮してください。",
   "error.agent.unknown": "不明なエージェントです: {id}",

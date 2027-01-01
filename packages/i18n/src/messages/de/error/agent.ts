@@ -139,6 +139,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du den Verlauf löschst.",
   "error.agent.compactContextUnavailable": "Dieser Agent kann seinen Kontext jetzt nicht komprimieren.",
+  "error.agent.endpointReloadWaits":
+    "{provider} startet neu, sobald die laufenden Aufgaben beendet sind. Versuche es dann erneut.",
   "error.agent.compactProviderUnavailable":
     "Der Anbieter dieses Agenten funktioniert gerade nicht. Aktualisiere die Anbieter und komprimiere den Kontext dann erneut.",
   "error.agent.unknown": "Unbekannter Agent: {id}",

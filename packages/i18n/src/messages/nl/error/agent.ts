@@ -130,6 +130,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de geschiedenis wist.",
   "error.agent.compactContextUnavailable": "Deze agent kan de context nu niet comprimeren.",
+  "error.agent.endpointReloadWaits":
+    "{provider} herstart wanneer de lopende taken klaar zijn. Probeer het daarna opnieuw.",
   "error.agent.compactProviderUnavailable":
     "De aanbieder van deze agent werkt nu niet. Vernieuw de aanbieders en comprimeer de context daarna opnieuw.",
   "error.agent.unknown": "Onbekende agent: {id}",

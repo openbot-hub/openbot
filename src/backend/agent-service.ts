@@ -2271,7 +2271,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               }
             : history;
         },
-        servesModel: (modelId) => this.#endpoints.serves(modelId, "opencode"),
+        servesModel: (modelId, client) =>
+          this.#endpoints.servesClient(modelId, "opencode", this.#providers.configRevision(client)),
         codexTurnContext: new TurnContext(),
         claudeTurnContext: new TurnContext(),
         claudeCompactWindow: (agentId) =>
@@ -2368,6 +2369,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : this.#threads.loadExistingSession(agentId, client, threadId),
       rotatesSession: (agentId, threadId) => this.#threads.rotatesSession(agentId, threadId),
       threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
+      awaitsEndpointReload: (agentId, threadId) => this.#awaitsEndpointReload(this.#agentOnSession(agentId, threadId)),
       adoptPreparedSession: (agentId, client, threadId, requested) =>
         this.#threads.adoptCompactedSession(agentId, client, threadId, requested),
       runningCompactionMode: (agent) =>
@@ -9788,7 +9790,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return { agentId: agent.id, threadId: task.threadId, externalSessionId: session.externalSessionId };
   }
 
+  #awaitsEndpointReload(agent: AgentSummary | undefined): boolean {
+    if (agent?.provider !== "opencode") return false;
+    const client = this.#providers.runningAgentClient(agent);
+    return (
+      client !== null &&
+      this.#endpoints.clientAwaitsReload(agent.model, agent.provider, this.#providers.configRevision(client))
+    );
+  }
+
   #compactRefusal(agent: AgentSummary | undefined): string {
+    if (agent && this.#awaitsEndpointReload(agent))
+      return sourceText("error.agent.endpointReloadWaits", { provider: agentProviderName(agent.provider) });
     return sourceText(
       agent && this.#mayCompactOnRequest(agent) && !this.#providers.clientForAgent(agent)
         ? "error.agent.compactProviderUnavailable"
@@ -10074,6 +10087,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map(({ agentId }) => agents.get(agentId))
       .filter((agent): agent is AgentSummary => agent !== undefined && this.#mayCompactOnRequest(agent));
     if (!onRequest.length) return sourceText("error.backend.channelCompactNotSupported");
+    const waiting = onRequest.find((agent) => this.#awaitsEndpointReload(agent));
+    if (waiting) return this.#compactRefusal(waiting);
     return sourceText(
       onRequest.some((agent) => !this.#providers.agentClientRunning(agent))
         ? "error.backend.channelCompactProviderUnavailable"

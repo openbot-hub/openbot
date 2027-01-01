@@ -121,6 +121,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Bağlamı sıkıştırmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.waitBeforeDeleteHistory": "Geçmişi silmeden önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.compactContextUnavailable": "Bu ajan bağlamını şu anda sıkıştıramaz.",
+  "error.agent.endpointReloadWaits":
+    "{provider}, çalışan görevler bitince yeniden başlatılır. Ardından yeniden deneyin.",
   "error.agent.compactProviderUnavailable":
     "Bu ajanın sağlayıcısı şu anda çalışmıyor. Sağlayıcıları yenileyin, ardından bağlamı yeniden sıkıştırın.",
   "error.agent.unknown": "Tanınmayan ajan: {id}",

@@ -145,6 +145,7 @@ import {
 import { TurnContext } from "./agent/turn-context";
 import { RATE_LIMIT_RETRY_METHOD, USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
+  type AgentClient,
   AgentProcessExitError,
   type AgentProvider,
   type DiagnosticOrigin,
@@ -1184,7 +1185,7 @@ export interface AcpProviderOptions {
   launchProcess?: AcpConnectionOptions["launchProcess"];
   hostedPlan?: boolean | undefined;
   signInMessage: string;
-  servesModel?: ((modelId: string) => boolean) | undefined;
+  servesModel?: ((modelId: string, client: AgentClient) => boolean) | undefined;
   siblingsWork?: () => boolean;
   mcpServers?: McpServerSource | undefined;
   fitImage?: ImageFitter | null | undefined;
@@ -5072,7 +5073,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #requireServedModel(thread: AcpThread): void {
     const model = thread.currentModelId;
     if (!model || !this.options.servesModel) return;
-    if (!this.options.servesModel(model)) {
+    if (!this.options.servesModel(model, this)) {
       throw new Error(sourceText("error.agent.endpointRemoved"));
     }
   }

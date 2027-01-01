@@ -106,6 +106,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
+  "error.agent.endpointReloadWaits": "{provider} 将在运行中的任务结束后重启。请在那之后重试。",
   "error.agent.compactProviderUnavailable": "该助手的提供方目前无法使用。请刷新服务商，然后再次压缩上下文。",
   "error.agent.unknown": "未知智能体：{id}",
   "error.agent.onlyUserWidensSettings":

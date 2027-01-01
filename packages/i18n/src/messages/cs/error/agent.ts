@@ -126,6 +126,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Před komprimací kontextu počkejte na dokončení aktuálního kroku a fronty.",
   "error.agent.waitBeforeDeleteHistory": "Před smazáním historie počkejte na dokončení aktuálního kroku a fronty.",
   "error.agent.compactContextUnavailable": "Tento agent nyní nemůže zkomprimovat svůj kontext.",
+  "error.agent.endpointReloadWaits": "{provider} se restartuje po dokončení běžících úkolů. Pak to zkuste znovu.",
   "error.agent.compactProviderUnavailable":
     "Poskytovatel tohoto agenta nyní nefunguje. Obnovte poskytovatele a poté kontext zkomprimujte znovu.",
   "error.agent.unknown": "Neznámý agent: {id}",

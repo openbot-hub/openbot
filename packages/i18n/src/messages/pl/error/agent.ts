@@ -123,6 +123,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Zanim skompaktujesz kontekst, poczekaj na koniec aktywnej tury i kolejki.",
   "error.agent.waitBeforeDeleteHistory": "Poczekaj, aż bieżąca tura i kolejka się zakończą, zanim usuniesz historię.",
   "error.agent.compactContextUnavailable": "Ten agent nie może teraz skompaktować kontekstu.",
+  "error.agent.endpointReloadWaits":
+    "{provider} uruchomi się ponownie po zakończeniu bieżących zadań. Spróbuj ponownie po tym.",
   "error.agent.compactProviderUnavailable":
     "Dostawca tego agenta teraz nie działa. Odśwież dostawców, a potem ponownie skompaktuj kontekst.",
   "error.agent.unknown": "Nieznany agent: {id}",

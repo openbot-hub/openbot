@@ -132,6 +132,7 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Aspetta che il turno attivo e la coda finiscano prima di eliminare la cronologia.",
   "error.agent.compactContextUnavailable": "Questo agente non può compattare il suo contesto ora.",
+  "error.agent.endpointReloadWaits": "{provider} si riavvia quando le attività in corso sono finite. Riprova dopo.",
   "error.agent.compactProviderUnavailable":
     "Il provider di questo agente non funziona ora. Aggiorna i provider, poi compatta di nuovo il contesto.",
   "error.agent.unknown": "Agente non riconosciuto: {id}",

@@ -109,6 +109,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل ضغط السياق.",
   "error.agent.waitBeforeDeleteHistory": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل حذف السجل.",
   "error.agent.compactContextUnavailable": "لا يستطيع هذا الوكيل ضغط سياقه الآن.",
+  "error.agent.endpointReloadWaits": "يُعاد تشغيل {provider} بعد انتهاء مهامه الجارية. حاول مرة أخرى بعد ذلك.",
   "error.agent.compactProviderUnavailable": "مزوّد هذا الوكيل لا يعمل الآن. حدّث المزوّدين، ثم اضغط السياق مرة أخرى.",
   "error.agent.unknown": "وكيل غير معروف: {id}",
   "error.agent.onlyUserWidensSettings":

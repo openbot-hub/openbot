@@ -111,6 +111,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני דחיסת ההקשר.",
   "error.agent.waitBeforeDeleteHistory": "יש להמתין לסיום התור הפעיל ולריקון התור לפני מחיקת ההיסטוריה.",
   "error.agent.compactContextUnavailable": "הסוכן הזה לא יכול לדחוס את ההקשר שלו כעת.",
+  "error.agent.endpointReloadWaits": "{provider} יופעל מחדש אחרי שהמשימות שרצות בו יסתיימו. אפשר לנסות שוב אז.",
   "error.agent.compactProviderUnavailable":
     "הספק של הסוכן הזה לא עובד כרגע. יש לרענן את הספקים, ואז לדחוס שוב את ההקשר.",
   "error.agent.unknown": "סוכן לא מוכר: {id}",

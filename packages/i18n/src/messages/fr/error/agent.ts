@@ -133,6 +133,7 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Attendez la fin du tour actif et de la file d’attente avant de supprimer l’historique.",
   "error.agent.compactContextUnavailable": "Cet agent ne peut pas compacter son contexte maintenant.",
+  "error.agent.endpointReloadWaits": "{provider} redémarre à la fin de ses tâches en cours. Réessayez ensuite.",
   "error.agent.compactProviderUnavailable":
     "Le fournisseur de cet agent ne fonctionne pas pour le moment. Actualisez les fournisseurs, puis compactez à nouveau le contexte.",
   "error.agent.unknown": "Agent inconnu : {id}",

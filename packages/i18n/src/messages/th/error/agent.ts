@@ -106,6 +106,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนย่อบริบท",
   "error.agent.waitBeforeDeleteHistory": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนลบประวัติ",
   "error.agent.compactContextUnavailable": "เอเจนต์นี้ย่อบริบทตอนนี้ไม่ได้",
+  "error.agent.endpointReloadWaits": "{provider} จะเริ่มใหม่เมื่องานที่กำลังทำเสร็จสิ้น ลองอีกครั้งหลังจากนั้น",
   "error.agent.compactProviderUnavailable": "ผู้ให้บริการของเอเจนต์นี้ไม่ทำงานในขณะนี้ รีเฟรชผู้ให้บริการ แล้วย่อบริบทอีกครั้ง",
   "error.agent.unknown": "ไม่รู้จักเอเจนต์: {id}",
   "error.agent.onlyUserWidensSettings":

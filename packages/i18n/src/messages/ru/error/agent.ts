@@ -122,6 +122,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Дождитесь, пока завершатся текущий ход и очередь, прежде чем удалять историю.",
   "error.agent.compactContextUnavailable": "Этот агент сейчас не может сжать свой контекст.",
+  "error.agent.endpointReloadWaits":
+    "{provider} перезапустится после завершения текущих задач. Повторите попытку после этого.",
   "error.agent.compactProviderUnavailable":
     "Провайдер этого агента сейчас не работает. Обновите провайдеров, затем снова сожмите контекст.",
   "error.agent.unknown": "Агент с таким ID не найден: {id}",

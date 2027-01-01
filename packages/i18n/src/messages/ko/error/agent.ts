@@ -121,6 +121,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "컨텍스트를 압축하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.waitBeforeDeleteHistory": "기록을 삭제하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.compactContextUnavailable": "이 에이전트는 지금 컨텍스트를 압축할 수 없어요.",
+  "error.agent.endpointReloadWaits":
+    "실행 중인 작업이 끝나면 {provider}이(가) 다시 시작돼요. 그 후에 다시 시도해 주세요.",
   "error.agent.compactProviderUnavailable":
     "이 에이전트의 제공자가 지금 작동하지 않아요. 제공자를 새로 고친 다음 컨텍스트를 다시 압축해 주세요.",
   "error.agent.unknown": "알 수 없는 에이전트: {id}",

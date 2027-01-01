@@ -121,6 +121,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitBeforeCompactContext": "Wait for the active turn and queue to finish before compacting the context.",
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
+  "error.agent.endpointReloadWaits": "{provider} restarts when its running tasks end. Try again then.",
   "error.agent.compactProviderUnavailable":
     "The provider of this agent does not work now. Refresh the providers, then compact the context again.",
   "error.agent.unknown": "Unknown agent: {id}",

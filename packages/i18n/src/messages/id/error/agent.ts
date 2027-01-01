@@ -126,6 +126,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
+  "error.agent.endpointReloadWaits":
+    "{provider} dimulai ulang saat tugas yang berjalan selesai. Coba lagi setelah itu.",
   "error.agent.compactProviderUnavailable":
     "Penyedia agen ini sedang tidak berfungsi. Segarkan daftar penyedia, lalu coba padatkan konteks lagi.",
   "error.agent.unknown": "Agen tidak dikenal: {id}",

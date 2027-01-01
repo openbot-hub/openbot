@@ -107,6 +107,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "請等目前輪次和佇列完成後，再壓縮上下文。",
   "error.agent.waitBeforeDeleteHistory": "請等目前輪次和佇列結束後再刪除歷史記錄。",
   "error.agent.compactContextUnavailable": "該助手目前無法壓縮上下文。",
+  "error.agent.endpointReloadWaits": "{provider} 將在執行中的任務結束後重新啟動。請在那之後重試。",
   "error.agent.compactProviderUnavailable": "該助手的提供方目前無法使用。請重新整理供應商，然後再次壓縮上下文。",
   "error.agent.unknown": "未知智慧體：{id}",
   "error.agent.onlyUserWidensSettings":
