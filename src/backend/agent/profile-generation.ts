@@ -343,6 +343,7 @@ export interface WarmThreadState {
   prepared: { id: string; mode: FastMode; settings: DynamicRecord } | null;
   stale: boolean;
   readonly current?: () => boolean;
+  readonly keepsClient?: (() => boolean) | undefined;
   readonly release: (threadId: string) => Effect.Effect<void>;
   readonly abandon: (threadId: string, turnId: string | null) => Effect.Effect<void>;
 }
@@ -519,7 +520,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
     }),
     Effect.onInterrupt(() => {
       if (!warm || !provider.activeThread) return Effect.void;
-      if (mode === "voice") return warm.abandon(provider.activeThread, turnId);
+      if (mode === "voice" || warm.keepsClient?.()) return warm.abandon(provider.activeThread, turnId);
       return client.provider === "claude" ? warm.release(provider.activeThread) : Effect.void;
     }),
   );

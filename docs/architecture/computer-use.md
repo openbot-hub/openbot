@@ -284,6 +284,9 @@ independent actions. If the next action depends on a change, Glide needs a new p
   repeated inputs with no visible effect.
 - The client refuses password managers, terminals, System Settings and OpenBot as input targets.
   It then tells the user that it cannot control these apps and that the user must do the step.
+  The prompt tells the model about these apps before it plans, and also when the front app is one
+  of them. If the model still plans such a step, the model gets the reason and one more try for
+  each request.
   It blocks system shortcuts and text that contains a secret. The `open` action accepts only
   HTTPS addresses without credentials. A system permission prompt requires the user to act.
 - On Mac, the client can read buttons through Accessibility. It ignores incomplete trees.

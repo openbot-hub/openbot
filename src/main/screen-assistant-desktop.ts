@@ -143,8 +143,29 @@ export interface WindowRaise {
 }
 const changed = () => new Error(sourceText("error.computerUse.changed"));
 const unavailable = () => new Error(sourceText("error.computerUse.enable"));
-const refused = () => new Error(sourceText("error.computerUse.assistantFailed"));
-const protectedApp = () => new Error(sourceText("error.computerUse.protectedApp"));
+
+export class StepRefusal extends Error {
+  constructor(
+    message: string,
+    readonly advice: string,
+  ) {
+    super(message);
+  }
+}
+
+const refused = (advice: string) => new StepRefusal(sourceText("error.computerUse.assistantFailed"), advice);
+const protectedApp = () =>
+  new StepRefusal(
+    sourceText("error.computerUse.protectedApp"),
+    "Glide cannot control OpenBot, password managers, terminals, or system settings and tools. Send no input to them. If the request is about a different app, focus or launch that app. Otherwise tell the user the exact step to do and mark the visible control, with no actions.",
+  );
+const PAGE_FAILED = "The page did not open. Use the browser that is open, or tell the user the address.";
+const KEY_NOT_ALLOWED =
+  "Glide cannot press that system shortcut. Use a visible control or a menu, or tell the user the exact keys to press.";
+const TEXT_NOT_ALLOWED =
+  "Glide does not type passwords, keys, tokens, or script and file addresses. Ask the user to type this text, and mark the field.";
+const TAB_NOT_REACHABLE = "Glide cannot reach that browser tab by its number. Click the visible tab, or tell the user.";
+const FRAME_TOO_SMALL = "That window frame is too small. Use a larger frame.";
 const permissionRequest = () => new Error(sourceText("error.computerUse.permissionRequest"));
 export const promptInTheWay = () => new Error(sourceText("error.computerUse.promptInTheWay"));
 const KEPT_WIDTH_MS = 30_000;
@@ -386,6 +407,10 @@ export class ScreenAssistantDesktop {
 
   openApps(): readonly string[] {
     return this.#openApps;
+  }
+
+  isProtected(target: AssistantTarget): boolean {
+    return offLimits(target);
   }
 
   available(): boolean {
@@ -1035,12 +1060,12 @@ export class ScreenAssistantDesktop {
       return yield* this.#activate(action.app, action.kind === "launch");
     if (action.kind === "open") {
       const { openPage } = this.#options;
-      if (!openPage) return yield* Effect.fail(refused());
+      if (!openPage) return yield* Effect.fail(refused(PAGE_FAILED));
       this.#pageOnOtherDisplay = false;
       const before = yield* Effect.option(this.#windowsOnAllDisplays());
       if (Option.isSome(before)) yield* Effect.ignore(this.#choosePageWindow(before.value));
       if (!this.available()) return yield* Effect.fail(unavailable());
-      yield* openPage(action.url).pipe(Effect.mapError(refused));
+      yield* openPage(action.url).pipe(Effect.mapError(() => refused(PAGE_FAILED)));
       if (Option.isSome(before)) yield* Effect.ignore(this.#showPage(before.value));
       return;
     }
@@ -1108,7 +1133,7 @@ export class ScreenAssistantDesktop {
         (key === "r" && modifiers?.includes("ctrl") && modifiers.includes("shift")) ||
         (key === "q" && modifiers?.includes("cmd") && (modifiers.includes("shift") || modifiers.includes("ctrl")))
       )
-        return yield* Effect.fail(refused());
+        return yield* Effect.fail(refused(KEY_NOT_ALLOWED));
       if (direct && current.pidKeyWindow === false) yield* this.#ensurePidKeyWindow(current);
       yield* this.#call("press_key", { ...input, key, ...(modifiers ? { modifiers: [...modifiers] } : {}) });
       return current;
@@ -1118,13 +1143,13 @@ export class ScreenAssistantDesktop {
         containsSecret(action.text) ||
         /(?:javascript:|data:text\/html|file:\/\/|shell:|powershell\.exe)/iu.test(action.text)
       )
-        return yield* Effect.fail(refused());
+        return yield* Effect.fail(refused(TEXT_NOT_ALLOWED));
       if (direct && current.pidKeyWindow === false) yield* this.#ensurePidKeyWindow(current);
       yield* this.#call("type_text", { ...input, text: action.text, literal: true });
       return current;
     }
     if (action.kind === "tab") {
-      if (!isBrowserWindow(current)) return yield* Effect.fail(refused());
+      if (!isBrowserWindow(current)) return yield* Effect.fail(refused(TAB_NOT_REACHABLE));
       const binding = this.#freshBrowserBinding(current);
       const tabId = binding?.tabs.get(action.id);
       if (binding && tabId && this.#options.driver.browserCdp) {
@@ -1147,7 +1172,7 @@ export class ScreenAssistantDesktop {
         this.#browserCache = null;
         return current;
       }
-      return yield* Effect.fail(refused());
+      return yield* Effect.fail(refused(TAB_NOT_REACHABLE));
     }
     if (action.kind === "menu") {
       if (shortcut && (yield* (this.#options.menus ?? macAppMenus).press(pid, action.path))) return current;
@@ -1159,7 +1184,7 @@ export class ScreenAssistantDesktop {
       const origin = gridToDesktop(display, action);
       const width = Math.floor((display.width * (action.x2 - action.x)) / 1000);
       const height = Math.floor((display.height * (action.y2 - action.y)) / 1000);
-      if (width < 120 || height < 80) return yield* Effect.fail(refused());
+      if (width < 120 || height < 80) return yield* Effect.fail(refused(FRAME_TOO_SMALL));
       const frame = fromDesktop({ x: Math.round(origin.x), y: Math.round(origin.y), width, height });
       return yield* this.#call("set_window_frame", {
         ...target,

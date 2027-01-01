@@ -57,6 +57,7 @@ import {
   GLIDE_ENTRY_POINTS,
   GLIDE_FAILURE_REASONS,
   GLIDE_MODEL_SOURCES,
+  GLIDE_REQUEST_FAILURES,
   GLIDE_REQUEST_HANDLINGS,
   GLIDE_REQUEST_OUTCOMES,
   GLIDE_REQUEST_SOURCES,
@@ -625,6 +626,7 @@ const HOST_ALLOWLIST = {
     "handling",
     "outcome",
     "cause_code",
+    "failure_reason",
     "duration_ms",
     "first_model_ms",
     "step_count",
@@ -1241,6 +1243,7 @@ export class HostAnalytics {
       handling: report.handling,
       outcome: report.outcome,
       ...optionalProperty("cause_code", report.outcome === "failed" ? (report.causeCode ?? "unknown") : null),
+      ...optionalProperty("failure_reason", report.outcome === "failed" ? (report.failureReason ?? null) : null),
       duration_ms: Math.max(0, Math.round(report.durationMs)),
       ...optionalProperty(
         "first_model_ms",
@@ -1891,6 +1894,7 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "server_kind") return isOneOf(GLIDE_SERVER_KINDS, value) ? value : undefined;
     if (key === "handling") return isOneOf(GLIDE_REQUEST_HANDLINGS, value) ? value : undefined;
     if (key === "outcome") return isOneOf(GLIDE_REQUEST_OUTCOMES, value) ? value : undefined;
+    if (key === "failure_reason") return isOneOf(GLIDE_REQUEST_FAILURES, value) ? value : undefined;
     if (key === "approval") return isOneOf(GLIDE_APPROVAL_DECISIONS, value) ? value : undefined;
     if (key === "approval_via") return isOneOf(GLIDE_APPROVAL_VIAS, value) ? value : undefined;
     if (key === "provider") return isOneOf(AGENT_PROVIDERS, value) ? value : undefined;

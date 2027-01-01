@@ -52,12 +52,13 @@ import {
   promptInTheWay,
   retitledWindow,
   type ScreenAssistantDesktop,
+  StepRefusal,
   sameAssistantWindow,
   TextFieldLeft,
   type WindowRaise,
 } from "./screen-assistant-desktop";
 import { type DrawingItem, EarlyDrawing } from "./screen-assistant-early-drawing";
-import { publicFailure } from "./screen-assistant-failure";
+import { glideFailureReason, publicFailure, UnreadableAnswer } from "./screen-assistant-failure";
 import { changedShare, type ScreenTiles, sameRegion, screenTiles, visualCheck } from "./screen-assistant-frames";
 import type { ScreenInkProgress } from "./screen-assistant-ink-stream";
 import { type LocalStep, localCommand, navigationKey, scrollAction } from "./screen-assistant-local";
@@ -127,7 +128,7 @@ export interface ScreenAssistantOptions {
     Partial<
       Pick<
         ScreenAssistantDesktop,
-        "browserContext" | "readBrowserPage" | "takeAppOnOtherDisplay" | "openApps" | "visibleUncovered"
+        "browserContext" | "readBrowserPage" | "takeAppOnOtherDisplay" | "openApps" | "visibleUncovered" | "isProtected"
       >
     >;
   translate: AppTranslate;
@@ -259,6 +260,9 @@ const INPUT_PARTIAL =
   "The computer stopped mid-step after earlier inputs may have reached the app. Inspect this fresh picture before repeating any action.";
 const INPUT_PARTIAL_TYPED =
   "The computer stopped mid-step while typing. Some text may already be in the field. Inspect this fresh picture and do not re-type text that already appears.";
+const STEP_REFUSED = "Glide sent no input.";
+const APPROVAL_NOT_POSSIBLE =
+  "Glide sent no input, because an approval needs one final action in a visible window. In one short sentence, tell the user what is ready and ask them to do the final step or to open the right window. No more inputs.";
 const STEP_TITLE = 56;
 const WINDOW_FOCUS_MS = 700;
 const MIXED_APPROVAL =
@@ -863,7 +867,7 @@ export class ScreenAssistant {
     };
   }
 
-  #finishMetrics(outcome: GlideRequestOutcome, causeCode: CauseCode | null = null): void {
+  #finishMetrics(outcome: GlideRequestOutcome, failure?: { readonly cause: unknown }): void {
     const metrics = this.#metrics;
     if (!metrics) return;
     this.#metrics = null;
@@ -877,7 +881,11 @@ export class ScreenAssistant {
       model: metrics.model,
       handling: metrics.handling,
       outcome: finalOutcome,
-      causeCode: finalOutcome === "failed" ? (metrics.causeCode ?? causeCode ?? "unknown") : null,
+      causeCode:
+        finalOutcome === "failed"
+          ? (metrics.causeCode ?? (failure ? classifyFailure(failure.cause) : "unknown"))
+          : null,
+      failureReason: finalOutcome === "failed" && failure ? glideFailureReason(failure) : null,
       durationMs: Math.max(0, Math.round(performance.now() - metrics.startedAt)),
       firstModelMs: metrics.firstModelMs,
       stepCount: metrics.stepCount,
@@ -1126,13 +1134,19 @@ export class ScreenAssistant {
     return changedShare(tiles, screenTiles(frame, tiles.fullRes), windowPixels(surface, target, GRID), hidden);
   }
 
-  #recovered(task: Effect.Effect<void, Error>, verify = false, left = WINDOW_RECOVERIES): Effect.Effect<void, Error> {
+  #recovered(
+    task: Effect.Effect<void, Error>,
+    verify = false,
+    left = WINDOW_RECOVERIES,
+    advised = false,
+  ): Effect.Effect<void, Error> {
     return task.pipe(
       Effect.catch((error) => {
         const refused = error instanceof DriverRefusal;
+        const advice = error instanceof StepRefusal && !advised && !verify ? error.advice : null;
         if (
           left <= 0 ||
-          !(refused || error.message === sourceText("error.computerUse.changed")) ||
+          !(refused || advice || error.message === sourceText("error.computerUse.changed")) ||
           this.#pending ||
           !this.#options.sharing() ||
           this.#options.desktop.stopped()
@@ -1141,6 +1155,7 @@ export class ScreenAssistant {
         logger.info("Glide looks again after an interrupted step.", {
           left,
           refused,
+          advised: advice !== null,
           sentInputs: this.#sentInputs,
           sentTyped: this.#sentTyped,
         });
@@ -1148,17 +1163,18 @@ export class ScreenAssistant {
         this.#target = null;
         this.#previewAt(null);
         const partialSent = this.#sentInputs > 0 || this.#sentTyped;
-        const detail = refused
-          ? partialSent
-            ? this.#sentTyped
-              ? INPUT_PARTIAL_TYPED
-              : INPUT_PARTIAL
-            : INPUT_REFUSED
-          : partialSent && this.#sentTyped
-            ? `${WINDOW_CHANGED} Some text may already be in the field; do not re-type text that already appears.`
-            : WINDOW_CHANGED;
+        const partial = this.#sentTyped ? INPUT_PARTIAL_TYPED : INPUT_PARTIAL;
+        const detail = advice
+          ? `${partialSent ? partial : STEP_REFUSED} ${advice}`
+          : refused
+            ? partialSent
+              ? partial
+              : INPUT_REFUSED
+            : partialSent && this.#sentTyped
+              ? `${WINDOW_CHANGED} Some text may already be in the field; do not re-type text that already appears.`
+              : WINDOW_CHANGED;
         this.#result = `${detail}${this.#undrawn}`;
-        return this.#recovered(this.#loop(this.#updates || null, verify), verify, left - 1);
+        return this.#recovered(this.#loop(this.#updates || null, verify), verify, left - 1, advised || advice !== null);
       }),
     );
   }
@@ -1192,10 +1208,9 @@ export class ScreenAssistant {
             logger.warn("A Glide task failed.", toLogValue(Cause.squash(cause)));
             const { message } = Result.isSuccess(failure) ? publicFailure({ cause: failure.success }) : failed();
             this.#queue.length = 0;
-            this.#finishMetrics(
-              "failed",
-              classifyFailure(Result.isSuccess(failure) ? failure.success : Cause.squash(cause)),
-            );
+            this.#finishMetrics("failed", {
+              cause: Result.isSuccess(failure) ? failure.success : Cause.squash(cause),
+            });
             if (message === sourceText("error.computerUse.noAnswer"))
               this.#localOverlay({ mode: "done", reply: this.#options.translate("error.computerUse.noAnswer") });
             else this.#show({ error: message });
@@ -1828,6 +1843,7 @@ export class ScreenAssistant {
         memory: this.#memory,
         result: verify ? `${this.#result} Report the visible result only. Do not retry or continue.` : this.#result,
         front: target?.appName ?? null,
+        ...(control && target && desktop.isProtected?.(target) ? { frontProtected: true } : {}),
         ...(openApps.length ? { apps: openApps } : {}),
         ...(browserInfo ? { browser: browserInfo } : {}),
         control,
@@ -1996,7 +2012,7 @@ export class ScreenAssistant {
       }
       if (update && plan?.update === "ignored" && plan.actions && drawingOnly(this.#request)) plan = { mode: "ignore" };
       if (!plan || (drawings && plan.actions) || (plan.mode === "ignore" && this.#source !== "voice")) {
-        if (unreadable) return yield* Effect.fail(failed());
+        if (unreadable) return yield* Effect.fail(new UnreadableAnswer(failed().message));
         unreadable = true;
         logger.info("Glide asks again after an unreadable answer.", { step });
         this.#show({});
@@ -2196,7 +2212,13 @@ export class ScreenAssistant {
           lookAgain(MIXED_APPROVAL);
           continue;
         }
-        if (!target || !plan.summary || plan.actions?.length !== 1) return yield* Effect.fail(failed());
+        if (!target || !plan.summary || plan.actions?.length !== 1) {
+          logger.info("Glide cannot ask for the approval of a step.", { step, window: target !== null });
+          lookAgain(APPROVAL_NOT_POSSIBLE);
+          this.#queue.length = 0;
+          verify = true;
+          continue;
+        }
         const text = approvalText(plan.summary, named ?? approvedSubject(plan.actions[0]));
         this.#pendingRequest = null;
         this.#hidePointer();

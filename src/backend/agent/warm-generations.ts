@@ -111,6 +111,7 @@ interface WarmClient extends WarmThreadState {
   readonly onNotification: GenerationObserver;
   readonly configs: Partial<Record<ToollessMode, DynamicRecord>>;
   current?: () => boolean;
+  keepsClient?: (() => boolean) | undefined;
   busy: boolean;
   task: TaskThread | null;
   timer: ReturnType<typeof setTimeout> | null;
@@ -193,6 +194,7 @@ export interface WarmGenerateOptions {
   readonly cancelled?: (() => boolean) | undefined;
   readonly hooks?: GenerationHooks | undefined;
   readonly images?: readonly string[] | undefined;
+  readonly keepsClient?: (() => boolean) | undefined;
   readonly mode?: ToollessMode | undefined;
   readonly outputSchema?: DynamicRecord | null | undefined;
   readonly promptCache?: boolean | undefined;
@@ -268,6 +270,7 @@ export class WarmGenerations {
       cancelled: externalCancelled,
       hooks,
       images = [],
+      keepsClient,
       outputSchema = null,
       promptCache,
       mode = "text",
@@ -312,7 +315,7 @@ export class WarmGenerations {
         );
       });
     }
-    return yield* this.#useWarm(target, warm, "generate", mode, (entry, prepare, slotCancelled) =>
+    return yield* this.#useWarm(target, warm, "generate", mode, keepsClient, (entry, prepare, slotCancelled) =>
       Effect.gen(function* () {
         const checkCancelled = () => slotCancelled() || externalCancelled?.() === true;
         const activeTask = entry.task;
@@ -381,7 +384,7 @@ export class WarmGenerations {
             Effect.gen(function* () {
               if (!existingThread || entry.task?.id !== existingThread) return;
               entry.task = null;
-              if (entry.client.provider !== "claude") yield* entry.release(existingThread);
+              if (entry.client.provider !== "claude" && !entry.keepsClient?.()) yield* entry.release(existingThread);
             }),
           ),
         );
@@ -429,7 +432,7 @@ export class WarmGenerations {
     if ((warm && preparedFor(warm, model, mode)) || this.#opening.has(key) || this.#preparing.has(key)) return;
     const ready = Deferred.makeUnsafe<void>();
     this.#preparing.set(key, { owner, ready, timedOut: false });
-    yield* this.#useWarm(target, warm, "prepare", mode, (entry, prepare) =>
+    yield* this.#useWarm(target, warm, "prepare", mode, undefined, (entry, prepare) =>
       Effect.gen(function* () {
         yield* prepare;
         const outdated = entry.prepared;
@@ -453,6 +456,7 @@ export class WarmGenerations {
     warm: WarmClient | undefined,
     operation: "prepare" | "generate",
     mode: ToollessMode,
+    keepsClient: (() => boolean) | undefined,
     use: (
       entry: WarmClient,
       prepare: Effect.Effect<void, ProfileGenerationFailed>,
@@ -486,6 +490,7 @@ export class WarmGenerations {
         current.timer = null;
         current.busy = true;
         current.current = target.current;
+        current.keepsClient = keepsClient;
         const result = yield* restore(
           this.#options.profileClients.run(current.client, (cancelled) => {
             const start = warm
@@ -497,10 +502,9 @@ export class WarmGenerations {
           }),
         ).pipe(
           Effect.onError((cause) => {
-            const isVoice = mode === "voice";
-            if (current.client.provider !== "claude" && !(isVoice && Cause.hasInterruptsOnly(cause)))
-              return this.#drop(key, current);
-            const usable = current.prepared !== null || (isVoice && warm !== undefined);
+            const kept = (mode === "voice" || keepsClient?.() === true) && Cause.hasInterruptsOnly(cause);
+            if (current.client.provider !== "claude" && !kept) return this.#drop(key, current);
+            const usable = current.prepared !== null || (kept && warm !== undefined);
             return Effect.sync(() => {
               if (Cause.hasInterruptsOnly(cause) && usable && this.#reusable(key, current, target))
                 this.#arm(key, current);
@@ -511,6 +515,7 @@ export class WarmGenerations {
             Effect.sync(() => {
               current.busy = false;
               delete current.current;
+              delete current.keepsClient;
             }),
           ),
         );

@@ -1142,12 +1142,54 @@ async function checkWindowSafety() {
   assert.equal(shell.error, sourceText("error.computerUse.assistantFailed"));
   assert.equal(received.length, before);
   checked("Glide says that it cannot control OpenBot and protected apps, and sends no input to them.");
+  const explained = await turn(
+    "Show me the disk space.",
+    actions("Open Terminal", { kind: "launch", app: "Terminal" }),
+    { mode: "done", reply: "Open Terminal and type df." },
+  );
+  assert.equal(explained.error, null);
+  assert.equal(explained.reply?.text, "Open Terminal and type df.");
+  assert.match(requests.at(-1) ?? "", /Glide sent no input\. Glide cannot control OpenBot/u);
+  const untyped = await turn("Write it.", actions("Write text", { kind: "type", text: "shell:startup" }), {
+    mode: "done",
+    reply: "Please type this yourself.",
+  });
+  assert.equal(untyped.error, null);
+  assert.match(requests.at(-1) ?? "", /Glide does not type passwords/u);
+  assert.equal(received.length, before);
+  checked("Glide explains a step that it cannot do after one more look, and sends no input.");
+  ownWindows.add(100);
+  const guided = await turn("Where do I add an agent?", { mode: "done", reply: "Click New agent." });
+  assert.equal(guided.error, null);
+  assert.match(requests.at(-1) ?? "", /The front app is protected/u);
+  ownWindows.clear();
+  await turn("Where do I add a shape?", { mode: "done", reply: "Click Shapes." });
+  assert.doesNotMatch(requests.at(-1) ?? "", /The front app is protected/u);
+  checked("The model knows when it cannot control the front app.");
 }
 
 async function checkApprovals() {
   const ask = await turn("Address the message to Alex.", { mode: "ask", reply: "Which Alex?" });
   assert.equal(ask.reply?.text, "Which Alex?");
   let before = received.length;
+  const mixedSend = {
+    mode: "continue",
+    summary: "Send the message",
+    actions: [
+      { kind: "click", x: 120, y: 120 },
+      { kind: "key", name: "return" },
+    ],
+  };
+  const notPossible = await turn("Send the message.", mixedSend, mixedSend, mixedSend, {
+    mode: "done",
+    reply: "The message is ready. Please press Send.",
+  });
+  assert.equal(notPossible.error, null);
+  assert.equal(notPossible.confirmation, null);
+  assert.equal(notPossible.reply?.text, "The message is ready. Please press Send.");
+  assert.match(requests.at(-1) ?? "", /an approval needs one final action/u);
+  assert.equal(received.length, before);
+  checked("Glide asks the user to do the final step when it cannot ask for an approval.");
   const pending = await turn("The first one. Send it.", send);
   assert.ok(pending.confirmation);
   assert.match(requests.at(-1) ?? "", /Which Alex/u);
