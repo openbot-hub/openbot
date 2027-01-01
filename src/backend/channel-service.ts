@@ -119,6 +119,7 @@ export interface ChannelHooks {
   generate: ChannelTextModel;
   schedule(agentId: string): void;
   endStarts?(deliveryIds: readonly string[]): Effect.Effect<void, ChannelOperationError> | undefined;
+  releaseStarts?(deliveryIds: readonly string[]): void;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   turnSettled?(turnId: string): boolean;
@@ -823,6 +824,7 @@ export class ChannelService {
           const summary = this.#summaries.get(channelId);
           if (summary) yield* Fiber.interrupt(summary);
           this.#summaryPauses.delete(channelId);
+          const starts: string[] = [];
           yield* Effect.gen({ self: this }, function* () {
             const tasks = yield* channelSync(() => this.store.tasks(channelId));
             for (const task of tasks) this.#tryTasks.delete(task.id);
@@ -833,8 +835,9 @@ export class ChannelService {
             if (pump) yield* Fiber.await(pump);
             const active = (yield* channelSync(() => this.store.assignments(channelId))).filter(activeAssignment);
             const agentIds = new Set(active.map((assignment) => assignment.agentId));
+            starts.push(...active.flatMap(({ deliveryId }) => (deliveryId ? [deliveryId] : [])));
             yield* Effect.forEach(
-              active.flatMap(({ deliveryId }) => (deliveryId ? [deliveryId] : [])),
+              starts,
               (deliveryId) =>
                 (this.hooks.endStarts?.([deliveryId]) ?? Effect.void).pipe(Effect.catch(() => Effect.void)),
               { concurrency: "unbounded", discard: true },
@@ -850,7 +853,14 @@ export class ChannelService {
             );
             yield* next;
             yield* this.#releaseHeldAgents(agentIds);
-          }).pipe(Effect.ensuring(Effect.sync(() => this.#deletedChannels.delete(channelId))));
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                this.#deletedChannels.delete(channelId);
+                this.hooks.releaseStarts?.(starts);
+              }),
+            ),
+          );
         }),
       ),
   );

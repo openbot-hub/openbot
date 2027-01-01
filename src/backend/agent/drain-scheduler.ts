@@ -1266,11 +1266,6 @@ export class DrainScheduler {
   endStarts(deliveryIds: readonly string[]): Effect.Effect<void, DeliveryStartFailed> | undefined {
     const lanes = new Set<string>();
     for (const id of deliveryIds) {
-      const attempt = this.#startAttempts.get(id);
-      if (attempt) {
-        Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
-        attempt.endToolWait?.();
-      }
       const agentId = this.#mailbox.getDelivery(id)?.delivery.recipientAgentId;
       if (agentId) lanes.add(laneKey({ agentId, taskId: this.#mailbox.laneIdForDelivery(id) }));
     }
@@ -1278,7 +1273,21 @@ export class DrainScheduler {
       const completion = this.#drainTasks.get(key);
       return completion ? [Deferred.await(completion)] : [];
     });
+    const attempts = deliveryIds.flatMap((id) => this.#startAttempts.get(id) ?? []);
+    if (attempts.length > 0) this.#mailbox.holdStopped(deliveryIds);
+    for (const attempt of attempts) {
+      Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
+      attempt.endToolWait?.();
+    }
     return completions.length > 0 ? Effect.all(completions, { discard: true }) : undefined;
+  }
+
+  releaseStarts(deliveryIds: readonly string[]): void {
+    this.#mailbox.releaseStopped(deliveryIds);
+    for (const id of deliveryIds) {
+      const delivery = this.#mailbox.getDelivery(id)?.delivery;
+      if (delivery?.status === "queued") this.scheduleDrain(delivery.recipientAgentId);
+    }
   }
 
   taskFor(agentId: string): Effect.Effect<void, DeliveryStartFailed> | undefined {

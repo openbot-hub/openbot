@@ -164,6 +164,7 @@ export interface RoutineHooks extends RoutineReportThreads {
   scheduleDrain(agentId: string): void;
   interrupt(agentId: string, turnId: string): Effect.Effect<void, RoutineOperationFailed>;
   endStarts(deliveryIds: readonly string[]): Effect.Effect<void, RoutineOperationFailed> | undefined;
+  releaseStarts(deliveryIds: readonly string[]): void;
   syncMailboxMessages(snapshot: ConversationSnapshot): void;
   listAgents(): AgentSummary[];
   excludedAgents(): ReadonlySet<string>;
@@ -1221,15 +1222,12 @@ export class RoutineScheduler implements RoutineDueSource {
       }
       return routine;
     });
+    const live = yield* routineStep(() => this.#routines.activeRuns(input.agentId, input.routineId));
     yield* Effect.acquireUseRelease(
       Effect.sync(() => this.#deletionAgents.add(input.agentId)),
       () =>
         Effect.gen({ self: this }, function* () {
-          const interruptedRuns = yield* this.#interruptRunsEffect(
-            input.agentId,
-            this.#routines.activeRuns(input.agentId, input.routineId),
-            "delete",
-          );
+          const interruptedRuns = yield* this.#interruptRunsEffect(input.agentId, live, "delete");
           yield* routineStep(() => {
             const activeRuns: RoutineRun[] = [];
             for (const run of this.#runsToCancelOnDeletion(input.agentId, input.routineId, interruptedRuns)) {
@@ -1281,6 +1279,7 @@ export class RoutineScheduler implements RoutineDueSource {
       () =>
         Effect.sync(() => {
           this.#deletionAgents.delete(input.agentId);
+          this.#releaseStarts(live);
           if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
         }),
     );
@@ -1295,14 +1294,22 @@ export class RoutineScheduler implements RoutineDueSource {
       this.#routines.activeRuns(input.agentId, input.routineId).filter((run) => run.id === input.runId),
     );
     if (!live.length) return;
-    const stopped = yield* this.#interruptRunsEffect(input.agentId, live, "stop");
-    yield* routineStep(() => {
-      for (const run of stopped) this.#cancelRun(run);
-      this.#hooks.emitQueue(input.agentId);
-      this.stateChanged(input.agentId);
-      if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
-    });
+    yield* this.#interruptRunsEffect(input.agentId, live, "stop").pipe(
+      Effect.flatMap((stopped) =>
+        routineStep(() => {
+          for (const run of stopped) this.#cancelRun(run);
+          this.#hooks.emitQueue(input.agentId);
+          this.stateChanged(input.agentId);
+          if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => this.#releaseStarts(live))),
+    );
   }, Effect.uninterruptible);
+
+  #releaseStarts(runs: readonly RoutineRun[]): void {
+    this.#hooks.releaseStarts(runs.flatMap(({ deliveryId }) => deliveryId ?? []));
+  }
 
   #runsNotStarted(agentId: string, routineId: string): RoutineRun[] {
     return this.#routines.activeRuns(agentId, routineId).filter((run) => {

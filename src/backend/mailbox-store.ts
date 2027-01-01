@@ -606,6 +606,7 @@ export class MailboxStore {
   readonly #statePath: string;
   readonly #files: AttachmentFiles;
   readonly #database: OpenBotDatabase;
+  readonly #stoppedStarts = new Set<string>();
   readonly #queueUpdates = new Set<string>();
   readonly #draftsInUse = new Map<string, number>();
   readonly #holdEnqueueDrafts = <A, E>(effect: Effect.Effect<A, E>, input: EnqueueInput) =>
@@ -3528,6 +3529,14 @@ export class MailboxStore {
     if (starter !== null) this.#noteChangedRequest(agentId, starter);
   }
 
+  holdStopped(deliveryIds: readonly string[]): void {
+    for (const id of deliveryIds) this.#stoppedStarts.add(id);
+  }
+
+  releaseStopped(deliveryIds: readonly string[]): void {
+    for (const id of deliveryIds) this.#stoppedStarts.delete(id);
+  }
+
   nextQueued(
     agentId: string,
     taskId: string | null = null,
@@ -3539,6 +3548,7 @@ export class MailboxStore {
       (candidate) =>
         this.#laneOf(candidate, messages) === taskId &&
         !this.#isHeldReply(candidate, messages) &&
+        !this.#stoppedStarts.has(candidate.id) &&
         accepts(candidate.id),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;

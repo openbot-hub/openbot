@@ -1844,6 +1844,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return this.interrupt(agentId, turnId, taskThreadId).pipe(toRoutineOperationFailed);
         },
         endStarts: (deliveryIds) => this.#drain.endStarts(deliveryIds)?.pipe(toRoutineOperationFailed),
+        releaseStarts: (deliveryIds) => this.#drain.releaseStarts(deliveryIds),
         syncMailboxMessages: (snapshot) => this.#mailboxSync.syncMailboxMessages(snapshot),
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
@@ -3091,6 +3092,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       turnSettled: (turnId) => this.#turn.turnStartedAt(turnId) === null && !this.#turn.isCompleting(turnId),
       spareGeneration: () => this.#profileClients.hasSpare(),
       endStarts: (deliveryIds) => this.#drain.endStarts(deliveryIds)?.pipe(toChannelOperationError),
+      releaseStarts: (deliveryIds) => this.#drain.releaseStarts(deliveryIds),
       contextCharacters: (agentId, threadId) => {
         const agent = this.#store.get(agentId);
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
@@ -5207,7 +5209,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     deliveryId: string,
   ) {
-    const ending = yield* Effect.forkDetach(this.#endHandoff(agentId, deliveryId), { startImmediately: true });
+    const ending = yield* Effect.forkDetach(
+      this.#endHandoff(agentId, deliveryId).pipe(
+        Effect.ensuring(Effect.sync(() => this.#drain.releaseStarts([deliveryId]))),
+      ),
+      { startImmediately: true },
+    );
     const ended = yield* Effect.interruptible(Fiber.join(ending)).pipe(
       Effect.timeoutOption(STOPPED_HANDOFF_START_WAIT_MS),
     );
