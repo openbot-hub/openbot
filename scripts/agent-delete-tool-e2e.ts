@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import fsPromises, { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
@@ -43,6 +43,23 @@ fsPromises.rm = async (path, options) => {
   throw Object.assign(new Error("EPERM: operation not permitted, unlink"), { code: "EPERM" });
 };
 
+const changeMode = fsPromises.chmod;
+let foreignFolder: string | null = null;
+fsPromises.chmod = async (path, mode) => {
+  if (path === foreignFolder)
+    throw Object.assign(new Error("EPERM: operation not permitted, chmod"), { code: "EPERM" });
+  return changeMode(path, mode);
+};
+
+const listFolder = fsPromises.readdir;
+let vanishingFolder: string | null = null;
+Object.assign(fsPromises, {
+  readdir: async (...parameters: Parameters<typeof listFolder>) => {
+    if (parameters[0] === vanishingFolder) rmSync(vanishingFolder, { recursive: true });
+    return listFolder(...parameters);
+  },
+});
+
 const { AgentLifecycleFailed, AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -53,6 +70,9 @@ const { LibraryFoldersStore } = await import("../src/backend/library-folders-sto
 const { callMcpServerTool } = await import("../src/backend/mcp-probe");
 const { NO_MCP_TOOL_RUNTIMES } = await import("../src/backend/mcp-provider-shapes");
 const { OpenBotMcpServer } = await import("../src/main/openbot-mcp-server");
+const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
+const { VaultService } = await import("../src/main/vault-service");
+const { VaultStore } = await import("../src/main/vault-store");
 
 const CALL_MARK = "DELETE-CALL";
 const HOLD_MARK = "HOLD-RELEASE";
@@ -92,7 +112,17 @@ const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const library = new LibraryFoldersStore(join(userData, "library-folders.json"));
+const vault = new VaultService({
+  store: new VaultStore(join(userData, "vault.json"), {
+    encrypt: (value) => Buffer.from(value, "utf8").reverse(),
+    decrypt: (value) => Buffer.from(value).reverse().toString("utf8"),
+  }),
+  canPersist: () => true,
+});
+await Effect.runPromise(vault.load());
+const apiKeys = new AgentApiKeys(join(userData, "agent-api-keys"), vault.items);
 const agents = new AgentService({
+  agentApiKeys: apiKeys,
   store,
   mailbox,
   browser: idleAgentBrowser,
@@ -583,6 +613,77 @@ try {
     exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
 
+  const deleteFromChat = async (label: string, agentId: string) => {
+    const cards = approvals.length;
+    const call = callFromChat(label, chief.id, [agentId]);
+    const card = await waitFor(`the card to ${label}`, () => approvals[cards]);
+    await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    const { text } = await call;
+    return { text, row: JSON.parse(text).results?.[0] };
+  };
+  const readOnlyFolder = (agentId: string, name: string) => {
+    const folder = join(agentFolder(agentId), "output", name);
+    mkdirSync(join(folder, "case"), { recursive: true });
+    writeFileSync(join(folder, "result.txt"), "result");
+    chmodSync(folder, 0o500);
+    return folder;
+  };
+
+  const racing = await profile("Read-only Output");
+  vanishingFolder = join(readOnlyFolder(racing.id, "locked"), "case");
+  const racingResult = await deleteFromChat("delete an agent with read-only folders", racing.id);
+  pass(
+    "An agent with read-only folders goes away also when one of its folders disappears during the delete",
+    racingResult.row?.ok === true &&
+      !exists(racing.id) &&
+      !existsSync(agentFolder(racing.id)) &&
+      !existsSync(vanishingFolder),
+    racingResult.text,
+  );
+  vanishingFolder = null;
+
+  const foreign = await profile("Foreign Folder");
+  foreignFolder = readOnlyFolder(foreign.id, "foreign");
+  const ownedFolders = ["before", "later"].map((name) => readOnlyFolder(foreign.id, name));
+  const foreignKey = join(userData, "agent-api-keys", ".vault", foreign.id, "SERVICE_TOKEN");
+  await Effect.runPromise(
+    vault.save({
+      kind: "apiKey",
+      id: null,
+      name: "SERVICE_TOKEN",
+      notes: "",
+      key: "e2e-delete-key-51c7",
+      agents: [foreign.id],
+    }),
+  );
+  await Effect.runPromise(apiKeys.syncVault(store.agentIds()));
+  assert.ok(existsSync(foreignKey));
+  const foreignResult = await deleteFromChat("delete an agent with a folder of another user", foreign.id);
+  pass(
+    "A folder of another user keeps the agent, and the result says that some files may be gone",
+    foreignResult.row?.ok === false &&
+      foreignResult.row.error === sourceText("error.agent.deleteFolderPartlyRefused") &&
+      exists(foreign.id) &&
+      existsSync(join(foreignFolder, "result.txt")) &&
+      ownedFolders.every((folder) => !existsSync(folder) || (statSync(folder).mode & 0o700) === 0o700),
+    foreignResult.text,
+  );
+  pass(
+    "An agent that stays after a failed delete keeps the key file that the user chose for it",
+    existsSync(foreignKey),
+  );
+  chmodSync(foreignFolder, 0o700);
+  foreignFolder = null;
+  const freedResult = await deleteFromChat("delete the agent again", foreign.id);
+  pass(
+    "The agent goes away after the folder of the other user is free",
+    freedResult.row?.ok === true &&
+      !exists(foreign.id) &&
+      !existsSync(agentFolder(foreign.id)) &&
+      !existsSync(dirname(foreignKey)),
+    freedResult.text,
+  );
+
   const refused = await profile("Refused Folder");
   const refusedFolder = join(agentFolder(refused.id), "tmp");
   mkdirSync(refusedFolder);
@@ -662,6 +763,8 @@ try {
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  if (foreignFolder !== null && existsSync(foreignFolder)) chmodSync(foreignFolder, 0o700);
+  if (vanishingFolder !== null && existsSync(vanishingFolder)) chmodSync(dirname(vanishingFolder), 0o700);
   await rm(root, { recursive: true, force: true });
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);

@@ -36,8 +36,10 @@ export const messages = {
   "mobile.channel.task.failed": "Gagal",
   "mobile.channel.task.paused": "Dijeda",
   "mobile.channel.task.resume": "Lanjutkan",
-  "mobile.channel.task.reassign": "Alihkan tugas",
+  "mobile.channel.task.reassign": "Alihkan",
   "mobile.channel.task.cancel": "Batalkan tugas",
+  "mobile.channel.task.confirmRequest":
+    "Ini membatalkan seluruh permintaan, bukan hanya tugas ini. Agen yang masih mengerjakannya akan berhenti, dan Anda tidak dapat melanjutkannya. Untuk mempertahankan pekerjaan lain, lanjutkan atau alihkan tugas ini.",
   "mobile.channel.task.assignmentLoop":
     "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -59,6 +61,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Gagal memulihkan saluran ini. Coba lagi.",
   "mobile.channel.chat.fallbackName": "Saluran",
   "mobile.channel.chat.deletedNotice": "Saluran dihapus. Hanya pratinjau.",
+  "mobile.channel.threads.draftNote": "Pesan pertama Anda memulai utas baru. Obrolan utama {name} tidak berubah.",
+  "mobile.channel.threads.archivedNotice": "Utas diarsipkan. Pulihkan untuk menulis lagi.",
+  "mobile.channel.threads.empty": "Belum ada utas. Ketuk + untuk memulai utas di saluran ini.",
+  "mobile.channel.threads.loadFailed": "Tidak dapat memuat utas saluran ini.",
   "mobile.channel.chat.waitBusy": "Menunggu - {name} sedang bekerja di {channel}",
   "mobile.channel.chat.waitFull": "Menunggu - {name} mulai saat ada tugas yang selesai",
   "mobile.channel.chat.waitPlace": "Menunggu - {name} mulai saat ada tempat kosong. Sedang bekerja: {working}",
@@ -66,6 +72,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Menunggu - {holder} menggunakan browser sebelum {name}",
   "mobile.channel.chat.waitLimit": "Menunggu - {name} mencapai batas penggunaan",
   "mobile.channel.chat.waitLimitReset": "Menunggu - {name} mencapai batas penggunaan hingga {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} menunggu {service}, yang tidak mengirim apa pun selama beberapa menit. Tunggu, atau hentikan pekerjaan.",
   "mobile.channel.chat.waitWork": "Menunggu - {name} mulai setelah pekerjaannya saat ini selesai",
   "mobile.channel.chat.waitStart": "Menunggu - {name} belum mulai",
   "mobile.channel.chat.waitRestart": "Menunggu - {name} dimulai ulang saat tugas yang berjalan selesai",
@@ -78,6 +86,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Mulai saat ada tugas yang selesai",
   "mobile.channel.chat.waitReasonFolder": "{holder} menggunakan folder {folder} dahulu",
   "mobile.channel.chat.waitReasonBrowser": "{holder} menggunakan browser dahulu",
+  "mobile.channel.chat.serviceSilentReason": "{service} tidak mengirim apa pun selama beberapa menit",
   "mobile.channel.chat.waitReasonWork": "Mulai setelah pekerjaan saat ini selesai",
   "mobile.channel.chat.waitReasonStart": "Belum mulai",
   "mobile.channel.chat.waitReasonRestart": "Dimulai ulang saat tugas yang berjalan selesai",

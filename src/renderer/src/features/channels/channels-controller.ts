@@ -9,13 +9,11 @@ import {
   type ChannelThreadCommand,
   channelAssignmentLimit,
   channelParallelLimit,
-  channelThreadTitle,
   closedChannelTaskSequences,
   earlierChannelMessages,
   mergeChannelTasks,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
 import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore, flush, onCleanup, onSettled, reconcile, snapshot, untrack } from "solid-js";
@@ -30,9 +28,11 @@ function takeOlderWindow(target: ChannelPage, source: ChannelPage): void {
   else target.oldestAt = source.oldestAt;
 }
 
-import { channelDraftId, forgetChannelDraftId } from "./channel-draft-ids";
+import { channelDraftId, createDraftThreadOnHost, forgetChannelDraftId } from "./channel-draft-ids";
 import type { ChannelFoldersMode } from "./channel-folders-port";
 import type { ChannelsPort } from "./channels-port";
+
+const MESSAGE_SEARCH_PAGES = 40;
 
 interface ChannelsState {
   channels: ChannelSummary[];
@@ -120,7 +120,7 @@ function channelAction(input: ChannelCommand, creating: boolean, page: ChannelPa
 }
 
 function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary {
-  const { unreadCount, activeTasks, openTasks, stoppedWork, lastMessage, threads } = summary;
+  const { unreadCount, activeTasks, openTasks, stoppedWork, failedWork, lastMessage, threads } = summary;
   return {
     ...channel,
     unreadCount,
@@ -128,6 +128,7 @@ function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary 
     lastMessage,
     ...(openTasks === undefined ? {} : { openTasks }),
     ...(stoppedWork === undefined ? {} : { stoppedWork }),
+    ...(failedWork === undefined ? {} : { failedWork }),
     ...(threads === undefined ? {} : { threads }),
   };
 }
@@ -213,6 +214,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   let reading: Promise<void> | null = null;
+  let readingList = false;
+  let readingThreads = false;
   let readAgain = false;
   let readAgainPage = false;
   let readAgainList = false;
@@ -235,11 +238,19 @@ export function createChannelsController(env: ChannelsEnvironment) {
       readAgainThreads ||= withThreads;
       return reading;
     }
+    const nextList = withList || (reading !== null && readingList);
+    const nextThreads = withThreads || (reading !== null && readingThreads);
+    const cancelGap = endWaitingGap;
+    endWaitingGap = null;
     const token = ++readToken;
     readStartedAt = Date.now();
-    const run = read(selectedOverride, withPage, withList, withThreads).finally(() => {
+    readingList = nextList;
+    readingThreads = nextThreads;
+    const run = read(selectedOverride, withPage, nextList, nextThreads).finally(() => {
       if (token !== readToken) return;
       reading = null;
+      readingList = false;
+      readingThreads = false;
       const settle = settleLaterRead;
       laterRead = null;
       settleLaterRead = null;
@@ -257,9 +268,12 @@ export function createChannelsController(env: ChannelsEnvironment) {
       } else settle?.();
     });
     reading = run;
+    cancelGap?.();
     return run;
   }
   function readAfterGap(gap: number, page: boolean, list: boolean, threads: boolean): void {
+    readingList = list;
+    readingThreads = threads;
     const held = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, gap);
       endWaitingGap = () => {
@@ -270,6 +284,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
       endWaitingGap = null;
       if (reading !== held) return;
       reading = null;
+      readingList = false;
+      readingThreads = false;
       if (disposed) return;
       const withPage = page || readAgainPage;
       const withList = list || readAgainList;
@@ -487,19 +503,15 @@ export function createChannelsController(env: ChannelsEnvironment) {
         startPageLoad(state, !kept);
       }),
     );
-    await refresh(channelId);
+    await refresh(channelId, true, false, false);
   }
   async function createDraftThread(draft: ChannelThreadDraft, text: string): Promise<void> {
-    const title = channelThreadTitle(plainTaskTitle(text)) || currentText().t("conversation.threads.new");
     const { id: threadId, parentChannelId } = draft;
-    await env.port().agent.channelThreadCommand?.({
-      type: "create",
-      operationId: crypto.randomUUID(),
-      threadId,
-      channelId: parentChannelId,
-      title,
-    });
-    forgetChannelDraftId(parentChannelId);
+    const title = await createDraftThreadOnHost(
+      env.port().agent.channelThreadCommand,
+      { threadId, parentChannelId },
+      text,
+    );
     const now = new Date().toISOString();
     flush(() =>
       setState((state) => {
@@ -763,6 +775,19 @@ export function createChannelsController(env: ChannelsEnvironment) {
           if (state.olderLoadingId === channelId) state.olderLoadingId = null;
         });
     }
+  }
+  async function openMessage(channelId: string, messageId: string): Promise<boolean> {
+    const account = env.scopeKey();
+    const shown = () => !disposed && account === env.scopeKey() && state.selectedId === channelId;
+    const found = () => !!state.page?.messages.some((message) => message.id === messageId);
+    await open(channelId);
+    for (let page = 0; page < MESSAGE_SEARCH_PAGES && shown() && !found(); page += 1) {
+      const cursor = state.page?.olderCursor;
+      await loadOlder();
+      flush();
+      if (state.page?.olderCursor === cursor) break;
+    }
+    return shown() && found();
   }
   createEffect(
     () => ({ scope: env.scopeKey(), supported: supported() }),
@@ -1061,6 +1086,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     laterSentMessage,
     perform,
     loadOlder,
+    openMessage,
     close: () => {
       env.writeSelection(null);
       const current = state.page;

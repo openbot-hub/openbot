@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro の dist/ は実際のディレクトリである必要があります。",
   "error.site.astroDistOutside": "Astro の dist/ はプロジェクトのディレクトリ内にある必要があります。",
   "error.site.directoryOutsideRoot": "サイトのディレクトリはソースのルート内にある必要があります。",
-  "error.site.siteTooLarge": "サイトが 10 MB の上限を超えています。",
+  "error.site.siteTooLarge": "サイトが 25 MB の上限を超えています。",
   "error.site.missingIndex": "サイトのルートには index.html が必要です。",
   "error.site.symlink": "シンボリックリンクは使用できません: {name}",
   "error.site.unsupportedEntry": "対応していないサイトの項目です: {name}",
@@ -26,7 +26,7 @@ export const messages = {
   "error.site.secretFile": "認証情報、秘密鍵、サーバーのソースは使用できません: {path}",
   "error.site.fileType": "この種類のファイルは使用できません: {path}",
   "error.site.fileOutsideRoot": "サイトのファイルはソースのルート内にある必要があります: {path}",
-  "error.site.fileTooLarge": "10 MB の上限を超えるファイルがあります: {path}",
+  "error.site.fileTooLarge": "25 MB の上限を超えるファイルがあります: {path}",
   "error.site.uploadReleased":
     "OpenBot がサイトの枠を解放しました。次の公開時には新たにアップロードを開始します。{reason}",
   "error.site.uploadUnconfirmed":
@@ -39,8 +39,8 @@ export const messages = {
     other:
       "このサーバーは有効なサイトの上限（{count} 件）に達しています。別のサイトを公開するには、サイトを削除するか、サイト数の多いプランのクラウドサーバーを使ってください。",
   },
-  "error.site.sharedLimit":
-    "プランのないアカウントのサーバーはアクティブなサイトを共有しており、すべて使用中です。ここでサイトを公開するには、これらのサーバーのいずれかでサイトを削除するか、ライセンスにユーザーを追加するか、より多くのサイトを含むプランのクラウドサーバーを使用してください。",
+  "error.site.sharedLimitLicensed":
+    "プランのないアカウントのサーバーはアクティブなサイトを共有しており、すべて使用中です。ここでサイトを公開するには、これらのサーバーのいずれかでサイトを削除するか、より多くのサイトを含むプランのクラウドサーバーを使用してください。",
   "error.site.accountLimit":
     "アカウントのすべてのサーバーにあるアクティブなサイトが上限に達しています: {count}。別のサイトを公開するには、サイトを削除してください。",
   "error.site.unlinkedLimit": {

@@ -1,9 +1,12 @@
+import { AVATAR_COLOR_PRESETS, avatarDefaultSeed } from "@openbot/brand/bloub-avatar";
 import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
   type BrowserProfileSummary,
   type BrowserProxyComputer,
   type BrowserProxySummary,
+  type BrowserServerComputer,
+  type BrowserServerComputerState,
   type ClientAgentModelOption,
   type ClientAgentSummary,
   type HostStatus,
@@ -21,6 +24,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { ServerBrowserProfilesOptions } from "../src/features/browser/ServerBrowserProfilesPanel";
 import { desktopEmailHost } from "../src/features/email/email-port";
+import { createHostedSiteApps } from "../src/features/servers/hosted-site-apps";
 import { OwnerTransferPrompt } from "../src/features/servers/OwnerTransferPrompt";
 import type { ServerAuditOptions } from "../src/features/servers/ServerAuditSection";
 import type { OwnerTransferCalls } from "../src/features/servers/ServerOwnerTransferSection";
@@ -30,11 +34,13 @@ import {
   STORY_AGENT_STATUS,
   STORY_AGENT_SUMMARIES,
   STORY_HOST_STATUS,
-  STORY_HOSTED_SITES,
   STORY_MODELS,
   STORY_PRESENCE,
   STORY_SERVER_AUDIT_ENTRIES,
+  STORY_SHARED_SITES,
 } from "../src/preview/fixtures";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
+import { createMockRunners } from "../src/preview/mock-runners";
 import { MANY_AGENTS } from "./marketplace-story-support";
 import {
   ServerSettingsStory,
@@ -141,6 +147,10 @@ export const EmailSetting: Story = {
   args: { initialSection: "general", email: desktopEmailHost(STORY_LOCAL_SERVER.id) },
 };
 
+export const Sharing: Story = {
+  args: { initialSection: "sharing", runner: createMockRunners() },
+};
+
 export const ActionError: Story = {
   args: {
     loadError: "The server did not respond. Check the connection and try again.",
@@ -177,14 +187,18 @@ export const RemoteMember: Story = {
   },
 };
 
+const sitesMock = createMockOpenBot({ sharedSites: STORY_SHARED_SITES }).api;
+
 export const Sites: Story = {
   args: {
     initialSection: "sites",
     hostedSites: {
-      api: {
-        list: async () => ({ sites: STORY_HOSTED_SITES.map((site) => ({ ...site })), limit: 3, used: 2 }),
-        delete: fn(async () => undefined),
-      },
+      api: sitesMock.hostedSites,
+      apps: createHostedSiteApps(() => STORY_SHARED_SITES[0]?.agentId, true, "local", {
+        share: sitesMock.gameStudio.share,
+        exploreHost: sitesMock.gameStudio.exploreHost,
+        app: sitesMock.gameStudio.app,
+      }),
       onOpenSite: fn(),
     },
   },
@@ -226,10 +240,18 @@ interface StoryComputers {
   sharing: boolean;
 }
 
+const STORY_SERVER_COMPUTER: BrowserServerComputer = {
+  memberId: "member-you",
+  name: "You",
+  online: true,
+  mine: true,
+};
+
 function storyBrowserProfiles(
   initial: readonly BrowserProfileSummary[],
   initialProxies: readonly BrowserProxySummary[] = [],
   initialComputers?: StoryComputers,
+  initialServerComputer?: BrowserServerComputerState,
 ): ServerBrowserProfilesOptions {
   const [state, setState] = createStore<{
     profiles: BrowserProfileSummary[] | undefined;
@@ -237,6 +259,7 @@ function storyBrowserProfiles(
     proxies: BrowserProxySummary[] | undefined;
     computers: BrowserProxyComputer[] | undefined;
     sharing: boolean | undefined;
+    serverComputer: BrowserServerComputerState | undefined;
   }>({
     profiles: initial.map((profile) => ({ ...profile, agentIds: [...profile.agentIds] })),
     proxies: initialProxies.map((proxy) => ({ ...proxy, profileIds: [...proxy.profileIds] })),
@@ -245,6 +268,7 @@ function storyBrowserProfiles(
       profileIds: [...computer.profileIds],
     })),
     sharing: initialComputers?.sharing,
+    serverComputer: initialServerComputer,
     sharedAgentIds: ["chief", "research", "sales", "writer", "support"].filter(
       (agentId) => !initial.some((profile) => profile.agentIds.includes(agentId)),
     ),
@@ -327,6 +351,10 @@ function storyBrowserProfiles(
           draft.computers = draft.computers?.filter((computer) => computer.id !== proxyId);
         }),
       setProfileProxy: async (profileId, proxyId) => setState((draft) => assignStoryProxy(draft, profileId, proxyId)),
+      setServerComputer: async (on) =>
+        setState((draft) => {
+          draft.serverComputer = { computer: on ? { ...STORY_SERVER_COMPUTER } : null };
+        }),
       setSharing: async (sharing, assignTo) =>
         setState((draft) => {
           draft.sharing = sharing;
@@ -419,6 +447,40 @@ export const BrowserProfilesWithComputers: Story = {
           computers: STORY_BROWSER_COMPUTERS,
           sharing: false,
         }),
+      }}
+    />
+  ),
+};
+
+export const BrowserProfilesAllAgentsOff: Story = {
+  args: { initialSection: "browser-profiles", server: STORY_REMOTE_SERVER },
+  render: (args) => (
+    <ServerSettingsStory
+      settings={{
+        ...args,
+        browserProfiles: storyBrowserProfiles(
+          STORY_BROWSER_PROFILES,
+          STORY_BROWSER_PROXIES,
+          { computers: [], sharing: false },
+          { computer: null },
+        ),
+      }}
+    />
+  ),
+};
+
+export const BrowserProfilesAllAgentsOn: Story = {
+  args: { initialSection: "browser-profiles", server: STORY_REMOTE_SERVER },
+  render: (args) => (
+    <ServerSettingsStory
+      settings={{
+        ...args,
+        browserProfiles: storyBrowserProfiles(
+          STORY_BROWSER_PROFILES,
+          STORY_BROWSER_PROXIES,
+          { computers: STORY_BROWSER_COMPUTERS, sharing: true },
+          { computer: STORY_SERVER_COMPUTER },
+        ),
       }}
     />
   ),
@@ -789,10 +851,23 @@ const STORY_MODEL_MIX: ReadonlyArray<Pick<ClientAgentSummary, "provider" | "mode
   { provider: "grok", model: "grok-4.7", reasoningEffort: "medium" },
 ];
 
-function storyAgentModels(): NonNullable<ServerSettingsModalProps["agentDefaults"]> {
-  const agents = MANY_AGENTS.map((agent, index) => ({
+const STORY_AGENT_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2f6f5e"/><circle cx="32" cy="32" r="16" fill="#f4d58d"/></svg>',
+)}`;
+
+const STORY_AVATAR_MIX: ReadonlyArray<(agentId: string) => Partial<ClientAgentSummary>> = [
+  (agentId) => ({ avatarSeed: avatarDefaultSeed(agentId, "glow"), avatarHue: null }),
+  () => ({ avatarHue: null, avatarColor: AVATAR_COLOR_PRESETS.grey }),
+  (agentId) => ({ avatarSeed: avatarDefaultSeed(agentId, "flat") }),
+  () => ({ avatarUrl: STORY_AGENT_PICTURE }),
+  () => ({ avatarHue: null }),
+];
+
+function storyAgentModels(mixedAvatars = false): NonNullable<ServerSettingsModalProps["agentDefaults"]> {
+  const agents = MANY_AGENTS.slice(0, mixedAvatars ? 20 : undefined).map((agent, index) => ({
     ...agent,
     ...STORY_MODEL_MIX[index % STORY_MODEL_MIX.length],
+    ...(mixedAvatars ? STORY_AVATAR_MIX[index % STORY_AVATAR_MIX.length]?.(agent.id) : {}),
   }));
   return {
     listAgents: async () => agents.map((agent) => ({ ...agent })),
@@ -801,9 +876,15 @@ function storyAgentModels(): NonNullable<ServerSettingsModalProps["agentDefaults
         getStatus: async () => STORY_AGENT_STATUS,
         listModels: async () => [STORY_NEWEST_MODEL, ...STORY_MODELS],
         listAgents: async () => agents.map((agent) => ({ ...agent })),
-        updateAgent: async ({ agentId, provider, model, reasoningEffort }) => {
-          const agent = agents.find((item) => item.id === agentId);
+        updateAgent: async (change) => {
+          const agent = agents.find((item) => item.id === change.agentId);
           if (!agent) return;
+          if ("avatarSeed" in change) {
+            const { avatarSeed, avatarHue = agent.avatarHue } = change;
+            Object.assign(agent, { avatarSeed, avatarHue });
+            return;
+          }
+          const { provider, model, reasoningEffort } = change;
           if (provider && model) Object.assign(agent, { provider, model });
           if (reasoningEffort) agent.reasoningEffort = reasoningEffort;
         },
@@ -816,6 +897,15 @@ export const AgentModels: Story = {
   render: (args) => (
     <>
       <ServerSettingsStory settings={{ ...args, initialSection: "agents", agentDefaults: storyAgentModels() }} />
+      <Toaster />
+    </>
+  ),
+};
+
+export const MixedAvatarStyles: Story = {
+  render: (args) => (
+    <>
+      <ServerSettingsStory settings={{ ...args, initialSection: "agents", agentDefaults: storyAgentModels(true) }} />
       <Toaster />
     </>
   ),

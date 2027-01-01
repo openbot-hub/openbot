@@ -9,7 +9,7 @@ import { writeFileAtomically } from "../../backend/atomic-json-file";
 import type { SecretStorageCipher } from "../secret-storage-cipher";
 import type { ReadMessage } from "./email-read";
 
-const FILE_FORMAT = 5;
+const FILE_FORMAT = 7;
 const FILE_SUFFIX = ".bin";
 const FILE_CONCURRENCY = 4;
 const ENTRY_OVERHEAD_BYTES = 256;
@@ -230,7 +230,12 @@ function isVersionRecord(value: unknown): value is Record<string, string | null>
 }
 
 function isRead(value: unknown): value is Omit<ReadMessage, "message"> & { message: unknown } {
-  return isDynamicRecord(value) && (value.messageId === null || isString(value.messageId)) && isNumber(value.at);
+  return (
+    isDynamicRecord(value) &&
+    (value.messageId === null || isString(value.messageId)) &&
+    (value.parents === undefined || (Array.isArray(value.parents) && value.parents.every(isString))) &&
+    isNumber(value.at)
+  );
 }
 
 function decodeThread(value: unknown): SavedThread | null {
@@ -248,7 +253,7 @@ function decodeThread(value: unknown): SavedThread | null {
     folders,
     reads: reads.flatMap((read, index) => {
       const message = thread.messages[index];
-      return message ? [{ message, messageId: read.messageId, at: read.at }] : [];
+      return message ? [{ message, messageId: read.messageId, parents: read.parents, at: read.at }] : [];
     }),
     validity,
     versions,

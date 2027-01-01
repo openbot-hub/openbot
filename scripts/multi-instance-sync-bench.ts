@@ -276,12 +276,14 @@ async function measureStartupSnapshots() {
     onMachineAlert: ignore,
     onLiveVoice: ignore,
     onGeminiLive: ignore,
+    onLayeredVoice: ignore,
     onClientComputerCommand: ignore,
     onOffline: ignore,
     onChanged: ignore,
     onEventsOpen: ignore,
     onEventsClosed: ignore,
     onSync: ignore,
+    onSpokenReply: ignore,
   };
   const stream = new RemoteEventStream(options);
   await Effect.runPromise(stream.refreshRuntimeSnapshots());
@@ -316,6 +318,7 @@ function measureIpcEvents() {
     getFormat: () => createFormat("en"),
     desktopNotificationsEnabled: () => false,
     notificationPreviewEnabled: () => false,
+    agentPicture: () => null,
     ownAgentNotificationLevels: () => new Map(),
     ownNotificationRules: () => null,
   });

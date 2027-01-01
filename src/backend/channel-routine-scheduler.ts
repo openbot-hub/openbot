@@ -14,8 +14,10 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { failedRunReason } from "./agent/delivery-content";
+import { type OutsideWorkAccess, OutsideWorkMarks, onlyPausesRoutine } from "./agent/outside-work-marks";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
 import type { RoutineTriggerAccess } from "./agent/routine-scheduler";
+import type { StartedRoutineRun } from "./agent/work-origin";
 import { ChannelRoutineStore } from "./channel-routine-store";
 import type { ChannelService } from "./channel-service";
 import { BusyDatabasePeriods, isDatabaseBusy } from "./database/busy-database";
@@ -47,6 +49,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   readonly #channels: ChannelService;
   readonly #hooks: ChannelRoutineHooks;
   readonly #routines: ChannelRoutineStore;
+  readonly #outsideWork: OutsideWorkMarks;
   readonly #issuing = new Set<string>();
   readonly #waitingRuns = new Map<string, ChannelRoutineRun>();
   readonly #refusedRuns = new Map<string, RefusedChannelRun>();
@@ -56,6 +59,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     this.#channels = options.channels;
     this.#hooks = options.hooks;
     this.#routines = new ChannelRoutineStore(options.channels.store.database);
+    this.#outsideWork = new OutsideWorkMarks(options.channels.store.database);
   }
 
   list(channelId: string): ChannelRoutine[] {
@@ -84,14 +88,27 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     );
   }
 
-  create(input: CreateChannelRoutineInput): ChannelRoutine {
-    const routine = this.#routines.create({ ...input, channelId: this.#requireChannel(input.channelId) });
+  create(input: CreateChannelRoutineInput, { outsideWork }: OutsideWorkAccess = {}): ChannelRoutine {
+    const routine = this.#outsideWork.save(
+      "channel-routine",
+      outsideWork,
+      () => this.#routines.create({ ...input, channelId: this.#requireChannel(input.channelId) }),
+      ({ id }) => id,
+    );
     this.#changed(routine.channelId);
     return routine;
   }
 
-  update(input: UpdateChannelRoutineInput & { timezone?: string }): ChannelRoutine {
-    const routine = this.#routines.update({ ...input, channelId: this.#requireChannel(input.channelId) });
+  update(
+    input: UpdateChannelRoutineInput & { timezone?: string },
+    { outsideWork }: OutsideWorkAccess = {},
+  ): ChannelRoutine {
+    const routine = this.#outsideWork.save(
+      "channel-routine",
+      outsideWork && !onlyPausesRoutine(input),
+      () => this.#routines.update({ ...input, channelId: this.#requireChannel(input.channelId) }),
+      ({ id }) => id,
+    );
     this.#changed(routine.channelId);
     return routine;
   }
@@ -186,8 +203,18 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return run !== null && quietRoutineRun(run);
   }
 
+  startedRun(requestMessageId: string): StartedRoutineRun | null {
+    const run = this.#routines.runForRequest(requestMessageId);
+    return run && { source: run.source, outsideWork: this.#outsideWork.has("channel-routine", run.routineId) };
+  }
+
   scheduledRun(requestMessageId: string): boolean {
     return this.#routines.runForRequest(requestMessageId)?.kind === "scheduled";
+  }
+
+  timezoneForRequest(requestMessageId: string): string | undefined {
+    const run = this.#routines.runForRequest(requestMessageId);
+    return run ? this.#routines.getRecord(run.channelId, run.routineId)?.timezone : undefined;
   }
 
   skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {

@@ -2,8 +2,11 @@ import {
   type AgentBackupModels,
   parseSetAgentDefaultChoiceInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBuiltinMemoryInput,
+  parseUpdateAgentCompactionSizeInput,
+  parseUpdateAgentCyberAccessInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -17,6 +20,7 @@ import {
   withAgentBackupSwitchPercent,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -27,6 +31,8 @@ import {
   AGENT_BUILTIN_MEMORY_CAPABILITY,
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -37,6 +43,7 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -61,7 +68,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { AgentNotFoundError } from "../agent-admin-settings";
 import { MemorySourceAccountError } from "../agent-host-settings";
 import { EmailError } from "../email/email-operations";
-import type { TeamApiAdmin } from "./dependencies";
+import type { TeamApiAdmin, TeamApiProviderAccounts } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -114,9 +121,16 @@ export async function routeAgentHostSettings(
   const body = await readJson(request);
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
-    if (read) return json(200, settings.read(stringField(body, "agentId")));
+    const withLevel = (value: ReturnType<typeof settings.read>) => {
+      if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return value;
+      const { automationLevel: _omitted, ...rest } = value;
+      return rest;
+    };
+    if (read) return json(200, withLevel(settings.read(stringField(body, "agentId"))));
     const input = parsedInput(parseUpdateAgentHostSettingsInput, body, "Invalid agent settings update.");
-    return json(200, await runCauseEffect(settings.update(input)));
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+    return json(200, withLevel(await runCauseEffect(settings.update(input))));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;
@@ -241,6 +255,54 @@ export async function routeAgentPlanCard(
     if (read) return json(200, settings.readPlanCard(stringField(body, "agentId")));
     const input = parsedInput(parseUpdateAgentPlanCardInput, body, "Invalid plan card setting.");
     return json(200, await runCauseEffect(settings.updatePlanCard(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentAutoContinue(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_AUTO_CONTINUE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readAutoContinue(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentAutoContinueInput, body, "Invalid auto continue setting.");
+    return json(200, await runCauseEffect(settings.updateAutoContinue(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentCompactionSize(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const read = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_COMPACTION_SIZE_ROUTES.update;
+  if (!read && !update) return "unmatched";
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  requireAdmin(member);
+  const body = await readJson(request);
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  try {
+    if (read) return json(200, settings.readCompactionSize(stringField(body, "agentId")));
+    const input = parsedInput(parseUpdateAgentCompactionSizeInput, body, "Invalid agent compaction size.");
+    return json(200, await runCauseEffect(settings.updateCompactionSize(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;
@@ -385,6 +447,40 @@ export async function routeAgentSpeed(
   }
 }
 
+export async function routeAgentCyberAccess(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  accounts: TeamApiProviderAccounts | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const models = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.models;
+  const accountModels = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.accountModels;
+  const read = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.update;
+  if (!models && !accountModels && !read && !update) return "unmatched";
+  if (accountModels) {
+    if (!accounts) throw new HttpError(400, sourceText("error.team.providersUnsupported"));
+    requireAdmin(member);
+    return json(200, accounts.cyberAccess());
+  }
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  const body = await readJson(request);
+  if (models) return json(200, { models: settings.listCyberAccessModels() });
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  const agentId = stringField(body, "agentId");
+  requireAgentLevel(context, agentId, read ? "view" : "manage");
+  try {
+    if (read) return json(200, settings.readCyberAccessProgram(agentId));
+    const input = parsedInput(parseUpdateAgentCyberAccessInput, body, "Invalid Daybreak setting.");
+    return json(200, await runCauseEffect(settings.updateCyberAccessProgram(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
 export async function routeModelSteering(
   context: TeamApiRequestContext,
   admin: TeamApiAdmin | undefined,
@@ -416,16 +512,26 @@ export async function routeAgentDefaults(
     throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  const visible = (overview: ReturnType<typeof settings.read>) => ({
-    ...overview,
-    agents: overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId)),
-  });
+  const visible = (overview: ReturnType<typeof settings.read>) => {
+    const agents = overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId));
+    if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return { ...overview, agents };
+    const { automationLevel: _omitted, ...defaults } = overview.defaults;
+    return {
+      ...overview,
+      defaults,
+      agents: agents.map(({ automationLevel: _level, ...agent }) => agent),
+    };
+  };
   if (read) return json(200, visible(settings.read()));
   if (update) {
     const input = parsedInput(parseUpdateAgentDefaultsInput, body, "Invalid agent defaults.");
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
     return json(200, visible(await runCauseEffect(settings.update(input))));
   }
   const input = parsedInput(parseSetAgentDefaultChoiceInput, body, "Invalid agent default choice.");
+  if (input.choice === "view" && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+    throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   if (input.agentIds.some((agentId) => hiddenAgentIds.has(agentId)))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   try {

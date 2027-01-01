@@ -42,9 +42,11 @@ export const messages = {
   "mobile.channel.task.task": "مهمة",
   "mobile.channel.task.failed": "فشلت",
   "mobile.channel.task.paused": "متوقفة مؤقتًا",
-  "mobile.channel.task.resume": "استئناف",
-  "mobile.channel.task.reassign": "إعادة التعيين",
+  "mobile.channel.task.resume": "متابعة",
+  "mobile.channel.task.reassign": "إعادة الإسناد",
   "mobile.channel.task.cancel": "إلغاء المهمة",
+  "mobile.channel.task.confirmRequest":
+    "سيؤدي هذا إلى إلغاء الطلب بالكامل، وليس هذه المهمة فقط. سيتوقف الوكلاء الذين ما زالوا يعملون عليه، ولن يمكنك متابعته. للاحتفاظ ببقية العمل، تابع هذه المهمة أو أعد إسنادها.",
   "mobile.channel.task.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -65,6 +67,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "تعذّرت استعادة هذه القناة. حاول مرة أخرى.",
   "mobile.channel.chat.fallbackName": "قناة",
   "mobile.channel.chat.deletedNotice": "قناة محذوفة. للمعاينة فقط.",
+  "mobile.channel.threads.draftNote": "رسالتك الأولى تبدأ سلسلة جديدة. لا تتغير الدردشة الرئيسية في {name}.",
+  "mobile.channel.threads.archivedNotice": "سلسلة مؤرشفة. استعدها للكتابة مجددًا.",
+  "mobile.channel.threads.empty": "لا توجد سلاسل بعد. اضغط + لبدء سلسلة في هذه القناة.",
+  "mobile.channel.threads.loadFailed": "تعذّر تحميل سلاسل هذه القناة.",
   "mobile.channel.chat.waitBusy": "في الانتظار - {name} يعمل في {channel}",
   "mobile.channel.chat.waitFull": "في الانتظار - يبدأ {name} عند انتهاء مهمة قيد التشغيل",
   "mobile.channel.chat.waitPlace": "في الانتظار - يبدأ {name} عندما يتوفر مكان. يعمل الآن: {working}",
@@ -72,6 +78,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "في الانتظار - يستخدم {holder} المتصفح قبل {name}",
   "mobile.channel.chat.waitLimit": "في الانتظار - وصل {name} إلى حد الاستخدام",
   "mobile.channel.chat.waitLimitReset": "في الانتظار - وصل {name} إلى حد الاستخدام حتى {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "ينتظر {name} {service} الذي لم يرسل أي شيء منذ عدة دقائق. انتظر، أو أوقف العمل.",
   "mobile.channel.chat.waitWork": "في الانتظار - يبدأ {name} عند انتهاء عمله الحالي",
   "mobile.channel.chat.waitStart": "في الانتظار - لم يبدأ {name} بعد",
   "mobile.channel.chat.waitRestart": "في الانتظار - يُعاد تشغيل {name} بعد انتهاء المهام الجارية",
@@ -84,6 +92,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "يبدأ عند انتهاء مهمة قيد التشغيل",
   "mobile.channel.chat.waitReasonFolder": "يستخدم {holder} المجلد {folder} أولًا",
   "mobile.channel.chat.waitReasonBrowser": "يستخدم {holder} المتصفح أولًا",
+  "mobile.channel.chat.serviceSilentReason": "لم يرسل {service} أي شيء منذ عدة دقائق",
   "mobile.channel.chat.waitReasonWork": "يبدأ عند انتهاء عمله الحالي",
   "mobile.channel.chat.waitReasonStart": "لم يبدأ بعد",
   "mobile.channel.chat.waitReasonRestart": "يُعاد تشغيله بعد انتهاء المهام الجارية",

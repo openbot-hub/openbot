@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, AVATAR_HUES } from "@openbot/contracts/ipc";
 import { UI_API_KEY_SCOPE_FIELD_ID, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -110,6 +110,7 @@ interface ChannelToolArgs {
   query?: string;
   hue?: number;
   key?: string;
+  confirm?: string;
   quote?: string;
 }
 
@@ -257,12 +258,21 @@ try {
     imagePath: "channel.png",
   });
   pass("An icon and an image together are refused", !both.success && both.text.includes("not both"), both.text);
-  const badHue = await callFromChat("create with an unknown hue", lead.id, "create_channel", {
-    name: "launch",
-    memberAgentIds: [lead.id],
-    icon: { name: "megaphone", hue: 31 },
-  });
-  pass("An unknown hue is refused", !badHue.success && channelCount() === 0, badHue.text);
+  for (const hue of [200, 205]) {
+    const badHue = await callFromChat(`create with the unknown hue ${hue}`, lead.id, "create_channel", {
+      name: "launch",
+      memberAgentIds: [lead.id],
+      icon: { name: "megaphone", hue },
+    });
+    pass(
+      `The unknown hue ${hue} is refused with the accepted colors`,
+      !badHue.success &&
+        AVATAR_HUES.every((accepted) => new RegExp(`\\b${accepted} [a-z]+`).test(badHue.text)) &&
+        !badHue.text.includes("null") &&
+        channelCount() === 0,
+      badHue.text,
+    );
+  }
   const miscopied = await callFromChat("create with a miscopied member id", lead.id, "create_channel", {
     name: "launch",
     memberAgentIds: [lead.id, tester.id.slice(0, -1)],
@@ -358,6 +368,19 @@ try {
     iconAgain.text,
   );
 
+  const badIcon = await callFromChat("set an icon with an unknown hue", lead.id, "update_channel", {
+    channelId,
+    icon: { name: "star", hue: 205 },
+  });
+  pass(
+    "An update with an unknown hue names the accepted colors and keeps the icon",
+    !badIcon.success &&
+      badIcon.text.includes("215 blue") &&
+      channelOf(channelId).icon?.name === "code" &&
+      channelOf(channelId).icon?.hue === 245,
+    badIcon.text,
+  );
+
   const noLead = await callFromChat("remove the lead", lead.id, "update_channel", {
     channelId,
     removeMemberAgentIds: [writer.id],
@@ -410,6 +433,16 @@ try {
     name: "x",
   });
   pass("An unknown channel is refused", !unknown.success && unknown.text.includes("list_channels"), unknown.text);
+  const nearId = `${channelId.slice(0, 20)}${channelId[20] === "4" ? "7" : "4"}${channelId.slice(21)}`;
+  const near = await callFromChat("update a near channel ID", lead.id, "update_channel", {
+    channelId: nearId,
+    name: "x",
+  });
+  pass(
+    "A near channel ID names the channel and changes nothing",
+    !near.success && near.text.includes(`has the ID ${channelId}`) && channelOf(channelId).name !== "x",
+    near.text,
+  );
 
   const savedText = { name: channelOf(channelId).name, title: channelOf(channelId).title };
   const astralName = `🏭${"x".repeat(79)}`;
@@ -743,43 +776,96 @@ try {
   );
   const formArgs = { name: "FORM_TOKEN", title: "Form token" };
   const formKey = "e2e-form-key-6369-b2";
-  const promptsBefore = prompts.length;
-  const fromForm = await fromChannel(
-    "request a key in a channel task",
-    "request_api_key",
-    formArgs,
-    PERSON,
-    undefined,
-    async () => {
-      const prompt = await waitFor("the key form", () =>
-        prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
-      );
-      const spec = apiKeyFormSpec({ ...formArgs, vault: true });
-      assert.ok(spec?.type === "form", "the router would refuse this form");
-      const scope = spec.fields?.find((field) => field.id === UI_API_KEY_SCOPE_FIELD_ID)?.value;
-      const values = {
-        [API_KEY_FIELD_ID]: formKey,
-        ...(scope === undefined ? {} : { [UI_API_KEY_SCOPE_FIELD_ID]: scope }),
-      };
-      await runCauseEffect(
-        agents.respondToPrompt({
-          requestId: prompt.requestId,
-          answers: uiBlockAnswersFromResponse(spec, { actionId: "submit", values }),
-        }),
-      );
-    },
-  );
+  const requestWithForm = (args: { name: string; title: string; replace?: boolean }, key: string) => {
+    const promptsBefore = prompts.length;
+    return fromChannel(
+      `request ${args.name} in a channel task`,
+      "request_api_key",
+      args,
+      PERSON,
+      undefined,
+      async () => {
+        const prompt = await waitFor("the key form", () =>
+          prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
+        );
+        const spec = apiKeyFormSpec({ ...args, vault: true });
+        assert.ok(spec?.type === "form", "the router would refuse this form");
+        const scope = spec.fields?.find((field) => field.id === UI_API_KEY_SCOPE_FIELD_ID)?.value;
+        const values = {
+          [API_KEY_FIELD_ID]: key,
+          ...(scope === undefined ? {} : { [UI_API_KEY_SCOPE_FIELD_ID]: scope }),
+        };
+        await runCauseEffect(
+          agents.respondToPrompt({
+            requestId: prompt.requestId,
+            answers: uiBlockAnswersFromResponse(spec, { actionId: "submit", values }),
+          }),
+        );
+      },
+    );
+  };
+  const fromForm = await requestWithForm(formArgs, formKey);
   pass(
     "request_api_key shows its form in a channel task, and the answer saves the key to the Vault",
     fromForm.success && vaultKey("FORM_TOKEN") === formKey && !fromForm.text.includes(formKey),
     fromForm.text,
   );
 
+  const promptsBeforeSaved = prompts.length;
+  const savedAgain = await callFromChat("request a saved key", lead.id, "request_api_key", {
+    name: "ENV_TOKEN",
+    title: "Env token",
+  });
+  pass(
+    "request_api_key opens no form for a saved key, and gives its path and the reason (#45938)",
+    savedAgain.success &&
+      savedAgain.text.includes('"status":"already_saved"') &&
+      savedAgain.text.includes("replace: true") &&
+      !savedAgain.text.includes(envKey) &&
+      prompts.length === promptsBeforeSaved &&
+      vaultKey("ENV_TOKEN") === envKey,
+    savedAgain.text,
+  );
+  const changedEnvKey = "e2e-env-key-45938-new";
+  const changedByForm = await requestWithForm({ name: "ENV_TOKEN", title: "Env token", replace: true }, changedEnvKey);
+  pass(
+    "request_api_key with replace: true shows the form and changes the saved key (#45938)",
+    changedByForm.success &&
+      changedByForm.text.includes('"status":"saved"') &&
+      vaultKey("ENV_TOKEN") === changedEnvKey &&
+      !changedByForm.text.includes(changedEnvKey),
+    changedByForm.text,
+  );
+
   const saveOwnKey = (name: string, key: string) =>
     runCauseEffect(vault.items.saveApiKey({ name, key }, { id: lead.id, name: lead.name }, true));
   await saveOwnKey("FORM_TOKEN", "e2e-own-key-35833-d4");
+  const listedOverShared = await callFromChat("list an own key over a shared key", lead.id, "list_api_keys", {});
+  const refusedOverShared = await callFromChat("remove one of two keys", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+  });
+  const guessedOverShared = await callFromChat("guess the word for one of two keys", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+    confirm: "FORM_TOKEN",
+  });
+  const confirmWord = /confirm: \\"([^"\\]+)\\"/.exec(refusedOverShared.text)?.[1];
+  pass(
+    "With an own key and a Vault key of one name, the list shows both, and a removal by name deletes nothing (#46224)",
+    listedOverShared.text.split("The Vault also has a key with this name").length === 2 &&
+      !refusedOverShared.success &&
+      refusedOverShared.text.includes("Nothing was deleted") &&
+      confirmWord !== undefined &&
+      !listedOverShared.text.includes(confirmWord) &&
+      !guessedOverShared.success &&
+      guessedOverShared.text === refusedOverShared.text &&
+      refusedOverShared.text.includes("Server settings > Vault") &&
+      vaultKey("FORM_TOKEN") === "e2e-own-key-35833-d4" &&
+      vault.items.sharedApiKeys().some((key) => key.name === "FORM_TOKEN" && key.value === formKey),
+    `${listedOverShared.text}\n${refusedOverShared.text}`,
+  );
   const removedOverShared = await callFromChat("remove an own key over a shared key", lead.id, "remove_api_key", {
     name: "FORM_TOKEN",
+    confirm: confirmWord ?? "",
   });
   pass(
     "Removing an own key says that a Vault key with the same name remains (#35833)",

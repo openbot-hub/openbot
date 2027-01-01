@@ -3,8 +3,13 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentSummary, isWorkflowBuilderAgentId, type QueueDelivery } from "@openbot/contracts/ipc";
-import { MCP_GRANT_AGENT_LIMIT } from "@openbot/contracts/openbot-mcp";
+import {
+  type AgentSummary,
+  isWorkflowBuilderAgentId,
+  type McpServerConfig,
+  type QueueDelivery,
+} from "@openbot/contracts/ipc";
+import { isMcpServerLinkUrl, MCP_GRANT_AGENT_LIMIT } from "@openbot/contracts/openbot-mcp";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { MailboxStore } from "../mailbox-store";
@@ -49,6 +54,7 @@ export const mcpActions = [
   "tasks",
   "control",
   "files",
+  "apps",
   "publish",
   "delegate",
   "routines",
@@ -103,6 +109,10 @@ export function permitsMcpTasks(grant: McpTaskGrant, agent: AgentSummary): boole
 
 export function mcpEligible(agent: AgentSummary): boolean {
   return !agent.hiddenAt && !isWorkflowBuilderAgentId(agent.id);
+}
+
+export function isPeerMcpServer(config: Pick<McpServerConfig, "name" | "url">): boolean {
+  return config.name.startsWith("peer-") || isMcpServerLinkUrl(config.url);
 }
 
 function grantIdOf(senderId: string): string | null {

@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.96.8",
+  "version": "0.98.1",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -40,7 +40,7 @@
       "@cloudflare/workers-types": "5.20261023.1",
       "@fontsource-variable/inter": "5.3.0",
       "@kobalte/core": "2.0.0-alpha.0",
-      "@norbert_bodziony/bloub": "0.9.0",
+      "@norbert_bodziony/bloub": "0.10.0",
       "@openpanel/web": "1.4.2",
       "@solidjs/signals": "2.0.3",
       "@solidjs/testing-library": "1.0.0-rc.2",
@@ -150,6 +150,7 @@
     "mobile:android:build:local": "bun run --cwd apps/mobile android:build:local",
     "mobile:android:release:play": "bun run --cwd apps/mobile android:release:play",
     "mobile:ios": "bun run --cwd apps/mobile ios",
+    "mobile:simulator:slim": "bun scripts/mobile-simulator-slim.ts",
     "mobile:ios:rocketsim": "bun run --cwd apps/mobile ios:rocketsim",
     "mobile:ios:build:local": "bun run --cwd apps/mobile ios:build:local",
     "mobile:ios:release:testflight": "bun run --cwd apps/mobile ios:release:testflight",
@@ -276,6 +277,7 @@
     "test:browser-profile-agents": "bun scripts/browser-profile-agents-e2e.ts",
     "test:browser-egress-reopen": "bun scripts/browser-egress-reopen-e2e.ts",
     "test:near-wallet-e2e": "bun scripts/near-wallet-e2e.ts",
+    "test:live-apps": "tsx scripts/live-apps-e2e.ts",
     "smoke:near-wallet-live": "bun scripts/near-wallet-live-smoke.ts",
     "test:browser-takeover-deadline": "bun scripts/browser-takeover-deadline-e2e.ts",
     "test:file-change-approval-target": "bun scripts/file-change-approval-target-e2e.ts",
@@ -314,6 +316,7 @@
     "test:versioned-json-stores": "bun scripts/versioned-json-stores-e2e.ts",
     "test:acp-instructions-once": "bun scripts/acp-instructions-once-e2e.ts && bun scripts/opencode-instructions-undo-e2e.ts",
     "test:antigravity-steer": "bun scripts/antigravity-steer-e2e.ts",
+    "test:antigravity-shared-process": "bun scripts/antigravity-shared-process-e2e.ts",
     "test:opencode-steer": "bun scripts/opencode-steer-e2e.ts && bun scripts/opencode-late-steer-e2e.ts",
     "test:custom-agent-steer": "bun scripts/custom-agent-steer-e2e.ts",
     "test:pi-steer": "bun scripts/pi-steer-e2e.ts && bun run test:pi-custom-endpoints-subagent",
@@ -344,6 +347,7 @@
     "test:antigravity-mcp-load-failure": "bun scripts/antigravity-mcp-load-failure-e2e.ts",
     "test:antigravity-expired-token": "bun scripts/antigravity-expired-token-e2e.ts",
     "test:antigravity-refused-sign-in-routine": "bun scripts/antigravity-refused-sign-in-routine-e2e.ts",
+    "test:acp-shutdown-continue": "bun scripts/acp-shutdown-continue-e2e.ts",
     "test:claude-foreign-session": "bun scripts/claude-foreign-session-e2e.ts",
     "test:claude-missing-session": "bun scripts/claude-missing-session-e2e.ts",
     "test:claude-side-request-cache": "bun scripts/claude-side-request-cache-e2e.ts",
@@ -362,12 +366,14 @@
     "test:mcp-proxy-elicitation": "bun scripts/mcp-proxy-elicitation-e2e.ts",
     "test:mcp-resource-links": "bun scripts/mcp-resource-links-e2e.ts",
     "test:opencode-mcp-approval": "bun scripts/opencode-mcp-approval-e2e.ts",
+    "test:opencode-mcp-call-stall": "bun scripts/opencode-mcp-call-stall-e2e.ts",
     "test:mcp-sign-in-client-metadata-document": "bun scripts/mcp-sign-in-client-metadata-document-e2e.ts",
     "test:mcp-sign-in-https-relay": "bun scripts/mcp-sign-in-https-relay-e2e.ts",
     "test:mcp-sign-in-two-pages": "bun scripts/mcp-sign-in-two-pages-e2e.ts",
     "test:mcp-server-unreadable-row": "bun scripts/mcp-server-unreadable-row-e2e.ts",
     "test:mcp-own-sign-in": "bun scripts/mcp-own-sign-in-e2e.ts",
     "test:mcp-tool-consent": "bun scripts/mcp-tool-consent-e2e.ts",
+    "test:delegated-apps": "bun scripts/delegated-apps-e2e.ts",
     "test:agent-mcp-tools": "bun scripts/agent-mcp-tools-e2e.ts",
     "test:agent-update-agents": "bun scripts/agent-update-agents-e2e.ts",
     "test:ui-blocks": "bun scripts/ui-blocks-e2e.ts",
@@ -377,7 +383,9 @@
     "test:gmail-attachments": "bun scripts/gmail-attachments-e2e.ts",
     "test:gmail-send-draft": "bun scripts/gmail-send-draft-e2e.ts",
     "test:outlook-mcp": "bun scripts/outlook-mcp-e2e.ts",
+    "test:search-console-mcp": "bun scripts/search-console-mcp-e2e.ts",
     "test:email-agent-tools": "bun scripts/email-agent-tools-e2e.ts",
+    "test:email-microsoft-sign-in": "bun scripts/email-microsoft-sign-in-e2e.ts",
     "test:antigravity-start": "bun scripts/antigravity-start-e2e.ts",
     "test:codex-api-key-models": "bun scripts/codex-api-key-models-e2e.ts",
     "test:codex-sign-in-watch": "bun scripts/codex-sign-in-watch-e2e.ts",
@@ -404,7 +412,7 @@
     "test:workflow-schedule": "bun scripts/workflow-schedule-e2e.ts",
     "test:workflow-team-api": "bun scripts/workflow-team-api-e2e.ts",
     "test:workflow-concurrency": "bun scripts/workflow-concurrency-e2e.ts",
-    "test:instance-transfer": "bun scripts/instance-transfer-everything-e2e.ts && bun scripts/instance-transfer-mcp-address-e2e.ts",
+    "test:instance-transfer": "bun scripts/instance-transfer-asar-e2e.ts && bun scripts/instance-transfer-everything-e2e.ts && bun scripts/instance-transfer-mcp-address-e2e.ts",
     "test:transfer-part-stall": "bun scripts/transfer-part-stall-e2e.ts",
     "test:transfer-part-reconnect": "bun scripts/transfer-part-reconnect-e2e.ts",
     "test:antigravity-accounts": "bun scripts/antigravity-accounts-e2e.ts",
@@ -439,6 +447,7 @@
     "test:provider-runtime-remove": "bun scripts/provider-runtime-remove-e2e.ts",
     "test:provider-exit-session": "bun scripts/provider-exit-session-e2e.ts",
     "test:codex-hung-app-server": "bun scripts/codex-hung-app-server-e2e.ts",
+    "test:codex-quit-during-start": "bun scripts/codex-quit-during-start-e2e.ts",
     "test:codex-midturn-compaction": "bun scripts/codex-midturn-compaction-e2e.ts",
     "test:codex-idle-thread-release": "bun scripts/codex-idle-thread-release-e2e.ts",
     "test:codex-safety-block": "bun scripts/codex-safety-block-e2e.ts",
@@ -459,6 +468,7 @@
     "test:agent-channel-manage": "bun scripts/agent-channel-manage-e2e.ts",
     "test:agent-channel-create": "bun scripts/agent-channel-create-e2e.ts",
     "test:library-folders": "bun scripts/library-folders-e2e.ts",
+    "test:shared-folder-guard": "bun scripts/shared-folder-guard-e2e.ts",
     "test:workflow-builder": "bun scripts/workflow-builder-e2e.ts",
     "test:workflow-folders": "bun scripts/workflow-folders-e2e.ts",
     "test:routine-calendar-workflows": "bun scripts/routine-calendar-workflows-e2e.ts",
@@ -473,7 +483,7 @@
     "test:claude-background-stop": "bun scripts/claude-background-stop-e2e.ts",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts --drop && bun scripts/claude-steer-idle-release-e2e.ts --exit-mid && bun scripts/claude-steer-idle-release-e2e.ts --restart=started && bun scripts/claude-steer-idle-release-e2e.ts --restart=listed && bun scripts/claude-steer-idle-release-e2e.ts --restart=race && bun scripts/claude-stop-queued-steer-e2e.ts && bun scripts/claude-stop-queued-steer-e2e.ts --old-cli && bun scripts/claude-stop-queued-steer-e2e.ts --openbot-stop",
     "test:claude-slash-command": "bun scripts/claude-slash-command-e2e.ts",
-    "test:claude-steer-now": "bun scripts/claude-steer-now-e2e.ts && bun scripts/claude-steer-now-e2e.ts --held=bash && bun scripts/claude-steer-now-e2e.ts --held=bash-early && bun scripts/claude-steer-now-e2e.ts --held=bash-refused && bun scripts/claude-steer-now-e2e.ts --held=takeover && bun scripts/claude-steer-now-e2e.ts --held=api-key && bun scripts/claude-steer-now-e2e.ts --held=thinking && bun scripts/claude-steer-now-e2e.ts --held=reply && bun scripts/claude-steer-now-e2e.ts --held=write",
+    "test:claude-steer-now": "bun scripts/claude-steer-now-e2e.ts && bun scripts/claude-steer-now-e2e.ts --held=bash && bun scripts/claude-steer-now-e2e.ts --held=bash-early && bun scripts/claude-steer-now-e2e.ts --held=bash-refused && bun scripts/claude-steer-now-e2e.ts --held=takeover && bun scripts/claude-steer-now-e2e.ts --held=api-key && bun scripts/claude-steer-now-e2e.ts --held=thinking && bun scripts/claude-steer-now-e2e.ts --held=reply && bun scripts/claude-steer-now-e2e.ts --held=reply --spoken && bun scripts/claude-steer-now-e2e.ts --held=write",
     "test:claude-process-crash": "bun scripts/claude-process-crash-e2e.ts",
     "test:question-steer-order": "bun scripts/question-steer-order-e2e.ts",
     "test:provider-session-reuse": "bun scripts/provider-session-reuse-e2e.ts",
@@ -499,6 +509,7 @@
     "test:opencode-compaction": "bun scripts/opencode-compaction-e2e.ts",
     "test:provider-transcript-replay": "bun scripts/provider-transcript-replay-e2e.ts",
     "test:codex-refused-folder": "bun scripts/codex-refused-folder-e2e.ts",
+    "test:codex-windows-sandbox": "bun scripts/codex-windows-sandbox-e2e.ts",
     "test:codex-command-steer": "bun scripts/codex-command-steer-e2e.ts",
     "test:codex-lost-steer": "bun scripts/codex-lost-steer-e2e.ts",
     "test:filesystem": "bun scripts/filesystem-smoke.ts",
@@ -506,6 +517,7 @@
     "test:workspace-only": "bun scripts/filesystem-smoke.ts --workspace-only",
     "test:provider-detection": "bun scripts/provider-detection-e2e.ts",
     "test:team-live": "electron scripts/team-webrtc-live-smoke-app",
+    "test:spoken-reply": "bun scripts/spoken-reply-e2e.ts && bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts --spoken",
     "test:voice-speech": "bun scripts/voice-speech-smoke.ts",
     "test:voice-transcription": "bun scripts/voice-transcription-smoke.ts",
     "test:remote-desktop-runtime": "bun scripts/remote-desktop-runtime-smoke.ts",
@@ -516,6 +528,7 @@
     "test:signal-cross-home": "bun scripts/signal-cross-home-e2e.ts",
     "test:signal-host-home-check": "bun scripts/signal-host-home-check-e2e.ts",
     "test:client-home-watch": "bun scripts/client-home-watch-e2e.ts",
+    "test:offline-outbox": "bun scripts/offline-outbox-e2e.ts",
     "test:web-hidden-host-peers": "bun scripts/web-hidden-host-peers-e2e.ts && bun scripts/web-multi-host-sync-e2e.ts",
     "test:remote-peer-signal-home": "bun scripts/remote-peer-signal-home-e2e.ts",
     "test:obsidian": "bun scripts/obsidian-plugin-e2e.ts",
@@ -532,6 +545,7 @@
     "test:live-activity-send-window": "bun scripts/live-activity-send-window-e2e.ts",
     "test:watch-crypto-interop": "bun scripts/watch-crypto-interop-e2e.ts",
     "test:wear-crypto-interop": "bun scripts/wear-crypto-interop-e2e.ts",
+    "test:watch-voice-codec": "bun scripts/watch-voice-codec-e2e.ts",
     "test:signal-revoked-session": "bun scripts/signal-revoked-session-e2e.ts",
     "test:conversation-ownership": "bun scripts/conversation-ownership-e2e.ts",
     "test:conversation-search-worker": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/conversation-search-worker-e2e.ts",
@@ -616,7 +630,9 @@
     "test:pool-move-live-copy": "bun scripts/hosting/pool-move-live-copy-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
+    "test:payment-reminder": "bun apps/auth-api/scripts/payment-reminder-e2e.ts",
     "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts",
+    "test:studio-apps": "bun apps/auth-api/scripts/studio-apps-e2e.ts",
     "test:credit-media": "bun apps/auth-api/scripts/credit-media-e2e.ts",
     "test:google-apps-credits": "bun apps/auth-api/scripts/google-apps-credits-e2e.ts",
     "test:uploaded-content": "node apps/auth-api/scripts/uploaded-content-e2e.ts",
@@ -693,6 +709,8 @@
     "test:session-truth-shadow": "bun apps/auth-api/scripts/session-truth-shadow-e2e.ts --no-build",
     "test:analytics-region-default": "bun scripts/analytics-region-default-e2e.ts",
     "test:client-computer": "bun scripts/client-computer-e2e.ts",
+    "test:client-computer-unattended": "bun scripts/client-computer-unattended-e2e.ts",
+    "test:runner": "bun scripts/runner-e2e.ts && bun scripts/runner-runs-e2e.ts && bun scripts/runner-agents-e2e.ts && bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/runner-ssh-e2e.ts",
     "test:client-computer-use": "bun scripts/client-computer-use-e2e.ts",
     "test:smtp-stall": "bun apps/auth-api/scripts/smtp-stall-e2e.ts",
     "test:vies-check": "bun apps/auth-api/scripts/vies-check-e2e.ts",
@@ -708,6 +726,8 @@
     "cua-driver:doctor": "bun scripts/cua-driver-doctor.ts",
     "skills:review": "bun scripts/review-marketplace.ts skill",
     "marketplace:seed:local": "bun scripts/publish-production-catalog.ts --local --apply",
+    "studio-explore:seed:local": "bun scripts/publish-studio-explore-catalog.ts --local --apply",
+    "studio-explore:publish:production": "bun scripts/publish-studio-explore-catalog.ts",
     "marketplace:build": "bun scripts/build-production-catalog.ts",
     "marketplace:build:plugins": "bun scripts/build-plugin-catalog.ts",
     "marketplace:publish:production": "bun scripts/publish-production-catalog.ts",
@@ -739,7 +759,7 @@
     "package:win": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts win32 x64 && bun run verify:remote-desktop-runtime --windows && bun scripts/install-cua-driver.ts win32 x64 && bun run build && electron-builder --dir --win --x64 --publish never",
     "verify:package:win": "bun scripts/verify-windows-package.ts",
     "package:linux": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts linux x64 && bun run verify:remote-desktop-runtime --linux && bun scripts/install-cua-driver.ts linux x64 && bun run build && electron-builder --dir --linux --x64 --publish never",
-    "package:linux:arm64": "bun run voice:prepare-runtime && bun scripts/install-cua-driver.ts linux arm64 && bun run build && electron-builder --dir --linux --arm64 --publish never",
+    "package:linux:arm64": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts linux arm64 && bun run verify:remote-desktop-runtime --linux && bun scripts/install-cua-driver.ts linux arm64 && bun run build && electron-builder --dir --linux --arm64 --publish never",
     "verify:package:linux": "bun scripts/verify-linux-package.ts",
     "package:linux:verify": "bun run package:linux && bun run verify:package:linux",
     "verify:update-artifacts": "bun scripts/verify-update-artifacts.ts",
@@ -747,7 +767,7 @@
     "dist:mac": "bun run voice:prepare-runtime && bun run prepare:remote-desktop-runtime && bun run verify:remote-desktop-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --config.mac.identity=null --config.mac.notarize=false",
     "dist:win": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts win32 x64 && bun run verify:remote-desktop-runtime --windows && bun scripts/install-cua-driver.ts win32 x64 && bun run build && electron-builder --win nsis --x64 --publish never",
     "dist:linux": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts linux x64 && bun run verify:remote-desktop-runtime --linux && bun scripts/install-cua-driver.ts linux x64 && bun run build && electron-builder --linux AppImage --x64 --publish never",
-    "dist:linux:arm64": "bun run voice:prepare-runtime && bun scripts/install-cua-driver.ts linux arm64 && bun run build && electron-builder --linux AppImage --arm64 --publish never",
+    "dist:linux:arm64": "bun run voice:prepare-runtime && bun scripts/prepare-remote-desktop-runtime.ts linux arm64 && bun run verify:remote-desktop-runtime --linux && bun scripts/install-cua-driver.ts linux arm64 && bun run build && electron-builder --linux AppImage --arm64 --publish never",
     "dist:release": "bun run voice:prepare-runtime && bun run prepare:remote-desktop-runtime && bun run verify:remote-desktop-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --publish never",
     "typecheck:telemetry": "bun run --cwd packages/telemetry typecheck"
   },
@@ -764,7 +784,7 @@
     "electron-updater": "6.8.11",
     "koffi": "3.3.5",
     "solid-js": "2.0.3",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
@@ -825,7 +845,6 @@
     "isomorphic-git": "1.45.14",
     "jose": "catalog:",
     "jsdom": "catalog:",
-    "katex": "catalog:",
     "knip": "6.42.1",
     "long": "catalog:",
     "lru-cache": "catalog:",
@@ -864,17 +883,19 @@
     "zod": "catalog:"
   },
   "patchedDependencies": {
+    "@norbert_bodziony/bloub@0.10.0": "patches/@norbert_bodziony%2Fbloub@0.10.0.patch",
     "@kobalte/core@2.0.0-alpha.0": "patches/@kobalte%2Fcore@2.0.0-alpha.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",
     "expo@58.1.2": "patches/expo@58.1.2.patch",
     "expo-splash-screen@58.0.15": "patches/expo-splash-screen@58.0.15.patch",
-    "react-native-keyboard-controller@1.22.7": "patches/react-native-keyboard-controller@1.22.7.patch",
+    "react-native-keyboard-controller@1.22.8": "patches/react-native-keyboard-controller@1.22.8.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
     "react-native-reserved-regions@0.2.0": "patches/react-native-reserved-regions@0.2.0.patch",
     "cuelume@0.2.8": "patches/cuelume@0.2.8.patch",
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
     "storybook-solidjs-vite@10.7.1": "patches/storybook-solidjs-vite@10.7.1.patch",
+    "react-native@0.88.2": "patches/react-native@0.88.2.patch",
     "react-native-reanimated@4.7.1": "patches/react-native-reanimated@4.7.1.patch",
     "expo-widgets@58.0.32": "patches/expo-widgets@58.0.32.patch",
     "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
@@ -898,7 +919,11 @@
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
     "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
-    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch"
+    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch",
+    "expo-updates@58.0.23": "patches/expo-updates@58.0.23.patch",
+    "expo-modules-core@58.2.1": "patches/expo-modules-core@58.2.1.patch",
+    "react-native-webview@14.0.1": "patches/react-native-webview@14.0.1.patch",
+    "react-native-svg@15.16.0": "patches/react-native-svg@15.16.0.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",
@@ -910,28 +935,28 @@
     "proxy-addr": "2.0.8",
     "cross-spawn": "7.1.2",
     "@cloudflare/vite-plugin": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "@react-native/dev-middleware": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "app-builder-lib": {
       "tar": "8.1.6"
     },
     "metro": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "miniflare": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "node-gyp": {
       "tar": "8.1.6"
     },
     "react-devtools-core": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "react-native": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     }
   }
 }

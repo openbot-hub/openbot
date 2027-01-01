@@ -10,7 +10,10 @@ import {
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   type ChannelMessage,
   type ChannelTask,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationSnapshot,
+  type ConversationSubagent,
+  conversationSubagentsText,
   isChannelHandoff,
   parseChannelCommand,
 } from "@openbot/contracts/ipc";
@@ -25,6 +28,8 @@ import { agentSummary, createChannelService, isActiveAssignment, untilDefined } 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-follow-up-budget-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
 const PARENT_CHANGED = "The parent request changed.";
+const ROUTING_PROMPT_LIMIT = 120_000;
+const CROWD = 240;
 const OPEN_WORK_RULE = "Each entry of tasks lists in accepts";
 
 interface CaseReport {
@@ -54,7 +59,10 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
+  subagentCards?: Record<string, { whileRunning: string[]; atTurnEnd: string[]; readAgain: boolean }>;
+  repairedCards?: { before: string[]; after: string[] };
   agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
+  crowdedRouting?: Record<string, { owner: string | null; error: string | null; prompt: number; listed: number }>;
   memberWork?: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
@@ -109,7 +117,12 @@ try {
   });
   channels = service;
 
-  const send = (channelId: string, text: string, replyToMessageId: string | null) =>
+  const send = (
+    channelId: string,
+    text: string,
+    replyToMessageId: string | null,
+    voiceRecordingDraftId?: string | undefined,
+  ) =>
     runCauseEffect(
       service.command(
         {
@@ -120,6 +133,7 @@ try {
           recipientAgentId: null,
           replyToMessageId,
           attachmentDraftIds: [],
+          ...(voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId }),
         },
         PERSON,
       ),
@@ -332,6 +346,7 @@ try {
     ["pause", "pausar a prospecção", "stop", true, false],
     ["correction", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["correctionInQueueMode", "na verdade, só os 5 primeiros leads", "correction", false, false],
+    ["spokenCorrection", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["newRequest", "Crie uma imagem para o Instagram", null, false, true],
   ] as const) {
     const { channelId, root, leadTurn } = await startTask(`Member work: ${name}`);
@@ -343,8 +358,19 @@ try {
     interrupted = [];
     steeringAgentId = steers ? writer.id : null;
     routingAnswer = JSON.stringify(kind ? { taskIds: [root.id], message: kind } : { agentIds: [reviewer.id] });
-    await send(channelId, text, null);
+    const [recording] =
+      name === "spokenCorrection"
+        ? await runCauseEffect(
+            mailbox.prepareImportedAttachments(
+              [],
+              [{ name: "voice-message.wav", mimeType: "audio/wav", bytes: Buffer.from("RIFF") }],
+            ),
+          )
+        : [];
+    await send(channelId, text, null, recording?.id);
     const request = service.store.messages(channelId).find((item) => item.message.text === text);
+    assert.equal(request?.message.voiceRecording?.mimeType, recording ? "audio/wav" : undefined);
+    assert.equal(request?.message.attachments, undefined);
     const tasks = await untilDefined(() => {
       const stored = service.store.tasks(channelId);
       const follower = stored.find((task) => task.requestMessageId === request?.id && task.ownerAgentId !== null);
@@ -519,23 +545,25 @@ try {
   );
   cancelAll(orphans.channelId);
 
+  const requestFromRoutine = (channelId: string, text: string) =>
+    runCauseEffect(
+      service.command(
+        {
+          type: "request",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: null,
+          requestMessageId: randomUUID(),
+          origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
+        },
+        PERSON,
+      ),
+    );
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });
   routingAnswer = JSON.stringify({ taskId: routine.root.id });
   const routineCalls = routingCalls;
-  await runCauseEffect(
-    service.command(
-      {
-        type: "request",
-        operationId: randomUUID(),
-        channelId: routine.channelId,
-        text: "Check the launch notes again.",
-        recipientAgentId: null,
-        requestMessageId: randomUUID(),
-        origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
-      },
-      PERSON,
-    ),
-  );
+  await requestFromRoutine(routine.channelId, "Check the launch notes again.");
   const routineTasks = await untilDefined(() => {
     const tasks = service.store.tasks(routine.channelId);
     return routingCalls > routineCalls && tasks.find((task) => task.id === routine.root.id)?.state === "queued"
@@ -548,6 +576,66 @@ try {
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);
+
+  const crowdedRouting: NonNullable<Report["crowdedRouting"]> = {};
+  report.crowdedRouting = crowdedRouting;
+  for (const [name, states, fromRoutine] of [
+    ["routineWithStoppedTasks", ["paused", "failed"], true],
+    ["personWithStoppedTasks", ["paused", "failed"], false],
+    ["routineWithActiveTasks", ["waiting"], true],
+    ["personWithActiveTasks", ["waiting"], false],
+  ] as const) {
+    const { channelId, root } = await startTask(`Crowded: ${name}`);
+    cancelAll(channelId);
+    const crowd = Array.from({ length: CROWD }, (_, index): ChannelTask => {
+      const id = randomUUID();
+      return {
+        ...root,
+        id,
+        rootTaskId: id,
+        requestMessageId: randomUUID(),
+        ownerAgentId: writer.id,
+        instruction: `${index} ${"Compare the orders with the stock list. ".repeat(20)}`,
+        state: states[index % states.length] ?? "paused",
+        error: "The provider stopped.",
+      };
+    });
+    service.store.update(service.store.get(channelId), { tasks: crowd });
+    const known = new Set(service.store.tasks(channelId).map((task) => task.id));
+    routingAnswer = JSON.stringify({ agentIds: [reviewer.id] });
+    routingPrompt = "";
+    const text = "Post the daily numbers.";
+    await (fromRoutine ? requestFromRoutine(channelId, text) : send(channelId, text, null));
+    const added = await untilDefined(
+      () =>
+        service.store
+          .tasks(channelId)
+          .find((task) => !known.has(task.id) && (task.ownerAgentId !== null || task.state === "paused")),
+      `the lead to route a request in a crowded channel: ${name}`,
+    );
+    const listed: string[] = routingPrompt ? offeredTasks().map((task: { id: string }) => task.id) : [];
+    crowdedRouting[name] = {
+      owner: added.ownerAgentId,
+      error: added.error,
+      prompt: routingPrompt.length,
+      listed: listed.length,
+    };
+    assert.equal(added.error, null, `Old tasks stopped a new request: ${name}.`);
+    assert.equal(added.ownerAgentId, reviewer.id, `The wrong member got the work: ${name}.`);
+    assert.ok(routingPrompt.length <= ROUTING_PROMPT_LIMIT, `The routing prompt is over its limit: ${name}.`);
+    assert.deepEqual(
+      listed,
+      states[0] === "waiting" ? crowd.slice(-listed.length).map((task) => task.id) : [],
+      `Routing did not get the newest active tasks: ${name}.`,
+    );
+    assert.equal(listed.length > 0, states[0] === "waiting");
+    assert.deepEqual(
+      service.store.tasks(channelId).filter((task) => crowd.some((item) => item.id === task.id)),
+      crowd,
+      `The request changed old tasks: ${name}.`,
+    );
+    cancelAll(channelId);
+  }
 
   const nameAnotherAgent = async (name: string, channelId: string, text: string, replyToMessageId: string) => {
     interrupted = [];
@@ -640,6 +728,42 @@ try {
   assert.equal(movedTasks.length, 1);
   assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
   settle(stopped.channelId);
+
+  for (const [name, text, state, quote, canWork, owners] of [
+    ["replyToEarlierAnswer", "Why this date?", "completed", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerOfStoppedTask", "Why this date?", "paused", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerWhileAnotherWorks", "Why this date?", "running", "answer", true, [reviewer.id, writer.id]],
+    ["replyToEarlierAnswerNamesOwner", "@Ben why this date?", "completed", "answer", true, [reviewer.id]],
+    ["replyToEarlierAnswerOfDeletedAgent", "Why this date?", "completed", "answer", false, [reviewer.id]],
+    ["replyToEarlierHandoff", "Use the new date.", "completed", "handoff", true, [reviewer.id]],
+  ] as const) {
+    const moved = await startTask(name);
+    const quoted = agentMessage(moved.channelId, moved.root.id, writer, "The launch is on Monday.");
+    if (quote === "answer") quoted.message.author = "assistant";
+    assert.equal(isChannelHandoff(quoted), quote === "handoff");
+    service.store.update(service.store.get(moved.channelId), {
+      tasks: [{ ...moved.root, ownerAgentId: reviewer.id, state }],
+      assignments: [
+        {
+          ...moved.leadTurn,
+          agentId: reviewer.id,
+          state: state === "running" ? "running" : "completed",
+          turnId: randomUUID(),
+        },
+      ],
+      messages: [quoted],
+    });
+    deletedAgentId = canWork ? null : writer.id;
+    const tasks = await nameAnotherAgent(name, moved.channelId, text, quoted.id);
+    deletedAgentId = null;
+    assert.deepEqual(
+      tasks.map((task) => task.ownerAgentId),
+      owners,
+      `The reply went to the wrong agent: ${name}.`,
+    );
+    assert.deepEqual(interrupted, [], `The reply stopped an agent: ${name}.`);
+    settle(moved.channelId);
+  }
 
   for (const [name, waiting, limited] of [
     [
@@ -1208,6 +1332,106 @@ try {
       whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
       atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
     },
+  });
+
+  const subagent = (id: string, status: "running" | "completed"): ConversationSubagent => ({
+    id,
+    title: id,
+    agentType: null,
+    prompt: null,
+    status,
+    startedAt: new Date(0).toISOString(),
+    endedAt: status === "running" ? null : new Date(60_000).toISOString(),
+    steps: [],
+    error: null,
+  });
+  const subagentCards = (channelId: string) =>
+    service.store
+      .messages(channelId)
+      .flatMap(({ message }) =>
+        message.subagents ? [message.subagents.map(({ id, status }) => `${id} ${status}`).join(", ")] : [],
+      );
+  const steerSubagents = async (name: string, followUps: number, later: readonly string[], joins = true) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const { threadId } = service.store.context(channelId, lead.id);
+    const show = (subagents: ConversationSubagent[], running = true) =>
+      service.event({
+        type: "conversation",
+        snapshot: {
+          agentId: lead.id,
+          threadId,
+          activeTurnId: running ? turnId : null,
+          revision: 1,
+          messages: [
+            {
+              id: `${turnId}:subagents`,
+              turnId,
+              author: "assistant",
+              text: conversationSubagentsText(subagents),
+              createdAt: new Date().toISOString(),
+              status: "completed",
+              itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+              subagents,
+            },
+          ],
+        },
+      });
+    show([subagent("first", "running")]);
+    for (let count = 0; count < followUps; count += 1) {
+      await send(channelId, "Keep it short.", root.requestMessageId);
+      if (joins) await startLead(channelId, root.id, turnId);
+      show([{ ...subagent("first", "running"), background: true }]);
+    }
+    const changes = service.store.completedMessageChanges(channelId);
+    const ids = ["first", ...later];
+    show(ids.map((id) => subagent(id, "running")));
+    const whileRunning = subagentCards(channelId);
+    show(
+      ids.map((id) => subagent(id, "completed")),
+      false,
+    );
+    const readAgain = service.store.completedMessageChanges(channelId) !== changes;
+    settle(channelId);
+    return { channelId, cards: { whileRunning, atTurnEnd: subagentCards(channelId), readAgain } };
+  };
+  const oneFollowUp = await steerSubagents("A subagent and a follow-up", 1, []);
+  report.subagentCards = {
+    oneFollowUp: oneFollowUp.cards,
+    twoFollowUps: (await steerSubagents("A subagent and two follow-ups", 2, [])).cards,
+    laterSubagent: (await steerSubagents("A later subagent", 1, ["second"])).cards,
+    followUpWaits: (await steerSubagents("A follow-up that waits for its own turn", 1, [], false)).cards,
+  };
+  const oneCard = { whileRunning: ["first running"], atTurnEnd: ["first completed"], readAgain: false };
+  assert.deepEqual(report.subagentCards, {
+    oneFollowUp: oneCard,
+    twoFollowUps: oneCard,
+    laterSubagent: {
+      whileRunning: ["first running, second running"],
+      atTurnEnd: ["first completed, second completed"],
+      readAgain: false,
+    },
+    followUpWaits: oneCard,
+  });
+
+  const { channelId: stuckChannelId } = oneFollowUp;
+  const shownCard = service.store.messages(stuckChannelId).find(({ message }) => message.subagents);
+  assert.ok(shownCard);
+  const stuckSubagents = [subagent("first", "running")];
+  const stuck = (id: string): ChannelMessage => ({
+    ...shownCard,
+    id,
+    message: { ...shownCard.message, subagents: stuckSubagents },
+  });
+  service.store.update(service.store.get(stuckChannelId), {
+    messages: [stuck(shownCard.id), stuck(`${shownCard.id}-revision-1`)],
+  });
+  const before = subagentCards(stuckChannelId);
+  await runCauseEffect(service.recover());
+  report.repairedCards = { before, after: subagentCards(stuckChannelId) };
+  assert.deepEqual(report.repairedCards, {
+    before: ["first running", "first running"],
+    after: ["first stopped", "first stopped"],
   });
 
   const returns = new ChannelRequestReturns(service, mailbox, {

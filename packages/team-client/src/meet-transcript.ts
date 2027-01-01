@@ -1,4 +1,4 @@
-import { DEFAULT_VOICE_MODEL_ID, isMeetModelId, type MeetModelId } from "@openbot/contracts/ipc";
+import { DEFAULT_MEET_MODEL_ID, isMeetModelId, type MeetModelId } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 
 interface MeetMessage {
@@ -123,6 +123,16 @@ export function meetLine(itemType: string | undefined, text: string, guest: stri
   return { speaker: at > 0 ? text.slice(0, at) : undefined, text: text.slice(at + 1), notice: false };
 }
 
+export function isMeetFailureReason(text: string | undefined) {
+  return (
+    text === sourceText("status.agent.meetRecorded") ||
+    text === sourceText("error.backend.browserLowMemory") ||
+    text === sourceText("error.backend.browserLowMemoryComputer") ||
+    text === sourceText("error.backend.browserNoMemory") ||
+    text === sourceText("error.backend.browserNoMemoryComputer")
+  );
+}
+
 function isJoinStep(text: string) {
   return (
     text === sourceText("status.agent.meetStepCamera") ||
@@ -133,8 +143,14 @@ function isJoinStep(text: string) {
   );
 }
 
-function failureNotice({ phase, progress }: Pick<MeetTranscript<unknown>, "phase" | "progress">, text: string) {
-  if (phase !== "joining" || text !== sourceText("status.agent.meetFailed")) return text;
+function failureNotice(
+  { phase, progress, notice }: Pick<MeetTranscript<unknown>, "phase" | "progress" | "notice">,
+  text: string,
+) {
+  if (sourceTextValues(text, "status.agent.meetGuestBlocked")) return sourceText("status.agent.meetRefused");
+  if (text !== sourceText("status.agent.meetFailed")) return text;
+  if (isMeetFailureReason(notice)) return notice;
+  if (phase !== "joining") return text;
   if (!progress) return sourceText("status.agent.meetNotStarted");
   if (!isJoinStep(progress)) return text;
   const guest = sourceTextValues(progress, "status.agent.meetStepAdmit")?.guest;
@@ -149,9 +165,8 @@ function meetEvent(message: MeetMessage, body: string) {
   const joining = sourceTextValues(body, "status.agent.meetJoining");
   if (joining) return { kind: "joining" as const, guest: joining.guest };
   const modelId = sourceTextValues(body, "status.agent.meetModel")?.modelId;
-  if (isMeetModelId(modelId)) return { kind: "model" as const, modelId, fallback: false };
-  if (body === sourceText("status.agent.meetModelFallback"))
-    return { kind: "model" as const, modelId: DEFAULT_VOICE_MODEL_ID, fallback: true };
+  if (isMeetModelId(modelId)) return { kind: "model" as const, modelId };
+  if (body === sourceText("status.agent.meetModelFallback")) return { kind: "model-fallback" as const };
   const taskId = sourceTextValues(body, "status.agent.meetThread")?.id;
   if (taskId?.startsWith("openbot-thread-") && meetId.test(taskId.slice("openbot-thread-".length)))
     return { kind: "thread" as const, taskId };
@@ -167,6 +182,7 @@ function meetEvent(message: MeetMessage, body: string) {
     sourceTextValues(body, "status.agent.meetFileKept")
   )
     return { kind: "legacy-file" as const };
+  if (isMeetFailureReason(body)) return "reason";
   if (body === sourceText("status.agent.meetLeaving")) return "leaving";
   if (body === sourceText("status.agent.meetEnded")) return "ended";
   if (
@@ -206,6 +222,8 @@ function meetEvent(message: MeetMessage, body: string) {
     return "live";
 }
 
+const pendingFallbackModel = new WeakSet<MeetTranscript<unknown>>();
+
 export function appendMeetMessage<Line extends MeetMessage>(
   previous: MeetTranscript<Line> | undefined,
   message: Line,
@@ -232,11 +250,16 @@ export function appendMeetMessage<Line extends MeetMessage>(
   };
   call.ids.push(message.id);
   call.lastMessageAt = message.createdAt ?? call.lastMessageAt;
+  const afterFallback = pendingFallbackModel.delete(call);
   if (typeof event === "object" && event.kind !== "joining") {
     if (event.kind === "thread") call.taskId = event.taskId;
     else if (event.kind === "model") {
       call.modelId = event.modelId;
-      call.modelFallback = event.fallback;
+      call.modelFallback = afterFallback && event.modelId === DEFAULT_MEET_MODEL_ID;
+    } else if (event.kind === "model-fallback") {
+      call.modelId = "parakeet-tdt-0.6b-v3";
+      call.modelFallback = true;
+      pendingFallbackModel.add(call);
     } else if (event.kind === "interrupted") {
       call.interrupted ??= [];
       if (!call.interrupted.some((item) => item.id === event.id))
@@ -247,6 +270,9 @@ export function appendMeetMessage<Line extends MeetMessage>(
   } else if (event === "line") {
     call.lines.push(message);
     if (message.itemType === "call-status" && text !== sourceText("status.agent.meetGap")) call.progress = undefined;
+  } else if (event === "reason") {
+    call.notice = text;
+    call.progress = undefined;
   } else if (event === "responding") {
     call.progress = text;
   } else if (event === "progress") {

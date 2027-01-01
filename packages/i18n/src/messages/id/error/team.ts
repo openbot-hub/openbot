@@ -95,6 +95,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Koneksi ini tidak mendukung warna obrolan.",
   "error.team.routineRunPlaceUnsupported": "Koneksi ini tidak dapat mengubah tempat rutinitas dijalankan.",
   "error.team.routinePauseReasonsUnsupported": "Koneksi ini tidak dapat menampilkan alasan rutinitas dijeda.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Koneksi ini tidak dapat menampilkan rutinitas mana yang diperlambat atau dijeda OpenBot.",
   "error.team.activeQueuesUnsupported": "Koneksi ini tidak dapat menampilkan antrean semua agen.",
   "error.team.routinesOnceUnsupported": "Koneksi ini tidak dapat menyimpan rutinitas sekali jalan.",
   "error.team.routineRunCommandUnsupported": "Koneksi ini tidak dapat memberikan perintah untuk menjalankan rutinitas.",
@@ -137,6 +139,8 @@ export const messages = {
     "Server ini tidak mendukung suara langsung Codex. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.geminiLiveVoiceUnsupported":
     "Server ini tidak mendukung suara langsung Gemini. Perbarui OpenBot di komputer yang menjalankannya.",
+  "error.team.layeredVoiceUnsupported":
+    "Server ini tidak mendukung suara cepat. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.voiceTranscriptionUnsupported":
     "Server ini tidak mendukung dikte. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.clientBrowserUnsupported":

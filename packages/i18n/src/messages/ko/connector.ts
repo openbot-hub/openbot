@@ -458,6 +458,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "이 연락처와 그룹은 내 에이전트에게 작업을 맡길 수 있어요.",
   "connector.whatsapp.sendersEmpty": "나만 메시지를 보낼 수 있어요. 연락처나 그룹을 추가하세요.",
   "connector.whatsapp.sendersLimit": "번호 하나에 연락처와 그룹을 최대 {count}개까지 허용할 수 있어요.",
+  "connector.whatsapp.sendersPaused":
+    "이 번호는 일시 중지되어 있어요. 그룹을 추가하려면 먼저 ‘{action}’을(를) 클릭하세요.",
   "connector.whatsapp.senderGroup": "그룹",
   "connector.whatsapp.removeSender": "제거",
   "connector.whatsapp.senderAccess": "{name} 접근 권한",
@@ -465,6 +467,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "읽기 전용",
   "connector.whatsapp.senderMentions": "멘션만",
   "connector.whatsapp.senderEveryMessage": "모든 메시지",
+  "connector.whatsapp.everyMessageDetail":
+    "에이전트가 모든 메시지를 읽고 요청에 답해요. 인사, 감사, 사람들 사이의 대화에는 답하지 않아요. 항상 답을 받으려면 이 번호를 멘션하세요.",
   "connector.whatsapp.addContact": "연락처 추가",
   "connector.whatsapp.addGroup": "그룹 추가",
   "connector.whatsapp.contactTitle": "연락처 추가",

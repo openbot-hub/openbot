@@ -1,7 +1,11 @@
 import {
   AGENT_MEMORY_APP_NAMES,
+  type AgentAutoContinueSettings,
   type AgentBackupModelSettings,
   type AgentBuiltinMemorySettings,
+  type AgentCompactionSizeSettings,
+  type AgentCyberAccessModel,
+  type AgentCyberAccessSettings,
   type AgentEmailSendSettings,
   type AgentFastModel,
   type AgentFastModeSettings,
@@ -15,7 +19,9 @@ import {
   type AgentSteeringModel,
   type AgentSummary,
   type AgentTaskLimitSettings,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentComputerUseEnabled,
   agentFastModeSettings,
   agentMemoryAppHasAuthHeader,
@@ -27,9 +33,14 @@ import {
   agentOpenBotMemoryActive,
   agentQuickAcknowledgementEnabled,
   agentSpeed,
+  automationLevelFields,
+  hasDaybreakAccessProgram,
   isAgentMemoryApp,
+  type UpdateAgentAutoContinueInput,
   type UpdateAgentBackupModelsInput,
   type UpdateAgentBuiltinMemoryInput,
+  type UpdateAgentCompactionSizeInput,
+  type UpdateAgentCyberAccessInput,
   type UpdateAgentEmailSendInput,
   type UpdateAgentFastModeInput,
   type UpdateAgentHostSettingsInput,
@@ -78,6 +89,14 @@ export interface AgentHostSettingsService {
   updateNewChat(input: UpdateAgentNewChatInput): Effect.Effect<AgentNewChatSettings, AgentHostSettingsFailure>;
   readPlanCard(agentId: string): AgentPlanCardSettings;
   updatePlanCard(input: UpdateAgentPlanCardInput): Effect.Effect<AgentPlanCardSettings, AgentHostSettingsFailure>;
+  readAutoContinue(agentId: string): AgentAutoContinueSettings;
+  updateAutoContinue(
+    input: UpdateAgentAutoContinueInput,
+  ): Effect.Effect<AgentAutoContinueSettings, AgentHostSettingsFailure>;
+  readCompactionSize(agentId: string): AgentCompactionSizeSettings;
+  updateCompactionSize(
+    input: UpdateAgentCompactionSizeInput,
+  ): Effect.Effect<AgentCompactionSizeSettings, AgentHostSettingsFailure>;
   readEmailSend(agentId: string): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   updateEmailSend(input: UpdateAgentEmailSendInput): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   readBuiltinMemory(agentId: string): AgentBuiltinMemorySettings;
@@ -94,6 +113,11 @@ export interface AgentHostSettingsService {
   readSpeed(agentId: string): AgentSpeedSettings;
   updateSpeed(input: UpdateAgentSpeedInput): Effect.Effect<AgentSpeedSettings, AgentHostSettingsFailure>;
   listSpeedModels(): AgentFastModel[];
+  readCyberAccessProgram(agentId: string): AgentCyberAccessSettings;
+  updateCyberAccessProgram(
+    input: UpdateAgentCyberAccessInput,
+  ): Effect.Effect<AgentCyberAccessSettings, AgentHostSettingsFailure>;
+  listCyberAccessModels(): AgentCyberAccessModel[];
   listSteeringModels(): AgentSteeringModel[];
   listAudioModels(): AgentSteeringModel[];
 }
@@ -112,9 +136,11 @@ export function createAgentHostSettings({
     return agent;
   }
   function settings(agent: AgentSummary): AgentHostSettings {
+    const defaults = agentDefaults.get();
     return {
       computerUse: agentComputerUseEnabled(agent),
-      allowAutomation: agentAutomationAllowed(agent, agentDefaults.get()),
+      allowAutomation: agentAutomationAllowed(agent, defaults),
+      automationLevel: agentAutomationLevel(agent, defaults),
       busyMessageMode: agent.busyMessageMode ?? null,
       defaultBusyMessageMode: busyMessageMode.get().mode,
     };
@@ -124,7 +150,13 @@ export function createAgentHostSettings({
     ...changes
   }: UpdateAgentHostSettingsInput) {
     yield* sync(() => requireAgent(agentId));
-    const agent = yield* agents.updateAgent({ agentId, ...changes }).pipe(toAgentHostSettingsFailure);
+    const normalized =
+      changes.automationLevel !== undefined
+        ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+        : changes.allowAutomation !== undefined
+          ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+          : changes;
+    const agent = yield* agents.updateAgent({ agentId, ...normalized }).pipe(toAgentHostSettingsFailure);
     return settings(agent);
   });
   const backupModels = (agent: AgentSummary): AgentBackupModelSettings => ({
@@ -169,6 +201,28 @@ export function createAgentHostSettings({
     yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, quickAcknowledgement }).pipe(toAgentHostSettingsFailure);
     return planCard(agent);
+  });
+  const autoContinue = (agent: AgentSummary): AgentAutoContinueSettings => ({
+    autoContinue: agentAutoContinueEnabled(agent),
+  });
+  const updateAutoContinue = Effect.fn("AgentHostSettings.updateAutoContinue")(function* ({
+    agentId,
+    autoContinue: next,
+  }: UpdateAgentAutoContinueInput) {
+    yield* sync(() => requireAgent(agentId));
+    const agent = yield* agents.updateAgent({ agentId, autoContinue: next }).pipe(toAgentHostSettingsFailure);
+    return autoContinue(agent);
+  });
+  const compactionSize = (agent: AgentSummary): AgentCompactionSizeSettings => ({
+    compactChatsAt: agent.compactChatsAt ?? null,
+  });
+  const updateCompactionSize = Effect.fn("AgentHostSettings.updateCompactionSize")(function* ({
+    agentId,
+    compactChatsAt,
+  }: UpdateAgentCompactionSizeInput) {
+    yield* sync(() => requireAgent(agentId));
+    const agent = yield* agents.updateAgent({ agentId, compactChatsAt }).pipe(toAgentHostSettingsFailure);
+    return compactionSize(agent);
   });
   const toEmailFailure = Effect.mapError((cause: unknown) => new AgentHostSettingsFailure({ cause }));
   const readEmailSend = Effect.fn("AgentHostSettings.readEmailSend")(function* (agentId: string) {
@@ -304,6 +358,16 @@ export function createAgentHostSettings({
     const { fastMode: next, ultrafast } = agentFastModeSettings({ speed: input.speed });
     return speed(yield* writeFastMode(input.agentId, next === true, ultrafast === true));
   });
+  const cyberAccess = (agent: AgentSummary): AgentCyberAccessSettings => ({
+    cyberAccessProgram: agent.cyberAccessProgram ?? null,
+  });
+  const updateCyberAccessProgram = Effect.fn("AgentHostSettings.updateCyberAccessProgram")(function* ({
+    agentId,
+    cyberAccessProgram,
+  }: UpdateAgentCyberAccessInput) {
+    yield* sync(() => requireAgent(agentId));
+    return cyberAccess(yield* agents.updateAgent({ agentId, cyberAccessProgram }).pipe(toAgentHostSettingsFailure));
+  });
   return {
     read: (agentId) => settings(requireAgent(agentId)),
     update: (input) => update(input).pipe(Effect.uninterruptible),
@@ -315,6 +379,10 @@ export function createAgentHostSettings({
     updateNewChat: (input) => updateNewChat(input).pipe(Effect.uninterruptible),
     readPlanCard: (agentId) => planCard(requireAgent(agentId)),
     updatePlanCard: (input) => updatePlanCard(input).pipe(Effect.uninterruptible),
+    readAutoContinue: (agentId) => autoContinue(requireAgent(agentId)),
+    updateAutoContinue: (input) => updateAutoContinue(input).pipe(Effect.uninterruptible),
+    readCompactionSize: (agentId) => compactionSize(requireAgent(agentId)),
+    updateCompactionSize: (input) => updateCompactionSize(input).pipe(Effect.uninterruptible),
     readEmailSend: (agentId) => readEmailSend(agentId),
     updateEmailSend: (input) => updateEmailSend(input).pipe(Effect.uninterruptible),
     readBuiltinMemory: (agentId) => builtinMemory(requireAgent(agentId)),
@@ -337,6 +405,16 @@ export function createAgentHostSettings({
         .flatMap(({ provider, id, fastServiceTier, ultrafastServiceTier }) =>
           fastServiceTier
             ? [{ provider, id, fastServiceTier, ...(ultrafastServiceTier ? { ultrafastServiceTier } : {}) }]
+            : [],
+        ),
+    readCyberAccessProgram: (agentId) => cyberAccess(requireAgent(agentId)),
+    updateCyberAccessProgram: (input) => updateCyberAccessProgram(input).pipe(Effect.uninterruptible),
+    listCyberAccessModels: () =>
+      agents
+        .listModels()
+        .flatMap(({ provider, id, cyberAccessPrograms }) =>
+          hasDaybreakAccessProgram(cyberAccessPrograms) && cyberAccessPrograms
+            ? [{ provider, id, cyberAccessPrograms: [...cyberAccessPrograms] }]
             : [],
         ),
     listSteeringModels: () =>

@@ -347,6 +347,34 @@ try {
     await waitFor("the steered compaction", () => requests.slice(before).some((request) => request.compaction));
   });
 
+  const afterStop = await check("/compact after Stop with an unread message", async () => {
+    await send("Hold this turn.");
+    await waitFor("the held turn", () => heldTurn.release);
+    const unread = await send("Use the blue logo.");
+    await waitFor("the unread message", () => mailbox.getDelivery(unread)?.delivery.status === "running");
+    const { activeTurnId } = await runCauseEffect(agents.readConversation(agent.id));
+    assert.ok(activeTurnId);
+    await runCauseEffect(agents.interrupt(agent.id, activeTurnId, undefined, { dropsQueued: true }));
+    heldTurn.release?.();
+    heldTurn.release = null;
+    await idle();
+    for (const text of ["/compact", "Continue."]) {
+      const id = await send(text);
+      await waitFor(`${text} to end`, () => {
+        heldTurn.release?.();
+        heldTurn.release = null;
+        return mailbox.getDelivery(id)?.delivery.status === "completed";
+      });
+    }
+  });
+  assert.deepEqual(
+    afterStop.map((request) => request.compaction),
+    [false, true, false],
+    "/compact still compacts when a stopped turn did not read a message.",
+  );
+  assert.ok(!afterStop[1]?.text.includes("Use the blue logo."), "/compact does not use up the unread message.");
+  assert.ok(afterStop[2]?.text.includes("Use the blue logo."), "The message after /compact carries it.");
+
   const queued = await check("/compact between queued messages", async () => {
     await runCauseEffect(store.updateAgent({ agentId: agent.id, busyMessageMode: "queue" }));
     await send("Hold this turn.");
@@ -465,14 +493,25 @@ try {
     await windowAfterTurn(name, size);
   }
   assert.notEqual(defaultWindow, 300_000, "The default size differs from the size before it.");
+  const setOwnSize = (compactChatsAt: number | null) =>
+    runCauseEffect(agents.updateAgent({ agentId: agent.id, compactChatsAt }));
+  await setOwnSize(150_000);
+  await windowAfterTurn("the agent's own size", 150_000);
+  compactWindow = 400_000;
+  await windowAfterTurn("the agent's own size after a change of the provider size", 150_000);
+  await setOwnSize(null);
+  await windowAfterTurn("the provider size again", 400_000);
   compactWindow = null;
+  await setOwnSize(300_000);
+  await windowAfterTurn("the agent's own size with no provider size", 300_000);
+  await setOwnSize(null);
   await windowAfterTurn("the default size", defaultWindow);
 
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages
     .filter((message) => message.author === "user")
     .map((message) => message.text);
   assert.ok(!shown.some((text) => text.includes("This message is from")), "The chat shows only the typed text.");
-  assert.equal(shown.filter((text) => text === "/compact").length, 3);
+  assert.equal(shown.filter((text) => text === "/compact").length, 4);
   assert.equal(shown.filter((text) => text === "/ship order-42").length, 1);
 
   report.imported = await importedUserTexts(agent.id);

@@ -43,7 +43,12 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       },
     },
     optimizeDeps: {
-      exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
+      exclude: [
+        "@betteroffice/xlsx",
+        "@norbert_bodziony/bloub",
+        "@norbert_bodziony/bloub/glow",
+        "@norbert_bodziony/bloub/plush",
+      ],
     },
     esbuild: { legalComments: "eof" },
     build: {
@@ -69,6 +74,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       cloudflare({
         ...(landing ? { configPath: "../landing/wrangler.jsonc" } : {}),
         viteEnvironment: { name: "ssr" },
+        ...(command === "serve" ? { auxiliaryWorkers: [{ configPath: "../site-router/wrangler.jsonc" }] } : {}),
         config(config) {
           if (account) {
             return {
@@ -78,6 +84,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
           }
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
+            config.durable_objects.bindings.push(
+              { name: "LIVE_SITES", class_name: "LiveSite", script_name: "openbot-site-router" },
+              { name: "LIVE_ROOMS", class_name: "LiveRoom", script_name: "openbot-site-router" },
+            );
+            return { vars: { ...config.vars, ...localRuntimeVars, LIVE_ENABLED: "true" } };
           }
           return { vars: { ...config.vars, ...localRuntimeVars } };
         },
@@ -178,7 +189,7 @@ function accountFiles(): Plugin {
   };
 }
 
-const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex"]);
+const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex", "katex/contrib/copy-tex"]);
 
 const BROWSER_ONLY_STUB = "\0openbot-browser-only-stub";
 
@@ -197,7 +208,11 @@ function browserOnlyServerStubs(): Plugin {
   };
 }
 
-const BLOUB_ENTRIES = ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"] as const;
+const BLOUB_ENTRIES = [
+  "@norbert_bodziony/bloub",
+  "@norbert_bodziony/bloub/glow",
+  "@norbert_bodziony/bloub/plush",
+] as const;
 
 const BLOUB_ASSET_URL = /new URL\(`(\.\/assets\/[\w.-]+\.webp)`,\s*import\.meta\.url\)\.href/g;
 

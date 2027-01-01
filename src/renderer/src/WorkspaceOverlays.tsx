@@ -13,6 +13,7 @@ import {
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import {
   CLIENT_COMPUTER_CAPABILITY,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   CLIENT_COMPUTER_USE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
@@ -31,6 +32,7 @@ import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-provide
 import type { FollowUpSettingsAction } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
 import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
@@ -57,6 +59,7 @@ import { useProviderDetection } from "./features/custom-providers/provider-detec
 import { createProviderDetectionStore } from "./features/custom-providers/stores/provider-detection-store";
 import { desktopEmailHost } from "./features/email/email-port";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
+import { localGameStudio } from "./features/game-studio/game-studio-port";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { desktopScheduleSource } from "./features/schedule/schedule-port";
@@ -66,6 +69,7 @@ import {
   HostedServerUpsell,
   hostedUpsellRoutineCreated,
 } from "./features/servers/hosted-server-upsell-controller";
+import { createHostedSiteApps } from "./features/servers/hosted-site-apps";
 import { InstallServerOverlay } from "./features/servers/InstallServerOverlay";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
 import { OwnerTransferPrompt } from "./features/servers/OwnerTransferPrompt";
@@ -476,6 +480,7 @@ function InstallServer() {
       servers={servers()}
       createClaim={() => appPort().hostedServers.createServerClaim()}
       retryConnection={(serverId) => serversPort().servers.retryConnection(serverId)}
+      runners={window.openbot.runners}
       onSetUpWithAgent={setUpWithAgent()}
       onOpenServer={select}
       onClose={() => setInstallServerOpen(false)}
@@ -622,7 +627,7 @@ function ServerSettings() {
   const { selectAgent, selectGlobalSearchMessage } = useNavigation();
   const { selectServer } = useServerSelection();
   const { setPendingAgentSelection } = useServerSwitch();
-  const { agentList, agentStatus } = useAgents();
+  const { agentList, agentStatus, studioProjects } = useAgents();
   const { sidebarLayout } = useSidebar();
   const { setupState, saveSetup } = useSetup();
   const { setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
@@ -725,6 +730,7 @@ function ServerSettings() {
     openServerSettings,
     serverSettingsTarget,
     serverSettingsSection,
+    serverSettingsFocus,
     setServerSettingsShownSection,
     serverSettingsOpenRequest,
     serverSettingsOpen,
@@ -782,7 +788,13 @@ function ServerSettings() {
     const eligible = servers().filter((entry) => serverCanAdminister(entry, "instance-transfer-v1"));
     if (eligible.length < 2) return undefined;
     return {
-      servers: eligible,
+      servers: eligible.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        logoUrl: entry.logoUrl,
+        appearance: entry.appearance,
+        chatHistory: serverCanAdminister(entry, "instance-transfer-chunks-v1"),
+      })),
       onOpenServer: (serverId) => {
         setServerSettingsOpen(false);
         if (!eligible.find((entry) => entry.id === serverId)?.active) void selectServer(serverId);
@@ -959,6 +971,9 @@ function ServerSettings() {
       get detectionSettingsError() {
         return detectionOf()?.settingsError() ?? null;
       },
+      get detectionSettingsSaved() {
+        return detectionOf()?.settingsSaved();
+      },
       get onShown() {
         const store = detectionOf();
         const readsUse = !local && server.id === providerUseServerId();
@@ -1001,6 +1016,24 @@ function ServerSettings() {
       hostedServersLoaded() &&
       (server.kind === "local" || server.role === "owner") &&
       server.hosted !== true
+    );
+  }
+  function hostedSiteApps(target: ServerSummary) {
+    if (
+      !target.active ||
+      !serverSupportsCapability(target, "studio-explore-v1") ||
+      !serverSupportsCapability(target, "studio-share-v1")
+    )
+      return undefined;
+    return createHostedSiteApps(
+      () => studioProjects()[0]?.id,
+      serverSupportsCapability(target, "studio-apps-v1"),
+      target.kind,
+      {
+        share: (input) => localGameStudio().share(input, target.id),
+        exploreHost: (input) => localGameStudio().exploreHost(input, target.id),
+        app: (input) => localGameStudio().app(input, target.id),
+      },
     );
   }
   function openServerPlans(): void {
@@ -1105,7 +1138,13 @@ function ServerSettings() {
           hostedSites={
             serverSupportsCapability(server(), "hosted-sites-v1")
               ? {
-                  api: appPort().hostedSites,
+                  api: serverSupportsCapability(server(), "studio-explore-v1")
+                    ? appPort().hostedSites
+                    : {
+                        list: appPort().hostedSites.list,
+                        delete: appPort().hostedSites.delete,
+                      },
+                  apps: hostedSiteApps(server()),
                   onOpenSite: (url) => void appPort().openUrl(url),
                   trackDelete: trackHostedSiteDelete,
                   onSeePlans: canOfferServerPlans(server()) ? openServerPlans : undefined,
@@ -1159,6 +1198,7 @@ function ServerSettings() {
           }}
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
+          focus={serverSettingsFocus()}
           onSectionChange={setServerSettingsShownSection}
           agentImport={
             serverSupportsCapability(server(), "agent-import-v1")
@@ -1202,9 +1242,12 @@ function ServerSettings() {
                   calls: window.openbot.agent,
                   onServersChanged: window.openbot.servers.onEvent,
                   computerUse: serverSupportsCapability(server(), CLIENT_COMPUTER_USE_CAPABILITY),
+                  unattended: serverSupportsCapability(server(), CLIENT_COMPUTER_UNATTENDED_CAPABILITY),
+                  listAgents: () => listAgentsWithoutGames(server().id),
                 }
               : undefined
           }
+          runner={server().kind === "local" ? window.openbot.runners : undefined}
           vault={vault()}
           crm={desktopCrmHost(server().id)}
           email={desktopEmailHost(server().id)}
@@ -1335,7 +1378,9 @@ function AppSettings(props: AccountProps) {
           onGetMobileConnectLink={auth.getMobileConnectLink}
           onCreateMobileConnectLink={auth.createMobileConnectLink}
           onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
-          onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
+          onListMobileConnectedDevices={() =>
+            auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID, runsOnThisComputer(activeServer()))
+          }
           onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
           onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
           onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}

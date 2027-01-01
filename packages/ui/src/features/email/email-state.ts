@@ -8,6 +8,7 @@ import {
   emailFolderNameAllowed,
 } from "@openbot/contracts/ipc";
 import { sendersOf } from "@openbot/team-client/email-senders";
+import { inTagOrder } from "@openbot/team-client/email-tag-order";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { useText } from "../../text";
 import { toast } from "../../toast";
@@ -178,7 +179,10 @@ export function createEmailView(
     data.threads.filter((item) => inScope(item.accountId) && filterMatches(state.filter, item, data.keptUnread)),
   );
   const bySender = (item: EmailListItem) => state.sender === null || item.from.address.toLowerCase() === state.sender;
-  const visible = createMemo(() => fromAnyone().filter(bySender));
+  const visible = createMemo(() => {
+    const shown = fromAnyone().filter(bySender);
+    return data.sort === "tags" ? inTagOrder(shown, tags()) : shown;
+  });
   const senders = createMemo(() => sendersOf(fromAnyone()));
   const filterCount = (filter: EmailFilter) =>
     data.threads.filter(
@@ -335,14 +339,14 @@ export function createEmailView(
       if (files.length === 0) delete draft.replyFiles[key];
       else draft.replyFiles[key] = [...files];
     });
-  const setReplyCc = (key: string, cc: readonly string[]) =>
+  const setReplyCc = (key: string, cc: readonly string[] | null) =>
     setState((draft) => {
-      if (cc.length === 0) delete draft.replyCc[key];
+      if (cc === null) delete draft.replyCc[key];
       else draft.replyCc[key] = [...cc];
     });
-  const setReplyBcc = (key: string, bcc: readonly string[]) =>
+  const setReplyBcc = (key: string, bcc: readonly string[] | null) =>
     setState((draft) => {
-      if (bcc.length === 0) delete draft.replyBcc[key];
+      if (bcc === null) delete draft.replyBcc[key];
       else draft.replyBcc[key] = [...bcc];
     });
   onCleanup(() => {
@@ -443,6 +447,17 @@ export function createEmailView(
     const current = overview();
     return current ? placeSources(current, place).filter((entry) => inScope(entry.accountId) && entry.unread > 0) : [];
   };
+  const tagFilter = () => (data.tag === null ? undefined : tagById(data.tag));
+  const isFiltered = () => state.filter !== "all" || state.sender !== null || data.tag !== null;
+  const canFilterTags = () => tags().length > 0 && data.place.kind !== "tag";
+  const clearFilters = () => {
+    setState((draft) => {
+      draft.searching = false;
+      draft.filter = "all";
+      draft.sender = null;
+    });
+    model.clearListing();
+  };
   const canMarkRead = (place: EmailPlace) => unreadSources(place).length > 0;
   const markRead = (place: EmailPlace) => {
     for (const entry of unreadSources(place)) model.markRead(entry.accountId, entry.path);
@@ -534,7 +549,9 @@ export function createEmailView(
   const siblingsOf = (item: EmailOrderItem): string[] =>
     item.kind === "tag"
       ? tags().map((tag) => tag.id)
-      : childrenOf(item.accountId, item.parent).map((entry) => entry.folder.path);
+      : childrenOf(item.accountId, item.parent)
+          .filter((entry) => !entry.group)
+          .map((entry) => entry.folder.path);
   const orderId = (item: EmailOrderItem) => (item.kind === "tag" ? item.tagId : item.path);
   const indexOf = (item: EmailOrderItem) => siblingsOf(item).indexOf(orderId(item));
   const reorder = (item: EmailOrderItem, index: number) => {
@@ -545,9 +562,9 @@ export function createEmailView(
     else {
       const group = new Set(siblings);
       let position = 0;
-      const paths = tree(item.accountId).map((entry) =>
-        group.has(entry.folder.path) ? (next[position++] ?? entry.folder.path) : entry.folder.path,
-      );
+      const paths = tree(item.accountId)
+        .filter((entry) => !entry.group)
+        .map((entry) => (group.has(entry.folder.path) ? (next[position++] ?? entry.folder.path) : entry.folder.path));
       model.reorderFolders(item.accountId, paths);
     }
     setState((draft) => {
@@ -605,6 +622,7 @@ export function createEmailView(
     tags,
     tagsOf,
     account,
+    scope,
     scopeAccount,
     scopeAccounts,
     allInboxes,
@@ -639,6 +657,10 @@ export function createEmailView(
     showAllInboxes,
     setFilter,
     setSender,
+    tagFilter,
+    isFiltered,
+    canFilterTags,
+    clearFilters,
     setSearching,
     setComposing,
     openDraft,

@@ -390,6 +390,14 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
   assert.deepEqual(person.apps, [], `${provider}: the task has no apps when the user writes in it`);
   assert.equal(person.saysTaskLimit, true, `${provider}: the agent gets the reason why the task has no apps`);
 
+  await linkedServerSender(store.mcpRoot, agent.id, { actions: ["tasks", "apps"] });
+  const key = await taskTurn("the same task for an app key with its apps action", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
+  );
+  assert.equal(key.apps.length, 1, `${provider}: an app key gives the apps without Computer Use: ${key.apps}`);
+  assert.ok(key.apps[0]?.includes("github"), `${provider}: an app key gives GitHub: ${key.apps}`);
+  assert.equal(key.office, false, `${provider}: an app key gives no connection to another OpenBot server`);
+
   const PEER = "peer-host";
   await linkedServerSender(store.mcpRoot, agent.id, { allAgents: true, peerHostId: PEER });
   const permitApps = (on: boolean) => Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, PEER, "apps", on));

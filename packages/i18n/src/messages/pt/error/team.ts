@@ -97,6 +97,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Esta conexão não oferece suporte a cores de chat.",
   "error.team.routineRunPlaceUnsupported": "Esta conexão não pode alterar onde uma rotina é executada.",
   "error.team.routinePauseReasonsUnsupported": "Esta conexão não pode mostrar por que uma rotina está pausada.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Esta conexão não pode mostrar quais rotinas o OpenBot desacelerou ou pausou.",
   "error.team.activeQueuesUnsupported": "Esta conexão não pode mostrar as filas de todos os agentes.",
   "error.team.routinesOnceUnsupported": "Esta conexão não pode salvar rotinas que são executadas uma vez.",
   "error.team.routineRunCommandUnsupported": "Esta conexão não pode fornecer o comando de execução de uma rotina.",
@@ -141,6 +143,8 @@ export const messages = {
     "Este servidor não oferece suporte à voz ao vivo do Codex. Atualize o OpenBot no computador que o executa.",
   "error.team.geminiLiveVoiceUnsupported":
     "Este servidor não oferece suporte à voz ao vivo do Gemini. Atualize o OpenBot no computador que o executa.",
+  "error.team.layeredVoiceUnsupported":
+    "Este servidor não oferece suporte à voz rápida. Atualize o OpenBot no computador que o executa.",
   "error.team.clientComputerUnsupported":
     "Este servidor não oferece suporte a computadores compartilhados. Atualize o OpenBot no computador que o executa.",
   "error.team.clientComputerCommandUnknown": "O agente não espera mais esta ação no seu computador.",

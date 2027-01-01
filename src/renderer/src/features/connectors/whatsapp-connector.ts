@@ -298,6 +298,15 @@ export function createWhatsAppConnector(
         get keepsOrchestrator() {
           return keepsOrchestrator();
         },
+        get noticeLanguageForAll() {
+          return overview()?.noticeLanguageForAll === true;
+        },
+        get noticeLanguageUz() {
+          return overview()?.noticeLanguageUz === true;
+        },
+        get noticeLanguageCs() {
+          return overview()?.noticeLanguageCs === true;
+        },
         get accounts() {
           return overview()?.accounts ?? [];
         },

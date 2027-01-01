@@ -85,6 +85,8 @@ export const messages = {
     'O modelo selecionado para o agente, "{model}", está indisponível: {provider} não o lista. Use um destes valores que {provider} lista para este modelo: {models}.',
   "error.agent.modelProviderMismatch": "O modelo escolhido não é desse provedor.",
   "error.agent.modelNotListed": "O modelo “{model}” não está disponível. Modelos disponíveis: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Contas conectadas que podem executá-lo: {accounts}. Para usar uma delas, chame start_task de novo com o provider e o providerAccountId dela.",
   "error.agent.modelEndpointLoading": "O modelo “{model}” ainda não está disponível. {reason} Depois, tente de novo.",
   "error.agent.endpointLoading": "{runner} lê a última alteração deste endpoint quando a tarefa atual termina.",
   "error.agent.endpointWaitsForAgents":
@@ -115,9 +117,17 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "Aguarde o turno ativo e a fila terminarem antes de começar um novo chat.",
   "error.agent.stopBeforeClearContext":
     "O agente está trabalhando ou há mensagens esperando na fila. Pare o agente e remova as mensagens em espera, ou espere ele terminar. Depois inicie um novo chat.",
+  "error.agent.compactWhileWorking":
+    "O agente está trabalhando. Para compactar o contexto, espere ele terminar ou pare-o.",
+  "error.agent.stopBeforeCompactContext":
+    "O agente está trabalhando ou compactando o contexto, ou há mensagens esperando na fila. Pare o agente e remova as mensagens em espera, ou espere ele terminar. Depois compacte o contexto.",
   "error.agent.waitBeforeCompactContext": "Aguarde o turno ativo e a fila terminarem antes de compactar o contexto.",
   "error.agent.waitBeforeDeleteHistory": "Aguarde o turno ativo e a fila terminarem antes de excluir o histórico.",
   "error.agent.compactContextUnavailable": "Este agente não pode compactar o contexto agora.",
+  "error.agent.endpointReloadWaits":
+    "{provider} reinicia quando as tarefas em execução terminarem. Tente de novo depois disso.",
+  "error.agent.compactProviderUnavailable":
+    "O provedor deste agente não está funcionando agora. Atualize os provedores e compacte o contexto de novo.",
   "error.agent.unknown": "Agente não reconhecido: {id}",
   "error.agent.onlyUserWidensSettings":
     "Somente o usuário pode dar Acesso completo a um agente ou ativar o Uso do computador. Peça ao usuário que altere isso nas configurações do agente.",
@@ -156,6 +166,8 @@ export const messages = {
     "A conexão parou enquanto o agente compactava o contexto, então a tarefa parou. Verifique sua conexão com a internet e envie uma mensagem para continuar.",
   "error.agent.compactionConnectionLostAddress":
     "A conexão parou enquanto o agente compactava o contexto, então a tarefa parou. Verifique sua conexão com a internet e se {variable}, em Variáveis nas configurações de {provider}, é o endereço da API do seu serviço de modelos (muitas vezes termina em /v1). Depois, envie uma mensagem.",
+  "error.agent.offlineRunsAgain":
+    "{provider} não conseguiu responder porque este computador está sem conexão com a internet. A mensagem será executada de novo quando a conexão voltar.",
   "error.agent.compactionLoopStopped":
     "{provider} compactou o contexto várias vezes, e em cada vez ele continuou cheio demais para continuar, então o OpenBot parou este turno. Escolha um modelo com uma janela de contexto maior. Se você ou o agente mudaram quando o {provider} compacta, desfaça essa mudança.",
   "error.agent.compactionLoopFreshSession":
@@ -188,6 +200,8 @@ export const messages = {
     "Outro programa ainda usa a pasta deste agente, por exemplo um programa que o agente iniciou. Feche esse programa ou reinicie o computador em que este agente roda e exclua o agente novamente.",
   "error.agent.deleteFolderNoPermission":
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
+  "error.agent.deleteFolderPartlyRefused":
+    "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. O agente não foi excluído, mas alguns dos seus arquivos talvez já tenham sido removidos. Peça ao administrador do computador em que este agente roda para remover o restante e exclua o agente novamente.",
   "error.agent.deletedFolderHeld":
     "Outro programa ainda usa a pasta de um agente excluído. Feche esse programa e o OpenBot removerá a pasta automaticamente.",
   "error.agent.deletedFolderRefused":
@@ -245,12 +259,15 @@ export const messages = {
     "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
+  "error.agent.localScriptsViewOnly": "Este agente só permite que scripts locais vejam seu nome, avatar e status.",
   "error.agent.localScriptsRateLimited":
     "Scripts locais enviaram {limit} mensagens ou pedidos de rotina a este agente na última hora. Tente de novo mais tarde.",
   "error.agent.automationOff": "Este agente não permite que scripts locais executem suas rotinas.",
   "error.agent.automationPayloadTooLong": "O payload tem mais de {limit} caracteres.",
   "error.agent.automationRateLimited":
     "Scripts locais executaram as rotinas deste agente {limit} vezes na última hora. Tente de novo mais tarde.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Com este provedor, “Apenas o espaço de trabalho” só está disponível no macOS. Escolha “Perguntar antes” ou “Acesso total” nas configurações do agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Somente o espaço de trabalho só está disponível para este provedor no macOS. Escolha Acesso completo nas configurações do agente.",
   "error.agent.lowMemory":
@@ -300,6 +317,8 @@ export const messages = {
     "A região não está dentro de um único monitor. Use pontos da área de trabalho dentro dos limites de um monitor de list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "O OpenBot não tem a permissão de Gravação de Tela. Peça ao usuário para abrir Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema, ativar o OpenBot e depois sair e abrir o OpenBot de novo.",
+  "error.agent.screenPermissionForUser":
+    "Nos Ajustes do Sistema, permita que o OpenBot grave a tela. Depois, encerre o OpenBot e abra-o novamente.",
   "error.agent.screenCaptureListPermission":
     "O OpenBot ainda não tem a permissão de Gravação de Tela, então não pode listar as janelas. Para capturar uma tela, chame capture_screen com target screen. O usuário aprova a captura primeiro, e depois o macOS pode pedir a permissão a ele.",
   "error.agent.screenCaptureEmptyWindows":
@@ -312,6 +331,17 @@ export const messages = {
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",
+  "error.agent.retryAfterWork": "O agente já fez parte do trabalho neste turno. Pare-o e envie a mensagem novamente.",
+  "error.agent.retryWorksAgain": "O agente voltou a trabalhar. A mensagem não foi enviada novamente.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
+  "error.agent.subagentTimedOut": "O tempo limite do subagente esgotou.",
+  "error.agent.subagentStartFailed": "Não foi possível iniciar o tópico do subagente.",
+  "error.agent.subagentDisconnected": "O provedor do subagente foi desconectado.",
+  "error.agent.subagentFailed": "O subagente falhou.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} não pode fazer uma tarefa somente leitura com ferramentas neste computador. Use um modelo do ChatGPT ou do Claude para o subagente, inicie-o sem ferramentas ou deixe o próprio agente fazer a tarefa.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} não pode fazer uma tarefa somente leitura com ferramentas neste computador. Use um modelo do ChatGPT ou do Claude para o subagente ou deixe o próprio agente fazer a tarefa.",
+  "error.agent.subagentNoAnswer": "O subagente terminou sem resposta. Ele pode já ter feito parte do trabalho.",
 } as const satisfies PartialTranslation<typeof source>;

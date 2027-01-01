@@ -104,6 +104,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Les couleurs de discussion ne sont pas prises en charge par cette connexion.",
   "error.team.routineRunPlaceUnsupported": "Cette connexion ne peut pas changer l’endroit où une routine s’exécute.",
   "error.team.routinePauseReasonsUnsupported": "Cette connexion ne peut pas montrer pourquoi une routine est en pause.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Cette connexion ne peut pas montrer quelles routines OpenBot a ralenties ou mises en pause.",
   "error.team.activeQueuesUnsupported": "Cette connexion ne peut pas afficher les files d’attente de tous les agents.",
   "error.team.routinesOnceUnsupported":
     "Cette connexion ne peut pas enregistrer les routines qui s’exécutent une fois.",
@@ -159,6 +161,8 @@ export const messages = {
     "Ce serveur ne prend pas en charge la voix en direct Codex. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
   "error.team.geminiLiveVoiceUnsupported":
     "Ce serveur ne prend pas en charge la voix en direct Gemini. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
+  "error.team.layeredVoiceUnsupported":
+    "Ce serveur ne prend pas en charge la voix rapide. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
   "error.team.clientComputerUnsupported":
     "Ce serveur ne prend pas en charge les ordinateurs partagés. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
   "error.team.clientComputerCommandUnknown": "L’agent n’attend plus cette action sur votre ordinateur.",

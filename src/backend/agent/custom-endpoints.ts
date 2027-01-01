@@ -152,6 +152,13 @@ export class CustomEndpoints {
     return (configRevision ?? this.#committedRevision) >= releasedAt;
   }
 
+  clientAwaitsReload(modelId: string, provider: AgentProvider, configRevision: number): boolean {
+    return (
+      !this.servesClient(modelId, provider, configRevision) &&
+      this.#hooks.endpointHarness(modelId.slice(0, modelId.indexOf("/"))) !== null
+    );
+  }
+
   #releasedAt(modelId: string, provider: AgentProvider): number | null {
     if (!isCustomProviderHarness(provider)) return null;
     const separator = modelId.indexOf("/");
@@ -596,9 +603,9 @@ export class CustomEndpoints {
       .list()
       .filter((agent) => (!agentIds || agentIds.has(agent.id)) && this.#missingModel(agent, provider, models));
     for (const agent of candidates) {
-      const offered = models.filter((model) => this.#offered(provider, agent, model));
+      const offered = models.filter((model) => model.listing !== "kept" && this.#offered(provider, agent, model));
       const providerFallback = offered.find((model) => model.id === defaultProviderModel(provider)) ?? offered[0];
-      const listed = this.#agentModels(provider, agent, models) ?? offered;
+      const listed = this.#agentModels(provider, agent, models)?.filter((model) => model.listing !== "kept") ?? offered;
       const variant = provider === "acp" ? null : effortVariant(listed, agent.model);
       const family = provider === "acp" || variant ? null : newestOfFamily(listed, agent.model);
       const nearest =
@@ -641,6 +648,7 @@ export class CustomEndpoints {
               cause: MODEL_REMOVED_RETURN_CAUSE,
               ...(agent.fastMode ? { fastMode: true } : {}),
               ...(agent.fastMode && agent.ultrafast ? { ultrafast: true } : {}),
+              ...(agent.cyberAccessProgram ? { cyberAccessProgram: agent.cyberAccessProgram } : {}),
             }
           : null;
       const apply = (move: UpdateAgentInput) =>

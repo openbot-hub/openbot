@@ -29,6 +29,7 @@ import { hasTeamProtocolV10Lists, TEAM_PROTOCOL_V10 } from "@openbot/contracts/t
 import { sourceText } from "@openbot/i18n/source";
 import { type ConditionalReadCache, conditionalReadCacheFor } from "@openbot/team-client/conditional-read";
 import { Deferred, Effect, Option, Result } from "effect";
+import { bodyBytes } from "./file-response";
 import { decodeRemoteDesktopCapabilities } from "./remote-device-decoding";
 import type { ResponseDecoder } from "./remote-host-decoding";
 import {
@@ -37,7 +38,7 @@ import {
   negotiatedCompatibility,
   webRtcCompatibility,
 } from "./remote-server-connection-status";
-import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
+import { RemoteAnswerInvalid, RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import {
   remoteFetch,
   requestJson,
@@ -50,7 +51,7 @@ import { addRemotePreviewUrls } from "./remote-server-urls";
 import { type RemoteFileProgress, RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { decodeIdentityProof } from "./remote-team-decoding";
 import { fingerprint } from "./team-store";
-import { TeamWebRtcRequestError } from "./team-webrtc-client-transport";
+import { TeamWebRtcAnswerInvalid, TeamWebRtcRequestError } from "./team-webrtc-client-transport";
 
 export interface RemoteHostRequestTransport {
   request: (
@@ -224,7 +225,7 @@ export class RemoteServerClient {
               "Content-Disposition",
               `attachment; filename*=UTF-8''${encodeURIComponent(response.file.name)}`,
             );
-            return new Response(Buffer.from(response.file.bytes), { status: response.status, headers });
+            return new Response(bodyBytes(response.file.bytes), { status: response.status, headers });
           }
           headers.set("Content-Type", "application/json");
           return new Response(response.status === 204 ? null : JSON.stringify(response.body), {
@@ -621,6 +622,7 @@ function decodeOrProtocolError<T>(
 }
 
 function rethrowAsRemoteRequestError(error: unknown): never {
+  if (error instanceof TeamWebRtcAnswerInvalid) throw new RemoteAnswerInvalid(error.status, error.message, error.code);
   if (error instanceof TeamWebRtcRequestError) throw new RemoteRequestError(error.status, error.message, error.code);
   throw error;
 }

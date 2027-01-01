@@ -1,14 +1,36 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { PARAKEET_MODEL_FILES } from "@openbot/contracts/speech-models";
+import { gunzipSync } from "node:zlib";
+import {
+  TINYASR_MODEL_DIRECTORY,
+  type TinyAsrGzFile,
+  tinyAsrFilesForLanguages,
+} from "@openbot/contracts/tinyasr-models";
 import { createOpenBotLogger } from "@openbot/logging";
+import { SMART_TURN_MODEL } from "../src/main/smart-turn-model";
 import { VOICE_RUNTIME_ADDON, VOICE_SESSION_CONFIGS, VOICE_SPEECH_DETECTOR } from "../src/main/voice-model-service";
+import {
+  buildPokkaSharedLibrary,
+  createPokkaInputDigest,
+  isPokkaTarget,
+  loadPokkaRuntimeLock,
+  type PokkaTarget,
+} from "./build-pokka-runtime";
+import {
+  buildTinyAsrSharedLibrary,
+  isTinyAsrTarget,
+  loadTinyAsrRuntimeLock,
+  type TinyAsrTarget,
+} from "./build-tinyasr-runtime";
 import { elfSearchPaths, ORIGIN_SEARCH_PATH } from "./elf-search-paths";
 
 const logger = createOpenBotLogger("prepare-voice");
+
+const WINDOWS_RUST_FLAGS_VARIABLE = "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS";
+const STATIC_C_RUNTIME_FLAG = "-C target-feature=+crt-static";
 
 const SHERPA_ONNX_VERSION = "2.0.3";
 const SPEECH_DETECTOR_FILE = {
@@ -53,8 +75,10 @@ const RUNTIME_PACKAGES: Readonly<Record<string, RuntimePackage>> = {
 
 const buildRoot = resolve(".openbot-build/voice");
 const runtimeRoot = join(buildRoot, "runtime");
-const modelRoot = join(buildRoot, "model");
+const modelRoot = join(buildRoot, TINYASR_MODEL_DIRECTORY);
 const runtimeMarker = join(buildRoot, "runtime-package.txt");
+const tinyAsrMarker = join(buildRoot, "tinyasr-runtime.txt");
+const pokkaMarker = join(buildRoot, "pokka-runtime.txt");
 const runtimeOnly = process.argv.includes("--runtime-only");
 const target = `${process.platform}-${process.arch}`;
 const runtimePackage = RUNTIME_PACKAGES[target];
@@ -69,6 +93,9 @@ requireCommand("tar", ["--version"]);
 await prepareRuntime(runtimePackage);
 await writeSessionConfigs();
 await prepareSpeechDetector();
+await downloadVerified(join(runtimeRoot, SMART_TURN_MODEL.name), SMART_TURN_MODEL);
+if (isTinyAsrTarget(target)) await prepareTinyAsrRuntime(target);
+if (isPokkaTarget(target)) await preparePokkaRuntime(target);
 if (!runtimeOnly) await prepareModel();
 logger.info(`Prepared voice assets in ${buildRoot}`);
 
@@ -108,6 +135,109 @@ async function prepareRuntime(runtime: RuntimePackage): Promise<void> {
   }
 }
 
+async function prepareTinyAsrRuntime(targetKey: TinyAsrTarget): Promise<void> {
+  const lock = await loadTinyAsrRuntimeLock();
+  const libraryName = lock.libraries[targetKey];
+  const destination = join(runtimeRoot, libraryName);
+  const linksStaticRuntime = targetKey === "win32-x64";
+  const marker = `${lock.commit}@${lock.recipeVersion}${linksStaticRuntime ? "+crt-static" : ""}`;
+  if (existsSync(tinyAsrMarker) && (await readFile(tinyAsrMarker, "utf8")).trim() === marker && existsSync(destination))
+    return;
+  const release = lock.artifactRelease;
+  const artifact = lock.releaseArtifacts[targetKey];
+  if (release && artifact) {
+    const workRoot = await mkdtemp(join(buildRoot, "tinyasr-download-"));
+    try {
+      const url = `https://github.com/${release.repository}/releases/download/${release.tag}/${artifact.asset}`;
+      logger.info(`Downloading ${artifact.asset}…`);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Unable to download ${artifact.asset} (${response.status}).`);
+      const archive = Buffer.from(await response.arrayBuffer());
+      const digest = createHash("sha256").update(archive).digest("hex");
+      if (digest !== artifact.sha256) throw new Error(`The downloaded ${artifact.asset} failed its SHA-256 check.`);
+      const archivePath = join(workRoot, artifact.asset);
+      const extractRoot = join(workRoot, "extract");
+      await Promise.all([writeFile(archivePath, archive), mkdir(extractRoot)]);
+      execFileSync("tar", ["-xzf", archivePath, "-C", extractRoot], { stdio: "inherit" });
+      copyFileSync(join(extractRoot, libraryName), destination);
+      await writeFile(tinyAsrMarker, `${marker}\n`);
+      return;
+    } finally {
+      await rm(workRoot, { recursive: true, force: true });
+    }
+  }
+  if (!hasCommand("cargo", ["--version"])) {
+    throw new Error(
+      `Cannot prepare ${libraryName}: no pinned release artifact in tinyasr-runtime.lock.json and cargo is not installed.`,
+    );
+  }
+  logger.info(`Building ${libraryName} from pinned TinyASR commit ${lock.commit.slice(0, 10)}…`);
+  if (linksStaticRuntime) {
+    process.env[WINDOWS_RUST_FLAGS_VARIABLE] = [process.env[WINDOWS_RUST_FLAGS_VARIABLE], STATIC_C_RUNTIME_FLAG]
+      .filter(Boolean)
+      .join(" ");
+  }
+  await buildTinyAsrSharedLibrary(destination);
+  await writeFile(tinyAsrMarker, `${marker}\n`);
+}
+
+async function preparePokkaRuntime(targetKey: PokkaTarget): Promise<void> {
+  const lock = await loadPokkaRuntimeLock();
+  const libraryName = lock.libraries[targetKey];
+  const destination = join(runtimeRoot, libraryName);
+  const linksStaticRuntime = targetKey === "win32-x64";
+  const digest = await createPokkaInputDigest(lock);
+  const marker = `${digest}${linksStaticRuntime ? "+crt-static" : ""}`;
+  if (existsSync(pokkaMarker) && (await readFile(pokkaMarker, "utf8")).trim() === marker && existsSync(destination))
+    return;
+  const release = lock.artifactRelease;
+  const artifact = lock.releaseArtifacts[targetKey];
+  if (release && artifact) {
+    const workRoot = await mkdtemp(join(buildRoot, "pokka-download-"));
+    try {
+      const url = `https://github.com/${release.repository}/releases/download/${release.tag}/${artifact.asset}`;
+      logger.info(`Downloading ${artifact.asset}…`);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Unable to download ${artifact.asset} (${response.status}).`);
+      const archive = Buffer.from(await response.arrayBuffer());
+      const archiveDigest = createHash("sha256").update(archive).digest("hex");
+      if (archiveDigest !== artifact.sha256)
+        throw new Error(`The downloaded ${artifact.asset} failed its SHA-256 check.`);
+      const archivePath = join(workRoot, artifact.asset);
+      const extractRoot = join(workRoot, "extract");
+      await Promise.all([writeFile(archivePath, archive), mkdir(extractRoot)]);
+      execFileSync("tar", ["-xzf", archivePath, "-C", extractRoot], { stdio: "inherit" });
+      copyFileSync(join(extractRoot, libraryName), destination);
+      await writeFile(pokkaMarker, `${marker}\n`);
+      return;
+    } finally {
+      await rm(workRoot, { recursive: true, force: true });
+    }
+  }
+  if (!hasCommand("cargo", ["--version"])) {
+    throw new Error(
+      `Cannot prepare ${libraryName}: no pinned release artifact in pokka-runtime.lock.json and cargo is not installed.`,
+    );
+  }
+  logger.info(`Building ${libraryName} from pinned Pokka commit ${lock.commit.slice(0, 10)}…`);
+  if (linksStaticRuntime) {
+    process.env[WINDOWS_RUST_FLAGS_VARIABLE] = [process.env[WINDOWS_RUST_FLAGS_VARIABLE], STATIC_C_RUNTIME_FLAG]
+      .filter(Boolean)
+      .join(" ");
+  }
+  await buildPokkaSharedLibrary(destination);
+  await writeFile(pokkaMarker, `${marker}\n`);
+}
+
+function hasCommand(command: string, arguments_: string[]): boolean {
+  try {
+    execFileSync(command, arguments_, { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function writeSessionConfigs(): Promise<void> {
   await Promise.all(
     Object.entries(VOICE_SESSION_CONFIGS).map(([name, content]) => writeFile(join(runtimeRoot, name), content)),
@@ -123,8 +253,30 @@ async function prepareSpeechDetector(): Promise<void> {
 
 async function prepareModel(): Promise<void> {
   await mkdir(modelRoot, { recursive: true });
-  await removeOtherModels();
-  for (const file of PARAKEET_MODEL_FILES) await downloadVerified(join(modelRoot, file.name), file);
+  for (const file of tinyAsrFilesForLanguages(["en"])) await downloadVerifiedGz(modelRoot, file);
+}
+
+async function downloadVerifiedGz(directory: string, file: TinyAsrGzFile): Promise<void> {
+  const unpackedPath = join(directory, file.unpackedName);
+  const markerPath = `${unpackedPath}.sha256`;
+  if (
+    existsSync(unpackedPath) &&
+    existsSync(markerPath) &&
+    (await readFile(markerPath, "utf8")).trim() === file.sha256
+  ) {
+    return;
+  }
+  logger.info(`Downloading ${file.name}…`);
+  const response = await fetch(file.url);
+  if (!response.ok) throw new Error(`Unable to download ${file.name} (${response.status}).`);
+  const compressed = Buffer.from(await response.arrayBuffer());
+  if (compressed.byteLength !== file.bytes || createHash("sha256").update(compressed).digest("hex") !== file.sha256) {
+    throw new Error(`The downloaded ${file.name} failed its size or SHA-256 check.`);
+  }
+  const partialPath = `${unpackedPath}.part`;
+  await writeFile(partialPath, gunzipSync(compressed));
+  await rename(partialPath, unpackedPath);
+  await writeFile(markerPath, `${file.sha256}\n`);
 }
 
 async function downloadVerified(
@@ -142,16 +294,6 @@ async function downloadVerified(
     throw new Error(`The downloaded ${file.name} failed its size or SHA-256 check.`);
   }
   await rename(partialPath, path);
-}
-
-async function removeOtherModels(): Promise<void> {
-  const expected = new Set(PARAKEET_MODEL_FILES.map((file) => file.name));
-  const entries = await readdir(modelRoot);
-  await Promise.all(
-    entries
-      .filter((entry) => /\.(onnx|txt|part)$/u.test(entry) && !expected.has(entry))
-      .map((entry) => rm(join(modelRoot, entry), { force: true })),
-  );
 }
 
 async function isExpectedFile(path: string, bytes: number, expectedSha256: string): Promise<boolean> {

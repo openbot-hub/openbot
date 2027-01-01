@@ -2,6 +2,17 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Tutti gli agenti",
+  "vault.agents.some": "{chosen} di {total}",
+  "vault.agents.choose": "Scegli gli agenti per {name}: {agents}",
+  "vault.agents.list": "Agenti che possono usare {name}",
+  "vault.unreadableTitle": "OpenBot non riesce a leggere il Vault",
+  "vault.unreadableDescription":
+    "Il file del Vault esiste ancora, ma OpenBot non riesce a decifrarlo. Può succedere quando il portachiavi di sistema è bloccato o è cambiato. Sul computer che conserva questo Vault, sblocca il portachiavi, poi esci da OpenBot e riaprilo. Reimposta il Vault solo se non basta.",
+  "vault.reset": "Reimposta",
+  "vault.resetTitle": "Reimpostare il Vault?",
+  "vault.resetDescription":
+    "Prima di reimpostare, sblocca il portachiavi di sistema, poi esci da OpenBot e riaprilo. La reimpostazione elimina il file del Vault e tutti gli elementi al suo interno. Non puoi annullare questa operazione.",
   "vault.cardLimit.payment": "Limite per pagamento (USD)",
   "vault.cardLimit.day": "Limite al giorno (USD)",
   "vault.cardLimit.overDay": "È più del limite giornaliero.",
@@ -118,7 +129,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Disconnettere il wallet crypto?",
   "vault.near.disconnectDescription":
     "Gli agenti non potranno più pagare da questo wallet e OpenBot lo dimenticherà. I fondi restano nel wallet su NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Paga {amount} {symbol}",
   "vault.near.overLimit": "Oltre il limite giornaliero",
   "vault.near.approve": "Approva",
   "vault.near.reject": "Rifiuta",

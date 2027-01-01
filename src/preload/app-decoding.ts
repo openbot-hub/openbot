@@ -1,6 +1,7 @@
 import { parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
-import { parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
+import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
+import { parseBillingPaymentDue, parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
 import { parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
@@ -14,12 +15,17 @@ import {
   parseHostedServerSummary,
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
   type AgentMemoryLimitPreference,
+  type AgentPictureRequest,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -31,6 +37,8 @@ import {
   type ApprovalAutomationPreference,
   type AppSetupState,
   type AppThemePalette,
+  AUTOMATIC_UPDATE_REFUSALS,
+  type AvatarImageInput,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type CentralAuthIssue,
@@ -53,6 +61,7 @@ import {
   type GeminiLiveStatus,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
+  isAgentAutomationLevel,
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
@@ -66,6 +75,8 @@ import {
   isAppThemePaletteId,
   isAutomationRunsPerHour,
   isAvatarColor,
+  isAvatarHue,
+  isAvatarSeed,
   isBusyMessageMode,
   isChatBackgroundColor,
   isCodexLiveModel,
@@ -80,6 +91,7 @@ import {
   isDetectedModelServer,
   isDiscoverModelsResult,
   isElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
   isPlanStartAfterMs,
   isPreferredVoiceLanguages,
   isProviderDetectionSettings,
@@ -96,6 +108,9 @@ import {
   isVoiceServerSettings,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  type LayeredVoiceEvent,
+  type LayeredVoiceSession,
+  type LocalSpeechModelId,
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
@@ -111,6 +126,9 @@ import {
   QUIT_GUARDS,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  type SavedAccount,
+  type SavedAccountsState,
+  type ScopedSpokenReplyEvent,
   SETUP_AGENT_LIMITS,
   SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
@@ -120,6 +138,7 @@ import {
   type SetupAgentSuggestions,
   type SetupHistorySummary,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechModelStatus,
   type SpeechSettings,
   type TelemetryPreference,
@@ -171,6 +190,8 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { spokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -315,8 +336,12 @@ export function decodeBusyMessageModePreference(value: unknown): BusyMessageMode
 
 export function decodeAgentDefaults(value: unknown): AgentDefaults {
   const defaults = decodeRecord(value, "agent defaults");
-  const decoded = { ...DEFAULT_AGENT_DEFAULTS };
+  const decoded: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   for (const key of AGENT_DEFAULT_KEYS) decoded[key] = requiredBoolean(defaults, key);
+  if (defaults.automationLevel !== undefined) {
+    if (!isAgentAutomationLevel(defaults.automationLevel)) throw new Error("Invalid automation level.");
+    decoded.automationLevel = defaults.automationLevel;
+  }
   if (!isPlanStartAfterMs(defaults.planStartAfterMs)) throw new Error("Invalid plan start time.");
   decoded.planStartAfterMs = defaults.planStartAfterMs;
   if (!isAutomationRunsPerHour(defaults.automationRunsPerHour)) throw new Error("Invalid local script limit.");
@@ -442,6 +467,28 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
   }
 }
 
+export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
+  const state = decodeRecord(value, "saved accounts");
+  if (!Array.isArray(state.accounts) || !isBoolean(state.complete)) throw new Error("Invalid saved accounts.");
+  return {
+    accounts: state.accounts.map(decodeSavedAccount),
+    complete: state.complete,
+    adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
+  };
+}
+
+function decodeSavedAccount(value: unknown): SavedAccount {
+  const account = decodeRecord(value, "saved account");
+  if (!isBoolean(account.expired)) throw new Error("Invalid expired.");
+  return {
+    id: requiredString(account, "id"),
+    email: requiredString(account, "email"),
+    name: nullableString(account, "name"),
+    avatarUrl: nullableString(account, "avatarUrl"),
+    expired: account.expired,
+  };
+}
+
 function decodeCentralAuthUser(value: unknown): CentralAuthUser {
   const user = decodeRecord(value, "account user");
   return {
@@ -561,6 +608,7 @@ export function decodeAccountSessions(value: unknown): AccountSession[] {
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
   const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const { installedAutomatically, installingAutomatically, automaticRefusal } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
@@ -568,6 +616,12 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
   if (managedByHost !== undefined && !isBoolean(managedByHost)) throw new Error("Invalid managedByHost.");
   if (stagedVersion !== undefined && !isString(stagedVersion)) throw new Error("Invalid stagedVersion.");
   if (requiredVersion !== undefined && !isString(requiredVersion)) throw new Error("Invalid requiredVersion.");
+  if (installedAutomatically !== undefined && !isBoolean(installedAutomatically))
+    throw new Error("Invalid installedAutomatically.");
+  if (installingAutomatically !== undefined && !isBoolean(installingAutomatically))
+    throw new Error("Invalid installingAutomatically.");
+  if (automaticRefusal !== undefined && !isOneOf(AUTOMATIC_UPDATE_REFUSALS, automaticRefusal))
+    throw new Error("Invalid automaticRefusal.");
   return {
     phase,
     currentVersion: requiredString(status, "currentVersion"),
@@ -581,6 +635,9 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
     ...(idleRestart === undefined ? {} : { idleRestart: decodeIdleRestart(idleRestart) }),
     ...(stagedVersion === undefined ? {} : { stagedVersion }),
     ...(requiredVersion === undefined ? {} : { requiredVersion }),
+    ...(installedAutomatically === undefined ? {} : { installedAutomatically }),
+    ...(installingAutomatically === undefined ? {} : { installingAutomatically }),
+    ...(automaticRefusal === undefined ? {} : { automaticRefusal }),
   };
 }
 
@@ -595,11 +652,15 @@ function decodeIdleRestart(value: unknown): IdleRestart {
 
 export function decodeUpdatePreference(value: unknown): UpdatePreference {
   const preference = decodeRecord(value, "update preference");
+  const { autoInstallIsDefault } = preference;
+  if (autoInstallIsDefault !== undefined && !isBoolean(autoInstallIsDefault))
+    throw new Error("Invalid autoInstallIsDefault.");
   return {
     autoDownload: requiredBoolean(preference, "autoDownload"),
     allowRemoteUpdates: requiredBoolean(preference, "allowRemoteUpdates"),
     autoInstall: requiredBoolean(preference, "autoInstall"),
     earlyAccess: requiredBoolean(preference, "earlyAccess"),
+    ...(autoInstallIsDefault === undefined ? {} : { autoInstallIsDefault }),
   };
 }
 
@@ -611,6 +672,7 @@ export function decodeAppBehaviorPreference(value: unknown): AppBehaviorPreferen
     showInDock: nullableBoolean(preference, "showInDock"),
     keepAwake: nullableBoolean(preference, "keepAwake"),
     keepAwakeOnBattery: nullableBoolean(preference, "keepAwakeOnBattery"),
+    keepAwakeOfferAnswered: nullableBoolean(preference, "keepAwakeOfferAnswered"),
     quitGuard: decodeQuitGuard(preference.quitGuard),
     useGpu: nullableBoolean(preference, "useGpu"),
     useGpuAtStart: nullableBoolean(preference, "useGpuAtStart"),
@@ -680,6 +742,31 @@ export function decodeNotificationOpenedEvent(value: unknown): NotificationOpene
   };
 }
 
+export function decodeAgentPictureRequest(value: unknown): AgentPictureRequest {
+  const request = decodeRecord(value, "agent picture request");
+  const { avatarSeed, avatarHue, avatarColor, photo } = request;
+  if (
+    !isAvatarSeed(avatarSeed) ||
+    (avatarHue !== null && !isAvatarHue(avatarHue)) ||
+    (avatarColor !== null && !isAvatarColor(avatarColor))
+  )
+    throw new Error("Invalid agent picture request.");
+  return {
+    requestId: requiredString(request, "requestId"),
+    avatarSeed,
+    avatarHue,
+    avatarColor,
+    photo: photo === null ? null : decodeAgentPhoto(photo),
+  };
+}
+
+function decodeAgentPhoto(value: unknown): AvatarImageInput {
+  const photo = decodeRecord(value, "agent photo");
+  const mimeType = requiredString(photo, "mimeType");
+  if (!isAvatarMimeType(mimeType) || !(photo.bytes instanceof Uint8Array)) throw new Error("Invalid agent photo.");
+  return { mimeType, bytes: photo.bytes };
+}
+
 export function decodeFollowUpsOpenedEvent(value: unknown): { serverId: string } {
   return { serverId: requiredString(decodeRecord(value, "opened follow-up notification"), "serverId") };
 }
@@ -704,13 +791,20 @@ export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
   return decodeList(value, "voice model status list", decodeVoiceModelStatus);
 }
 
+export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecoder(
+  isTinyAsrPackId,
+  "tinyasr pack list",
+);
+
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
-  const { modelId, language, preferredLanguages } = decodeRecord(value, "voice settings");
+  const { modelId, language, preferredLanguages, autoUpdateModel } = decodeRecord(value, "voice settings");
   if (!isVoiceModelId(modelId) || !isVoiceLanguage(language)) throw new Error("Invalid voice settings.");
+  if (autoUpdateModel !== undefined && !isBoolean(autoUpdateModel)) throw new Error("Invalid voice settings.");
+  const extra = autoUpdateModel === undefined ? {} : { autoUpdateModel };
   if (preferredLanguages === undefined || preferredLanguages === null)
-    return { modelId, language, preferredLanguages: null };
+    return { modelId, language, preferredLanguages: null, ...extra };
   if (!isPreferredVoiceLanguages(preferredLanguages)) throw new Error("Invalid voice settings.");
-  return { modelId, language, preferredLanguages: [...preferredLanguages] };
+  return { modelId, language, preferredLanguages: [...preferredLanguages], ...extra };
 }
 
 export function decodeVoiceSettingsState(value: unknown): VoiceSettingsState {
@@ -718,7 +812,9 @@ export function decodeVoiceSettingsState(value: unknown): VoiceSettingsState {
 }
 
 export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscriptionResult {
-  return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
+  const transcription = decodeRecord(value, "voice transcription");
+  const text = requiredString(transcription, "text");
+  return transcription.missedSpeech === true ? { text, missedSpeech: true } : { text };
 }
 
 export function decodeVoiceHasSpeech(value: unknown): boolean {
@@ -744,9 +840,46 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+function decodeLocalSpeechModelId(value: unknown): LocalSpeechModelId {
+  if (isLocalSpeechModelId(value)) return value;
+  throw new Error("Invalid local speech model.");
+}
+
+export function decodeSpeechDefaults(value: unknown): SpeechDefaults {
+  const { modelId, recommendedModelId } = decodeRecord(value, "speech defaults");
+  return {
+    modelId: decodeLocalSpeechModelId(modelId),
+    recommendedModelId: decodeLocalSpeechModelId(recommendedModelId),
+  };
+}
+
+export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {
+  return decodeList(value, "speech model status list", decodeSpeechModelStatus);
+}
+
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
+}
+
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
-  const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
+  const {
+    modelId,
+    voice,
+    elevenLabsVoice,
+    xaiVoice,
+    speed,
+    codexLiveVoice,
+    codexLiveModel,
+    turnPauseMs,
+    autoUpdateModel,
+  } = settings;
   if (
     !isSpeechModelId(modelId) ||
     !isSpeechVoice(voice) ||
@@ -755,7 +888,8 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     !isSpeechSpeed(speed) ||
     !(codexLiveVoice === null || isCodexLiveVoice(codexLiveVoice)) ||
     !(codexLiveModel === null || isCodexLiveModel(codexLiveModel)) ||
-    !isVoiceTurnPause(turnPauseMs)
+    !isVoiceTurnPause(turnPauseMs) ||
+    (autoUpdateModel !== undefined && !isBoolean(autoUpdateModel))
   )
     throw new Error("Invalid speech settings.");
   return {
@@ -769,7 +903,10 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    layeredVoice: requiredBoolean(settings, "layeredVoice"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
+    ...(autoUpdateModel === undefined ? {} : { autoUpdateModel }),
   };
 }
 
@@ -810,6 +947,36 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     text: requiredString(event, "text"),
     ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
+}
+
+export function decodeLayeredVoiceSession(value: unknown): LayeredVoiceSession {
+  const session = decodeRecord(value, "layered voice session");
+  return { sessionId: requiredString(session, "sessionId") };
+}
+
+export function decodeLayeredVoiceEvent(value: unknown): LayeredVoiceEvent {
+  const event = decodeRecord(value, "layered voice event");
+  const sessionId = requiredString(event, "sessionId");
+  if (event.type === "ended") return { type: "ended", sessionId, error: nullableString(event, "error") };
+  const callId = requiredString(event, "callId");
+  if (event.type === "ignored") return { type: "ignored", sessionId, callId };
+  if (event.type === "waiting") return { type: "waiting", sessionId, callId, text: requiredString(event, "text") };
+  if (event.type !== "say") throw new Error("Invalid layered voice event.");
+  return {
+    type: "say",
+    sessionId,
+    callId,
+    text: requiredString(event, "text"),
+    last: requiredBoolean(event, "last"),
+    ...(event.onlyInSilence === undefined ? {} : { onlyInSilence: requiredBoolean(event, "onlyInSilence") }),
+  };
+}
+
+export function decodeScopedSpokenReplyEvent(value: unknown): ScopedSpokenReplyEvent {
+  const scoped = decodeRecord(value, "scoped spoken reply event");
+  const event = spokenReplyEvent(scoped.event);
+  if (!event) throw new Error("Invalid spoken reply event.");
+  return { serverId: requiredString(scoped, "serverId"), event };
 }
 
 export function decodeVoiceLiveEvent(value: unknown): VoiceLiveEvent {
@@ -900,6 +1067,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 
+export function decodeAccountConfirmed(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid account confirmation.");
+}
+
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
@@ -910,7 +1082,17 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
+export function decodeMicrophoneAllowed(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid microphone access response.");
+}
+
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
+export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(
+  parseHostedSiteSlotPurchaseResult,
+  "hosted site slot purchase response",
+);
 export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
 export const decodeGitHubConnectorRepositories = parsedDecoder(
   parseGitHubConnectorRepositories,
@@ -924,6 +1106,7 @@ export const decodeOnePasswordConnectorStatus = parsedDecoder(
   "1Password connector response",
 );
 export const decodeBillingState = parsedDecoder(parseBillingState, "billing state response");
+export const decodeBillingPaymentDue = parsedDecoder(parseBillingPaymentDue, "payment status response");
 export const decodeBillingPlanChangePreview = parsedDecoder(parseBillingPlanChangePreview, "plan change response");
 export const decodeBillingDetails = parsedDecoder(parseBillingDetails, "billing details response");
 export const decodeAccountDeletionStatus = parsedDecoder(parseAccountDeletionStatus, "account deletion response");

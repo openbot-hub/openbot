@@ -1,19 +1,27 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, readdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { claudeBridgedToolName } from "./agent/tool-catalog";
+import { isClaudeProgressNote } from "./claude-progress-note";
+import { shownMessageText } from "./claude-show-message";
+import { withoutClaudeTaskNotices } from "./claude-task-notice";
 import {
+  CLAUDE_IMPORTED_NOTE_SUFFIX,
+  CLAUDE_REASONING_SUFFIX,
+  claudeUpdateText,
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
   isClaudeLostBackgroundWork,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
+import { isDamagedDatabaseFailure } from "./database/database-check-worker";
 import {
   databaseRow,
   optionalNumberColumn,
@@ -22,10 +30,12 @@ import {
   requiredStringColumn,
 } from "./database/database-rows";
 import { withTransaction, withTransactionAsync } from "./database/sqlite-transaction";
-import { LineTooLongError } from "./jsonl";
+import { LineTooLongError, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import { getString, isRecord, type ThreadItem } from "./protocol";
 import { providerFailure } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest, ReadProviderHistory } from "./provider-history";
+
+const logger = createOpenBotLogger("claude-history");
 
 export interface ClaudeHistoryOptions {
   configDirectory?: string;
@@ -122,8 +132,8 @@ const SCHEMA = `
     DELETE FROM history_meta WHERE key = 'derived_key';
   END;
 `;
-const DERIVED_TABLES_VERSION = 2;
-const MAX_TRANSCRIPT_RECORD_BYTES = 256 * 1024 * 1024;
+const DERIVED_TABLES_VERSION = 4;
+const MAX_TRANSCRIPT_RECORD_BYTES = PROVIDER_LINE_LIMIT_BYTES;
 const MAX_TURN_FRAGMENT_ITEMS = 50;
 
 export function claudeHistoryReader(options: ClaudeHistoryOptions = {}): ReadProviderHistory {
@@ -233,66 +243,128 @@ async function scanClaudeHistory(
   await mkdir(indexDirectory, { recursive: true });
   const indexPath = join(indexDirectory, `${sanitizeProjectPath(request.threadId)}.sqlite`);
   await oneScanAtATime(indexPath, async () => {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (signal.aborted) throw signal.reason;
-      const before = await fileIdentity(transcript);
-      if (!before) return;
-      const database = new DatabaseSync(indexPath);
-      try {
-        database.exec(SCHEMA);
-        const stored = readHistoryState(database);
-        const committedPrefixHash = stored
-          ? await prefixHash(transcript, Math.min(stored.size, PREFIX_FINGERPRINT_BYTES))
-          : null;
-        const committedScanHash =
-          stored && before.size >= stored.scanOffset ? await scanBoundaryHash(transcript, stored.scanOffset) : null;
-        const reset =
-          stored === null
-            ? true
-            : stored.dev !== before.dev ||
-              stored.ino !== before.ino ||
-              before.size < stored.size ||
-              before.size < stored.scanOffset ||
-              committedPrefixHash !== stored.prefixHash ||
-              committedScanHash !== stored.scanHash ||
-              (before.size === stored.scanOffset && before.mtimeMs !== stored.mtimeMs);
-        if (reset) resetIndex(database);
-        const startOffset = reset ? 0 : (stored?.scanOffset ?? 0);
-        if (reset || readDerivedKey(database) !== derivedKey(before, startOffset, request.items)) {
-          const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
-          const after = await fileIdentity(transcript);
-          const afterCommittedPrefixHash = after
-            ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
-            : null;
-          if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
-            resetIndex(database);
-            continue;
-          }
-          writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
-          await selectConversation(database, signal);
-          await populateTurnMetadata(
-            database,
-            transcript,
-            request.items === "full",
-            derivedKey(before, nextOffset, request.items),
-            signal,
-          );
-        }
-        if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
-        else {
-          const { resumeKey } = request;
-          const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
-          if ((await emitTurns(database, transcript, consume, signal, fromSeq)) && resumeKey !== undefined) {
-            writeResumePoint(database, resumeKey);
-          }
-        }
-        return;
-      } finally {
-        database.close();
+    let consumed = false;
+    const scan = () =>
+      withIndexCopy(indexPath, (database) =>
+        readThroughIndex(
+          transcript,
+          database,
+          request,
+          (fragment) => {
+            consumed = true;
+            return consume(fragment);
+          },
+          signal,
+        ),
+      );
+    try {
+      await scan();
+    } catch (error) {
+      if (!isDamagedDatabaseFailure(error)) throw error;
+      logger.warn("Removed a damaged Claude history index.", toLogValue(error));
+      await rm(indexPath, { force: true });
+      if (consumed) throw error;
+      await scan();
+    }
+  });
+}
+
+async function withIndexCopy(indexPath: string, read: (database: DatabaseSync) => Promise<void>): Promise<void> {
+  const copyPath = `${indexPath}.new`;
+  const journalPath = `${indexPath}-journal`;
+  if (await exists(journalPath)) {
+    await rm(indexPath, { force: true });
+    await rm(journalPath, { force: true });
+  }
+  if (await exists(indexPath)) await copyFile(indexPath, copyPath);
+  else await rm(copyPath, { force: true });
+  const database = new DatabaseSync(copyPath);
+  try {
+    database.exec("PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF");
+    database.exec(SCHEMA);
+    await read(database);
+  } finally {
+    const changed = databaseRow(database.prepare("SELECT total_changes() AS changes").get())?.changes !== 0;
+    database.close();
+    if (changed) await replaceIndex(copyPath, indexPath);
+    await rm(copyPath, { force: true });
+  }
+}
+
+async function replaceIndex(copyPath: string, indexPath: string): Promise<void> {
+  try {
+    const copy = await open(copyPath, "r+");
+    try {
+      await copy.sync();
+    } finally {
+      await copy.close();
+    }
+    await rename(copyPath, indexPath);
+  } catch (error) {
+    logger.warn("Could not save a Claude history index.", toLogValue(error));
+  }
+}
+
+async function readThroughIndex(
+  transcript: string,
+  database: DatabaseSync,
+  request: ProviderHistoryRequest,
+  consume: ProviderHistoryConsumer,
+  signal: AbortSignal,
+): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (signal.aborted) throw signal.reason;
+    const before = await fileIdentity(transcript);
+    if (!before) return;
+    const stored = readHistoryState(database);
+    const committedPrefixHash = stored
+      ? await prefixHash(transcript, Math.min(stored.size, PREFIX_FINGERPRINT_BYTES))
+      : null;
+    const committedScanHash =
+      stored && before.size >= stored.scanOffset ? await scanBoundaryHash(transcript, stored.scanOffset) : null;
+    const reset =
+      stored === null
+        ? true
+        : stored.dev !== before.dev ||
+          stored.ino !== before.ino ||
+          before.size < stored.size ||
+          before.size < stored.scanOffset ||
+          committedPrefixHash !== stored.prefixHash ||
+          committedScanHash !== stored.scanHash ||
+          (before.size === stored.scanOffset && before.mtimeMs !== stored.mtimeMs);
+    if (reset) resetIndex(database);
+    const startOffset = reset ? 0 : (stored?.scanOffset ?? 0);
+    if (reset || readDerivedKey(database) !== derivedKey(before, startOffset, request.items)) {
+      const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
+      const after = await fileIdentity(transcript);
+      const afterCommittedPrefixHash = after
+        ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
+        : null;
+      if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
+        resetIndex(database);
+        continue;
+      }
+      writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
+      await selectConversation(database, signal);
+      await populateTurnMetadata(
+        database,
+        transcript,
+        request.items === "full",
+        derivedKey(before, nextOffset, request.items),
+        signal,
+      );
+    }
+    if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
+    else {
+      const { resumeKey } = request;
+      const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
+      if ((await emitTurns(database, transcript, consume, signal, fromSeq)) && resumeKey !== undefined) {
+        writeResumePoint(database, resumeKey);
       }
     }
-    throw new Error("Claude transcript changed while it was being read.");
-  });
+    return;
+  }
+  throw new Error("Claude transcript changed while it was being read.");
 }
 
 const indexScans = new Map<string, Promise<unknown>>();
@@ -659,8 +731,7 @@ async function findFinalAnswer(
     const endsStep = messageToolCalls(message.message).length > 0;
     if (!thinking && !text && !endsStep) continue;
     const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
-    if (thinking) finalAnswerUuid = null;
-    if (text.slice(beforeThinking.length)) finalAnswerUuid = message.uuid;
+    if (withoutClaudeTaskNotices(text.slice(beforeThinking.length))) finalAnswerUuid = message.uuid;
     if (endsStep) finalAnswerUuid = null;
   }
   return finalAnswerUuid;
@@ -851,6 +922,7 @@ async function emitTurnFragments(
   let items: ThreadItem[] = [];
   let itemOffset = 0;
   let stopped = false;
+  const shownMessages = new Set<string>();
   let liveTurnId: string | null = null;
   let wakeWithoutRun = false;
   let ended: boolean | undefined;
@@ -896,6 +968,7 @@ async function emitTurnFragments(
       if (message.type === "user") {
         const toolResults = messageToolResults(message.message);
         for (const result of toolResults) {
+          if (shownMessages.delete(result.id)) continue;
           if (
             !(await addItem({
               id: result.id,
@@ -938,34 +1011,53 @@ async function emitTurnFragments(
       if (!thinking && !text && !endsStep) continue;
       const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
       if (thinking) {
+        const narration = withoutClaudeTaskNotices(beforeThinking);
         if (
-          beforeThinking &&
+          narration &&
           !(await addItem({
             id: `${message.uuid}:narration`,
             type: "agentMessage",
             phase: "commentary",
-            text: beforeThinking,
+            text: narration,
           }))
         )
           break;
+        const reasoning = messageThinking(message.message, false);
         if (
+          reasoning &&
           !(await addItem({
-            id: `${message.uuid}:reasoning`,
+            id: `${message.uuid}${CLAUDE_REASONING_SUFFIX}`,
             type: "agentMessage",
             phase: "commentary",
-            text: thinking,
+            text: reasoning,
+          }))
+        )
+          break;
+        const note = claudeUpdateText(withoutClaudeTaskNotices(messageThinking(message.message, true)));
+        if (
+          note &&
+          !(await addItem({
+            id: `${message.uuid}${CLAUDE_IMPORTED_NOTE_SUFFIX}`,
+            type: "agentMessage",
+            phase: "commentary",
+            text: note,
           }))
         )
           break;
       }
-      const answerText = text.slice(beforeThinking.length);
+      const answerText = withoutClaudeTaskNotices(text.slice(beforeThinking.length));
       if (answerText) {
         const phase = message.uuid === turn.finalAnswerUuid && !endsStep ? undefined : "commentary";
         if (!(await addItem({ id: message.uuid, type: "agentMessage", ...(phase ? { phase } : {}), text: answerText })))
           break;
       }
       for (const toolCall of messageToolCalls(message.message)) {
-        if (!(await addItem({ id: toolCall.id, type: "toolCall", name: toolCall.name, status: "in_progress" }))) break;
+        const shownMessage = withoutClaudeTaskNotices(shownMessageText(toolCall));
+        if (shownMessage) shownMessages.add(toolCall.id);
+        const item: ThreadItem = shownMessage
+          ? { id: toolCall.id, type: "agentMessage", phase: "commentary", text: shownMessage }
+          : { id: toolCall.id, type: "toolCall", name: toolCall.name, status: "in_progress" };
+        if (!(await addItem(item))) break;
       }
       if (stopped) break;
     }
@@ -1150,22 +1242,26 @@ function textBeforeThinking(message: unknown): string {
   return `${before.join("\n")}${follows ? "\n" : ""}`;
 }
 
-function messageThinking(message: unknown): string {
+function messageThinking(message: unknown, notes?: boolean): string {
   if (!isRecord(message) || !Array.isArray(message.content)) return "";
   return message.content
     .filter(isRecord)
-    .filter((block) => block.type === "thinking")
+    .filter(
+      (block) => block.type === "thinking" && (notes === undefined || isClaudeProgressNote(block.signature) === notes),
+    )
     .map((block) => getString(block, "thinking"))
     .filter((text): text is string => typeof text === "string")
     .join("\n");
 }
 
-function messageToolCalls(message: unknown): Array<{ id: string; name: string }> {
+function messageToolCalls(message: unknown): Array<{ id: string; name: string; input: unknown }> {
   if (!isRecord(message) || !Array.isArray(message.content)) return [];
   return message.content.filter(isRecord).flatMap((block) => {
     const id = getString(block, "id");
     const name = getString(block, "name");
-    return block.type === "tool_use" && id && name ? [{ id, name: claudeBridgedToolName(name, block.input) }] : [];
+    return block.type === "tool_use" && id && name
+      ? [{ id, name: claudeBridgedToolName(name, block.input), input: block.input }]
+      : [];
   });
 }
 

@@ -4,6 +4,7 @@ import { appLanguageOption } from "@openbot/i18n/languages";
 export const SITE_LOCALES = [
   "en",
   "ar",
+  "cs",
   "de",
   "es",
   "fr",
@@ -18,6 +19,7 @@ export const SITE_LOCALES = [
   "ru",
   "th",
   "tr",
+  "uz",
   "zh",
 ] as const satisfies readonly TranslatedLocale[];
 
@@ -52,6 +54,7 @@ export function pagePaths(page: EnglishPagePath): Record<SiteLocale, EnglishPage
   const paths: Record<SiteLocale, EnglishPagePath | LocalizedPagePath> = {
     en: page,
     ar: localizedPagePath("ar", page),
+    cs: localizedPagePath("cs", page),
     de: localizedPagePath("de", page),
     es: localizedPagePath("es", page),
     fr: localizedPagePath("fr", page),
@@ -66,6 +69,7 @@ export function pagePaths(page: EnglishPagePath): Record<SiteLocale, EnglishPage
     ru: localizedPagePath("ru", page),
     th: localizedPagePath("th", page),
     tr: localizedPagePath("tr", page),
+    uz: localizedPagePath("uz", page),
     zh: localizedPagePath("zh", page),
   };
   return paths;

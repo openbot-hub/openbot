@@ -103,9 +103,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
+  "agentSettings.backupModels.copy": "{model} 에이전트에 복사",
+  "agentSettings.backupModels.copyTitle": { other: "에이전트 {count}개에 복사할까요?" },
+  "agentSettings.backupModels.copyDescription":
+    "이 에이전트들의 백업 모델을 {name}의 목록으로 바꿔요. 에이전트의 자체 모델은 바뀌지 않아요.",
+  "agentSettings.backupModels.copyConfirm": "목록 복사",
+  "agentSettings.backupModels.copyReading": "에이전트 확인 중…",
+  "agentSettings.backupModels.copyNone": "{model}을(를) 쓰는 다른 에이전트 중 이 목록이 필요한 에이전트가 없어요.",
+  "agentSettings.backupModels.copyUnread": "{names}을(를) 확인하지 못했어요.",
+  "agentSettings.backupModels.copyFailed": "{names}에 복사하지 못했어요: {reason}",
   "agentSettings.groups.brain": "두뇌",
   "agentSettings.groups.knows": "아는 것",
   "agentSettings.groups.does": "하는 일",
+  "agentSettings.groups.browser": "브라우저",
   "agentSettings.groups.rules": "규칙",
   "agentSettings.saveFailed": "에이전트 설정을 저장할 수 없어요.",
   "agentSettings.voice.title": "음성",
@@ -149,6 +159,7 @@ export const messages = {
   "agentSettings.avatar.style": "아바타 스타일",
   "agentSettings.avatar.stylePlush": "봉제 인형",
   "agentSettings.avatar.styleFlat": "플랫",
+  "agentSettings.avatar.styleGlow": "글로우",
   "agentSettings.avatar.shapes": "아바타 모양",
   "agentSettings.avatar.shapeOption": "모양 {number}",
   "agentSettings.avatar.eyes": "눈",
@@ -246,9 +257,21 @@ export const messages = {
   "agentSettings.automation.title": "로컬 스크립트",
   "agentSettings.automation.description":
     "호스트의 스크립트가 메시지를 보내고, 루틴을 실행하고, 질문에 답하고, 승인을 수락하거나 거절하도록 허용",
+  "agentSettings.automation.levelOff": "꺼짐",
+  "agentSettings.automation.levelView": "보기 전용",
+  "agentSettings.automation.levelFull": "전체",
+  "agentSettings.automation.noteOff": "로컬 스크립트가 이 에이전트를 보거나 제어할 수 없어요.",
+  "agentSettings.automation.noteView":
+    "로컬 스크립트가 이 에이전트의 이름, 아바타, 상태만 읽을 수 있어요. 메시지 전송, 루틴 실행, 승인은 할 수 없어요.",
+  "agentSettings.automation.noteFull":
+    "로컬 스크립트가 상태와 아바타를 읽고, 메시지를 보내고, 루틴을 실행하고, 질문에 답하며, 승인을 수락하거나 거절할 수 있어요.",
   "agentSettings.agentNewChat.title": "에이전트가 새 채팅 시작",
   "agentSettings.agentNewChat.description":
     "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요. 다른 에이전트도 이 에이전트의 새 채팅을 시작할 수 있어요.",
+  "agentSettings.autoContinue.title": "끝나지 않은 작업 계속하기",
+  "agentSettings.autoContinue.description":
+    "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
+  "agentSettings.compactionSize.provider": "제공자와 동일",
   "agentSettings.quickAcknowledgement.title": "긴 작업 전에 계획 표시",
   "agentSettings.quickAcknowledgement.description": "긴 작업 전에 에이전트가 계획을 보여줘요.",
   "agentSettings.emailSendWithoutAsking.title": "묻지 않고 이메일 보내기",
@@ -287,6 +310,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "http:// 또는 https:// 서버 주소를 입력하세요.",
   "agentSettings.memorySource.bankInvalid": "메모리 뱅크 이름을 더 짧게 입력하세요.",
   "agentSettings.memorySource.readFailed": "메모리 설정을 읽지 못했어요.",
+  "agentSettings.browserComputer.label": "내 컴퓨터로 탐색",
+  "agentSettings.browserComputer.memberLabel": "멤버의 컴퓨터로 탐색",
+  "agentSettings.browserComputer.off":
+    "에이전트가 서버에서 탐색해요. 켜면 OpenBot이 열려 있는 동안 이 서버의 모든 에이전트가 이 컴퓨터의 인터넷 연결로 탐색해요.",
+  "agentSettings.browserComputer.online":
+    "{computer}: 온라인이에요. 이 서버의 모든 에이전트가 이 컴퓨터를 통해 탐색해요.",
+  "agentSettings.browserComputer.offline":
+    "{computer}: 오프라인이에요. 다시 온라인이 될 때까지 에이전트가 서버에서 탐색해요.",
+  "agentSettings.browserComputer.desktopOnly":
+    "에이전트가 서버에서 탐색해요. 내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 켜세요.",
+  "agentSettings.browserComputer.ownProxy":
+    "이 브라우저 프로필에는 자체 프록시 {proxy}이(가) 있어요. 컴퓨터를 사용하지 않아요.",
+  "agentSettings.browserComputer.failed": "브라우저 연결을 변경할 수 없어요.",
   "agentSettings.browserProfile.label": "브라우저 프로필",
   "agentSettings.browserProfile.shared": "공유",
   "agentSettings.browserProfile.agent": "이 에이전트만",

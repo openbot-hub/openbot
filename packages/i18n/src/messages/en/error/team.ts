@@ -95,6 +95,7 @@ export const messages = defineMessages("error.team", {
   "error.team.chatColorsUnsupported": "Chat colors are not supported by this connection.",
   "error.team.routineRunPlaceUnsupported": "This connection cannot change where a routine runs.",
   "error.team.routinePauseReasonsUnsupported": "This connection cannot show why a routine is paused.",
+  "error.team.routineFailureHoldsUnsupported": "This connection cannot show which routines OpenBot slowed or paused.",
   "error.team.activeQueuesUnsupported": "This connection cannot show the queues of all agents.",
   "error.team.routinesOnceUnsupported": "This connection cannot save routines that run once.",
   "error.team.routineRunCommandUnsupported": "This connection cannot give the run command of a routine.",
@@ -136,6 +137,8 @@ export const messages = defineMessages("error.team", {
     "This server does not support Codex live voice. Update OpenBot on the computer that runs it.",
   "error.team.geminiLiveVoiceUnsupported":
     "This server does not support Gemini live voice. Update OpenBot on the computer that runs it.",
+  "error.team.layeredVoiceUnsupported":
+    "This server does not support fast voice. Update OpenBot on the computer that runs it.",
   "error.team.voiceTranscriptionUnsupported":
     "This server does not support dictation. Update OpenBot on the computer that runs it.",
   "error.team.clientBrowserUnsupported":

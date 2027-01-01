@@ -10,10 +10,11 @@ import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import { remoteAgentError } from "../agents/agent-error-text";
+import { agentErrorForServer } from "../agents/agent-error-text";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { createAttachmentDownloads } from "../conversation/attachment-downloads";
+import { serverAttachmentLimit } from "../conversation/attachment-limit";
 import { useCardPaymentApproval } from "../conversation/card-payment-approval";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
@@ -24,6 +25,7 @@ import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/vo
 import { announceLostRecording, type VoiceStop, voiceStopText } from "../conversation/voice-status";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
 import { desktopTasksSource } from "./tasks-port";
 
@@ -37,8 +39,9 @@ interface TasksPanelProps {
 }
 
 export function TasksPanel(props: TasksPanelProps) {
-  const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest, turnStepLines } = useTurns();
+  const { agentList, allProfiles } = useAgents();
+  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines, wholeApproval } =
+    useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -79,20 +82,24 @@ export function TasksPanel(props: TasksPanelProps) {
     <TasksView
       {...props}
       source={desktopTasksSource()}
-      failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
+      failureText={(text) => (props.serverId === LOCAL_SERVER_ID ? text : agentErrorForServer(text, server()))}
       agents={agentList()}
+      namedAgents={allProfiles()}
       mediaApproval={mediaApproval}
+      wholeApproval={wholeApproval}
       voice={createTasksVoice}
       onOpenLink={(url) => void appPort().openUrl(url)}
       onAttachmentAction={attachmentFiles.open}
       downloads={attachmentFiles.downloads}
       files={{
         accepted: threads.filesAccepted,
+        limit: () => serverAttachmentLimit(server()),
         import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
         discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+      compactingThread={(threadId) => threadContextStates()[threadId]?.compaction?.status === "running"}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);
@@ -119,6 +126,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
   const [stopNotice, setStopNotice] = createSignal<VoiceStop | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   let mounted = true;
   const target = () => ({ agentId: VOICE_TARGET_AGENT_ID, serverId: controls.serverId() });
   const key = () => composerDraftKey(target());

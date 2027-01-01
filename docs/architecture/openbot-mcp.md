@@ -12,7 +12,11 @@ tools and targets on each call. API keys and peer credentials stay valid until r
 OAuth access, invitations and authorization codes have separate time limits.
 A permitted write runs on its first submission.
 The grant digest identifies the sender in the existing mailbox. Queued work checks the grant
-again before the turn starts. Incoming task sessions omit the host's configured MCP servers.
+again before the turn starts. Incoming task sessions omit the host's configured MCP servers unless the grant explicitly includes
+the opt-in `apps` action (and even then, Computer Use and peer-server links stay excluded).
+`start_task`, `send_task_message` and published `ask_<agent>` tools also accept an optional
+`waitSeconds` (0..25) parameter to return the final answer in one call without holding the write
+permit while waiting.
 The tool router can send a request to one selected specialist through the outgoing gateway.
 A channel remains on one host. Its peers use scoped tools to participate.
 
@@ -31,8 +35,9 @@ A channel that such work creates belongs to the link. The host writes its owner 
 creates the channel (`linked-channels.ts`), so there is no schema change and an older version ignores it. An owner file
 that cannot be read counts as an unknown link, which has no permissions. All sessions of the channel get no MCP
 servers without the `apps` permission of its owner. Each delivery in it has the origin, except the first delivery of a root task that only messages of people started.
-`threadApps` decides for each session which MCP servers it gets: `all`, `none`, or `linked` for work with the `apps`
-permission. `linked` is all servers and Computer Use without the connections to other OpenBot servers (`leadsToOpenBotServer`),
+`threadApps` decides for each session which MCP servers it gets: `all`, `none`, `linked` for work with the `apps`
+permission of a link, or `key` for a task of a connection with the `apps` action. `key` is the servers without Computer
+Use and peer-server links. A model that the agent uses with `delegate_task` in the thread has the same limits. `linked` is all servers and Computer Use without the connections to other OpenBot servers (`leadsToOpenBotServer`),
 so the origin of the work does not get lost on a third server. It reads the files
 synchronously (`linkedAppsPermitted`), because a session start builds its settings in one step. Two linked servers behind one
 thread, a revoked grant and an unreadable file mean no apps. `ThreadLifecycle` compares the answer with the last one at the start
@@ -173,8 +178,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   out of the account service. Do not open a public port automatically.
 
 Test both the installed SDK's `2025-11-25` handshake and the `2026-07-28` per-request protocol.
-The private bridge returns method-not-found for `server/discover`. Verify SDK support before
-claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
+The private bridge returns method-not-found for `server/discover`. The local MCP servers for agents
+send every reply chunked (`src/backend/chunked-server-response.ts`): the web protection of Norton 360
+and Avast on Windows breaks a reply with `Content-Length` on a path that ends in `/mcp`. Verify SDK
+support before claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
 
 ## First working flow
 

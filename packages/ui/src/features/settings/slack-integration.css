@@ -233,6 +233,10 @@
   font-size: var(--openbot-text-sm);
 }
 
+.whatsapp-link-steps .ui-button-variant-link {
+  font-size: inherit;
+}
+
 .whatsapp-agent-picker-menu {
   z-index: calc(var(--openbot-layer-dialog-host) + 3);
 }
@@ -277,4 +281,22 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--openbot-space-2);
+}
+
+.ui-item-description:is(.whatsapp-notice-language, .whatsapp-every-message) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) {
+  flex-wrap: wrap;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) > .ui-item-content {
+  flex-basis: 220px;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) > .ui-item-actions {
+  margin-inline-start: auto;
 }

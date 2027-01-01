@@ -97,6 +97,10 @@ const clients: AntigravityStandIn[] = [];
 const toolAnswers = new Map<string, unknown>();
 const turnClients = new Map<string, AntigravityStandIn>();
 const turnSessions = new Map<string, string>();
+const startedTurns: { input: string; stopNote: string | null }[] = [];
+const decodeTurnStart = Schema.decodeUnknownSync(
+  Schema.Struct({ input: Schema.Unknown, openBotStopNote: Schema.optional(Schema.String) }),
+);
 
 class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly provider = "antigravity";
@@ -152,6 +156,10 @@ class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements Agen
   }
 
   request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    if (method === "turn/start") {
+      const { input, openBotStopNote } = decodeTurnStart(params);
+      startedTurns.push({ input: JSON.stringify(input), stopNote: openBotStopNote ?? null });
+    }
     return this.#real.request(method, params, decoder, timeoutMs);
   }
 
@@ -176,7 +184,9 @@ class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements Agen
   }
 }
 
-type LeadCall = { agentId: string; reason: string } | { recipientAgentIds: string[]; text: string };
+type LeadCall =
+  | { agentId: string; reason: string }
+  | { recipientAgentIds: string[]; text: string; newThreadTitle?: string };
 
 interface AccessCase {
   answer: string;
@@ -184,6 +194,8 @@ interface AccessCase {
   cardOpen: boolean;
   queued: string | undefined;
   nextTurnOnOwnProcess: boolean;
+  turnsAfterStop: number;
+  stopNote: string | null;
 }
 
 const report: {
@@ -191,6 +203,7 @@ const report: {
   droppedEvents?: string[];
   beforeStop?: { queued: string | undefined };
   afterStop?: { activeTurnId: string | null; queued: string | undefined };
+  threadStop?: { answer: string; request: string | undefined };
   accessCases: Record<string, AccessCase>;
   passed: boolean;
   error?: string;
@@ -309,6 +322,44 @@ try {
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
 
+  lostTurnEvents.dropped.length = 0;
+  lostTurnEvents.active = true;
+  await leadCalls("send_message", {
+    recipientAgentIds: [agent.id],
+    text: "A thread whose events are lost.",
+    newThreadTitle: "Lost thread",
+  });
+  await waitForProvider(
+    "Gemini to end the thread turn",
+    () => lostTurnEvents.dropped.includes("turn/completed"),
+    20_000,
+  );
+  lostTurnEvents.active = false;
+  const threadDelivery = mailbox
+    .unresolvedDeliveries()
+    .find(({ delivery }) => delivery.recipientAgentId === agent.id && delivery.sender.kind === "agent")?.delivery.id;
+  assert.ok(threadDelivery, "The thread request has a delivery.");
+  assert.equal(deliveryStatus(threadDelivery), "running", "The thread keeps the turn that Gemini ended as active.");
+  const threadStop = await interruptAgent(agent.id);
+  report.threadStop = { answer: threadStop, request: deliveryStatus(threadDelivery) };
+  assert.ok(threadStop.includes("Lost thread"), `interrupt_agent did not stop the stale thread: ${threadStop}`);
+  assert.equal(report.threadStop.request, "interrupted", "interrupt_agent ends the stale thread.");
+  const threadId = mailbox.taskIdForDelivery(threadDelivery);
+  assert.ok(threadId, "The stale request runs in a thread.");
+  const notesAfterThreadStop = startedTurns.length;
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A message in the main chat." }));
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A message in the thread.", taskId: threadId }));
+  const noteFor = (text: string) =>
+    waitForProvider(
+      `the turn for: ${text}`,
+      () => startedTurns.slice(notesAfterThreadStop).find(({ input }) => input.includes(text)),
+      20_000,
+    );
+  assert.equal((await noteFor("A message in the main chat.")).stopNote, null, "The main chat gets no stop note.");
+  const threadNote = (await noteFor("A message in the thread.")).stopNote;
+  assert.ok(threadNote?.includes("It waits."), "The stopped thread gets the stop note.");
+  await waitForProvider("the agent to be idle after the thread stop", () => idle(agent.id), 20_000);
+
   const accessCase = async (
     name: string,
     before: "changed-during-turn" | "own-process-gone" | "newer-own-process",
@@ -343,6 +394,7 @@ try {
     const queuedId = receipt.deliveries[0]?.id;
     assert.ok(queuedId, `${name}: the new message has a delivery.`);
     assert.equal(deliveryStatus(queuedId), "queued", `${name}: the new message waits behind the turn.`);
+    const turnsBeforeStop = startedTurns.length;
     const answer = await stop(agentId, activeTurnId);
     await waitForProvider(
       `${name}: the queued message to run after Stop`,
@@ -351,12 +403,15 @@ try {
     ).catch(() => null);
     const nextTurnId = mailbox.getDelivery(queuedId)?.delivery.turnId;
     const nextClient = nextTurnId ? turnClients.get(nextTurnId) : undefined;
+    const turnsAfterStop = startedTurns.slice(turnsBeforeStop).filter(({ input }) => !input.includes("Side work."));
     const result: AccessCase = {
       answer,
       turnEnded: (await runCauseEffect(agents.readConversation(agentId))).activeTurnId !== activeTurnId,
       cardOpen: agents.pendingApproval(requestId) !== undefined,
       queued: deliveryStatus(queuedId),
       nextTurnOnOwnProcess: nextClient !== undefined && nextClient !== sharedClient,
+      turnsAfterStop: turnsAfterStop.length,
+      stopNote: turnsAfterStop.find(({ input }) => input.includes(QUEUED_MESSAGE))?.stopNote ?? null,
     };
     report.accessCases[name] = result;
     if (before === "own-process-gone") await runCauseEffect(turnClient.stopProcess());
@@ -383,6 +438,12 @@ try {
     assert.equal(result.cardOpen, false, `${name}: Stop closes the approval card.`);
     assert.equal(result.queued, "completed", `${name}: the waiting message runs.`);
     assert.equal(result.nextTurnOnOwnProcess, true, `${name}: the next turn uses Workspace only.`);
+    assert.equal(result.turnsAfterStop, 1, `${name}: only the waiting message starts a turn.`);
+    assert.equal(
+      result.stopNote?.includes("It waits.") ?? false,
+      name.endsWith("interrupt-agent"),
+      `${name}: only the stop of an agent gives its reason to the next turn.`,
+    );
   }
   report.passed = true;
 } catch (error) {

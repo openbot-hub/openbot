@@ -1,3 +1,4 @@
+import { joinEmailQuote, splitEmailQuote } from "@openbot/contracts/email-quote";
 import {
   canSendFromEmailAddress,
   type DraftAttachment,
@@ -21,6 +22,7 @@ import {
   LabelTooltipTrigger,
   Mic,
   Paperclip,
+  Reply,
   ReplyAll,
   Send,
   Settings,
@@ -70,16 +72,19 @@ import { EmailCardPreview, EmailTemplateMenu, EmailTemplatePreview } from "./Ema
 import { createEmailFiles, type EmailFileHost, isFileDrag } from "./email-files";
 import {
   addressesOf,
-  bodyBeforeSignature,
   defaultSignatureId,
   type EmailChosenTemplate,
   type EmailDraftContent,
   type EmailDraftStatus,
   type EmailModel,
+  hasMailText,
   recipientCount,
+  replacedSignature,
   resignedText,
   restoredDraftList,
   restoredDraftText,
+  restoredRecipients,
+  signatureTail,
   signatureText,
   validAddresses,
   withoutSignature,
@@ -112,10 +117,13 @@ export function Composer(props: {
   label: string;
   initial: string;
   initialTo?: readonly string[];
-  initialCc?: readonly string[];
-  initialBcc?: readonly string[];
+  initialCc?: readonly string[] | undefined;
+  initialBcc?: readonly string[] | undefined;
+  inheritedCc?: readonly string[];
+  inheritedBcc?: readonly string[];
   canBcc?: boolean;
   replyAll?: readonly string[];
+  replyName?: string;
   initialSubject?: string;
   initialFiles?: readonly DraftAttachment[];
   files?: EmailFileHost | undefined;
@@ -129,8 +137,8 @@ export function Composer(props: {
   onSend: (draft: EmailSentDraft, restore: () => void) => void;
   onDiscard?: () => void;
   onTextChange?: (text: string) => void;
-  onCcChange?: ((cc: string[]) => void) | undefined;
-  onBccChange?: ((bcc: string[]) => void) | undefined;
+  onCcChange?: ((cc: string[] | null) => void) | undefined;
+  onBccChange?: ((bcc: string[] | null) => void) | undefined;
   onDraftChange?: (draft: EmailDraft) => void;
   draftStatus?: EmailDraftStatus | null;
   autofocus?: boolean;
@@ -168,21 +176,26 @@ export function Composer(props: {
   const sentTemplate = () => (props.templateModel?.templates ? template() : null);
   const body = () => withoutSignature(text(), signature());
   const draftText = (value: string) => (value === blankText ? "" : value);
-  const ccLatest = { value: untrack(() => recipientValue(props.initialCc)) };
-  const [cc, setCcSignal] = createSignal(ccLatest.value);
-  const ccList = () => recipientsOf(ccLatest.value);
-  const applyCc = (value: RecipientValue) => {
-    ccLatest.value = value;
+  const editedValue = (list: readonly string[] | undefined) => (list ? recipientValue(list) : null);
+  const inheritedCc = createMemo(() => recipientValue(props.inheritedCc));
+  const ccEdited = { value: untrack(() => editedValue(props.initialCc)) };
+  const [ccSignal, setCcSignal] = createSignal(ccEdited.value);
+  const cc = () => ccSignal() ?? inheritedCc();
+  const ccList = () => recipientsOf(ccEdited.value ?? untrack(inheritedCc));
+  const applyCc = (value: RecipientValue | null) => {
+    ccEdited.value = value;
     setCcSignal(value);
-    props.onCcChange?.(ccList());
+    props.onCcChange?.(value ? recipientsOf(value) : null);
   };
-  const bccLatest = { value: untrack(() => recipientValue(props.initialBcc)) };
-  const [bcc, setBccSignal] = createSignal(bccLatest.value);
-  const bccList = () => recipientsOf(bccLatest.value);
-  const applyBcc = (value: RecipientValue) => {
-    bccLatest.value = value;
+  const inheritedBcc = createMemo(() => recipientValue(props.inheritedBcc));
+  const bccEdited = { value: untrack(() => editedValue(props.initialBcc)) };
+  const [bccSignal, setBccSignal] = createSignal(bccEdited.value);
+  const bcc = () => bccSignal() ?? inheritedBcc();
+  const bccList = () => recipientsOf(bccEdited.value ?? untrack(inheritedBcc));
+  const applyBcc = (value: RecipientValue | null) => {
+    bccEdited.value = value;
     setBccSignal(value);
-    props.onBccChange?.(bccList());
+    props.onBccChange?.(value ? recipientsOf(value) : null);
   };
   const bccShown = createMemo(
     (shown?: boolean) => shown === true || props.canBcc === true || bcc().addresses.length > 0 || bcc().pending !== "",
@@ -228,12 +241,12 @@ export function Composer(props: {
     applyCc(next);
     changed({});
   };
-  const clearCc = () => applyCc(recipientValue());
+  const clearCc = () => applyCc(null);
   const setBcc = (next: RecipientValue) => {
     applyBcc(next);
     changed({});
   };
-  const clearBcc = () => applyBcc(recipientValue());
+  const clearBcc = () => applyBcc(null);
   const setText = (next: string) => {
     setTextSignal(next);
     props.onTextChange?.(next);
@@ -253,7 +266,7 @@ export function Composer(props: {
     setTemplate(null);
     filledText = null;
   };
-  const discardable = () => props.compose || body().trim().length > 0 || files.attached().length > 0;
+  const discardable = () => props.compose || hasMailText(text(), signature()) || files.attached().length > 0;
   const clearReply = () => {
     clearText();
     clearCc();
@@ -270,7 +283,7 @@ export function Composer(props: {
     if (next === shownSignature) return;
     const current = untrack(text);
     const resigned = resignedText(current, shownSignature, next, isBlank());
-    const updated = resigned ?? (force ? withSignature(bodyBeforeSignature(current).trimEnd(), next) : null);
+    const updated = resigned ?? (force ? replacedSignature(current, next) : null);
     filledText = filledText === null ? null : resignedText(filledText, shownSignature, next, true);
     blankText = withSignature("", next);
     shownSignature = next;
@@ -285,11 +298,9 @@ export function Composer(props: {
     applySignature(model ? signatureText(model.templateLibrary, id) : "", true);
   };
   const statusLabel = () => (props.draftStatus === "failed" ? t("email.compose.saveFailed") : "");
-  const signedTail = () => {
-    const tail = withSignature("", signature());
-    return tail !== "" && text().endsWith(tail) ? tail : "";
-  };
-  const unsigned = () => text().slice(0, text().length - signedTail().length);
+  const signedTail = () => signatureTail(text(), signature());
+  const quote = () => splitEmailQuote(text()).quote;
+  const setOwnText = (next: string) => setText(joinEmailQuote(next, untrack(quote)));
   const signedCard = () => {
     const model = props.templateModel;
     const id = signatureId();
@@ -304,13 +315,17 @@ export function Composer(props: {
       : { shown: previewShown(), onToggle: () => setPreviewShown(!previewShown()) };
   const cardTail = () => (signedCard() === null ? "" : signedTail());
   const withoutCardTail = (value: string) => {
+    const { own, quote: quoted } = splitEmailQuote(value);
     const tail = cardTail();
-    return tail !== "" && value.endsWith(tail) ? value.slice(0, value.length - tail.length) : value;
+    return tail !== "" && own.endsWith(tail) ? own.slice(0, own.length - tail.length) + quoted : value;
   };
-  const editText = (next: string) => setText(next + untrack(cardTail));
+  const editText = (next: string) => {
+    const { own, quote: quoted } = splitEmailQuote(next);
+    setText(joinEmailQuote(own + untrack(cardTail), quoted));
+  };
   const voiceTarget: EmailVoiceTarget = {
-    text: () => untrack(unsigned),
-    setText: (next) => setText(next + untrack(signedTail)),
+    text: () => untrack(body),
+    setText: (next) => setOwnText(next + untrack(signedTail)),
     focus: () => textField?.focus(),
   };
   const ownVoice = () => (props.voice?.target === voiceTarget ? props.voice : undefined);
@@ -336,7 +351,7 @@ export function Composer(props: {
   const fullText = () => {
     if (suggestion.preview !== null) return suggestion.preview;
     const live = ownVoice()?.liveText ?? "";
-    return live.length > 0 ? appendVoiceTranscript(unsigned(), live) + signedTail() : text();
+    return live.length > 0 ? joinEmailQuote(appendVoiceTranscript(body(), live) + signedTail(), quote()) : text();
   };
   const shownText = () => withoutCardTail(fullText());
   const toggleVoice = () => {
@@ -363,14 +378,14 @@ export function Composer(props: {
     textField?.focus();
   };
   const pickSuggestion = (next: string) => {
-    setText(next);
+    setOwnText(next);
     closeSuggestions();
   };
   const writeSuggestion = (next: string) => {
     setSuggestion((state) => {
       state.preview = null;
     });
-    setText(next);
+    setOwnText(next);
   };
   const pickTemplate = (choice: EmailChosenTemplate | null, source: EmailTemplate | null) => {
     setTemplate(choice);
@@ -392,7 +407,7 @@ export function Composer(props: {
   const bccValid = () => recipientsValid(bcc());
   const hasInvalidChip = (value: RecipientValue) => value.addresses.some((address) => !isEmailAddress(address));
   const invalidChips = () => (props.compose && hasInvalidChip(to())) || hasInvalidChip(cc()) || hasInvalidChip(bcc());
-  const hasContent = () => body().trim().length > 0 || files.attached().length > 0;
+  const hasContent = () => hasMailText(text(), signature()) || files.attached().length > 0;
   const replyTarget = () => (props.compose ? 0 : 1);
   const recipients = () =>
     recipientCount([props.compose ? recipientsOf(to()) : [], recipientsOf(cc()), recipientsOf(bcc())]) + replyTarget();
@@ -412,19 +427,37 @@ export function Composer(props: {
     const typed = recipientsOf(cc());
     return everyone.length > 0 && everyone.every((address) => hasAddress(typed, address));
   };
-  const replyAllVariant = () => (replyAllAdded() ? "secondary" : "ghost");
-  const replyingAll = () => (replyAllAdded() ? "true" : "false");
+  const replyAllLabel = () =>
+    replyAllAdded() ? t("email.compose.replyOnly", { name: props.replyName ?? "" }) : t("email.compose.replyAll");
   const toggleReplyAll = () => {
-    const everyone = props.replyAll ?? [];
-    const typed = ccList();
     if (untrack(replyAllAdded)) {
-      const kept = typed.filter((address) => !hasAddress(everyone, address));
-      applyCc(recipientValue(kept));
+      applyCc(recipientValue());
+      applyBcc(recipientValue());
     } else {
-      applyCc(recipientValue(withRecipients(typed, everyone)));
+      const senderOnly = ccList().length === 0 && bccList().length === 0;
+      applyCc(recipientValue(withRecipients(ccList(), props.replyAll ?? [])));
+      if (senderOnly) applyBcc(untrack(inheritedBcc));
     }
     changed({});
   };
+  const replyAllButton = () => (
+    <Show when={!props.compose && (props.replyAll?.length ?? 0) > 0}>
+      <Button
+        class="email-reply-all"
+        type="button"
+        size="sm"
+        variant="secondary"
+        title={replyAllLabel()}
+        disabled={dictating()}
+        onClick={toggleReplyAll}
+      >
+        <Show when={replyAllAdded()} fallback={<ReplyAll aria-hidden="true" />}>
+          <Reply aria-hidden="true" />
+        </Show>
+        <span>{replyAllLabel()}</span>
+      </Button>
+    </Show>
+  );
   const ccRow = () => (
     <RecipientField
       label={t("email.compose.cc")}
@@ -432,6 +465,7 @@ export function Composer(props: {
       placeholder={t("email.compose.toPlaceholder")}
       invalid={hasInvalidChip(cc()) || tooManyRecipients()}
       disabled={dictating()}
+      action={replyAllButton()}
       onChange={setCc}
     />
   );
@@ -467,8 +501,8 @@ export function Composer(props: {
           const draft = { ...current(), attachments: files.take(), signature: untrack(signedCardId) };
           props.onSend(draft, () => {
             const newer = current();
-            const cc = restoredDraftList(draft.cc, newer.cc, (address) => address.toLowerCase());
-            const bcc = restoredDraftList(draft.bcc, newer.bcc, (address) => address.toLowerCase());
+            const cc = restoredRecipients(draft.cc, newer.cc, untrack(inheritedCc).addresses);
+            const bcc = restoredRecipients(draft.bcc, newer.bcc, untrack(inheritedBcc).addresses);
             applyBcc(recipientValue(bcc));
             applyCc(recipientValue(cc));
             const blank = isBlank();
@@ -557,7 +591,7 @@ export function Composer(props: {
           {(suggest) => (
             <SuggestionPanel
               suggest={suggest()}
-              text={text}
+              text={() => splitEmailQuote(text()).own}
               onPreview={(preview) =>
                 setSuggestion((state) => {
                   state.preview = preview;
@@ -632,17 +666,6 @@ export function Composer(props: {
               onClick={() => (untrack(() => suggestion.open) ? closeSuggestions() : setSuggestionsOpen(true))}
             >
               <WandSparkles aria-hidden="true" />
-            </IconButton>
-          </Show>
-          <Show when={!props.compose && (props.replyAll?.length ?? 0) > 0}>
-            <IconButton
-              variant={replyAllVariant()}
-              label={t("email.compose.replyAll")}
-              aria-pressed={replyingAll()}
-              disabled={dictating()}
-              onClick={toggleReplyAll}
-            >
-              <ReplyAll aria-hidden="true" />
             </IconButton>
           </Show>
           <Show when={props.templateModel?.templates ? props.templateModel : undefined}>
@@ -797,7 +820,7 @@ function CleanupModelMenu(props: { cleanup: EmailDictationCleanup }) {
         null,
     );
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <span>{t("email.compose.cleanModel")}</span>
         <span class="ui-menu-trailing">{chosen()?.name ?? t("email.compose.cleanModelAuto")}</span>

@@ -102,6 +102,8 @@ export const messages = {
   "error.team.routineRunPlaceUnsupported": "Это подключение не может изменить, где выполняется регулярная задача.",
   "error.team.routinePauseReasonsUnsupported":
     "Это подключение не может показать, почему регулярная задача приостановлена.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Это подключение не может показать, какие регулярные задачи OpenBot замедлил или приостановил.",
   "error.team.activeQueuesUnsupported": "Это подключение не может показать очереди всех агентов.",
   "error.team.routinesOnceUnsupported": "Это подключение не может сохранить однократные регулярные задачи.",
   "error.team.routineRunCommandUnsupported": "Это подключение не может выдать команду запуска регулярной задачи.",
@@ -144,6 +146,8 @@ export const messages = {
     "Этот сервер не поддерживает живой голос Codex. Обновите OpenBot на компьютере, где он работает.",
   "error.team.geminiLiveVoiceUnsupported":
     "Этот сервер не поддерживает живой голос Gemini. Обновите OpenBot на компьютере, где он работает.",
+  "error.team.layeredVoiceUnsupported":
+    "Этот сервер не поддерживает быстрый голос. Обновите OpenBot на компьютере, на котором он работает.",
   "error.team.clientComputerUnsupported":
     "Этот сервер не поддерживает общие компьютеры. Обновите OpenBot на компьютере, где он работает.",
   "error.team.clientComputerCommandUnknown": "Агент больше не ждёт этого действия на вашем компьютере.",

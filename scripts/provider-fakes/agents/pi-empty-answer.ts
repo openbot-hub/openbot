@@ -18,12 +18,17 @@ function assistant(content: RpcRecord[], stopReason = "stop", errorMessage?: str
   write({ type: "message_end", message: { role: "assistant", content, stopReason, errorMessage, usage } });
 }
 
-const unreadBodyMarker = join(process.env.FAKE_DIR ?? process.cwd(), "unread-body-refused");
+const BODY_REFUSALS: Record<string, string> = {
+  "UNREAD-BODY": "hiwork: failed to read request body (HTTP 400)",
+  "LARGE-BODY-400": '400: {"message":"Request body exceeds the maximum size of 8388608 bytes","code":400}',
+  "LARGE-BODY-413": '413: {"message":"Request body exceeds the maximum size of 8388608 bytes","code":413}',
+};
 
-function refuseUnreadBodyOnce(): boolean {
-  if (existsSync(unreadBodyMarker)) return false;
-  writeFileSync(unreadBodyMarker, sessionFile);
-  assistant([], "error", "hiwork: failed to read request body (HTTP 400)");
+function refuseBodyOnce(name: string): boolean {
+  const marker = join(process.env.FAKE_DIR ?? process.cwd(), `${name}-refused`);
+  if (existsSync(marker)) return false;
+  writeFileSync(marker, sessionFile);
+  assistant([], "error", BODY_REFUSALS[name]);
   return true;
 }
 
@@ -64,13 +69,15 @@ function fullSession(name: string): void {
     if (name.startsWith("STEP")) toolStep();
     assistant([], name.endsWith("STOPPED") ? "stop" : "length");
   }
-  if (name === "BUSY")
+  if (name.endsWith("BUSY"))
     failCompaction("overflow", "Context overflow recovery failed: Summarization failed: 429 Provider returned error");
   else if (name === "RETRIED")
     failCompaction(
       "overflow",
       "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
     );
+  else if (name === "STEPTRUNCATED")
+    failCompaction("overflow", "Truncated response recovery failed after one compact-and-retry attempt.");
   else if (["STOPPED", "STEPSTOPPED", "ANSWERED"].includes(name))
     failCompaction("threshold", `Auto-compaction failed: ${CUT_SUMMARY}`);
   else failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
@@ -88,9 +95,9 @@ function guardrailError(text: string): string | null {
 
 const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
 
-function reactOnly(toolName: string, note?: string): void {
+function reactOnly(toolName: string, note?: string, full = false): void {
   if (!existsSync(reactionSavedMarker)) {
-    setTimeout(() => reactOnly(toolName, note), 10);
+    setTimeout(() => reactOnly(toolName, note, full), 10);
     return;
   }
   rmSync(reactionSavedMarker);
@@ -101,6 +108,7 @@ function reactOnly(toolName: string, note?: string): void {
     note,
   );
   assistant([]);
+  if (full) failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
   write({ type: "agent_settled" });
 }
 
@@ -125,6 +133,7 @@ function turn(text: string): void {
   const blocked = guardrailError(text);
   const full = [...text.matchAll(/FULL-SESSION-([A-Z]+)/gu)].at(-1)?.[1];
   const tooLong = [...text.matchAll(/TOO-LONG-(AFTER-STEP|AGAIN|NO-ROOM)/gu)].at(-1)?.[1];
+  const refusedBody = Object.keys(BODY_REFUSALS).find((name) => text.includes(name));
   const refusal = [...text.matchAll(/REFUSAL-400 (\S+)/gu)].at(-1)?.[1];
   if (refusal) assistant([], "error", Buffer.from(refusal, "base64url").toString());
   else if (full) fullSession(full);
@@ -134,8 +143,8 @@ function turn(text: string): void {
   } else if (text.includes("OTHER-REFUSAL") && model !== "fake/backup")
     assistant([], "error", '403: {"code":403,"message":"This model is not available in your region"}');
   else if (text.includes("CONTENT-BLOCK") && model !== "fake/backup") assistant([], "error", "400 content-blocked");
-  else if (text.includes("UNREAD-BODY")) {
-    if (!refuseUnreadBodyOnce()) done();
+  else if (refusedBody) {
+    if (!refuseBodyOnce(refusedBody)) done();
   } else if (text.includes("EMPTY-TURN")) assistant([]);
   else if (text.includes("KEY-CAP"))
     assistant([], "error", "402 Key limit exceeded (total limit). Manage it at https://openrouter.ai/settings/keys");
@@ -151,8 +160,8 @@ function turn(text: string): void {
   else if (text.includes("STEP-THEN-EMPTY")) {
     toolStep();
     assistant([]);
-  } else if (reactionTool) {
-    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined);
+  } else if (reactionTool && !text.includes("Continue the unfinished task below.")) {
+    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined, text.includes("IN-FULL-CHAT"));
     return;
   } else if (answeredTool) {
     toolStep(answeredTool, { query: "notes" });

@@ -1,5 +1,156 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.98.1, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn ein Workflow neue Ereignisse verwerfen muss, während ein Lauf offen ist, wähle in den Laufeinstellungen dieses Workflows erneut „Neues Ereignis überspringen“ aus. Ohne diesen Schritt warten neue Ereignisse jetzt in der Warteschlange."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Genehmige Workflow-Änderungen im Chat. Ein Agent kann sie in einem Bericht oder einer Routine vorschlagen, und ein Tipp auf „Genehmigen“ speichert nur die Änderungen auf der Karte.",
+          "Richte Wisper an einer Stelle ein. Unter Einstellungen › Wisper wählst du ein Mikrofon, deine Sprachen und die Sprachmodelle. Auf einem Mac kannst du die fn-Taste als Sprechtaste verwenden.",
+          "Lass lokale Skripte nur den Namen, das Bild und den Status eines Agenten lesen. Wähle im Bereich „Zugriff“ des Agenten für lokale Skripte „Nur Ansicht“.",
+          "Verwende OpenBot auf Usbekisch."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ein Workflow, der mit einer E-Mail, einem Webhook oder einer Chat-Nachricht startet, verarbeitet jetzt jedes Ereignis. Ist ein Lauf noch offen, wartet das nächste Ereignis in der Warteschlange, und du siehst es unter „Wartend“ in „Läufe“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ein ChatGPT-Agent (Codex) mit einem lokalen MCP-Server arbeitet weiter, wenn ein anderer Agent gleichzeitig seinen Chat startet. In 0.98.0 konnte er mitten in seiner Antwort anhalten.",
+          "Gemini-Agenten unter macOS und Linux behalten ihre OpenBot-Werkzeuge, wenn ein Chat nach einer Pause wieder geöffnet wird.",
+          "Ein Update wird auch bei einer instabilen Internetverbindung installiert. OpenBot bietet außerdem die neueste Version erneut an, wenn ein Update nicht installiert wurde.",
+          "Agenten unter Windows funktionieren wieder von selbst, wenn der Teil von OpenBot, der sie startet, hängt. Vorher musstest du OpenBot neu starten.",
+          "Google-Apps bleiben angemeldet, wenn OpenBot die Anmeldung für kurze Zeit nicht erneuern kann.",
+          "Große Server mit vielen Agenten, Kanälen und Threads laden schneller."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.98.0, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn du eine App mit Räumen, einer geteilten Liste, einer Bestenliste oder einer Umfrage teilst, öffne in App Studio ihr Freigabefenster und prüfe die Nutzungsgröße. Im Tarif „Kostenlos“ pausieren diese Teile, sobald der kleine kostenlose Anteil des Monats aufgebraucht ist.",
+      "Wenn du eine Team-Lizenz besitzt, prüfe unter Einstellungen › Abrechnung, dass die richtigen Personen eine Lizenz haben. OpenBot vergibt die Lizenzen zuerst an dich und dann an die Mitglieder deiner Server.",
+      "Wenn du Control+Space für eine andere Aktion nutzt, etwa für die Tastatursprache, ändere den Glide-Shortcut unter Einstellungen › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Öffne Glide über jeder App mit Control+Space auf dem Mac oder Ctrl+Space unter Windows und Linux. Sprich oder tippe, um Antworten, Zeichnungen auf deinem Bildschirm und Hilfe bei Klicks und Eingaben zu erhalten.",
+          "Finde Apps, die andere in App Studio gemacht haben. Öffne „Entdecken“, spiele eine App und erstelle deine eigene Version, wenn ihr Urheber das erlaubt.",
+          "Verwalte eine geteilte App in einem Fenster. Kopiere den Link, veröffentliche deine neuen Änderungen, wähle eine monatliche Nutzungsgröße oder beende das Teilen.",
+          "Weise Team-Lizenzen Personen per E-Mail unter Einstellungen › Abrechnung zu. Du kannst eine Lizenz an eine andere Person übertragen und anderen Mitgliedern erlauben, Lizenzen zu verwalten.",
+          "Diktiere mit TinyASR, einem kleinen Sprachmodell für 65 Sprachen, das auf deinem Computer läuft. Neue Installationen nutzen es standardmäßig, und du kannst es unter Einstellungen › Diktat auswählen.",
+          "Diktiere mit Wisper in jede App auf diesem Computer. Aktiviere es unter Einstellungen › Wisper. Dort findest du auch die Sprechtaste.",
+          "Verbinde Notion über Marktplatz › Apps. Agenten können mit Notion AI arbeiten und auf Notion-Kommentare und -Aufgaben antworten.",
+          "Lass einen Agenten, dem du vertraust, CRM-Kunden ohne Genehmigung ändern. Wähle für den Agenten unter Vorschläge auf der CRM-Seite „Kunden bearbeiten“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Geteilte App-Studio-Apps laufen nicht mehr ab. Sie bleiben online, bis du das Teilen beendest, die App löschst oder dein Konto löschst.",
+          "App Studio hat wieder Tabs, und jede App hat ein eigenes Symbol. Die Apps, die du teilst, stehen im Bereich „Live“, und die rechte Seite öffnet sich nur, während deine App läuft.",
+          "Die Leiste mit den Seiten beginnt mit weniger Schaltflächen. Wähle „Mehr“, um alle anderen Seiten zu öffnen, und hefte eine Seite an, um sie zur Leiste hinzuzufügen.",
+          "Ein Workflow sendet keine E-Mail mehr, die ein in OpenBot gespeichertes Passwort oder einen Schlüssel enthält. Er speichert die E-Mail unter „Entwürfe“ und sagt dir, warum.",
+          "OpenBot startet schneller, scrollt lange Chats flüssiger und verbindet sich schneller mit beigetretenen Servern. Außerdem braucht es weniger CPU und Arbeitsspeicher."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ein langer Thread zeigt die Antworten des Agenten wieder an, nachdem OpenBot geschlossen wurde, während der Agent arbeitete. Keine Nachricht ging verloren.",
+          "Eine gesendete E-Mail wird jetzt unter „Gesendet“ gespeichert, wenn der erste Versuch fehlschlägt. OpenBot versucht es erneut und sendet die E-Mail nie ein zweites Mal.",
+          "Ein ChatGPT-Chat sendet die Bilder einer gestoppten Nachricht nicht mehr erneut. Früher konnte die nächste Antwort sehr lange dauern oder ganz ausbleiben.",
+          "Wenn dein Mikrofon während eines Sprachanrufs stoppt, öffnet OpenBot es erneut und der Anruf läuft weiter.",
+          "Ein verbundener Server verbindet sich nach einem kurzen Netzwerkproblem wieder von selbst. Früher musstest du „Wiederholen“ wählen.",
+          "Agenten öffnen Websites wieder im OpenBot-Browser. Seit 0.97.0 konnte ein Agent mit Computersteuerung melden, dass kein Browser verfügbar ist.",
+          "In einem Sprachgespräch hört OpenBot wegen Tippen, Klicks oder anderer Geräusche nicht mehr weiter zu, nachdem du aufgehört hast zu sprechen. Deine Nachricht erreicht den Agenten schneller."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.97.0, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn du vor dieser Version einen Agenten mit „Erst fragen“ dupliziert hast, stelle die Kopie in seinen Einstellungen unter „Zugriff“ auf „Erst fragen“. Deine vorhandenen Chats und Dateien sind nicht betroffen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nutze mehr als ein OpenBot-Konto in der Desktop-App. Öffne das Servermenü unten links, um zwischen Konten zu wechseln oder eines hinzuzufügen.",
+          "Schreibe an einen verbundenen Server, während er offline ist. OpenBot hält deine Nachrichten zurück und sendet sie der Reihe nach, sobald der Server wieder da ist.",
+          "Sieh jede wartende Frage und Genehmigung an einem Ort. Wähle „Braucht dich“ in der Seitenleiste, um aus der Liste zu antworten oder den Chat zu öffnen.",
+          "Verbinde Postfächer von Outlook.com, Hotmail, Live und Microsoft 365 in E-Mail. Gib deine Adresse ein, wähle „Verbinden“ und melde dich auf der Microsoft-Seite an.",
+          "Ordne Dashboard-Karten in Tabs und füge Karten Aktionsschaltflächen hinzu. Ziehe eine Karte auf einen Tab, suche über alle Tabs hinweg oder bitte einen Agenten, eine Schaltfläche hinzuzufügen.",
+          "Erstelle Umfragen und Mehrspieler-Spiele in App Studio. Sammle Umfrageantworten als Tabelle, lade Freunde mit einem Raumcode ein oder zeige auf einen beliebigen Teil einer App, um ihn zu ändern.",
+          "Agenten können Aufgaben an andere verbundene Anbieter und Modelle delegieren. Live-Fortschritt und Anbieter-Logos erscheinen direkt im Chat.",
+          "Ziehe Dynamic Island an eine beliebige Stelle auf jedem Bildschirm. Auf einem MacBook mit Notch kannst du sie herausziehen, damit sie schwebt, oder wieder nahe an die obere Mitte ziehen, damit sie einrastet.",
+          "Agenten erhalten jetzt den Text von WhatsApp-Sprachnachrichten über dein installiertes Sprachmodell. Du kannst auf WhatsApp mit einem Agenten sprechen, statt zu tippen."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Die Desktop-App installiert Updates jetzt automatisch, während du abwesend bist und das Gerät am Strom hängt. Sie wartet, bis keine Arbeit mehr offen ist, und du kannst das unter Einstellungen › Updates ausschalten.",
+          "Hänge bis zu 50 Dateien an eine einzelne Nachricht an. Vorher lag das Limit bei 10.",
+          "OpenBot startet schneller, lädt Chat-Bilder und Bibliothek-Vorschaubilder schneller und verbraucht in langen Sitzungen weniger CPU und Arbeitsspeicher.",
+          "Die Computersteuerung bittet dich jetzt, das Chrome-Remote-Debugging unter chrome://inspect/#remote-debugging selbst einzuschalten, damit ein Agent deinen angemeldeten Chrome verwenden kann."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Das Duplizieren eines Agenten mit „Erst fragen“ behält jetzt „Erst fragen“ bei der Kopie. Vorher startete die Kopie mit „Voller Zugriff“.",
+          "Nachrichten, die gesendet werden, während ein Agent arbeitet, bleiben jetzt in der richtigen Reihenfolge unten im Chat, statt über früheren Routine-Berichten zu erscheinen.",
+          "Nachrichten gehen nicht mehr verloren, wenn ein Anbieter seine Anmeldung ablehnt oder ein Limit für kostenlose Modelle erreicht wird. Sie warten in der Warteschlange, bis du dich anmeldest oder ein anderes Modell wählst.",
+          "Routinen, die wiederholt fehlschlagen, verlangsamen sich jetzt und pausieren mit einem klaren Hinweis und einer Schaltfläche zum Beheben der Ursache.",
+          "Normaler Text wird nicht mehr als geschwärzt angezeigt, wenn ein gespeichertes Passwort oder ein API-Schlüssel 1 bis 3 Zeichen lang ist."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.9, um die Serverkorrekturen zu nutzen."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot startet schneller und bleibt flüssiger, während Agenten schreiben. Außerdem braucht es in langen Chats und Kanälen weniger CPU.",
+          "Ein Agent kann eine Anfrage abschließen, die mehrere Workflow-Läufe braucht. Vorher hörte er nach dem ersten Lauf auf und wartete auf eine neue Nachricht."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenten mit Computersteuerung können wieder Screenshots machen. Auf manchen Macs hat Version 0.96.8 jeden Screenshot abgelehnt.",
+          "Die App verbindet sich wieder selbstständig mit einem verbundenen Server, wenn die Verbindung beim Anmelden abbricht. Vorher musstest du auf „Wiederholen“ klicken.",
+          "Eine sehr lange Antwort friert das Fenster nicht mehr ein.",
+          "Eine Chat-Datei bleibt verfügbar, nachdem du sie in einer anderen App bearbeitet hast, zum Beispiel in Excel. Wenn eine Datei schon „Diese Datei ist nicht mehr verfügbar“ anzeigt, hänge sie erneut an.",
+          "Eine Routine zeigt „Fehlgeschlagen“ mit dem Grund, wenn ihr Agent die Aufgabe nicht ausführen konnte. Vorher konnte sie „Erfolgreich“ anzeigen.",
+          "Telegram-Nachrichten gehen nach einem Start von OpenBot nicht mehr verloren, wenn zusätzlich Discord oder ein GitHub-Auslöser verbunden ist."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.8",
     "date": "2026-12-27",
     "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.8, um die Serverkorrekturen zu nutzen."],

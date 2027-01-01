@@ -14,11 +14,13 @@ import { sourceText } from "@openbot/i18n/source";
 import { databaseRow, databaseRows } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
+import { workspaceOnlyRefusedText } from "../process-confinement";
 
 export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
-  offered(choice: AgentModelChoice): boolean;
+  backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[];
+  offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
@@ -74,11 +76,10 @@ export class LaneModels {
   ): AgentBackupModelChoice {
     const model = withAccount(requested, agent);
     if (isSame(saved, model)) return model;
-    if (!this.#hooks.allowed(agent, model))
-      throw new this.#tables.error(sourceText("error.agent.workspaceOnlyMacOnly"));
-    if (!this.#hooks.offered(withoutDefaultAccount(model)))
-      throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
-    return model;
+    if (!this.#hooks.allowed(agent, model)) throw new this.#tables.error(workspaceOnlyRefusedText(agent.provider));
+    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model), agent);
+    if (providerAccountId === undefined) throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
+    return { ...model, providerAccountId };
   }
 
   write(key: string, model: AgentBackupModelChoice | null, now: string): void {
@@ -170,18 +171,23 @@ export class LaneModels {
     return this.#ownChoice(agent, key) !== null;
   }
 
-  runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    return this.runAgentOn(agent, key === null ? null : this.choice(key), key);
+  runAgent(agent: AgentSummary, key: string | null, movesToBackup = true): AgentSummary {
+    return this.runAgentOn(agent, key === null ? null : this.choice(key), key, movesToBackup);
   }
 
-  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null, key: string | null): AgentSummary {
+  runAgentOn(
+    agent: AgentSummary,
+    choice: AgentBackupModelChoice | null,
+    key: string | null,
+    movesToBackup = true,
+  ): AgentSummary {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
     const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
     const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
     const backup =
-      agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
+      movesToBackup && agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? this.#backup(agent, target)
         : undefined;
     const chosen = backup ?? { ...own, ...target };
@@ -194,10 +200,12 @@ export class LaneModels {
     this.#lastRuns.set(lastRunKey(agent, key), { model: copyRoutineModel(run), own: run !== agent });
   }
 
-  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null): AgentSummary {
+  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null, movesToBackup = true): AgentSummary {
     const last =
       this.#lastRuns.get(lastRunKey(agent, key))?.model ?? (threadId ? this.#sessionModel(agent, key, threadId) : null);
-    return last ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort) : this.runAgent(agent, key);
+    return last
+      ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort)
+      : this.runAgent(agent, key, movesToBackup);
   }
 
   turnFailsOver(agent: AgentSummary, key: string): boolean | null {
@@ -232,10 +240,12 @@ export class LaneModels {
   }
 
   #backup(agent: AgentSummary, left: AgentModelChoice): AgentBackupModelChoice | undefined {
-    return agent.backupModels?.order.find(
-      (choice) =>
-        !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
-    );
+    return this.#hooks
+      .backupOrder(agent)
+      .find(
+        (choice) =>
+          !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
+      );
   }
 
   #owns(agentId: string, key: string): boolean {
@@ -259,6 +269,7 @@ function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort:
     pinnedAccountId: _pinned,
     fastMode: _fast,
     ultrafast: _ultrafast,
+    cyberAccessProgram: _cyberAccess,
     usageLimitReturn: _return,
     pendingRuntime: _pending,
     ...rest

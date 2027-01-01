@@ -28,8 +28,10 @@ import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@o
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
+import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
+import { Effect, Exit, Fiber, Option, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
+import { codexLastStartText, codexMcpRefusalText } from "../codex-mcp-refusal";
 import { causeHelpers } from "../effect-boundary";
 import { GoogleMcpUsage, isGooglePolicyRefusal, type McpToolMeter } from "../google-mcp-usage";
 import {
@@ -41,6 +43,7 @@ import {
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
 import { McpHandoffLog } from "../mcp-handoff-log";
+import { forgetRememberedServers } from "../mcp-http-lists";
 import {
   type McpOAuthAuthority,
   type McpSignInAddressOutcome,
@@ -55,11 +58,15 @@ import {
   McpOAuthProxy,
   type McpOAuthProxyTarget,
   mcpOAuthProxyAgentKey,
+  mcpOAuthProxyReleasedPath,
   mcpOAuthProxyRoute,
 } from "../mcp-oauth-proxy";
 import {
   callMcpServerTool,
   inspectMcpServer,
+  type ListedMcpTool,
+  listMcpServerTools,
+  type McpAnswer,
   type McpProbeOutcome,
   type McpSignInPlace,
   type McpToolArguments,
@@ -70,6 +77,7 @@ import {
   type McpEndpoint,
   type McpEndpointRefusal,
   type McpServerDrop,
+  type McpSessionChat,
   type McpToolRuntimeSource,
   type McpToolRuntimes,
   mcpFingerprintValues,
@@ -80,14 +88,36 @@ import {
   mcpModelTextValues,
   mcpSecretValues,
   modelTextMask,
-  redactMcpModelText,
   redactMcpValues,
+  sameMcpServerConfig,
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
+import { type CodexMcpFailureKind, codexMcpStartReason } from "./provider-diagnostics";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
+const TOOL_LIST_WAIT_MS = 10_000;
+const TOOL_LIST_KEPT_MS = 5 * 60_000;
+const FAILED_TOOL_LIST_KEPT_MS = 15_000;
+
+interface KeptToolList {
+  readonly config: McpServerConfig;
+  readonly tools: Fiber.Fiber<McpAnswer<readonly ListedMcpTool[]>>;
+  until: number;
+}
+const REFUSED_LIST_CHECK_MS = 15_000;
+const CODEX_START_REASONS: ReadonlySet<CodexMcpFailureKind> = new Set([
+  "access_refused",
+  "sign_in_not_renewed",
+  "address_unusable",
+  "stopped",
+]);
+const LASTING_CODEX_FAILURES: ReadonlySet<CodexMcpFailureKind> = new Set([
+  ...CODEX_START_REASONS,
+  "refused_list",
+  "refused_answer",
+]);
 
 export interface TestMcpServerOptions {
   interactive?: boolean;
@@ -107,6 +137,7 @@ export interface McpServiceSignIn {
 
 export interface McpGatewayHooks {
   emitError(code: string, error: unknown): void;
+  computerUseNotStarted?(provider: AgentProvider, chat: McpSessionChat | null): void;
   googleAppsStopped?(agentId: string, stop: GoogleAppsStopEvent): void;
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
   mcpToolCallLimitMs?(agentId: string): number | null;
@@ -115,7 +146,7 @@ export interface McpGatewayHooks {
   reloadMcpServers?(): Effect.Effect<void>;
   refreshChatsWithOtherTools?(
     config: McpServerConfig,
-    tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
+    tested: Pick<McpProbeOutcome, "toolCount" | "tools" | "codexRefusal" | "providerNote">,
   ): Effect.Effect<void, McpGatewayFailed>;
 }
 
@@ -156,6 +187,19 @@ interface KeptModelTextMask {
   mask: ModelTextMask;
 }
 
+interface KeptMcpValues {
+  servers: readonly McpServerConfig[];
+  handoffRevision: number;
+  values: readonly string[];
+}
+
+interface KeptEnabledServers {
+  servers: readonly McpServerConfig[];
+  computerUse: McpServerConfig | null;
+  github: McpServerConfig | null;
+  configs: McpServerConfig[];
+}
+
 export class McpGateway {
   readonly #servers: McpServerStore;
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
@@ -164,10 +208,13 @@ export class McpGateway {
   readonly #oauth: McpOAuthAuthority | null;
   readonly #handoff = new McpHandoffLog();
   #keptModelTextMask: KeptModelTextMask | null = null;
+  #keptSecretValues: KeptMcpValues | null = null;
+  #keptEnabled: KeptEnabledServers | null = null;
   readonly #reportedDrops = new Set<string>();
   readonly #reportedMissingCommands = new Map<string, string>();
   readonly #testedTools = new Map<string, string>();
   readonly #providerFailedStarts = new Set<string>();
+  readonly #codexRefusals = new Map<string, { config: string | undefined; kind: CodexMcpFailureKind }>();
   readonly #reconnects = new Map<string, number>();
   #reconnectSequence = 0;
   readonly #signInFailures = new Map<string, string>();
@@ -180,6 +227,7 @@ export class McpGateway {
   readonly #hooks: McpGatewayHooks;
   readonly #scope = Scope.makeUnsafe();
   readonly #toolSessions = new McpToolSessions();
+  readonly #toolLists = new Map<string, KeptToolList>();
 
   constructor(options: McpGatewayOptions) {
     const { credentials } = options;
@@ -225,7 +273,7 @@ export class McpGateway {
         const known = agent ? this.#hooks.mcpToolCallLimitMs?.(agent.id) : null;
         return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
       },
-      resourceLinksAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
+      resultsAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&
         openCodeHidesMcpForms(options.providerVersion?.("opencode") ?? null, sendsFormsSince),
@@ -260,14 +308,24 @@ export class McpGateway {
       return { url: withoutMcpAccountFragment(config.url), authorization: null, proxied: false };
     }
     const route = yield* this.#proxy
-      .route(mcpOAuthProxyRoute(config.id, config.url), agentId === null ? null : mcpOAuthProxyAgentKey(agentId))
+      .route(
+        mcpOAuthProxyRoute(config.id, config.url),
+        agentId === null ? null : mcpOAuthProxyAgentKey(agentId),
+        mcpOAuthProxyReleasedPath(config.id, config.url, agentId),
+      )
       .pipe(Effect.result);
     if (Result.isFailure(route)) {
       this.#logger.warn("The MCP sign-in proxy did not start.", { cause: toLogValue(route.failure.cause) });
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
-    return { url: route.success.url, authorization: route.success.bearer, proxied: true };
+    if (route.success.releasedBearer !== null) this.#handoff.recordSecret(route.success.releasedBearer);
+    return {
+      url: route.success.url,
+      authorization: route.success.bearer,
+      proxied: true,
+      signInEnded: () => this.#oauth?.signedIn(config.url) !== true,
+    };
   });
 
   readonly #githubAuthorization = Effect.fnUntraced(function* (this: McpGateway) {
@@ -299,8 +357,57 @@ export class McpGateway {
     return this.#awaitsSignIn(config) || this.#withheld(config);
   }
 
-  recordFailedStart(config: McpServerConfig): void {
+  recordFailedStart(config: McpServerConfig, codexKind?: CodexMcpFailureKind): void {
     this.#providerFailedStarts.add(config.id);
+    if (codexKind === undefined) return;
+    if (LASTING_CODEX_FAILURES.has(codexKind))
+      this.#codexRefusals.set(config.id, { config: savedFingerprint(config), kind: codexKind });
+    else this.#forgetStartReason(config.id);
+  }
+
+  #forgetStartReason(mcpServerId: string): void {
+    if (CODEX_START_REASONS.has(this.#codexRefusals.get(mcpServerId)?.kind ?? "failed"))
+      this.#codexRefusals.delete(mcpServerId);
+  }
+
+  #startNote(config: McpServerConfig): { providerNote?: string } {
+    const start = this.#codexRefusals.get(config.id);
+    if (!start || !CODEX_START_REASONS.has(start.kind) || start.config !== savedFingerprint(config)) return {};
+    const reason = codexMcpStartReason(start.kind, config.name);
+    const provider = agentProviderName("codex");
+    return { providerNote: this.redact(sourceText("error.backend.mcpServerLastStartFailed", { provider, reason })) };
+  }
+
+  recordCodexStart(config: McpServerConfig): void {
+    this.#codexRefusals.delete(config.id);
+  }
+
+  reportRefusedToolList(name: string, text: string): void {
+    const config = this.#servers.listEnabled().find((row) => row.name === name);
+    const emit = (alert: string) => this.#hooks.emitError("mcp_server_not_started", this.redact(alert));
+    if (!config) {
+      emit(text);
+      return;
+    }
+    Effect.runFork(
+      this.inspect(config).pipe(
+        Effect.timeoutOrElse({ duration: REFUSED_LIST_CHECK_MS, orElse: () => Effect.succeed(null) }),
+        Effect.exit,
+        Effect.flatMap((exit) => {
+          const refusal = Exit.isSuccess(exit) ? exit.value?.codexRefusal : undefined;
+          return Effect.sync(() => emit(refusal ? codexMcpRefusalText(name, refusal) : text));
+        }),
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
+
+  #providerNote(config: McpServerConfig, outcome: McpProbeOutcome): { providerNote?: string } {
+    const refused = this.#codexRefusals.get(config.id);
+    if (!refused || outcome.error !== null || refused.config !== savedFingerprint(config)) return {};
+    if (outcome.codexRefusal)
+      return { providerNote: this.redact(codexMcpRefusalText(config.name, outcome.codexRefusal)) };
+    return refused.kind === "refused_answer" ? { providerNote: this.redact(codexLastStartText(config.name)) } : {};
   }
 
   readonly close = Effect.fnUntraced(function* (this: McpGateway) {
@@ -442,6 +549,7 @@ export class McpGateway {
   }
 
   #reconnect(mcpServerId: string): void {
+    forgetRememberedServers();
     this.#reconnectSequence += 1;
     this.#reconnects.set(mcpServerId, this.#reconnectSequence);
   }
@@ -480,6 +588,7 @@ export class McpGateway {
       catch: (cause) => new McpGatewayFailed({ cause }),
     });
     this.#providerFailedStarts.delete(input.mcpServerId);
+    this.#codexRefusals.delete(input.mcpServerId);
     this.#reconnects.delete(input.mcpServerId);
     this.#signedInAt.delete(input.mcpServerId);
     const list = yield* this.changed("now", [removed?.name]);
@@ -578,7 +687,11 @@ export class McpGateway {
             options.signInPlace === "host" ? "error.backend.mcpSignInOnHost" : "error.backend.mcpSignInRequired",
           )
         : outcome.error;
-    return { toolCount: outcome.toolCount, error };
+    return {
+      toolCount: outcome.toolCount,
+      error,
+      ...(error === null ? { ...this.#startNote(config), ...this.#providerNote(config, outcome) } : {}),
+    };
   });
 
   readonly #probeStoredSignIn = Effect.fnUntraced(function* (
@@ -652,8 +765,57 @@ export class McpGateway {
       ? { accessToken: (url) => stored.accessToken(url), signIn: () => null }
       : undefined;
     const outcome = yield* this.#probeStoredSignIn(normalized, silent, "here");
-    if (tested) yield* this.#refreshForTestedTools(normalized, outcome);
-    return outcome;
+    if (!tested) return outcome;
+    yield* this.#refreshForTestedTools(normalized, outcome);
+    return { ...outcome, ...this.#providerNote(normalized, outcome) };
+  });
+
+  readonly listTools = Effect.fnUntraced(function* (
+    this: McpGateway,
+    config: McpServerConfig,
+    owner: string,
+  ): Effect.fn.Return<McpAnswer<readonly ListedMcpTool[]>> {
+    if (this.#withheld(config)) return { error: sourceText("error.backend.mcpSignInRequired") };
+    const kept = this.#toolLists.get(config.id);
+    const fresh = kept && kept.until > Date.now() && isDeepStrictEqual(kept.config, config) ? kept : null;
+    const list = fresh ?? {
+      config,
+      until: Date.now() + TOOL_LIST_KEPT_MS,
+      tools: yield* this.#readTools(config, owner),
+    };
+    if (!fresh) this.#toolLists.set(config.id, list);
+    const listed = yield* Fiber.join(list.tools).pipe(Effect.timeoutOption(TOOL_LIST_WAIT_MS));
+    if (Option.isNone(listed)) return { error: "The app still starts. Search again in a moment." };
+    if ("error" in listed.value) list.until = Math.min(list.until, Date.now() + FAILED_TOOL_LIST_KEPT_MS);
+    return listed.value;
+  });
+
+  #readTools(config: McpServerConfig, owner: string) {
+    return this.#callAccess(config).pipe(
+      Effect.flatMap((access) =>
+        listMcpServerTools(config, this.#toolRuntimes(), access, { sessions: this.#toolSessions, owner }),
+      ),
+      Effect.catch(({ cause }) =>
+        Effect.succeed({ error: this.redact(cause instanceof Error ? cause.message : String(cause)) }),
+      ),
+      Effect.forkIn(this.#scope),
+    );
+  }
+
+  readonly #callAccess = Effect.fnUntraced(function* (
+    this: McpGateway,
+    config: McpServerConfig,
+    sent: (token: string | null) => void = () => undefined,
+  ) {
+    if (config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) {
+      const github = yield* this.#githubAuthorization();
+      return { accessToken: () => Effect.succeed(github) };
+    }
+    const stored = this.#oauth;
+    if (!stored) return undefined;
+    return {
+      accessToken: (url: string) => stored.accessToken(url).pipe(Effect.tap((token) => Effect.sync(() => sent(token)))),
+    };
   });
 
   readonly callTool = Effect.fnUntraced(function* (
@@ -673,28 +835,17 @@ export class McpGateway {
       if (overLimit.stop && agentId) this.#hooks.googleAppsStopped?.(agentId, overLimit.stop);
       return { error: overLimit.message };
     }
-    const github = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? yield* this.#githubAuthorization() : null;
     const stored = this.#oauth;
     const sent: { token: string | null } = { token: null };
+    const access = yield* this.#callAccess(config, (token) => {
+      sent.token = token;
+    });
     const outcome = yield* callMcpServerTool(
       config,
       name,
       args,
       this.#toolRuntimes(),
-      config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
-        ? { accessToken: () => Effect.succeed(github) }
-        : stored
-          ? {
-              accessToken: (url) =>
-                stored.accessToken(url).pipe(
-                  Effect.tap((token) =>
-                    Effect.sync(() => {
-                      sent.token = token;
-                    }),
-                  ),
-                ),
-            }
-          : undefined,
+      access,
       owner === undefined ? undefined : { sessions: this.#toolSessions, owner },
     ).pipe(
       Effect.tapError(() => (meter ? meter.give([name]) : Effect.void)),
@@ -778,7 +929,10 @@ export class McpGateway {
             .listEnabled()
             .filter((config) => config.transport === "http" && mcpOAuthAccountKey(config.url) === resource);
     if (result.error === null && signedIn.length > 0) {
-      for (const config of signedIn) this.#reconnect(config.id);
+      for (const config of signedIn) {
+        this.#reconnect(config.id);
+        this.#forgetStartReason(config.id);
+      }
       yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
       const signedInAt = performance.now();
       for (const config of signedIn) this.#signedInAt.set(config.id, signedInAt);
@@ -948,8 +1102,23 @@ export class McpGateway {
   }
 
   enabled(): McpServerConfig[] {
-    const configured = this.#servers.listEnabled();
-    return this.#handoff.record([...configured, ...this.#builtIn(configured)]);
+    const servers = this.#servers.listKept();
+    const computerUse = this.#computerUseMcpServer();
+    const github = this.#githubConnector?.mcpServer() ?? null;
+    const kept = this.#keptEnabled;
+    if (
+      kept?.servers === servers &&
+      sameMcpServerConfig(kept.computerUse, computerUse) &&
+      sameMcpServerConfig(kept.github, github)
+    )
+      return kept.configs;
+    const configured = servers.filter((config) => config.enabled);
+    const builtIn: McpServerConfig[] = [];
+    if (computerUse) builtIn.push(computerUse);
+    if (github && !configured.some((config) => config.name === github.name)) builtIn.push(github);
+    const configs = this.#handoff.record([...configured, ...builtIn]);
+    this.#keptEnabled = { servers, computerUse, github, configs };
+    return configs;
   }
 
   builtIn(): McpServerConfig[] {
@@ -965,8 +1134,13 @@ export class McpGateway {
     return builtIn;
   }
 
-  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void {
+  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[], chat: McpSessionChat | null = null): void {
     for (const drop of drops) {
+      const computerUse =
+        drop.name === COMPUTER_USE_MCP_SERVER_NAME &&
+        drop.reason === "failed_to_start" &&
+        refusedTool(drop) === undefined;
+      if (computerUse) this.#hooks.computerUseNotStarted?.(provider, chat);
       if (!this.#claimDropReport(provider, drop)) continue;
       this.#logger.warn("An MCP server was not given to a provider.", {
         provider,
@@ -978,22 +1152,16 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
-      const alert = this.#builtInStartAlert(provider, drop) ?? {
-        code: "mcp_server_not_started",
-        text: dropText(provider, drop),
-      };
-      this.#hooks.emitError(alert.code, this.redact(alert.text));
+      if (computerUse) continue;
+      const alert = this.#builtInStartAlert(provider, drop);
+      const texts = alert ? [alert.text] : dropTexts(provider, drop);
+      for (const text of texts) this.#hooks.emitError(alert?.code ?? "mcp_server_not_started", this.redact(text));
     }
   }
 
   #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
     if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
     const label = { provider: agentProviderName(provider) };
-    if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
-      return {
-        code: `${provider}_computer_use_not_started`,
-        text: sourceText("error.backend.computerUseNotStarted", label),
-      };
     const connectsGitHub =
       drop.name === GITHUB_CONNECTOR_MCP_SERVER_NAME &&
       !this.#servers.listEnabled().some((config) => config.name === drop.name);
@@ -1042,6 +1210,11 @@ export class McpGateway {
     return redactMcpValues(text, this.#secretValues());
   }
 
+  redactionSnapshot(): (text: string) => string {
+    const values = this.#secretValues();
+    return (text) => redactMcpValues(text, values, redactSecrets);
+  }
+
   redactKeepingUnscanned(text: string): string {
     return redactMcpValues(text, this.#secretValues(), redactTextKeepingUnscanned);
   }
@@ -1051,7 +1224,7 @@ export class McpGateway {
   }
 
   redactModelText(text: string): string {
-    return redactMcpModelText(text, this.#modelTextValues());
+    return this.modelTextMask().mask(text);
   }
 
   modelTextMask(): ModelTextMask {
@@ -1064,17 +1237,35 @@ export class McpGateway {
     return mask;
   }
 
-  #secretValues(): string[] {
-    return [...mcpSecretValues(this.#servers.list()), ...this.#handoff.values()];
+  #secretValues(): readonly string[] {
+    const servers = this.#servers.listKept();
+    const handoffRevision = this.#handoff.valuesRevision();
+    const kept = this.#keptSecretValues;
+    if (kept?.servers === servers && kept.handoffRevision === handoffRevision) return kept.values;
+    const values = [...mcpSecretValues(servers), ...this.#handoff.values()];
+    this.#keptSecretValues = { servers, handoffRevision, values };
+    return values;
   }
+}
 
-  #modelTextValues(): string[] {
-    return [...mcpModelTextValues(this.#servers.list()), ...this.#handoff.modelTextValues()];
-  }
+function savedFingerprint(config: McpServerConfig): string | undefined {
+  return mcpFingerprintValues([{ ...config, enabled: true }])[0];
 }
 
 function unsignedCheckKey(config: McpServerConfig): string {
   return JSON.stringify([config.id, ...mcpFingerprintValues([{ ...config, enabled: true }])]);
+}
+
+function dropTexts(provider: AgentProvider, drop: McpServerDrop): string[] {
+  if (drop.reason !== "tools_left_out") return [dropText(provider, drop)];
+  const room = USER_ERROR_MESSAGE_LIMIT - dropText(provider, { ...drop, detail: "" }).length;
+  const lists: string[] = [];
+  for (const tool of drop.detail.split(", ")) {
+    const longer = `${lists.at(-1)}, ${tool}`;
+    if (lists.length > 0 && longer.length <= room) lists[lists.length - 1] = longer;
+    else lists.push(tool);
+  }
+  return lists.map((detail) => dropText(provider, { ...drop, detail }));
 }
 
 function dropText(provider: AgentProvider, drop: McpServerDrop): string {
@@ -1090,6 +1281,12 @@ function dropText(provider: AgentProvider, drop: McpServerDrop): string {
       provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
+    });
+  if (drop.reason === "tools_left_out")
+    return sourceText("error.backend.mcpServerToolsLeftOut", {
+      provider: agentProviderName(provider),
+      name: drop.name,
+      tools: drop.detail,
     });
   if (drop.reason === "schema_check_pending")
     return sourceText("error.backend.mcpServerToolCheckPending", {
@@ -1120,7 +1317,7 @@ const DROP_TEXT = {
 } as const satisfies Record<
   Exclude<
     McpServerDrop["reason"],
-    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "schema_check_pending"
+    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "tools_left_out" | "schema_check_pending"
   >,
   keyof SourceMessages
 >;

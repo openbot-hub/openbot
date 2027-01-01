@@ -224,7 +224,14 @@ data.
 - After a pairing fails, the watch tries again after 30 seconds; after a pairing that works, after 1 hour.
 - Order: for `refresh`, the watch asks each host directly and merges the results in the phone's
   server order; it uses the iPhone link when a host fails. For a command, it uses the direct link
-  of the agent's host first, and the iPhone link after a network error, 503 or 504.
+  of the agent's host first, and the iPhone link after a network error, 503 or 504. The Wear OS app uses the
+  phone link after such an error only when the phone is near.
+- The watch works without the phone, so its messages do not name the phone while it has a direct link.
+  Old data shows its time and the cause: the watch has no connection, or the servers are offline. Data is
+  old after 90 seconds with no answer. The watch shows no note before its first refresh ends, or for 8
+  seconds. A phone snapshot with no online server shows no note while the direct link works. Only a watch
+  with no direct link asks the user to open the phone app. Voice is the exception: see
+  [Live voice on the watch](watch-voice.md).
 - While the app is open, the watch refreshes every 5 seconds when it has direct credentials, else every 15 seconds.
 - Background refresh (`WKApplicationRefreshBackgroundTask`) refreshes directly and updates the
   complication.
@@ -254,6 +261,13 @@ app, and it works when the phone app is closed.
   - On Android, the phone sends the text of `mobile.watch.android.*` under the key names that the
     watch reads, so the watch says "phone" and not "iPhone". A host sends the Apple text, so the
     Wear app keeps the phone values of these keys (`TextKey.PHONE_KEYS`) when it merges.
+  - Before the first snapshot, the watch has no text from the phone. The first screen and the Tile then
+    use the built-in text in `apps/mobile/wear/src/main/res/values*/watch_text.xml`.
+    `bun run i18n:check --fix` writes these files from the catalog (`scripts/mobile-native-names.ts`).
+- Round screens: Google Play refuses text that the screen edge cuts. Long text is one list item for each
+  line (`longText`), and a line that does not fit the circle gets smaller and fades (`staysInsideRound`).
+  Check a layout change on a 192 dp and a 227 dp round emulator with `hw.lcd.circular=true`, at font
+  scale 1.0 and 1.24.
 - Watch storage: the signing key is an Android Keystore P-256 key (StrongBox when available). The
   credentials are encrypted with a Keystore AES-GCM key. The snapshot, the pictures and the Tile data
   are in the app storage. `android:allowBackup` is `false`. Sign-out deletes all of it.
@@ -273,6 +287,11 @@ app, and it works when the phone app is closed.
   settings screen. The default follows the app. Sign-out deletes these choices.
 - `scripts/wear-crypto-interop-e2e.ts` (`bun run test:wear-crypto-interop`) checks that the Kotlin
   crypto and the host give the same bytes.
+
+## Live voice
+
+A voice conversation on the watch does not use the direct link. The phone runs it: see
+[Live voice on the watch](watch-voice.md).
 
 ## Exact algorithms
 

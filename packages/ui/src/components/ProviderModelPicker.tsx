@@ -6,17 +6,20 @@ import type {
   AgentProviderId,
   AgentProviderStatus,
   AgentReasoningEffort,
+  AgentSpeed,
   AgentStatus,
   ClientAgentModelOption,
   CustomAgentSummary,
   CustomProviderHarness,
   CustomProviderSummary,
+  CyberAccessProgram,
   FixedModelSettings,
   ForeignProviderId,
   ProviderAccountStatus,
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import {
+  accountModelAccessPrograms,
   accountModelSpeed,
   agentProviderCliName,
   agentProviderName,
@@ -25,7 +28,9 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   fixedModelSettings,
+  hasDaybreakAccessProgram,
   isCustomProviderHarness,
+  modelsMissingOnAll,
   PICKER_PROVIDERS,
   providerDisplayName,
 } from "@openbot/contracts/ipc";
@@ -60,8 +65,15 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
 import { Check, ChevronDown } from "../icons";
 import { currentText, type TextValue, useText } from "../text";
+import { CyberAccessSelect, cyberAccessName } from "./CyberAccessSelect";
 import { createScrollFades } from "./createScrollFades";
-import { findModelOption, isApiKeyAccount, isPlanlessAccount, providerAccountName } from "./provider-accounts";
+import {
+  choosableBesidePool,
+  findModelOption,
+  isApiKeyAccount,
+  isPlanlessAccount,
+  providerAccountName,
+} from "./provider-accounts";
 import {
   customProviderIds,
   groupPickerModels,
@@ -76,6 +88,8 @@ import {
   REASONING_LABEL,
   splitServiceName,
 } from "./provider-model-options";
+import { RunnerChoice, type RunnerChoiceView } from "./RunnerChoice";
+import { SpeedSelect, speedName } from "./SpeedSelect";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
 
 export interface ProviderModelScope {
@@ -101,6 +115,8 @@ interface ProviderModelPickerProps {
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
+  onCyberAccessProgramChange?: ((program: CyberAccessProgram) => void) | undefined;
   disabled?: boolean | undefined;
   disabledReason?: string | undefined;
   runtimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
@@ -114,11 +130,16 @@ interface ProviderModelPickerProps {
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;
   accountChoice?: boolean;
   providerAccountId?: string | null | undefined;
+  forManyAgents?: boolean | undefined;
   accountUsage?: AccountUsage | null | undefined;
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
+  excludes?:
+    | ((model: AgentModelId, provider: AgentProviderId, accountId: string | null | undefined) => boolean)
+    | undefined;
   confirmsSelection?: boolean | undefined;
   scope?: ProviderModelScope | undefined;
+  runner?: RunnerChoiceView | undefined;
   onChange: (
     model: AgentModelId,
     provider: AgentProviderId,
@@ -155,6 +176,7 @@ const PICKER_ROW_HEIGHT = 30;
 const PICKER_GROUP_HEIGHT = 32;
 const PICKER_SPEED_HEIGHT = 36;
 const PICKER_SCOPE_HEIGHT = 36;
+const PICKER_RUNNER_HEIGHT = 36;
 const PICKER_RAIL_FRAME_HEIGHT = 14;
 const PICKER_RAIL_ICON_HEIGHT = 40;
 const PICKER_MIN_HEIGHT = 226;
@@ -233,13 +255,13 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const members = accounts.filter(
       (account) => !isPlanlessAccount(account.id, rail) && !account.usesApiKey && !pool.leftOut.includes(account.id),
     );
+    const connected = members.filter((account) => account.state === "connected");
     const accountsText = t("provider.account.count", { count: members.length });
     const summary = t("provider.account.poolCount", { accounts: accountsText });
     return {
       inUse: pool.inUse,
-      models: pool.accountModels
-        ? members.flatMap((account) => (account.state === "connected" ? (account.models ?? []) : []))
-        : [],
+      connected,
+      models: pool.accountModels ? connected.flatMap((account) => account.models ?? []) : [],
       summary:
         pool.inUse && accounts.some((account) => account.id === pool.inUse)
           ? t("provider.account.poolInUse", { pool: summary, name: providerAccountName(t, accounts, pool.inUse) })
@@ -249,11 +271,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const railAccounts = (rail: RailId): readonly ProviderAccountStatus[] => {
     if (!props.accountChoice || rail === CUSTOM_RAIL) return [];
     const accounts = props.agentStatus?.providers?.find((status) => status.id === rail)?.accounts ?? [];
-    if (railPool(rail))
-      return accounts.filter(
-        (account) =>
-          isPlanlessAccount(account.id, rail) || (account.usesApiKey && account.id !== DEFAULT_PROVIDER_ACCOUNT_ID),
-      );
+    if (railPool(rail)) return accounts.filter((account) => choosableBesidePool(account, rail));
     return accounts.length > 1 ? accounts : [];
   };
   const railKeys = createMemo<RailKey[]>(() =>
@@ -268,26 +286,43 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   );
   const chosenAccount = (provider: AgentProviderId, accountId: string | null): string | null | undefined => {
     if (!railAccounts(provider).length) return undefined;
-    const keepsPoolPick = railPool(provider) && accountId === null && currentAccount() === null;
+    const keepsPoolPick = !props.forManyAgents && railPool(provider) && accountId === null && currentAccount() === null;
     return keepsPoolPick ? undefined : accountId;
   };
-  const currentAccount = (): string | null => {
+  const accountUnpicked = () =>
+    Boolean(props.forManyAgents) && props.providerAccountId === undefined && railAccounts(props.provider).length > 0;
+  const currentAccount = (): string | null | undefined => {
+    if (accountUnpicked()) return undefined;
     const id = props.providerAccountId;
-    return id && railAccounts(props.provider).some((account) => account.id === id) ? id : null;
+    if (!id || id === DEFAULT_PROVIDER_ACCOUNT_ID) return null;
+    return railAccounts(props.provider).some((account) => account.id === id) ? id : null;
   };
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
   const selectedModel = createMemo(() => {
     const option = modelOption(props.provider, props.value);
+    if (!option) return option;
     const accounts = props.agentStatus?.providers?.find((row) => row.id === props.provider)?.accounts;
     const speed = accountModelSpeed(accounts, props.providerAccountId, props.value);
-    if (!option || !speed) return option;
-    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, ...rest } = option;
+    const access = accountModelAccessPrograms(accounts, props.providerAccountId, props.value);
+    const secondaryAccount =
+      props.providerAccountId !== undefined &&
+      props.providerAccountId !== null &&
+      props.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
+    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, cyberAccessPrograms: _cyber, ...rest } = option;
+    const nextFast = speed ? speed.fastServiceTier : option.fastServiceTier;
+    const nextUltrafast = speed ? speed.ultrafastServiceTier : option.ultrafastServiceTier;
+    const nextCyber = secondaryAccount
+      ? access?.cyberAccessPrograms
+      : access
+        ? access.cyberAccessPrograms
+        : option.cyberAccessPrograms;
     return {
       ...rest,
-      ...(speed.fastServiceTier ? { fastServiceTier: speed.fastServiceTier } : {}),
-      ...(speed.ultrafastServiceTier ? { ultrafastServiceTier: speed.ultrafastServiceTier } : {}),
+      ...(nextFast ? { fastServiceTier: nextFast } : {}),
+      ...(nextUltrafast ? { ultrafastServiceTier: nextUltrafast } : {}),
+      ...(nextCyber ? { cyberAccessPrograms: nextCyber } : {}),
     };
   });
   const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
@@ -411,8 +446,12 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const entryModelOptions = (key: RailKey): ClientAgentModelOption[] => {
     const rail = railOf(key);
-    const shared = railModelOptions(rail);
-    const own = entryAccount(key)?.account.models ?? (key === rail ? (railPool(rail)?.models ?? []) : []);
+    const account = entryAccount(key)?.account;
+    const pool = key === rail ? railPool(rail) : null;
+    const missing = modelsMissingOnAll(account ? [account] : (pool?.connected ?? []));
+    const isCurrent = (id: string) => key === activeKey() && id === props.value;
+    const shared = railModelOptions(rail).filter((option) => !missing.has(option.id) || isCurrent(option.id));
+    const own = account?.models ?? pool?.models ?? [];
     const listed = new Set(shared.map((option) => option.id));
     const added = own.filter((option) => {
       if (listed.has(option.id)) return false;
@@ -421,6 +460,28 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     });
     return added.length ? [...shared, ...added] : shared;
   };
+  const entryAccountId = (key: RailKey): string | null => {
+    const id = entryAccount(key)?.account.id;
+    return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
+  };
+  const holdsModel = (model: PickerModel): boolean =>
+    model.provider === props.provider &&
+    (model.id === props.value || model.variants.some((variant) => variant.id === props.value));
+  const holdsValue = (key: RailKey, model: PickerModel): boolean =>
+    entryAccountId(key) === currentAccount() && holdsModel(model);
+  const taken = (key: RailKey, model: PickerModel, id: string): boolean =>
+    props.excludes !== undefined &&
+    !(holdsValue(key, model) && id === props.value) &&
+    props.excludes(id, model.provider, chosenAccount(model.provider, entryAccountId(key)));
+  const entryModels = (key: RailKey): PickerModel[] =>
+    pickerModels(entryModelOptions(key), props.customProviders).filter(
+      (model) => holdsValue(key, model) || !taken(key, model, model.id),
+    );
+  const onlyTakenModels = (key: RailKey): boolean =>
+    props.excludes !== undefined &&
+    key !== activeKey() &&
+    entryModelOptions(key).length > 0 &&
+    entryModels(key).length === 0;
   const entryStatus = (key: RailKey): AgentProviderStatus => {
     const status = railStatus(railOf(key));
     const entry = entryAccount(key);
@@ -456,7 +517,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const visibleKeys = createMemo<RailKey[]>(
     () => {
       const listed = open() ? openedKeys() : [];
-      const usable = railKeys().filter((key) => entryUsable(key) || listed.includes(key));
+      const usable = railKeys().filter((key) => (entryUsable(key) || listed.includes(key)) && !onlyTakenModels(key));
       return usable.length ? usable : railKeys();
     },
     { equals: (previous, next) => previous.length === next.length && previous.every((key, i) => key === next[i]) },
@@ -595,11 +656,20 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const contentHeight = (): number => {
     const keys = visibleKeys();
-    const lists = keys.map((key) => modelsHeight(pickerModels(entryModelOptions(key), props.customProviders)));
+    const lists = keys.map((key) => modelsHeight(entryModels(key)));
     const speedHeight = props.onFastModeChange && selectedModel()?.fastServiceTier ? PICKER_SPEED_HEIGHT : 0;
+    const cyberHeight =
+      props.onCyberAccessProgramChange && hasDaybreakAccessProgram(selectedModel()?.cyberAccessPrograms)
+        ? PICKER_SPEED_HEIGHT
+        : 0;
     const icons = keys.length + (props.onManageProviders ? 1 : 0);
     return Math.max(
-      PICKER_FRAME_HEIGHT + speedHeight + (props.scope ? PICKER_SCOPE_HEIGHT : 0) + Math.max(0, ...lists),
+      PICKER_FRAME_HEIGHT +
+        speedHeight +
+        cyberHeight +
+        (props.scope ? PICKER_SCOPE_HEIGHT : 0) +
+        (props.runner ? PICKER_RUNNER_HEIGHT : 0) +
+        Math.max(0, ...lists),
       PICKER_RAIL_FRAME_HEIGHT + icons * PICKER_RAIL_ICON_HEIGHT,
     );
   };
@@ -632,7 +702,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     if ("variant" in queued) {
       const variantId = queued.variant ? `${option.id}/${queued.variant}` : option.id;
       const variant = option.variants.find((variant) => variant.id === variantId);
-      props.onChange(variant?.id ?? option.id, option.provider, account);
+      const free = variant && !taken(key, option, variant.id) ? variant.id : option.id;
+      props.onChange(free, option.provider, account);
       return;
     }
     const effort = modelOption(option.provider, option.id)?.supportedReasoningEfforts.includes(queued.effort)
@@ -695,20 +766,20 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     return reasoningLabel(effort, t);
   };
   const triggerAccount = () => {
-    if (props.foreignProvider !== undefined) return null;
+    if (props.foreignProvider !== undefined || accountUnpicked()) return null;
     const accounts = railAccounts(props.provider);
     if (!accounts.length || (railPool(props.provider) && currentAccount() === null)) return null;
     return providerAccountName(t, accounts, currentAccount() ?? DEFAULT_PROVIDER_ACCOUNT_ID);
   };
-  const savedSpeed = (): Speed =>
+  const savedSpeed = (): AgentSpeed =>
     props.fastMode !== true ? "standard" : props.ultrafast === true ? "ultrafast" : "fast";
-  const speed = (): Speed => {
+  const speed = (): AgentSpeed => {
     const model = selectedModel();
     const saved = savedSpeed();
     if (saved === "standard" || !model?.fastServiceTier) return "standard";
     return saved === "ultrafast" && model.ultrafastServiceTier ? "ultrafast" : "fast";
   };
-  const triggerSpeed = (): Speed => {
+  const triggerSpeed = (): AgentSpeed => {
     if (props.foreignProvider !== undefined) return "standard";
     if (selectedFixed()?.fast === true) return "fast";
     return props.onFastModeChange ? speed() : "standard";
@@ -716,6 +787,19 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const triggerSpeedName = () => {
     const value = triggerSpeed();
     return value === "standard" ? null : speedName(value, t);
+  };
+  const savedCyberAccess = (): CyberAccessProgram => props.cyberAccessProgram ?? "standard";
+  const cyberAccessPrograms = () => selectedModel()?.cyberAccessPrograms;
+  const cyberAccess = (): CyberAccessProgram => {
+    const saved = savedCyberAccess();
+    const allowed = cyberAccessPrograms();
+    if (saved === "standard" || !allowed?.includes(saved)) return "standard";
+    return saved;
+  };
+  const triggerCyberAccessName = () => {
+    if (props.foreignProvider !== undefined || !props.onCyberAccessProgramChange) return null;
+    const value = cyberAccess();
+    return value === "standard" ? null : cyberAccessName(value, t);
   };
   const triggerShownName = () => {
     const fullName = triggerModelName();
@@ -733,6 +817,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
       triggerModelName(),
       triggerEffort(),
       triggerSpeedName(),
+      triggerCyberAccessName(),
       triggerAccount(),
       triggerPool() ? t("provider.account.poolChip") : null,
     ]
@@ -843,6 +928,13 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   <Show when={!props.compact}>
                     <SwapLabel text={name()} motion={TRIGGER_SWAP} />
                   </Show>
+                </span>
+              )}
+            </Show>
+            <Show when={triggerCyberAccessName()}>
+              {(name) => (
+                <span class="provider-model-trigger-effort">
+                  <SwapLabel text={name()} motion={TRIGGER_SWAP} />
                 </span>
               )}
             </Show>
@@ -983,37 +1075,24 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               {(key) => {
                 const provider = railOf(key);
                 const account = () => entryAccount(key);
-                const accountId = () => {
-                  const id = account()?.account.id;
-                  return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
-                };
+                const accountId = () => entryAccountId(key);
                 const status = () => entryStatus(key);
-                const models = createMemo(() => pickerModels(entryModelOptions(key), props.customProviders));
+                const models = createMemo(() => entryModels(key));
                 const endpointModelsElsewhere = () =>
                   provider !== CUSTOM_RAIL &&
                   railModelOptions(CUSTOM_RAIL).some((option) => option.provider === provider);
                 const [showOlder, setShowOlder] = createSignal(false);
                 const olderExpanded = () => (showOlder() ? "true" : "false");
-                const selected = createMemo(() =>
-                  accountId() !== currentAccount()
-                    ? undefined
-                    : models().find(
-                        (model) =>
-                          model.provider === props.provider &&
-                          (model.id === props.value || model.variants.some((variant) => variant.id === props.value)),
-                      ),
-                );
+                const selected = createMemo(() => models().find((model) => holdsValue(key, model)));
                 const selectedKey = () => {
                   const model = selected();
                   return model ? pickerModelKey(model) : props.value;
                 };
                 const searching = () => search().trim() !== "";
-                const older = createMemo(() =>
-                  models().filter((model) => model.listing === "older" && model !== selected()),
-                );
-                const main = createMemo(() =>
-                  models().filter((model) => model.listing !== "older" || model === selected()),
-                );
+                const staysInMain = (model: PickerModel) =>
+                  model.listing !== "older" || model === selected() || (accountUnpicked() && holdsModel(model));
+                const older = createMemo(() => models().filter((model) => !staysInMain(model)));
+                const main = createMemo(() => models().filter(staysInMain));
                 const folds = () => !searching() && older().length > 0 && main().length > 0;
                 const groups = createMemo(() => groupPickerModels(folds() ? main() : models(), search()));
                 const olderGroups = createMemo(() => (folds() && showOlder() ? groupPickerModels(older(), "") : []));
@@ -1123,8 +1202,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 };
                 const effortOptions = createMemo<EffortChoice[]>(
                   () => {
-                    const variants = effortModel()?.variants ?? [];
-                    if (variants.length) return variants;
+                    const model = effortModel();
+                    const variants = model?.variants ?? [];
+                    if (model && variants.length) return variants.filter((variant) => !taken(key, model, variant.id));
                     const option = effortOption();
                     if (
                       !showsReasoningEffort() ||
@@ -1482,41 +1562,39 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         </div>
                       )}
                     </Show>
+                    <Show when={props.runner}>{(runner) => <RunnerChoice view={runner()} />}</Show>
                     <Show when={ownsSelection() && selectedModel()?.fastServiceTier && props.onFastModeChange}>
                       <div class="provider-model-effort">
                         <span>{t("provider.picker.speed")}</span>
-                        <Select<SpeedOption>
+                        <SpeedSelect
                           class="provider-model-effort-select"
-                          options={selectedModel()?.ultrafastServiceTier ? ALL_SPEEDS : FAST_SPEEDS}
-                          optionValue="id"
-                          optionTextValue={(option) => speedName(option.id, t)}
-                          value={SPEED_OPTIONS[speed()]}
-                          sameWidth={false}
-                          placement="bottom-end"
+                          contentClass="provider-model-effort-content"
+                          speed={speed()}
+                          savedSpeed={savedSpeed()}
+                          ultrafast={Boolean(selectedModel()?.ultrafastServiceTier)}
                           disabled={speedLocked()}
-                          onChange={(option) => {
-                            if (!option || option.id === savedSpeed() || speedLocked()) return;
-                            props.onFastModeChange?.(option.id !== "standard", option.id === "ultrafast");
-                          }}
-                          itemComponent={(item) => (
-                            <SelectItem item={item.item} class="provider-model-speed-item">
-                              <span class="provider-model-speed-name">{speedName(item.item.rawValue.id, t)}</span>
-                              <Text variant="caption" tone="muted">
-                                {t(SPEED_TEXT[item.item.rawValue.id])}
-                              </Text>
-                            </SelectItem>
-                          )}
-                        >
-                          <SelectTrigger size="sm" aria-label={t("provider.picker.speed")}>
-                            <SelectValue<SpeedOption>>
-                              {(state) => {
-                                const option = state.selectedOption();
-                                return option ? speedName(option.id, t) : null;
-                              }}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent class="provider-model-effort-content provider-model-speed-content" />
-                        </Select>
+                          onChange={(next) => props.onFastModeChange?.(next !== "standard", next === "ultrafast")}
+                        />
+                      </div>
+                    </Show>
+                    <Show
+                      when={
+                        ownsSelection() &&
+                        hasDaybreakAccessProgram(cyberAccessPrograms()) &&
+                        props.onCyberAccessProgramChange
+                      }
+                    >
+                      <div class="provider-model-effort">
+                        <span>{t("provider.picker.daybreak")}</span>
+                        <CyberAccessSelect
+                          class="provider-model-effort-select"
+                          contentClass="provider-model-effort-content"
+                          program={cyberAccess()}
+                          savedProgram={savedCyberAccess()}
+                          programs={cyberAccessPrograms() ?? []}
+                          disabled={props.disabled}
+                          onChange={(next) => props.onCyberAccessProgramChange?.(next)}
+                        />
                       </div>
                     </Show>
                     <Show when={props.scope}>
@@ -1609,35 +1687,6 @@ function fixedModelSettingsText(settings: FixedModelSettings | null, t: AppTrans
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-type Speed = "standard" | "fast" | "ultrafast";
-
-interface SpeedOption {
-  id: Speed;
-}
-
-const SPEED_OPTIONS: Record<Speed, SpeedOption> = {
-  standard: { id: "standard" },
-  fast: { id: "fast" },
-  ultrafast: { id: "ultrafast" },
-};
-const FAST_SPEEDS: SpeedOption[] = [SPEED_OPTIONS.standard, SPEED_OPTIONS.fast];
-const ALL_SPEEDS: SpeedOption[] = [...FAST_SPEEDS, SPEED_OPTIONS.ultrafast];
-
-const SPEED_NAME: Record<Speed, AppTextKey> = {
-  standard: "provider.picker.standard",
-  fast: "provider.picker.fast",
-  ultrafast: "provider.picker.ultrafast",
-};
-const SPEED_TEXT: Record<Speed, AppTextKey> = {
-  standard: "provider.picker.standardText",
-  fast: "provider.picker.fastText",
-  ultrafast: "provider.picker.ultrafastText",
-};
-
-function speedName(speed: Speed, t: AppTranslate): string {
-  return t(SPEED_NAME[speed]);
 }
 
 interface EffortChoice {

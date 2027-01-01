@@ -1,23 +1,34 @@
 import { For, Show } from "solid-js";
+import { DirectedText } from "./DirectedText";
+import { createOptionHints } from "./option-hints";
+import { optionLetter } from "./ui-block-support";
 
 export interface OptionAnswer {
-  number?: number | undefined;
   text: string;
   meta?: string | undefined;
 }
 
 export function OptionAnswers(props: { rows: readonly OptionAnswer[] }) {
+  const hintsRef = createOptionHints(() => props.rows);
   return (
-    <ul class="ui-block-answers">
+    <ul ref={hintsRef} class="ui-block-answers">
       <For each={props.rows}>
-        {(row) => (
+        {(row, index) => (
           <li class="ui-block-answer">
             <span class="ui-block-mark" aria-hidden="true">
-              {row.number}
+              {optionLetter(index())}
             </span>
             <span class="ui-block-option-text">
-              <span class="ui-block-option-label">{row.text}</span>
-              <Show when={row.meta}>{(meta) => <span class="ui-block-option-meta">{meta()}</span>}</Show>
+              <span class="ui-block-option-label">
+                <DirectedText text={row.text} />
+              </span>
+              <Show when={row.meta}>
+                {(meta) => (
+                  <span class="ui-block-option-meta">
+                    <DirectedText text={meta()} />
+                  </span>
+                )}
+              </Show>
             </span>
           </li>
         )}

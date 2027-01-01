@@ -1,10 +1,3 @@
-.first-chat-prompt .question-prompt-option-label {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
 .first-run-screen .setup-language {
   position: absolute;
   inset-block-start: var(--openbot-space-6);
@@ -23,16 +16,6 @@
 
 .onboarding-screen.setup-meet[hidden] {
   display: none;
-}
-
-.setup-scene {
-  position: relative;
-  container-type: size;
-  min-width: 0;
-  min-height: 0;
-  overflow: clip;
-  isolation: isolate;
-  user-select: none;
 }
 
 .setup-meet .setup-scene {
@@ -463,12 +446,7 @@
   --ui-card-inset: 0px;
 }
 
-.setup-meet .question-prompt-header > .ui-block-mark {
-  display: none;
-}
-
 .setup-meet .question-prompt-header {
-  grid-template-columns: minmax(0, 1fr);
   padding-inline: 0 var(--openbot-space-8);
   padding-block-end: var(--openbot-space-3);
 }
@@ -510,7 +488,7 @@
   border-color: color-mix(in srgb, var(--openbot-border-grouped), var(--openbot-text-primary) 45%);
 }
 
-.setup-meet .question-prompt-footer:not(:has(.ui-block-other)) {
+.setup-meet .question-prompt-footer {
   padding-block-start: var(--openbot-space-3);
 }
 

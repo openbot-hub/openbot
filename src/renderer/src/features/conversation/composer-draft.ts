@@ -9,15 +9,18 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { skillExamplePrompt } from "@openbot/ui/components/SkillPreview";
+import { skillExamplePrompt } from "@openbot/ui/components/skill-preview-text";
 import { saveLocalStorageToDisk } from "../../local-storage-save";
+import {
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
+  EMPTY_DRAFT,
+  QUEUE_EDIT_STORAGE_KEY,
+  THREAD_QUEUE_EDIT_STORAGE_KEY,
+} from "./composer-draft-storage";
 import type { ComposerDraft } from "./conversation-types";
 
-export const EMPTY_DRAFT: ComposerDraft = {
-  text: "",
-  attachments: [],
-  replyToMessageId: null,
-};
+export { clearStoredQueueEdit, clearStoredThreadQueueEdit, EMPTY_DRAFT, QUEUE_EDIT_STORAGE_KEY };
 
 export function copyComposerDraft(draft: ComposerDraft): ComposerDraft {
   return {
@@ -59,7 +62,6 @@ function appendDraftLine(draft: ComposerDraft, line: string): ComposerDraft {
   return { ...draft, text: draft.text ? `${draft.text}\n${line}` : line };
 }
 
-export const QUEUE_EDIT_STORAGE_KEY = "openbot:queue-edit";
 type StoredQueueSave = Extract<QueueEditRequest, { action: "save" }>;
 export interface QueueEditBackup extends ComposerDraft {
   spokenWords?: string;
@@ -70,7 +72,7 @@ export interface StoredQueueEdit {
   deliveryId: string;
   editId: string;
   originalAttachmentIds: string[];
-  originalText?: string;
+  originalText?: string | undefined;
   draft: ComposerDraft;
   backup: QueueEditBackup;
   pendingSave?: StoredQueueSave;
@@ -89,11 +91,6 @@ function isQueueEditBackup(value: unknown): value is QueueEditBackup {
     isComposerDraft(value) &&
     (!("spokenWords" in value) || value.spokenWords === undefined || isString(value.spokenWords))
   );
-}
-export function clearStoredQueueEdit(): void {
-  try {
-    window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
-  } catch {}
 }
 export function readStoredQueueEdit(): StoredQueueEdit | null {
   try {
@@ -155,10 +152,10 @@ export function draftAfterEndedEdit(
   return {
     next: {
       text: before ? `${backup.text}\n\n${draft.text}` : draft.text,
-      attachments: attachments.slice(0, INPUT_LIMITS.attachments),
+      attachments: attachments.slice(0, INPUT_LIMITS.messageAttachments),
       replyToMessageId: before ? backup.replyToMessageId : draft.replyToMessageId,
     },
-    dropped: attachments.slice(INPUT_LIMITS.attachments),
+    dropped: attachments.slice(INPUT_LIMITS.messageAttachments),
   };
 }
 
@@ -176,7 +173,6 @@ export function queueEditChanged(
   );
 }
 
-const THREAD_QUEUE_EDIT_STORAGE_KEY = "openbot:thread-queue-edit";
 export interface StoredThreadQueueEdit extends StoredQueueEdit {
   taskId: string;
   draftKey: string;
@@ -201,12 +197,6 @@ function decodeStoredThreadQueueEdit(value: unknown): StoredThreadQueueEdit | nu
 export function storeThreadQueueEdit(edit: StoredThreadQueueEdit): void {
   window.localStorage.setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
   saveLocalStorageToDisk();
-}
-
-export function clearStoredThreadQueueEdit(): void {
-  try {
-    window.localStorage.removeItem(THREAD_QUEUE_EDIT_STORAGE_KEY);
-  } catch {}
 }
 
 export function rowAttachments(text: string, attachments: readonly DraftAttachment[]): DraftAttachment[] {

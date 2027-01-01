@@ -11,14 +11,16 @@ import type {
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import { accountRestartsServer } from "@openbot/ui/features/servers/ServerActionItems";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { FALLBACK_SERVER_NAME } from "./hosted-server-name";
-import type { ServerSettingsSection } from "./ServerSettingsModal";
+import type { ServerSettingsFocus, ServerSettingsSection } from "./ServerSettingsModal";
 import {
   serverCanAdminister,
   serverRoleCanAdminister,
@@ -49,6 +51,7 @@ const ServerSettings = createSimpleContext({
     const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(
       null,
     );
+    const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
     const [serverSettingsOpen, setServerSettingsOpen] = createSignal(false);
     const [serverSettingsOpenRequest, setServerSettingsOpenRequest] = createSignal(0);
     const [serverSettingsMembers, setServerSettingsMembers] = createSignal<TeamPresenceMember[]>([]);
@@ -91,7 +94,14 @@ const ServerSettings = createSimpleContext({
         let previous = "";
         return serversPort().servers.onPresence((presence) => {
           const signature = JSON.stringify(
-            presence.members.map((member) => [member.id, member.role, member.disabled, member.online]),
+            presence.members.map((member) => [
+              member.id,
+              member.role,
+              member.disabled,
+              member.online,
+              member.licensed === true,
+              member.guest === true,
+            ]),
           );
           if (signature === previous) return;
           previous = signature;
@@ -158,9 +168,11 @@ const ServerSettings = createSimpleContext({
       serverId: string,
       trigger: HTMLElement | null,
       section: ServerSettingsSection | null = null,
+      focus: ServerSettingsFocus | null = null,
     ): void {
       serverSettingsRequest += 1;
       setServerSettingsSection(section);
+      setServerSettingsFocus(focus);
       serverSettingsRestoreTarget = trigger;
       setServerSettingsTargetId(serverId);
       setServerSettingsOpen(true);
@@ -171,7 +183,7 @@ const ServerSettings = createSimpleContext({
       void refreshServerSettings(serverId);
     }
 
-    async function saveServerIdentity(input: { serverName: string; logo?: AvatarImageInput | null }): Promise<void> {
+    async function saveServerIdentity(input: { serverName?: string; logo?: AvatarImageInput | null }): Promise<void> {
       const server = serverSettingsTarget();
       if (!serverCanAdminister(server, "host-admin-v1"))
         throw new Error(currentText().t("server.settings.identityLocalOnly"));
@@ -180,9 +192,11 @@ const ServerSettings = createSimpleContext({
       let operationSucceeded = false;
       try {
         if (serverKind === "local") {
-          const status = hostStatus().configured
-            ? await serversPort().host.updateIdentity(input)
-            : await serversPort().host.configure(input);
+          const { serverName } = input;
+          const status =
+            hostStatus().configured || serverName === undefined
+              ? await serversPort().host.updateIdentity(input)
+              : await serversPort().host.configure({ ...input, serverName });
           setHostStatus(status);
         } else {
           await serversPort().hostAdmin.updateIdentity(input, server.id);
@@ -206,6 +220,13 @@ const ServerSettings = createSimpleContext({
         }
         throw error;
       }
+    }
+
+    async function saveServerIdentityName(serverName: string): Promise<void> {
+      const { host } = serversPort();
+      setHostStatus(
+        hostStatus().configured ? await host.updateIdentity({ serverName }) : await host.configure({ serverName }),
+      );
     }
 
     async function saveServerAppearance(appearance: ServerAppearance | null, serverId: string): Promise<void> {
@@ -266,8 +287,7 @@ const ServerSettings = createSimpleContext({
       const action = published ? ("published" as const) : ("unpublished" as const);
       let operationSucceeded = false;
       try {
-        if (published && !hostStatus().configured)
-          setHostStatus(await serversPort().host.configure({ serverName: generatedServerName(signedInAccount()) }));
+        if (published && !hostStatus().serverName) await saveServerIdentityName(generatedServerName(signedInAccount()));
         const status = published ? await serversPort().host.start() : await serversPort().host.stop();
         if (published && status.phase !== "online") {
           const message = status.phase === "error" ? status.message?.trim() : null;
@@ -308,6 +328,7 @@ const ServerSettings = createSimpleContext({
           role: input.role,
           email_bound: Boolean(input.email),
         });
+        if (runsOnThisComputer(server)) requestKeepAwakeOffer();
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {
@@ -439,6 +460,7 @@ const ServerSettings = createSimpleContext({
     return {
       serverSettingsTarget,
       serverSettingsSection,
+      serverSettingsFocus,
       serverSettingsShownSection,
       setServerSettingsShownSection,
       serverSettingsOpen,

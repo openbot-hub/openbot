@@ -52,6 +52,7 @@ import {
 import { CUSTOM_WIDGETS_CAPABILITY } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { DASHBOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
@@ -75,7 +76,8 @@ import {
   TEAM_PROTOCOL_V10,
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { redactText } from "@openbot/logging";
 import type { ConversationMarkerExclusions } from "../../backend/database/conversation-queries";
 import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
@@ -84,6 +86,7 @@ import type { TeamApiRequestContext } from "./request-context";
 
 export const JSON_LIMIT = 1024 * 1024;
 export const WEBRTC_FRAME_BODY_BUDGET = Math.floor(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES * 0.75);
+export const THREAD_EVENT_BODY_BUDGET = Math.floor(JSON_LIMIT * 0.75);
 
 export function skillListForPeer(
   skills: readonly InstalledSkill[],
@@ -94,6 +97,16 @@ export function skillListForPeer(
     ? skills
     : firstSkillsOfEachFolder(skills, SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS);
   return skillsWithinBytes(firstSkills(shown, rows), WEBRTC_FRAME_BODY_BUDGET);
+}
+
+export function threadSnapshotWithin(snapshot: ConversationSnapshot, budget: number): ConversationSnapshot {
+  const sizes = snapshot.messages.map(({ trace: _addedAfterTheFit, ...message }) => jsonBytes(message) + 1);
+  let bytes = jsonBytes({ ...snapshot, messages: [] }) + sizes.reduce((sum, size) => sum + size, 0);
+  if (bytes <= budget) return snapshot;
+  let first = 0;
+  for (; first < sizes.length - 1 && bytes > budget; first += 1) bytes -= sizes[first] ?? 0;
+  const messages = snapshot.messages.slice(first);
+  return { ...snapshot, messages: bytes <= budget ? messages : messages.map(messageTextCut(messages, bytes - budget)) };
 }
 
 const CUT_TEXT_BYTES = 256 * 1024;
@@ -150,6 +163,16 @@ export function validInput<Input, T>(parse: (input: Input) => T, input: Input, m
     return parse(input);
   } catch {
     throw new HttpError(400, message);
+  }
+}
+
+export async function userFacing<T>(run: Promise<T>): Promise<T> {
+  try {
+    return await run;
+  } catch (error) {
+    if (error instanceof Error && matchingSourceKeys(error.message).length > 0)
+      throw new HttpError(409, redactText(error.message));
+    throw error;
   }
 }
 
@@ -340,12 +363,20 @@ export function requireVisibleBodyAgent(body: DynamicRecord, hiddenAgentIds: Rea
   }
 }
 
+export function hasAgentLevel(
+  context: Pick<TeamApiRequestContext, "agentLevel">,
+  agentId: string,
+  required: Exclude<AgentAccessLevel, "none">,
+): boolean {
+  return agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required);
+}
+
 export function requireAgentLevel(
   context: Pick<TeamApiRequestContext, "agentLevel">,
   agentId: string,
   required: Exclude<AgentAccessLevel, "none">,
 ): void {
-  if (agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank(required)) return;
+  if (hasAgentLevel(context, agentId, required)) return;
   throw new HttpError(
     403,
     sourceText(required === "manage" ? "error.team.agentManageDenied" : "error.team.agentViewOnly"),
@@ -375,9 +406,13 @@ export function parseBrowserBounds(value: unknown): {
   return { x, y, width, height };
 }
 
-export async function readJson(request: IncomingMessage): Promise<DynamicRecord> {
-  const body = await readBodyWithin(request, JSON_LIMIT);
+export async function readJson(request: IncomingMessage, limit = JSON_LIMIT): Promise<DynamicRecord> {
+  const body = await readBodyWithin(request, limit);
   if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+  return parseJsonBody(request, body);
+}
+
+export function parseJsonBody(request: IncomingMessage, body: Buffer): DynamicRecord {
   try {
     const value = JSON.parse(body.toString("utf8"));
     const path = request.url ?? "/";
@@ -388,6 +423,7 @@ export async function readJson(request: IncomingMessage): Promise<DynamicRecord>
         channelIsolation: capabilities.has(CHANNEL_ISOLATION_CAPABILITY),
         channelPicture: capabilities.has(CHANNEL_PICTURE_CAPABILITY),
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
+        channelVoiceRecording: capabilities.has(LAYERED_VOICE_CAPABILITY),
         channelTaskRetry: capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
         channelParallelLimit: capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
         channelAssignmentLimit: capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
@@ -466,6 +502,16 @@ export function stringArray(
     throw new HttpError(400, `${field} must be a string array.`);
   }
   return item;
+}
+
+export function attachmentIds(value: DynamicRecord, field: "attachmentDraftIds" | "keepAttachmentIds"): string[] {
+  const more = field === "attachmentDraftIds" ? "moreAttachmentDraftIds" : "moreKeepAttachmentIds";
+  const ids = [
+    ...stringArray(value, field, INPUT_LIMITS.messageAttachments),
+    ...stringArray(value, more, INPUT_LIMITS.messageAttachments),
+  ];
+  if (ids.length > INPUT_LIMITS.messageAttachments) throw new HttpError(400, `${field} must be a string array.`);
+  return ids;
 }
 
 export function promptRequestId(value: unknown): string | number {

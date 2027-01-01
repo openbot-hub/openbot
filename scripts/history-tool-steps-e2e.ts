@@ -102,8 +102,10 @@ try {
     "conversation.seeded",
   );
   let threads: AgentThreadRecord[] = [];
+  const queued = { id: "queued", text: "privateValue waits", createdAt: agent.updatedAt, attachments: [] };
   const history = new HistoryTools({
     store: new AgentStore(root, root, database),
+    waitingMessages: () => [queued],
     redact: (text) => text.replaceAll("privateValue", "•••"),
     capturedSteps: () => Effect.succeed(null),
     pageText: () => Effect.succeed(null),
@@ -240,6 +242,52 @@ try {
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
   assert.equal((await page("history_read", { messageId: image.id })).messages[0]?.matchedTools, undefined);
+  const steps = String(read.messages[0]?.workSteps);
+  const readAt = async (args: {
+    messageId: string;
+    offset?: number;
+    limit?: number;
+    includeWorkSteps?: boolean;
+    workStepsOffset?: number;
+  }) =>
+    runCauseEffect(history.call(agent.id, threadId, "history_read", args)).then(
+      (response) => {
+        const item = response.contentItems[0];
+        assert.ok(item?.type === "inputText");
+        const { messages, waiting } = JSON.parse(item.text);
+        const [entry] = waiting ?? messages;
+        return args.workStepsOffset === undefined ? entry.text : entry.workSteps;
+      },
+      (error: unknown) =>
+        error instanceof z.ZodError ? `${error.issues[0]?.path.join(".")}: ${error.issues[0]?.message}` : String(error),
+    );
+  const withSteps = { messageId: image.id, includeWorkSteps: true };
+  const waitingLength = "••• waits".length;
+  const offsetResults = {
+    pastEnd: await readAt({ messageId: image.id, offset: 30, limit: 6 }),
+    atEnd: await readAt({ messageId: image.id, offset: image.text.length }),
+    inside: await readAt({ messageId: image.id, offset: 4 }),
+    stepsPastEnd: await readAt({ ...withSteps, workStepsOffset: steps.length + 1 }),
+    stepsAtEnd: await readAt({ ...withSteps, workStepsOffset: steps.length }),
+    waitingPastEnd: await readAt({ messageId: queued.id, offset: waitingLength + 1 }),
+    waitingAtEnd: await readAt({ messageId: queued.id, offset: waitingLength }),
+  };
+  process.stdout.write(`${JSON.stringify(offsetResults, null, 2)}\n`);
+  const pastEnd = (argument: string, length: number) =>
+    `${argument}: This is past the end. It counts characters, and this text has ${length}. Use 0 to read from the start.`;
+  assert.deepEqual(
+    offsetResults,
+    {
+      pastEnd: pastEnd("offset", image.text.length),
+      atEnd: "",
+      inside: "image is ready.",
+      stepsPastEnd: pastEnd("workStepsOffset", steps.length),
+      stepsAtEnd: "",
+      waitingPastEnd: pastEnd("offset", waitingLength),
+      waitingAtEnd: "",
+    },
+    "An offset past the end tells the agent the length of the text (#43173).",
+  );
   const prompt = (id: string, turnId: string, createdAt: string, author: "user" | "agent" = "user") =>
     ({ id, turnId, author, source: "user", text: "Look at the inbox.", createdAt, status: "completed" }) as const;
   const inboxReply = (turnId: string, createdAt: string, text: string, tool: string) =>
@@ -354,11 +402,64 @@ try {
   };
   assert.deepEqual(await manyThreads(8), { found: 1, more: false, searchedNewestChats: undefined });
   assert.deepEqual(await manyThreads(9), { found: 1, more: true, searchedNewestChats: 8 });
+  const boundedTurn = "bounded-trace-turn";
+  traces.begin(boundedTurn, agent.updatedAt, "codex");
+  const secretToken = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  for (let index = 0; index < 350; index += 1) {
+    traces.observe(boundedTurn, `heavy-${index}`, "tool", {
+      completed: true,
+      failed: index === 349,
+      tool: "mcp.heavy_tool",
+      input: `{"key":"${secretToken}","blob":"${"a".repeat(12_000)}"}`,
+      result: `head-marker ${"b".repeat(12_000)} tail-marker`,
+      error: index === 349 ? `err-head ${"e".repeat(2_000)} err-tail` : null,
+      folder: root,
+    });
+  }
+  const boundedOutcomes = traces.toolOutcomes(boundedTurn);
+  let totalPayloadChars = 0;
+  for (const outcome of boundedOutcomes.values()) {
+    totalPayloadChars += (outcome.input?.length ?? 0) + (outcome.result?.length ?? 0);
+    assert.ok(!outcome.input?.includes(secretToken), "TurnTraces redacts secrets in tool inputs.");
+  }
+  assert.ok(totalPayloadChars <= 128 * 1024, "TurnTraces enforces per-turn outcome payload budget.");
+  const newestOutcome = boundedOutcomes.get("heavy-349");
+  assert.ok(newestOutcome?.result?.includes("head-marker") && newestOutcome.result.includes("tail-marker"));
+  const newestStep = traces.newestToolSteps(boundedTurn, 1)[0];
+  assert.ok(newestStep?.error && newestStep.error.length <= 500 && newestStep.error.includes("err-tail"));
+  const pemChunk = "MIIJQwIBADANBgkqhkiG9w0BAQEFAASCCS0wggkpAgEAAoICAQC";
+  const largePemKey = `-----BEGIN PRIVATE KEY-----\n${pemChunk.repeat(125)}\n-----END PRIVATE KEY-----`;
+  assert.ok(largePemKey.length > 6_000);
+  traces.observe(boundedTurn, "pem-tail-tool", "tool", {
+    completed: true,
+    tool: "mcp.pem_tool",
+    result: `${"p".repeat(6_000)}\n${largePemKey}`,
+    input: `${"q".repeat(6_000)}\n${largePemKey}`,
+    error: `${"r".repeat(6_000)}\n${largePemKey}`,
+  });
+  const pemOutcome = traces.toolOutcomes(boundedTurn).get("pem-tail-tool");
+  assert.ok(pemOutcome?.result && pemOutcome.result.length <= 500);
+  assert.ok(!pemOutcome.result.includes("BEGIN PRIVATE KEY") && !pemOutcome.result.includes(pemChunk));
+  assert.ok(pemOutcome.input && pemOutcome.input.length <= 500 && !pemOutcome.input.includes(pemChunk));
+  const pemStep = traces.newestToolSteps(boundedTurn, 1)[0];
+  assert.ok(pemStep?.error && pemStep.error.length <= 500 && !pemStep.error.includes(pemChunk));
+  traces.drop(boundedTurn);
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),
     JSON.stringify(
-      { workflow, avatar, both, hiddenSteps, cursorRefusals, afterResults, oneWord, unread, passed: true },
+      {
+        workflow,
+        avatar,
+        both,
+        hiddenSteps,
+        cursorRefusals,
+        afterResults,
+        offsetResults,
+        oneWord,
+        unread,
+        passed: true,
+      },
       null,
       2,
     ),

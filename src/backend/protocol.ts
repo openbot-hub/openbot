@@ -1,7 +1,9 @@
 import {
   type AccountUsageMoney,
   type AgentProviderId,
+  type CyberAccessProgram,
   isAgentProvider,
+  isCyberAccessProgram,
   PROVIDER_USAGE_RESET_OUTCOMES,
   type ProviderUsageResetOutcome,
 } from "@openbot/contracts/ipc";
@@ -201,6 +203,21 @@ export interface TurnResponse {
 
 export type ResponseDecoder<T> = (value: unknown) => T;
 
+type DaybreakAvailability = "available" | "enrollmentRequired" | "unavailableForModel" | "default";
+
+const DAYBREAK_AVAILABILITIES = ["available", "enrollmentRequired", "unavailableForModel", "default"] as const;
+
+function decodeAvailableAccessPrograms(
+  value: unknown,
+): { cyber: CyberAccessProgram[]; daybreakAvailability?: DaybreakAvailability } | undefined {
+  if (!isRecord(value) || !Array.isArray(value.cyber)) return undefined;
+  const cyber = [...new Set(value.cyber.filter(isCyberAccessProgram))];
+  const daybreakAvailability = isOneOf(DAYBREAK_AVAILABILITIES, value.daybreakAvailability)
+    ? value.daybreakAvailability
+    : undefined;
+  return { cyber, ...(daybreakAvailability ? { daybreakAvailability } : {}) };
+}
+
 export interface ModelListResponse {
   nextCursor?: string;
   steersTurns?: boolean;
@@ -214,9 +231,14 @@ export interface ModelListResponse {
     reasoningEffortConfigurable?: boolean;
     reasoningEffortsPending?: boolean;
     hidden?: boolean;
+    retired?: boolean;
     upgrade?: string;
     serviceTiers?: Array<{ id: string; name?: string }>;
     additionalSpeedTiers?: string[];
+    availableAccessPrograms?: {
+      cyber: CyberAccessProgram[];
+      daybreakAvailability?: DaybreakAvailability;
+    };
     steersTurns?: boolean;
     hearsAudio?: boolean;
   }>;
@@ -236,6 +258,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
       ...(isString(item.displayName) ? { displayName: item.displayName } : {}),
       ...(isString(item.defaultReasoningEffort) ? { defaultReasoningEffort: item.defaultReasoningEffort } : {}),
       ...(isBoolean(item.hidden) ? { hidden: item.hidden } : {}),
+      ...(item.retired === true ? { retired: true } : {}),
       ...(isString(item.upgrade) ? { upgrade: item.upgrade } : {}),
       ...(item.steersTurns === true ? { steersTurns: true } : {}),
       ...(item.hearsAudio === true ? { hearsAudio: true } : {}),
@@ -254,6 +277,12 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
         : {}),
       ...(Array.isArray(item.additionalSpeedTiers)
         ? { additionalSpeedTiers: item.additionalSpeedTiers.filter(isString) }
+        : {}),
+      ...(item.availableAccessPrograms
+        ? (() => {
+            const decoded = decodeAvailableAccessPrograms(item.availableAccessPrograms);
+            return decoded ? { availableAccessPrograms: decoded } : {};
+          })()
         : {}),
       ...(Array.isArray(item.supportedReasoningEfforts)
         ? {
@@ -567,9 +596,15 @@ export function bridgedToolName(item: ThreadItem): string | null {
   const tool = getString(item, "tool") ?? getString(item, "name");
   if (tool !== "tool_call" && tool !== "mcp__openbot__tool_call" && piOpenBotToolName(tool) !== "tool_call")
     return null;
-  const args = getRecord(item, "arguments");
-  const name = getString(args, "name") ?? getString(args, "tool");
+  const name = calledToolName(item.arguments);
   return name === null ? null : qualifiedToolName(name);
+}
+
+const OPENBOT_TOOL_NAME = /^openbot(?:_browser)?\./;
+
+export function calledToolName(call: unknown): string | null {
+  const given = [getString(call, "name"), getString(call, "tool")].filter((name) => name !== null);
+  return given.find((name) => OPENBOT_TOOL_NAME.test(qualifiedToolName(name))) ?? given[0] ?? null;
 }
 
 export function qualifiedToolName(name: string): string {

@@ -94,6 +94,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "この接続ではチャットの色を使用できません。",
   "error.team.routineRunPlaceUnsupported": "この接続ではルーティンの実行場所を変更できません。",
   "error.team.routinePauseReasonsUnsupported": "この接続ではルーティンが一時停止された理由を表示できません。",
+  "error.team.routineFailureHoldsUnsupported":
+    "この接続では、OpenBot が頻度を下げた、または一時停止したルーティンを表示できません。",
   "error.team.activeQueuesUnsupported": "この接続では、すべてのエージェントのキューを表示できません。",
   "error.team.routinesOnceUnsupported": "この接続では 1 回のみ実行するルーティンを保存できません。",
   "error.team.routineRunCommandUnsupported": "この接続ではルーティンの実行コマンドを取得できません。",
@@ -135,6 +137,8 @@ export const messages = {
     "このサーバーは Codex ライブ音声に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
   "error.team.geminiLiveVoiceUnsupported":
     "このサーバーは Gemini ライブ音声に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
+  "error.team.layeredVoiceUnsupported":
+    "このサーバーは高速音声に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
   "error.team.clientComputerUnsupported":
     "このサーバーは共有コンピューターに対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
   "error.team.clientComputerCommandUnknown": "エージェントは、このコンピューターでのこの操作をもう待っていません。",

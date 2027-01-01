@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "Attività",
   "mobile.channel.task.failed": "Non riuscita",
   "mobile.channel.task.paused": "In pausa",
-  "mobile.channel.task.resume": "Riprendi",
+  "mobile.channel.task.resume": "Continua",
   "mobile.channel.task.reassign": "Riassegna",
   "mobile.channel.task.cancel": "Annulla attività",
+  "mobile.channel.task.confirmRequest":
+    "Questo annulla l’intera richiesta, non solo questa attività. Gli agenti ancora al lavoro si fermano e non potrai riprenderla. Per mantenere il resto del lavoro, continua o riassegna questa attività.",
   "mobile.channel.task.assignmentLoop":
     "{names} si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -60,6 +62,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Impossibile ripristinare questo canale. Riprova.",
   "mobile.channel.chat.fallbackName": "Canale",
   "mobile.channel.chat.deletedNotice": "Canale eliminato. Solo anteprima.",
+  "mobile.channel.threads.draftNote":
+    "Il tuo primo messaggio avvia un nuovo thread. La chat principale di {name} non cambia.",
+  "mobile.channel.threads.archivedNotice": "Thread archiviato. Ripristinalo per scrivere di nuovo.",
+  "mobile.channel.threads.empty": "Ancora nessun thread. Tocca + per avviare un thread in questo canale.",
+  "mobile.channel.threads.loadFailed": "Impossibile caricare i thread di questo canale.",
   "mobile.channel.chat.waitBusy": "In attesa - {name} sta lavorando in {channel}",
   "mobile.channel.chat.waitFull": "In attesa - {name} inizia quando termina un'attività in corso",
   "mobile.channel.chat.waitPlace": "In attesa - {name} inizia quando si libera un posto. Al lavoro ora: {working}",
@@ -67,6 +74,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "In attesa - {holder} usa il browser prima di {name}",
   "mobile.channel.chat.waitLimit": "In attesa - {name} ha raggiunto il limite di utilizzo",
   "mobile.channel.chat.waitLimitReset": "In attesa - {name} ha raggiunto il limite di utilizzo fino a {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} è in attesa di {service}, che non invia nulla da alcuni minuti. Attendi o interrompi il lavoro.",
   "mobile.channel.chat.waitWork": "In attesa - {name} inizia quando termina il lavoro in corso",
   "mobile.channel.chat.waitStart": "In attesa - {name} non ha ancora iniziato",
   "mobile.channel.chat.waitRestart": "In attesa - {name} si riavvia quando le attività in corso sono finite",
@@ -79,6 +88,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Inizia quando termina un'attività in corso",
   "mobile.channel.chat.waitReasonFolder": "{holder} usa prima la cartella {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} usa prima il browser",
+  "mobile.channel.chat.serviceSilentReason": "{service} non invia nulla da alcuni minuti",
   "mobile.channel.chat.waitReasonWork": "Inizia quando termina il lavoro in corso",
   "mobile.channel.chat.waitReasonStart": "Non ha ancora iniziato",
   "mobile.channel.chat.waitReasonRestart": "Si riavvia quando le attività in corso sono finite",

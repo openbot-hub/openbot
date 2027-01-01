@@ -52,7 +52,7 @@ const storyUpdateStatus: UpdateStatus = {
 function storyInitialUpdateStatus(props: {
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
-  notInstalled?: boolean;
+  notInstalled?: "once" | "again";
 }): UpdateStatus {
   if (props.notInstalled)
     return {
@@ -60,7 +60,9 @@ function storyInitialUpdateStatus(props: {
       phase: "ready",
       availableVersion: "0.3.0",
       progress: 100,
-      message: sourceText("error.update.notInstalled"),
+      message: sourceText(
+        props.notInstalled === "again" ? "error.update.notInstalledAgain" : "error.update.notInstalled",
+      ),
     };
   if (props.scheduledRestart)
     return {
@@ -93,7 +95,7 @@ function SettingsModalStory(props: {
   openTab?: SettingsTab;
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
-  notInstalled?: boolean;
+  notInstalled?: "once" | "again";
   voice?: MockVoiceOptions;
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
@@ -353,6 +355,19 @@ export const VoiceCohereLanguages: Story = {
   ),
 };
 
+export const VoiceCohereNano: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="voice"
+      voice={{
+        voiceModelsReady: ["tinyasr", "cohere-transcribe-2-nano"],
+        voiceSettings: { modelId: "cohere-transcribe-2-nano", language: "pl", preferredLanguages: ["pl", "en"] },
+      }}
+    />
+  ),
+};
+
 export const VoiceRetiredBarkInUse: Story = {
   render: () => (
     <SettingsModalStory
@@ -450,7 +465,11 @@ export const StagedRollout: Story = {
 };
 
 export const UpdateNotInstalled: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled />,
+  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled="once" />,
+};
+
+export const UpdateNotInstalledAgain: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled="again" />,
 };
 
 export const TelemetryOff: Story = {

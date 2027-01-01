@@ -3,7 +3,7 @@ import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@op
 import { CLIENT_COMPUTER_LIMITS, type ClientComputerResult } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Semaphore } from "effect";
 import { ClientComputerFailed } from "../backend/agent/client-computer-tools";
-import { HIDDEN_TOOLS } from "./cua-driver-action-tap";
+import { HIDDEN_TOOLS, windowReadOf } from "./cua-driver-action-tap";
 import { type CuaDriverAnswer, CuaDriverDaemonClient, CuaDriverNoAnswer } from "./cua-driver-daemon-client";
 import type { CuaDriverFailure } from "./cua-driver-effects";
 
@@ -23,12 +23,10 @@ const EFFECT_FREE_TOOLS: ReadonlySet<string> = new Set([
   "list_windows",
   "get_window_state",
   "get_desktop_state",
-  "get_screen_size",
-  "get_cursor_position",
-  "get_accessibility_tree",
   "get_browser_state",
-  "get_guide",
-  "zoom",
+  "active_context",
+  "browser_window_tabs",
+  "screen_lock",
   "health_report",
 ]);
 const OUTCOME_UNKNOWN = "The action may have worked. Take a screenshot before you try it again.";
@@ -38,11 +36,8 @@ const REMOTE_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   ...HIDDEN_TOOLS,
   "set_config",
   "get_config",
-  "check_for_update",
-  "install_ffmpeg",
   "start_recording",
   "stop_recording",
-  "replay_trajectory",
   "start_session",
   "end_session",
   "agent_display",
@@ -74,6 +69,7 @@ export interface RemoteComputerUseDriver {
   turnStarted(tapId: string, threadId: string): void;
   turnEnded(tapId: string, threadId: string): void;
   stopAgent(tapId: string): Effect.Effect<void>;
+  releaseAgent?(tapId: string): void;
   encodeImage(data: Buffer): ComputerUseImage | null;
 }
 
@@ -201,6 +197,21 @@ export class RemoteComputerUse {
       .pipe(Effect.ensuring(Effect.sync(() => this.#endIfCurrent(tapId, session))), Effect.as(true));
   }
 
+  finishActions(tapId: string): void {
+    const session = this.#sessions.get(tapId);
+    if (!session) return;
+    clearTimeout(session.idle);
+    session.idle = this.#idleTimer(tapId, session, 3_000);
+  }
+
+  releaseSession(serverId: string, agentId: string): void {
+    const tapId = remoteComputerUseId(serverId, agentId);
+    const session = this.#sessions.get(tapId);
+    if (session) this.#end(tapId, session);
+    this.#stopped.delete(tapId);
+    this.#driver.releaseAgent?.(tapId);
+  }
+
   endServer(serverId: string): void {
     for (const [tapId, session] of [...this.#sessions])
       if (session.agent.serverId === serverId) this.#end(tapId, session);
@@ -258,8 +269,125 @@ export class RemoteComputerUse {
     agent: RemoteComputerUseAgent,
     tool: string,
     args: DynamicRecord,
-    approvalDeadline: number,
+    approvalDeadline = 0,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
+    return this.#invoke(agent, tool, args, approvalDeadline).pipe(Effect.flatMap((answer) => this.#result(answer)));
+  }
+
+  launchApp(agent: RemoteComputerUseAgent, name: string) {
+    return this.#invoke(agent, "launch_app", { name }).pipe(
+      Effect.flatMap((answer) => {
+        if (!answer.ok || !isDynamicRecord(answer.result) || answer.result.isError === true)
+          return Effect.fail(failed("The application did not open."));
+        const details = answer.result.structuredContent;
+        const pid = isDynamicRecord(details) ? details.pid : undefined;
+        return Effect.succeed(typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0 ? pid : null);
+      }),
+    );
+  }
+
+  windowElements(agent: RemoteComputerUseAgent, pid: number, windowId: number) {
+    return this.#invoke(agent, "get_window_state", {
+      pid,
+      window_id: windowId,
+      tree_format: "elements",
+      include_accessibility_tree: true,
+      include_screenshot: false,
+      max_elements: 400,
+      max_depth: 24,
+      timeout_ms: 300,
+    }).pipe(
+      Effect.flatMap((answer) => {
+        if (!answer.ok) return Effect.fail(failed(answer.error));
+        if (!isDynamicRecord(answer.result)) return Effect.succeed(null);
+        if (answer.result.isError === true) return Effect.fail(failed(answerText(answer.result)));
+        return Effect.succeed(answer.result);
+      }),
+    );
+  }
+
+  pidWindows(agent: RemoteComputerUseAgent, pid: number) {
+    return this.#invoke(agent, "list_windows", { pid, on_screen_only: true }).pipe(
+      Effect.flatMap((answer) => {
+        if (!answer.ok) return Effect.fail(failed(answer.error));
+        if (!isDynamicRecord(answer.result)) return Effect.succeed(null);
+        if (answer.result.isError === true) return Effect.fail(failed(answerText(answer.result)));
+        return Effect.succeed(answer.result.structuredContent ?? null);
+      }),
+    );
+  }
+
+  browserState(pid: number, windowId: number) {
+    const address = this.#driver.listAddress();
+    if (address === null) return Effect.succeed(null);
+    const reader = new CuaDriverDaemonClient(() => address, "openbot-browser-state", {
+      timeoutMs: 350,
+      maxResponseBytes: MAX_ANSWER_BYTES,
+    });
+    return reader.call("get_browser_state", { pid, window_id: windowId }, 350).pipe(
+      Effect.map((answer) =>
+        answer.ok && isDynamicRecord(answer.result) && answer.result.isError !== true
+          ? answer.result.structuredContent
+          : null,
+      ),
+      Effect.catch(() => Effect.succeed(null)),
+      Effect.ensuring(Effect.sync(() => Effect.runFork(closed(reader)))),
+    );
+  }
+
+  browserCdp(
+    agent: RemoteComputerUseAgent,
+    targetId: string,
+    tabId: string,
+    method: "Runtime.evaluate" | "Page.bringToFront",
+    params: DynamicRecord = {},
+  ) {
+    return this.#invoke(agent, "browser_cdp", {
+      target_id: targetId,
+      tab_id: tabId,
+      method,
+      params,
+      timeout_ms: 2_500,
+    }).pipe(
+      Effect.map((answer) =>
+        answer.ok && isDynamicRecord(answer.result) && answer.result.isError !== true
+          ? answer.result.structuredContent
+          : null,
+      ),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  }
+
+  windowWidth(agent: RemoteComputerUseAgent, pid: number, windowId: number) {
+    return this.#invoke(agent, "get_window_state", {
+      pid,
+      window_id: windowId,
+      max_image_dimension: 1280,
+      include_accessibility_tree: false,
+      ...(process.platform === "darwin" ? { screenshot_format: "jpeg", screenshot_quality: 30 } : {}),
+    }).pipe(
+      Effect.flatMap((answer) => {
+        const shot =
+          answer.ok && isDynamicRecord(answer.result) && answer.result.isError !== true ? windowReadOf(answer) : null;
+        if (
+          !shot ||
+          shot.windowId !== windowId ||
+          shot.width === null ||
+          !Number.isSafeInteger(shot.width) ||
+          shot.width < 1
+        )
+          return Effect.fail(failed("The target window has no screenshot."));
+        return Effect.succeed(shot.width);
+      }),
+    );
+  }
+
+  #invoke(
+    agent: RemoteComputerUseAgent,
+    tool: string,
+    args: DynamicRecord,
+    approvalDeadline = 0,
+  ): Effect.Effect<CuaDriverAnswer, ClientComputerFailed> {
     const tapId = remoteComputerUseId(agent.serverId, agent.agentId);
     const refused = this.refusal(agent, tool);
     if (refused !== null) return Effect.fail(refused);
@@ -272,7 +400,11 @@ export class RemoteComputerUse {
           ? Math.min(BROWSER_PREPARE_TIMEOUT_MS, CALL_TIMEOUT_MS + Math.max(0, approvalDeadline - Date.now()))
           : CALL_TIMEOUT_MS;
       return this.#started(session).pipe(
-        Effect.andThen(this.#call(session, tool, withScreenshotSize(tool, args), timeoutMs)),
+        Effect.andThen(
+          session.client
+            .call(tool, withScreenshotSize(tool, args), timeoutMs)
+            .pipe(Effect.mapError((error) => this.#callFailed(session, tool, error))),
+        ),
       );
     });
     return session.turn
@@ -300,6 +432,12 @@ export class RemoteComputerUse {
     return created;
   }
 
+  #callFailed(session: RemoteSession, tool: string, error: Parameters<typeof driverFailed>[0]): ClientComputerFailed {
+    return this.stopped(session.agent.serverId, session.agent.agentId)
+      ? failed(STOPPED_BY_PERSON)
+      : driverFailed(error, tool);
+  }
+
   #call(
     session: RemoteSession,
     tool: string,
@@ -307,11 +445,7 @@ export class RemoteComputerUse {
     timeoutMs: number,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
     return session.client.call(tool, args, timeoutMs).pipe(
-      Effect.mapError((error) =>
-        this.stopped(session.agent.serverId, session.agent.agentId)
-          ? failed(STOPPED_BY_PERSON)
-          : driverFailed(error, tool),
-      ),
+      Effect.mapError((error) => this.#callFailed(session, tool, error)),
       Effect.flatMap((answer) => this.#result(answer)),
     );
   }
@@ -348,8 +482,8 @@ export class RemoteComputerUse {
     session.idle = this.#idleTimer(tapId, session);
   }
 
-  #idleTimer(tapId: string, session: RemoteSession): ReturnType<typeof setTimeout> {
-    const timer = setTimeout(() => this.#endIfCurrent(tapId, session), REMOTE_SESSION_IDLE_MS);
+  #idleTimer(tapId: string, session: RemoteSession, delay = REMOTE_SESSION_IDLE_MS): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(() => this.#endIfCurrent(tapId, session), delay);
     timer.unref?.();
     return timer;
   }

@@ -27,7 +27,7 @@ import {
 } from "../../components/vertical-reorder";
 import { useText } from "../../text";
 import { cx } from "../../utils";
-import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
+import { notificationPauseText, type ServerActionCallbacks, ServerActionItems } from "./ServerActionItems";
 import { ServerPlanCount, serverPlanDaysLeft, serverPlanStatusLabels } from "./ServerPlanEnd";
 
 const SERVER_RAIL_TOOLTIP_OPEN_DELAY = 150;
@@ -63,8 +63,8 @@ export function serverStatusLabels(
 
 type ServerPlace = Pick<ServerSummary, "kind" | "thisComputer">;
 
-function runsOnThisComputer(server: ServerPlace): boolean {
-  return server.kind === "local" || server.thisComputer === true;
+export function runsOnThisComputer(server: ServerPlace | undefined): boolean {
+  return server?.kind === "local" || server?.thisComputer === true;
 }
 
 export function serverMarkedThisComputer(server: ServerPlace, listed: readonly ServerPlace[]): boolean {
@@ -489,7 +489,7 @@ function ServerRailButton(
       ...planLabels(),
     ].join(", ");
   const planLabels = () => serverPlanStatusLabels(props.server, props.deleteAt, t, format);
-  const muteDescription = () => serverMuteDescription(props.server, t, format);
+  const muteDescription = () => notificationPauseText(props.server.notificationsMutedUntil, t, format);
   const sleepLabel = () => {
     const sleep = serverHostedSleep(props.server);
     return sleep ? t(HOSTED_SLEEP_LABELS[sleep]) : null;

@@ -58,8 +58,8 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
   return { card, state, frozen, locked, respond };
 }
 
-const LAST_SHORTCUT = 9;
-const UI_BLOCK_EARLY_POINTER_MS = 500;
+const LETTER_COUNT = 26;
+export const UI_BLOCK_EARLY_POINTER_MS = 500;
 
 export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => boolean): void {
   const shownAt = performance.now();
@@ -84,8 +84,21 @@ export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => b
   );
 }
 
-export function lastOptionShortcut(count: number) {
-  return Math.min(LAST_SHORTCUT, count);
+export function choiceNamed(
+  typed: string,
+  options: readonly { label: string }[] | null | undefined,
+  shown: (label: string) => string,
+): string {
+  const name = typed.trim().toLowerCase();
+  return options?.find(({ label }) => shown(label).toLowerCase() === name)?.label ?? typed;
+}
+
+export function optionLetter(index: number): string {
+  return index >= 0 && index < LETTER_COUNT ? String.fromCharCode("A".charCodeAt(0) + index) : "";
+}
+
+export function lastOptionShortcut(count: number): string {
+  return optionLetter(Math.min(LETTER_COUNT, count) - 1);
 }
 
 export function optionIndexForKey(key: string) {

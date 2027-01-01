@@ -99,6 +99,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "ألوان الدردشة غير مدعومة في هذا الاتصال.",
   "error.team.routineRunPlaceUnsupported": "لا يمكن لهذا الاتصال تغيير مكان تشغيل المهمة الدورية.",
   "error.team.routinePauseReasonsUnsupported": "لا يمكن لهذا الاتصال عرض سبب إيقاف المهمة الدورية مؤقتًا.",
+  "error.team.routineFailureHoldsUnsupported":
+    "لا يمكن لهذا الاتصال عرض المهام الدورية التي أبطأها OpenBot أو أوقفها مؤقتًا.",
   "error.team.activeQueuesUnsupported": "لا يمكن لهذا الاتصال عرض قوائم انتظار جميع الوكلاء.",
   "error.team.routinesOnceUnsupported": "لا يمكن لهذا الاتصال حفظ المهام الدورية التي تعمل مرة واحدة.",
   "error.team.routineRunCommandUnsupported": "لا يمكن لهذا الاتصال إعطاء أمر تشغيل المهمة الدورية.",
@@ -138,6 +140,7 @@ export const messages = {
   "error.team.sideQuestionUnsupported": "الأسئلة الجانبية غير مدعومة في هذا الاتصال.",
   "error.team.liveVoiceUnsupported": "لا يدعم هذا الخادم صوت Codex المباشر. حدّث OpenBot على الحاسوب الذي يشغّله.",
   "error.team.geminiLiveVoiceUnsupported": "لا يدعم هذا الخادم صوت Gemini المباشر. حدّث OpenBot على الحاسوب الذي يشغّله.",
+  "error.team.layeredVoiceUnsupported": "لا يدعم هذا الخادم الصوت السريع. حدّث OpenBot على الحاسوب الذي يشغّله.",
   "error.team.clientComputerUnsupported": "لا يدعم هذا الخادم الحواسيب المشتركة. حدّث OpenBot على الحاسوب الذي يشغّله.",
   "error.team.clientComputerCommandUnknown": "لم يعد الوكيل ينتظر هذا الإجراء على حاسوبك.",
   "error.team.routineFlowsUnsupported": "لا يدعم هذا الخادم تدفقات المهام الدورية. حدّث OpenBot على الحاسوب الذي يشغّله.",

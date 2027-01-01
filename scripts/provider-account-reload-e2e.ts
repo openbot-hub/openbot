@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { agentProviderName, type ProviderAccountState } from "@openbot/contracts/ipc";
+import { type AgentEvent, agentProviderName, type ProviderAccountState } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
@@ -120,6 +121,8 @@ export async function checkProviderAccountReload(): Promise<void> {
   let claudeUsageRefused = false;
   let claudeUsageReads = 0;
   let claudeUsageResetsAt: number | null = null;
+  let claudeUsageError: string | null = null;
+  const claudeUsageLogs = join(root, "claude-state", "claude-usage-log");
 
   const clientFactory: AgentClientFactory = (provider, cli, _, accountEnvironment) => {
     const environment = (id: Provider) => ({ [homeVars[id]]: defaultHome(id), ...accountEnvironment });
@@ -127,8 +130,16 @@ export async function checkProviderAccountReload(): Promise<void> {
     assert.equal(provider, "claude");
     return new ClaudeAgentClient(
       cli,
-      claudeUsageQuery(() => {
+      claudeUsageQuery((debugFile) => {
         if (claudeUsageRefused || claudeUsageResetsAt !== null) claudeUsageReads += 1;
+        if (claudeUsageRefused && claudeUsageError !== null) {
+          assert.ok(debugFile);
+          assert.equal(statSync(debugFile).mode & 0o077, 0, "Only the user can read the log of the usage read.");
+          appendFileSync(
+            debugFile,
+            `2026-12-27T00:00:00.000Z [ERROR] Failed to fetch MCP registry: connect ECONNREFUSED 127.0.0.1:9\n2026-12-27T00:00:00.000Z [ERROR] Failed to load usage data: ${claudeUsageError}\n`,
+          );
+        }
         if (claudeUsageRefused) return { rate_limits_available: true };
         if (claudeUsageResetsAt === null) return { rate_limits_available: false };
         const resets_at = new Date(claudeUsageResetsAt).toISOString();
@@ -144,7 +155,7 @@ export async function checkProviderAccountReload(): Promise<void> {
     );
   };
 
-  function createRuntime(accounts: ProviderAccountStore) {
+  function createRuntime(accounts: ProviderAccountStore, unreachableRetryMs?: number) {
     const noop = () => undefined;
     const complete = () => Effect.void;
     const inactive = () => false;
@@ -156,6 +167,7 @@ export async function checkProviderAccountReload(): Promise<void> {
       accounts,
       offProviders,
       requestTimeoutMs: 5000,
+      ...(unreachableRetryMs === undefined ? {} : { unreachableRetryMs }),
       credentials: NO_PROVIDER_CREDENTIALS,
       preferredProvider: "codex",
       bundledExecutables: {},
@@ -332,6 +344,79 @@ export async function checkProviderAccountReload(): Promise<void> {
     await stop(runtime);
     runtime = undefined;
 
+    const pushing = await loadAccounts();
+    const pushRuntime = createRuntime(pushing);
+    runtime = pushRuntime;
+    let pushSkewMs = 0;
+    Date.now = () => realNow() + pushSkewMs;
+    await runCauseEffect(pushRuntime.start());
+    await waitForAccounts(pushRuntime, "connected");
+    const claudeAccount = pushing.list("claude")[0];
+    assert.ok(claudeAccount);
+    const claudeRows = async () =>
+      (await runCauseEffect(pushRuntime.usage())).limits
+        .filter((limit) => limit.id === "claude")
+        .sort((left, right) => Number(left.accountId !== undefined) - Number(right.accountId !== undefined))
+        .map((limit) => [limit.accountId ?? "default", limit.primary?.usedPercent, limit.secondary?.usedPercent]);
+    const ownClient = await runCauseEffect(pushRuntime.ensureAgentClient({ ...agent, provider: "claude" }));
+    const addedAgent = { ...agent, provider: "claude", providerAccountId: claudeAccount.id } as const;
+    const addedClient = await runCauseEffect(pushRuntime.ensureAgentClient(addedAgent));
+    const replyLimits = (session: number, weekly: number) => {
+      const resetsAt = (minutes: number) => Math.floor((Date.now() + minutes * MINUTE) / 1_000);
+      const primary = { usedPercent: session, windowDurationMins: 300, resetsAt: resetsAt(120) };
+      const secondary = { usedPercent: weekly, windowDurationMins: 10_080, resetsAt: resetsAt(4 * 24 * 60) };
+      return { rateLimits: { limitId: "claude", primary, secondary } };
+    };
+    assert.deepEqual(await claudeRows(), [], "A setup-token account has no usage before its first reply.");
+    const pushedAccounts: Array<string | undefined> = [];
+    const notePushed = (event: AgentEvent) => {
+      if (event.type === "usage-changed") pushedAccounts.push(...event.usage.limits.map((limit) => limit.accountId));
+    };
+    changes.on("status", notePushed);
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(33, 59));
+    assert.deepEqual(pushedAccounts, [claudeAccount.id], "The clients hear about the added account only.");
+    changes.off("status", notePushed);
+    assert.deepEqual(await claudeRows(), [[claudeAccount.id, 33, 59]], "A reply gives its limits to its own account.");
+    pushRuntime.applyPushedUsage(ownClient, replyLimits(20, 40));
+    const bothAccounts = [
+      ["default", 20, 40],
+      [claudeAccount.id, 33, 59],
+    ];
+    assert.deepEqual(await claudeRows(), bothAccounts);
+    pushSkewMs += 5 * MINUTE;
+    assert.deepEqual(await claudeRows(), bothAccounts, "A later read with no plan usage keeps the limits of a reply.");
+    assert.deepEqual(await claudeRows(), bothAccounts);
+    pushSkewMs += 3 * 60 * MINUTE;
+    assert.deepEqual([await claudeRows(), await claudeRows()], [[], []], "Limits whose window reset do not stay.");
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(4, 60));
+    assert.deepEqual(await claudeRows(), [[claudeAccount.id, 4, 60]], "The next reply gives new limits.");
+    pushSkewMs += 3 * 60 * MINUTE;
+    claudeUsageRefused = true;
+    const failedRow = [claudeAccount.id, undefined, undefined];
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "A read that fails shows the failure.");
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(8, 61));
+    assert.deepEqual((await claudeRows()).at(-1), [claudeAccount.id, 8, 61], "A reply shows during a failed read.");
+    pushSkewMs += 121 * MINUTE;
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "The failure shows again after the window reset.");
+    claudeUsageRefused = false;
+    claudeUsageResetsAt = Date.now() + 60 * MINUTE;
+    pushRuntime.recheckAfterWake();
+    assert.deepEqual(
+      (await claudeRows()).at(-1),
+      [claudeAccount.id, 20, undefined],
+      "A real reading replaces a reply.",
+    );
+    claudeUsageResetsAt = null;
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(12, 62));
+    pushSkewMs += 5 * MINUTE;
+    const changedSignIn = [await claudeRows(), await claudeRows()].map((rows) => rows.at(-1));
+    const changedLimits = [claudeAccount.id, 12, 62];
+    assert.deepEqual(changedSignIn, [changedLimits, changedLimits], "A sign-in that becomes a token keeps its limits.");
+    results.push({ name: "limits in a Claude reply show on the added account that sent it", passed: true });
+    Date.now = realNow;
+    await stop(pushRuntime);
+    runtime = undefined;
+
     const sleeping = await loadAccounts();
     const usageHomes = [defaultHome("codex"), ...sleeping.list("codex").map((account) => sleeping.home(account))];
     let skewMs = 0;
@@ -355,8 +440,8 @@ export async function checkProviderAccountReload(): Promise<void> {
     runtime = awake;
     await runCauseEffect(awake.start());
     await waitForAccounts(awake, "connected");
-    const shownUsage = async () => {
-      const { limits } = await runCauseEffect(awake.usage());
+    const shownUsage = async (from = awake) => {
+      const { limits } = await runCauseEffect(from.usage());
       return providersToCheck.flatMap((id) =>
         ["default", sleeping.list(id)[0]?.id].map((accountId) => {
           const limit = limits.find((row) => row.id === id && (row.accountId ?? "default") === accountId);
@@ -364,9 +449,9 @@ export async function checkProviderAccountReload(): Promise<void> {
         }),
       );
     };
-    const refreshFails = async () =>
+    const refreshFails = async (from = awake) =>
       Promise.all(
-        providersToCheck.map(async (id) => (await runCauseEffect(awake.readUsageNow(id))).failedAccountIds.length),
+        providersToCheck.map(async (id) => (await runCauseEffect(from.readUsageNow(id))).failedAccountIds.length),
       );
     const numbers = [20, 20, 20, 20];
     const failures = ["failed", "failed", "failed", "failed"];
@@ -393,6 +478,39 @@ export async function checkProviderAccountReload(): Promise<void> {
     assert.equal(claudeUsageReads, readsInWait + 2, "A wake after a good read adds no read.");
     results.push({ name: "a wake ends the wait after a failed usage read for each account", passed: true });
 
+    claudeUsageRefused = true;
+    for (const [error, cause] of [
+      ["Request failed with status code 429", "rateLimited"],
+      ["Request failed with status code 403", "refused"],
+      ["getaddrinfo ENOTFOUND api.anthropic.com", "connection"],
+      ["connect ENETUNREACH 160.79.104.10:443", "connection"],
+      ["connect EHOSTUNREACH 160.79.104.10:443", "connection"],
+      ["Proxy connection ended before receiving CONNECT response", "connection"],
+      ["Request failed with status code 500", undefined],
+      ["A text of a newer Claude Code with sk-ant-oat01-secret", undefined],
+    ] as const) {
+      claudeUsageError = error;
+      skewMs += 6 * 60 * MINUTE;
+      const { limits } = await runCauseEffect(awake.usage());
+      const claude = limits.filter((limit) => limit.id === "claude");
+      assert.deepEqual(
+        claude.map((limit) => [limit.readFailed, limit.readFailedCause]),
+        [
+          [true, cause],
+          [true, cause],
+        ],
+        `Each Claude account names the cause of: ${error}`,
+      );
+      assert.ok(!JSON.stringify(limits).includes(error), "The text of the log does not leave the reader.");
+      assert.deepEqual(await readdir(claudeUsageLogs), [], "No log of a usage read stays.");
+    }
+    claudeUsageError = null;
+    skewMs += 5 * MINUTE;
+    await allowUsage();
+    awake.recheckAfterWake();
+    assert.deepEqual(await shownUsage(), numbers);
+    results.push({ name: "a failed Claude usage read names its cause and keeps no log", passed: true });
+
     skewMs += 6 * 60 * MINUTE;
     await refuseUsage();
     awake.recheckAfterWake();
@@ -411,9 +529,71 @@ export async function checkProviderAccountReload(): Promise<void> {
     const afterAnswer = [...(await shownUsage()), ...(await shownUsage())];
     assert.ok(!afterAnswer.includes("failed"), `A read that worked shows no failure: ${afterAnswer.join(", ")}`);
     results.push({ name: "an answer with no plan usage clears the failed read", passed: true });
-    Date.now = realNow;
     await stop(awake);
     runtime = undefined;
+
+    const oneFailed = [20, "failed", 20, "failed"];
+    const startWithFailedChecks = async () => {
+      const accounts = await loadAccounts();
+      await allowUsage();
+      for (const record of accounts.list())
+        await writeFile(join(accounts.home(record), fixtureName), "invalid fixture");
+      const failed = createRuntime(accounts);
+      runtime = failed;
+      await runCauseEffect(failed.start());
+      await waitForAccounts(failed, "error");
+      assert.deepEqual(await shownUsage(failed), oneFailed, "An account whose check failed stays in the usage.");
+      const signInAgain = async () => {
+        for (const record of accounts.list()) await saveAccount(accounts.home(record), "recovered@example.invalid");
+      };
+      return { failed, signInAgain };
+    };
+    const refreshed = await startWithFailedChecks();
+    assert.deepEqual(await refreshFails(refreshed.failed), [1, 1], "A refresh names an account whose check fails.");
+    assert.deepEqual(await shownUsage(refreshed.failed), oneFailed);
+    await refreshed.signInAgain();
+    assert.deepEqual(await refreshFails(refreshed.failed), [1, 1], "A refresh checks an account once a minute.");
+    skewMs += MINUTE;
+    assert.deepEqual(await refreshFails(refreshed.failed), [0, 0], "A refresh checks a failed account again.");
+    assert.deepEqual(await shownUsage(refreshed.failed), numbers);
+    await waitForAccounts(refreshed.failed, "connected");
+    await stop(refreshed.failed);
+    runtime = undefined;
+    results.push({ name: "an account whose start check failed stays in the usage until a refresh", passed: true });
+
+    const woken = await startWithFailedChecks();
+    await woken.signInAgain();
+    woken.failed.recheckAfterWake();
+    assert.ok(!(await shownUsage(woken.failed)).includes("missing"), "A new check keeps the account in the usage.");
+    await waitForAccounts(woken.failed, "connected");
+    assert.deepEqual(await shownUsage(woken.failed), numbers);
+    Date.now = realNow;
+    await stop(woken.failed);
+    runtime = undefined;
+    results.push({ name: "a wake checks an account whose start check failed again", passed: true });
+
+    for (const answer of ["connected", "signed-out"] as const) {
+      const accounts = await loadAccounts();
+      for (const record of accounts.list())
+        await writeFile(join(accounts.home(record), fixtureName), "invalid fixture");
+      const retrying = createRuntime(accounts, 200);
+      runtime = retrying;
+      await runCauseEffect(retrying.start());
+      await waitForAccounts(retrying, "error");
+      const shownStates = new Set<ProviderAccountState | undefined>();
+      const noteStates = () => {
+        for (const id of providersToCheck) shownStates.add(accountRows(retrying, id)?.[1]?.state);
+      };
+      changes.on("status", noteStates);
+      const email = answer === "connected" ? "recovered@example.invalid" : null;
+      for (const record of accounts.list()) await saveAccount(accounts.home(record), email);
+      await waitForAccounts(retrying, answer);
+      changes.off("status", noteStates);
+      assert.deepEqual([...shownStates].sort(), ["error", answer].sort(), "A retry does not show a new check.");
+      await stop(retrying);
+      runtime = undefined;
+      results.push({ name: `a failed start check is repeated by itself until the account is ${answer}`, passed: true });
+    }
 
     for (const [expected, name] of [
       ["signed-out", "signed-out secondary accounts finish checking and stay saved"],

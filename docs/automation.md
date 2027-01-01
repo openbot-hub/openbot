@@ -10,9 +10,9 @@ Enable **Local scripts** separately for each agent that the script needs.
 
 ```sh
 long-job; curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/agents/<agentId>/routines/<routineId>/run" \
-  -H @"$OPENBOT_AUTOMATION/headers" \
+  -H @- \
   -H 'Content-Type: application/json' \
-  -d '{"payload":"long-job ended with code 0"}'
+  -d '{"payload":"long-job ended with code 0"}' < "$OPENBOT_AUTOMATION/headers"
 ```
 
 `$OPENBOT_AUTOMATION` is not set by OpenBot. It stands for the folder below.
@@ -44,6 +44,7 @@ run_openbot_cli agent set-model "Ada" claude-opus-5-5 --effort high
 run_openbot_cli agent new-chat "Ada"
 run_openbot_cli agent create "Ada" "Rex" --description "Reviews PRs" --task "Review open PRs"
 run_openbot_cli agent profile "Ada" --title "Lead" --description "Plans the work"
+run_openbot_cli agent avatar "Ada" --out ada.png --size 144
 run_openbot_cli agent instructions "Ada"
 run_openbot_cli agent instructions "Ada" --set notes.md
 run_openbot_cli routine list "Ada"
@@ -51,6 +52,12 @@ run_openbot_cli routine create "Ada" "Standup" --instruction "Post the plan" --s
 run_openbot_cli routine update "Ada" "$routine_id" --pause
 run_openbot_cli routine delete "Ada" "$routine_id"
 ```
+
+The `avatar` command saves the agent's rendered PNG avatar to `--out <file>`, writes raw PNG bytes
+to standard output with `--out -`, or returns `pngBase64` with `--json` and no `--out`. Use `--size`
+with an integer from 32 to 512 (default 256), `--state` (`idle`, `ready`, `queued`, `working`, or
+`needs-person`), and `--frames` from 1 to 16 (default 1) to get a horizontal sprite sheet (`size *
+frames` at most 4096 pixels wide).
 
 The `instructions` command prints `AGENTS.md`. The `--set` option replaces it with a file or reads
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
@@ -62,10 +69,21 @@ addresses and secrets. OpenBot refuses an update that saves such a mask over the
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
+The command finds the agents of each running server on this computer: the first server and the ones
+that you add with **New server on this computer**. For an agent on an added server, `list` also shows
+the server name, in a third column or in `server` with `--json`. If the first server has an agent with
+the name that you enter, the command uses that agent. To use an agent with the same name on an added
+server, enter its ID. If a server does not answer, `list` shows the other agents and writes a warning
+to standard error. Until that server answers, use the ID for an agent on an added server.
+
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
-- Add `--wait` to get the answer when the turn ends. The default wait is `30m`. Use `--timeout`
+- Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
+  check the answer for up to 30 seconds and can continue the task in more turns. The command waits for
+  that too, so you can start a new chat when it returns. The default wait is `30m`. Use `--timeout`
   with a value such as `90s`, `5m` or `2h` to change it. The task continues after a timeout.
+- When OpenBot continued the task, the text output shows the earlier answers before the last one. With
+  `--json`, they are in [`earlierAnswers`](#get-v1agentsagentiddeliveriesdeliveryid).
 - To retry a message, use the same `--id <key>` on each attempt. Otherwise, each call sends a
   new message. See `POST /v1/agents/:agentId/messages` below.
 - Add `--json` to get one JSON object. The object includes `ok` and `exitCode`. A command error
@@ -73,7 +91,7 @@ own sign-in.
 
 | Code | Result |
 | --- | --- |
-| 0 | The command succeeded. With `run --wait`, the agent finished the turn. |
+| 0 | The command succeeded. With `run --wait`, the agent finished the task. |
 | 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
 | 2 | Check the arguments. If more than one agent has this name, use the ID. |
 | 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. A question with `detached: true` does not cause this code. |
@@ -82,39 +100,47 @@ own sign-in.
 
 The command reads the files below each time and sends the token only in a request header. When
 OpenBot restarts during a wait, the command reads the new files and continues the wait.
-For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
+To use only one server or a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
 ## Turn it on
 
-The setting is per agent and is off by default. Open the agent's settings, select **Permissions**,
-and turn on **Local scripts**. An owner or administrator can also change this setting from a
-connected desktop, web, or iPhone client when the host supports `agent-host-settings-v1`.
-An agent cannot turn it on for itself or for a teammate.
+The setting is per agent and is **Off** by default. Open the agent's settings, select **Permissions**,
+and choose a **Local scripts** level:
 
-For a headless host, connect as its owner or administrator and turn on the setting there. The
+| Level | Allowed routes |
+| --- | --- |
+| **Off** | None. The agent does not appear in `GET /v1/agents`. |
+| **View only** | `GET /v1/agents` (with `"access": "view"` and `"routines": []`) and `GET /v1/agents/:agentId/avatar`. All other routes return `403`. |
+| **Full** | All routes below, including sending messages, running routines, reading and answering questions, and accepting or declining approvals. |
+
+An owner or administrator can also change this setting from a
+connected desktop, web, or iPhone client when the host supports `agent-host-settings-v1` (and
+`agent-automation-level-v1` for **View only**). An agent cannot turn it on for itself or for a teammate.
+
+For a headless host, connect as its owner or administrator and set the level there. The
 listener and the files below are on the host. Run the script on that host, as the OS user that
-runs OpenBot. No local screen is necessary. Turn the same setting off to remove access for that agent.
+runs OpenBot. No local screen is necessary. Set the level to **Off** to remove access for that agent.
 
-The setting also permits scripts to answer questions and accept or decline approvals. Browser
+The **Full** level also permits scripts to answer questions and accept or decline approvals. Browser
 takeovers and secret questions must be completed in OpenBot.
 Agents that already have Local scripts enabled get these operations after upgrade. No new opt-in
-is needed. Older clients can still change this setting, although their text can describe routines only.
+is needed. Older clients can still switch between Off and Full.
 
 In the host's local desktop window, each routine of the agent has **Copy run command** when the
-setting is on. It copies a `curl`
+setting is **Full**. It copies a `curl`
 command on macOS and Linux and a PowerShell command on Windows. The agent also learns the command,
 so it can start a long command in the background and ask to be woken when it ends.
 
 ## Files
 
-While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
+While at least one agent has Local scripts set to **View only** or **Full**, OpenBot listens on `127.0.0.1` on a free port and
 writes three files in `<userData>/automation/`:
 
 | File | Contents |
 | --- | --- |
 | `url` | `http://127.0.0.1:<port>` |
 | `token` | The bearer token |
-| `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
+| `headers` | `Authorization: Bearer <token>`, for `curl -H @- < headers` |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
 makes a new token and a new port at each start. A command reads the files when it runs, so a
@@ -127,23 +153,30 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 - Linux: `~/.config/OpenBot`
 - Windows: `%APPDATA%\OpenBot`
 
+A server that you add with **New server on this computer** has its own `<userData>`:
+`local-servers/<server ID>` in the folder above.
+
 ## Routes
 
 Each request needs `Authorization: Bearer <token>`.
 
 Responses remove secrets from text. These ID fields always have their real values: `id`, `agentId`,
-`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId` and
-`providerAccountId`.
+`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId`,
+`providerAccountId` and `avatarVersion`.
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their status and routines:
+The agents with Local scripts set to **View only** or **Full**, with their access level, status, avatar version and routines.
+For **View only** agents, `access` is `"view"` and `routines` is `[]`. The
+`x-openbot-server-name` header has the URL-encoded server name, if the server has one.
 
 ```json
 [
   {
     "id": "agent-1",
     "name": "Ada",
+    "access": "full",
+    "avatarVersion": "a1b2c3d4e5f60718",
     "status": "working",
     "turnStartedAt": "2026-12-26T09:00:00.000Z",
     "queuedMessages": 1,
@@ -157,13 +190,39 @@ The agents that allow local scripts, with their status and routines:
 | Status | Meaning |
 | --- | --- |
 | `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
-| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context. |
+| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context, or OpenBot checks its last answer. |
 | `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit or before the next turn of a plan. |
 | `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
 
 `turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
-while a turn starts, and while the agent compacts its context. `queuedMessages` counts the messages
-that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
+while a turn starts, while the agent compacts its context, and while OpenBot checks its last answer. `queuedMessages` counts the messages
+that wait in the main chat, also a message whose plan waits for its next turn. `avatarVersion` changes
+when the agent's avatar changes, so a script knows when to fetch [`avatar`](#get-v1agentsagentidavatar)
+again. This read does not count against the request limit, so a script can repeat it.
+
+### `GET /v1/agents/:agentId/avatar`
+
+Returns the agent's rendered avatar as a PNG (`Content-Type: image/png`) with a transparent
+background for generated plush, flat and glow avatars, or a center-cropped square PNG for an uploaded
+avatar image (PNG, JPEG or WebP).
+
+Query parameters (all optional):
+
+- `size`: integer from `32` to `512` (default `256`), the width and height of one frame in pixels.
+- `state`: `idle`, `ready`, `queued`, `working`, or `needs-person` (default `idle`). `ready` and
+  `queued` render the `idle` pose, so a script can pass the `status` value from `GET /v1/agents`
+  directly. `working` shows the attentive face with thinking dots; `needs-person` shows the curious
+  face with the blue notification dot.
+- `frames`: integer from `1` to `16` (default `1`). When greater than `1`, returns one horizontal
+  PNG sprite sheet of width `size * frames` and height `size` containing one seamless animation loop.
+  `size * frames` must be at most `4096`.
+
+Invalid parameter values return `400`.
+
+The response includes `ETag`, `Cache-Control: private, no-cache`, `X-Avatar-Frames`, and
+`X-Avatar-Fps` (`0` for a single frame, or the loop frame rate for a sprite sheet). Send
+`If-None-Match` with the previous `ETag` to get `304 Not Modified` when the avatar has not changed.
+This read does not count against the request limit.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 
@@ -175,8 +234,10 @@ interrupts sends it again.
 
 An agent can stop a request and wait for an event: it opens a wait with `openbot.await_event` and
 gives the user its wait ID. A run without `waitId` wakes every open wait of the agent that has no
-routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open,
-the run starts without a wait. The run's input repeats the request and the agent's note, so the
+routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open, but
+exactly one open wait of the agent has almost the same ID (a UUID with at most 8 different characters),
+the run wakes that wait and tells the agent to check first that the event belongs to it. In all other
+cases the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
 A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
@@ -200,7 +261,15 @@ the run's instruction and the wait. That message continues the wait; it does not
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
 
-Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string }`.
+Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string,
+"waitMatched"?: false, "wokenWaitId"?: string }`.
+
+`"waitMatched": false` means that no open wait of the agent has the `waitId` of the request: the ID is
+wrong, or the wait is closed. The run starts all the same, so do not send the same event again. When the
+run woke the wait with almost the same ID, `wokenWaitId` names that wait. When an earlier wake of that
+wait is in progress, there is no `wokenWaitId`: the run wakes the wait after the run ends, if the wait is
+still open. An answer without `waitMatched` means that the wait was open, or that the request had no
+`waitId`. An older version of OpenBot never gives these two fields.
 
 `202` means that the run is in the queue, not that it ran. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine
@@ -266,8 +335,13 @@ against the request limit. OpenBot returns `404` if the delivery no longer exist
 to another agent.
 
 The delivery can be `queued`, `starting` or `running`. Its final `status` is `completed`, `failed`,
-`interrupted` or `cancelled`. The `answer` field stays `null` until the delivery ends. It then
-contains the last answer of the turn, or `null` if there was no answer.
+`interrupted` or `cancelled`. The delivery stays `running` while OpenBot checks the answer or continues
+the task in another turn. The `answer` field stays `null` until the delivery ends. It then
+contains the last answer of the last turn, or `null` if there was no answer.
+
+When OpenBot continued the task, the last answer can be only what is new, or a short line that confirms
+the result. `earlierAnswers` then contains the answers of the earlier turns, oldest first. The field is
+absent when there are none.
 
 ```json
 {
@@ -491,7 +565,9 @@ Invoke-RestMethod -Method Post `
   only the file paths.
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
-  `-H @headers`.
+  `-H @- < headers`.
+- Do not write `-H @headers` or `-H @'<path>/headers'` in a text for an agent. Some agent programs, such as
+  Oh My Pi, read `@path` in a prompt as a file mention and add the file, with the token, to the chat.
 - OpenBot logs the agent and the routine of each run, never the payload.
 - Any process that runs under your OS account can read the token. Enable access only if you
   trust these processes to send messages, make approval decisions and change the agent's model,

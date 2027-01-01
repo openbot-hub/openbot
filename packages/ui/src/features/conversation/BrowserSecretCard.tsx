@@ -6,12 +6,13 @@ import type {
   LocalBrowserSecretResponse,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, Checkbox, ErrorReference, Input, Lock, Maximize2, Monitor, ShieldCheck, X } from "@openbot/ui";
+import { Button, Checkbox, ErrorReference, Input, Maximize2, ShieldCheck, X } from "@openbot/ui";
 import { OtpInput } from "@openbot/ui/features/account/OtpInput";
 import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
+import { captureBrowserPreview } from "./browser-preview-capture";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 const VAULT_SKIP_TEXT = {
@@ -47,6 +48,7 @@ export function BrowserSecretCard(props: {
   const variant = () => props.variant ?? "card";
   const method = () => props.request.secret?.method;
   const digits = () => props.request.secret?.digits ?? 6;
+  const letters = () => method() === "otp" && props.request.secret?.letters === true;
   const password = () => method() === "password";
   const title = () =>
     password()
@@ -83,6 +85,7 @@ export function BrowserSecretCard(props: {
   );
   const valid = () => (password() ? value().length > 0 : value().length === digits());
   onCleanup(() => setValue(""));
+  let stopPreview: (() => void) | undefined;
   const requestId = createMemo(() => props.request.requestId);
   const showsPreview = createMemo(() => variant() === "card");
   createEffect(
@@ -94,28 +97,26 @@ export function BrowserSecretCard(props: {
       setPreviewHidden(false);
       setPreviewStatus("loading");
       if (!showPreview) return;
-      if (!props.loadPreview) {
+      const { loadPreview } = props;
+      if (!loadPreview) {
         setPreviewStatus("failed");
         return;
       }
-      let active = true;
-      void props.loadPreview(props.request.tabId).then(
+      const { tabId } = props.request;
+      const stop = captureBrowserPreview(
+        () => loadPreview(tabId),
         (image) => {
-          if (!active || previewHidden()) return;
           setPreview(image);
-          setPreviewStatus("ready");
-        },
-        () => {
-          if (active && !previewHidden()) setPreviewStatus("failed");
+          setPreviewStatus(image ? "ready" : "failed");
         },
       );
-      return () => {
-        active = false;
-      };
+      stopPreview = stop;
+      return stop;
     },
   );
   const respond = async (decision: LocalBrowserSecretResponse["decision"]) => {
     if (pending() || (decision === "submit" && !valid())) return;
+    stopPreview?.();
     setPreviewHidden(true);
     setPreview(null);
     setPending(true);
@@ -136,11 +137,12 @@ export function BrowserSecretCard(props: {
       setPending(false);
     }
   };
-  const previewPage = () => ({ title: t("browser.secret.signInPage"), host: props.request.secret?.origin ?? "" });
+  const site = () => (props.request.secret?.origin ?? "").replace(/^https:\/\//u, "");
+  const previewPage = () => ({ title: t("browser.secret.signInPage"), host: site() });
   const submitOnceText = () => (
     <>
       {submitOnce().before}
-      <strong class="browser-secret-origin">{props.request.secret?.origin}</strong>
+      <strong class="browser-secret-origin">{site()}</strong>
       {submitOnce().after}
     </>
   );
@@ -152,10 +154,11 @@ export function BrowserSecretCard(props: {
           <OtpInput
             value={value()}
             length={digits()}
-            numeric
+            numeric={!letters()}
+            letters={letters()}
             masked
             size="compact"
-            label={t("browser.secret.codeLength", { digits: digits() })}
+            label={t(letters() ? "browser.secret.codeCharacters" : "browser.secret.codeLength", { digits: digits() })}
             status={error() ? "error" : pending() ? "verifying" : "idle"}
             errorMessage={error()}
             onChange={(next) => {
@@ -240,7 +243,6 @@ export function BrowserSecretCard(props: {
         status="pending"
         title={title()}
         subtitle={submitOnceText()}
-        icon={<Lock />}
         busy={pending()}
         waiting
         actions={
@@ -260,12 +262,25 @@ export function BrowserSecretCard(props: {
           {valueField()}
           {privateNote()}
         </form>
-        <Show when={!previewHidden()}>
+        <Show when={previewStatus() === "failed" && props.onOpen}>
+          {(open) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              class="browser-secret-open"
+              disabled={pending()}
+              onClick={() => open()()}
+            >
+              <Maximize2 aria-hidden="true" />
+              {t("browser.secret.openSignInPage")}
+            </Button>
+          )}
+        </Show>
+        <Show when={!previewHidden() && previewStatus() !== "failed"}>
           <figure class="browser-takeover-preview ui-block-wide">
             <figcaption class="browser-takeover-preview-bar">
-              <Monitor aria-hidden="true" />
               <span>{t("browser.secret.signInPage")}</span>
-              <small>{props.request.secret?.origin}</small>
             </figcaption>
             <Show
               when={props.onOpen}
@@ -305,9 +320,6 @@ export function BrowserSecretCard(props: {
         onSubmit={onSubmit}
       >
         <header class="browser-secret-header">
-          <span class="browser-secret-icon" aria-hidden="true">
-            <Lock class="browser-secret-glyph" />
-          </span>
           <div class="browser-secret-heading">
             <h2>{title()}</h2>
             <p>{submitOnceText()}</p>

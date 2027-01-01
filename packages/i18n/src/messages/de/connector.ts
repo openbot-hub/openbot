@@ -528,6 +528,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Diese Kontakte und Gruppen können deinen Agenten Aufgaben geben.",
   "connector.whatsapp.sendersEmpty": "Nur du kannst schreiben. Füge einen Kontakt oder eine Gruppe hinzu.",
   "connector.whatsapp.sendersLimit": "Eine Nummer kann bis zu {count} Kontakte und Gruppen zulassen.",
+  "connector.whatsapp.sendersPaused":
+    "Diese Nummer ist pausiert. Um eine Gruppe hinzuzufügen, klicke zuerst auf „{action}“.",
   "connector.whatsapp.senderGroup": "Gruppe",
   "connector.whatsapp.removeSender": "Entfernen",
   "connector.whatsapp.senderAccess": "Zugriff für {name}",
@@ -535,6 +537,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Nur lesen",
   "connector.whatsapp.senderMentions": "Nur Erwähnungen",
   "connector.whatsapp.senderEveryMessage": "Jede Nachricht",
+  "connector.whatsapp.everyMessageDetail":
+    "Der Agent liest jede Nachricht und beantwortet Anfragen. Grüße, Dank und Gespräche zwischen Personen bekommen keine Antwort. Erwähne die Nummer, um immer eine Antwort zu bekommen.",
   "connector.whatsapp.addContact": "Kontakt hinzufügen",
   "connector.whatsapp.addGroup": "Gruppe hinzufügen",
   "connector.whatsapp.contactTitle": "Kontakt hinzufügen",

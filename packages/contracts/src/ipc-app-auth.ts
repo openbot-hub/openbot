@@ -75,7 +75,26 @@ export interface UpdateStatus {
   idleRestart?: IdleRestart;
   stagedVersion?: string;
   requiredVersion?: string;
+  installedAutomatically?: boolean;
+  installingAutomatically?: boolean;
+  automaticRefusal?: AutomaticUpdateRefusal;
 }
+
+export const AUTOMATIC_UPDATE_REFUSALS = [
+  "check_failed",
+  "not_offered",
+  "outside_rollout",
+  "superseded",
+  "too_new",
+  "low_disk",
+  "needs_permission",
+  "install_location",
+  "not_ready",
+] as const;
+export type AutomaticUpdateRefusal = (typeof AUTOMATIC_UPDATE_REFUSALS)[number];
+
+export const UNSAVED_WORK_KINDS = ["draft", "edit", "voice"] as const;
+export type UnsavedWorkKind = (typeof UNSAVED_WORK_KINDS)[number];
 
 export const IDLE_RESTART_TARGETS = ["relaunch", "update"] as const;
 export type IdleRestartTarget = (typeof IDLE_RESTART_TARGETS)[number];
@@ -94,9 +113,10 @@ export interface UpdatePreference {
   allowRemoteUpdates: boolean;
   autoInstall: boolean;
   earlyAccess: boolean;
+  autoInstallIsDefault?: boolean;
 }
 
-export type UpdatePreferenceChange = Partial<UpdatePreference>;
+export type UpdatePreferenceChange = Partial<Omit<UpdatePreference, "autoInstallIsDefault">>;
 
 export const UPDATE_RESTART_MODES = ["when-idle", "now"] as const;
 export type UpdateRestartMode = (typeof UPDATE_RESTART_MODES)[number];
@@ -362,6 +382,20 @@ export type CentralAuthState =
   | { status: "signed_in"; user: CentralAuthUser }
   | { status: "error"; issue: CentralAuthIssue };
 
+export interface SavedAccount {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  expired: boolean;
+}
+
+export interface SavedAccountsState {
+  accounts: SavedAccount[];
+  complete: boolean;
+  adding: CentralAuthState | null;
+}
+
 export interface CompanySignInConnection {
   issuer: string;
   clientId: string;
@@ -511,10 +545,13 @@ export interface ComputerUseState {
 export interface ComputerUsePermissionApp {
   name: string;
   iconDataUrl: string | null;
+  macos27?: boolean;
+  canReset?: boolean;
 }
 
 export interface ComputerUseHighlightPlacement {
   id: string;
+  cursorOnly?: true;
   x: number;
   y: number;
   width: number;
@@ -542,6 +579,8 @@ export interface ComputerUseCursorPoint {
   x: number;
   y: number;
   pressedAt?: number;
+  rapid?: true;
+  dragFrom?: { x: number; y: number; durationMs: number };
 }
 
 export interface ChatWindowTarget {

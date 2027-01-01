@@ -4,7 +4,15 @@ import type { SessionUpdate } from "@agentclientprotocol/sdk";
 export interface AcpParams {
   sessionId?: string;
   cwd?: string;
-  mcpServers?: { name: string; type?: string; url?: string; headers?: { name: string; value: string }[] }[];
+  mcpServers?: {
+    name: string;
+    type?: string;
+    url?: string;
+    headers?: { name: string; value: string }[];
+    command?: string;
+    args?: string[];
+    env?: { name: string; value: string }[];
+  }[];
   prompt?: { type: string; text?: string }[];
   configId?: string;
   value?: string;
@@ -85,6 +93,13 @@ export async function mcpRequest(
     body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
   });
   return { text: await response.text(), contentType: response.headers.get("content-type") };
+}
+
+export function toolPage(text: string): { count: number; nextCursor: string | undefined } {
+  const answer: { result?: { tools?: readonly object[]; nextCursor?: string } } = JSON.parse(
+    text.startsWith("{") ? text : (/^data: (.*)$/mu.exec(text)?.[1] ?? "{}"),
+  );
+  return { count: answer.result?.tools?.length ?? 0, nextCursor: answer.result?.nextCursor };
 }
 
 export function serveFakeAcpAgent(

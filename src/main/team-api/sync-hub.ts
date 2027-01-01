@@ -11,6 +11,10 @@ import {
   type SyncServerMessage,
   type SyncUpsert,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import {
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
+} from "@openbot/contracts/team-protocol/webrtc-framing";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -270,6 +274,15 @@ export class SyncHub<Viewer, Client> {
     return this.#clients.get(client)?.collections.has(name) === true;
   }
 
+  hasBaseSubscriber(base: string): boolean {
+    const prefix = `${base}:`;
+    for (const state of this.#clients.values()) {
+      for (const name of state.collections.keys()) if (name === base || name.startsWith(prefix)) return true;
+      for (const name of state.logs.keys()) if (name === base || name.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
   close(client: Client): void {
     const state = this.#clients.get(client);
     if (!state) return;
@@ -319,6 +332,7 @@ export class SyncHub<Viewer, Client> {
 
   changed(name: string, keys?: Iterable<string>): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#collections.has(target.base)) return;
     const current = this.#dirtyCollections.get(name);
@@ -334,6 +348,7 @@ export class SyncHub<Viewer, Client> {
 
   changedLog(name: string): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#logs.has(target.base)) return;
     this.#dirtyLogs.add(name);
@@ -342,6 +357,7 @@ export class SyncHub<Viewer, Client> {
 
   changedAll(): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     for (const name of this.#collections.keys()) this.#dirtyCollections.set(name, null);
     for (const name of this.#logs.keys()) this.#dirtyLogs.add(name);
     this.#schedule();
@@ -886,12 +902,13 @@ function versionsOf(view: ReadView): Map<string, string> {
   return new Map([...view].map(([key, row]) => [key, row.version]));
 }
 
-const MAX_SYNC_JSON_DEPTH = 29;
-const MAX_SYNC_JSON_ENTRIES = 10_000;
+const MAX_SYNC_JSON_DEPTH = TEAM_PROTOCOL_V2_MAX_JSON_DEPTH - 3;
+const MAX_SYNC_JSON_ENTRIES = TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES;
 
 function isValidSyncJson(value: unknown, depth = 0): boolean {
   if (depth > MAX_SYNC_JSON_DEPTH) return false;
-  if (value === null || value === undefined || typeof value === "boolean" || typeof value === "string") return true;
+  if (value === undefined) return depth > 0;
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
   if (typeof value === "number") return Number.isFinite(value);
   if (Array.isArray(value)) {
     if (value.length > MAX_SYNC_JSON_ENTRIES) return false;
@@ -899,6 +916,7 @@ function isValidSyncJson(value: unknown, depth = 0): boolean {
     return true;
   }
   if (!isDynamicRecord(value)) return false;
+  if (typeof value.toJSON === "function") return value instanceof Date;
   let count = 0;
   for (const key in value) {
     if (!Object.hasOwn(value, key)) continue;

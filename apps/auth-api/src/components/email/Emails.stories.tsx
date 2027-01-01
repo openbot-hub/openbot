@@ -2,8 +2,12 @@ import { licensePeriodAmount } from "@openbot/contracts/license";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   type LicenseEmailInput,
+  type PaymentFailedEmailInput,
   type RenderedEmail,
+  renderAudienceLinkEmail,
+  renderComputerLinkEmail,
   renderLicenseEmail,
+  renderPaymentFailedEmail,
   renderServerReadyEmail,
   renderSignInCodeEmail,
   renderTeamInviteEmail,
@@ -47,6 +51,22 @@ const PAYMENT_FAILED: LicenseEmailInput = {
   invoiceUrl: "https://invoice.stripe.com/i/acct_1Example/test_YWNjdF8xRXhhbXBsZQ",
 };
 const LAST_PAYMENT_FAILED: LicenseEmailInput = { ...PAYMENT_FAILED, nextAttemptAt: null, invoiceUrl: null };
+const SERVER_PAYMENT_FAILED: PaymentFailedEmailInput = {
+  product: { kind: "server", plan: "standard", serverName: "Design & Research Studio", storageGb: 200 },
+  notice: "first",
+  amount: { value: 4_500, currency: "usd" },
+  nextAttemptAt: Date.parse("2026-11-05T10:20:00Z"),
+};
+const SERVER_PAYMENT_LAST_REMINDER: PaymentFailedEmailInput = {
+  ...SERVER_PAYMENT_FAILED,
+  notice: "last",
+  nextAttemptAt: null,
+};
+const LICENSE_PAYMENT_REMINDER: PaymentFailedEmailInput = {
+  ...SERVER_PAYMENT_FAILED,
+  product: { kind: "license", plan: { tier: "team", interval: "month", bundle: false }, users: 5 },
+  notice: "middle",
+};
 const ENDED_UNPAID: LicenseEmailInput = {
   kind: "ended",
   plan: { tier: "team", interval: "month", bundle: false },
@@ -59,6 +79,9 @@ const ENDED_CANCELED: LicenseEmailInput = {
   users: 1,
   reason: "canceled",
 };
+
+const LICENSED_ASSIGNED: LicenseEmailInput = { kind: "assigned", buyerEmail: "ana@example.com" };
+const LICENSE_REMOVED: LicenseEmailInput = { kind: "removed", buyerEmail: "ana@example.com" };
 
 interface EmailPreviewProps {
   email: RenderedEmail;
@@ -180,6 +203,19 @@ export const WelcomeMobile: Story = {
   args: { width: 375, email: renderWelcomeEmail({ plan: "starter", serverName: "Design & <Research> Mac mini" }) },
 };
 
+export const ComputerLink: Story = {
+  args: { email: renderComputerLinkEmail() },
+};
+
+export const AudienceLink: Story = {
+  args: {
+    email: renderAudienceLinkEmail({
+      audience: "agencies",
+      campaign: { utmSource: "facebook", utmMedium: "paid", utmCampaign: "agencies-test" },
+    }),
+  },
+};
+
 export const ServerReady: Story = {
   args: { email: renderServerReadyEmail("Cloud server 2") },
 };
@@ -212,6 +248,18 @@ export const LicensePaymentFailedLastTryDark: Story = {
   args: { scheme: "dark", email: renderLicenseEmail(LAST_PAYMENT_FAILED) },
 };
 
+export const ServerPaymentFailed: Story = {
+  args: { email: renderPaymentFailedEmail(SERVER_PAYMENT_FAILED) },
+};
+
+export const ServerPaymentLastReminderDark: Story = {
+  args: { scheme: "dark", email: renderPaymentFailedEmail(SERVER_PAYMENT_LAST_REMINDER) },
+};
+
+export const LicensePaymentReminderMobile: Story = {
+  args: { width: 375, email: renderPaymentFailedEmail(LICENSE_PAYMENT_REMINDER) },
+};
+
 export const LicenseEndedUnpaid: Story = {
   args: { email: renderLicenseEmail(ENDED_UNPAID) },
 };
@@ -236,7 +284,20 @@ export const PlainTextBodies: Story = {
       <PlainTextPreview email={renderServerReadyEmail("Cloud server 2")} />
       <PlainTextPreview email={renderLicenseEmail(TEAM_LICENSE)} />
       <PlainTextPreview email={renderLicenseEmail(PAYMENT_FAILED)} />
+      <PlainTextPreview email={renderPaymentFailedEmail(SERVER_PAYMENT_FAILED)} />
       <PlainTextPreview email={renderLicenseEmail(ENDED_UNPAID)} />
     </div>
   ),
+};
+
+export const LicensedAssigned: Story = {
+  args: { email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicensedAssignedDark: Story = {
+  args: { scheme: "dark", email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicenseRemoved: Story = {
+  args: { email: renderLicenseEmail(LICENSE_REMOVED) },
 };

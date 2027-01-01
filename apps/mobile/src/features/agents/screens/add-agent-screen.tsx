@@ -1,12 +1,20 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
+import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
-import { AgentAppearancePicker, type AgentColorValue } from "@/features/agents/components/agent-appearance-picker";
+import {
+  AgentAppearancePicker,
+  type AgentColorValue,
+  HeadingAction,
+} from "@/features/agents/components/agent-appearance-picker";
 import { AgentRuntimeFields } from "@/features/agents/components/agent-runtime-fields";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
-import { showProviderSetupFailure } from "@/features/agents/components/provider-setup-failure";
+import { NewAgentNotice } from "@/features/agents/components/new-agent-notice";
+import { showNoProviderReady, showProviderSetupFailure } from "@/features/agents/components/provider-setup-failure";
 import { newAvatarSeed } from "@/features/agents/model/avatar-candidates";
+import type { NewAgentModelChoice, NewAgentReadiness } from "@/features/agents/model/new-agent-readiness";
+import { useNewAgentReadiness } from "@/features/agents/model/use-new-agent-readiness";
 import { useMobileWorkspace, useMobileWorkspaceReader } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { SaveError } from "@/shared/components/save-error";
@@ -21,10 +29,14 @@ import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 
 type AgentRuntimeChoice = Pick<CreateAgentInput, "provider" | "model" | "reasoningEffort">;
 
+const HOST_CHOOSES: NewAgentReadiness = { state: "ready", other: null };
+
 export function AddAgentScreen() {
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceReader();
   const [serverId] = useState(() => workspace().activeServer.id);
+  const starting = useNewAgentReadiness(serverId);
+  const { readiness, check: checkReadiness } = starting;
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [runtime, setRuntime] = useState<AgentRuntimeChoice>({});
@@ -52,7 +64,7 @@ export function AddAgentScreen() {
     if (finished) router.back();
   }, [finished]);
 
-  async function submit(): Promise<void> {
+  async function submit(chosen?: NewAgentModelChoice): Promise<void> {
     if (nameMissing) {
       setTriedCreate(true);
       void haptics.notification("error");
@@ -62,22 +74,42 @@ export function AddAgentScreen() {
     pending.current = true;
     setSaving(true);
     clear();
+    const hostChooses = !chosen && runtime.provider === undefined;
+    let other: NewAgentModelChoice | null = null;
     try {
+      const checked = hostChooses ? await checkReadiness() : HOST_CHOOSES;
+      if (checked.state === "blocked") {
+        showNoProviderReady(serverId, workspace().canManageProviders(serverId), checked.freeModels);
+        pending.current = false;
+        setSaving(false);
+        return;
+      }
+      if (checked.state === "ready") other = checked.other;
       await workspace().createAgent({
         name: name.trim(),
         description: description.trim(),
         avatarSeed,
         avatarHue: avatarColor.hue,
         avatarColor: avatarColor.color,
-        ...(workspace().activeServer.id === serverId ? runtime : {}),
+        serverId,
+        automaticRuntime: !chosen && checked.state === "other",
+        ...(chosen ?? (checked.state === "other" ? checked.other : runtime)),
       });
       void haptics.notification("success");
       setFinished(true);
     } catch (cause) {
-      if (!showProviderSetupFailure(cause, serverId, workspace().canManageProviders(serverId)))
-        fail(cause, errorMessage(cause, t("mobile.agent.add.failed")));
       pending.current = false;
       setSaving(false);
+      const retry = other;
+      if (
+        !showProviderSetupFailure(
+          cause,
+          serverId,
+          workspace().canManageProviders(serverId),
+          retry ? { provider: retry.provider, create: () => void submit(retry) } : null,
+        )
+      )
+        fail(cause, errorMessage(cause, t("mobile.agent.add.failed")));
     }
   }
 
@@ -103,6 +135,7 @@ export function AddAgentScreen() {
         pendingLabel={t("mobile.agent.add.creating")}
         onSave={() => void submit()}
       />
+      <NewAgentNotice serverId={serverId} readiness={runtime.provider === undefined ? readiness : HOST_CHOOSES} />
       <AgentAppearancePicker
         seed={avatarSeed}
         hue={avatarColor.hue}
@@ -141,6 +174,7 @@ export function AddAgentScreen() {
       <NewAgentRuntimeFields
         serverId={serverId}
         saving={saving}
+        starting={starting}
         value={runtime}
         onChange={(value) => setRuntime((current) => ({ ...current, ...value }))}
       />
@@ -153,11 +187,13 @@ export function AddAgentScreen() {
 function NewAgentRuntimeFields({
   serverId,
   saving,
+  starting,
   value,
   onChange,
 }: {
   serverId: string;
   saving: boolean;
+  starting: ReturnType<typeof useNewAgentReadiness>;
   value: AgentRuntimeChoice;
   onChange: (value: AgentRuntimeChoice) => void;
 }) {
@@ -165,18 +201,48 @@ function NewAgentRuntimeFields({
   const { servers, canChooseNewAgentModel } = useMobileWorkspace();
   const server = servers.find((candidate) => candidate.id === serverId);
   if (!canChooseNewAgentModel(serverId)) return null;
+  const online = showsOnline(server);
+  const { automatic, automaticPending, defaultReadable, readiness } = starting;
+  const changed = value.provider !== undefined;
+  const shown = changed ? value : (automatic ?? value);
+  const emptyLabel = automatic
+    ? null
+    : automaticPending
+      ? t("common.loading")
+      : readiness.state === "blocked"
+        ? t("mobile.agent.runtime.unavailable")
+        : t("mobile.agent.runtime.hostDefault");
+  const action =
+    automatic && changed ? (
+      <HeadingAction
+        label={t(
+          readiness.state === "ready" ? "mobile.agent.runtime.useHostDefault" : "mobile.agent.appearance.automatic",
+        )}
+        icon="reset"
+        disabled={saving}
+        onPress={() => onChange({ provider: undefined, model: undefined, reasoningEffort: undefined })}
+      />
+    ) : automatic && readiness.state === "ready" ? (
+      <Typography type="body-xs" className="text-grouped-secondary">
+        {t("mobile.agent.runtime.hostDefault")}
+      </Typography>
+    ) : null;
   return (
     <AgentRuntimeFields
       serverId={serverId}
       modelPickerRoute="/add-agent/model-picker"
-      available={showsOnline(server)}
+      available={online}
       saving={saving}
-      hostDefault
+      hostDefault={{
+        emptyLabel,
+        action,
+        footer: online && !defaultReadable && !changed ? t("mobile.agent.runtime.hostDefaultUnknown") : undefined,
+      }}
       title={t("mobile.agent.groups.brain")}
-      provider={value.provider}
-      model={value.model}
-      reasoningEffort={value.reasoningEffort}
-      onChange={onChange}
+      provider={shown.provider}
+      model={shown.model}
+      reasoningEffort={shown.reasoningEffort}
+      onChange={(next) => onChange(changed || !automatic ? next : { ...automatic, ...next })}
     />
   );
 }

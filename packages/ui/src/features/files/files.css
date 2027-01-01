@@ -425,6 +425,12 @@ div.storage-row {
   font-weight: var(--openbot-weight-semibold);
 }
 
+.storage-left-out {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
 @container (max-width: 520px) {
   .storage-row-share {
     display: none;
@@ -1129,6 +1135,13 @@ div.storage-row {
 
 .library-search {
   width: min(320px, 40vw);
+}
+
+.library-left-out {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
 }
 
 .library-grid {

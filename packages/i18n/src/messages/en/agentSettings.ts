@@ -105,9 +105,19 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
+  "agentSettings.backupModels.copy": "Copy to agents on {model}",
+  "agentSettings.backupModels.copyTitle": { one: "Copy to {count} agent?", other: "Copy to {count} agents?" },
+  "agentSettings.backupModels.copyDescription":
+    "This replaces the backup models of these agents with the list of {name}. Their own model does not change.",
+  "agentSettings.backupModels.copyConfirm": "Copy list",
+  "agentSettings.backupModels.copyReading": "Checking the agents…",
+  "agentSettings.backupModels.copyNone": "No other agent on {model} needs this list.",
+  "agentSettings.backupModels.copyUnread": "Could not check {names}.",
+  "agentSettings.backupModels.copyFailed": "Could not copy to {names}: {reason}",
   "agentSettings.groups.brain": "Brain",
   "agentSettings.groups.knows": "Knows",
   "agentSettings.groups.does": "Does",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Rules",
   "agentSettings.saveFailed": "Could not save agent settings.",
   "agentSettings.voice.title": "Voice",
@@ -153,6 +163,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.style": "Avatar style",
   "agentSettings.avatar.stylePlush": "Plush",
   "agentSettings.avatar.styleFlat": "Flat",
+  "agentSettings.avatar.styleGlow": "Glow",
   "agentSettings.avatar.shapes": "Avatar shapes",
   "agentSettings.avatar.shapeOption": "Shape {number}",
   "agentSettings.avatar.eyes": "Eyes",
@@ -258,9 +269,21 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.automation.title": "Local scripts",
   "agentSettings.automation.description":
     "Let scripts on the host send messages, run routines, answer questions, and accept or decline approvals",
+  "agentSettings.automation.levelOff": "Off",
+  "agentSettings.automation.levelView": "View only",
+  "agentSettings.automation.levelFull": "Full",
+  "agentSettings.automation.noteOff": "Local scripts cannot see or control this agent.",
+  "agentSettings.automation.noteView":
+    "Local scripts can read this agent's name, avatar, and status. They cannot send messages, run routines, or accept approvals.",
+  "agentSettings.automation.noteFull":
+    "Local scripts can read status and avatar, send messages, run routines, answer questions, and accept or decline approvals.",
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
+  "agentSettings.autoContinue.title": "Continue unfinished work",
+  "agentSettings.autoContinue.description":
+    "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "agentSettings.compactionSize.provider": "Same as provider",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",
@@ -299,6 +322,18 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.memorySource.urlInvalid": "Enter an http:// or https:// server address.",
   "agentSettings.memorySource.bankInvalid": "Enter a shorter memory bank name.",
   "agentSettings.memorySource.readFailed": "Could not read the memory setting.",
+  "agentSettings.browserComputer.label": "Browse through my computer",
+  "agentSettings.browserComputer.memberLabel": "Browse through a member's computer",
+  "agentSettings.browserComputer.off":
+    "Agents browse from the server. Turn on to let all agents on this server browse through the internet connection of this computer while OpenBot is open.",
+  "agentSettings.browserComputer.online": "{computer} is online. All agents on this server browse through it.",
+  "agentSettings.browserComputer.offline":
+    "{computer} is offline. Agents browse from the server until it is online again.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agents browse from the server. To use your computer instead, turn this on in the OpenBot desktop app.",
+  "agentSettings.browserComputer.ownProxy":
+    "This browser profile has its own proxy, {proxy}. It does not use the computer.",
+  "agentSettings.browserComputer.failed": "Could not change the browser connection.",
   "agentSettings.browserProfile.label": "Browser profile",
   "agentSettings.browserProfile.shared": "Shared",
   "agentSettings.browserProfile.agent": "Only this agent",

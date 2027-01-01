@@ -43,7 +43,7 @@ export function providerExited(pid: number) {
 export async function linkedServerSender(
   mcpRoot: string,
   agentId: string,
-  link: { allAgents?: true; peerHostId?: string } = {},
+  link: { allAgents?: true; peerHostId?: string; actions?: readonly string[] } = {},
 ): Promise<{ id: string; name: string }> {
   const name = `peer-${agentId.slice(-8)}`;
   const token = `linked-server-token-${agentId}`;
@@ -90,14 +90,14 @@ export const waitForEntry = (
 
 type QueryFactory = NonNullable<ConstructorParameters<typeof ClaudeAgentClient>[1]>;
 
-export function claudeUsageQuery<T>(read: () => T): QueryFactory {
+export function claudeUsageQuery<T>(read: (debugFile: string | undefined) => T): QueryFactory {
   const acknowledge = async () => undefined;
   async function* initialize() {
     yield { subtype: "init", type: "system" };
   }
-  return () => ({
+  return ({ options }) => ({
     [Symbol.asyncIterator]: initialize,
-    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => read(),
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => read(options?.debugFile),
     supportedModels: async () => [],
     applyFlagSettings: acknowledge,
     interrupt: acknowledge,
@@ -216,6 +216,7 @@ export async function runTurn(
     images?: readonly string[];
     timeoutMs?: number;
     answerOptional?: boolean;
+    taskUpdate?: boolean;
   } = {},
 ): Promise<TurnResult> {
   const result: TurnResult = { reply: "", error: null, status: null };
@@ -260,6 +261,7 @@ export async function runTurn(
           ...(options.effort ? { effort: options.effort } : {}),
           ...(options.openBotApiReference ? { openBotApiReference: options.openBotApiReference } : {}),
           ...(options.answerOptional ? { answerOptional: true } : {}),
+          ...(options.taskUpdate ? { taskUpdate: true } : {}),
           input,
         },
         (value) => value,

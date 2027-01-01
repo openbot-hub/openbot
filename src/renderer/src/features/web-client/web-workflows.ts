@@ -167,6 +167,7 @@ export interface WebWorkflowHostOptions {
   request: () => TeamApiRequest;
   capabilities: () => readonly string[];
   admin: () => boolean;
+  agentError: (message: string) => string;
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
   onReconnect: (listener: () => void) => () => void;
   setSpot: (input: WorkflowSpotInput) => void;
@@ -570,6 +571,8 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     },
     githubConnector: options.githubConnector,
     remote: () => true,
+    inBrowser: () => true,
+    agentError: options.agentError,
     openUrl: openWebLink,
   };
 }

@@ -5,6 +5,7 @@ out-*/
 dist/
 apps/*/dist/
 apps/*/.wrangler/
+/.wrangler/
 apps/*/worker-configuration.d.ts
 coverage/
 .DS_Store
@@ -49,6 +50,7 @@ index-*.css
 /build/grok/
 /build/remote-desktop-runtime/
 /build/remote-desktop-release/
+/build/pokka-runtime/
 Bots
 /Agents/
 mise.local.toml

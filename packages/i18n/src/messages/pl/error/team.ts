@@ -99,6 +99,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "To połączenie nie obsługuje kolorów czatu.",
   "error.team.routineRunPlaceUnsupported": "To połączenie nie może zmienić miejsca uruchamiania rutyny.",
   "error.team.routinePauseReasonsUnsupported": "To połączenie nie może pokazać, dlaczego rutyna jest wstrzymana.",
+  "error.team.routineFailureHoldsUnsupported":
+    "To połączenie nie może pokazać, które rutyny OpenBot spowolnił lub wstrzymał.",
   "error.team.activeQueuesUnsupported": "To połączenie nie może pokazać kolejek wszystkich agentów.",
   "error.team.routinesOnceUnsupported": "To połączenie nie może zapisać jednorazowych rutyn.",
   "error.team.routineRunCommandUnsupported": "To połączenie nie może podać polecenia uruchomienia rutyny.",
@@ -140,6 +142,8 @@ export const messages = {
     "Ten serwer nie obsługuje głosu na żywo Codex. Zaktualizuj OpenBot na komputerze, na którym działa.",
   "error.team.geminiLiveVoiceUnsupported":
     "Ten serwer nie obsługuje głosu na żywo Gemini. Zaktualizuj OpenBot na komputerze, na którym działa.",
+  "error.team.layeredVoiceUnsupported":
+    "Ten serwer nie obsługuje szybkiego głosu. Zaktualizuj OpenBot na komputerze, na którym działa.",
   "error.team.clientComputerUnsupported":
     "Ten serwer nie obsługuje udostępnionych komputerów. Zaktualizuj OpenBot na komputerze, na którym działa.",
   "error.team.clientComputerCommandUnknown": "Agent nie czeka już na tę akcję na twoim komputerze.",

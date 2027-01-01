@@ -7,6 +7,8 @@ import {
 } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_AUTOMATION_LEVELS,
+  type AgentAutomationLevel,
   type AgentBackupModels,
   type AgentBrowserProfile,
   type AgentDefaults,
@@ -19,7 +21,9 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentMemoryEnabled,
@@ -29,13 +33,17 @@ import {
   agentPermissionLevels,
   agentPermissionUpdate,
   agentQuickAcknowledgementEnabled,
+  automationLevelFields,
   type BusyMessageMode,
   type ClientAgentModelOption,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  type CyberAccessProgram,
+  claudeCompactWindowSizes,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
+  isContextCompactionSizeProvider,
   type ProviderRuntimeStatus,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
@@ -44,6 +52,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { agentOwnModel, type BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import {
   ArrowLeftRight,
   Bell,
@@ -65,7 +74,6 @@ import {
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
-  SlidingTabs,
   Switch,
   Text,
   toast,
@@ -74,7 +82,6 @@ import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
-  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarStyle,
   avatarDefaultSeed,
@@ -82,8 +89,12 @@ import {
   avatarSeedForFace,
   avatarStyleForSeed,
   bloubAvatarProfile,
+  GLOW_AVATAR_CHARACTERS,
+  glowAvatarSeed,
+  glowCharacterForSeed,
   isAvatarColorChoice,
   randomAvatarFace,
+  randomGlowAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/ui/bloub-avatar";
@@ -101,10 +112,9 @@ import {
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
-import {
-  type BrowserProfileChoice,
-  BrowserProfileSelect,
-  type BrowserProfileSelectProfile,
+import type {
+  BrowserProfileChoice,
+  BrowserProfileSelectProfile,
 } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { errorReference } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -120,10 +130,14 @@ import {
   untrack,
 } from "solid-js";
 import { useText } from "../../text";
+import { AvatarStyleTabs } from "../agents/AvatarStyleTabs";
+import { agentTint } from "../agents/agent-tint";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
+import type { BrowserServerComputerOptions } from "../browser/BrowserServerComputer";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentVoiceRows } from "../settings/AgentVoiceSelect";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
+import { AgentBrowserRows } from "./AgentBrowserRows";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
 import { type AgentFolderCalls, AgentFoldersPage, AgentFoldersRow, createAgentFolders } from "./AgentFolders";
@@ -131,6 +145,7 @@ import { AgentNewChatDialog } from "./AgentNewChatDialog";
 import {
   AGENT_SETTING_LINK_ROWS,
   AGENT_SETTINGS_PAGE_TITLE,
+  type AgentSettingLinkRow,
   type AgentSettingReveal,
   type AgentSettingsPage,
   revealSettingRow,
@@ -159,21 +174,29 @@ export interface AgentSettingsPanelProps {
   onUpdatePermissions?: ((input: UpdateAgentAdminSettingsInput) => Promise<void>) | undefined;
   computerUseEditable?: boolean;
   automationEditable?: boolean;
+  automationLevelEditable?: boolean;
   newChatEditable?: boolean;
   quickAcknowledgementEditable?: boolean;
+  autoContinueEditable?: boolean;
+  compactionSizeEditable?: boolean;
   builtinMemoryEditable?: boolean;
   emailSendWithoutAsking?: AgentEmailSendSwitch | undefined;
   voiceEditable?: boolean;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
+  onCyberAccessProgramChange?: ((program: CyberAccessProgram) => void) | undefined;
   browserProfiles?: AgentBrowserProfileOptions | undefined;
+  browserComputer?: BrowserServerComputerOptions | undefined;
   notificationLevel?: AgentNotificationLevelOptions | undefined;
   busyMessageModeEditable?: boolean;
   busyMessageDefaultIsHost?: boolean;
   backupModelsEditable?: boolean;
   backupModelEffortEditable?: boolean;
   backupSwitchPercentEditable?: boolean;
+  backupModelCalls?: BackupModelCalls | undefined;
+  agents?: readonly AgentProfile[] | undefined;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -238,6 +261,19 @@ function choiceBrowserProfile(choice: BrowserProfileChoice): AgentBrowserProfile
 }
 
 const INSTRUCTIONS_SAVE_DELAY_MS = 400;
+const AUTOMATION_LEVEL_OPTIONS: AgentAutomationLevel[] = [...AGENT_AUTOMATION_LEVELS];
+
+const AUTOMATION_LEVEL_LABEL: Record<AgentAutomationLevel, AppTextKey> = {
+  off: "agentSettings.automation.levelOff",
+  view: "agentSettings.automation.levelView",
+  full: "agentSettings.automation.levelFull",
+};
+
+const AUTOMATION_LEVEL_NOTE: Record<AgentAutomationLevel, AppTextKey> = {
+  off: "agentSettings.automation.noteOff",
+  view: "agentSettings.automation.noteView",
+  full: "agentSettings.automation.noteFull",
+};
 
 interface AgentTextFields {
   description: string;
@@ -260,8 +296,11 @@ interface AgentSettingsDraft {
   permission: AgentPermissionLevel;
   computerUse: boolean;
   allowAutomation: boolean;
+  automationLevel: AgentAutomationLevel;
   allowNewChat: boolean;
   quickAcknowledgement: boolean;
+  autoContinue: boolean;
+  compactChatsAt: number | null;
   memory: boolean;
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
@@ -280,8 +319,25 @@ interface TextSaveRequest {
   storedValue: string;
 }
 
+function AvatarShapeChoice(props: { number: number; selected: boolean; onSelect: () => void; children: JSX.Element }) {
+  const { t } = useText();
+  return (
+    <Button
+      variant="ghost"
+      type="button"
+      class={["avatar-face-choice", { "avatar-choice-selected": props.selected }]}
+      aria-label={t("agentSettings.avatar.shapeOption", { number: props.number })}
+      aria-pressed={props.selected ? "true" : "false"}
+      data-cuelume-tap="select"
+      onClick={() => props.onSelect()}
+    >
+      {props.children}
+    </Button>
+  );
+}
+
 export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const agentDefaults = () => props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS;
   const [newChatOpen, setNewChatOpen] = createSignal(false);
   const [deleteHistoryOpen, setDeleteHistoryOpen] = createSignal(false);
@@ -299,8 +355,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     permission: untrack(() => currentPermission()),
     computerUse: true,
     allowAutomation: false,
+    automationLevel: "off",
     allowNewChat: false,
     quickAcknowledgement: false,
+    autoContinue: true,
+    compactChatsAt: null,
     memory: true,
     browserProfile: "shared",
     browserProfileMoved: false,
@@ -326,6 +385,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   let pageRoot: HTMLDivElement | undefined;
 
   function openPage(target: AgentSettingsPage): void {
+    const currentReveal = untrack(() => props.reveal);
+    if (currentReveal) settledRevealNonce = currentReveal.nonce;
     setPage(target);
     queueMicrotask(() =>
       (
@@ -336,27 +397,62 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   }
 
+  let settledRevealNonce: number | null = null;
+  let lastRevealKey: string | null = null;
   createEffect(
-    () => props.reveal,
-    (reveal) => {
-      if (!reveal) return;
-      const row = AGENT_SETTING_LINK_ROWS[reveal.settingId];
+    () => {
+      const reveal = props.reveal;
+      if (!reveal || reveal.nonce === settledRevealNonce) return null;
+      const legacyMemory = reveal.settingId === "agent.builtin-memory" && props.builtinMemoryEditable === true;
+      return { reveal, legacyMemory };
+    },
+    (target) => {
+      if (!target) return;
+      const { reveal, legacyMemory } = target;
+      if (reveal.nonce === settledRevealNonce) return;
+      const key = `${reveal.nonce}:${reveal.settingId}:${legacyMemory ? "1" : "0"}`;
+      if (key === lastRevealKey) return;
+      lastRevealKey = key;
+      const row: AgentSettingLinkRow =
+        reveal.settingId === "agent.builtin-memory" && legacyMemory
+          ? {
+              title: "agentSettings.builtinMemory.title",
+              page: "advanced",
+              match: "agentSettings.builtinMemory.title",
+            }
+          : AGENT_SETTING_LINK_ROWS[reveal.settingId];
       const pageShown = untrack(page) === row.page;
       setPage(row.page);
-      if (untrack(() => props.detailOpen)) return;
+      if (untrack(() => props.detailOpen)) {
+        settledRevealNonce = reveal.nonce;
+        return;
+      }
       const root = pageRoot;
       if (!root) return;
       if (!row.match) {
+        settledRevealNonce = reveal.nonce;
         if (row.page) openPage(row.page);
         return;
       }
-      const label = t(row.match);
-      if (pageShown && revealSettingRow(root, label)) return;
-      return waitForSettingRow(root, () => untrack(page) !== row.page || revealSettingRow(root, label));
+      const labels = [row.match, ...(row.otherMatch ? [row.otherMatch] : [])].map((key) => t(key));
+      const mark = untrack(() => ({ color: agentTint(props.agent) }));
+      if (pageShown && revealSettingRow(root, labels, mark)) {
+        settledRevealNonce = reveal.nonce;
+        return;
+      }
+      return waitForSettingRow(root, () => {
+        if (untrack(page) !== row.page || revealSettingRow(root, labels, mark)) {
+          settledRevealNonce = reveal.nonce;
+          return true;
+        }
+        return false;
+      });
     },
   );
 
   function closePage(): void {
+    const currentReveal = untrack(() => props.reveal);
+    if (currentReveal) settledRevealNonce = currentReveal.nonce;
     returnFocusPage = page();
     setPage(null);
   }
@@ -436,6 +532,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     !props.modelOptions.some((option) => option.provider === knownProvider() && option.workspaceOnlyUnavailable);
   const avatarFace = createMemo(() => bloubAvatarProfile(draft.avatar.seed, null));
   const avatarStyle = createMemo(() => avatarStyleForSeed(draft.avatar.seed));
+  const glowFace = createMemo(() => ({
+    character: glowCharacterForSeed(draft.avatar.seed),
+    expression: avatarFace().expression,
+  }));
   const avatarResetSeed = createMemo(() => avatarDefaultSeed(props.agent.id, avatarStyle()));
   const avatarColorSelected = (choice: AvatarColorChoice) =>
     isAvatarColorChoice(choice, draft.avatar.hue, draft.avatar.color);
@@ -468,8 +568,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           currentPermission(),
           String(agentComputerUseEnabled(agent)),
           String(agentAutomationAllowed(agent, agentDefaults())),
+          agentAutomationLevel(agent, agentDefaults()),
           String(agentNewChatAllowed(agent, agentDefaults())),
           String(agentQuickAcknowledgementEnabled(agent, agentDefaults())),
+          String(agentAutoContinueEnabled(agent)),
+          String(agent.compactChatsAt ?? null),
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
@@ -511,8 +614,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.permission = currentPermission();
           state.computerUse = agentComputerUseEnabled(agent);
           state.allowAutomation = agentAutomationAllowed(agent, agentDefaults());
+          state.automationLevel = agentAutomationLevel(agent, agentDefaults());
           state.allowNewChat = agentNewChatAllowed(agent, agentDefaults());
           state.quickAcknowledgement = agentQuickAcknowledgementEnabled(agent, agentDefaults());
+          state.autoContinue = agentAutoContinueEnabled(agent);
+          state.compactChatsAt = agent.compactChatsAt ?? null;
           state.memory = agentMemoryEnabled(agent);
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
@@ -786,7 +892,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   async function selectGeneratedAvatar(seed: string, color: string): Promise<void> {
     const seedColor = bloubAvatarProfile(seed, null).color;
     let hue: AvatarHue | null | undefined;
-    if (automaticColorSelected() && seedColor !== color) hue = avatarHueForColor(color) ?? undefined;
+    const glow = avatarStyle() === "glow" || avatarStyleForSeed(seed) === "glow";
+    if (automaticColorSelected() && seedColor !== color && !glow) hue = avatarHueForColor(color) ?? undefined;
     else if (
       seed === props.agent.id &&
       draft.avatar.color === null &&
@@ -801,6 +908,16 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   }
 
+  async function selectGlowFace(face: Partial<ReturnType<typeof glowFace>>): Promise<void> {
+    const { character, expression } = { ...glowFace(), ...face };
+    await selectGeneratedAvatar(glowAvatarSeed(props.agent.id, character, expression), avatarFace().color);
+  }
+
+  async function shuffleAvatarFace(): Promise<void> {
+    if (avatarStyle() === "glow") await selectGlowFace(randomGlowAvatarFace(glowFace()));
+    else await selectAvatarFace(randomAvatarFace(avatarFace()));
+  }
+
   async function selectAvatarFace(change: {
     shape?: SupportedAvatarSilhouetteId;
     expression?: ExpressionId;
@@ -809,6 +926,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     const current = avatarFace();
     const face = { shape: change.shape ?? current.shape, expression: change.expression ?? current.expression };
     const style = change.style ?? avatarStyle();
+    if (style === "glow" && avatarStyle() === "glow") return selectGlowFace({ expression: face.expression });
     const own = bloubAvatarProfile(props.agent.id, null);
     const seed =
       style === "plush" && own.shape === face.shape && own.expression === face.expression
@@ -912,6 +1030,24 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
+  const compactionSizeLabel = (choice: CompactionSizeChoice) =>
+    choice === "provider"
+      ? t("agentSettings.compactionSize.provider")
+      : t("provider.settings.compactWindowTokens", { size: format.compact(Number(choice)) });
+
+  async function saveCompactionSize(next: number | null): Promise<void> {
+    const agentId = props.agent.id;
+    setDraft((state) => {
+      state.compactChatsAt = next;
+    });
+    if (await saveAgentPatch({ compactChatsAt: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.compactChatsAt === next) {
+      setDraft((state) => {
+        state.compactChatsAt = props.agent.compactChatsAt ?? null;
+      });
+    }
+  }
+
   let backupModelsSave = 0;
   async function saveBackupModels(next: AgentBackupModels | null): Promise<void> {
     const agentId = props.agent.id;
@@ -941,12 +1077,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   };
 
-  const ownModel = (): AgentModelChoice =>
-    props.agent.usageLimitReturn ?? {
+  const backupModelsCopy = () => {
+    const calls = props.backupModelCalls;
+    const agents = props.agents ?? [];
+    if (!calls || !agents.some((agent) => agent.id !== props.agent.id)) return undefined;
+    return { agentId: props.agent.id, agents, calls };
+  };
+
+  const ownModel = (): AgentModelChoice => {
+    const returnTo = props.agent.usageLimitReturn;
+    if (returnTo && agentOwnModel(props.agent, returnTo) === returnTo) return returnTo;
+    const providerAccountId = agentNextProviderAccountId(props.agent);
+    return {
       provider: draft.runtime.provider,
       model: draft.runtime.model,
-      ...(props.agent.providerAccountId ? { providerAccountId: props.agent.providerAccountId } : {}),
+      ...(providerAccountId ? { providerAccountId } : {}),
     };
+  };
   const ownModelName = () => {
     const own = ownModel();
     return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;
@@ -977,7 +1124,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   };
 
   async function saveSwitch(
-    key: "computerUse" | "allowAutomation" | "allowNewChat" | "quickAcknowledgement" | "memory",
+    key: "computerUse" | "allowAutomation" | "allowNewChat" | "quickAcknowledgement" | "autoContinue" | "memory",
     next: boolean,
   ): Promise<void> {
     const agentId = props.agent.id;
@@ -988,6 +1135,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && draft[key] === next) {
       setDraft((state) => {
         state[key] = !next;
+      });
+    }
+  }
+
+  async function saveAutomationLevel(next: AgentAutomationLevel): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.automationLevel;
+    setDraft((state) => {
+      state.automationLevel = next;
+      state.allowAutomation = next === "full";
+    });
+    if (await saveAgentPatch(automationLevelFields(next), agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.automationLevel === next) {
+      setDraft((state) => {
+        state.automationLevel = previous;
+        state.allowAutomation = previous === "full";
       });
     }
   }
@@ -1140,78 +1303,79 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       <div class="avatar-editor-divider" />
                       <div class="avatar-editor-heading">
                         <span>{t("agentSettings.avatar.shape")}</span>
-                        <div class="avatar-editor-heading-end">
-                          <SlidingTabs.Root
-                            value={avatarStyle()}
-                            onChange={(value) => {
-                              const style = AVATAR_STYLES.find((option) => option === value);
-                              if (style && style !== avatarStyle()) void selectAvatarFace({ style });
-                            }}
-                          >
-                            <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.style")}>
-                              <SlidingTabs.Trigger value="plush">
-                                {t("agentSettings.avatar.stylePlush")}
-                              </SlidingTabs.Trigger>
-                              <SlidingTabs.Trigger value="flat">
-                                {t("agentSettings.avatar.styleFlat")}
-                              </SlidingTabs.Trigger>
-                            </SlidingTabs.List>
-                          </SlidingTabs.Root>
-                          <div class="avatar-editor-actions">
-                            <Show when={draft.avatar.seed !== avatarResetSeed()}>
-                              <IconButton
-                                variant="outline"
-                                type="button"
-                                label={t("agentSettings.avatar.resetToId")}
-                                onClick={() =>
-                                  void selectGeneratedAvatar(
-                                    avatarResetSeed(),
-                                    bloubAvatarProfile(props.agent.id, null).color,
-                                  )
-                                }
-                              >
-                                <RotateCcw aria-hidden="true" />
-                              </IconButton>
-                            </Show>
+                        <div class="avatar-editor-actions">
+                          <Show when={draft.avatar.seed !== avatarResetSeed()}>
                             <IconButton
                               variant="outline"
                               type="button"
-                              label={t("agentSettings.avatar.shuffle")}
-                              onClick={() => void selectAvatarFace(randomAvatarFace(avatarFace()))}
+                              label={t("agentSettings.avatar.resetToId")}
+                              onClick={() =>
+                                void selectGeneratedAvatar(
+                                  avatarResetSeed(),
+                                  bloubAvatarProfile(props.agent.id, null).color,
+                                )
+                              }
                             >
-                              <Shuffle aria-hidden="true" />
+                              <RotateCcw aria-hidden="true" />
                             </IconButton>
-                          </div>
+                          </Show>
+                          <IconButton
+                            variant="outline"
+                            type="button"
+                            label={t("agentSettings.avatar.shuffle")}
+                            onClick={() => void shuffleAvatarFace()}
+                          >
+                            <Shuffle aria-hidden="true" />
+                          </IconButton>
                         </div>
                       </div>
+                      <AvatarStyleTabs value={avatarStyle()} onChange={(style) => void selectAvatarFace({ style })} />
                       <fieldset
-                        class="avatar-face-grid avatar-shape-grid"
+                        class={[
+                          "avatar-face-grid avatar-shape-grid",
+                          { "avatar-shape-grid-glow": avatarStyle() === "glow" },
+                        ]}
                         aria-label={t("agentSettings.avatar.shapes")}
                       >
-                        <For each={SUPPORTED_AVATAR_SILHOUETTES}>
-                          {(shape, index) => (
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              class={[
-                                "avatar-face-choice",
-                                { "avatar-choice-selected": !avatarUrl() && avatarFace().shape === shape },
-                              ]}
-                              aria-label={t("agentSettings.avatar.shapeOption", { number: index() + 1 })}
-                              aria-pressed={!avatarUrl() && avatarFace().shape === shape ? "true" : "false"}
-                              data-cuelume-tap="select"
-                              onClick={() => void selectAvatarFace({ shape })}
-                            >
-                              <AgentAvatar
-                                seed={draft.avatar.seed}
-                                hue={draft.avatar.hue}
-                                color={draft.avatar.color}
-                                shape={shape}
-                                transition="cut"
-                              />
-                            </Button>
-                          )}
-                        </For>
+                        <Show
+                          when={avatarStyle() === "glow"}
+                          fallback={
+                            <For each={SUPPORTED_AVATAR_SILHOUETTES}>
+                              {(shape, index) => (
+                                <AvatarShapeChoice
+                                  number={index() + 1}
+                                  selected={!avatarUrl() && avatarFace().shape === shape}
+                                  onSelect={() => void selectAvatarFace({ shape })}
+                                >
+                                  <AgentAvatar
+                                    seed={draft.avatar.seed}
+                                    hue={draft.avatar.hue}
+                                    color={draft.avatar.color}
+                                    shape={shape}
+                                    transition="cut"
+                                  />
+                                </AvatarShapeChoice>
+                              )}
+                            </For>
+                          }
+                        >
+                          <For each={GLOW_AVATAR_CHARACTERS}>
+                            {(character, index) => (
+                              <AvatarShapeChoice
+                                number={index() + 1}
+                                selected={!avatarUrl() && glowFace().character === character}
+                                onSelect={() => void selectGlowFace({ character })}
+                              >
+                                <AgentAvatar
+                                  seed={glowAvatarSeed(props.agent.id, character, glowFace().expression)}
+                                  hue={draft.avatar.hue}
+                                  color={draft.avatar.color}
+                                  transition="cut"
+                                />
+                              </AvatarShapeChoice>
+                            )}
+                          </For>
+                        </Show>
                       </fieldset>
                       <div class="avatar-editor-divider" />
                       <div class="avatar-editor-heading">
@@ -1304,6 +1468,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.name = true;
                     })
                   }
+                  data-own-save={draft.dirty.name ? "pending" : "done"}
                   onBlur={saveName}
                 />
               </SettingsField>
@@ -1319,6 +1484,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.title = true;
                     })
                   }
+                  data-own-save={draft.dirty.title ? "pending" : "done"}
                   onBlur={saveTitle}
                 />
               </SettingsField>
@@ -1338,6 +1504,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     });
                     scheduleInstructionsSave(value);
                   }}
+                  data-own-save={draft.dirty.description ? "pending" : "done"}
                   onBlur={saveDescription}
                 />
                 <InstructionsLimit text={draft.fields.description} tooLong="agent.description.tooLong" />
@@ -1380,6 +1547,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   fastMode={props.fastMode}
                   ultrafast={props.ultrafast}
                   onFastModeChange={props.onFastModeChange}
+                  cyberAccessProgram={props.cyberAccessProgram}
+                  onCyberAccessProgramChange={props.onCyberAccessProgramChange}
                 />
               </SettingsLinkGroup>
               <Show when={props.backupModelsEditable}>
@@ -1412,6 +1581,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 )}
               </Show>
               {props.links}
+              <Show when={props.browserProfiles}>
+                {(options) => (
+                  <AgentBrowserRows
+                    profile={draft.browserProfile}
+                    profiles={options().profiles}
+                    profileMoved={draft.browserProfileMoved}
+                    computer={props.browserComputer}
+                    onProfileChange={(next) => void saveBrowserProfile(options(), next)}
+                    onCreateProfile={options().onCreate}
+                  />
+                )}
+              </Show>
               <SettingsLinkGroup inset title={t("agentSettings.groups.rules")}>
                 <SettingsLinkRow
                   ref={pageRowRef("permissions")}
@@ -1517,18 +1698,52 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 </div>
               </Show>
               <Show when={props.automationEditable}>
-                <div class="agent-settings-notifications">
-                  <div>
-                    <strong>{t("agentSettings.automation.title")}</strong>
-                    <span>{t("agentSettings.automation.description")}</span>
-                  </div>
-                  <Switch
-                    size="sm"
-                    aria-label={t("agentSettings.automation.title")}
-                    checked={draft.allowAutomation}
-                    onChange={(next) => void saveSwitch("allowAutomation", next)}
-                  />
-                </div>
+                <Show
+                  when={props.automationLevelEditable}
+                  fallback={
+                    <div class="agent-settings-notifications">
+                      <div>
+                        <strong>{t("agentSettings.automation.title")}</strong>
+                        <span>{t("agentSettings.automation.description")}</span>
+                      </div>
+                      <Switch
+                        size="sm"
+                        aria-label={t("agentSettings.automation.title")}
+                        checked={draft.allowAutomation}
+                        onChange={(next) => void saveSwitch("allowAutomation", next)}
+                      />
+                    </div>
+                  }
+                >
+                  <SettingsLinkGroup inset class="agent-settings-runtime-rows">
+                    <Select<AgentAutomationLevel>
+                      class="agent-settings-runtime-select"
+                      options={AUTOMATION_LEVEL_OPTIONS}
+                      value={draft.automationLevel}
+                      onChange={(next) => {
+                        if (!next || next === draft.automationLevel) return;
+                        void saveAutomationLevel(next);
+                      }}
+                      itemComponent={(item) => (
+                        <SelectItem item={item.item}>{t(AUTOMATION_LEVEL_LABEL[item.item.rawValue])}</SelectItem>
+                      )}
+                    >
+                      <SelectTrigger
+                        class="agent-settings-runtime-row"
+                        aria-label={t("agentSettings.automation.title")}
+                      >
+                        <span class="agent-settings-runtime-label">{t("agentSettings.automation.title")}</span>
+                        <SelectValue<AgentAutomationLevel>>
+                          {(state) => t(AUTOMATION_LEVEL_LABEL[state.selectedOption() ?? draft.automationLevel])}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent />
+                    </Select>
+                  </SettingsLinkGroup>
+                  <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
+                    {t(AUTOMATION_LEVEL_NOTE[draft.automationLevel])}
+                  </Text>
+                </Show>
               </Show>
             </Show>
             <Show when={page() === "folders"}>
@@ -1556,6 +1771,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 }}
                 picker={backupModelPicker()}
                 switchPercentEditable={props.backupSwitchPercentEditable}
+                copy={backupModelsCopy()}
                 onChange={(next) => void saveBackupModels(next)}
               />
             </Show>
@@ -1586,15 +1802,27 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     <SelectContent />
                   </Select>
                 </Show>
-                <Show when={props.browserProfiles}>
-                  {(options) => (
-                    <BrowserProfileSelect
-                      value={draft.browserProfile}
-                      profiles={options().profiles}
-                      onChange={(next) => void saveBrowserProfile(options(), next)}
-                      onCreate={options().onCreate}
-                    />
-                  )}
+                <Show when={props.compactionSizeEditable && isContextCompactionSizeProvider(draft.runtime.provider)}>
+                  <Select<CompactionSizeChoice>
+                    class="agent-settings-runtime-select"
+                    options={claudeCompactWindowSizes(draft.compactChatsAt).map(compactionSizeChoice)}
+                    value={compactionSizeChoice(draft.compactChatsAt)}
+                    onChange={(next) => {
+                      if (!next || next === compactionSizeChoice(draft.compactChatsAt)) return;
+                      void saveCompactionSize(next === "provider" ? null : Number(next));
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{compactionSizeLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger class="agent-settings-runtime-row" aria-label={t("provider.settings.compactWindow")}>
+                      <span class="agent-settings-runtime-label">{t("provider.settings.compactWindow")}</span>
+                      <SelectValue<CompactionSizeChoice>>
+                        {(state) => compactionSizeLabel(state.selectedOption() ?? "provider")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent />
+                  </Select>
                 </Show>
                 <div class="agent-settings-runtime-path">
                   <span class="agent-settings-runtime-label">{t("agentSettings.runtime.workingDirectory")}</span>
@@ -1605,11 +1833,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </span>
                 </div>
               </SettingsLinkGroup>
-              <Show when={props.browserProfiles && draft.browserProfileMoved}>
-                <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="warning" role="status">
-                  {t("agentSettings.browserProfile.movedNote")}
-                </Text>
-              </Show>
               <Show when={props.busyMessageModeEditable && steerUnsupported()}>
                 <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
                   {t("agentSettings.busyMessage.steerUnsupported", {
@@ -1683,6 +1906,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     aria-label={t("agentSettings.quickAcknowledgement.title")}
                     checked={draft.quickAcknowledgement}
                     onChange={(next) => void saveSwitch("quickAcknowledgement", next)}
+                  />
+                </div>
+              </Show>
+              <Show when={props.autoContinueEditable}>
+                <div class="agent-settings-notifications">
+                  <div>
+                    <strong>{t("agentSettings.autoContinue.title")}</strong>
+                    <span>{t("agentSettings.autoContinue.description")}</span>
+                  </div>
+                  <Switch
+                    size="sm"
+                    aria-label={t("agentSettings.autoContinue.title")}
+                    checked={draft.autoContinue}
+                    onChange={(next) => void saveSwitch("autoContinue", next)}
                   />
                 </div>
               </Show>
@@ -1847,6 +2084,12 @@ function sameRuntimeSettings(current: AgentRuntimeSettings, settings: AgentRunti
 }
 
 const BUSY_MESSAGE_CHOICES = ["default", "queue", "steer"] as const;
+type CompactionSizeChoice = "provider" | `${number}`;
+
+function compactionSizeChoice(tokens: number | null): CompactionSizeChoice {
+  return tokens === null ? "provider" : `${tokens}`;
+}
+
 type BusyMessageChoice = (typeof BUSY_MESSAGE_CHOICES)[number];
 
 const BUSY_MESSAGE_LABEL = {

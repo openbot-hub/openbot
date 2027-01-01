@@ -44,6 +44,7 @@ import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
 import { formatUsageReset } from "../account/account-usage-view";
+import { BackupModelsCopy, type BackupModelsCopyProps } from "./BackupModelsCopy";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 export type BackupModelState = "ready" | "limit" | "unavailable";
@@ -110,7 +111,9 @@ export function backupModelOptions(
     const modelProvider = model.provider;
     if (!isKnownAgentProvider(modelProvider)) return [];
     const provider = source.providers?.find((status) => status.id === modelProvider);
-    const accountIds = provider?.accounts?.map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
+    const accountIds = provider?.accounts
+      ?.filter((account) => !account.missingModels?.includes(model.id))
+      .map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
     return accountIds.flatMap((accountId) =>
       option({
         provider: modelProvider,
@@ -191,6 +194,7 @@ export interface BackupModelsPageProps {
   source: BackupModelSource;
   picker?: BackupModelPicker | undefined;
   switchPercentEditable?: boolean | undefined;
+  copy?: Pick<BackupModelsCopyProps, "agentId" | "agents" | "calls"> | undefined;
   onChange: (next: AgentBackupModels | null) => void;
 }
 
@@ -272,9 +276,13 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
   };
   const saveSwitchPercent = (percent: number) =>
     save({ switchAtPercentLeft: percent === SWITCH_AT_LIMIT ? undefined : percent });
+  const taken = (index: number, choice: AgentModelChoice) =>
+    sameAgentModelChoice(choice, props.own) ||
+    order().some((other, position) => position !== index && sameAgentModelChoice(other, choice));
   const replace = (index: number, next: AgentBackupModelChoice) => {
-    if (sameAgentModelChoice(next, props.own)) return;
     const order = props.value?.order ?? [];
+    const current = order[index];
+    if (sameAgentModelChoice(next, props.own) && !(current && sameAgentModelChoice(current, props.own))) return;
     save({
       order: order.flatMap((choice, position) =>
         position === index ? [next] : sameAgentModelChoice(choice, next) ? [] : [choice],
@@ -358,6 +366,9 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
                           customProviders={picker().customProviders}
                           customAgents={picker().customAgents}
                           workspaceOnly={picker().workspaceOnly}
+                          excludes={(model, provider, accountId) =>
+                            taken(index, pickedChoice(entry().choice, model, provider, accountId))
+                          }
                           accountChoice
                           providerAccountId={entry().choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}
                           reasoningEffort={entry().choice.reasoningEffort ?? followedEffort(entry().choice, picker())}
@@ -448,6 +459,21 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
       <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
         {t("agentSettings.backupModels.note", { model: props.ownModel, name: props.agentName })}
       </Text>
+      <Show when={props.copy}>
+        {(copy) => (
+          <Show when={props.value}>
+            {(value) => (
+              <BackupModelsCopy
+                {...copy()}
+                agentName={props.agentName}
+                own={props.own}
+                ownModel={props.ownModel}
+                value={value()}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
     </div>
   );
 }
@@ -461,6 +487,7 @@ export interface UsageLimitAskCardProps {
   rememberable: boolean;
   workspaceOnlyNote?: boolean | undefined;
   onSend: (option: BackupModelOption, remember: boolean) => Promise<void>;
+  onConnect?: ((trigger: HTMLElement) => void) | undefined;
   onWait: () => void | Promise<void>;
 }
 
@@ -484,6 +511,8 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       return reset
         ? t("chat.usageLimit.channelBodyReset", { name, reset })
         : t("chat.usageLimit.channelBody", { name });
+    if (props.onConnect)
+      return reset ? t("chat.usageLimit.connectBodyReset", { reset }) : t("chat.usageLimit.connectBody");
     return reset ? t("chat.usageLimit.bodyReset", { reset }) : t("chat.usageLimit.body");
   };
   async function send(option: BackupModelOption): Promise<void> {
@@ -512,7 +541,6 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
     <UiBlockCard
       class="usage-limit-ask-card"
       status="pending"
-      icon={<Gauge />}
       title={
         props.model
           ? t("chat.usageLimit.modelTitle", { model: props.model })
@@ -527,6 +555,13 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
           <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => void wait()}>
             {t("chat.usageLimit.wait")}
           </Button>
+          <Show when={props.onConnect}>
+            {(connect) => (
+              <Button type="button" size="sm" onClick={(event) => connect()(event.currentTarget)}>
+                {t("chat.usageLimit.connect")}
+              </Button>
+            )}
+          </Show>
           <Show when={picked()}>
             {(option) => (
               <Button type="button" size="sm" disabled={sending()} onClick={() => void send(option())}>

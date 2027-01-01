@@ -1,4 +1,12 @@
-export const SECRET_PARTS = ["stuck-submit", "captcha", "forms", "recording", "passcode", "sign-in-pages"] as const;
+export const SECRET_PARTS = [
+  "stuck-submit",
+  "captcha",
+  "forms",
+  "recording",
+  "passcode",
+  "sign-in-pages",
+  "downloads",
+] as const;
 export type SecretPart = (typeof SECRET_PARTS)[number];
 
 export const TASK_SCENARIOS = [
@@ -28,6 +36,7 @@ export const TASK_SCENARIOS = [
   "file-input-pages",
   "styled-radio",
   "screenshot-format",
+  "undrawn-capture",
   "tool-boundary",
 ] as const;
 export type TaskScenario = (typeof TASK_SCENARIOS)[number];

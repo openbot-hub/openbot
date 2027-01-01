@@ -1,10 +1,10 @@
 {
-  "version": "0.96.8",
+  "version": "0.98.1",
   "highlights": [
-    "Update your joined server to 0.96.8 to use the server fixes.",
-    "OpenBot no longer stops when an agent closes a browser tab that crashed.",
-    "A Gemini agent moves to its backup model when a usage limit comes after a background command.",
-    "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps.",
-    "Long agent replies use less CPU while they arrive."
+    "Update your joined server to 0.98.1. If a workflow must drop new events while a run is open, select \"Skip the new event\" again in its run settings.",
+    "Keep your ChatGPT (Codex) agents working when other agents start at the same time. This was broken in 0.98.0 for agents with a local MCP server.",
+    "Get every event of a workflow handled. An email, webhook or chat message that comes during a run now waits in line.",
+    "Approve the changes that an agent proposes to a workflow with one tap in the chat.",
+    "Use OpenBot in Uzbek, and set the fn key as your talk key on a Mac."
   ]
 }

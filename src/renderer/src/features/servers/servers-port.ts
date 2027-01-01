@@ -3,12 +3,16 @@ import type { OpenBotDesktopApi, ServerSummary } from "@openbot/contracts/ipc";
 export interface ServersPort {
   agent: Pick<
     OpenBotDesktopApi["agent"],
+    | "getNotificationRules"
     | "getStatus"
     | "listAgents"
     | "listConversationReads"
     | "listHiddenAgents"
     | "listAgentNotificationLevels"
     | "listModels"
+    | "onScopedEvent"
+    | "removeNotificationException"
+    | "setNotificationException"
   >;
   auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
   browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;
@@ -35,13 +39,17 @@ export interface ServersPort {
     | "stopRemoteControl"
     | "updateIdentity"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
+  notifications: Pick<
+    OpenBotDesktopApi["notifications"],
+    "onOpened" | "onWorkflowOpened" | "onAgentPictureRequested" | "answerAgentPicture"
+  >;
   remoteDesktop: Pick<
     OpenBotDesktopApi["remoteDesktop"],
     "checkSetup" | "connect" | "disconnect" | "list" | "openSetup" | "test"
   >;
   servers: Pick<
     OpenBotDesktopApi["servers"],
+    | "accountServerIds"
     | "getPresenceFor"
     | "join"
     | "list"

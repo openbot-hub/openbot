@@ -4,11 +4,18 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "הודעה בתור נמצאת בעריכה. יש לשמור את העריכה או לבטל אותה כדי שההודעה תרוץ.",
   "composer.queueEdit.cancel": "ביטול העריכה",
+  "composer.queueEdit.discardBody": "הודעה אחרת בתור נמצאת בעריכה. השינויים שלא נשמרו בה יאבדו.",
   "composer.feedbackFix.body": "מתקנים את הדיווח #{number}. שלחו את הבקשה, או בטלו כדי להשאיר את הדיווח כפי שהוא.",
   "composer.feedbackFix.cancel": "ביטול",
   "composer.providerWait.offlineTitle": "אין חיבור לאינטרנט",
   "composer.providerWait.offline": "{provider} לא יכול להשיב עד שהמחשב הזה יחזור להיות מחובר.",
   "composer.providerWait.silent": "{provider} לא שלח עדכון במשך {duration}.",
+  "composer.providerWait.noAnswerTitle": "אין עדיין תשובה",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} לא שלח דבר במשך כמה דקות. ניסיון חוזר עוצר את התור הזה ושולח שוב את ההודעה שלך.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} לא שלח דבר במשך כמה דקות. אי אפשר לנסות שוב כי ייתכן שהסוכן כבר ביצע חלק מהעבודה. אפשר להמתין או לעצור אותו.",
+  "composer.providerWait.stop": "עצירה",
   "composer.notice.dismiss": "סגירת השגיאה",
   "composer.signIn.title": "נדרשת התחברות",
   "composer.signIn.body": "יש להתחבר אל {provider} כדי לשלוח הודעות.",
@@ -74,12 +81,17 @@ export const messages = {
   "composer.voice.starting": "מתחיל הקלטה קולית",
   "composer.voice.requesting": "מבקש גישה למיקרופון",
   "composer.voice.transcribing": "מתמלל הנחיה קולית",
+  "composer.voice.transcribingPlaceholder": "מתמלל את ההקלטה…",
+  "composer.voice.textAfterStop": "הטקסט יופיע כאן כשתעצרו את ההקלטה.",
   "composer.voice.start": "יצירת הנחיה בקול",
   "composer.voice.blocked": "הגישה למיקרופון חסומה. יש לאפשר ל-OpenBot להשתמש במיקרופון בהגדרות המערכת.",
-  "composer.voice.noMicrophone": "אין מיקרופון זמין.",
+  "composer.voice.noMicrophone":
+    "OpenBot לא מצא מיקרופון. יש לחבר מיקרופון ולבחור אותו בהגדרות הקול. אם הוא פועל באפליקציות אחרות, יש לאפשר את OpenBot בתוכנת האבטחה ולנסות שוב.",
   "composer.voice.startFailed": "OpenBot לא הצליח להתחיל הקלטת קול.",
   "composer.voice.microphoneUnavailable":
     "OpenBot לא הצליח לפתוח את המיקרופון. יש לסגור אפליקציות אחרות שמשתמשות בו, לוודא שהוא מחובר ומותר בהגדרות המערכת, ולנסות שוב.",
+  "composer.voice.microphoneDidNotStart":
+    "המיקרופון לא הופעל. יש לסגור אפליקציות אחרות שמשתמשות במיקרופון או משנות את הצליל של המחשב הזה, ולנסות שוב.",
   "composer.voice.transcribeFailed": "OpenBot לא הצליח לתמלל את ההקלטה הזו.",
   "composer.reply.toYou": "משיב להודעה שלך",
   "composer.reply.toAgent": "משיב לסוכן",
@@ -91,6 +103,7 @@ export const messages = {
   "composer.attachment.attachAgain": "לצרף שוב את {name}",
   "composer.placeholder.hostSetup": "יש להשלים את הגדרת הספק במארח כדי להתחיל",
   "composer.placeholder.connectHost": "יש להתחבר למארח כדי להתחיל",
+  "composer.placeholder.sendLater": "אפשר לכתוב הודעה. היא תישלח כאשר {server} יחזור",
   "composer.placeholder.hostSleeping": "השרת במצב שינה. אפשר ללחוץ על מקש או ללחוץ כדי להעיר אותו",
   "composer.placeholder.hostWaking": "מעיר את השרת…",
   "composer.placeholder.cliSetup": "יש להשלים את הגדרת ה-CLI של הסוכן כדי להתחיל",
@@ -122,8 +135,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
   "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
-    "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
   "composer.voice.languageNotice.action": "שפה אחרת",
+  "composer.voice.liveLanguageNotice":
+    "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
+  "composer.voice.gptLiveNotice":
+    "השיחה הקולית הזו משתמשת בקול של המחשב הזה. הקול החי של GPT יכול לדבר איתך בזמן אמת עם ההתחברות שלך ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים אז ל-OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "הקול החי של GPT כבוי. הוא מדבר איתך בזמן אמת עם ההתחברות של השרת ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
+  "composer.voice.gptLiveNotice.action": "שימוש בקול החי של GPT",
+  "composer.voice.gptLiveNotice.saved": "הקול החי של GPT פועל. הוא יתחיל בשיחה הקולית הבאה שלך.",
   "composer.send.saveQueued": "שמירת ההודעה בתור",
   "composer.send.voice": "שליחת הודעה קולית",
   "composer.send.message": "שליחת הודעה",
@@ -155,8 +176,9 @@ export const messages = {
   "composer.voice.prepareFailed": "לא ניתן להכין את מודל הקול. יש לנסות שוב.",
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
+  "composer.voice.notUnderstood": "סליחה, לא הבנתי. אפשר לומר את זה שוב?",
   "composer.voice.otherLanguageOffer":
-    "ההכתבה מכירה 25 שפות אירופיות, כמו אנגלית. אם דיברת בשפה אחרת, יש לבחור אותה. ההכתבה תשתמש אז במודל גדול יותר ({size}).",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",
@@ -172,6 +194,7 @@ export const messages = {
   "composer.error.changeModel": "לא ניתן לשנות מודל. יש לנסות שוב.",
   "composer.error.changeEffort": "לא ניתן לשנות את רמת המאמץ. יש לנסות שוב.",
   "composer.error.changeFastMode": "לא ניתן לשנות את המצב המהיר. יש לנסות שוב.",
+  "composer.error.changeDaybreak": "לא ניתן לשנות את Daybreak. יש לנסות שוב.",
   "composer.fastMode.confirmTitle": "להפעיל את המצב המהיר?",
   "composer.fastMode.confirmDescription":
     "Claude עונה מהר יותר, אבל כל טוקן עולה יותר. עם מינוי Claude, המצב המהיר משתמש תמיד בקרדיטים לשימוש, גם כשנשאר שימוש בתוכנית.",
@@ -216,6 +239,15 @@ export const messages = {
   "composer.picker.section.tabs": "לשוניות דפדפן",
   "composer.picker.section.threads": "שרשורים",
   "composer.picker.section.messages": "בהודעות",
+  "composer.runner.label": "פועל על",
+  "composer.runner.menu": "המחשב של הצ׳אט הזה",
+  "composer.runner.copying": "מעתיק קבצים {done}/{total}",
+  "composer.runner.offline": "לא מחובר",
+  "composer.runner.update": "דרוש עדכון",
+  "composer.runner.off": "לא מוגדר כ-runner",
+  "composer.runner.noProvider": "אין ספק AI",
+  "composer.runner.removed": "מחשב שהוסר",
+  "composer.runner.changeFailed": "לא ניתן להחליף את המחשב.",
   "composer.token.tab": "לשונית דפדפן {name}",
   "composer.token.thread": "שרשור {name}",
   "composer.token.unavailableTab": "לשונית דפדפן סגורה {name}",

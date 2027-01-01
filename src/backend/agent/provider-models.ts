@@ -1,10 +1,23 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentModelOption } from "@openbot/contracts/ipc";
-import { isFreeOpencodeModel, OPENCODE_RECOMMENDED_FREE_MODELS } from "@openbot/contracts/ipc";
+import {
+  type AgentModelOption,
+  type CyberAccessProgram,
+  hasDaybreakAccessProgram,
+  isFreeOpencodeModel,
+  OPENCODE_RECOMMENDED_FREE_MODELS,
+} from "@openbot/contracts/ipc";
+import type { AgentProvider } from "./../agent-client";
 import type { ModelListResponse } from "./../protocol";
 
 export function modelDisplayName(name: string): string {
   return name.slice(0, INPUT_LIMITS.modelName);
+}
+
+export function withKnownModels<Model extends { id: string }>(listed: Model[], known: Model[]): Model[] {
+  const newest = new Map(listed.map((model) => [model.id, model]));
+  if (known.every((model) => newest.has(model.id))) return listed;
+  const knownIds = new Set(known.map((model) => model.id));
+  return [...listed.filter((model) => !knownIds.has(model.id)), ...known.map((model) => newest.get(model.id) ?? model)];
 }
 
 export function opencodeModelRank(model: AgentModelOption): number {
@@ -15,6 +28,16 @@ export function opencodeModelRank(model: AgentModelOption): number {
   }
   const id = model.id.toLowerCase();
   return id.startsWith("opencode/") || id.startsWith("opencode-go/") ? recommended + 1 : recommended + 2;
+}
+
+function onOpencodeFreeLimit(model: Pick<AgentModelOption, "id" | "name">): boolean {
+  return model.id.toLowerCase().startsWith("opencode/") && isFreeOpencodeModel(model.id, model.name);
+}
+
+export function modelsOnSharedLimit(provider: AgentProvider, limited: string, models: readonly AgentModelOption[]) {
+  if (provider !== "opencode") return [];
+  const free = models.filter((model) => model.provider === provider && onOpencodeFreeLimit(model));
+  return free.some((model) => model.id === limited) ? free.map((model) => model.id) : [];
 }
 
 const THINKING_VARIANT_SUFFIX = ",thinking";
@@ -275,4 +298,40 @@ export function serviceTierFields(server: ModelListResponse["data"][number]): {
   const ultrafast = named("ultrafast");
   if (!usable(fast)) return {};
   return { fastServiceTier: fast, ...(usable(ultrafast) ? { ultrafastServiceTier: ultrafast } : {}) };
+}
+
+function cyberAccessProgramFields(server: ModelListResponse["data"][number]): {
+  cyberAccessPrograms?: CyberAccessProgram[];
+} {
+  const available = server.availableAccessPrograms;
+  if (!available) return {};
+  if (
+    available.daybreakAvailability === "enrollmentRequired" ||
+    available.daybreakAvailability === "unavailableForModel"
+  )
+    return {};
+  const daybreak = available.cyber.filter(
+    (program): program is "daybreakBlue" | "daybreakRed" => program === "daybreakBlue" || program === "daybreakRed",
+  );
+  if (daybreak.length === 0) return {};
+  return { cyberAccessPrograms: ["standard", ...new Set(daybreak)] };
+}
+
+export function codexModelFields(server: ModelListResponse["data"][number]): {
+  fastServiceTier?: string;
+  ultrafastServiceTier?: string;
+  cyberAccessPrograms?: CyberAccessProgram[];
+} {
+  return { ...serviceTierFields(server), ...cyberAccessProgramFields(server) };
+}
+
+export function cyberAccessProgramForTurn(
+  chosen: CyberAccessProgram | undefined,
+  model: Pick<AgentModelOption, "cyberAccessPrograms"> | undefined,
+): { cyberAccessProgram?: CyberAccessProgram } {
+  const allowed = model?.cyberAccessPrograms;
+  if (!hasDaybreakAccessProgram(allowed)) return {};
+  if (chosen && (chosen === "daybreakBlue" || chosen === "daybreakRed") && allowed?.includes(chosen))
+    return { cyberAccessProgram: chosen };
+  return { cyberAccessProgram: "standard" };
 }

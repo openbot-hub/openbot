@@ -98,6 +98,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Deze verbinding ondersteunt geen chatkleuren.",
   "error.team.routineRunPlaceUnsupported": "Deze verbinding kan niet wijzigen waar een routine wordt uitgevoerd.",
   "error.team.routinePauseReasonsUnsupported": "Deze verbinding kan niet tonen waarom een routine is gepauzeerd.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Deze verbinding kan niet tonen welke routines OpenBot heeft vertraagd of gepauzeerd.",
   "error.team.activeQueuesUnsupported": "Deze verbinding kan de wachtrijen van alle agents niet tonen.",
   "error.team.routinesOnceUnsupported": "Deze verbinding kan geen eenmalige routines opslaan.",
   "error.team.routineRunCommandUnsupported": "Deze verbinding kan de uitvoeropdracht van een routine niet geven.",
@@ -141,6 +143,8 @@ export const messages = {
     "Deze server ondersteunt geen Codex live spraak. Werk OpenBot bij op de computer waarop de server draait.",
   "error.team.geminiLiveVoiceUnsupported":
     "Deze server ondersteunt geen Gemini live spraak. Werk OpenBot bij op de computer waarop de server draait.",
+  "error.team.layeredVoiceUnsupported":
+    "Deze server ondersteunt geen snelle spraak. Werk OpenBot bij op de computer waarop de server draait.",
   "error.team.clientComputerUnsupported":
     "Deze server ondersteunt geen gedeelde computers. Werk OpenBot bij op de computer waarop de server draait.",
   "error.team.clientComputerCommandUnknown": "De agent wacht niet meer op deze actie op je computer.",

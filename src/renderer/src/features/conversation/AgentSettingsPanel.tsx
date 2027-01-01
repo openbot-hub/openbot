@@ -7,6 +7,7 @@ import {
   type BrowserProxySummary,
   DEFAULT_AGENT_DEFAULTS,
   type FilePreview,
+  type RoutineRunFields,
   type ServerNotificationLevel,
   type TestRoutineInput,
   userAssignedSkills,
@@ -25,9 +26,9 @@ import {
   Upload,
 } from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
+import type { BrowserServerComputerOptions } from "@openbot/ui/features/browser/BrowserServerComputer";
 import {
   type AgentInstructionsCalls,
   AgentInstructionsView,
@@ -53,6 +54,7 @@ import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "..
 import type { SkillCatalogCalls } from "../../skills-port";
 import { agentSkillCalls, skillsPort } from "../../skills-port";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
+import { serverComputerOptions } from "../browser/server-computer-options";
 import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-store";
 import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesSettings";
 import { filesPort } from "../files/files-port";
@@ -95,6 +97,7 @@ interface AgentSettingsPanelProps
   remoteClient?: boolean;
   skillCatalog?: SkillCatalogCalls | undefined;
   localHost?: boolean;
+  ownDesktop?: boolean;
   sessionSettingsEditable?: boolean;
   emailSendEditable?: boolean;
   memorySourceEditable?: boolean;
@@ -117,17 +120,18 @@ interface AgentSettingsPanelProps
   onRoutineSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRoutineRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenRoutineThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRoutineRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   skillsMode?: AgentSkillsMode | undefined;
   skillsServerId?: string | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
   workspaceCovered?: boolean | undefined;
   tablesVisible?: boolean | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
-  agents?: readonly AgentProfile[] | undefined;
   eventRoutines?: EventRoutinesApi | undefined;
   routines?: AgentRoutinesApi | undefined;
   routineRunPlace?: boolean | undefined;
   routineCards?: boolean | undefined;
+  webhookRoutinesHidden?: boolean | undefined;
   routinesOnce?: boolean | undefined;
   routineCheckScripts?: boolean | undefined;
   routineEndTimes?: boolean | undefined;
@@ -266,6 +270,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       onCreate: store.create,
       onManage: manage,
     };
+  };
+  const browserComputerOptions = (): BrowserServerComputerOptions | undefined => {
+    const store = browserProfiles();
+    if (!store) return undefined;
+    return serverComputerOptions(store, props.ownDesktop === true, (error) =>
+      actionToast.error(errorMessage(error, t("agentSettings.browserComputer.failed"))),
+    );
   };
   const memoriesPort = createMemo(() =>
     agentMemoriesPort(
@@ -426,6 +437,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       };
     },
   );
+
+  const listsWebhookRoutines = createMemo(() => routinesShown() && routinesPort().events !== undefined);
+  createEffect(listsWebhookRoutines, (lists, listed) => {
+    if (lists && listed === false) untrack(() => loadRoutinesCount(routinesPort()));
+  });
 
   let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
@@ -591,6 +607,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       {...props}
       reveal={panelReveal()}
       browserProfiles={browserProfileOptions()}
+      browserComputer={browserComputerOptions()}
       notificationLevel={notificationLevelOptions()}
       emailSendWithoutAsking={emailSendSwitch()}
       width={panelWidth()}
@@ -788,6 +805,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            webhooksHidden={props.webhookRoutinesHidden}
             modelPicker={routineModelPicker()}
             onCountChange={(count) =>
               setDraft((state) => {
@@ -807,6 +825,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onSelectionRequestHandled={props.onRoutineSelectionRequestHandled}
             onOpenRun={props.onOpenRoutineRun}
             onOpenThread={props.onOpenRoutineThread}
+            queuedRunNote={props.queuedRoutineRunNote}
             agentName={props.agent.name}
           />
         </div>

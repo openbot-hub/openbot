@@ -1,14 +1,18 @@
 import type { BrowserDiagnosticEntry, BrowserSiteMemory, BrowserSnapshot, BrowserTarget } from "@openbot/contracts/ipc";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Context, Deferred, Effect, Fiber, Option, Result } from "effect";
 import type { WebContents } from "electron";
 import type { BrowserDialog, BrowserDialogOwner, BrowserPageStatus, SnapshotReadResult } from "./browser-cdp";
 import {
+  type BrowserConnection,
   CHALLENGE_CLICK_WAIT_MS,
   CHALLENGE_POLL_MS,
   CHALLENGE_WAIT_MS,
   type DetectedChallenge,
   describeChallenge,
   httpSignInChallenge,
+  insecureHttpSignInChallenge,
+  PICTURE_VENDOR,
   TURNSTILE_SELF_PASS_MS,
 } from "./browser-challenge";
 import { BrowserInputHold, type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
@@ -33,11 +37,25 @@ const EVALUATION_NAVIGATION_STOPPED =
   "Browser evaluate timed out after the script ran: the page that it opened did not arrive in time, so the tab still shows the previous page. Check the page before you run the script again.";
 const PAINT_NUDGE_FIRST_MS = 250;
 const PAINT_NUDGE_LONGEST_MS = 2_000;
-const PAINT_NUDGES_IN_FLIGHT = 2;
+const PAINT_NUDGES_IN_FLIGHT = 1;
+const PAINT_NUDGE_AREA = { x: 0, y: 0, width: 1, height: 1 };
 const NUDGES_UNDRAWN_PAGES = process.platform === "darwin" || process.platform === "win32";
 const paintNudgesInFlight = new WeakMap<WebContents, number>();
 const SILENT_PAGE_ADVICE =
   "The page does not answer because a script on it keeps running. Reload the tab with navigate direction=reload, which ends the stuck page first, or close the tab.";
+
+const logger = createOpenBotLogger("browser-tab-operations");
+
+const failWhenTabCloses =
+  (tab: BrowserHostTab) =>
+  <A>(operation: Effect.Effect<A, BrowserOperationError>): Effect.Effect<A, BrowserOperationError> =>
+    operation.pipe(
+      Effect.catchDefect((defect) => {
+        if (!tab.closing && !tab.contents.isDestroyed()) return Effect.die(defect);
+        logger.info("A browser tab closed during an operation.", { tabId: tab.id, error: toLogValue(defect) });
+        return Effect.fail(browserFailure(new Error("Browser tab was closed.")));
+      }),
+    );
 
 export const BrowserToolHold = Context.Reference<(tabId: string) => boolean>("openbot/BrowserToolHold", {
   defaultValue: () => () => false,
@@ -54,6 +72,11 @@ export const BrowserDialogTurn = Context.Reference<BrowserDialogOwner | undefine
 export const BrowserSiteMemories = Context.Reference<
   { turnId: string; recall: (hostname: string) => BrowserSiteMemory[] } | undefined
 >("openbot/BrowserSiteMemories", { defaultValue: () => undefined });
+
+export const BrowserTabConnection = Context.Reference<(tab: BrowserHostTab) => BrowserConnection | null>(
+  "openbot/BrowserTabConnection",
+  { defaultValue: () => () => null },
+);
 
 export interface DialogTabResult {
   tabId: string;
@@ -119,6 +142,7 @@ export const enqueueTabOperation = Effect.fn("BrowserTab.enqueue")(function* <A>
           active = yield* Effect.forkIn(
             browserSync(() => operation(tab, (work) => drains.push(work))).pipe(
               Effect.flatten,
+              failWhenTabCloses(tab),
               Effect.provideService(BrowserInputHold, () =>
                 heldByUser(tab.id) ? new BrowserUserControlHeld(tab.id) : null,
               ),
@@ -206,6 +230,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
 ) {
   const heldByUser = yield* BrowserToolHold;
   const siteMemories = yield* BrowserSiteMemories;
+  const tabConnection = yield* BrowserTabConnection;
   const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
   const read = (readRevision: number) =>
     Effect.gen(function* () {
@@ -260,7 +285,10 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
   const clickOffer = tab.challengeClick?.document === tab.documents ? tab.challengeClick : undefined;
   if (clickOffer && !clickOffer.waited) {
     clickOffer.waited = true;
-    yield* waitWhile((challenge) => challenge.kind !== "block" && !challenge.puzzle, CHALLENGE_CLICK_WAIT_MS);
+    yield* waitWhile(
+      (challenge) => challenge.kind !== "block" && !challenge.puzzle && challenge.vendor !== PICTURE_VENDOR,
+      CHALLENGE_CLICK_WAIT_MS,
+    );
   }
   if (!clickOffer && current.result.challenge?.vendor === "turnstile" && current.result.challenge.checkbox)
     yield* waitWhile((challenge) => challenge.vendor === "turnstile" && !challenge.puzzle, TURNSTILE_SELF_PASS_MS);
@@ -277,7 +305,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
           ? priorWaitMs
           : 0;
     const checking = CHALLENGE_WAIT_MS - sharedWaitMs > CHALLENGE_POLL_MS;
-    const detected = result.challenge;
+    const detected = result.challenge?.answered ? null : result.challenge;
     const origin = URL.canParse(result.snapshot.url) ? new URL(result.snapshot.url).origin : "";
     if (detected) tab.checkOrigin = origin;
     else delete tab.checkOrigin;
@@ -299,12 +327,17 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       checking,
       clickOnce,
       afterTakeover,
+      tabConnection(tab),
     );
-    if (!detected) tab.triedCheckOrigin = undefined;
+    if (!result.challenge) tab.triedCheckOrigin = undefined;
+    else if (result.challenge.answered) tab.triedCheckOrigin = origin;
     tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
+    tab.untriedPicture = detected?.vendor === PICTURE_VENDOR;
     if (challenge) result.snapshot.challenge = challenge;
-    else if (tab.httpSignIn) {
-      result.snapshot.challenge = httpSignInChallenge();
+    else if (tab.httpSignIn || tab.insecureHttpSignIn) {
+      result.snapshot.challenge = tab.httpSignIn
+        ? httpSignInChallenge(tab.httpSignIn.held !== undefined)
+        : insecureHttpSignInChallenge();
       delete result.snapshot.emptyPageNote;
     }
   }
@@ -378,18 +411,19 @@ export const readActionStatus: ActionResultReader<BrowserActionStatus> = Effect.
 
 function nudgePaint(tab: BrowserHostTab): void {
   const contents = tab.contents;
-  if (tab.closing || contents.isDestroyed()) return;
+  if (tab.closing || contents.isDestroyed() || tab.engine.hasActiveScreencast) return;
   const inFlight = paintNudgesInFlight.get(contents) ?? 0;
   if (inFlight >= PAINT_NUDGES_IN_FLIGHT) return;
   paintNudgesInFlight.set(contents, inFlight + 1);
   const settled = () => paintNudgesInFlight.set(contents, (paintNudgesInFlight.get(contents) ?? 1) - 1);
-  contents.capturePage().then(settled, settled);
+  contents.capturePage(PAINT_NUDGE_AREA).then(settled, settled);
 }
 
 const keepPageDrawing = (tab: BrowserHostTab, delayMs = PAINT_NUDGE_FIRST_MS): Effect.Effect<never> =>
   Effect.sleep(delayMs).pipe(
     Effect.andThen(
       Effect.suspend(() => {
+        if (tab.closing || tab.contents.isDestroyed() || tab.engine.hasActiveScreencast) return Effect.never;
         nudgePaint(tab);
         return keepPageDrawing(tab, Math.min(delayMs * 2, PAINT_NUDGE_LONGEST_MS));
       }),
@@ -397,7 +431,7 @@ const keepPageDrawing = (tab: BrowserHostTab, delayMs = PAINT_NUDGE_FIRST_MS): E
   );
 
 function keepDrawnDuring<A, E>(tab: BrowserHostTab, wait: Effect.Effect<A, E>): Effect.Effect<A, E> {
-  return NUDGES_UNDRAWN_PAGES ? Effect.raceFirst(wait, keepPageDrawing(tab)) : wait;
+  return NUDGES_UNDRAWN_PAGES && !tab.engine.hasActiveScreencast ? Effect.raceFirst(wait, keepPageDrawing(tab)) : wait;
 }
 
 export const boundEngineOperation = Effect.fn("BrowserTab.boundOperation")(function* <A>(
@@ -482,6 +516,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
           const timeoutMessage = `Browser ${action} timed out.`;
           let actionRecorded = false;
           let dispatched = false;
+          let documentAtClick: number | undefined;
           let cancellationConfirmed = false;
           let pageKeepsLoading = false;
           let pageSettled = false;
@@ -503,6 +538,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                   deadline,
                   () => {
                     dispatched = true;
+                    if (action === "click") documentAtClick = tab.engine.documentGeneration;
                   },
                   () => {
                     pageKeepsLoading = true;
@@ -571,7 +607,14 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                     const cause = error instanceof TimeoutError ? error : error.cause;
                     if (!isTimeoutError(cause)) return yield* browserFailure(cause);
                     stalledSettle = settle;
-                    if (tab.contents.isLoading()) yield* tab.engine.stopLoading().pipe(Effect.ignore);
+                    if (!tab.contents.isLoading()) return;
+                    if (
+                      documentAtClick !== undefined &&
+                      tab.engine.documentArrived &&
+                      tab.engine.documentGeneration > documentAtClick
+                    )
+                      pageKeepsLoading = true;
+                    else yield* tab.engine.stopLoading().pipe(Effect.ignore);
                   }),
                 ),
               );
@@ -596,8 +639,10 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
             actionRecorded = true;
             return yield* readResult(tab, keepQueueBlocked, timeoutMessage);
           }).pipe(
+            failWhenTabCloses(tab),
             Effect.onInterrupt(() =>
               Effect.sync(() => {
+                if (action === "click") pageKeepsLoading = false;
                 cancellationConfirmed = tab.engine.cancelPendingCommands();
                 if (cancellationConfirmed) completion.interruptUnsafe();
                 keepQueueBlocked(Fiber.await(completion));
@@ -836,6 +881,7 @@ export const runTabFillFields = Effect.fn("BrowserTab.fillFields")(function* (
       active.diagnostics.action({ action: "fill_fields", outcome: "error", detail });
     };
     return run.pipe(
+      failWhenTabCloses(active),
       Effect.onInterrupt(() => Effect.sync(() => reportError("interrupted"))),
       Effect.match({
         onFailure(error) {

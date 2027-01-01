@@ -22,11 +22,12 @@ import {
   RequestTimeoutError,
   reportsMissingClaudeSession,
 } from "../agent-client";
-import { AppServerError } from "../app-server-client";
+import { AppServerError, codexMcpConnectionClosed } from "../app-server-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import {
   bridgedToolName,
+  calledToolName,
   type DynamicToolCallParams,
   getArray,
   getRecord,
@@ -39,6 +40,7 @@ import {
 import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_UNREADABLE_HISTORY,
+  isContextTooSmallFailure,
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
@@ -115,7 +117,7 @@ export function codexRunningTurnId(error: unknown): string | null {
   return /^expected active turn id \S+ but found (\S+)$/.exec(error.message)?.[1] ?? null;
 }
 
-const MISSING_CODEX_HISTORY = [/thread not found:|\bno rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
+const MISSING_CODEX_HISTORY = [/thread not found:|\bno (?:archived )?rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
 
 function isCodexUnconfiguredThreadProvider(error: AppServerError): boolean {
   return (
@@ -185,6 +187,10 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
+function isIncompleteToolCall(message: string): boolean {
+  return /\bMissing namespace for function_call\b/i.test(message);
+}
+
 export function isCodexCompactionError(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && message.startsWith("Error running remote compact task:");
 }
@@ -222,7 +228,7 @@ function isCodexRefusedAudio(provider: AgentProvider, message: string): boolean 
 function isCodexUnreadableAudio(provider: AgentProvider, message: string): boolean {
   return (
     provider === "codex" &&
-    /\b(?:couldn['’]?t|could not|can(?:not|['’]?t)|unable to) (?:read|process|decode) (?:the |this )?audio input\b/i.test(
+    /\b(?:couldn['’]?t|could not|can(?:not|['’]?t)|unable to) (?:read|process|decode) (?:the |this )?audio input\b|\bremove or replace the affected audio attachment\b/i.test(
       message,
     )
   );
@@ -272,6 +278,10 @@ function isUnreadableAntigravityHistory(provider: AgentProvider, message: string
   return provider === "antigravity" && GEMINI_UNREADABLE_HISTORY.test(message);
 }
 
+export function isUnencodableAntigravityText(provider: AgentProvider, message: string): boolean {
+  return provider === "antigravity" && /\bcontains invalid UTF-8\b/u.test(message);
+}
+
 function isUnsignedAntigravityThinking(provider: AgentProvider, message: string): boolean {
   return (
     provider === "antigravity" &&
@@ -283,6 +293,10 @@ function isUnsignedAntigravityThinking(provider: AgentProvider, message: string)
 
 function isStuckAcpTurn(provider: AgentProvider, message: string): boolean {
   return (provider === "mistral" || provider === "acp") && /\bA turn is already running\b/.test(message);
+}
+
+function isFullVibeSession(provider: AgentProvider, message: string): boolean {
+  return (provider === "mistral" || provider === "acp") && /\bstored JSON document is at capacity\b/.test(message);
 }
 
 function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): boolean {
@@ -350,11 +364,15 @@ function isClaudeContextOverflow(provider: AgentProvider, message: string): bool
 export function isCodexContextOverflow(provider: AgentProvider, message: string, errorInfo: string | null): boolean {
   return (
     provider === "codex" &&
-    (errorInfo === "contextWindowExceeded" || /\bran out of room in the model's context window\b/iu.test(message))
+    (errorInfo === "contextWindowExceeded" ||
+      /\bran out of room in the model's context window\b|\bmaximum context length\b|\bexceeds the context window\b/iu.test(
+        message,
+      ) ||
+      isContextTooSmallFailure(message))
   );
 }
 
-function runsOnPiClient(provider: AgentProvider): boolean {
+export function runsOnPiClient(provider: AgentProvider): boolean {
   return provider === "pi" || isKeyOnlyProvider(provider);
 }
 
@@ -364,6 +382,7 @@ function isPiContextOverflow(provider: AgentProvider, message: string): boolean 
     (classifyFailure(message) === "context_too_long" ||
       isUnreadRequestBody(message) ||
       isCutPiSummary(message) ||
+      isRepeatedPiTruncation(message) ||
       hasNoRoomForReply(message))
   );
 }
@@ -376,6 +395,10 @@ function hasNoRoomForReply(message: string): boolean {
 
 function isCutPiSummary(message: string): boolean {
   return /\bgeneration hit the token cap and the summary is incomplete\b/u.test(message);
+}
+
+function isRepeatedPiTruncation(message: string): boolean {
+  return /^Truncated response recovery failed\b/u.test(message);
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -397,7 +420,7 @@ function mayNotFitWindow({ contextWindow, localServer }: ModelWindow): boolean {
 
 function openCodeCompactionFailure(modelWindow: ModelWindow): string {
   return mayNotFitWindow(modelWindow)
-    ? sourceText("error.provider.opencodeContextTooSmall")
+    ? sourceText("error.provider.contextOverflow")
     : sourceText("error.provider.opencodeCompactionFailed");
 }
 
@@ -415,6 +438,8 @@ export function refusedSessionFailure(
     return sourceText("error.provider.blankHistoryText", { provider: agentProviderName(provider) });
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) });
+  if (isIncompleteToolCall(message))
+    return sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
@@ -437,7 +462,7 @@ export function refusedSessionFailure(
     return sourceText("error.provider.imageUnreadable", { provider: agentProviderName(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: agentProviderName(provider) });
-  if (isRequestBodyLimitDiagnostic(message))
+  if (isRequestBodyLimitDiagnostic(message) || isFullVibeSession(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
     return sourceText("error.provider.opencodeUnreadableContent");
@@ -475,8 +500,14 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
-function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
-  if (provider !== "opencode" || refusedFailure === null) return false;
+export function refusesUnreadableSound(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  return provider === "codex" && refusedFailure === sourceText("error.provider.codexAudioUnreadable");
+}
+
+function isGeneralRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
+  if (refusedFailure === null) return false;
+  if (provider === "grok") return sourceTextValues(refusedFailure, "error.provider.grokRequestRefused") !== null;
+  if (provider !== "opencode") return false;
   return (
     refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
     sourceTextValues(refusedFailure, "error.provider.opencodeRequestRefused") !== null
@@ -486,8 +517,12 @@ function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: strin
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
-    isGeneralOpenCodeRefusal(provider, refusedFailure) ||
+    refusesUnreadableSound(provider, refusedFailure) ||
+    isGeneralRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    refusedFailure === sourceText("error.provider.claudeContextFull") ||
+    refusedFailure === sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) }) ||
+    refusedFailure === sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) }) ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );
@@ -495,13 +530,15 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
 
 const REFUSED_REQUEST_REASON_LIMIT = 150;
 
-export function refusedRequestFailure(message: string): string {
+export function refusedRequestFailure(provider: AgentProvider, message: string): string {
   const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
   const detail = shownFailureDetail(
     reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),
     REFUSED_REQUEST_REASON_LIMIT,
   );
-  return sourceText("error.provider.opencodeRequestRefused", { detail });
+  return provider === "grok"
+    ? sourceText("error.provider.grokRequestRefused", { detail })
+    : sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
 export function isMissingProviderSessionError(error: unknown, provider: AgentProvider): boolean {
@@ -670,10 +707,48 @@ const MCP_CALL_NOT_ABOUT_CONNECTION =
 
 export function codexMcpCallResult(item: DynamicRecord): { server: string; failed: boolean } | null {
   const server = getString(item, "server");
-  if (getString(item, "type") !== "mcpToolCall" || !server) return null;
+  if (getString(item, "type") !== "mcpToolCall" || !server || codexMcpConnectionClosed(item)) return null;
   const failed = getString(item, "status") === "failed";
   if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
   return { server, failed };
+}
+
+const MCP_CHALLENGE_META = "mcp/www_authenticate";
+const CODEX_MCP_KEY_REFUSED = /\bunexpected server response: HTTP 401\b(?![^\n]*(?:session|not initialized))/iu;
+const CLAUDE_MCP_KEY_REFUSED = /^MCP server "[^"]*" rejected the \S+ header in its config\b/u;
+
+export function mcpSavedKeyAnswer(
+  provider: AgentProvider,
+  item: DynamicRecord,
+): { toolName: string; refused: boolean } | null {
+  const toolName = savedKeyToolName(provider, item);
+  if (toolName === null) return null;
+  if (getString(item, "status") === "completed") {
+    const answered = provider === "codex" || Boolean(getString(item, "output")) || item.returnedPicture === true;
+    return answered ? { toolName, refused: false } : null;
+  }
+  const refused = provider === "codex" ? codexMcpKeyRefused(item) : claudeMcpKeyRefused(item);
+  return refused ? { toolName, refused } : null;
+}
+
+function savedKeyToolName(provider: AgentProvider, item: DynamicRecord): string | null {
+  const type = getString(item, "type");
+  if (provider === "codex" && type === "mcpToolCall") {
+    const server = getString(item, "server");
+    return server ? `mcp__${server}__` : null;
+  }
+  const name = provider === "claude" && type === "toolCall" ? getString(item, "name") : null;
+  return name?.startsWith("mcp__") ? name : null;
+}
+
+function codexMcpKeyRefused(item: DynamicRecord): boolean {
+  const challenges = getArray(getRecord(getRecord(item, "result"), "_meta"), MCP_CHALLENGE_META).filter(isString);
+  if (challenges.length > 0) return !challenges.some((challenge) => challenge.includes("insufficient_scope"));
+  return CODEX_MCP_KEY_REFUSED.test(getString(getRecord(item, "error"), "message") ?? "");
+}
+
+function claudeMcpKeyRefused(item: DynamicRecord): boolean {
+  return CLAUDE_MCP_KEY_REFUSED.test(getString(item, "error") ?? "");
 }
 
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
@@ -726,7 +801,7 @@ function acpBridgedTool(item: ThreadItem) {
   if (!call?.named) return undefined;
   const { server, tool, named, input } = call;
   if (named === ACP_TOOL_CALL) {
-    const called = getString(input, "name") ?? getString(input, "tool");
+    const called = calledToolName(input);
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
   return server && tool
@@ -996,6 +1071,24 @@ export function toolResultText(
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
 }
 
+export const WEB_SEARCH_STEP = "web_search";
+
+export function webSearchText(item: ThreadItem, redact: (text: string) => string): string | null {
+  if (item.type !== "webSearch" || toolFailed(item)) return null;
+  const action = getRecord(item, "action");
+  const asked = [getString(item, "query"), getString(action, "url")].find((text) => text?.trim());
+  const results = Array.isArray(item.results) ? item.results : null;
+  const found = (results ?? []).flatMap((result) => {
+    const parts = [getString(result, "title"), getString(result, "url")].filter(Boolean);
+    return parts.length > 0 ? [parts.join(" ")] : [];
+  });
+  const parts = [
+    ...(asked ? [JSON.stringify(asked)] : []),
+    ...(found.length > 0 ? [`found ${found.join("; ")}`] : results?.length === 0 ? ["found nothing"] : []),
+  ];
+  return parts.length > 0 ? boundedResultText(item, [parts.join(": ")], redact) : null;
+}
+
 const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
 
 export const holdsPicture = (parts: unknown): boolean =>
@@ -1042,6 +1135,10 @@ function boundedResultText(
   return tail
     ? `…${text.slice(1 - limit).replace(/^[\uDC00-\uDFFF]/u, "")}`
     : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`;
+}
+
+export function isTimedWait(item: ThreadItem): boolean {
+  return item.type === "sleep";
 }
 
 export function isToolItem(item: ThreadItem): boolean {
@@ -1152,7 +1249,7 @@ function acpCalledToolName(item: ThreadItem): string | null {
   const name = acpMcpToolName(item);
   if (!name || !ACP_OPENBOT_TOOL_CALL.test(name)) return name;
   const input = acpCall(item)?.input;
-  const called = getString(input, "name") ?? getString(input, "tool");
+  const called = calledToolName(input);
   return called ? qualifiedToolName(called) : null;
 }
 

@@ -95,6 +95,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "צבעי צ'אטים אינם נתמכים בחיבור הזה.",
   "error.team.routineRunPlaceUnsupported": "החיבור הזה אינו יכול לשנות היכן שגרה רצה.",
   "error.team.routinePauseReasonsUnsupported": "החיבור הזה אינו יכול להציג מדוע שגרה מושהית.",
+  "error.team.routineFailureHoldsUnsupported": "החיבור הזה אינו יכול להציג אילו שגרות OpenBot האט או השהה.",
   "error.team.activeQueuesUnsupported": "חיבור זה לא יכול להציג את התורים של כל הסוכנים.",
   "error.team.routinesOnceUnsupported": "החיבור הזה אינו יכול לשמור שגרות חד-פעמיות.",
   "error.team.routineRunCommandUnsupported": "החיבור הזה אינו יכול לתת את פקודת ההרצה של שגרה.",
@@ -135,6 +136,7 @@ export const messages = {
   "error.team.liveVoiceUnsupported": "השרת הזה אינו תומך בקול החי של Codex. יש לעדכן את OpenBot במחשב שמריץ אותו.",
   "error.team.geminiLiveVoiceUnsupported":
     "השרת הזה אינו תומך בקול החי של Gemini. יש לעדכן את OpenBot במחשב שמריץ אותו.",
+  "error.team.layeredVoiceUnsupported": "השרת הזה לא תומך בקול המהיר. עדכנו את OpenBot במחשב שמריץ אותו.",
   "error.team.clientComputerUnsupported": "השרת הזה אינו תומך במחשבים משותפים. יש לעדכן את OpenBot במחשב שמריץ אותו.",
   "error.team.clientComputerCommandUnknown": "הסוכן כבר לא ממתין לפעולה הזו במחשב שלך.",
   "error.team.routineFlowsUnsupported": "השרת הזה אינו תומך בתהליכי שגרה. יש לעדכן את OpenBot במחשב שמריץ אותו.",

@@ -139,9 +139,26 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "عندما يوقف حدّ الاستخدام {name} بعد أن يبدأ العمل، يتابع {name} العمل نفسه على أول نموذج متاح في الترتيب. ويعود إلى {model} عند انتهاء الحد، أو بعد 10 دقائق من خطأ المزوّد.",
+  "agentSettings.backupModels.copy": "نسخ إلى الوكلاء على {model}",
+  "agentSettings.backupModels.copyTitle": {
+    zero: "النسخ إلى {count} وكيل؟",
+    one: "النسخ إلى {count} وكيل؟",
+    two: "النسخ إلى {count} وكيلين؟",
+    few: "النسخ إلى {count} وكلاء؟",
+    many: "النسخ إلى {count} وكيلًا؟",
+    other: "النسخ إلى {count} وكيل؟",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "يستبدل هذا النماذج الاحتياطية لهؤلاء الوكلاء بقائمة {name}. ولا يتغير نموذجهم الأساسي.",
+  "agentSettings.backupModels.copyConfirm": "نسخ القائمة",
+  "agentSettings.backupModels.copyReading": "جارٍ التحقق من الوكلاء…",
+  "agentSettings.backupModels.copyNone": "لا يحتاج أي وكيل آخر على {model} إلى هذه القائمة.",
+  "agentSettings.backupModels.copyUnread": "تعذّر التحقق من {names}.",
+  "agentSettings.backupModels.copyFailed": "تعذّر النسخ إلى {names}: {reason}",
   "agentSettings.groups.brain": "العقل",
   "agentSettings.groups.knows": "المعرفة",
   "agentSettings.groups.does": "القدرات",
+  "agentSettings.groups.browser": "المتصفح",
   "agentSettings.groups.rules": "القواعد",
   "agentSettings.saveFailed": "تعذّر حفظ إعدادات الوكيل.",
   "agentSettings.voice.title": "الصوت",
@@ -186,6 +203,7 @@ export const messages = {
   "agentSettings.avatar.style": "نمط الصورة الرمزية",
   "agentSettings.avatar.stylePlush": "قطيفة",
   "agentSettings.avatar.styleFlat": "مسطّح",
+  "agentSettings.avatar.styleGlow": "متوهّج",
   "agentSettings.avatar.shapes": "أشكال الصورة الرمزية",
   "agentSettings.avatar.shapeOption": "الشكل {number}",
   "agentSettings.avatar.eyes": "العينان",
@@ -323,9 +341,21 @@ export const messages = {
   "agentSettings.automation.title": "البرامج النصية المحلية",
   "agentSettings.automation.description":
     "السماح للبرامج النصية على المضيف بإرسال الرسائل وتشغيل المهام الدورية والإجابة عن الأسئلة وقبول الموافقات أو رفضها",
+  "agentSettings.automation.levelOff": "متوقف",
+  "agentSettings.automation.levelView": "للعرض فقط",
+  "agentSettings.automation.levelFull": "كامل",
+  "agentSettings.automation.noteOff": "لا يمكن للسكربتات المحلية رؤية هذا الوكيل أو التحكم فيه.",
+  "agentSettings.automation.noteView":
+    "يمكن للسكربتات المحلية قراءة اسم هذا الوكيل وصورته وحالته فقط، ولا يمكنها إرسال الرسائل أو تشغيل المهام الدورية أو قبول الموافقات.",
+  "agentSettings.automation.noteFull":
+    "يمكن للسكربتات المحلية قراءة الحالة والصورة، وإرسال الرسائل، وتشغيل المهام الدورية، والإجابة عن الأسئلة، وقبول الموافقات أو رفضها.",
   "agentSettings.agentNewChat.title": "الوكيل يبدأ دردشات جديدة",
   "agentSettings.agentNewChat.description":
     "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا. يمكن للوكلاء الآخرين أيضًا بدء دردشة جديدة له.",
+  "agentSettings.autoContinue.title": "متابعة العمل غير المكتمل",
+  "agentSettings.autoContinue.description":
+    "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
+  "agentSettings.compactionSize.provider": "مثل المزوّد",
   "agentSettings.quickAcknowledgement.title": "عرض الخطة قبل المهام الطويلة",
   "agentSettings.quickAcknowledgement.description": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "agentSettings.emailSendWithoutAsking.title": "إرسال البريد دون سؤال",
@@ -364,6 +394,17 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "أدخل عنوان خادم يبدأ بـ http:// أو https://.",
   "agentSettings.memorySource.bankInvalid": "أدخل اسمًا أقصر لبنك الذاكرة.",
   "agentSettings.memorySource.readFailed": "تعذّرت قراءة إعداد الذاكرة.",
+  "agentSettings.browserComputer.label": "التصفح عبر حاسوبي",
+  "agentSettings.browserComputer.memberLabel": "التصفح عبر حاسوب أحد الأعضاء",
+  "agentSettings.browserComputer.off":
+    "يتصفح الوكلاء من الخادم. شغّل هذا الخيار ليتصفح كل الوكلاء على هذا الخادم عبر اتصال الإنترنت لهذا الحاسوب ما دام OpenBot مفتوحًا.",
+  "agentSettings.browserComputer.online": "{computer} متصل. يتصفح كل الوكلاء على هذا الخادم عبره.",
+  "agentSettings.browserComputer.offline": "{computer} غير متصل. يتصفح الوكلاء من الخادم حتى يتصل مرة أخرى.",
+  "agentSettings.browserComputer.desktopOnly":
+    "يتصفح الوكلاء من الخادم. لاستخدام حاسوبك بدلًا من ذلك، شغّل هذا الخيار في تطبيق OpenBot لسطح المكتب.",
+  "agentSettings.browserComputer.ownProxy":
+    "لملف تعريف المتصفح هذا وكيل بروكسي خاص به، {proxy}. وهو لا يستخدم الحاسوب.",
+  "agentSettings.browserComputer.failed": "تعذّر تغيير اتصال المتصفح.",
   "agentSettings.browserProfile.label": "ملف تعريف المتصفح",
   "agentSettings.browserProfile.shared": "مشترك",
   "agentSettings.browserProfile.agent": "هذا الوكيل فقط",

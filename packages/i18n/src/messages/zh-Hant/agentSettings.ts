@@ -101,9 +101,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "當 {name} 開始工作後因用量上限而中斷，{name} 會在順序中第一個可用的模型上繼續同一項工作。上限解除後，或供應商出錯 10 分鐘後，會切回 {model}。",
+  "agentSettings.backupModels.copy": "複製到使用 {model} 的智慧體",
+  "agentSettings.backupModels.copyTitle": { other: "複製到 {count} 個智慧體？" },
+  "agentSettings.backupModels.copyDescription":
+    "這會用 {name} 的清單替換這些智慧體的備用模型。它們自己的模型不會改變。",
+  "agentSettings.backupModels.copyConfirm": "複製清單",
+  "agentSettings.backupModels.copyReading": "正在檢查智慧體…",
+  "agentSettings.backupModels.copyNone": "沒有其他使用 {model} 的智慧體需要此清單。",
+  "agentSettings.backupModels.copyUnread": "無法檢查 {names}。",
+  "agentSettings.backupModels.copyFailed": "無法複製到 {names}：{reason}",
   "agentSettings.groups.brain": "大腦",
   "agentSettings.groups.knows": "知識",
   "agentSettings.groups.does": "行動",
+  "agentSettings.groups.browser": "瀏覽器",
   "agentSettings.groups.rules": "規則",
   "agentSettings.saveFailed": "儲存助手設定失敗。",
   "agentSettings.voice.title": "聲音",
@@ -148,6 +158,7 @@ export const messages = {
   "agentSettings.avatar.style": "頭像風格",
   "agentSettings.avatar.stylePlush": "毛絨",
   "agentSettings.avatar.styleFlat": "扁平",
+  "agentSettings.avatar.styleGlow": "光暈",
   "agentSettings.avatar.shapes": "頭像形狀",
   "agentSettings.avatar.shapeOption": "形狀 {number}",
   "agentSettings.avatar.eyes": "眼睛",
@@ -253,9 +264,21 @@ export const messages = {
   "agentSettings.automation.title": "本機指令碼",
   "agentSettings.automation.description":
     "允許主機上的指令碼傳送訊息、執行自動化任務、回答問題，以及接受或拒絕批准請求",
+  "agentSettings.automation.levelOff": "關閉",
+  "agentSettings.automation.levelView": "僅檢視",
+  "agentSettings.automation.levelFull": "完全",
+  "agentSettings.automation.noteOff": "本機指令碼無法檢視或控制該助手。",
+  "agentSettings.automation.noteView":
+    "本機指令碼只能讀取該助手的名稱、頭像和狀態，不能傳送訊息、執行自動化任務或同意審批。",
+  "agentSettings.automation.noteFull":
+    "本機指令碼可以讀取狀態和頭像、傳送訊息、執行自動化任務、回答問題，以及同意或拒絕審批。",
   "agentSettings.agentNewChat.title": "助手自行開啟新對話",
   "agentSettings.agentNewChat.description":
     "當對話變長時，允許助手開啟新對話。它會先儲存筆記。其他助手也可以為它開啟新對話。",
+  "agentSettings.autoContinue.title": "繼續未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回覆後，OpenBot 會檢查請求是否已完成，並可能再次啟動助手。關閉後，助手會在回覆後停止。",
+  "agentSettings.compactionSize.provider": "與供應商相同",
   "agentSettings.quickAcknowledgement.title": "長任務開始前先顯示計劃",
   "agentSettings.quickAcknowledgement.description": "長任務開始前，助手會先顯示計劃。",
   "agentSettings.emailSendWithoutAsking.title": "無需詢問即可傳送郵件",
@@ -294,6 +317,16 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "請輸入 http:// 或 https:// 伺服器地址。",
   "agentSettings.memorySource.bankInvalid": "請輸入更短的記憶庫名稱。",
   "agentSettings.memorySource.readFailed": "無法讀取記憶設定。",
+  "agentSettings.browserComputer.label": "透過我的電腦瀏覽",
+  "agentSettings.browserComputer.memberLabel": "透過成員的電腦瀏覽",
+  "agentSettings.browserComputer.off":
+    "助手目前從伺服器瀏覽。開啟後，只要 OpenBot 處於開啟狀態，此伺服器上的所有助手都會透過這台電腦的網路連線瀏覽。",
+  "agentSettings.browserComputer.online": "{computer}已線上。此伺服器上的所有助手都透過它瀏覽。",
+  "agentSettings.browserComputer.offline": "{computer}已離線。在它重新線上之前，助手會從伺服器瀏覽。",
+  "agentSettings.browserComputer.desktopOnly":
+    "助手目前從伺服器瀏覽。如需改用你的電腦，請在 OpenBot 桌面應用中開啟此選項。",
+  "agentSettings.browserComputer.ownProxy": "此瀏覽器設定檔有自己的代理 {proxy}，不使用該電腦。",
+  "agentSettings.browserComputer.failed": "更改瀏覽器連線失敗。",
   "agentSettings.browserProfile.label": "瀏覽器設定檔",
   "agentSettings.browserProfile.shared": "共用",
   "agentSettings.browserProfile.agent": "僅此助手",
