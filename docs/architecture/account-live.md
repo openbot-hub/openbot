@@ -31,7 +31,7 @@ socket, a change shows in about 1 s, and the timers run once an hour as a fallba
 | Mobile | `apps/mobile/src/features/auth/model/mobile-account-live.ts`, `mobile-session-context.tsx` |
 | Presence router (known host, `online` spread) | `packages/team-client/src/account-live-presence.ts` |
 | Presence in the clients | `src/main/remote-server-manager.ts`, `src/main/remote-server-event-stream.ts`, `web-host-connections.ts`, `packages/team-client/src/remote-recovery.ts`, `apps/mobile/src/features/workspace/context/mobile-workspace-context.tsx` |
-| Session truth copy (shadow, off in production) | [session-truth.md](session-truth.md) |
+| Session truth copy | [session-truth.md](session-truth.md) |
 | E2E | `apps/auth-api/scripts/account-live-e2e.ts` (`bun run test:account-live`), `scripts/account-live-presence-client-e2e.ts` (`bun run test:account-live-presence-client`) |
 
 ## Flow
@@ -378,9 +378,9 @@ Changes that delete the copy:
   host deletion already notify each active member, so they do not add this notice a second time. An
   accepted owner transfer notifies the old and the new owner, and with the mode on also each other
   active member in the same batch: the new auth epoch and the member limit of the new owner are in
-  their list. An invitation
-  accept, a join by company sign-in and a membership change notify only the member whose list
-  changes, so they do not notify each member of the host.
+  their list. An invitation accept, a join by company sign-in and a membership change notify the affected
+  member and the host owner (whose personal-credit eligibility can change), so they do not notify each
+  other member of the host.
 
 Revoke rule: a removed member must lose the host in 130 s or less. A removal sends a notice, so the
 next list does not show the host. When the notice does not arrive, the copy is too old after 120 s
@@ -401,8 +401,9 @@ status and code. The object marks a failed reply as `overloaded` when its D1 had
 retry did not fix. The route then records the overload in its own isolate, so the 500 answer gets
 `Retry-After`.
 
-The response body does not change. The socket `hosts-request` path and the browser route
-`/api/browser/v2/remote/hosts` do not use the copy yet.
+The response body does not change. The browser route `/api/browser/v2/remote/hosts`, the live socket
+`hosts-request` path (when `HOST_LIST_COPY_MODE` is `on`), and credit server-wallet reads
+(`AccountLive.serverWallets`) also use the copy.
 
 Switch and rollback: `HOST_LIST_COPY_MODE` is `on` in production from 2026-12-06, and `off` in
 `env.preview` and in `env.test`. It needs the `ACCOUNT_LIVE` binding. To roll back, set it to

@@ -2,6 +2,7 @@ import type { TranslatedLocale } from "@openbot/i18n";
 import type { WhatsNewRelease } from "@openbot/ui/features/updates/whats-new";
 import { z } from "zod";
 import arUrl from "./whats-new/ar.json?url&no-inline";
+import csUrl from "./whats-new/cs.json?url&no-inline";
 import deUrl from "./whats-new/de.json?url&no-inline";
 import esUrl from "./whats-new/es.json?url&no-inline";
 import frUrl from "./whats-new/fr.json?url&no-inline";
@@ -16,6 +17,7 @@ import ptUrl from "./whats-new/pt.json?url&no-inline";
 import ruUrl from "./whats-new/ru.json?url&no-inline";
 import thUrl from "./whats-new/th.json?url&no-inline";
 import trUrl from "./whats-new/tr.json?url&no-inline";
+import uzUrl from "./whats-new/uz.json?url&no-inline";
 import zhUrl from "./whats-new/zh.json?url&no-inline";
 import zhHantUrl from "./whats-new/zh-Hant.json?url&no-inline";
 import { releaseVersion } from "./whats-new-history";
@@ -23,6 +25,7 @@ import notesUrl from "./whats-new-releases.json?url&no-inline";
 
 const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
   ar: arUrl,
+  cs: csUrl,
   de: deUrl,
   es: esUrl,
   fr: frUrl,
@@ -37,6 +40,7 @@ const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
   ru: ruUrl,
   th: thUrl,
   tr: trUrl,
+  uz: uzUrl,
   zh: zhUrl,
   "zh-Hant": zhHantUrl,
 };

@@ -17,6 +17,8 @@ import {
   type ClientComputerPlatform,
   type ClientComputerPresence,
   type ClientComputerResult,
+  type ClientComputerUnattended,
+  clientComputerAllowsUnattended,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Fiber, Semaphore } from "effect";
 import { ClientComputerFailed } from "../backend/agent/client-computer-tools";
@@ -45,6 +47,7 @@ export interface ClientComputerApprovalRequest {
   serverName: string;
   agentName: string;
   command: ClientComputerCommand;
+  unattended: boolean;
 }
 
 export interface ClientComputerDevice {
@@ -60,6 +63,7 @@ export interface ClientComputerServers {
   renameComputer(name: string): Effect.Effect<void, Error>;
   sharedServerIds(): readonly string[];
   access(serverId: string): ClientComputerAccess | null;
+  unattended(serverId: string): ClientComputerUnattended | null;
   computerUseHost(serverId: string): boolean;
   serverName(serverId: string): string;
   post(serverId: string, route: string, body: unknown): Effect.Effect<void, Error>;
@@ -86,10 +90,14 @@ function errorCode(cause: unknown): string | undefined {
   return cause instanceof Error && "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
 }
 
-function ioFailure(cause: unknown, subject: string): ClientComputerFailed {
+function refusedBySystem(subject: string): string {
+  return `The action was allowed and no approval request is waiting, but the system of that computer refused access to ${subject}. Tell the person this. The permissions of the file or folder, or security software, can be the cause.`;
+}
+
+function ioFailure(cause: unknown, subject: string, refused = subject): ClientComputerFailed {
   const code = errorCode(cause);
   if (code === "ENOENT") return failed("not-found", subject);
-  if (code === "EACCES" || code === "EPERM") return failed("failed", `No permission: ${subject}`);
+  if (code === "EACCES" || code === "EPERM") return failed("failed", refusedBySystem(refused));
   if (code === "EISDIR") return failed("failed", `${subject} is a folder. Use list_directory.`);
   return failed("failed", causeText(cause));
 }
@@ -135,10 +143,10 @@ function cleanText(value: string): string {
   return result;
 }
 
-function capText(value: string, limit = TEXT_LIMIT_BYTES): string {
+function capText(value: string): string {
   const bytes = Buffer.from(value, "utf8");
-  if (bytes.length <= limit) return value;
-  const half = Math.floor(limit / 2);
+  if (bytes.length <= TEXT_LIMIT_BYTES) return value;
+  const half = Math.floor(TEXT_LIMIT_BYTES / 2);
   const omitted = bytes.length - half * 2;
   return `${bytes.subarray(0, half).toString("utf8")}\n[${omitted} bytes left out]\n${bytes.subarray(bytes.length - half).toString("utf8")}`;
 }
@@ -237,6 +245,7 @@ function runShell(
   timeoutMs: number,
 ): Effect.Effect<RunOutcome, ClientComputerFailed> {
   const shell = shellCommand(machine);
+  const startFailure = (cause: unknown) => ioFailure(cause, shell.file, `${shell.file} or the folder ${cwd}`);
   return Effect.callback<RunOutcome, ClientComputerFailed>((resume) => {
     let child: ChildProcess;
     try {
@@ -248,7 +257,7 @@ function runShell(
         windowsHide: true,
       });
     } catch (cause) {
-      resume(Effect.fail(ioFailure(cause, shell.file)));
+      resume(Effect.fail(startFailure(cause)));
       return;
     }
     const output = new OutputCapture();
@@ -269,7 +278,7 @@ function runShell(
     };
     child.once("error", (cause) => {
       clearTimeout(deadline);
-      resume(Effect.fail(ioFailure(cause, shell.file)));
+      resume(Effect.fail(startFailure(cause)));
     });
     child.once("close", finish);
     child.once("exit", (code, signal) => {
@@ -375,6 +384,14 @@ type ClientComputerDeviceCommand = Exclude<
   { kind: "rename" } | { kind: "computer_use" } | { kind: "computer_tools" }
 >;
 
+function approvalKey(event: ClientComputerCommandEvent): string {
+  return event.unattended ? unattendedApprovalKey(event.agentId) : event.agentId;
+}
+
+function unattendedApprovalKey(agentId: string): string {
+  return `${agentId}\nunattended`;
+}
+
 function runKey(serverId: string, id: string): string {
   return `${serverId}\n${id}`;
 }
@@ -436,6 +453,12 @@ function answerFor(id: string, exit: ClientComputerResult | ClientComputerFailed
   return { id, ok: true, result: exit };
 }
 
+interface RunningCommand {
+  serverId: string;
+  unattendedAgentId: string | null;
+  fiber: Fiber.Fiber<void>;
+}
+
 export class ClientComputerClient {
   readonly #servers: ClientComputerServers;
   readonly #device: ClientComputerDevice;
@@ -443,7 +466,7 @@ export class ClientComputerClient {
   readonly #computerUse: RemoteComputerUse | null;
   readonly #sent = new Map<string, string>();
   readonly #allowed = new Map<string, Set<string>>();
-  readonly #running = new Map<string, { serverId: string; fiber: Fiber.Fiber<void> }>();
+  readonly #running = new Map<string, RunningCommand>();
   readonly #approvalTurn = Semaphore.makeUnsafe(1);
   readonly #refresh: ReturnType<typeof setInterval>;
   #disposed = false;
@@ -475,11 +498,15 @@ export class ClientComputerClient {
     }
     if (this.#running.has(key)) return;
     const fiber = Effect.runFork(this.#handle(serverId, event));
-    this.#running.set(key, { serverId, fiber });
+    this.#running.set(key, { serverId, unattendedAgentId: event.unattended ? event.agentId : null, fiber });
     fiber.addObserver(() => {
       if (this.#running.get(key)?.fiber === fiber) this.#running.delete(key);
     });
   };
+
+  hasRunningCommands(): boolean {
+    return this.#running.size > 0;
+  }
 
   dispose(): void {
     if (this.#disposed) return;
@@ -501,6 +528,7 @@ export class ClientComputerClient {
   #info(serverId: string, access: ClientComputerAccess): ClientComputerInfo | null {
     const platform = computerPlatform(this.#machine.platform);
     if (platform === null) return null;
+    const unattended = this.#servers.unattended(serverId);
     return {
       id: this.#servers.computerId().slice(0, CLIENT_COMPUTER_LIMITS.computerId),
       name: this.#servers.computerName().slice(0, CLIENT_COMPUTER_LIMITS.name),
@@ -509,6 +537,7 @@ export class ClientComputerClient {
       shell: shellCommand(this.#machine).name.slice(0, CLIENT_COMPUTER_LIMITS.shell),
       access,
       ...(this.#computerUseOn(serverId) ? { computerUse: true as const } : {}),
+      ...(unattended === null ? {} : { unattended }),
     };
   }
 
@@ -523,6 +552,7 @@ export class ClientComputerClient {
       const access = this.#servers.access(serverId);
       const computer = access === null ? null : this.#info(serverId, access);
       if (computer === null) continue;
+      this.#endUnattended(serverId, computer.unattended);
       const presence: ClientComputerPresence = { sharing: true, computer };
       const body = JSON.stringify(presence);
       if (!refresh && this.#sent.get(serverId) === body) continue;
@@ -549,6 +579,29 @@ export class ClientComputerClient {
       this.#stopSharing(serverId);
       Effect.runFork(this.#post(serverId, CLIENT_COMPUTER_ROUTES.presence, { sharing: false }));
     }
+  }
+
+  #endUnattended(serverId: string, unattended: ClientComputerUnattended | undefined): void {
+    if (unattended === "all") return;
+    const kept = new Set(unattended?.map(unattendedApprovalKey));
+    const allowed = this.#allowed.get(serverId);
+    for (const key of [...(allowed ?? [])])
+      if (key.endsWith(unattendedApprovalKey("")) && !kept.has(key)) allowed?.delete(key);
+    for (const [key, { serverId: owner, unattendedAgentId }] of [...this.#running])
+      if (
+        owner === serverId &&
+        unattendedAgentId !== null &&
+        !clientComputerAllowsUnattended(unattended, unattendedAgentId)
+      )
+        this.#interrupt(key);
+  }
+
+  #permitted(serverId: string, event: ClientComputerCommandEvent): boolean {
+    if (this.#servers.access(serverId) === null) return false;
+    return (
+      event.unattended !== true ||
+      clientComputerAllowsUnattended(this.#servers.unattended(serverId) ?? undefined, event.agentId)
+    );
   }
 
   #stopSharing(serverId: string): void {
@@ -581,7 +634,7 @@ export class ClientComputerClient {
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
     const self = this;
     return Effect.gen(function* () {
-      if (self.#servers.access(serverId) === null) return yield* failed("not-shared", "");
+      if (!self.#permitted(serverId, event)) return yield* failed("not-shared", "");
       const command = event.command;
       if (command.kind === "computer_tools") {
         const computerUse = yield* self.#computerUseFor(serverId);
@@ -593,11 +646,11 @@ export class ClientComputerClient {
         const refused = computerUse.refusal(agent, command.tool);
         if (refused !== null) return yield* refused;
         yield* self.#approve(serverId, event, deadline);
-        if (self.#servers.access(serverId) === null) return yield* failed("not-shared", "");
+        if (!self.#permitted(serverId, event)) return yield* failed("not-shared", "");
         return yield* computerUse.call(agent, command.tool, command.arguments, deadline);
       }
       yield* self.#approve(serverId, event, deadline);
-      if (self.#servers.access(serverId) === null) return yield* failed("not-shared", "");
+      if (!self.#permitted(serverId, event)) return yield* failed("not-shared", "");
       if (command.kind === "rename") return yield* self.#rename(command.name);
       return yield* runClientComputerCommand(self.#machine, self.#device, command);
     });
@@ -613,7 +666,6 @@ export class ClientComputerClient {
   #computerUseAgent(serverId: string, event: ClientComputerCommandEvent): RemoteComputerUseAgent {
     return {
       serverId,
-      serverName: this.#servers.serverName(serverId),
       agentId: event.agentId,
       agentName: event.agentName,
       agentColor: event.agentColor,
@@ -621,11 +673,11 @@ export class ClientComputerClient {
   }
 
   #preapproved(serverId: string, event: ClientComputerCommandEvent): boolean {
-    if (event.command.kind !== "computer_use")
-      return this.#servers.access(serverId) === "full" || this.#allowed.get(serverId)?.has(event.agentId) === true;
-    const computerUse = this.#computerUse;
-    if (computerUse === null || computerUse.stopped(serverId, event.agentId)) return false;
-    return this.#servers.access(serverId) === "full" || this.#allowed.get(serverId)?.has(event.agentId) === true;
+    if (event.command.kind === "computer_use") {
+      const computerUse = this.#computerUse;
+      if (computerUse === null || computerUse.stopped(serverId, event.agentId)) return false;
+    }
+    return this.#servers.access(serverId) === "full" || this.#allowed.get(serverId)?.has(approvalKey(event)) === true;
   }
 
   #rename(name: string): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
@@ -664,7 +716,7 @@ export class ClientComputerClient {
           if (answer === "deny") return Effect.fail(failed("denied", ""));
           if (answer === "always") {
             const allowed = this.#allowed.get(serverId) ?? new Set<string>();
-            allowed.add(event.agentId);
+            allowed.add(approvalKey(event));
             this.#allowed.set(serverId, allowed);
           }
           return Effect.void;
@@ -684,15 +736,13 @@ export class ClientComputerClient {
         serverName: this.#servers.serverName(serverId),
         agentName: event.agentName,
         command: event.command,
+        unattended: event.unattended === true,
       };
       this.#device.approve(request, controller.signal).then(
         (answer) => {
           clearTimeout(expiry);
           if (!controller.signal.aborted) resume(Effect.succeed(answer));
-          else
-            resume(
-              Effect.fail(this.#servers.access(serverId) === null ? failed("not-shared", "") : failed("timeout", "")),
-            );
+          else resume(Effect.fail(failed(this.#permitted(serverId, event) ? "timeout" : "not-shared", "")));
         },
         () => {
           clearTimeout(expiry);

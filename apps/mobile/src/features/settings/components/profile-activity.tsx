@@ -6,11 +6,12 @@ import {
   heatmapWeeks,
   type ProfileDay,
   type ProfileStats,
+  profileDates,
 } from "@openbot/team-client/profile-stats";
 import { Typography } from "heroui-native";
 import { useMemo, useRef, useState } from "react";
 import { type GestureResponderEvent, Pressable, ScrollView, type ScrollViewInstance, View } from "react-native";
-import Animated, { cubicBezier, Easing, FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { AgentProviderAvatar } from "@/features/agents/components/agent-provider-avatar";
 import { UsageBar, UsageLoading, UsageValue } from "@/features/agents/components/usage-motion";
@@ -19,6 +20,7 @@ import type { ProfileActivity as ProfileActivityState } from "@/features/setting
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { layoutDirection } from "@/shared/lib/text-direction";
 
@@ -27,11 +29,9 @@ const GAP = 3;
 const STEP = CELL + GAP;
 const AVATAR_SIZE = 32;
 const LEVEL_ALPHA = [1, 0.32, 0.55, 0.78, 1] as const;
-const EASING = cubicBezier(0.23, 1, 0.32, 1);
 const CELL_MS = 320;
-const SECTION_EASING = Easing.bezier(0.23, 1, 0.32, 1);
-const SECTION_IN = FadeIn.duration(220).easing(SECTION_EASING);
-const SECTION_OUT = FadeOut.duration(160).easing(SECTION_EASING);
+const SECTION_IN = FadeIn.duration(220).easing(EASE_OUT);
+const SECTION_OUT = FadeOut.duration(160).easing(EASE_OUT);
 const NO_VALUE = "–";
 const BLANK_LINE = "\u00a0";
 
@@ -69,28 +69,9 @@ function placeholderStats(range: { startDate: string; endDate: string }): Profil
 
 const providerName = (value: string) => (isAgentProvider(value) ? agentProviderName(value) : value);
 
-function reportDate(date: string): number {
-  return Date.parse(`${date}T00:00:00Z`);
-}
-
 function useProfileDates() {
   const { t, format } = useText();
-  const long = (date: string) =>
-    format.date(reportDate(date), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  const short = (date: string) => format.date(reportDate(date), { month: "short", day: "numeric", timeZone: "UTC" });
-  return {
-    long,
-    short,
-    month: (date: string) => format.date(reportDate(date), { month: "short", timeZone: "UTC" }),
-    range: (start: string, end: string) =>
-      start === end
-        ? long(end)
-        : t("mobile.settings.profile.tile.range", {
-            start: start.slice(0, 4) === end.slice(0, 4) ? short(start) : long(start),
-            end: long(end),
-          }),
-    weekday: (weekday: number) => format.date(Date.UTC(2023, 0, 1 + weekday), { weekday: "long", timeZone: "UTC" }),
-  };
+  return profileDates(format, (range) => t("mobile.settings.profile.tile.range", range));
 }
 
 function HeatCell({ level, color, empty }: { level: HeatLevel; color: string; empty: string }) {
@@ -105,7 +86,7 @@ function HeatCell({ level, color, empty }: { level: HeatLevel; color: string; em
         opacity: LEVEL_ALPHA[level],
         transitionProperty: ["backgroundColor", "opacity"],
         transitionDuration: reducedMotion ? 0 : CELL_MS,
-        transitionTimingFunction: EASING,
+        transitionTimingFunction: EASE_OUT_CSS,
       }}
     />
   );

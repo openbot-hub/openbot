@@ -21,6 +21,7 @@ import { appStartTime } from "@/features/analytics/startup-timing";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { phoneVpn } from "@/features/support/model/phone-network-capture";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { createReconnectHold } from "@/features/workspace/model/reconnect-hold";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { nativeTransportFailed, useWebViewTeamTransport } from "@/features/workspace/model/team-transport-mode";
 import type { MobileServerSync } from "@/features/workspace/sync/server-sync";
@@ -67,9 +68,10 @@ interface Props {
   hostId: string;
   publicKey: string;
   active: boolean;
+  usedOutsideApp: boolean;
   handover: boolean;
   background: boolean;
-  fullLoad?: boolean;
+  fullLoad: boolean;
   directory: RemoteTeamDirectoryClient;
   sync: MobileServerSync;
   register(hostId: string, handle: ServerConnectionHandle | null): void;
@@ -80,18 +82,20 @@ interface Props {
     failure: RemoteConnectionFailure | null,
     resuming: boolean,
   ): void;
-  onMembershipChanged?(): Promise<void>;
+  onMembershipChanged(): Promise<void>;
   onTeamEvent(hostId: string, event: RemoteTeamEvent): void;
-  onUnavailable?(hostId: string): void;
+  onUnavailable(hostId: string): void;
+  wasRemoved(hostId: string): boolean;
 }
 
 export const ServerConnection = memo(function ServerConnection({
   hostId,
   publicKey,
   active,
+  usedOutsideApp,
   handover,
   background,
-  fullLoad = false,
+  fullLoad,
   directory,
   sync,
   register,
@@ -100,6 +104,7 @@ export const ServerConnection = memo(function ServerConnection({
   onTeamEvent,
   onMembershipChanged,
   onUnavailable,
+  wasRemoved,
 }: Props) {
   const { refreshProfile } = useMobileSession();
   const refreshProfileRef = useRef(refreshProfile);
@@ -136,6 +141,30 @@ export const ServerConnection = memo(function ServerConnection({
     if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, false);
   }, [hostId]);
   useEffect(() => () => clearTimeout(resumeTimer.current), []);
+  const startResume = useCallback(() => {
+    clearTimeout(resumeTimer.current);
+    resuming.current = true;
+    resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
+  }, [endResume]);
+  const usedOutsideAppRef = useRef(usedOutsideApp);
+  usedOutsideAppRef.current = usedOutsideApp;
+  const [reconnectHold] = useState(() =>
+    createReconnectHold(() => {
+      startResume();
+      controller.current?.setActive(activeRef.current);
+    }),
+  );
+  useEffect(() => () => reconnectHold.cancel(), [reconnectHold]);
+  useEffect(() => {
+    if (usedOutsideApp) reconnectHold.end();
+  }, [usedOutsideApp, reconnectHold]);
+  const pauseReconnectWhileInactive = useCallback(() => {
+    if (!activeRef.current || usedOutsideAppRef.current || reconnectHold.held()) return;
+    reconnectHold.startWhileInactive();
+    if (!reconnectHold.held()) return;
+    supportLog.add("info", "connection", `${hostId} reconnects when the app is active again`);
+    controller.current?.setActive(false);
+  }, [hostId, reconnectHold]);
   const quietStartUsed = useRef(false);
   const quietStart = useCallback(() => {
     const last = lastStatus.current;
@@ -146,7 +175,6 @@ export const ServerConnection = memo(function ServerConnection({
     resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
     if (last) onStatusRef.current(hostId, last.status, last.failure, true);
   }, [hostId, endResume]);
-  const attach = useCallback((value: RemoteTeamTransportRef | null) => setClient(value), []);
   const [nativeClient, setNativeClient] = useState<RemoteTeamTransportRef | null>(null);
   const current = nativeClient ?? client;
   const onMembershipChangedRef = useRef(onMembershipChanged);
@@ -181,21 +209,24 @@ export const ServerConnection = memo(function ServerConnection({
         "connection",
         `${hostId} ${update.state}${update.code ? ` (${update.code})` : ""}${update.message ? `: ${update.message}` : ""}${update.reference ? ` [${update.reference}]` : ""}${update.hostOffline ? ", host not on Signal" : ""}${update.resync ? ", resync" : ""}`,
       );
-      if (update.hostOffline && activeRef.current) onUnavailableRef.current?.(hostId);
+      if (update.hostOffline && activeRef.current) onUnavailableRef.current(hostId);
       if (update.state === "online" && update.lostAfterMs !== undefined) lostAfterMs.current = update.lostAfterMs;
       if (update.state === "offline") {
         if (activeRef.current && !backgroundRef.current) analytics.lost(update.reference);
         if (update.code === "session_revoked") {
-          if (activeRef.current) void onMembershipChangedRef.current?.().catch(() => undefined);
+          if (activeRef.current) void onMembershipChangedRef.current().catch(() => undefined);
           else membershipRefreshPending.current = true;
         }
         const error = referencedError(update.message ?? sourceText("error.remote.desktopOffline"), update.reference);
         if (update.code === "protocol_error") controller.current?.suspend(error);
-        else controller.current?.offline(error);
+        else {
+          pauseReconnectWhileInactive();
+          controller.current?.offline(error);
+        }
       }
       if (update.resync) controller.current?.refresh();
     },
-    [hostId, analytics, sync],
+    [hostId, analytics, sync, pauseReconnectWhileInactive],
   );
   const handleSyncEvent = useCallback(
     (id: string, value: unknown) => {
@@ -236,7 +267,7 @@ export const ServerConnection = memo(function ServerConnection({
         switchToWebView("stalled in ICE gathering");
     },
     onPhase: handlePhase,
-    onMembershipChanged: async () => onMembershipChangedRef.current?.(),
+    onMembershipChanged: async () => onMembershipChangedRef.current(),
     onAccountProfileChanged: () => refreshProfileRef.current(),
     onNetworkRestored: handleNetworkRestored,
     onNewPage: handleNewPage,
@@ -261,6 +292,13 @@ export const ServerConnection = memo(function ServerConnection({
     },
     [handleConnectionUpdate],
   );
+  const unmounting = useRef(false);
+  useEffect(() => {
+    unmounting.current = false;
+    return () => {
+      unmounting.current = true;
+    };
+  }, []);
   const nativeTransport = useRef<NativeTeamTransport | null>(null);
   useEffect(() => {
     if (!wantsNative) return;
@@ -280,9 +318,9 @@ export const ServerConnection = memo(function ServerConnection({
     return () => {
       nativeTransport.current = null;
       setNativeClient(null);
-      transport.close();
+      transport.close({ keepsSession: unmounting.current && !wasRemoved(hostId) });
     };
-  }, [wantsNative, nativeForeground, hostId, directory]);
+  }, [wantsNative, nativeForeground, hostId, directory, wasRemoved]);
   useEffect(() => {
     nativeTransport.current?.setActive(active);
   }, [active]);
@@ -339,7 +377,7 @@ export const ServerConnection = memo(function ServerConnection({
             const reference = errorReference(error);
             if (initiatingContext.isCurrent()) {
               finish?.("failed", initiatingContext.stage, reference);
-              onUnavailableRef.current?.(hostId);
+              onUnavailableRef.current(hostId);
             }
             supportLog.add(
               "warn",
@@ -389,7 +427,7 @@ export const ServerConnection = memo(function ServerConnection({
       },
       hostPresenceCleared: () => recovery.hostPresenceCleared(),
     });
-    recovery.setActive(activeRef.current);
+    recovery.setActive(activeRef.current && !reconnectHold.held());
     return () => {
       disposed = true;
       generation.current += 1;
@@ -397,11 +435,12 @@ export const ServerConnection = memo(function ServerConnection({
       controller.current = null;
       register(hostId, null);
     };
-  }, [current, hostId, publicKey, register, load, onStatus, analytics, quietStart]);
+  }, [current, hostId, publicKey, register, load, onStatus, analytics, quietStart, reconnectHold]);
 
   useEffect(() => {
     const returned = active && inactiveSince.current !== null;
     if (!active) {
+      reconnectHold.cancel();
       generation.current += 1;
       analytics.background();
       inactiveSince.current ??= Date.now();
@@ -412,15 +451,14 @@ export const ServerConnection = memo(function ServerConnection({
     } else if (inactiveSince.current !== null) {
       if (resumeOnReturn.current) {
         resumeOnReturn.current = false;
-        resuming.current = true;
-        resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
+        startResume();
         const last = lastStatus.current;
         if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, true);
       }
       if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
       inactiveSince.current = null;
     }
-    controller.current?.setActive(active);
+    controller.current?.setActive(active && !reconnectHold.held());
     const moved = networkMoved.current;
     if (active && moved) {
       networkMoved.current = null;
@@ -430,9 +468,9 @@ export const ServerConnection = memo(function ServerConnection({
     if (returned && (phase === "waiting" || phase === "cooldown")) controller.current?.resume();
     if (active && membershipRefreshPending.current) {
       membershipRefreshPending.current = false;
-      void onMembershipChanged?.().catch(() => undefined);
+      void onMembershipChanged().catch(() => undefined);
     }
-  }, [active, hostId, onMembershipChanged, analytics, endResume]);
+  }, [active, hostId, onMembershipChanged, analytics, startResume, reconnectHold]);
 
   const wasBackground = useRef(background);
   useEffect(() => {
@@ -444,7 +482,7 @@ export const ServerConnection = memo(function ServerConnection({
   if (nativeForeground) return null;
   return (
     <RemoteTeamTransport
-      ref={attach}
+      ref={setClient}
       hostId={hostId}
       active={active && !nativeClient}
       directory={directory}

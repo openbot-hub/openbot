@@ -11,12 +11,12 @@ import {
 } from "@openbot/contracts/chat-chart";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { mobileTranslateFor } from "@openbot/i18n/mobile";
-import { createOpenBotLogger } from "@openbot/logging";
 import { Schema } from "effect";
 import type { Tokens } from "marked";
 import type { Locator, Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp, withNarrowDevWindow } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { argument, connectChannelE2e } from "./channel-e2e-support";
+import { withNarrowDevWindow } from "./dev-automation/cdp-client";
+import { openRailPage } from "./page-rail-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-chart-e2e");
 const SEED_FILE = join(OUT, "seed.json");
@@ -161,10 +161,6 @@ function chartCount(text: string): number {
   return [...text.matchAll(CHART_FENCE)].filter((match) => isChatChartLanguage(match[2])).length;
 }
 
-function argument(name: string): string | undefined {
-  return process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
-
 async function seed(): Promise<void> {
   const profile = argument("profile");
   assert.ok(profile && existsSync(profile), "Pass --profile=<userData of this worktree's dev profile>.");
@@ -262,6 +258,40 @@ function checkSamples(check: (name: string, passed: boolean, detail: unknown) =>
       agentForms.headerlessGantt === 2 &&
       agentForms.headerlessPie?.join() === "browser,2026",
     agentForms,
+  );
+  const shape = (source: string) => {
+    const spec = parseChatChart(source);
+    return spec ? `${spec.columns.join("|")}:${spec.rows.map((row) => row.join("=")).join(" ")}` : null;
+  };
+  const firstLines = {
+    decimalBar: shape("type: bar\nQuerétaro,4.24\nCancún,3.33"),
+    wholeBar: shape("type: bar\nQuerétaro,42\nCancún,33"),
+    singleBar: shape("type: bar\nQuerétaro,4.24"),
+    line: shape("type: line\nMon,10,12\nTue,11,15"),
+    area: shape("type: area\n2026-12-01,5\n2026-12-02,7"),
+    pie: shape("type: pie\nChrome,65\nSafari,20"),
+    funnel: shape("type: funnel\nVisit,1000\nBuy,30"),
+    radar: shape("type: radar\nSpeed,1\nCost,2\nCare,3"),
+    words: shape("type: bar\nCity,Rate\nQuerétaro,4.24"),
+    years: shape("type: bar\nCity,2025,2026\nQuerétaro,4,5"),
+    missing: shape("type: bar\nCity,n/a\nQuerétaro,4"),
+    gauge: shape("type: gauge\n73,100"),
+  };
+  check(
+    "a chart with no header keeps its first row, and a header of words, years or a missing value stays a header",
+    firstLines.decimalBar === "|:Querétaro=4.24 Cancún=3.33" &&
+      firstLines.wholeBar === "|:Querétaro=42 Cancún=33" &&
+      firstLines.singleBar === "|:Querétaro=4.24" &&
+      firstLines.line === "||:Mon=10=12 Tue=11=15" &&
+      firstLines.area === "|:2026-12-01=5 2026-12-02=7" &&
+      firstLines.pie === "|:Chrome=65 Safari=20" &&
+      firstLines.funnel === "|:Visit=1000 Buy=30" &&
+      firstLines.radar === "|:Speed=1 Cost=2 Care=3" &&
+      firstLines.words === "City|Rate:Querétaro=4.24" &&
+      firstLines.years === "City|2025|2026:Querétaro=4=5" &&
+      firstLines.missing === "City|n/a:Querétaro=4" &&
+      firstLines.gauge === null,
+    firstLines,
   );
   const hints = {
     unordered: parseChatChart("type: bar\nvariant: boxplot\nItem,Min,Q1,Median,Q3,Max\nA,1,4,3,7,10"),
@@ -411,22 +441,7 @@ async function run(): Promise<void> {
   }
   assert.ok(existsSync(SEED_FILE), "Seed first: bun scripts/chat-chart-e2e.ts --seed --profile=<userData>");
   const seedData = decodeSeed(readFileSync(SEED_FILE, "utf8"));
-  const instances = readDevInstanceRecords().filter(
-    (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-  );
-  assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-  const instance = instances[0];
-  assert.ok(instance);
-  assertMutationAllowed({
-    command: "chat-chart-e2e",
-    allowMutations: process.argv.includes("--allow-mutations"),
-    instanceNamed: true,
-    target: instance.instanceId,
-  });
-  const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("chat-chart-e2e"), {
-    expectedRendererPort: instance.rendererPort,
-    ownerPid: instance.pid,
-  });
+  const session = await connectChannelE2e("chat-chart-e2e");
   const page: Page = session.page;
   page.setDefaultTimeout(WAIT_MS);
   const shot = async (label: string, target: Locator) => {
@@ -446,11 +461,10 @@ async function run(): Promise<void> {
     await chats.getByRole("button", { name: new RegExp(`^${seedData.agentName}[,.]`) }).click();
     await article.waitFor();
     const pie = article.getByRole("img", { name: new RegExp(`^${titleOf("pie")}`) }).first();
-    const openDashboard = page.getByRole("button", { name: "Dashboard", exact: true }).first();
     const agents = page.getByRole("button", { name: "Agents", exact: true }).first();
     const dashboard = page.getByRole("region", { name: "Dashboard", exact: true });
     await pie.waitFor();
-    await openDashboard.click();
+    await openRailPage(page, "Dashboard");
     await dashboard.waitFor();
     await agents.click();
     await pie.waitFor();
@@ -519,7 +533,7 @@ async function run(): Promise<void> {
     const preview = card.getByRole("tabpanel", { name: "Preview" });
     await preview.getByRole("img").first().waitFor();
     check("the arrow key restores Preview and hides Code", (await card.getByRole("tabpanel").count()) === 1, null);
-    await openDashboard.click();
+    await openRailPage(page, "Dashboard");
     await dashboard.waitFor();
     await withNarrowDevWindow(page, async () => {
       await dashboard.waitFor();

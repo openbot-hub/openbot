@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,20 +12,12 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  isRecord,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { isRecord } from "../src/backend/protocol";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-empty-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-empty-turn-"));
@@ -36,6 +27,8 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
+const lostSession = join(root, "lost-session");
+const REASONING_THEN_LOST = "REASONING-THEN-LOST-SESSION";
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
@@ -67,31 +60,11 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.329 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const transcript = join(${JSON.stringify(projectsDir)}, sessionId + ".jsonl");
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.329",
+  body: `${claudeTranscript(projectsDir)}
 const log = (entry) => fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-let parentUuid = null;
 const backgroundTasks = [];
-const save = (entry) => {
-  fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
-  parentUuid = entry.uuid;
-};
-const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
 const assistant = (message, content) => {
   const uuid = randomUUID();
   const reply = { id: "msg_" + uuid, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
@@ -122,10 +95,36 @@ const errorResult = (message, errors) =>
     user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "completed",
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
+const overflowResult = (message) =>
+  write(frame({ type: "result", subtype: "success", is_error: true, result: "Prompt is too long", uuid: randomUUID(),
+    user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "prompt_too_long",
+    api_error_status: 400, duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+    usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] }));
 const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes(${JSON.stringify(REASONING_THEN_LOST)})) {
+    if (fs.existsSync(${JSON.stringify(lostSession)})) {
+      assistant(message, [{ type: "text", text: "Done." }]);
+      result(message, "Done.");
+      return;
+    }
+    fs.writeFileSync(${JSON.stringify(lostSession)}, "");
+    assistant(message, [{ type: "thinking", thinking: "I look at the log first.", signature: "s" }]);
+    errorResult(message, ["No conversation found with session ID: " + sessionId]);
+    return;
+  }
+  if (text.includes("OVERFLOW-")) {
+    if (text.includes("OVERFLOW-ONCE") && !text.includes("OVERFLOW-ALWAYS") && text.includes("interrupted task progress")) {
+      assistant(message, [{ type: "text", text: "Continued." }]);
+      result(message, "Continued.");
+      return;
+    }
+    toolStep(message, "toolu_overflow_" + randomUUID(), "Bash", { command: "render-first-video" });
+    overflowResult(message);
+    return;
+  }
   if (text.includes("AFTER-STOP")) {
     assistant(message, [{ type: "text", text: "Done." }]);
     result(message, "Done.");
@@ -141,6 +140,11 @@ const turn = (message) => {
   }
   if (text.includes("COMPACTION-STOP")) {
     errorResult(message, [${JSON.stringify(COMPACTION_STOP)}]);
+    return;
+  }
+  if (text.includes("COPIED-NOTICE")) {
+    assistant(message, [{ type: "text", text: ${JSON.stringify(CLAUDE_COPIED_NOTICE)} }]);
+    result(message, ${JSON.stringify(CLAUDE_COPIED_NOTICE)});
     return;
   }
   if (text.includes("ADVISOR-")) {
@@ -229,103 +233,16 @@ const turn = (message) => {
   }
   assistant(message, [{ type: "text", text: "Done." }]);
   result(message, "Done.");
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
-  }
+};`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
+class BackgroundWorkStandIn extends ClaudeStandIn {
   holdsBackgroundWork(externalThreadId: string) {
-    return this.#real.holdsBackgroundWork(externalThreadId);
+    return this.real.holdsBackgroundWork(externalThreadId);
   }
 
   wakesAfterBackgroundWork(externalThreadId: string) {
-    return this.#real.wakesAfterBackgroundWork(externalThreadId);
-  }
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+    return this.real.wakesAfterBackgroundWork(externalThreadId);
   }
 }
 
@@ -361,47 +278,8 @@ const report: {
   error?: string;
 } = { cases: {}, channelCases: {}, paymentCases: {}, passed: false, failures: [] };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 const prompts = (): string[] =>
-  existsSync(logPath)
-    ? completeLines(readFileSync(logPath, "utf8"))
-        .filter(Boolean)
-        .flatMap((line) => {
-          const entry = JSON.parse(line);
-          return isRecord(entry) && isString(entry.prompt) ? [entry.prompt] : [];
-        })
-    : [];
+  readJsonLines<unknown>(logPath).flatMap((entry) => (isRecord(entry) && isString(entry.prompt) ? [entry.prompt] : []));
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -413,7 +291,7 @@ const agents = new AgentService({
   browser,
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-  clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+  clientFactory: (_provider, cli) => new BackgroundWorkStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
 });
 const errors: { agentId: string | null; message: string }[] = [];
 agents.on("event", (event) => {
@@ -477,10 +355,11 @@ try {
     status: string,
     expectedErrors: string[],
     lastAnswer: string | null = null,
+    runs = 1,
   ) => {
     if (result.status !== status)
       report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
+    if (result.runs !== runs) report.failures.push(`${label}: the message ran ${result.runs} times, not ${runs}.`);
     if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
       report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
     const expectedNotices = expectedErrors.filter((error) => error === NO_ANSWER_AFTER_STEPS);
@@ -493,7 +372,8 @@ try {
   };
 
   expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
-  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
+  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expect("a reply that is only a copied notice", await runCase("COPIED-NOTICE"), "failed", [NO_ANSWER], null, 2);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
@@ -607,6 +487,23 @@ try {
     if (answered.state !== "completed" || answered.error !== null || answered.replyStatus !== "completed")
       report.failures.push(`a model answer with the text of a block, ${mode}: ${JSON.stringify(answered)}.`);
   }
+  const overflowOnce = await runCase("OVERFLOW-ONCE");
+  const continuedPrompt = prompts().findLast((prompt) => prompt.includes("OVERFLOW-ONCE")) ?? "";
+  if (
+    overflowOnce.status !== "completed" ||
+    overflowOnce.turns !== 2 ||
+    overflowOnce.errors.length > 0 ||
+    overflowOnce.lastAnswer !== "Continued." ||
+    !continuedPrompt.includes("[work steps]\\ntool Bash")
+  )
+    report.failures.push(`a chat that is too long after a step: ${JSON.stringify(overflowOnce)}.`);
+  const overflowAgain = await runCase("OVERFLOW-ALWAYS");
+  if (
+    overflowAgain.status !== "failed" ||
+    overflowAgain.turns !== 2 ||
+    JSON.stringify(overflowAgain.errors) !== JSON.stringify([sourceText("error.provider.claudeContextFull")])
+  )
+    report.failures.push(`a chat that is too long after a step, two times: ${JSON.stringify(overflowAgain)}.`);
 
   const settingsFile = join(claudeConfig, "settings.json");
   const addressSources = [
@@ -678,6 +575,17 @@ try {
         report.failures.push(`a refusal for the balance, ${text} ${label}: ${JSON.stringify(result)}.`);
     }
   }
+  const lost = await runCase(REASONING_THEN_LOST);
+  if (lost.status !== "completed" || lost.runs !== 2 || lost.lastAnswer !== "Done.")
+    report.failures.push(
+      `a lost session after only reasoning: ${JSON.stringify(lost)}, not a second run with an answer.`,
+    );
+  const leftReasoning = database
+    .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+    .messages.filter((message) => message.id.endsWith(":reasoning"));
+  if (leftReasoning.length > 0)
+    report.failures.push(`the chat keeps the reasoning of the first run: ${JSON.stringify(leftReasoning)}.`);
+
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

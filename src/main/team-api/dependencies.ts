@@ -32,9 +32,11 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { TeamClientUseKind } from "@openbot/contracts/team-protocol/client-kind-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
+import type { HostLocalServer, HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import type { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -44,6 +46,7 @@ import type { CustomWidgetStore } from "../../backend/custom-widget-store";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import type { MessagingService } from "../../backend/messaging/messaging-service";
 import type { RoutineFlowsHandle } from "../../backend/routine-flows/routine-flows";
+import type { RunnerHost } from "../../backend/runners/runner-process-host";
 import type { SidebarLayoutStore } from "../../backend/sidebar-layout-store";
 import type { StorageUsageService } from "../../backend/storage-usage";
 import type { TeamChatStore } from "../../backend/team-chat-store";
@@ -137,6 +140,22 @@ import type { VoiceOperationError } from "../voice-model-service";
 import type { WorkflowFileExporter } from "../workflow-file-export";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
+import type { TeamApiLayeredVoice } from "./route-layered-voice";
+import type { RunnerDoors } from "./route-runner";
+import type { TeamApiRunnerChoices } from "./route-runner-choices";
+
+export type ChannelSettingsMethod =
+  | "listChannelMemories"
+  | "createChannelMemory"
+  | "updateChannelMemory"
+  | "deleteChannelMemory"
+  | "clearChannelMemories"
+  | "listChannelRoutines"
+  | "createChannelRoutine"
+  | "updateChannelRoutine"
+  | "deleteChannelRoutine"
+  | "testChannelRoutine"
+  | "listChannelRoutineRuns";
 
 type TeamApiAgentMethods = Pick<
   AgentService,
@@ -156,6 +175,8 @@ type TeamApiAgentMethods = Pick<
   | "listConversationReads"
   | "generateProfile"
   | "askSideQuestion"
+  | "prepareScreenAssistant"
+  | "screenAssistantStep"
   | "saveSkillSuggestion"
   | "withdrawFeedback"
   | "saveProfile"
@@ -184,21 +205,12 @@ type TeamApiAgentMethods = Pick<
   | "deleteRoutine"
   | "testRoutine"
   | "listRoutineRuns"
-  | "listChannelMemories"
-  | "createChannelMemory"
-  | "updateChannelMemory"
-  | "deleteChannelMemory"
-  | "clearChannelMemories"
-  | "listChannelRoutines"
-  | "createChannelRoutine"
-  | "updateChannelRoutine"
-  | "deleteChannelRoutine"
-  | "testChannelRoutine"
-  | "listChannelRoutineRuns"
+  | ChannelSettingsMethod
   | "setAvatar"
   | "resolveAvatar"
   | "readConversation"
   | "readConversationFor"
+  | "readConversationHeaderFor"
   | "readConversationMetadataFor"
   | "readConversationPageFor"
   | "searchConversationMessages"
@@ -255,7 +267,10 @@ type TeamApiAgentMethods = Pick<
 
 export type TeamApiAgents = TeamApiAgentMethods & {
   studioHistory?: AgentService["studioHistory"];
+  runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
+  studioExplore?: AgentService["studioExplore"];
+  studioApp?: AgentService["studioApp"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
     AgentService["followUps"],
@@ -308,9 +323,7 @@ export interface TeamApiConnectors {
   >;
   messaging: Pick<
     MessagingService,
-    | "slackOverview"
-    | "discordOverview"
-    | "telegramOverview"
+    | "overview"
     | "connectSlackWorkspace"
     | "connectDiscordGuild"
     | "connectTelegramChat"
@@ -356,6 +369,7 @@ export type TeamApiSignInRelay = Pick<
   | "startProvider"
   | "startProviderAccount"
   | "startLink"
+  | "startEmail"
   | "status"
   | "complete"
   | "cancel"
@@ -368,6 +382,7 @@ export type TeamApiProviderAccounts = Pick<
   | "list"
   | "models"
   | "speeds"
+  | "cyberAccess"
   | "pools"
   | "setPool"
   | "poolStrategies"
@@ -402,7 +417,7 @@ export type TeamApiDashboardPages = Pick<
   DashboardPagesService,
   "list" | "read" | "change" | "removeAgent" | "canPublish"
 >;
-export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "snapshot" | "find" | "apply" | "readPicture">;
+export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "phoneSnapshot" | "find" | "apply" | "readPicture">;
 export type TeamApiWorkflowFolders = Pick<WorkflowFoldersService, "read" | "change">;
 export type TeamApiMachine = Pick<
   MachineAlertMonitor,
@@ -412,7 +427,10 @@ export interface TeamApiBackgroundProcesses {
   list(): ReturnType<typeof listBackgroundProcesses>;
   stop(id: string): ReturnType<typeof stopBackgroundProcess>;
 }
-export type TeamApiHostedSites = Pick<HostedSiteDesktopService, "listServerSites" | "deleteServerSite">;
+export type TeamApiHostedSites = Pick<
+  HostedSiteDesktopService,
+  "listServerSites" | "deleteServerSite" | "setServerLiveCreditCap" | "buySiteSlots"
+>;
 
 export type TeamApiHiddenAgents = Pick<AgentService, "listHiddenAgents" | "setAgentHidden">;
 
@@ -568,17 +586,6 @@ export interface ProviderDefaultSetting {
   effort: AgentReasoningEffort | null;
 }
 
-interface TeamApiLocalServer {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
-interface TeamApiLocalServerList {
-  servers: TeamApiLocalServer[];
-  limit: number;
-}
-
 export interface TeamApiAdmin {
   acpRegistry?: {
     [Method in "search" | "listInstalled" | "status" | "install" | "cancel" | "uninstall"]: OmitThisParameter<
@@ -641,8 +648,8 @@ export interface TeamApiAdmin {
   };
   hostKey?: { rotate(): Effect.Effect<{ publicKey: string }, RemoteWorkflowError> };
   localServers?: {
-    list(): Effect.Effect<TeamApiLocalServerList, RemoteWorkflowError>;
-    create(name: string): Effect.Effect<TeamApiLocalServer, RemoteWorkflowError>;
+    list(): Effect.Effect<HostLocalServerList, RemoteWorkflowError>;
+    create(name: string): Effect.Effect<HostLocalServer, RemoteWorkflowError>;
     delete(serverId: string): Effect.Effect<void, RemoteWorkflowError>;
   };
   memoryLimit?: AgentMemoryLimitSetting;
@@ -721,6 +728,7 @@ export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> &
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
   thumbhash?(attachmentId: string, source: PreviewFile): Effect.Effect<string | null, unknown>;
+  poster?(attachmentId: string, video: PreviewFile): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,
@@ -823,12 +831,19 @@ export type TeamApiNearWallet = Pick<
   | "receiveSignature"
 >;
 
+interface TeamApiSpokenReplies {
+  subscribe(listener: (event: SpokenReplyEvent, memberId: string | null) => void): () => void;
+}
+
 export type TeamApiLiveVoice = Pick<AgentService, "prepareVoiceAgent" | "startLiveVoice" | "stopLiveVoice"> & {
   subscribe(listener: (event: VoiceLiveEvent, memberId: string | null) => void): () => void;
 };
 
 export interface TeamApiVoiceTranscription {
-  transcribe(audio: Uint8Array): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
+  transcribe(
+    audio: Uint8Array,
+    spokenLanguages: readonly string[],
+  ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
 }
 
 export type TeamApiClientBrowser = Pick<
@@ -893,9 +908,14 @@ export interface TeamApiOptions {
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   geminiLive?: TeamApiGeminiLiveVoice;
+  layeredVoice?: TeamApiLayeredVoice;
+  spokenReplies?: TeamApiSpokenReplies;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   clientComputer?: TeamApiClientComputer;
+  runner?: RunnerHost;
+  runnerDoors?: RunnerDoors;
+  runnerChoices?: TeamApiRunnerChoices;
   hostedSites?: TeamApiHostedSites;
   agentImport?: TeamApiAgentImport;
   hermesImport?: TeamApiHermesImport;

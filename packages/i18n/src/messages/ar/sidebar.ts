@@ -44,6 +44,7 @@ export const messages = {
   "sidebar.tabs.label": "علامات تبويب الدردشة",
   "sidebar.tabs.all": "الكل",
   "sidebar.tabs.edit": "تعديل علامات التبويب",
+  "sidebar.tabs.show": "إظهار علامات التبويب",
   "sidebar.order.title": "ترتيب الدردشات",
   "sidebar.order.manual": "يدوي",
   "sidebar.order.recent": "النشاط الأخير",
@@ -202,6 +203,15 @@ export const messages = {
     few: "يحتاج إليك، {count} دردشات",
     many: "يحتاج إليك، {count} دردشة",
     other: "يحتاج إليك، {count} دردشة",
+  },
+  "sidebar.openRequests.title": "الطلبات المفتوحة",
+  "sidebar.openRequests.label": {
+    zero: "يحتاج إليك، لا طلبات مفتوحة",
+    one: "يحتاج إليك، طلب مفتوح واحد",
+    two: "يحتاج إليك، طلبان مفتوحان",
+    few: "يحتاج إليك، {count} طلبات مفتوحة",
+    many: "يحتاج إليك، {count} طلبًا مفتوحًا",
+    other: "يحتاج إليك، {count} طلب مفتوح",
   },
   "sidebar.unread.title": "غير مقروءة",
   "sidebar.unread.label": {

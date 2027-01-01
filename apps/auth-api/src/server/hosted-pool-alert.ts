@@ -5,7 +5,7 @@ export const BACKEND_TEAM_ROLE_ID = "885535120361140275";
 const SEND_TIMEOUT_MS = 10_000;
 let warnedBadUrl = false;
 
-export type HostedPoolAlert = (text: string, mentionRoleId?: string) => Effect.Effect<void>;
+export type HostedPoolAlert = (text: string, mentionRoleId?: string) => Effect.Effect<boolean>;
 
 export function createHostedPoolAlert(webhookUrl: string | undefined, fetch: BoatFetch): HostedPoolAlert | null {
   const value = webhookUrl?.trim();
@@ -31,7 +31,12 @@ export function createHostedPoolAlert(webhookUrl: string | undefined, fetch: Boa
         }),
       catch: () => "network",
     }).pipe(
-      Effect.flatMap((response) => (response.ok ? Effect.void : Effect.fail(`http_${response.status}`))),
-      Effect.catch((error) => Effect.sync(() => console.warn("Hosted pool alert failed.", { error }))),
+      Effect.flatMap((response) => (response.ok ? Effect.succeed(true) : Effect.fail(`http_${response.status}`))),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          console.warn("Hosted pool alert failed.", { error });
+          return false;
+        }),
+      ),
     );
 }

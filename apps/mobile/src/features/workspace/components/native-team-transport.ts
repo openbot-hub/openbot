@@ -23,7 +23,11 @@ import {
   type RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog } from "@/features/support/model/support-log";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import {
+  getLiveVoiceWebRtc,
+  hasWebRtcNativeModule,
+  type LiveVoiceWebRtcModule,
+} from "@/features/voice/model/live-voice-webrtc";
 import { countQueuedBytes } from "@/features/workspace/model/channel-send-queue";
 import { trackFileChannel } from "@/features/workspace/model/file-packets";
 import { referencedError } from "@/features/workspace/model/referenced-error";
@@ -56,12 +60,12 @@ export interface NativeTeamTransportHandlers {
 export interface NativeTeamTransport {
   client: RemoteTeamTransportRef;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
-export const nativeTeamTransportAvailable = liveVoiceWebRtc !== null;
+export const nativeTeamTransportAvailable = hasWebRtcNativeModule;
 
-function installRuntime(webrtc: NonNullable<typeof liveVoiceWebRtc>): void {
+function installRuntime(webrtc: LiveVoiceWebRtcModule): void {
   const runtime: { crypto?: object; RTCPeerConnection?: unknown; TextDecoder?: unknown } = globalThis;
   const crypto: { getRandomValues?: unknown } = runtime.crypto ?? {};
   if (typeof crypto.getRandomValues !== "function")
@@ -111,13 +115,27 @@ export function createNativeTeamTransport(
   handlers: { current: NativeTeamTransportHandlers },
   options: { endsSession: boolean },
 ): NativeTeamTransport | null {
-  const webrtc = liveVoiceWebRtc;
+  const webrtc = getLiveVoiceWebRtc();
   if (!webrtc) return null;
   installRuntime(webrtc);
   let closed = false;
+  let endsSession = options.endsSession;
   let appliedActive: boolean | null = null;
-  let previousPeerClosed: Promise<void> = Promise.resolve();
-  const tickets = createBootstrapTickets(() => directory);
+  let currentPeerId = 0;
+  let currentSessionId: string | null = null;
+  const endingSessions = new Map<string, Promise<void>>();
+  const endingObservers = new Set<(sessionId: string, ending: Promise<void>) => void>();
+  const pendingBootstraps = new Set<{ owner: number; done: Promise<void> }>();
+  const runEndSession = (sessionId: string) => {
+    if (!endsSession) return Promise.resolve();
+    const ending = runTeamEffect(directory.endSession(sessionId)).finally(() => {
+      if (endingSessions.get(sessionId) === ending) endingSessions.delete(sessionId);
+    });
+    endingSessions.set(sessionId, ending);
+    for (const observer of endingObservers) observer(sessionId, ending);
+    return ending;
+  };
+  const tickets = createBootstrapTickets(() => directory, runEndSession);
   const runRequest = createReadScheduler();
   const viewListeners = new Map<string, (event: BrowserViewBridgeEvent) => void>();
   const desktopListeners = new Map<string, (event: RemoteDesktopRelayEvent) => void>();
@@ -128,53 +146,104 @@ export function createNativeTeamTransport(
     void peer.cancelUpload().catch(() => undefined);
   });
 
-  const actions: { current: RemoteTeamPeerActions } = {
-    current: {
-      getBootstrap: async (target, clientPublicKey, existingSessionId) => {
-        await previousPeerClosed;
-        const ticket = await tickets.ticket(target, clientPublicKey, existingSessionId);
-        handlers.current.onPhase("ticket");
-        return ticket;
-      },
-      endSession: (sessionId) =>
-        options.endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve(),
-      onConnectionUpdate: async (update) => {
-        if (update.state !== "online") {
-          views.disconnect(update.message);
-          desktopStreams.disconnect(update.message);
-        }
-        handlers.current.onConnectionUpdate(update);
-      },
-      onDiagnostic: async ({ step, detail }) => {
-        supportLog.add(
-          diagnosticLevel(step),
-          "connection",
-          `${hostId} native peer ${step}${detail ? `: ${detail}` : ""}`,
-        );
-        handlers.current.onDiagnostic(step, detail);
-      },
-      onTeamEvent: async (eventHostId, event) => {
-        try {
-          handlers.current.onTeamEvent(eventHostId, event);
-        } catch {
-          peer.eventsFailed();
-        }
-      },
-      onSyncEvent: async (eventHostId, event: SyncServerMessage) => handlers.current.onSyncEvent(eventHostId, event),
-      onAccountServersChanged: () => handlers.current.onMembershipChanged(),
-      onAccountProfileChanged: () => handlers.current.onAccountProfileChanged(),
-      onNetworkRestored: async () => handlers.current.onNetworkRestored(),
-      onHostStreamData: (data) => {
-        views.receive(data);
-        desktopStreams.receive(data);
-      },
-      ...transfers.actions,
-      ...transfers.nativeActions,
+  const sharedActions: Omit<RemoteTeamPeerActions, "getBootstrap" | "endSession"> = {
+    onConnectionUpdate: async (update) => {
+      if (update.state !== "online") {
+        views.disconnect(update.message);
+        desktopStreams.disconnect(update.message);
+      }
+      handlers.current.onConnectionUpdate(update);
     },
+    onDiagnostic: async ({ step, detail }) => {
+      supportLog.add(
+        diagnosticLevel(step),
+        "connection",
+        `${hostId} native peer ${step}${detail ? `: ${detail}` : ""}`,
+      );
+      handlers.current.onDiagnostic(step, detail);
+    },
+    onTeamEvent: async (eventHostId, event) => {
+      try {
+        handlers.current.onTeamEvent(eventHostId, event);
+      } catch {
+        peer.eventsFailed();
+      }
+    },
+    onSyncEvent: async (eventHostId, event: SyncServerMessage) => handlers.current.onSyncEvent(eventHostId, event),
+    onAccountServersChanged: () => handlers.current.onMembershipChanged(),
+    onAccountProfileChanged: () => handlers.current.onAccountProfileChanged(),
+    onNetworkRestored: async () => handlers.current.onNetworkRestored(),
+    onHostStreamData: (data) => {
+      views.receive(data);
+      desktopStreams.receive(data);
+    },
+    ...transfers.actions,
+    ...transfers.nativeActions,
   };
 
-  const createPeer = () =>
-    createRemoteTeamPeer(actions, {
+  const createPeer = () => {
+    const owner = ++currentPeerId;
+    currentSessionId = null;
+    const peerActions: { current: RemoteTeamPeerActions } = {
+      current: {
+        ...sharedActions,
+        getBootstrap: async (target, clientPublicKey, existingSessionId) => {
+          if (closed || owner !== currentPeerId) throw new Error(sourceText("error.remote.connectionReplaced"));
+          while (true) {
+            const prior = [...pendingBootstraps].filter((entry) => entry.owner !== owner);
+            if (prior.length === 0) break;
+            await Promise.allSettled(prior.map((entry) => entry.done));
+            if (closed || owner !== currentPeerId) throw new Error(sourceText("error.remote.connectionReplaced"));
+          }
+          let finish = () => undefined;
+          const entry = {
+            owner,
+            done: new Promise<void>((resolve) => {
+              finish = () => {
+                resolve();
+                return undefined;
+              };
+            }),
+          };
+          pendingBootstraps.add(entry);
+          const endingObserved = new Map(endingSessions);
+          const onEnding = (sessionId: string, ending: Promise<void>) => {
+            endingObserved.set(sessionId, ending);
+          };
+          endingObservers.add(onEnding);
+          try {
+            let ticket = await tickets.ticket(target, clientPublicKey, existingSessionId);
+            const ending = endingObserved.get(ticket.sessionId) ?? endingSessions.get(ticket.sessionId);
+            if (closed || owner !== currentPeerId) {
+              await (ending ?? runEndSession(ticket.sessionId)).catch(() => undefined);
+              throw new Error(sourceText("error.remote.connectionReplaced"));
+            }
+            if (ending) {
+              await ending.catch(() => undefined);
+              if (closed || owner !== currentPeerId) throw new Error(sourceText("error.remote.connectionReplaced"));
+              ticket = await tickets.ticket(target, clientPublicKey, null);
+              if (closed || owner !== currentPeerId) {
+                await runEndSession(ticket.sessionId).catch(() => undefined);
+                throw new Error(sourceText("error.remote.connectionReplaced"));
+              }
+            }
+            currentSessionId = ticket.sessionId;
+            handlers.current.onPhase("ticket");
+            return ticket;
+          } finally {
+            endingObservers.delete(onEnding);
+            pendingBootstraps.delete(entry);
+            finish();
+          }
+        },
+        endSession: (sessionId) => {
+          if (owner !== currentPeerId && sessionId === currentSessionId) return Promise.resolve();
+          if (owner === currentPeerId && sessionId === currentSessionId) currentSessionId = null;
+          return runEndSession(sessionId);
+        },
+      },
+    };
+    return createRemoteTeamPeer(peerActions, {
       clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
       clientKind: "phone",
       wireSavings: "requests",
@@ -190,6 +259,7 @@ export function createNativeTeamTransport(
         },
       },
     });
+  };
   let peer = createPeer();
   const views = createBrowserViewBridge(
     (data) => peer.sendHostStreamData(data),
@@ -248,14 +318,6 @@ export function createNativeTeamTransport(
         );
       return { kept: result.kept === true };
     },
-    async disconnect() {
-      const result = await run({ type: "disconnect" });
-      if (!result.ok)
-        throw referencedError(
-          result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
-          result.reference,
-        );
-    },
     networkChanged(change) {
       if (closed) return;
       if (change === "changed") peer.networkChanged();
@@ -269,7 +331,7 @@ export function createNativeTeamTransport(
       desktopStreams.disconnect(null);
       peer = createPeer();
       peer.setActive(appliedActive ?? true);
-      previousPeerClosed = previous.dispose().catch(() => undefined);
+      void previous.dispose().catch(() => undefined);
       handlers.current.onNewPage();
     },
     cancelDownload(file) {
@@ -337,12 +399,19 @@ export function createNativeTeamTransport(
     setActive(value) {
       if (closed || appliedActive === value) return;
       appliedActive = value;
-      if (value) tickets.startEarly(hostId);
       peer.setActive(value);
+      if (value) {
+        peer.prepareEarly(hostId);
+        tickets.startEarly(hostId, () => peer.prepareIdentity(hostId));
+      }
     },
-    close() {
+    close({ keepsSession }) {
       if (closed) return;
       closed = true;
+      currentPeerId += 1;
+      currentSessionId = null;
+      if (keepsSession) endsSession = false;
+      tickets.cancel(endsSession);
       stopNetworkWatch();
       views.disconnect(null);
       desktopStreams.disconnect(null);

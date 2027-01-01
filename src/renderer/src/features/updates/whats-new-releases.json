@@ -1,5 +1,268 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Update your joined server to 0.99.0 to use the new server features and fixes.",
+      "If a Claude agent moved from Opus to another model, select Opus again. Opus is back in the model menu for Claude Max and Ultra plans."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Let an agent work on another of your computers. This is experimental. Add a VPS, a PC or a laptop in Server settings > Sharing > Add computer, then select it in the model picker of a Claude or ChatGPT agent. Only the first server in your list, the one on this computer, has Sharing. Joined servers do not. The work continues when this computer sleeps.",
+          "Talk with Claude, GPT and Gemini agents in Fast voice. A quick model answers in a moment while your agent does the work. Turn it on in Settings > Voice.",
+          "Let agents on a joined server browse through your computer. Turn on \"Browse through my computer\" in the settings of an agent. It applies to all agents on that server.",
+          "Jump to an older date in a long agent chat. Click a date marker at the side of the chat.",
+          "Connect Google Search Console in Marketplace > Apps. Agents can read your clicks, impressions and positions in Google Search.",
+          "Give your agents the new Glow avatar style. In Agent defaults, you can set one style for all agents.",
+          "Use OpenBot in Czech."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Notification settings are simpler. Choose one time what OpenBot tells you about, and add an exception for a server, an agent or a channel. You can also pause all notifications for 1 hour or until tomorrow.",
+          "All cards in the chat have one clean design. Questions, permissions and sign-ins are easier to read and answer.",
+          "A reply to an email now starts with the same people in Cc. To answer only the sender, click \"Reply only to\" in the Cc row.",
+          "The name of a new agent makes its avatar. You can also choose a face from the list or get a random one.",
+          "The desktop app reads replies aloud with Pokka Mini by default. It starts to speak sooner. If you already selected or downloaded a voice model, OpenBot keeps it."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents give shorter, more natural replies again. Since 0.97.0, they often added tables, warnings and background that you did not ask for.",
+          "Glide stops less often with an error. When an app refuses a step, Glide tries a different way or tells you the step to do.",
+          "Claude agents can open large files from connected apps again, such as a scanned PDF from Google Drive.",
+          "Email workflows no longer miss emails that the mail server returns late. They also work with 163.com and similar mail servers.",
+          "Wisper adds a space between texts that you dictate in a row. On a Mac, it no longer writes a text two times in some web editors.",
+          "The chat no longer jumps when you open another agent or channel while the side panel is open."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Update your joined server to 0.98.1 to use the new server features and fixes.",
+      "If a workflow must drop new events while a run is open, select \"Skip the new event\" again in its run settings. Without this step, new events now wait in line."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Approve workflow changes in the chat. An agent can propose them in a report or a routine, and one tap on Approve saves only the changes on the card.",
+          "Set up Wisper in one place. In Settings > Wisper you can choose a microphone, your languages and the speech models. On a Mac, you can use the fn key as your talk key.",
+          "Let local scripts only read an agent's name, picture and status. Choose View only for local scripts in the agent permissions.",
+          "Use OpenBot in Uzbek."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "A workflow that starts on an email, a webhook or a chat message now handles each event. When a run is still open, the next event waits in line, and you see it under Waiting in Runs."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A ChatGPT (Codex) agent with a local MCP server keeps working when another agent starts its chat at the same time. In 0.98.0, it could stop in the middle of its answer.",
+          "Gemini agents on macOS and Linux keep their OpenBot tools when a chat opens again after a pause.",
+          "An update installs also on an unstable internet connection. OpenBot also offers the newest version again when an update did not install.",
+          "Agents on Windows work again by themselves when the part of OpenBot that starts them hangs. Before, you had to restart OpenBot.",
+          "Google apps stay signed in when OpenBot cannot renew the sign-in for a short time.",
+          "Large servers with many agents, channels and threads load faster."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Update your joined server to 0.98.0 to use the new server features and fixes.",
+      "If you share an app with rooms, a shared list, a leaderboard or a survey, open its share window in App Studio and check the usage size. On Free, these parts pause when the small free amount of the month is used.",
+      "If you own a Team license, check in Settings > Billing that the right people have a license. OpenBot gives the licenses first to you and then to the members of your servers.",
+      "If you use Control+Space for a different action, such as the keyboard language, change the Glide shortcut in Settings > Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux. Talk or type to get answers, drawings on your screen and help with clicks and typing.",
+          "Find apps that other people made in App Studio. Open Explore, play an app, and make your own version when its maker permits it.",
+          "Manage a shared app in one window. Copy the link, publish your new edits, choose a monthly usage size or stop sharing.",
+          "Assign Team licenses to people by email in Settings > Billing. You can move a license to a different person and let other members manage licenses.",
+          "Dictate with TinyASR, a small speech model for 65 languages that runs on your computer. New installations use it by default, and you can select it in Settings > Voice.",
+          "Dictate into any app on this computer with Wisper. Turn it on in Settings > Wisper, where you also find the talk key.",
+          "Connect Notion from Marketplace > Apps. Agents can work with Notion AI and answer Notion comments and tasks.",
+          "Let an agent that you trust change CRM customers without approval. Choose \"Edit customers\" for the agent in Suggestions on the CRM page."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Shared App Studio apps no longer expire. They stay online until you stop sharing them, delete the app or delete your account.",
+          "App Studio has tabs again, and each app has its own icon. The apps that you share are in a Live section, and the right side opens only while your app runs.",
+          "The page rail starts with fewer buttons. Select More to open all other pages, and pin a page to add it to the rail.",
+          "A workflow no longer sends an email that contains a password or key saved in OpenBot. It saves the email in Drafts and tells you why.",
+          "OpenBot starts faster, scrolls long chats more smoothly and connects to joined servers faster. It also uses less CPU and memory."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A long thread shows the agent's replies again after OpenBot closed while the agent worked. No message was lost.",
+          "A sent email is now saved in Sent when the first try fails. OpenBot tries again and never sends the email a second time.",
+          "A ChatGPT chat no longer sends the pictures of a stopped message again. Before, the next answer could take very long or not come.",
+          "When your microphone stops during a voice call, OpenBot opens it again and the call continues.",
+          "A joined server connects again by itself after a short network problem. Before, you had to select Retry.",
+          "Agents open websites in the OpenBot browser again. Since 0.97.0, an agent with Computer Use could say that no browser was available.",
+          "In a voice conversation, typing, clicks or other noise no longer keep OpenBot listening after you stop speaking. Your message goes to the agent sooner."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Update your joined server to 0.97.0 to use the new server features and fixes.",
+      "If you duplicated an \"Ask first\" agent before this version, set the copy to \"Ask first\" in its settings under Permissions. Your existing chats and files are not affected."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Use more than one OpenBot account in the desktop app. Open the server menu at the bottom left to switch accounts or add one.",
+          "Write to a joined server while it is offline. OpenBot holds your messages and sends them in order when the server comes back.",
+          "See every waiting question and approval in one place. Select \"Needs you\" in the sidebar to answer from the list or open the chat.",
+          "Connect Outlook.com, Hotmail, Live and Microsoft 365 mailboxes in Email. Enter your address, select Connect and sign in on the Microsoft page.",
+          "Organize Dashboard cards into tabs and add action buttons to cards. Drag a card onto a tab, search across all tabs, or ask an agent to add a button.",
+          "Make surveys and multiplayer games in App Studio. Collect survey answers as a spreadsheet, invite friends with a room code, or point at any part of an app to change it.",
+          "Agents can delegate tasks to other connected providers and models. Live progress and provider logos appear right in the chat.",
+          "Drag the Dynamic Island to any spot on each display. On a MacBook with a notch, drag it out to float or back near the top center to snap in.",
+          "Agents now receive the text of WhatsApp voice messages using your installed speech model. You can speak to an agent on WhatsApp instead of typing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The desktop app now installs updates automatically while you are away and plugged in. It waits until no work is open, and you can turn this off in Settings > Updates.",
+          "Attach up to 50 files to a single message. Before, the limit was 10.",
+          "OpenBot starts faster, loads chat images and Library thumbnails faster, and uses less CPU and memory during long sessions.",
+          "Computer Use now asks you to turn on Chrome remote debugging yourself at chrome://inspect/#remote-debugging to let an agent use your signed-in Chrome."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplicating an \"Ask first\" agent now keeps \"Ask first\" on the copy. Before, the copy started with \"Full access\".",
+          "Messages sent while an agent works now stay in the right order at the bottom of the chat instead of appearing above earlier routine reports.",
+          "Messages are no longer lost when a provider refuses its sign-in or reaches a free-model limit. They wait in the queue until you sign in or pick another model.",
+          "Routines that fail repeatedly now slow down and pause with one clear notice and a button to fix the cause.",
+          "Ordinary text no longer shows as redacted when a saved password or API key is 1 to 3 characters long."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Update your joined server to 0.96.9 to use the server fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot starts faster and stays smoother while agents write. It also uses less CPU in long chats and channels.",
+          "An agent can finish a request that needs several workflow runs. Before, it stopped after the first run and waited for a new message."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents with Computer Use can take screenshots again. On some Macs, version 0.96.8 refused each screenshot.",
+          "The app connects to a joined server again by itself when the connection breaks during sign-in. Before, you had to click Retry.",
+          "A very long reply no longer freezes the window.",
+          "A chat file stays available after you edit it in another app, such as Excel. If a file already shows \"This file is no longer available\", attach it again.",
+          "A routine shows \"Failed\" with the reason when its agent could not do the task. Before, it could show \"Succeeded\".",
+          "Telegram messages no longer go missing after a start of OpenBot when Discord or a GitHub trigger is connected too."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Update your joined server to 0.96.8 to use the server fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Long agent replies use less CPU while they arrive. OpenBot also writes less data to the disk."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot no longer stops when an agent closes a browser tab that crashed. Before, this could end all active chats.",
+          "A Gemini agent moves to its backup model when a usage limit comes after a background command. The backup continues the same request.",
+          "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps. If you continued the chat in the provider's own app, it is deleted there too.",
+          "Agents now see why a workflow step waits. Before, an agent could start the same work again."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.7 to use the server fixes."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agents can read PDFs again. Version 0.96.6 could not read any PDF.",
+          "Spreadsheet cells and App Studio work again. You can edit cells, go back to an earlier version of an app, and open an App Studio starter.",
+          "A new thread in a channel of a joined server opens again. Your first message is sent.",
+          "ChatGPT and Gemini come back by themselves after a long network failure. OpenBot tries again every 5 minutes.",
+          "Agents keep their full conversation when an update brings a new version of Bun. ChatGPT and Kimi agents still continue from a short history.",
+          "A dictation that stops by itself now plays a sound and shows the reason."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.6 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Local scripts can see what each agent does. The command \"openbot-cli list --json\" shows if an agent is ready, working, queued, or waiting for a person."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month. Before, it got 5,000.",
+          "The Computer view of a joined server opens faster. This helps most on a slow connection."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A Claude agent no longer stays at \"working\" after it finishes. It takes your next messages.",
+          "Unsent text comes back after a crash or a forced quit. Only the last second or two can be lost.",
+          "Models that you turned off stay off when the file with your choices is damaged. OpenBot uses the choices from the last normal start.",
+          "A password that you type with \"Save to Vault\" on is saved also when OpenBot cannot finish the form.",
+          "The desktop app connects to a joined server again by itself when the server stops answering.",
+          "OpenRouter, DeepSeek and Inception agents keep working after OpenBot updates Pi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": ["Update your joined server to 0.96.5 to use the new server features and fixes."],

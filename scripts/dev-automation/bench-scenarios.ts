@@ -9,6 +9,7 @@ import { completeLines } from "../complete-lines";
 import { NO_SCALE, parseSeedScale, type SeedScale } from "../seed-dev-scale";
 import { type FakeCodexCorpus, writeFakeCodex } from "./bench-fake-codex";
 import type { BenchApp } from "./bench-launch";
+import { numberAt } from "./bench-probes";
 import { cpuMetrics, type MetricValues } from "./bench-stats";
 import type { InspectorClient } from "./inspector-client";
 import { readProcessTree } from "./resource-sampler";
@@ -135,12 +136,12 @@ async function openAgent(context: ScenarioContext, agentId: string): Promise<voi
     if (!name) throw new Error(`No agent ${agentId} in the agent list.`);
     await sidebarRowButton(context, name).click();
   }
-  await context.page.locator('main[aria-label="Conversation"] .conversation-scroll').waitFor();
+  await context.page.locator(CHAT_SCROLL).waitFor();
 }
 
 async function openChannel(context: ScenarioContext, name: string): Promise<void> {
   await sidebarRowButton(context, name).click();
-  await context.page.locator('main[aria-label="Conversation"] .conversation-scroll').waitFor();
+  await context.page.locator(CHAT_SCROLL).waitFor();
 }
 
 interface SentDelivery {
@@ -178,8 +179,7 @@ async function lastReply(context: ScenarioContext, agentId: string): Promise<Tur
     })`);
 }
 
-async function runTurns(context: ScenarioContext, agentIds: string[], text: string): Promise<void> {
-  const started = Date.now();
+async function sendToAgents(context: ScenarioContext, agentIds: string[], text: string): Promise<SentDelivery[]> {
   const sent: SentDelivery[] = [];
   for (const agentId of agentIds) {
     const deliveryIds = await context.evaluate<string[]>(
@@ -187,6 +187,12 @@ async function runTurns(context: ScenarioContext, agentIds: string[], text: stri
     );
     for (const id of deliveryIds) sent.push({ agentId, id });
   }
+  return sent;
+}
+
+async function runTurns(context: ScenarioContext, agentIds: string[], text: string): Promise<void> {
+  const started = Date.now();
+  const sent = await sendToAgents(context, agentIds, text);
   await poll(`${agentIds.length} turn(s) to finish`, TURN_TIMEOUT_MS, 2 * SECOND, () => turnsEnded(context, sent));
   let failed = 0;
   let characters = 0;
@@ -386,20 +392,13 @@ function mainWindowReading(value: unknown): MainWindowReading {
 }
 
 async function loggedCount(logPath: string, key: string): Promise<number> {
-  const text = await readFile(logPath, "utf8").catch(() => "");
-  return text.split("\n").filter((line) => line.includes(`"${key}"`)).length;
+  return (await fakeLogEntries(logPath)).filter((entry) => entry[key] !== undefined).length;
 }
 
 const endedTurns = (logPath: string) => loggedCount(logPath, "turnEnded");
 
 async function unknownCodexMethods(logPath: string): Promise<string[]> {
-  const text = await readFile(logPath, "utf8").catch(() => "");
-  const methods = new Set<string>();
-  for (const line of text.split("\n")) {
-    const match = /"unknownMethod":"([^"]+)"/u.exec(line);
-    if (match?.[1]) methods.add(match[1]);
-  }
-  return [...methods];
+  return [...new Set((await fakeLogEntries(logPath)).map((entry) => entry.unknownMethod).filter(isString))];
 }
 
 const SCALE_DELTA_MS = 50;
@@ -480,13 +479,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
       await context.evaluate(WINDOW_LAG_START);
       const started = Date.now();
 
-      const sent: SentDelivery[] = [];
-      for (const agentId of direct) {
-        const deliveryIds = await context.evaluate<string[]>(
-          `window.openbot.agent.sendMessage(${json({ agentId, text: SHORT_REPLY_PROMPT })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
-        );
-        for (const id of deliveryIds) sent.push({ agentId, id });
-      }
+      const sent = await sendToAgents(context, direct, SHORT_REPLY_PROMPT);
       for (const agentId of recipients) {
         const command = {
           type: "send",
@@ -586,29 +579,24 @@ interface FakeStreamSummary {
   endedAt: number;
 }
 
-function numberField(entry: DynamicRecord, key: string): number {
-  const value = entry[key];
-  return isNumber(value) ? value : 0;
-}
-
 async function fakeStreamSummary(logPath: string): Promise<FakeStreamSummary> {
   const entries = await fakeLogEntries(logPath);
   const ended: FakeTurnEnd[] = [];
   const started: number[] = [];
   const thirds: [number[], number[]] = [[], []];
   for (const entry of entries) {
-    if (isString(entry.streamStarted)) started.push(numberField(entry, "at"));
-    if (entry.streamThird === 1) thirds[0].push(numberField(entry, "at"));
-    if (entry.streamThird === 2) thirds[1].push(numberField(entry, "at"));
+    if (isString(entry.streamStarted)) started.push(numberAt(entry, "at"));
+    if (entry.streamThird === 1) thirds[0].push(numberAt(entry, "at"));
+    if (entry.streamThird === 2) thirds[1].push(numberAt(entry, "at"));
     if (!isString(entry.turnEnded)) continue;
     ended.push({
       status: isString(entry.status) ? entry.status : "",
-      characters: numberField(entry, "characters"),
-      trimmedCharacters: numberField(entry, "trimmedCharacters"),
-      deltas: numberField(entry, "deltas"),
-      reasoningDeltas: numberField(entry, "reasoningDeltas"),
-      commandOutputDeltas: numberField(entry, "commandOutputDeltas"),
-      at: numberField(entry, "at"),
+      characters: numberAt(entry, "characters"),
+      trimmedCharacters: numberAt(entry, "trimmedCharacters"),
+      deltas: numberAt(entry, "deltas"),
+      reasoningDeltas: numberAt(entry, "reasoningDeltas"),
+      commandOutputDeltas: numberAt(entry, "commandOutputDeltas"),
+      at: numberAt(entry, "at"),
     });
   }
   return {
@@ -747,13 +735,7 @@ function fakeStream(plan: FakeStreamPlan): Scenario {
       if (inspector) await inspector.evaluate(MAIN_WINDOW_START);
       if (windowLag) await context.evaluate(WINDOW_LAG_START);
       const started = Date.now();
-      const sent: SentDelivery[] = [];
-      for (const agentId of agents) {
-        const deliveryIds = await context.evaluate<string[]>(
-          `window.openbot.agent.sendMessage(${json({ agentId, text: SHORT_REPLY_PROMPT })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
-        );
-        for (const id of deliveryIds) sent.push({ agentId, id });
-      }
+      const sent = await sendToAgents(context, agents, SHORT_REPLY_PROMPT);
       const sendMs = Date.now() - started;
       let streaming = true;
       const ended = poll(
@@ -824,7 +806,7 @@ const SEND_LATENCY_DELTAS = 20;
 async function streamStartTimes(logPath: string): Promise<number[]> {
   return (await fakeLogEntries(logPath))
     .filter((entry) => isString(entry.streamStarted))
-    .map((entry) => numberField(entry, "at"));
+    .map((entry) => numberAt(entry, "at"));
 }
 
 function sendLatency(): Scenario {
@@ -850,16 +832,13 @@ function sendLatency(): Scenario {
       for (let turn = 0; turn < SEND_LATENCY_TURNS; turn += 1) {
         const before = (await streamStartTimes(logPath)).length;
         const sentAt = Date.now();
-        const deliveryIds = await context.evaluate<string[]>(
-          `window.openbot.agent.sendMessage(${json({ agentId, text: SHORT_REPLY_PROMPT })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
-        );
+        const sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
         let startedAt = 0;
         await poll("the fake turn to start", MINUTE, 10, async () => {
           startedAt = (await streamStartTimes(logPath))[before] ?? 0;
           return startedAt > 0;
         });
         latencies.push(startedAt - sentAt);
-        const sent = deliveryIds.map((id) => ({ agentId, id }));
         await poll("the fake turn to end", 2 * MINUTE, 200, () => turnsEnded(context, sent));
         await context.wait(SECOND);
       }
@@ -1218,9 +1197,9 @@ function accessibilityClick(messages: number): Scenario {
 }
 
 const IDLE_SAMPLE_MS = 10 * SECOND;
-const NEW_AGENT_PANEL = ".first-agent-setup-panel";
-const NEW_AGENT_COLOR = ".first-agent-color-choice";
-const COLOR_PRESS_TIMEOUT_MS = 2 * SECOND;
+const NEW_AGENT_PANEL = ".first-agent-card";
+const NEW_AGENT_FACE = ".agent-look-choice";
+const FACE_PRESS_TIMEOUT_MS = 2 * SECOND;
 const NEW_AGENT_IDLE_WAIT_MS = 7 * SECOND;
 
 async function idleTaskMs(context: ScenarioContext): Promise<{ taskMs: number; frames: number }> {
@@ -1250,8 +1229,8 @@ async function idleTaskMs(context: ScenarioContext): Promise<{ taskMs: number; f
   }
 }
 
-async function pressColors(context: ScenarioContext): Promise<{ median: number; max: number; stuck: number }> {
-  const choices = context.page.locator(NEW_AGENT_COLOR);
+async function pressFaces(context: ScenarioContext): Promise<{ median: number; max: number; stuck: number }> {
+  const choices = context.page.locator(NEW_AGENT_FACE);
   const count = await choices.count();
   const times: number[] = [];
   let stuck = 0;
@@ -1263,8 +1242,8 @@ async function pressColors(context: ScenarioContext): Promise<{ median: number; 
       .waitForFunction(
         ([selector, position]) =>
           document.querySelectorAll(selector)[position]?.getAttribute("aria-pressed") === "true",
-        [NEW_AGENT_COLOR, index] as const,
-        { polling: "raf", timeout: COLOR_PRESS_TIMEOUT_MS },
+        [NEW_AGENT_FACE, index] as const,
+        { polling: "raf", timeout: FACE_PRESS_TIMEOUT_MS },
       )
       .then(() => true)
       .catch(() => false);
@@ -1283,7 +1262,7 @@ function newAgentPage(): Scenario {
   return {
     id: "s20-new-agent",
     description:
-      "Idle 10 s on a chat, then 10 s on the New agent page after 7 s with no input, then pick each agent colour",
+      "Idle 10 s on a chat, then 10 s on the New agent dialog after 7 s with no input, then pick each agent face",
     seed: scaled("agents:3,messages:5"),
     act: async (context) => {
       await openAgent(context, scaleAgent(1));
@@ -1292,20 +1271,20 @@ function newAgentPage(): Scenario {
       await context.page.keyboard.press("ControlOrMeta+Shift+E");
       await context.page.locator(NEW_AGENT_PANEL).first().waitFor();
       await context.wait(NEW_AGENT_IDLE_WAIT_MS);
-      const page = await idleTaskMs(context);
+      const dialog = await idleTaskMs(context);
       const avatars = await context.evaluate<number>(
         `document.querySelectorAll("${NEW_AGENT_PANEL} .agent-avatar").length`,
       );
-      const colors = await pressColors(context);
+      const faces = await pressFaces(context);
       context.record({
         "idle.chat.taskMs": chat.taskMs,
         "idle.chat.frames": chat.frames,
-        "idle.newAgent.taskMs": page.taskMs,
-        "idle.newAgent.frames": page.frames,
+        "idle.newAgent.taskMs": dialog.taskMs,
+        "idle.newAgent.frames": dialog.frames,
         "newAgent.avatars": avatars,
-        "color.medianMs": colors.median,
-        "color.maxMs": colors.max,
-        "color.stuck": colors.stuck,
+        "face.medianMs": faces.median,
+        "face.maxMs": faces.max,
+        "face.stuck": faces.stuck,
       });
     },
   };

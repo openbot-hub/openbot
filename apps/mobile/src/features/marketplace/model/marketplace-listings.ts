@@ -1,23 +1,21 @@
-import {
-  type AvatarHue,
-  type LibrarySkill,
-  type MarketplaceAgentSummary,
-  type MarketplaceSkillSummary,
-  type McpServerConfig,
-  SKILL_CATEGORIES,
-  type SkillCategory,
+import { builtInMcpCapability } from "@openbot/contracts/built-in-mcp-plugins";
+import type {
+  AvatarHue,
+  LibrarySkill,
+  MarketplaceAgentSummary,
+  MarketplaceSkillSummary,
+  McpServerConfig,
+  SkillCategory,
 } from "@openbot/contracts/ipc";
-import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
-import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import type { MobileConnectorId } from "@/features/servers/model/connectors";
 import { mcpServerDetail } from "@/features/servers/model/mcp-server-draft";
 import type { ConnectorRow } from "@/features/servers/model/use-connector-rows";
 import { catalogImageUrl, pluginIconUrl } from "../api/marketplace-catalog";
+import { type AppGroup, pluginGroup } from "./app-groups";
 import type { MobilePlugin } from "./plugin-catalog.generated";
 
 export type MarketplaceKind = "agent" | "app" | "skill";
-
-export const MARKETPLACE_KINDS: readonly MarketplaceKind[] = ["agent", "app", "skill"];
 
 interface ListingBase {
   id: string;
@@ -40,9 +38,16 @@ export type MarketplaceListing =
     })
   | (ListingBase & { kind: "skill"; source: "catalog"; installs: number; skill: MarketplaceSkillSummary })
   | (ListingBase & { kind: "skill"; source: "library"; installs: 0 })
-  | (ListingBase & { kind: "app"; source: "plugin"; plugin: MobilePlugin })
-  | (ListingBase & { kind: "app"; source: "connector"; connector: MobileConnectorId; connected: boolean })
-  | (ListingBase & { kind: "app"; source: "custom"; server: McpServerConfig });
+  | (ListingBase & { kind: "app"; source: "plugin"; group: AppGroup; plugin: MobilePlugin })
+  | (ListingBase & {
+      kind: "app";
+      source: "connector";
+      group: AppGroup;
+      connector: MobileConnectorId;
+      connected: boolean;
+    })
+  | (ListingBase & { kind: "app"; source: "x"; group: AppGroup; connected: boolean })
+  | (ListingBase & { kind: "app"; source: "custom"; group: null; server: McpServerConfig });
 
 export function agentListing(apiUrl: string, agent: MarketplaceAgentSummary): MarketplaceListing {
   return {
@@ -103,26 +108,27 @@ export function appListings(apiUrl: string, plugins: readonly MobilePlugin[]): M
       category: plugin.category,
       creatorName: plugin.creatorName,
       imageUrl:
-        plugin.apps[0] && plugin.slug !== OUTLOOK_MAIL_SLUG && plugin.slug !== OUTLOOK_CALENDAR_SLUG
+        plugin.apps[0] && !builtInMcpCapability(plugin.slug)
           ? pluginIconUrl(apiUrl, plugin.slug, plugin.apps[0].id)
           : null,
       featured: plugin.featured,
       source: "plugin",
+      group: pluginGroup(plugin),
       plugin,
     }),
   );
 }
 
-const CONNECTOR_CATEGORY = {
-  slack: "productivity",
-  discord: "productivity",
-  telegram: "productivity",
-  whatsapp: "productivity",
+const CONNECTOR_GROUP = {
+  slack: "messages",
+  discord: "messages",
+  telegram: "messages",
+  whatsapp: "messages",
   github: "coding",
-  onepassword: "productivity",
-  bitwarden: "productivity",
-  protonpass: "productivity",
-} as const satisfies Record<MobileConnectorId, SkillCategory>;
+  onepassword: "passwords",
+  bitwarden: "passwords",
+  protonpass: "passwords",
+} as const satisfies Record<MobileConnectorId, AppGroup>;
 
 export const CONNECTOR_TAGLINES = {
   slack: "mobile.marketplace.app.slackTagline",
@@ -143,7 +149,8 @@ export function connectorListing(row: ConnectorRow, name: string, tagline: strin
     id: `connector:${row.id}`,
     name,
     description: tagline,
-    category: CONNECTOR_CATEGORY[row.id],
+    category: null,
+    group: CONNECTOR_GROUP[row.id],
     creatorName: "",
     imageUrl: null,
     featured: false,
@@ -152,10 +159,29 @@ export function connectorListing(row: ConnectorRow, name: string, tagline: strin
   };
 }
 
+export const X_APP_ID = "x";
+
+export function xAppListing(connected: boolean, name: string, tagline: string): MarketplaceListing {
+  return {
+    kind: "app",
+    source: "x",
+    group: "messages",
+    id: X_APP_ID,
+    name,
+    description: tagline,
+    category: null,
+    creatorName: "OpenBot",
+    imageUrl: null,
+    featured: false,
+    connected,
+  };
+}
+
 export function customListing(server: McpServerConfig): MarketplaceListing {
   return {
     kind: "app",
     source: "custom",
+    group: null,
     id: `custom:${server.id}`,
     name: server.name,
     description: mcpServerDetail(server),
@@ -167,30 +193,6 @@ export function customListing(server: McpServerConfig): MarketplaceListing {
   };
 }
 
-export interface MarketplaceFilter {
-  kind: MarketplaceKind | null;
-  category: SkillCategory | null;
-  installed: boolean;
-}
-
-export const NO_MARKETPLACE_FILTER: MarketplaceFilter = { kind: null, category: null, installed: false };
-
-export function isMarketplaceFiltered(filter: MarketplaceFilter): boolean {
-  return filter.kind !== null || filter.category !== null || filter.installed;
-}
-
-export function matchesFilter(
-  listing: MarketplaceListing,
-  filter: MarketplaceFilter,
-  installed: (listing: MarketplaceListing) => boolean,
-): boolean {
-  return (
-    (filter.kind === null || listing.kind === filter.kind) &&
-    (filter.category === null || listing.category === filter.category) &&
-    (!filter.installed || installed(listing))
-  );
-}
-
 export function matchesQuery(listing: MarketplaceListing, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return true;
@@ -198,8 +200,6 @@ export function matchesQuery(listing: MarketplaceListing, query: string): boolea
     text.toLocaleLowerCase().includes(needle),
   );
 }
-
-export const MARKETPLACE_CATEGORIES: readonly SkillCategory[] = SKILL_CATEGORIES;
 
 export const CATEGORY_LABELS = {
   coding: "mobile.marketplace.category.coding",
@@ -212,31 +212,8 @@ export const CATEGORY_LABELS = {
   other: "mobile.marketplace.category.other",
 } as const satisfies Record<SkillCategory, MobileTextKey>;
 
-export const KIND_LABELS = {
-  agent: "mobile.marketplace.kind.agents",
-  app: "mobile.marketplace.kind.apps",
-  skill: "mobile.marketplace.kind.skills",
-} as const satisfies Record<MarketplaceKind, MobileTextKey>;
-
 export const KIND_SINGULAR_LABELS = {
   agent: "mobile.marketplace.kind.agent",
   app: "mobile.marketplace.kind.app",
   skill: "mobile.marketplace.kind.skill",
 } as const satisfies Record<MarketplaceKind, MobileTextKey>;
-
-export function installsOf(listing: MarketplaceListing): number {
-  return listing.kind === "app" ? 0 : listing.installs;
-}
-
-export function byPopularity(left: MarketplaceListing, right: MarketplaceListing): number {
-  if (left.featured !== right.featured) return left.featured ? -1 : 1;
-  return installsOf(right) - installsOf(left);
-}
-
-export function marketplaceFilterTokens(filter: MarketplaceFilter, t: MobileTranslate) {
-  return [
-    filter.kind ? { id: "kind", label: t(KIND_LABELS[filter.kind]) } : null,
-    filter.category ? { id: "category", label: t(CATEGORY_LABELS[filter.category]) } : null,
-    filter.installed ? { id: "installed", label: t("mobile.marketplace.installed") } : null,
-  ].filter((token) => token !== null);
-}

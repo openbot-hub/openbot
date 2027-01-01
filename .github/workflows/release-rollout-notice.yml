@@ -1,0 +1,54 @@
+name: Release rollout notice
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, such as 0.68.0
+        type: string
+        required: true
+      result:
+        description: What happened to the rollout
+        type: choice
+        options: [raised, held, paused, failed]
+        required: true
+      percentage:
+        description: Share of installs that get the release now
+        type: string
+        required: true
+      text:
+        description: Message for the private channel (the public log does not show it)
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release-rollout-notice
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  notice:
+    name: Post on Discord
+    if: github.repository_id == '1332461149' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: analytics
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ignore-scripts
+
+      - name: Post the notice
+        env:
+          RELEASE_REGRESSION_WEBHOOK_URL: ${{ secrets.RELEASE_REGRESSION_WEBHOOK_URL }}
+        run: bun scripts/release-rollout-notice.ts

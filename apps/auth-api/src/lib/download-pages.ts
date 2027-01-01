@@ -8,7 +8,8 @@ import {
   OPENBOT_DOWNLOAD_PAGE_LINKS,
 } from "./landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "./mobile-apps";
-import { OPENBOT_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_SITE_URL, type PageSocialImage } from "./site-metadata";
+import { englishPageHead } from "./site-page-head";
 import { OPENBOT_SOFTWARE_APPLICATION } from "./software-application";
 
 export const DOWNLOAD_PAGES_UPDATED_AT = "2026-10-15";
@@ -313,7 +314,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
       "Each release is tested on Ubuntu 24.04 on x64. OpenBot also runs on Ubuntu 26.04.",
       UPDATES_NOTE,
       NETWORK_NOTE,
-      "Remote desktop works with the x64 AppImage in an X11 session, such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.",
+      "Remote desktop works with the x64 and arm64 AppImages in an X11 session, such as Xorg or Xvfb. It does not work under Wayland.",
     ],
     faq: [
       {
@@ -328,7 +329,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
       },
       {
         question: "Does OpenBot run on arm64 Linux?",
-        answer: "Yes. Download the arm64 AppImage. It has the features of the x64 AppImage except remote desktop.",
+        answer: "Yes. Download the arm64 AppImage. It has the same features as the x64 AppImage.",
       },
     ],
     operatingSystem: "Linux (x64 or arm64)",
@@ -426,7 +427,7 @@ export const DOWNLOAD_HUB = {
 } as const;
 
 const DOWNLOAD_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/download.jpg",
+  path: "/social/download.png",
   alt: "Teamwork. Now installing. OpenBot agents around a glass ring",
 };
 
@@ -458,9 +459,6 @@ function breadcrumbData(platform: DownloadPagePlatform | "hub", siteUrl: string)
 
 export function downloadPageHead(platform: DownloadPagePlatform | "hub", siteUrl: string) {
   const page = platform === "hub" ? undefined : DOWNLOAD_PAGES[platform];
-  const title = page?.title ?? DOWNLOAD_HUB.title;
-  const description = page?.description ?? DOWNLOAD_HUB.description;
-  const url = downloadPageUrl(platform, siteUrl);
   const application = page
     ? {
         ...OPENBOT_SOFTWARE_APPLICATION,
@@ -468,28 +466,20 @@ export function downloadPageHead(platform: DownloadPagePlatform | "hub", siteUrl
         downloadUrl: page.installers.map((installer) => new URL(installer.href, siteUrl).toString()),
       }
     : OPENBOT_SOFTWARE_APPLICATION;
-  const image = pageSocialImageMeta(DOWNLOAD_SOCIAL_IMAGE, siteUrl);
+  const head = englishPageHead(siteUrl, {
+    path: downloadPagePath(platform),
+    title: page?.title ?? DOWNLOAD_HUB.title,
+    description: page?.description ?? DOWNLOAD_HUB.description,
+    image: DOWNLOAD_SOCIAL_IMAGE,
+  });
 
   return {
     meta: [
-      { title },
-      { name: "description", content: description },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
-      { property: "og:locale", content: "en_US" },
-      { property: "og:url", content: url },
-      { property: "og:title", content: title },
-      { property: "og:description", content: description },
-      ...image.openGraph,
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: OPENBOT_X_HANDLE },
-      { name: "twitter:title", content: title },
-      { name: "twitter:description", content: description },
-      ...image.twitter,
+      ...head.meta,
       { "script:ld+json": application },
       { "script:ld+json": breadcrumbData(platform, siteUrl) },
       ...(page ? [{ "script:ld+json": faqStructuredData(page.faq) }] : []),
     ],
-    links: [{ rel: "canonical", href: url }],
+    links: head.links,
   };
 }

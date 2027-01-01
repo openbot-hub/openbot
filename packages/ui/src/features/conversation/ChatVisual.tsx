@@ -1,26 +1,32 @@
 import {
   CHAT_VISUAL_FRAME_SANDBOX,
-  CHAT_VISUAL_STANDALONE_FRAME,
   CHAT_VISUAL_STATIC_SANDBOX,
   type ChatVisualRect,
   type ChatVisualReplyResult,
+  type ChatVisualSeed,
   type ChatVisualTheme,
   chatVisualDisplayModeMessage,
   chatVisualDocument,
   chatVisualFrameHeight,
   chatVisualFrameUrl,
+  chatVisualLiveMessage,
+  chatVisualPickMessage,
   chatVisualReplyMessage,
+  chatVisualStandaloneFrame,
+  chatVisualStandaloneUrl,
   chatVisualStaticDocument,
   chatVisualStaticFrameUrl,
   chatVisualThemeMessage,
   parseChatVisualMessage,
 } from "@openbot/contracts/chat-visual";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import type { StudioAnswerFields, StudioAppPatch } from "@openbot/contracts/studio-apps";
 import { Button, buttonVariants, DropdownMenu, Ellipsis, Maximize2, PanelRight, toast, Wallpaper } from "@openbot/ui";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
+import type { TooltipPosition } from "./AnchoredTooltip";
 import { CloseIcon } from "./ConversationIcons";
 import { ImageLightbox, type ImageLightboxOpening } from "./ImageLightbox";
 import { safeBrowserUrl } from "./RichMessageText";
@@ -29,7 +35,6 @@ import {
   QuoteSelectionButton,
   type QuoteShortcutModifier,
   releaseSelectionAction,
-  type SelectionActionsPosition,
   selectionActionsPosition,
   showSelectionAction,
 } from "./SelectionActions";
@@ -70,6 +75,20 @@ function visualTheme(element: Element): ChatVisualTheme {
   return theme;
 }
 
+export interface ChatVisualPick {
+  text: string;
+  x: number;
+  y: number;
+  frame: DOMRect;
+}
+
+export interface ChatVisualLive {
+  connect?: ((send: (text: string) => void) => void) | undefined;
+  onText?: ((text: string) => void) | undefined;
+  onAnswer?: ((form: string, fields: StudioAnswerFields) => void) | undefined;
+  onPeople?: (() => void) | undefined;
+}
+
 interface ChatVisualProps {
   src?: string | undefined;
   html?: string | undefined;
@@ -78,6 +97,13 @@ interface ChatVisualProps {
   failed?: boolean;
   fill?: boolean;
   standalone?: boolean;
+  seed?: ChatVisualSeed | undefined;
+  onSave?: ((patch: StudioAppPatch) => void) | undefined;
+  onPageError?: ((text: string) => void) | undefined;
+  onBlank?: ((blank: boolean) => void) | undefined;
+  live?: ChatVisualLive | undefined;
+  picking?: boolean | undefined;
+  onPick?: ((pick: ChatVisualPick) => void) | undefined;
   fullscreenRef?: ((enter: () => void) => void) | undefined;
   focusOnLoad?: () => boolean;
   onOpenLink: (url: string) => void;
@@ -125,12 +151,27 @@ function VisualFrame(props: ChatVisualProps) {
   let frame: HTMLIFrameElement | undefined;
   let box: HTMLDivElement | undefined;
   let fullscreenOpener: Element | null = null;
+  let pickedAt: Omit<ChatVisualPick, "text"> | undefined;
+  const frameName = untrack(() => (props.standalone ? chatVisualStandaloneFrame(props.seed) : undefined));
+  const pickAt = (event: MouseEvent) => {
+    if (!frame) return;
+    const area = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const byPointer = event.detail > 0;
+    const clientX = byPointer ? event.clientX : area.left + area.width / 2;
+    const clientY = byPointer ? event.clientY : area.top + area.height / 2;
+    const x = clientX - area.left - frame.clientLeft - Number.parseFloat(style.paddingLeft);
+    const y = clientY - area.top - frame.clientTop - Number.parseFloat(style.paddingTop);
+    pickedAt = { x: clientX, y: clientY, frame: area };
+    frame.contentWindow?.postMessage(chatVisualPickMessage(x, y), "*");
+  };
+  untrack(() => props.live?.connect?.((text) => frame?.contentWindow?.postMessage(chatVisualLiveMessage(text), "*")));
   const staticPage = createMemo(() => props.remoteContent !== true && !running());
   const url = () => {
     const current = theme();
     if (!current || props.html !== undefined || props.src === undefined) return undefined;
     if (staticPage()) return chatVisualStaticFrameUrl(props.src, documentColorScheme());
-    return props.standalone ? props.src : chatVisualFrameUrl(props.src, current);
+    return props.standalone ? chatVisualStandaloneUrl(props.src) : chatVisualFrameUrl(props.src, current);
   };
   const pageDocument = () => {
     const current = theme();
@@ -148,7 +189,7 @@ function VisualFrame(props: ChatVisualProps) {
     <iframe
       ref={(element) => (frame = element)}
       class={{ "chat-visual-frame": true, "chat-visual-frame-fill": filled() }}
-      name={props.standalone ? CHAT_VISUAL_STANDALONE_FRAME : undefined}
+      name={frameName}
       title={props.title}
       sandbox={isStatic ? CHAT_VISUAL_STATIC_SANDBOX : CHAT_VISUAL_FRAME_SANDBOX}
       referrerpolicy="no-referrer"
@@ -157,6 +198,7 @@ function VisualFrame(props: ChatVisualProps) {
       srcdoc={pageDocument()}
       style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
       onLoad={() => {
+        props.onBlank?.(false);
         if (frame && untrack(theme)) {
           sendTheme();
           if (props.focusOnLoad?.()) frame.focus({ preventScroll: true });
@@ -214,6 +256,30 @@ function VisualFrame(props: ChatVisualProps) {
       case "focused":
         if (document.activeElement === frame) props.onUse?.();
         return;
+      case "blank":
+        if (!staticPage()) props.onBlank?.(message.blank);
+        return;
+      case "save":
+        if (props.standalone) props.onSave?.(message.patch);
+        return;
+      case "page-error":
+        if (props.standalone) props.onPageError?.(message.text);
+        return;
+      case "live":
+        if (props.standalone) props.live?.onText?.(message.text);
+        return;
+      case "live-answer":
+        if (props.standalone) props.live?.onAnswer?.(message.form, message.fields);
+        return;
+      case "live-people":
+        if (props.standalone) props.live?.onPeople?.();
+        return;
+      case "picked": {
+        const place = pickedAt;
+        pickedAt = undefined;
+        if (place && props.picking) props.onPick?.({ text: message.text, ...place });
+        return;
+      }
       case "open-link": {
         reply({});
         if (!userActed()) return;
@@ -361,6 +427,15 @@ function VisualFrame(props: ChatVisualProps) {
           <Show when={staticPage()} fallback={pageFrame(false)}>
             {pageFrame(true)}
           </Show>
+          <Show when={props.picking}>
+            <Button
+              type="button"
+              variant="ghost"
+              class="chat-visual-pick"
+              aria-label={t("app.gameStudio.point")}
+              onClick={pickAt}
+            />
+          </Show>
           <Show when={staticPage()}>
             <div class="chat-visual-static-bar">
               <span>{t("chat.remoteContent.pageStatic")}</span>
@@ -457,16 +532,21 @@ function PageQuoteAction(props: {
   onQuote: () => void;
 }) {
   const { t } = useText();
-  const [position, setPosition] = createSignal<SelectionActionsPosition | null>(null);
+  const [position, setPosition] = createSignal<TooltipPosition | null>(null);
   let bar: HTMLDivElement | undefined;
+  let frame: number | undefined;
 
   const place = () => {
-    const frame = props.frame();
-    if (!bar || !frame) return;
-    const box = frame.getBoundingClientRect();
-    const style = getComputedStyle(frame);
-    const top = box.top + frame.clientTop + Number.parseFloat(style.paddingTop);
-    const left = box.left + frame.clientLeft + Number.parseFloat(style.paddingLeft);
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+    }
+    const frameElement = props.frame();
+    if (!bar || !frameElement) return;
+    const box = frameElement.getBoundingClientRect();
+    const style = getComputedStyle(frameElement);
+    const top = box.top + frameElement.clientTop + Number.parseFloat(style.paddingTop);
+    const left = box.left + frameElement.clientLeft + Number.parseFloat(style.paddingLeft);
     const selected = {
       top: Math.max(box.top, top + props.rect.top),
       left: Math.max(box.left, left + props.rect.left),
@@ -486,16 +566,28 @@ function PageQuoteAction(props: {
     );
   };
 
+  const schedulePlace = () => {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      place();
+    });
+  };
+
   createEffect(
     () => props.rect,
     () => place(),
   );
   onSettled(() => {
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", schedulePlace, { passive: true });
+    window.addEventListener("scroll", schedulePlace, { capture: true, passive: true });
     return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+      window.removeEventListener("resize", schedulePlace);
+      window.removeEventListener("scroll", schedulePlace, true);
     };
   });
 

@@ -346,7 +346,7 @@ async function bundleMoonlightViewerEntry(dist: string, entry: string): Promise<
     target: "browser",
     format: "esm",
     splitting: false,
-    minify: { whitespace: false, syntax: false, identifiers: false, keepNames: true },
+    minify: { whitespace: true, syntax: true, identifiers: false, keepNames: true },
     throw: true,
     plugins: [
       {

@@ -4,7 +4,6 @@ import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 
 const PROBE_GLOBAL = "__openbotWorkload";
 const CONTROL_URL = process.env.EXPO_PUBLIC_OPENBOT_WORKLOAD_CONTROL ?? "";
-const CONTROL_AT_BOOT = process.env.EXPO_PUBLIC_OPENBOT_WORKLOAD_CONTROL_AT_BOOT === "1";
 const CONTROL_RETRY_MS = 1_000;
 const SETTLE_FRAMES = 2;
 const FRAME_BUDGET_MS = 1000 / 60;
@@ -37,7 +36,7 @@ function stormTarget(agents: readonly MobileAgent[], count: number, fromEnd: boo
   return { serverId, agentIds: fromEnd ? agentIds.slice(-count) : agentIds.slice(0, count) };
 }
 
-interface FrameWindow {
+export interface FrameWindow {
   frames: number;
   blockedMs: number;
   longestMs: number;
@@ -45,6 +44,7 @@ interface FrameWindow {
 
 const STARTUP_WINDOW_MS = 20_000;
 const LONG_FRAME_MS = 50;
+const WORK_STEP_MS = 20;
 
 const bootAt = Date.now();
 let firstListAt: number | null = null;
@@ -69,7 +69,7 @@ function watchStartupFrames() {
   requestAnimationFrame(tick);
 }
 
-function watchFrames(): () => FrameWindow {
+export function watchFrames(): () => FrameWindow {
   const window: FrameWindow = { frames: 0, blockedMs: 0, longestMs: 0 };
   let last = performance.now();
   let watching = true;
@@ -89,7 +89,7 @@ function watchFrames(): () => FrameWindow {
   };
 }
 
-function afterFrames(count: number): Promise<number> {
+export function afterFrames(count: number): Promise<number> {
   return new Promise((resolve) => {
     const step = (left: number) =>
       requestAnimationFrame(() => (left <= 1 ? resolve(performance.now()) : step(left - 1)));
@@ -249,11 +249,46 @@ function createWorkloadProbe() {
   const follow = () => {
     if (following || !CONTROL_URL) return;
     following = true;
-    void followControl(CONTROL_URL, probe, probe.info);
+    void followControl(CONTROL_URL, probe);
   };
-  if (CONTROL_AT_BOOT) setTimeout(follow, 0);
+
+  const work = (eventsPerSecond: number): (() => void) => {
+    const agents = readAgents();
+    const turnOf = (agent: MobileAgent) => ({
+      agentId: agent.id,
+      threadId: `${agent.id}:probe-thread`,
+      turnId: `${agent.id}:probe-turn`,
+    });
+    for (const agent of agents) dispatch(agent.serverId, { type: "turn-started", ...turnOf(agent), origin: "user" });
+    let sent = 0;
+    const timer = setInterval(() => {
+      for (let left = Math.ceil((eventsPerSecond * WORK_STEP_MS) / 1000); left > 0; left -= 1) {
+        const agent = agents[sent % agents.length];
+        sent += 1;
+        if (!agent) return;
+        if (sent % 3 === 0)
+          dispatch(agent.serverId, { type: "turn-progress", ...turnOf(agent), detail: `Reading file ${sent}.ts` });
+        else
+          dispatch(agent.serverId, {
+            type: "conversation-delta",
+            ...turnOf(agent),
+            messageId: `${agent.id}:probe-reply`,
+            delta: `token ${sent} `,
+            createdAt: new Date().toISOString(),
+            revision: sent,
+            itemType: "assistant",
+          });
+      }
+    }, WORK_STEP_MS);
+    return () => {
+      clearInterval(timer);
+      for (const agent of agents)
+        dispatch(agent.serverId, { type: "turn-completed", ...turnOf(agent), status: "completed" });
+    };
+  };
 
   return {
+    work,
     listShown: () => {
       if (firstListAt !== null) return;
       firstListAt = Date.now();
@@ -337,8 +372,8 @@ async function runControlCall(probe: WorkloadProbe, call: ControlCall): Promise<
   }
 }
 
-async function followControl(url: string, probe: WorkloadProbe, info: () => string): Promise<void> {
-  await fetch(`${url}/listed`, { method: "POST", body: info() }).catch(() => null);
+async function followControl(url: string, probe: WorkloadProbe): Promise<void> {
+  await fetch(`${url}/listed`, { method: "POST", body: probe.info() }).catch(() => null);
   for (;;) {
     const command = await nextControlCommand(url);
     if (!command) {

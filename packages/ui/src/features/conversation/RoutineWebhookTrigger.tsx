@@ -1,4 +1,3 @@
-import type { EventFilterDraft } from "@openbot/contracts/event-filter-value";
 import type { WebhookTestResult } from "@openbot/contracts/ipc-events";
 import type { AppTextKey } from "@openbot/i18n";
 import { Button, Check, ChevronDown, ChevronRight, Text, Webhook } from "@openbot/ui";
@@ -9,28 +8,17 @@ import { CodeBlock } from "./CodeBlock";
 import { type RoutineWebhookDomain, RoutineWebhookDomainField } from "./RoutineWebhookDomainField";
 import {
   type RoutineWebhookAgentSecret,
+  type RoutineWebhookEndpointProps,
   RoutineWebhookSecretField,
   RoutineWebhookUrlField,
   routineWebhookSecretUrl,
 } from "./RoutineWebhookEndpoint";
-import { RoutineWebhookEvents } from "./RoutineWebhookEvents";
+import { RoutineWebhookEvents, type RoutineWebhookEventsProps } from "./RoutineWebhookEvents";
 
-export interface RoutineWebhookTriggerProps {
-  url: string | null;
+export interface RoutineWebhookTriggerProps extends RoutineWebhookEndpointProps, RoutineWebhookEventsProps {
   saved: boolean;
-  connected: boolean | null;
   removed?: boolean | undefined;
   onConnectAgain?: (() => Promise<void>) | undefined;
-  eventType: string;
-  filters: EventFilterDraft[];
-  onEventTypeChange: (eventType: string) => void;
-  onFiltersChange: (filters: EventFilterDraft[]) => void;
-  secret: string | null;
-  urlToken?: string | undefined;
-  onSecretDismiss: () => void;
-  onRegenerateSecret: () => Promise<void>;
-  onUseSenderSecret?: ((secret: string) => Promise<void>) | undefined;
-  agentSecret?: RoutineWebhookAgentSecret | undefined;
   domain?: RoutineWebhookDomain | undefined;
   menu?: JSX.Element;
   onSave?: (() => void) | undefined;
@@ -294,7 +282,9 @@ export function RoutineWebhookTrigger(props: RoutineWebhookTriggerProps) {
                   onSecretDismiss={props.onSecretDismiss}
                   onRegenerateSecret={props.onRegenerateSecret}
                   onUseSenderSecret={senderSecretAction()}
+                  onVerifyNotionWebhook={props.onVerifyNotionWebhook}
                   agentSecret={agentSecretAction()}
+                  secretUnreadable={props.secretUnreadable}
                   onCopy={() =>
                     setSteps((state) => {
                       state.secretCopied = true;

@@ -65,10 +65,21 @@ export function marketplaceCreatorName(name: string | null | undefined): string 
 }
 
 export function marketplaceLikePattern(value: string): string {
+  return likePattern(value.toLowerCase());
+}
+
+export function marketplaceLikePatterns(value: string): string[] {
+  const lower = value.toLowerCase();
+  const capitalized = lower.replace(/(^|\s)(\S)/gu, (letters) => letters.toUpperCase());
+  const spellings = /^\p{ASCII}*$/u.test(value) ? [lower] : [lower, value, capitalized, value.toUpperCase()];
+  return [...new Set(spellings.map(likePattern))];
+}
+
+function likePattern(value: string): string {
   const encoder = new TextEncoder();
   let body = "";
   let bytes = 2;
-  for (const character of value.toLowerCase()) {
+  for (const character of value) {
     const escaped = LIKE_ESCAPED.has(character) ? `\\${character}` : character;
     const size = encoder.encode(escaped).byteLength;
     if (bytes + size > MARKETPLACE_LIKE_PATTERN_BYTES) break;
@@ -94,22 +105,15 @@ export function encodeMarketplaceCursor(
   return encodeBase64Url(new TextEncoder().encode(JSON.stringify({ v: 1, s: sort, ...keys })));
 }
 
-export function decodeMarketplaceCursor(
-  value: string | undefined,
-  sort: MarketplaceSort,
-): MarketplaceCursor | { legacyUpdatedAt: number } | null;
+export function decodeMarketplaceCursor(value: string | undefined, sort: MarketplaceSort): MarketplaceCursor | null;
 export function decodeMarketplaceCursor(value: string | undefined, sort: "recent"): MarketplaceRecentCursor | null;
 export function decodeMarketplaceCursor(value: string | undefined, sort: "name"): MarketplaceNameCursor | null;
 export function decodeMarketplaceCursor(
   value: string | undefined,
   sort: MarketplaceCursorSort,
-): MarketplaceCursor | MarketplaceRecentCursor | MarketplaceNameCursor | { legacyUpdatedAt: number } | null {
+): MarketplaceCursor | MarketplaceRecentCursor | MarketplaceNameCursor | null {
   if (!value) return null;
   if (value.length > MAX_CURSOR_LENGTH) throw invalidCursor();
-  if (/^\d+$/u.test(value) && sort === "updated") {
-    const legacyUpdatedAt = Number(value);
-    if (Number.isSafeInteger(legacyUpdatedAt)) return { legacyUpdatedAt };
-  }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
     if (
