@@ -6,7 +6,7 @@ import { Effect } from "effect";
 import { HostAnalytics, type HostOpenPanelClient } from "../src/main/analytics";
 import type { GlideRequestReport, GlideSessionReport } from "../src/main/glide-analytics";
 import { ScreenAssistant } from "../src/main/screen-assistant";
-import { DriverRefusal } from "../src/main/screen-assistant-desktop";
+import { DriverRefusal } from "../src/main/screen-assistant-refusal";
 import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
 import { writeProviderReport } from "./provider-fakes/host";
 
@@ -220,7 +220,7 @@ async function run() {
       inputWindow: () => Effect.succeed(null),
       besidePopover: () => Effect.succeed(null),
       appAction: () => Effect.succeed(null),
-      prepareClick: () => Effect.fail(new DriverRefusal("none")),
+      prepareClick: () => Effect.fail(new DriverRefusal("none", "none", "")),
       pageOnOtherDisplay: false,
       perform: () => Effect.void,
       finish: () => {},

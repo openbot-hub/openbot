@@ -50,7 +50,8 @@ const tile = { x: -1600, y: 0, width: 92, height: 1024 };
 let popoverInFront = false;
 let consentInFront = false;
 const ownWindows = new Set<number>();
-let inputRefused = false;
+const refusals: string[] = [];
+const STALE = "The element is stale.";
 const popover = { x: -1200, y: 20, width: 200, height: 100 };
 const consent = { x: -1200, y: 200, width: 200, height: 160 };
 const popoverPoint = { x: 312, y: 25 };
@@ -166,9 +167,9 @@ const daemon = createServer((socket) => {
           const shot = { window_id: args.window_id, screenshot_width: 1200 };
           state = received.some((call) => call.name === "click") ? { observation: { state: shot } } : shot;
         } else {
-          if (inputRefused) {
-            inputRefused = false;
-            socket.write(`${JSON.stringify({ ok: false, error: "The element is stale." })}\n`);
+          const refusal = refusals.shift();
+          if (refusal) {
+            socket.write(`${JSON.stringify({ ok: false, error: refusal })}\n`);
             continue;
           }
           if (permissionRequest) {
@@ -908,10 +909,10 @@ async function checkEverydayCommands() {
   assert.equal(received.at(-1)?.args.ui_tree_revision, version);
   assert.equal(cursorLookups, lookedUp);
   assert.deepEqual(previews.slice(firstPreview), [{ x: 600, y: 531.25 }, null]);
-  inputRefused = true;
+  refusals.push(STALE);
   const staleAt = received.length;
   assert.deepEqual(await sentBy("Go back."), ["click 1"]);
-  assert.equal(inputRefused, false);
+  assert.equal(refusals.length, 0);
   assert.equal(received.length, staleAt + 1);
   permissionRequest = true;
   assert.equal((await turn("Go back.")).error, sourceText("error.computerUse.permissionRequest"));
@@ -919,12 +920,103 @@ async function checkEverydayCommands() {
   assert.equal(received.length, staleAt + 1);
   target.app_name = app;
   controls = [];
-  inputRefused = true;
+  refusals.push(STALE);
   const refusedAt = received.length;
   assert.equal((await turn("Undo.", { mode: "done", reply: "Nothing to undo." })).error, null);
   assert.match(requests.at(-1) ?? "", /computer did not accept the last step/u);
   assert.equal(received.length, refusedAt);
   checked("A stale button is read again and pressed one time. A refused command continues with the model.");
+}
+
+async function checkRefusals() {
+  const button = actions("Press the button", { kind: "click", x: 400, y: 220 });
+  const step = { ...button, mode: "continue", nextMs: 0 };
+  const done = { mode: "done", reply: "Ready." };
+  const covered = "the click was sent, and <hwnd 0x2f1a>, which the window did not open, is in front now";
+  const behind = "foreground_unavailable: the window is not foreground, so no input was sent";
+  const before = received.length;
+  const afterRefusal = async (reason: string, plan: DynamicRecord) => {
+    refusals.push(reason);
+    const result = await turn("Finish this form.", plan, done);
+    assert.equal(result.error, null, reason);
+    assert.equal(result.reply?.text, "Ready.");
+    assert.equal(refusals.length, 0);
+    assert.equal(received.length, before);
+    return requests.at(-1) ?? "";
+  };
+  const sent = await afterRefusal(covered, button);
+  assert.match(sent, /Glide sent the click of the last step/u);
+  assert.doesNotMatch(sent, /nothing reached the app|hwnd/u);
+  const older = await afterRefusal("the window was not foreground after the click", button);
+  assert.match(older, /Glide sent the click of the last step/u);
+  checked("A Windows click that was sent before another window came to the front is not reported as unsent");
+  const elevated = await afterRefusal(
+    "background_uipi_blocked: the system blocks input to a window of a higher integrity level",
+    button,
+  );
+  assert.match(elevated, /nothing reached the app.*administrator rights/u);
+  assert.doesNotMatch(elevated, /uipi|integrity level/u);
+  const typed = await afterRefusal(behind, actions("Write the name", { kind: "type", text: "Ada" }));
+  assert.match(typed, /nothing reached the app.*The window was not in front/u);
+  const unknown = await afterRefusal("The pipe has ended. Private document name", button);
+  assert.match(unknown, /may have reached the app/u);
+  assert.doesNotMatch(unknown, /Private document name/u);
+  checked("The model gets the reason of a refused step in fixed words, and never the text of the driver");
+  const recovering = async (refused: number) => {
+    plans.push(...Array.from({ length: refused }, () => [step, step]).flat(), done);
+    const refuseNext = () => {
+      if (--remaining > 0) refusals.push(behind);
+    };
+    let remaining = refused;
+    refusals.push(behind);
+    events.on("action", refuseNext);
+    say("Finish this form.");
+    await idle();
+    events.off("action", refuseNext);
+    refusals.length = 0;
+    plans.length = 0;
+    return latest().error;
+  };
+  assert.equal(await recovering(4), null);
+  assert.ok(await recovering(8));
+  const stuckAt = requests.length;
+  refusals.push(behind, behind, behind);
+  const stuck = await rejectedTurn("Finish this form.", step);
+  assert.ok(stuck.error);
+  assert.equal(requests.length, stuckAt + 3);
+  assert.equal(refusals.length, 0);
+  checked("A good step gives Glide new tries after a refused step, with a limit for each request");
+}
+
+async function checkWaits() {
+  const frameBefore = fixedFrame;
+  const slow = {
+    ...actions("Open the results", { kind: "click", x: 400, y: 220 }),
+    mode: "continue",
+    nextMs: 2000,
+  };
+  const waitAfterInput = async (change: boolean) => {
+    fixedFrame = 30;
+    let sentAt = 0;
+    let askedAt = 0;
+    events.once("action", () => {
+      if (change) fixedFrame = 31;
+      sentAt = performance.now();
+      events.once("request", () => {
+        askedAt = performance.now();
+      });
+    });
+    const result = await turn("Open the results and read them.", slow, { mode: "done", reply: "Two results." });
+    assert.equal(result.error, null);
+    return askedAt - sentAt;
+  };
+  const early = await waitAfterInput(true);
+  assert.ok(early >= 350 && early < 1500, `${early} ms`);
+  const full = await waitAfterInput(false);
+  assert.ok(full >= 2000, `${full} ms`);
+  assert.match(requests.at(-1) ?? "", /looks exactly the same as before that input/u);
+  fixedFrame = frameBefore;
+  checked("Glide looks again when the screen is ready, and waits the full time when nothing changes");
 }
 
 async function checkDisplays() {
@@ -1997,6 +2089,8 @@ try {
   await run(tap.listen({ upstream: address("daemon"), tap: address("tap"), agentAddress: () => address("assistant") }));
   await checkOverlay();
   await checkDriver();
+  await checkRefusals();
+  await checkWaits();
   await checkDisplays();
   await checkWindowSafety();
   await checkApprovals();

@@ -1,6 +1,7 @@
 import { isFixedSourceText, matchingSourceKeys, type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { GlideRequestFailure } from "./glide-analytics";
-import { DriverRefusal, StepRefusal } from "./screen-assistant-desktop";
+import { StepRefusal } from "./screen-assistant-desktop";
+import { DriverRefusal } from "./screen-assistant-refusal";
 
 export class UnreadableAnswer extends Error {}
 

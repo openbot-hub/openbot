@@ -15,6 +15,7 @@ import { macWheelReversed } from "./mac-scroll-direction";
 import { matchingButton, type ScreenButton, screenButtons, windowWithoutTextField } from "./screen-assistant-buttons";
 import { navigationKey } from "./screen-assistant-local";
 import { type AssistantAction, type AssistantBrowserContext, plainClick } from "./screen-assistant-plan";
+import { DriverRefusal, driverRefusal } from "./screen-assistant-refusal";
 import { gridToDesktop, holdsPoint, rectangleCenter, rectanglesOverlap, sameRectangle } from "./screen-geometry";
 
 export interface AssistantDesktopOptions {
@@ -261,24 +262,29 @@ function occludedPopupId({ message }: { message: string }): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export class DriverRefusal extends Error {}
-
 function actionWait(waitForChange: boolean | undefined) {
   return process.platform !== "darwin" || waitForChange ? {} : { post_action_wait: "none" };
 }
 
 export class TextFieldLeft extends Error {}
 
-function driverFailure({ message }: { message: string }) {
-  if (message.startsWith("That window is a system security or consent prompt")) return permissionRequest();
-  if (
-    message.startsWith("Background drag is unavailable") ||
-    (message.startsWith("background_unavailable:") && /\bdrag\b/iu.test(message))
-  )
-    return new Error(sourceText("error.computerUse.backgroundDrag"));
-  logger.warn("The driver refused a Glide action.", { reason: redactSecrets(message).slice(0, 300) });
-  return new DriverRefusal(sourceText("error.computerUse.assistantFailed"));
-}
+const driverFailure =
+  (tool: string) =>
+  ({ message }: { message: string }) => {
+    if (message.startsWith("That window is a system security or consent prompt")) return permissionRequest();
+    if (
+      message.startsWith("Background drag is unavailable") ||
+      (message.startsWith("background_unavailable:") && /\bdrag\b/iu.test(message))
+    )
+      return new Error(sourceText("error.computerUse.backgroundDrag"));
+    const refusal = driverRefusal(tool, message, sourceText("error.computerUse.assistantFailed"));
+    logger.warn("The driver refused a Glide action.", {
+      tool,
+      input: refusal.input,
+      reason: redactSecrets(message).slice(0, 300),
+    });
+    return refusal;
+  };
 
 const untilWindowReturns = Effect.fn("ScreenAssistant.untilWindowReturns")(function* <A>(
   check: Effect.Effect<A, Error>,
@@ -541,7 +547,7 @@ export class ScreenAssistantDesktop {
 
   #readWidth(target: AssistantTarget) {
     return this.#options.driver.windowWidth(this.#agent, target.pid, target.windowId).pipe(
-      Effect.mapError(driverFailure),
+      Effect.mapError(driverFailure("get_window_state")),
       Effect.tap((width) =>
         Effect.sync(() => {
           this.#keptWidth = { target, width, expires: performance.now() + KEPT_WIDTH_MS };
@@ -586,7 +592,9 @@ export class ScreenAssistantDesktop {
       return yield* Effect.fail(changed());
     if (offLimits(current)) return yield* Effect.fail(protectedApp());
     const payload = this.#options.driver.pidWindows
-      ? yield* this.#options.driver.pidWindows(this.#agent, current.pid).pipe(Effect.mapError(driverFailure))
+      ? yield* this.#options.driver
+          .pidWindows(this.#agent, current.pid)
+          .pipe(Effect.mapError(driverFailure("list_windows")))
       : yield* this.#options.windows().pipe(Effect.mapError(unavailable));
     const popup = readWindows(payload).find(
       (window) => window.windowId === popupId && window.pid === current.pid && window.onScreen,
@@ -611,7 +619,7 @@ export class ScreenAssistantDesktop {
   });
 
   #call(tool: string, args: DynamicRecord) {
-    return this.#rawCall(tool, args).pipe(Effect.mapError(driverFailure));
+    return this.#rawCall(tool, args).pipe(Effect.mapError(driverFailure(tool)));
   }
 
   #rawCall(tool: string, args: DynamicRecord) {
@@ -646,7 +654,7 @@ export class ScreenAssistantDesktop {
     if (refusesName(name)) return yield* Effect.fail(protectedApp());
     this.#appOnOtherDisplay = null;
     const launchedPid = launch
-      ? yield* this.#options.driver.launchApp(this.#agent, name).pipe(Effect.mapError(driverFailure))
+      ? yield* this.#options.driver.launchApp(this.#agent, name).pipe(Effect.mapError(driverFailure("launch_app")))
       : null;
     for (let attempt = 0; attempt < (launch ? 20 : 1); attempt++) {
       const all = yield* this.#windowsOnAllDisplays();
@@ -1109,7 +1117,7 @@ export class ScreenAssistantDesktop {
       );
       return yield* press.pipe(
         Effect.retry({ times: 1, while: staleElement }),
-        Effect.mapError((error) => (error instanceof ClientComputerFailed ? driverFailure(error) : error)),
+        Effect.mapError((error) => (error instanceof ClientComputerFailed ? driverFailure("click")(error) : error)),
       );
     }
     const activeNavigation =
@@ -1232,7 +1240,7 @@ export class ScreenAssistantDesktop {
               Effect.andThen(this.#call("scroll", scrollArgs)),
             );
           }
-          return Effect.fail(driverFailure(error));
+          return Effect.fail(driverFailure("scroll")(error));
         }),
       );
       if (shortcut && this.available())
@@ -1265,7 +1273,7 @@ export class ScreenAssistantDesktop {
           }),
         );
       const mapFailure = (error: Error | ClientComputerFailed) =>
-        error instanceof ClientComputerFailed ? driverFailure(error) : error;
+        error instanceof ClientComputerFailed ? driverFailure("click")(error) : error;
       if (kept === null) return yield* sendClick(point).pipe(Effect.mapError(mapFailure));
       return yield* sendClick(point).pipe(
         Effect.catch((error) =>
