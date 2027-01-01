@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -125,6 +128,14 @@ dpkg() {
   return "\${E2E_DPKG_STATUS:-0}"
 }
 remove_dbus_x11
+`;
+
+const DOWNLOAD_HARNESS = `
+set -euo pipefail
+source "$1"
+STATE=$2/state
+DOWNLOAD_RETRY_SECONDS=0
+download "$3" "$2/OpenBot.AppImage" "$4"
 `;
 
 interface CrashRecovery {
@@ -522,6 +533,94 @@ function removeDbusX11Scenario(directory: string) {
   };
 }
 
+async function downloadOverCutConnections(
+  work: string,
+  options: { ranges: boolean; cutAfter: (start: number, request: number) => number },
+) {
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const key = join(work, "key.pem");
+  const certificate = join(work, "certificate.pem");
+  const created = spawnSync(
+    "openssl",
+    [
+      ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost"],
+      ...["-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", certificate],
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(created.status, 0, `The test certificate was not created: ${created.stderr}`);
+  const release = randomBytes(6 * MEBIBYTE);
+  const starts: number[] = [];
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(certificate) }, (request, response) => {
+    const asked = Number(/^bytes=(\d+)-$/u.exec(request.headers.range ?? "")?.[1] ?? 0);
+    starts.push(asked);
+    const start = options.ranges ? asked : 0;
+    const end = Math.min(release.length, options.cutAfter(start, starts.length));
+    response.writeHead(start > 0 ? 206 : 200, {
+      "content-length": release.length - start,
+      ...(start > 0 ? { "content-range": `bytes ${start}-${release.length - 1}/${release.length}` } : {}),
+    });
+    response.flushHeaders();
+    if (end === release.length) response.end(release.subarray(start));
+    else response.write(release.subarray(start, end), () => response.socket?.end());
+  });
+  server.listen(0, "localhost");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const child = spawn(
+      "bash",
+      [
+        ...["-c", DOWNLOAD_HARNESS, NAME, HOSTED_UPDATE, work],
+        ...[`https://localhost:${address.port}/OpenBot.AppImage`, String(release.length)],
+      ],
+      { env: { PATH: process.env.PATH ?? "", CURL_CA_BUNDLE: certificate }, stdio: ["ignore", "ignore", "pipe"] },
+    );
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const [status] = await once(child, "close");
+    const file = join(work, "OpenBot.AppImage");
+    return { status, starts, stderr, complete: existsSync(file) && readFileSync(file).equals(release) };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+async function downloadScenario(directory: string) {
+  const work = join(directory, "download");
+  const resumed = await downloadOverCutConnections(work, {
+    ranges: true,
+    cutAfter: (start) => start + 1.25 * MEBIBYTE,
+  });
+  assert.deepEqual(
+    { status: resumed.status, complete: resumed.complete, starts: resumed.starts },
+    { status: 0, complete: true, starts: [0, 1.25, 2.5, 3.75, 5].map((part) => part * MEBIBYTE) },
+    `A download did not continue where each connection stopped: ${resumed.stderr}`,
+  );
+  const stuck = await downloadOverCutConnections(work, { ranges: true, cutAfter: () => 2 * MEBIBYTE });
+  assert.notEqual(stuck.status, 0, "A download with no progress did not fail.");
+  assert.deepEqual(
+    stuck.starts,
+    [0, 2 * MEBIBYTE, 2 * MEBIBYTE],
+    "A download with no progress did not stop after three attempts.",
+  );
+  const withoutRanges = await downloadOverCutConnections(work, {
+    ranges: false,
+    cutAfter: (_start, request) => (request === 1 ? 2 * MEBIBYTE : Number.POSITIVE_INFINITY),
+  });
+  assert.deepEqual(
+    { status: withoutRanges.status, complete: withoutRanges.complete, starts: withoutRanges.starts },
+    { status: 0, complete: true, starts: [0, 2 * MEBIBYTE, 0] },
+    `A download did not start again on a server that cannot continue it: ${withoutRanges.stderr}`,
+  );
+  return { resumed: resumed.starts, stuck: stuck.starts, withoutRanges: withoutRanges.starts };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
@@ -532,6 +631,7 @@ try {
   const memoryRules = memoryRulesScenario(directory);
   const tmpfsLimits = tmpfsLimitsScenario(directory);
   const removeDbusX11 = removeDbusX11Scenario(directory);
+  const download = await downloadScenario(directory);
   const report = {
     ok: true,
     checkedAt: new Date().toISOString(),
@@ -541,6 +641,7 @@ try {
     memoryRules,
     tmpfsLimits,
     removeDbusX11,
+    download,
   };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`Passed. Report: ${join(OUT, "report.json")}`);

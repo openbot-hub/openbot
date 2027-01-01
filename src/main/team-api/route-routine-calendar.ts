@@ -234,7 +234,7 @@ function visibleOwners(
   const visibleChannels =
     channels && capabilities.has(CHANNEL_CHATS_CAPABILITY)
       ? channels.store
-          .list(member.id)
+          .listedChannels()
           .filter((channel) => !channel.archived && seesChannel(channel.members, channelHiddenAgentIds))
       : [];
   return [

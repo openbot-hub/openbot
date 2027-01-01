@@ -34,6 +34,11 @@ PACKAGE_REPAIR_STAMP=/run/openbot-package-repair.failed
 PACKAGE_REPAIR_INTERVAL_MINUTES=60
 PACKAGE_REPAIR_LOCK_SECONDS=10
 APT_LOCK_SECONDS=600
+CURL_WRITE_ERROR=23
+CURL_RANGE_ERROR=33
+DOWNLOAD_ATTEMPTS=3
+DOWNLOAD_RETRY_SECONDS=5
+DOWNLOAD_PROGRESS_BYTES=$((1024 * 1024))
 APT_LOCKS=(/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock)
 RELEASE_FILES=(packages.txt optional-packages.txt openbot-hosted.apparmor openbot-boat-pre-stop "${HOSTED_FILES[@]}" "${UNITS[@]}")
 
@@ -362,12 +367,36 @@ set_state() {
   mv -f "$STATE.new" "$STATE"
 }
 
+size_of() {
+  stat -c %s "$1" 2>/dev/null || echo 0
+}
+
+fetch_resumed() {
+  local url=$1 file=$2 size=$3 best=0 attempts=0 status bytes
+  while true; do
+    status=0
+    fetch --continue-at - --output "$file" "$url" || status=$?
+    [ "$status" -ne 0 ] || return 0
+    bytes=$(size_of "$file")
+    [ "$bytes" != "$size" ] || return 0
+    if ((bytes >= best + DOWNLOAD_PROGRESS_BYTES)); then
+      best=$bytes
+      attempts=0
+    fi
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge "$DOWNLOAD_ATTEMPTS" ] || [ "$status" -eq "$CURL_WRITE_ERROR" ]; then return "$status"; fi
+    if [ "$status" -eq "$CURL_RANGE_ERROR" ]; then rm -f "$file"; fi
+    echo "The download stopped at $bytes bytes. It continues." >&2
+    sleep "$DOWNLOAD_RETRY_SECONDS"
+  done
+}
+
 download() {
   local pid bytes percent
-  fetch --output "$2" "$1" &
+  fetch_resumed "$1" "$2" "$3" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    bytes=$(stat -c %s "$2" 2>/dev/null || echo 0)
+    bytes=$(size_of "$2")
     percent=0
     if [[ $3 =~ ^[1-9][0-9]{0,11}$ && $bytes =~ ^[0-9]+$ ]]; then percent=$((bytes * 100 / $3)); fi
     set_state downloading "$((percent > 100 ? 100 : percent))"

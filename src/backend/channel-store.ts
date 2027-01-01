@@ -951,6 +951,15 @@ export class ChannelStore {
     ).map((row) => requiredStringColumn(row, "channel_id"));
   }
 
+  listedChannels(): Channel[] {
+    return databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
+      ).all(),
+    ).map((row) => decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json"))));
+  }
+
   sideThreads(
     memberId: string,
     signedOutMessagesAreTheirs = false,
@@ -969,23 +978,18 @@ export class ChannelStore {
     const hiddenAgentIdsJson = hiddenAgentIds.size === 0 ? null : JSON.stringify([...hiddenAgentIds].sort());
     const keepsCounts = this.#keepsCounts();
     const names = this.agentNames();
-    const parents = new Map<string, Channel>();
-    for (const parentRow of databaseRows(
+    const listed =
       wanted === null
-        ? cachedStatement(
-            connection,
-            `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
-          ).all()
-        : cachedStatement(
-            connection,
-            `SELECT channel_json FROM projection_channels WHERE channel_id IN (
+        ? this.listedChannels()
+        : databaseRows(
+            cachedStatement(
+              connection,
+              `SELECT channel_json FROM projection_channels WHERE channel_id IN (
               SELECT ${PARENT_CHANNEL_SQL} FROM projection_channels
               WHERE channel_id IN (SELECT value FROM json_each(?)))`,
-          ).all(wanted),
-    )) {
-      const parent = decodeChannel(JSON.parse(requiredStringColumn(parentRow, "channel_json")));
-      parents.set(parent.id, parent);
-    }
+            ).all(wanted),
+          ).map((row) => decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json"))));
+    const parents = new Map(listed.map((channel) => [channel.id, channel]));
     const contextsByChannel = new Map<string, ChannelThread[]>();
     for (const contextRow of databaseRows(
       wanted === null
