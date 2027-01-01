@@ -92,6 +92,30 @@ export function chatTagReferences(value: string): ChatTagReference[] {
   return [...value.matchAll(CHAT_TAG_REFERENCE_PATTERN)].map(chatTagReference);
 }
 
+export function chatTagText(reference: Pick<ChatTagReference, "kind" | "name">): string {
+  if (reference.kind === "quote") return `“${reference.name}”`;
+  return reference.kind === "tab" || reference.kind === "thread" ? reference.name : `@${reference.name}`;
+}
+
+export function readableChatTags(value: string): string {
+  let text = "";
+  let cursor = 0;
+  for (const reference of chatTagReferences(value)) {
+    text += `${value.slice(cursor, reference.start)}${chatTagText(reference)}${fileQuoteSource(reference)}`;
+    cursor = reference.end;
+  }
+  return text + value.slice(cursor);
+}
+
+function fileQuoteSource(reference: ChatTagReference): string {
+  const file = reference.kind === "quote" ? fileQuoteTarget(reference.id) : null;
+  if (!file) return "";
+  const name = file.source === "attachment" ? file.name : file.path;
+  if (!file.lines) return ` (${name})`;
+  const { start, end } = file.lines;
+  return end > start ? ` (${name}:${start}-${end})` : ` (${name}:${start})`;
+}
+
 export function chatTagReferenceAt(value: string): ChatTagReference | undefined {
   if (!value.startsWith("@[")) return undefined;
   const match = CHAT_TAG_REFERENCE_AT_START.exec(value);
