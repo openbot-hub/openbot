@@ -96,7 +96,9 @@ function toolModel(model: AgentModelOption): ToolModel {
       ? {}
       : {
           defaultReasoningEffort: model.defaultReasoningEffort,
-          supportedReasoningEfforts: model.supportedReasoningEfforts,
+          ...(model.supportedReasoningEfforts.length > 0
+            ? { supportedReasoningEfforts: model.supportedReasoningEfforts }
+            : {}),
         }),
     ...(hasDaybreakAccessProgram(model.cyberAccessPrograms) ? { cyberAccessPrograms: model.cyberAccessPrograms } : {}),
   };
@@ -185,17 +187,17 @@ const FIX_IN = "Server settings > Providers";
 
 function emptyCatalogMessage(provider: AgentProvider): string {
   if (provider === "muse")
-    return "Muse Code is signed in, but Muse Code sent no models for this account. Muse Code may not be available in the country where this agent runs, or this account may have no access to Muse Code models. The provider settings cannot fix this. Choose a model from another provider.";
-  return `${agentProviderName(provider)} is ready, but it lists no models now. Choose a model from another provider.`;
+    return "Muse Code is signed in but returned no models (may be unavailable in this country or account; provider settings cannot fix this). Choose another provider.";
+  return `${agentProviderName(provider)} is ready but lists no models. Choose another provider.`;
 }
 
 const SHORT_LIST_LENGTH = 8;
 const QUERY_RESULT_LIMIT = 20;
 const OPENROUTER_NO_MATCH_REASON =
-  "OpenRouter lists only the models that are in Pi's model catalog and that the key's account on openrouter.ai allows. A model that is new on OpenRouter shows only after Pi adds it to its catalog, often after a few days; a change on openrouter.ai does not add it sooner. The privacy, provider and guardrail settings of the account on openrouter.ai can also hide a model; the user changes them on openrouter.ai. To use a missing model now, the user adds it with Add custom provider in the Providers settings, with the base URL https://openrouter.ai/api/v1, the OpenRouter key and the model ID.";
+  "OpenRouter shows only models in Pi's catalog allowed by the openrouter.ai key (new models lag Pi updates; openrouter.ai privacy/provider/guardrail settings can hide models). Workaround: Providers settings > Add custom provider with base URL https://openrouter.ai/api/v1, OpenRouter key, and model ID.";
 
 const ACCOUNTS_NOTE =
-  "The provider's own list is the list of the default account. The models of another account are only the models that this list does not have. That account can also have the models of the provider's own list, but not its missingModels. modelsNotRead: OpenBot has no model list of the account yet.";
+  "Provider models are the default account's. Other accounts list only extra models (they share the default list minus missingModels). modelsNotRead: not fetched yet.";
 
 export interface ListModelsRequest {
   provider?: AgentProvider | undefined;
@@ -226,7 +228,7 @@ function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption
 function turnedOffInUseModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
   return {
     models: off.map((model) => model.id),
-    reason: `These models are turned off, but an agent uses them. The model picker shows each one only where it is already selected, and Add backup model does not offer it. An admin turns them on in ${FIX_IN} > ${agentProviderName(provider)} > Models.`,
+    reason: `Turned off but in use (shown only where selected; unavailable as backup). Admin can enable in ${FIX_IN} > ${agentProviderName(provider)} > Models.`,
   };
 }
 
@@ -324,10 +326,10 @@ function customEndpointModels(
     const listed = matching.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
     const usedOff = matching.filter(offInUse);
     let message: string | undefined;
-    if (!canRun) message = `${runner} runs this endpoint and cannot run now. The user fixes it in ${FIX_IN}.`;
+    if (!canRun) message = `${runner} runs this endpoint and cannot run now. Fix in ${FIX_IN}.`;
     else if (endpoint.loading) message = endpointWaitText(endpoint);
     else if (all.length === 0)
-      message = `${runner} lists no model of this endpoint. The user checks it in ${CUSTOM_PROVIDER_SETTINGS}.`;
+      message = `${runner} lists no model for this endpoint. Check ${CUSTOM_PROVIDER_SETTINGS}.`;
     if (listed.length === 0 && message === undefined && off.length === 0) return [];
     return {
       id: endpoint.id,
@@ -418,7 +420,7 @@ export function listModelsPayload(
           ...(id === "openrouter" && words.length > 0 && candidates.length === 0
             ? { noMatchReason: OPENROUTER_NO_MATCH_REASON }
             : {}),
-          ...(rows
+          ...(rows && rows.length > 0
             ? {
                 ...(rows.length > 1 ? { accountsNote: ACCOUNTS_NOTE } : {}),
                 accounts: rows.map((account) => {

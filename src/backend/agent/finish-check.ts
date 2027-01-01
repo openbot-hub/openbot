@@ -341,24 +341,28 @@ export function routineListSummary(tool: string | null, input: string | null, re
   const list = parsedRecord(result);
   if (!Array.isArray(list?.routines)) return null;
   const webhooks = Array.isArray(list.webhookRoutines) ? list.webhookRoutines : [];
+  const omittedCount =
+    (Array.isArray(list.omittedRoutines) ? list.omittedRoutines.length : 0) +
+    (Array.isArray(list.omittedWebhookRoutines) ? list.omittedWebhookRoutines.length : 0);
   const listed = [...list.routines.map(listedSchedule), ...webhooks.map(listedWebhook)];
   const known = listed.filter((routine) => routine !== null);
   if (known.length !== listed.length) return null;
   const active = known.filter(({ state }) => state.startsWith("active"));
   const routines = [...active, ...known.filter(({ state }) => !state.startsWith("active"))];
+  const totalCount = routines.length + omittedCount;
   const sent = parsedRecord(input);
   const scope = `${sent?.routineId ? ONE_ROUTINE : ALL_ROUTINES}${sent?.agentId ? " of the agent that the step asked for" : ""}`;
   const summary = (shown: number) => {
     const lines = routines
       .slice(0, shown)
       .map(({ state, text }, index) => (routines[index - 1]?.state === state ? text : `${state}: ${text}`));
-    const activeLeft = Math.max(0, active.length - shown);
-    const inactiveLeft = routines.length - shown - activeLeft;
+    const activeLeft = Math.max(0, active.length - shown) + omittedCount;
+    const inactiveLeft = routines.length - shown - Math.max(0, active.length - shown);
     const rest = [
       ...(inactiveLeft > 0 ? [`${inactiveLeft} more not active`] : []),
       ...(activeLeft > 0 ? [`${activeLeft} ${ROUTINES_LEFT_OUT}`] : []),
     ];
-    return [`${scope}, ${routines.length} in total`, ...lines, ...rest].join("; ");
+    return [`${scope}, ${totalCount} in total`, ...lines, ...rest].join("; ");
   };
   let shown = Math.min(1, routines.length);
   while (shown < routines.length && summary(shown + 1).length <= ROUTINE_LIST_CHARACTERS) shown += 1;

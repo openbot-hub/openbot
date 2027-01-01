@@ -497,7 +497,7 @@ import {
   describedNames,
   discoverTools,
   GROK_DEFERRED_MCP_NOTE,
-  givesBrowserSchemas,
+  givenBrowserToolNames,
   mayNameMcpTool,
   namesInSearch,
   OPENCODE_DEFERRED_MCP_NOTE,
@@ -574,8 +574,10 @@ const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const LISTED_DESCRIPTION_LENGTH = 300;
+const READ_AGENT_MAX_BYTES = 32_000;
 const READ_AGENT_SKILLS = 500;
 const READ_AGENT_SKILL_DESCRIPTIONS = 200;
+const READ_AGENT_SKILL_DESCRIPTION_LENGTH = 120;
 
 const READ_FILE_TIMEOUT_SECONDS = 60;
 
@@ -787,13 +789,102 @@ function mcpSignInCard(config: McpServerConfig) {
   };
 }
 
-function listedDescription(description: string): string {
+function cappedDescription(description: string, limit: number): string {
   const characters = Array.from(description);
-  if (characters.length <= LISTED_DESCRIPTION_LENGTH) return description;
+  if (characters.length <= limit) return description;
   return `${characters
-    .slice(0, LISTED_DESCRIPTION_LENGTH - 1)
+    .slice(0, limit - 1)
     .join("")
     .trimEnd()}…`;
+}
+
+function listedDescription(description: string): string {
+  return cappedDescription(description, LISTED_DESCRIPTION_LENGTH);
+}
+
+interface ReadAgentPayloadBase {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly skills?: readonly { readonly description?: string }[];
+  readonly skillsNotShown?: number;
+  readonly routines: readonly object[];
+  readonly mcpServers: readonly object[];
+}
+
+function fitJsonItems<Item>(items: readonly Item[], baseBytes: number, maxBytes: number): Item[] {
+  const kept: Item[] = [];
+  let usedBytes = baseBytes;
+  for (const item of items) {
+    const itemBytes = Buffer.byteLength(redactText(JSON.stringify(item))) + (kept.length === 0 ? 0 : 1);
+    if (usedBytes + itemBytes > maxBytes) break;
+    kept.push(item);
+    usedBytes += itemBytes;
+  }
+  return kept;
+}
+
+function boundedReadAgentText<Payload extends ReadAgentPayloadBase>(payload: Payload): string {
+  const fullText = readAgentText(payload);
+  if (Buffer.byteLength(fullText) <= READ_AGENT_MAX_BYTES) return fullText;
+  const compactSkills = payload.skills?.map(({ description: _description, ...rest }) => rest);
+  let current: ReadAgentPayloadBase & { routinesNotShown?: number; mcpServersNotShown?: number } =
+    compactSkills && payload.skills?.some((skill) => skill.description !== undefined)
+      ? { ...payload, skills: compactSkills }
+      : payload;
+  let text = current === payload ? fullText : readAgentText(current);
+  if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
+  if (current.skills && current.skills.length > 0) {
+    const existingOmitted = payload.skillsNotShown ?? 0;
+    const allSkills = current.skills;
+    const withoutSkills = { ...current, skills: [], skillsNotShown: existingOmitted + allSkills.length };
+    const baseBytes = Buffer.byteLength(readAgentText(withoutSkills));
+    const kept = fitJsonItems(allSkills, baseBytes, READ_AGENT_MAX_BYTES);
+    let omitted = existingOmitted + (allSkills.length - kept.length);
+    let candidate = { ...current, skills: kept, ...(omitted > 0 ? { skillsNotShown: omitted } : {}) };
+    text = readAgentText(candidate);
+    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
+      kept.pop();
+      omitted = existingOmitted + (allSkills.length - kept.length);
+      candidate = { ...current, skills: kept, ...(omitted > 0 ? { skillsNotShown: omitted } : {}) };
+      text = readAgentText(candidate);
+    }
+    current = candidate;
+    if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
+  }
+  if (current.routines.length > 0) {
+    const allRoutines = current.routines;
+    const withoutRoutines = { ...current, routines: [], routinesNotShown: allRoutines.length };
+    const baseBytes = Buffer.byteLength(readAgentText(withoutRoutines));
+    const kept = fitJsonItems(allRoutines, baseBytes, READ_AGENT_MAX_BYTES);
+    let omitted = allRoutines.length - kept.length;
+    let candidate = { ...current, routines: kept, ...(omitted > 0 ? { routinesNotShown: omitted } : {}) };
+    text = readAgentText(candidate);
+    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
+      kept.pop();
+      omitted = allRoutines.length - kept.length;
+      candidate = { ...current, routines: kept, ...(omitted > 0 ? { routinesNotShown: omitted } : {}) };
+      text = readAgentText(candidate);
+    }
+    current = candidate;
+    if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
+  }
+  if (current.mcpServers.length > 0) {
+    const allServers = current.mcpServers;
+    const withoutServers = { ...current, mcpServers: [], mcpServersNotShown: allServers.length };
+    const baseBytes = Buffer.byteLength(readAgentText(withoutServers));
+    const kept = fitJsonItems(allServers, baseBytes, READ_AGENT_MAX_BYTES);
+    let omitted = allServers.length - kept.length;
+    let candidate = { ...current, mcpServers: kept, ...(omitted > 0 ? { mcpServersNotShown: omitted } : {}) };
+    text = readAgentText(candidate);
+    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
+      kept.pop();
+      omitted = allServers.length - kept.length;
+      candidate = { ...current, mcpServers: kept, ...(omitted > 0 ? { mcpServersNotShown: omitted } : {}) };
+      text = readAgentText(candidate);
+    }
+  }
+  return text;
 }
 
 function captureFailure(failure: ScreenCaptureFailed) {
@@ -1155,7 +1246,7 @@ export class OpenBotToolRouter {
   readonly #hooks: OpenBotToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
   readonly #teammateQuestions: TeammateQuestionRelay;
-  readonly #browserSchemasGiven = new Set<string>();
+  readonly #browserSchemasGiven = new Map<string, Set<string>>();
   readonly #deferredMcpNoteGiven = new Map<string, string>();
   readonly #chromeNoteGiven = new Map<string, string>();
 
@@ -1412,8 +1503,7 @@ export class OpenBotToolRouter {
                 );
                 return;
               }
-              if (givesBrowserSchemas(result))
-                rememberNewest(this.#browserSchemasGiven, params.threadId, REMEMBERED_THREAD_LIMIT);
+              this.#rememberBrowserSchemas(params.threadId, givenBrowserToolNames(result));
               const signIns = yield* this.#searchSignIns(params);
               if (request.signal?.aborted || !client.running) return;
               const hasMissingMcpName =
@@ -3328,9 +3418,7 @@ export class OpenBotToolRouter {
       computerUseReady && agentId === senderAgentId
         ? yield* this.#hooks.computerUseArrival(agentId, executionThreadId, externalThreadId)
         : null;
-    let skills: unknown[] | undefined;
     let skillsNotShown = 0;
-    let skillsError: string | undefined;
     const loaded = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         const tools = yield* toolStep(() => {
@@ -3349,10 +3437,12 @@ export class OpenBotToolRouter {
           return {
             skillId: skill.skillId,
             name: skill.name,
-            ...(skill.description && index < READ_AGENT_SKILL_DESCRIPTIONS ? { description: skill.description } : {}),
+            ...(skill.description && index < READ_AGENT_SKILL_DESCRIPTIONS
+              ? { description: cappedDescription(redactText(skill.description), READ_AGENT_SKILL_DESCRIPTION_LENGTH) }
+              : {}),
             origin: skill.origin ?? "marketplace",
-            enabled: skill.enabled !== false,
-            state: skill.state,
+            ...(skill.enabled === false ? { enabled: false } : {}),
+            ...(skill.state !== "installed" ? { state: skill.state } : {}),
             installedVersion: skill.installedVersion,
             ...(skill.problem ? { problem: skill.problem } : {}),
             ...(file ? { instructionsFile: file } : {}),
@@ -3360,11 +3450,12 @@ export class OpenBotToolRouter {
         });
       }),
     );
-    if (Result.isSuccess(loaded)) skills = loaded.success;
-    else {
-      const error = loaded.failure.cause;
-      skillsError = error instanceof Error ? error.message : String(error);
-    }
+    const skills = Result.isSuccess(loaded) ? loaded.success : undefined;
+    const skillsError = Result.isSuccess(loaded)
+      ? undefined
+      : loaded.failure.cause instanceof Error
+        ? loaded.failure.cause.message
+        : String(loaded.failure.cause);
     const access = workspaceAccessEnforced(agent) ? "workspace" : "full";
     const permissions = this.#permissionLevel(agent);
     return {
@@ -4071,7 +4162,7 @@ export class OpenBotToolRouter {
         params.threadId,
         !client.onRunner && !this.#inMcpTask(params.threadId),
       );
-      return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
+      return { success: true, contentItems: [{ type: "inputText", text: boundedReadAgentText(payload) }] };
     }
 
     if (params.tool === "create_agent")
@@ -5637,15 +5728,24 @@ export class OpenBotToolRouter {
       : "agent_thread";
   }
 
+  #rememberBrowserSchemas(threadId: string, names: readonly string[]): void {
+    if (names.length === 0) return;
+    const given = this.#browserSchemasGiven.get(threadId) ?? new Set<string>();
+    for (const name of names) given.add(name);
+    rememberNewestEntry(this.#browserSchemasGiven, threadId, given, REMEMBERED_THREAD_LIMIT);
+  }
+
   #withBrowserPrimer(threadId: string, tool: string, result: DynamicToolResult): DynamicToolResult {
-    if (tool === "list_logins" || this.#browserSchemasGiven.has(threadId)) return result;
-    rememberNewest(this.#browserSchemasGiven, threadId, REMEMBERED_THREAD_LIMIT);
+    if (tool === "list_logins") return result;
+    const primer = browserToolsPrimer(this.#browserSchemasGiven.get(threadId));
+    if (!primer) return result;
+    this.#rememberBrowserSchemas(
+      threadId,
+      primer.tools.map((entry) => entry.name),
+    );
     return {
       ...result,
-      contentItems: [
-        ...result.contentItems,
-        { type: "inputText", text: JSON.stringify({ browserTools: browserToolsPrimer() }) },
-      ],
+      contentItems: [...result.contentItems, { type: "inputText", text: JSON.stringify({ browserTools: primer }) }],
     };
   }
 

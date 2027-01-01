@@ -39,6 +39,7 @@ import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
 import { threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
+  browserToolsPrimer,
   discoverTools,
   resolveDeferredTool,
   visibleDynamicTools,
@@ -2142,6 +2143,81 @@ const CASES: readonly CheckCase[] = [
       const snap = diagnostics.snapshot();
       assert.equal(snap.diagnostics.length, 1);
       assert.equal(snap.diagnostics[0]?.message, "404 Not Found (x6)");
+    },
+  },
+  {
+    name: "tool catalog promotes natural matches, resolves call aliases, trims browser primer, splits workflow read guidance, and preserves MCP UI metadata",
+    run: () => {
+      const search = discoverTools(toolCallParams("tool_search", { query: "schedule a daily task" }), "claude");
+      assert.equal(
+        search.tools.some((tool) => "inputSchema" in tool),
+        true,
+      );
+
+      const resolved = resolveDeferredTool(
+        toolCallParams("tool_call", { name: "openbot.read_agent", args: { agentId: "a1" } }),
+        "claude",
+      );
+      assert.ok(resolved);
+      assert.equal(resolved.tool, "read_agent");
+      assert.deepEqual(resolved.arguments, { agentId: "a1" });
+
+      const partialPrimer = browserToolsPrimer(new Set(["openbot_browser.open", "openbot_browser.snapshot"]));
+      assert.ok(partialPrimer);
+      assert.equal(
+        partialPrimer.tools.some((tool) => tool.name === "openbot_browser.open"),
+        false,
+      );
+      assert.equal(
+        partialPrimer.tools.some((tool) => tool.name === "openbot_browser.click"),
+        true,
+      );
+      const fullPrimer = browserToolsPrimer(
+        new Set([
+          "openbot_browser.open",
+          "openbot_browser.list_tabs",
+          "openbot_browser.snapshot",
+          "openbot_browser.navigate",
+          "openbot_browser.click",
+          "openbot_browser.type",
+        ]),
+      );
+      assert.equal(fullPrimer, null);
+
+      const readWorkflowGuide = toolGuidance("openbot", "read_workflow").join("\n");
+      const editWorkflowGuide = toolGuidance("openbot", "edit_workflow").join("\n");
+      assert.ok(readWorkflowGuide.length > 0 && readWorkflowGuide.length < 200);
+      assert.ok(editWorkflowGuide.length > 1_000);
+
+      const rawToolsMessage = {
+        jsonrpc: "2.0",
+        id: 20,
+        result: {
+          tools: [
+            {
+              name: "render_view",
+              description: "Render view.",
+              inputSchema: { type: "object", properties: { id: { type: "string" } } },
+              icons: [{ src: "data:image/png;base64,AAAA" }],
+              _meta: {
+                ui: { resourceUri: "ui://view" },
+                "ui/resourceUri": "ui://legacy",
+                "openai/outputTemplate": "tmpl://card",
+                internalTraceId: "drop-me",
+              },
+            },
+          ],
+        },
+      };
+      const bounded = withBoundedTools(rawToolsMessage, false);
+      const tool = bounded.result.tools[0];
+      assert.ok(tool);
+      assert.equal("icons" in tool, false);
+      assert.deepEqual(tool._meta, {
+        ui: { resourceUri: "ui://view" },
+        "ui/resourceUri": "ui://legacy",
+        "openai/outputTemplate": "tmpl://card",
+      });
     },
   },
 ];

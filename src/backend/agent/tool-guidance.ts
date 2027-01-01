@@ -24,7 +24,7 @@ export function toolGuidance(namespace: string, tool: string): string[] {
   return guidance ? [guidance] : [];
 }
 
-const BROWSER_SIGN_IN_TOOLS = new Set(["submit_secret", "list_logins", "request_takeover"]);
+const BROWSER_SIGN_IN_TOOLS = new Set(["submit_secret", "request_takeover"]);
 const BROWSER_VAULT_TOOLS = new Set([
   "list_vault_items",
   "fill_card",
@@ -39,11 +39,13 @@ const BROWSER_CORE =
   "Private persistent browser. Prefer revision-bound refs or unique role/name, then text/CSS/point. Re-snapshot after navigation/layout change/covered target (never reuse old coords). Up to 25 tabs persist (1h idle closes unless keep:true). Share via screenshot save:true + attach_files_to_response. Verify submits via snapshot/wait_for; never resubmit if unclear. Use run_script for loops. Sign-in: list_logins; checkout: list_vault_items/fill_card. Never ask for secrets/cards in chat.";
 
 function browserGuidance(tool: string): string[] {
+  const listLogins =
+    "Call list_logins once/site; pass loginId to submit_secret (in routines, report a sign-in that needs the user, not a takeover).";
   const signIn = [
-    `Call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per site/tab; type username, pass loginId to submit_secret (omit if none/refused/new password; reload after evaluate unless one-time link).`,
+    "Type username; omit loginId if none/refused/new password; reload after evaluate unless one-time link.",
     "Popups: list_tabs (openerTabId), snapshot popup, verify on opener after close. X Google sign-in: https://x.com/, clear cookies, reload once on Input2SSO: Unsupported provider, else request_takeover.",
-    "submit_secret: pick method, fresh snapshot; set method (password|otp|authenticator), digits (omit with loginId+1 field), submission=click+submitTarget if any submit button exists (even disabled), on_input only with no button; no username; 1 step/doc; never repeat refused/uncertain submits.",
-    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security-key-only, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Await it (turn end cancels; in routines, report a sign-in that needs the user, not a takeover).`,
+    "submit_secret: fresh snapshot; set method (password|otp|authenticator), digits (omit with loginId+1 field), submission=click+submitTarget if a submit button exists (even disabled), on_input only with no button; no username; 1 step/doc; never repeat refused/uncertain submits.",
+    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security-key-only, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Await it (turn end cancels).`,
   ].join("\n");
   const vault = [
     `Call ${OPENBOT_BROWSER_NAMESPACE}.list_vault_items before checkout/address forms (contacts: fill_fields in main frame, type/select_option in frames).`,
@@ -54,6 +56,7 @@ function browserGuidance(tool: string): string[] {
     "Main-frame text/textarea refs from 1 fresh revision (1-16 fields, <=16 KiB, 30s). Never submits or fills frames/passwords/OTP/cards. On partial/snapshot_failed, re-snapshot; never auto-retry.";
   return [
     BROWSER_CORE,
+    ...(tool === "list_logins" || BROWSER_SIGN_IN_TOOLS.has(tool) ? [listLogins] : []),
     ...(BROWSER_SIGN_IN_TOOLS.has(tool) ? [signIn] : []),
     ...(BROWSER_VAULT_TOOLS.has(tool) ? [vault] : []),
     ...(tool === "fill_fields" ? [fillFields] : []),
@@ -116,15 +119,16 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "list_routine_flows before edits; keep unmentioned links.";
     case "list_workflows":
     case "read_workflow":
+    case "read_workflow_runs":
+      return "Read workflows here; describe edit_workflow to edit.";
     case "edit_workflow":
     case "delete_workflow":
     case "run_workflow":
-    case "read_workflow_runs":
       return [
-        "Read first; one edit_workflow call. New nodes need ref; add+from connects. Insert: disconnect, add+from, reconnect. Omit at; tidy for layout. Result maps refs->ids; don't reread.",
-        `Fields by kind: trigger trigger(manual|schedule|webhook|github|discord|telegram|slack|email connectionId(email_mailboxes id, not address),folder,from(address|@domain),text(subject),files(any|only)), schedule{kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression}; agent agentId(list_agents), task, runIn(chat|thread); llm prompt, system; condition rule|check, edges branch yes|no (llm/rule: provider,model,effort); approval question; output target(notify|chat-channel channelId|channel connectionId,placeId|github|discord|telegram|slack|email connectionId(or trigger's),mode(draft; send only if asked),action reply|send,to,title), message; prompt text; image prompt, media(image|video), model. Max ${INPUT_LIMITS.workflowNodes} nodes. answer: name: text|number|yes/no|list|a|b (name? opt). {{name}} injects earlier field.`,
+        "Read first; one edit_workflow call. New nodes need ref; add+from connects; insert: disconnect, add+from, reconnect. Omit at; tidy; refs->ids returned (no reread).",
+        `Fields by kind: trigger trigger(manual|schedule|webhook|github|discord|telegram|slack|email connectionId(email_mailboxes id, not address),folder,from(address|@domain),text(subject),files(any|only)), schedule{kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression}; agent agentId(list_agents), task, runIn(chat|thread); llm prompt, system; condition rule|check, edges branch yes|no (llm/rule: provider,model,effort); approval question; output target(notify|chat-channel channelId|channel connectionId,placeId|github|discord|telegram|slack|email connectionId(or trigger's),mode(draft; send only if asked),action reply|send,to,title), message; prompt text; image prompt, media(image|video), model. Max ${INPUT_LIMITS.workflowNodes} nodes. answer: name: text|number|yes/no|list|a|b (name? opt). {{name}} injects prior field.`,
         TRIGGER_FIELD_RULE,
-        "Delete/run: user turns/run reports only; OpenBot confirms deletes. Run only if asked/testing (async); read once. Email sends: save in the user's own turn (a run report turn cannot), never test-run.",
+        "Delete/run: user turns/run reports only (deletes confirmed). Run only if asked/testing (async); read once. Email sends: save in user turn only, never test-run.",
       ].join("\n");
     case "email_mailboxes":
     case "email_find":

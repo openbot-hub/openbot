@@ -859,7 +859,7 @@ function toolDispatchInstruction(
 ): string {
   const base = options.catalogAsMcpTools
     ? "OpenBot/browser tools are mcp__<server>__<tool>; call listed ones directly, else tool_search + tool_call; load schemas via tool_describe."
-    : "Discover built-ins via openbot.tool_search, load schemas via openbot.tool_describe, run via openbot.tool_call (exact namespace.tool).";
+    : "openbot.tool_search returns top schemas (openbot.tool_describe only if no schema); run via openbot.tool_call (exact namespace.tool).";
   const providerNote =
     agent.provider === "codex"
       ? " In exec, call openbot/openbot_browser/image_gen directly (omitted from ALL_TOOLS); use openbot.read_image for local images (>6 MB); pass absolute paths to mcp__codex_apps__ files."
