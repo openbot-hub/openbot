@@ -29,7 +29,7 @@ import {
 } from "./agent/provider-diagnostics";
 import { refusedSessionFailure } from "./agent/thread-items";
 import { thinkingTokensOverLimit } from "./opencode-thinking-limit-plugin";
-import { isRecord, type ThreadItem } from "./protocol";
+import { getRecord, isRecord, type ThreadItem } from "./protocol";
 import { endsWithToolCall, mayStartToolText, withoutLeftoverToolTags, withoutToolCallEnding } from "./text-tool-call";
 
 const logger = createOpenBotLogger("acp-client");
@@ -49,6 +49,11 @@ function runsOpenCodeCommand(step: ThreadItem): boolean {
   if (step.toolKind === "execute") return true;
   if (step.name !== "execute" || !isRecord(step.arguments)) return false;
   return typeof step.arguments.code === "string" && CODE_MODE_SHELL_CALL.test(step.arguments.code);
+}
+
+function openCodeCommandFailed(rawOutput: unknown): boolean {
+  const metadata = getRecord(rawOutput, "metadata");
+  return (typeof metadata?.exit === "number" && metadata.exit !== 0) || typeof metadata?.signal === "string";
 }
 
 const OPENCODE_HEADER_WAIT_MS = 300_000;
@@ -857,6 +862,7 @@ const OPENCODE_DEFAULT_CONTEXT_WINDOW = 200_000;
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   detachedHelper: (args) => args.includes("serve") && args.includes("--stdio"),
   sessionEffortGone: isOpenCodeEffortGone,
+  commandFailed: openCodeCommandFailed,
   toolPlan: (name, update) =>
     name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,
   sessionNotFound: (error, sessionId) =>

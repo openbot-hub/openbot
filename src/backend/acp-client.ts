@@ -7603,7 +7603,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.toolKinds.set(update.toolCallId, toolKind);
       const swept = this.#isApprovedEditSweep(turn, update, toolKind);
       const withoutResult = this.#commandWithoutResult(turn, update, toolKind);
-      const reported = swept ? "completed" : withoutResult ? "failed" : update.status;
+      const commandFailed = this.#commandFailed(update, toolKind);
+      const reported = swept ? "completed" : withoutResult || commandFailed ? "failed" : update.status;
       const status = reported ?? turn.toolItems.get(update.toolCallId)?.status;
       const item: ThreadItem = {
         ...(turn.toolItems.get(update.toolCallId) ?? {}),
@@ -7655,8 +7656,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.toolItems.delete(update.toolCallId);
         turn.toolLocations.delete(update.toolCallId);
         turn.mediaKinds.delete(update.toolCallId);
-        const failed = reported === "failed" && !withoutResult;
-        this.#countRepeatedStep(thread, turn, update.toolCallId, item, update.content, failed);
+        const failed = reported === "failed" && !withoutResult && !commandFailed;
+        const counted = commandFailed ? { ...item, error: undefined } : item;
+        this.#countRepeatedStep(thread, turn, update.toolCallId, counted, update.content, failed);
       }
       if (
         this.#flavor.unsentBackgroundTurns &&
@@ -9808,6 +9810,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const thread = this.#threads.get(threadId);
       return thread !== undefined && this.#holdsPrompt(thread) && this.#backgroundSubagentRuns(thread);
     });
+  }
+
+  #commandFailed(update: AcpToolCallUpdate, toolKind: string): boolean {
+    return (
+      toolKind === "execute" && update.status === "completed" && this.#flavor.commandFailed?.(update.rawOutput) === true
+    );
   }
 
   #commandWithoutResult(turn: AcpTurn, update: AcpToolCallUpdate, toolKind: string): string | null {

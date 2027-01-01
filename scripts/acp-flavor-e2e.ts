@@ -21,6 +21,7 @@ import {
   customAgentFlavor,
   HERMES_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
+import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
 import { acpSessionSteers, steerAcpSession } from "../src/backend/acp-session-steering";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
@@ -873,6 +874,7 @@ interface Report {
   cursorPlanContinuation: RelayPlanContinuation | null;
   cursorLateSteps: Record<string, string | null>;
   cursorCommands: Record<string, { status: string | null; error: string | null }>;
+  openCodeCommands: Record<string, { status: string | null; showsOutput: boolean }>;
   checkedRelay: RelayPlanContinuation | null;
   checkedOpenCode: RelayPlanContinuation | null;
   antigravityStepList: RelayPlanContinuation | null;
@@ -1283,6 +1285,7 @@ const report: Report = {
   cursorPlanContinuation: null,
   cursorLateSteps: {},
   cursorCommands: {},
+  openCodeCommands: {},
   checkedRelay: null,
   checkedOpenCode: null,
   antigravityStepList: null,
@@ -1856,6 +1859,38 @@ try {
       stdin: finished,
     },
     "Cursor: only a command that ended with no result, and that nobody declined, is a failed step.",
+  );
+
+  const openCode = new AcpAgentClient({ executable: cursor, version: "2.7.0", source: "managed" }, 20_000, {
+    provider: "opencode",
+    flavor: OPENCODE_ACP_FLAVOR,
+    argv: ["acp"],
+    env: {},
+    label: "OpenCode",
+    signInMessage: "Sign in to the fake OpenCode.",
+  });
+  clients.push(openCode);
+  openCode.start();
+  const openCodeThread = await startThread(openCode, { cwd: workspace });
+  openCode.on("notification", (n) => {
+    const step = n.method === "item/completed" ? getRecord(n.params, "item") : null;
+    const stepId = getString(step, "type") === "toolCall" ? getString(step, "id") : null;
+    if (stepId)
+      report.openCodeCommands[stepId] = { status: getString(step, "status"), showsOutput: step?.error !== undefined };
+  });
+  const openCodeTurn = await runTurn(openCode, openCodeThread, { text: "OPENCODERESULTS", timeoutMs: 10_000 });
+  assert.equal(openCodeTurn.status, "completed", "OpenCode: six equal failed commands do not stop the turn.");
+  const failedCommand = { status: "failed", showsOutput: true };
+  const endedCommand = { status: "completed", showsOutput: false };
+  assert.deepEqual(
+    report.openCodeCommands,
+    {
+      ...Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`exit-7-${index + 1}`, failedCommand])),
+      signal: failedCommand,
+      "exit-0": endedCommand,
+      background: endedCommand,
+    },
+    "OpenCode: a command that ended with an exit code other than 0, or with a signal, is a failed step.",
   );
 
   for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
