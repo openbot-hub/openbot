@@ -5754,14 +5754,25 @@ export class TurnLifecycle {
     const retried = this.#retriedAnswers.get(turnId);
     if (!retried || (retried.size === 1 && retried.has(replacementId))) return;
     this.#retriedAnswers.delete(turnId);
-    const threadId = snapshot.threadId;
     const replaced = this.#turnAnswers(snapshot, turnId)
       .filter(
         (answer) =>
           answer.id !== replacementId && retried.has(answer.id) && (isReplyAnswer(answer) || isCutAnswer(answer)),
       )
       .map((answer) => answer.id);
-    if (!threadId || replaced.length === 0) return;
+    if (replaced.length === 0) return;
+    this.#deleteReplacedTexts(agentId, snapshot, turnId, replaced, replacementId);
+  }
+
+  #deleteReplacedTexts(
+    agentId: string,
+    snapshot: ConversationSnapshot,
+    turnId: string,
+    replaced: readonly string[],
+    replacementId: string | null,
+  ): void {
+    const threadId = snapshot.threadId;
+    if (!threadId) return;
     this.#deltas.flushTurn(turnId);
     const held = this.#heldQuietAnswers.get(turnId);
     for (const id of replaced) held?.delete(id);
@@ -9181,6 +9192,11 @@ export class TurnLifecycle {
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    if (item.replacedAttempt === true) {
+      this.#deleteReplacedTexts(agentId, snapshot, turnId, [item.id], null);
+      this.#conversation.emitConversation(snapshot);
+      return;
+    }
     const heldEntry = this.#heldQuietAnswers.get(turnId)?.get(item.id);
     const index = heldEntry ? -1 : snapshot.messages.findIndex((candidate) => candidate.id === item.id);
     let message = heldEntry?.message ?? (index === -1 ? undefined : snapshot.messages[index]);

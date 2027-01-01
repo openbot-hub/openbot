@@ -718,6 +718,7 @@ interface AcpTurn {
   heldToolFailures: Map<string, AcpToolCallUpdate>;
   attemptText: boolean;
   retriedAttemptItemId: string | null;
+  retryNoteShown: boolean;
   waitTextItemId: string | null;
   approvedEdits: { id: string; paths: readonly string[] }[];
   approvedEditRuns: Map<string, string>;
@@ -4943,6 +4944,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       heldToolFailures: new Map(),
       attemptText: false,
       retriedAttemptItemId: null,
+      retryNoteShown: false,
       waitTextItemId: null,
       approvedEdits: [],
       approvedEditRuns: new Map(),
@@ -7804,6 +7806,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #showRetryNote(thread: AcpThread, turn: AcpTurn): void {
+    if (turn.retryNoteShown) return;
+    turn.retryNoteShown = true;
     turn.text = sourceText("status.provider.modelAttemptRetried", { provider: this.#label });
     this.#completeMessage(thread, turn, "commentary");
   }
@@ -7814,11 +7818,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.retriedAttemptItemId = null;
     const index = turn.messages.findIndex((item) => item.id === id);
     if (index < 0) return;
+    const replacedAttempt = turn.retryNoteShown;
+    turn.retryNoteShown = true;
     const item = {
       id,
       type: "agentMessage",
       phase: "commentary",
-      text: sourceText("status.provider.modelAttemptRetried", { provider: this.#label }),
+      text: replacedAttempt ? "" : sourceText("status.provider.modelAttemptRetried", { provider: this.#label }),
+      ...(replacedAttempt ? { replacedAttempt } : {}),
     } satisfies ThreadItem;
     turn.messages[index] = item;
     this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
