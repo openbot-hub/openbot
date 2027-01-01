@@ -266,6 +266,13 @@ export const findClaudeConfigFolderProblem = Effect.fn("ClaudeStoredSignIn.findC
   return Option.isSome(writable) ? null : ("readOnly" satisfies ClaudeConfigFolderProblem);
 });
 
+export const readClaudeOrganizationId = Effect.fn("ClaudeStoredSignIn.readOrganizationId")(function* (
+  environment: NodeJS.ProcessEnv,
+) {
+  const { account } = yield* readSettings(environment, claudeConfigDirectory(environment));
+  return account?.organizationUuid ?? null;
+});
+
 export const readClaudeStoredSignIn = Effect.fn("ClaudeStoredSignIn.read")(function* (environment: NodeJS.ProcessEnv) {
   if (AUTH_OVERRIDE_VARIABLES.some((name) => environment[name])) return Option.none<DynamicRecord>();
   const customConfigDirectory = Boolean(environment.CLAUDE_CONFIG_DIR);

@@ -2167,6 +2167,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onModelsReread: (provider) =>
           Effect.gen({ self: this }, function* () {
             if (this.#listPendingAtStart(provider)) return;
+            if (!(yield* this.#providers.confirmSavedModels(provider))) return;
             yield* this.#releaseUnlistedModels(provider);
             this.#returnToListedModels(provider);
           }),
@@ -2185,7 +2186,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             const catalog = requireProviderDriver(provider).catalog;
             const recheck =
               catalog?.partialListAtStart && (catalog.relistAfterStart || this.#endpoints.hasAgentsOffList(provider));
-            const listConfirmed = !recheck || (yield* this.#confirmStartupModels(provider));
+            const listConfirmed =
+              (!recheck || (yield* this.#confirmStartupModels(provider))) &&
+              (yield* this.#providers.confirmSavedModels(provider));
             yield* this.#endpoints.runExclusive(() =>
               Effect.gen({ self: this }, function* () {
                 if (isCustomProviderHarness(provider)) yield* this.#endpoints.moveAgentsToHarness(provider);

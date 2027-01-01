@@ -143,6 +143,14 @@ in the background. `claude-client.ts` gives the first list at once and keeps tha
 seconds, or `CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS`). Then it reads the list again with `reinitialize()` and
 sends `openbot/claudeModels/listed` when the list changed (#45637).
 
+The CLI also saves the model list of the account in `cache/model-catalog/<organization>-*-cc.json` of its config folder.
+When that list is past its `staleAt` time, the CLI answers with it and gets the new list afterwards (#47176). OpenBot
+shows the old list at once, keeps that CLI open until the file is fresh, for at most 10 seconds, and then reads the list
+once more with a new CLI, because the same process keeps the old list. It sends `openbot/claudeModels/listed` when the
+list changed. Until then no agent moves off a model that the old list does not have, and with no connection no agent
+moves. An added account waits the same way before its check ends. OpenBot does not wait when it cannot read the file, on a
+runner, or when gateway discovery is on.
+
 Some Claude models write a longer progress update as a `thinking` block directly before the tool call that it
 introduces ([progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates)).
 `claude-client.ts` holds the text of a `thinking` block until the next block starts. Before a tool call, the text

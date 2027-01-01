@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, realpath as realpathByLinks, rmSync } from "node:fs";
-import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -178,6 +178,7 @@ import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
   findClaudeConfigFolderProblem,
+  readClaudeOrganizationId,
   readClaudeSavedKeySignIn,
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
@@ -400,6 +401,8 @@ const CLAUDE_GATEWAY_LIST_MS = 3_000;
 const CLAUDE_GATEWAY_LIST_MAX_MS = 60_000;
 const CLAUDE_GATEWAY_LIST_SAVE_MS = 500;
 const CLAUDE_LATE_LIST_KEEP_MS = 60_000;
+const CLAUDE_SAVED_MODELS_REFRESH_MS = 10_000;
+const CLAUDE_SAVED_MODELS_CHECK_MS = 250;
 export const CLAUDE_MODELS_LISTED = "openbot/claudeModels/listed";
 
 function claudeGatewayListWaitMs(environment: DynamicRecord): number {
@@ -1273,6 +1276,29 @@ export const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(functi
   return record;
 });
 
+const readClaudeSavedModelsAge = Effect.fn("readClaudeSavedModelsAge")(function* (
+  configDirectory: string,
+  environment: NodeJS.ProcessEnv,
+) {
+  const folder = join(configDirectory, "cache", "model-catalog");
+  const names = yield* Effect.tryPromise(() => readdir(folder)).pipe(Effect.orElseSucceed((): string[] => []));
+  const lists = names.filter((name) => name.endsWith("-cc.json"));
+  if (lists.length === 0) return null;
+  const organizationId = yield* readClaudeOrganizationId(environment);
+  if (!organizationId) return null;
+  const ages = yield* Effect.forEach(
+    lists.filter((name) => name.startsWith(`${organizationId}-`)),
+    (name) =>
+      Effect.tryPromise(async (): Promise<unknown> => JSON.parse(await readFile(join(folder, name), "utf8"))).pipe(
+        Effect.map((saved) => (isDynamicRecord(saved) && isNumber(saved.staleAt) ? saved.staleAt : null)),
+        Effect.orElseSucceed(() => null),
+      ),
+  );
+  const known = ages.filter((staleAt) => staleAt !== null);
+  if (known.length === 0) return null;
+  return Math.max(...known) <= Date.now() ? "old" : "fresh";
+});
+
 interface ClaudeHomeSetup {
   readonly hooks: DynamicRecord | null;
   readonly plugins: SdkPluginConfig[];
@@ -1466,6 +1492,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #modelSdkValues: ReadonlyMap<string, string> = new Map();
   #lateModels: { models: unknown[]; listedAt: number } | null = null;
   #lateModelsWaitMs = 0;
+  #savedModelsRefresh: Deferred.Deferred<boolean> | null = null;
+  #refreshedModels: { models: unknown[]; listedAt: number } | null = null;
   readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
@@ -1657,6 +1685,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const cause = this.#running ? "clientStopped" : "exit";
     this.#running = false;
     this.#lateModels = null;
+    this.#refreshedModels = null;
     for (const threadId of this.#lostWork.keys()) this.#keepUntoldLostWork(threadId);
     this.#lostWork.clear();
     this.#lostWorkWakes.clear();
@@ -2506,6 +2535,59 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return this.#lateModelsWaitMs;
   }
 
+  savedModelsRefresh(): Effect.Effect<boolean> | null {
+    return this.#savedModelsRefresh ? Deferred.await(this.#savedModelsRefresh) : null;
+  }
+
+  #savedModelsAge(environment: Options["env"]): Effect.Effect<"old" | "fresh" | null> {
+    return this.onRunner
+      ? Effect.succeed(null)
+      : readClaudeSavedModelsAge(this.#configDirectory(), environment ?? process.env);
+  }
+
+  #followSavedModels(shown: unknown[], environment: Options["env"]): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const refresh = Deferred.makeUnsafe<boolean>();
+      this.#savedModelsRefresh = refresh;
+      return this.#readRefreshedModels(shown, environment).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            queryLogger.warn("Claude did not list its models again after a refresh.", { error: error.cause });
+            return false;
+          }),
+        ),
+        Effect.onExit((exit) =>
+          Effect.suspend(() => {
+            this.#savedModelsRefresh = null;
+            return Deferred.succeed(refresh, Exit.isSuccess(exit) && exit.value);
+          }),
+        ),
+        Effect.asVoid,
+      );
+    });
+  }
+
+  readonly #readRefreshedModels = Effect.fn("ClaudeAgentClient.readRefreshedModels")(function* (
+    this: ClaudeAgentClient,
+    shown: unknown[],
+    environment: Options["env"],
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    let waitedMs = 0;
+    while ((yield* this.#savedModelsAge(environment)) !== "fresh") {
+      if (waitedMs >= CLAUDE_SAVED_MODELS_REFRESH_MS) return false;
+      yield* Effect.sleep(CLAUDE_SAVED_MODELS_CHECK_MS);
+      waitedMs += CLAUDE_SAVED_MODELS_CHECK_MS;
+    }
+    const { models } = yield* this.#readModelsEffect(this.#requestTimeoutMs, true).pipe(Effect.scoped);
+    if (models.length === 0) return false;
+    const listedAt = Date.now();
+    this.#refreshedModels = { models, listedAt };
+    if (isDeepStrictEqual(models, shown)) return true;
+    this.#lateModels = { models, listedAt };
+    this.emit("notification", { method: CLAUDE_MODELS_LISTED, params: {} });
+    return true;
+  });
+
   readonly #gatewayListWaitMs = Effect.fn("ClaudeAgentClient.gatewayListWaitMs")(function* (
     this: ClaudeAgentClient,
     environment: Options["env"],
@@ -2534,6 +2616,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #readModelsEffect = Effect.fn("ClaudeAgentClient.readModels")(function* (
     this: ClaudeAgentClient,
     timeoutMs: number | undefined,
+    afterRefresh = false,
   ): Effect.fn.Return<
     { models: unknown[]; late: Effect.Effect<void> | null },
     ProviderClientOperationError,
@@ -2541,6 +2624,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   > {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const options = yield* this.#probeOptionsEffect(stderr);
+    const startedAt = Date.now();
+    const savedModelsAge = afterRefresh ? null : yield* this.#savedModelsAge(options.env);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* Effect.acquireRelease(
       providerSync(() =>
@@ -2602,6 +2687,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(model.supportsFastMode ? { serviceTiers: [{ id: CLAUDE_FAST_SERVICE_TIER, name: "Fast" }] } : {}),
         };
       });
+      const refreshed = this.#refreshedModels;
+      if (!afterRefresh && refreshed && refreshed.listedAt >= startedAt) return refreshed.models;
       this.#modelEffortCapabilities.clear();
       for (const [id, capability] of effortCapabilities) this.#modelEffortCapabilities.set(id, capability);
       this.#modelSdkValues = sdkValues;
@@ -2611,7 +2698,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const models = yield* read(() => claudeQuery.supportedModels());
     const waitMs = claudeQuery.reinitialize ? yield* this.#gatewayListWaitMs(options.env) : 0;
     this.#lateModelsWaitMs = waitMs;
-    if (waitMs === 0) return { models, late: null };
+    if (waitMs === 0) {
+      const follows = savedModelsAge === "old" && !this.#savedModelsRefresh && this.#refreshedModels?.models !== models;
+      return { models, late: follows ? this.#followSavedModels(models, options.env) : null };
+    }
     const late = Effect.sleep(waitMs).pipe(
       Effect.andThen(read(async () => (await claudeQuery.reinitialize?.())?.models ?? [])),
       Effect.flatMap((listed) =>

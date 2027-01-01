@@ -125,6 +125,7 @@ export interface AgentClient {
   accountPlan?(): string | null;
   pictureToolNeedsPaidPlan?(): boolean;
   lateModelsWaitMs?(): number;
+  savedModelsRefresh?(): Effect.Effect<boolean> | null;
   scriptOutputs?(externalThreadId: string, turnIds: ReadonlySet<string>): Effect.Effect<readonly ScriptOutput[]>;
   readonly modelAddressVariable?: string;
   commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;

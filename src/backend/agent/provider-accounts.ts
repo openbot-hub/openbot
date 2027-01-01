@@ -1514,6 +1514,7 @@ export class ProviderAccounts {
           }),
         });
     }
+    let refresh: Effect.Effect<boolean> | null = null;
     yield* Effect.acquireUseRelease(
       this.#host.authenticate(provider, cli, this.environment(account), true),
       ({ client, account: signedIn }) =>
@@ -1570,17 +1571,22 @@ export class ProviderAccounts {
           const listed = yield* this.#host.readModels(client);
           const models = accountListsFollowCli(provider) && !listed?.length ? null : listed;
           if (!models) this.#checkedCliVersions.delete(account.id);
-          if (client.lateModelsWaitMs?.()) this.#waitsForLateList.add(account.id);
-          yield* this.#storeModels(account, models);
+          refresh = client.savedModelsRefresh?.() ?? null;
+          if (client.lateModelsWaitMs?.() || refresh) this.#waitsForLateList.add(account.id);
+          yield* this.#storeModels(account, models, refresh !== null);
         }),
       ({ client }, exit) =>
-        Exit.isSuccess(exit) && (relistsAfterStart(provider) || client.lateModelsWaitMs?.())
-          ? this.#recheckModelsThenStop(account, client)
+        Exit.isSuccess(exit) && (relistsAfterStart(provider) || client.lateModelsWaitMs?.() || refresh)
+          ? this.#recheckModelsThenStop(account, client, refresh)
           : this.#host.stopClient(client),
     );
   });
 
-  #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
+  #storeModels(
+    account: StoredProviderAccount,
+    models: AgentModelOption[] | null,
+    awaitsRefresh = false,
+  ): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
     this.#checkedModels.set(account.id, models);
     this.#modelsListedAt.set(account.id, Date.now());
@@ -1589,17 +1595,23 @@ export class ProviderAccounts {
     if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
     this.#models.set(account.id, shown);
     this.#host.changed(account.provider);
-    return this.#host.modelsListed(account.provider, account.id);
+    return awaitsRefresh ? Effect.void : this.#host.modelsListed(account.provider, account.id);
   }
 
-  #recheckModelsThenStop(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
+  #recheckModelsThenStop(
+    account: StoredProviderAccount,
+    client: AgentClient,
+    refresh: Effect.Effect<boolean> | null,
+  ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       let ownsClient = false;
       const recheck = Effect.sync(() => {
         ownsClient = true;
       }).pipe(
-        Effect.andThen(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS)),
-        Effect.andThen(this.#host.readModels(client)),
+        Effect.andThen(
+          refresh ?? Effect.as(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS), true),
+        ),
+        Effect.flatMap((mayRead) => (mayRead ? this.#host.readModels(client) : Effect.succeed(null))),
         Effect.flatMap((models) =>
           this.#storeModels(account, accountListsFollowCli(account.provider) && !models?.length ? null : models),
         ),
