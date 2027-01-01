@@ -6,6 +6,7 @@ import type {
   McpSignInRelayPage,
   SetMcpAccessInput,
 } from "@openbot/contracts/ipc";
+import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
 import type { T3CodeFound } from "@openbot/ui/features/marketplace/T3CodeConnect";
 import { appPort } from "../../app-port";
@@ -32,19 +33,27 @@ export interface MarketplaceCalls {
     | "testMcpServer"
   >;
   mcpAccess?: MarketplaceMcpAccessCalls | undefined;
+  onMcpServersChanged?: ((serverId: string, listener: () => void) => () => void) | undefined;
   addAgent: (input: InstallMarketplaceAgentInput, serverId: string | undefined) => Promise<AddedAgent>;
   openUrl: (url: string) => Promise<void>;
   signInRelay?: MarketplaceSignInRelay | undefined;
-  copySignInLink?: ((url: string, serverId: string) => Promise<void>) | undefined;
+  signInLink?: MarketplaceSignInLink | undefined;
   macAutomation?: SkillsPort["macAutomation"]["request"] | undefined;
   shareOrigin?: string | undefined;
   t3Code?: { find: (serverId: string) => Promise<T3CodeFound | null> } | undefined;
+  openbotMcp?: ((input: McpManagementInput, serverId: string) => Promise<McpManagementState>) | undefined;
+  events?: SkillsPort["events"] | undefined;
 }
 
 interface MarketplaceMcpAccessCalls {
   get: (serverId: string) => Promise<McpAccessSnapshot>;
   set: (input: SetMcpAccessInput, serverId: string) => Promise<McpAccessSnapshot>;
   roles: (serverId: string) => Promise<readonly { id: string; name: string }[]>;
+}
+
+interface MarketplaceSignInLink {
+  ready: (url: string, serverId: string) => Promise<boolean>;
+  copy: (url: string, serverId: string) => Promise<void>;
 }
 
 export interface MarketplaceSignInRelay {
@@ -62,6 +71,10 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
     agents: port.marketplaceAgents,
     agentSkills: agentSkillCalls,
     mcp: port.agent,
+    onMcpServersChanged: (serverId, listener) =>
+      port.agent.onScopedEvent((scoped) => {
+        if (scoped.serverId === serverId && scoped.event.type === "mcp-servers-changed") listener();
+      }),
     mcpAccess: {
       get: (serverId) => port.agent.getMcpAccess(serverId),
       set: (input, serverId) => port.agent.setMcpAccess(input, serverId),
@@ -77,8 +90,13 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
       paste: (url, address, serverId) => port.agent.completeMcpSignInRelay({ url, address }, serverId),
       hostTab: (url, serverId) => port.agent.mcpSignInPage({ url }, serverId),
     },
-    copySignInLink: (url, serverId) => port.agent.copyMcpSignInLink({ url }, serverId),
+    signInLink: {
+      ready: (url, serverId) => port.agent.mcpSignInLinkReady({ url }, serverId),
+      copy: (url, serverId) => port.agent.copyMcpSignInLink({ url }, serverId),
+    },
     macAutomation: (targets) => port.macAutomation.request(targets),
     t3Code: { find: (serverId) => port.t3Code.find(serverId) },
+    openbotMcp: (input, serverId) => port.agent.manageOpenBotMcp(input, serverId),
+    events: port.events,
   };
 }

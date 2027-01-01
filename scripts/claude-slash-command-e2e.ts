@@ -9,16 +9,15 @@ import { AGENT_PROVIDERS, agentProviderDescriptor, isNoAnswerNotice } from "@ope
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { isRecord } from "../src/backend/protocol";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-slash-command-e2e");
-const CLAUDE =
-  process.env.OPENBOT_E2E_CLAUDE_PATH ??
-  resolve(
-    import.meta.dirname,
-    `../node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
-  );
+const CLAUDE = resolve(
+  import.meta.dirname,
+  `../node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
+);
 const MODEL = "claude-sonnet-5-5";
 const ALICE = { id: "member-alice", name: "Alice" };
 const SENDER = 'This message is from "Alice" (member member-alice).';
@@ -61,12 +60,13 @@ interface Report {
   claude: string;
   checks: { name: string; requests: ModelRequest[] }[];
   reactions: Record<string, ReactionTurn>;
+  compactWindows: Record<string, number>;
   imported: string[];
   passed: boolean;
   error?: string;
 }
 
-const report: Report = { claude: CLAUDE, checks: [], reactions: {}, imported: [], passed: false };
+const report: Report = { claude: CLAUDE, checks: [], reactions: {}, compactWindows: {}, imported: [], passed: false };
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-slash-"));
 const home = join(root, "home");
 const config = join(home, ".claude");
@@ -178,38 +178,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { importProviderHistory } = await import("../src/backend/provider-history-import");
-
-const unused = () => Effect.die(new Error("The browser is not part of this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 async function importedUserTexts(agentId: string): Promise<string[]> {
   const projects = join(config, "projects");
@@ -257,7 +226,9 @@ async function importedUserTexts(agentId: string): Promise<string[]> {
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+let compactWindow: number | null = null;
 const agents = new AgentService({
+  credentials: { ...NO_PROVIDER_CREDENTIALS, claudeCompactWindow: () => compactWindow },
   store,
   mailbox,
   browser,
@@ -376,6 +347,34 @@ try {
     await waitFor("the steered compaction", () => requests.slice(before).some((request) => request.compaction));
   });
 
+  const afterStop = await check("/compact after Stop with an unread message", async () => {
+    await send("Hold this turn.");
+    await waitFor("the held turn", () => heldTurn.release);
+    const unread = await send("Use the blue logo.");
+    await waitFor("the unread message", () => mailbox.getDelivery(unread)?.delivery.status === "running");
+    const { activeTurnId } = await runCauseEffect(agents.readConversation(agent.id));
+    assert.ok(activeTurnId);
+    await runCauseEffect(agents.interrupt(agent.id, activeTurnId, undefined, { dropsQueued: true }));
+    heldTurn.release?.();
+    heldTurn.release = null;
+    await idle();
+    for (const text of ["/compact", "Continue."]) {
+      const id = await send(text);
+      await waitFor(`${text} to end`, () => {
+        heldTurn.release?.();
+        heldTurn.release = null;
+        return mailbox.getDelivery(id)?.delivery.status === "completed";
+      });
+    }
+  });
+  assert.deepEqual(
+    afterStop.map((request) => request.compaction),
+    [false, true, false],
+    "/compact still compacts when a stopped turn did not read a message.",
+  );
+  assert.ok(!afterStop[1]?.text.includes("Use the blue logo."), "/compact does not use up the unread message.");
+  assert.ok(afterStop[2]?.text.includes("Use the blue logo."), "The message after /compact carries it.");
+
   const queued = await check("/compact between queued messages", async () => {
     await runCauseEffect(store.updateAgent({ agentId: agent.id, busyMessageMode: "queue" }));
     await send("Hold this turn.");
@@ -476,11 +475,43 @@ try {
   for (const text of ["Say one.", "Say two."]) await reactionTurn(text, [{ text: "Said." }]);
   assert.ok(reactionToolLoaded, "The agent can react with no tool search first.");
 
+  const shownWindow = () =>
+    agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agent.id)?.usage?.windowTokens ?? null;
+  const windowAfterTurn = async (name: string, expected: number) => {
+    await settled(await send(`Work with ${name}.`));
+    await idle();
+    await waitFor(`${name}: a context size of ${expected}, not ${shownWindow()}`, () => shownWindow() === expected);
+    report.compactWindows[name] = expected;
+  };
+  const defaultWindow = await waitFor("the default size", () => shownWindow());
+  for (const [name, size] of [
+    ["a first size", 200_000],
+    ["a larger size", 400_000],
+    ["a smaller size", 300_000],
+  ] satisfies [string, number][]) {
+    compactWindow = size;
+    await windowAfterTurn(name, size);
+  }
+  assert.notEqual(defaultWindow, 300_000, "The default size differs from the size before it.");
+  const setOwnSize = (compactChatsAt: number | null) =>
+    runCauseEffect(agents.updateAgent({ agentId: agent.id, compactChatsAt }));
+  await setOwnSize(150_000);
+  await windowAfterTurn("the agent's own size", 150_000);
+  compactWindow = 400_000;
+  await windowAfterTurn("the agent's own size after a change of the provider size", 150_000);
+  await setOwnSize(null);
+  await windowAfterTurn("the provider size again", 400_000);
+  compactWindow = null;
+  await setOwnSize(300_000);
+  await windowAfterTurn("the agent's own size with no provider size", 300_000);
+  await setOwnSize(null);
+  await windowAfterTurn("the default size", defaultWindow);
+
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages
     .filter((message) => message.author === "user")
     .map((message) => message.text);
   assert.ok(!shown.some((text) => text.includes("This message is from")), "The chat shows only the typed text.");
-  assert.equal(shown.filter((text) => text === "/compact").length, 3);
+  assert.equal(shown.filter((text) => text === "/compact").length, 4);
   assert.equal(shown.filter((text) => text === "/ship order-42").length, 1);
 
   report.imported = await importedUserTexts(agent.id);

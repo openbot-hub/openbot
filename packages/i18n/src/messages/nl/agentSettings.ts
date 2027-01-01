@@ -109,9 +109,22 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "agentSettings.backupModels.copy": "Kopiëren naar agents met {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "agentSettings.backupModels.copyConfirm": "Lijst kopiëren",
+  "agentSettings.backupModels.copyReading": "Agents controleren…",
+  "agentSettings.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "agentSettings.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "agentSettings.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "agentSettings.groups.brain": "Brein",
   "agentSettings.groups.knows": "Weet",
   "agentSettings.groups.does": "Doet",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Regels",
   "agentSettings.saveFailed": "Kan de agentinstellingen niet opslaan.",
   "agentSettings.voice.title": "Stem",
@@ -155,6 +168,7 @@ export const messages = {
   "agentSettings.avatar.style": "Avatarstijl",
   "agentSettings.avatar.stylePlush": "Pluche",
   "agentSettings.avatar.styleFlat": "Plat",
+  "agentSettings.avatar.styleGlow": "Gloed",
   "agentSettings.avatar.shapes": "Avatarvormen",
   "agentSettings.avatar.shapeOption": "Vorm {number}",
   "agentSettings.avatar.eyes": "Ogen",
@@ -178,7 +192,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "De agent draait met volledige computertoegang vanuit zijn werkruimte en de gedeelde map.",
   "agentSettings.runtime.askNote":
-    "Hij vraagt het je voordat hij een OpenBot-tool gebruikt of een site publiceert, en als de aanbieder om goedkeuring vraagt.",
+    "Hij vraagt het je vóór gevoelige acties, zoals een site publiceren, en als de aanbieder om goedkeuring vraagt.",
   "agentSettings.runtime.fullNote": "Hij handelt zonder te vragen, behalve bij vragen die hij aan jou stelt.",
   "agentSettings.access.workspace": "Alleen werkruimte",
   "agentSettings.access.ask": "Eerst vragen",
@@ -210,7 +224,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Wissen",
   "agentSettings.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "agentSettings.deleteHistory.confirm": "Geschiedenis wissen",
   "agentSettings.deleteHistory.failed": "Kan de geschiedenis niet wissen.",
   "agentSettings.deleteAgent.title": "Agent verwijderen",
@@ -255,9 +269,21 @@ export const messages = {
   "agentSettings.automation.title": "Lokale scripts",
   "agentSettings.automation.description":
     "Laat scripts op de host berichten sturen, routines uitvoeren, vragen beantwoorden en goedkeuringen accepteren of weigeren",
+  "agentSettings.automation.levelOff": "Uit",
+  "agentSettings.automation.levelView": "Alleen lezen",
+  "agentSettings.automation.levelFull": "Volledig",
+  "agentSettings.automation.noteOff": "Lokale scripts kunnen deze agent niet zien of bedienen.",
+  "agentSettings.automation.noteView":
+    "Lokale scripts kunnen de naam, avatar en status van deze agent lezen. Ze kunnen geen berichten sturen, routines starten of goedkeuringen accepteren.",
+  "agentSettings.automation.noteFull":
+    "Lokale scripts kunnen status en avatar lezen, berichten sturen, routines starten, vragen beantwoorden en goedkeuringen accepteren of weigeren.",
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
+  "agentSettings.autoContinue.title": "Onafgemaakt werk voortzetten",
+  "agentSettings.autoContinue.description":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "agentSettings.compactionSize.provider": "Zelfde als aanbieder",
   "agentSettings.quickAcknowledgement.title": "Plan tonen vóór lange taken",
   "agentSettings.quickAcknowledgement.description": "Vóór een lange taak toont de agent zijn plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-mail verzenden zonder te vragen",
@@ -296,6 +322,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Voer een http://- of https://-serveradres in.",
   "agentSettings.memorySource.bankInvalid": "Voer een kortere naam voor de geheugenbank in.",
   "agentSettings.memorySource.readFailed": "Kan de geheugeninstelling niet lezen.",
+  "agentSettings.browserComputer.label": "Via mijn computer browsen",
+  "agentSettings.browserComputer.memberLabel": "Via de computer van een lid browsen",
+  "agentSettings.browserComputer.off":
+    "Agenten browsen vanaf de server. Zet dit aan om alle agenten op deze server via de internetverbinding van deze computer te laten browsen zolang OpenBot open is.",
+  "agentSettings.browserComputer.online":
+    "{computer} is online. Alle agenten op deze server browsen via deze computer.",
+  "agentSettings.browserComputer.offline":
+    "{computer} is offline. Agenten browsen vanaf de server tot deze weer online is.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agenten browsen vanaf de server. Wil je je eigen computer gebruiken, zet dit dan aan in de desktopapp van OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Dit browserprofiel heeft een eigen proxy, {proxy}. Het gebruikt de computer niet.",
+  "agentSettings.browserComputer.failed": "Kan de browserverbinding niet wijzigen.",
   "agentSettings.browserProfile.label": "Browserprofiel",
   "agentSettings.browserProfile.shared": "Gedeeld",
   "agentSettings.browserProfile.agent": "Alleen deze agent",

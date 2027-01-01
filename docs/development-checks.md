@@ -162,13 +162,13 @@ Its main jobs are:
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
 | Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
-| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
+| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=6 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 6 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
 | Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
 | Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, at the same time, when the `team_api` lane runs |
 | Team API and reverse actions E2E | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-protocol-decoders`, `test:team-webrtc-wire-parity` and `test:team-session-revoke`, each with `bun run` in its own step, when the `team_api` lane runs |
 | Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `provider` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
-| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
+| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender`, `scripts/thinking-step-long-text-e2e.ts`, `test:remote-peer-signal-home` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
 | API | `ubuntu-latest` | With the `api_tests` lane: `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke` and `test:session-ticket-replica`. Always: `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
 | Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` (it also checks the deployment hold and the packages that the API Workers load) and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook` |
@@ -188,13 +188,16 @@ if a step fails. The steps have separate logs. The groups run in this order:
   because it uses all the CPUs of the runner for longer than all the other checks together.
 - `Browser smoke` completes checkout, then runs `Set up Bun` and virtual-display installation
   together. The smoke test starts only after both succeed.
-- `API` runs `test:access-token-revoke`, which mostly waits, next to its other checks. The Worker build
-  starts after both, because it needs most of the runner's memory.
+- `API` runs its typecheck, its tests and the preview build of the Worker in one group. The tests mostly
+  wait, so the group takes 64 seconds and the serial steps took 112 (2026-12-24, `openbot-ci-big`,
+  1.7 GB of memory stays free).
+- `Cloudflare deployments` builds the account Worker and checks its objects next to the web and landing
+  builds, then runs `cloudflare-frontends-e2e.ts`. Three builds at the same time are slower.
 - `Surfaces` completes setup, then runs three groups: `mobile:typecheck` with
   `typecheck:team-client`; `typecheck:sites`, `typecheck:remote` and `typecheck:status`; and `typecheck:logging`,
   `typecheck:telemetry`, `typecheck:user-errors`, and `typecheck:i18n`. Each command uses `bun run`
   in its own step. Mobile generation stays inside `mobile:typecheck`. Compose validation starts
-  after all groups succeed.
+  after these groups succeed. Then all E2E tests of the job run in one group.
 
 The API checks, artifact uploads, and production
 deployment dependencies keep their existing order. Local commands do not change. Compare job
@@ -253,12 +256,12 @@ renderer bundles it. Then it selects the lanes:
 | `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
 | `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, the code of `packages/i18n`, `scripts/released-schema-fixtures.ts`, or `scripts/release-module-files.ts` |
 | `team_api` | Team API routes E2E, Team API and reverse actions E2E | that these tests load: `src/backend`, `src/main`, `src/preload`, the packages that they use, the English messages, `resources/plugin-catalog`, `apps/browser-extension/src`, the voice and speech files of the renderer that the Gemini Live test loads by path, the top-level files of `packages/ui/src`, the test scripts, `package.json` or a root `tsconfig*.json`. `bun run check:ci-lanes` compares the lane with the imports of the tests |
-| `desktop` | the long thinking step test of Surfaces, which runs when this lane is off | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
+| `desktop` | no job of its own; it is part of the key of a job that passed before | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md`. Alone, it runs only the preview build |
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
 | `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
 | `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
-| `surfaces` | Surfaces (with the share extension page E2E test) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `surfaces` | Surfaces (with the share extension page, long thinking step and phone connection E2E tests) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts`, or `turn-steps.ts` of the renderer. Surfaces also runs when `mobile_charts` or `mobile_ota` is on |
 | `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
 | `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
 | `mobile_native` | Mobile runtime version | that the native build of `apps/mobile` reads: its configuration, `modules/`, `plugins/`, `targets/`, `certs/`, `assets/` and share extension, `packages/contracts/src/app-logo-color.ts` or `scripts/mobile-share-sender.ts`. Most pull requests change none, so the job does not start. After a push with other code, the job runs again, so the newest commit shows a runtime change |
@@ -396,6 +399,13 @@ many runs of each kind use the computer. All worktrees of a user share the slots
 | `e2e` | One for each 3 CPU cores | Each `bun scripts/*-e2e.ts`, `*-smoke.ts` and `*-bench.ts` |
 | `build` | One for each 6 CPU cores | `build`, `build-storybook` and the build of `storybook:static` |
 
+One native mobile build runs at a time. `scripts/native-build-slot` holds the lock
+`~/.cache/openbot/native-build.lock` for `bun mobile:ios`, and for `bun mobile:android` with
+`--no-bundler`. A build that waits writes the same message and starts without the slot after 1 hour
+(`OPENBOT_NATIVE_BUILD_WAIT_SECONDS`). A first build in a worktree stops with exit code 75 when less
+than 15 GB of disk space is free (`OPENBOT_NATIVE_BUILD_MIN_FREE_GB`): a full disk also stops swap,
+and then macOS closes processes.
+
 - Each slot is a lock on a SQLite file in `~/.cache/openbot/<kind>-slots`. The operating system releases
   the lock when the process stops, also after a crash.
 - A run that waits writes `[work-slots] Waiting for a free slot` to stderr. After 5 minutes it starts
@@ -427,6 +437,21 @@ To check a saved report without a model call, run
 a `results` array with an `id` and a `reply` for each prompt. The check compares the data,
 marks, gaps, events and forecast dates with the requests.
 
+### Glide checks
+
+Run each command from the worktree root. Only the voice check needs the development app.
+Start one instance in this worktree before you run that check. These checks use no paid model.
+
+| Command | What it checks |
+| --- | --- |
+| `bun scripts/screen-assistant-e2e.ts` | The controller and driver client with a local test receiver |
+| `bun scripts/screen-assistant-upgrades-e2e.ts` | Model selection, the single-app lock, display changes and editor input |
+| `bun scripts/screen-assistant-voice-e2e.ts --allow-mutations` | First use and the voice controls with generated sound and a test transcriber |
+| `bun scripts/glide-analytics-e2e.ts` | Glide event fields and removal of private data with a test OpenPanel client |
+
+The [Glide Team API routes](architecture/computer-use.md#joined-servers) have separate checks
+in `scripts/team-api-routes-e2e.ts`.
+
 ## Test environment guard
 
 `tools/vitest/hermetic-setup.ts` is the first setup file of the `node` and `renderer` projects, so it
@@ -447,49 +472,13 @@ itself.
 
 ## Why the jsdom project uses `vmThreads`
 
-The measurements in this section are from the suite before most unit tests were removed.
+The `renderer` project uses `pool: "vmThreads"`: one jsdom per worker, and a module registry per file
+inside a VM context. The renderer files share module-level store state, so without a registry per file
+they pass only in some orders. The `node` project stays on isolated `forks`, because its files register
+IPC handlers and read per-process globals.
 
-`test:desktop` is not slow because of test count. The 54 `renderer` files hold 732 of the 3401
-tests and take three quarters of the run, and what cost the most was per-file setup rather than
-anything in the tests: building a jsdom for each file was 61.8s of a 176.7s CI run. So the
-`renderer` project uses `pool: "vmThreads"`: one jsdom per worker, and a module
-registry per file inside a VM context. That took the full suite from 118.7s to 92.6s locally.
-
-The mounts themselves are not the cost, which is worth recording because the file sizes suggest
-otherwise. Measured on one worker: `installOpenbotStub()` is 0.4ms, `AppProviders` with a probe
-under it is 4.3ms, and a full `<App />` is 21.8ms, of which the view tree is 17.4ms. Dividing a
-file's total time by its render count attributes the whole test to the mount and overstates it by
-more than twenty times. Two other theories also measured close to nothing: the 50ms `waitFor` poll
-interval is worth 9% on the worst file, because `waitFor` runs its callback once before it polls
-and the condition is usually already true.
-
-Isolation is the reason that pool was chosen over the faster `isolate: false`. The renderer files
-share module-level store state, so without a per-file registry they pass only in the order vitest
-happens to pick: `--sequence.shuffle.files` fails eight files under `isolate: false` and passes
-under both `vmThreads` and the previous `forks` default. Use that flag when changing pool settings;
-a green run in the default order proves nothing here.
-
-The `node` project stays on isolated `forks`. Its files register IPC handlers and read
-per-process globals, so they fail on `threads` whether or not isolation is on, and on `vmForks`
-they fail on the filesystem; it also spends its time in the tests themselves rather than in
-environment setup, so it has little to gain.
-
-The worker count is left to vitest. It uses one less than the machine reports, and the runner
-reports four vCPUs, so it runs three. Asking for a fourth is slower, not faster - 125.7s against
-100.6s - because the workers then contend with the main process.
-
-Compare pool settings with the summed `tests` phase divided by the wall clock, not the wall clock
-alone. The wall clock is not usable evidence on its own: five runs of one commit, with nothing
-changed between them, took 106.7s, 131.8s, 134.0s, 134.1s and 141.5s, a spread of 33%. Two runs of
-a config change will therefore agree with almost any conclusion, and reading one slow run as a
-worker-count change cost a wrong commit here.
-
-The ratio is stable where the wall clock is not, because it says how many workers were actually
-busy: it held between 1.99 and 2.08 across all seven runs on three workers, at durations from 100.6s
-to 141.5s, and reached 2.64 on four. Use it, or repeat the run, before believing a pool change.
-
-`deps.optimizer` is not enabled: it left `import` unchanged, at 26.1s against 26.2s, because that
-phase is this repository's own module graph re-executing per file rather than dependency resolution.
+Use `--sequence.shuffle.files` when you change pool settings. A green run in the default order proves
+nothing here.
 
 The development setup script checks Bun, migrates local D1, and creates missing local state in
 `.openbot/dev-state.json`. The committed `apps/auth-api/.env.dev` is encrypted; a missing
@@ -592,8 +581,8 @@ counts in `tools/agent-context/budget.json`. It uses the same rules as the type 
 baseline. A raise is a hand edit that a reviewer sees. The fixture agent has no memories, teammates,
 skills, or connected vault, so the counts measure only OpenBot's own text:
 
-- `instructions.claude` and `instructions.codex`: `developerInstructions()` with the options of each
-  provider.
+- `instructions.claude` and `instructions.codex`: the `instructions` of `developerInstructionParts()`
+  with the options of each provider.
 - `visible-tools`: the visible tool definitions that Codex and the local MCP bridge receive.
 - `catalog.schemas` and `catalog.descriptions`: all built-in catalog tools, which `tool_search` and
   `tool_describe` return.
@@ -604,8 +593,8 @@ The script writes the counts to `.openbot-build/agent-context-budget/report.json
 measure the schemas that the Claude Agent SDK makes from the Zod shapes of Claude's visible tools.
 CI runs it in the `check` job.
 
-`developerInstructions()` adds some rules only on macOS or Windows. The script sets the `platform`
-option to `linux`, so it measures the same sizes as CI on each computer.
+`developerInstructionParts()` adds some rules only on macOS or Windows. The script sets the
+`platform` option to `linux`, so it measures the same sizes as CI on each computer.
 
 ### Frozen migrations
 

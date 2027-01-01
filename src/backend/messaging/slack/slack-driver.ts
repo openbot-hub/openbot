@@ -22,23 +22,16 @@ import type {
   StatusReaction,
 } from "../messaging-types";
 import { MessagingAdapterError, MessagingConnectionError } from "../messaging-types";
-import { plainText, SLACK_ACTION_IDS, slackMentionIds } from "./slack-events";
+import { plainText, SLACK_ACTION_IDS, slackInboundFile, slackMentionIds } from "./slack-events";
 import { SlackEventsTransport } from "./slack-events-transport";
 import { slackChunks, slackMrkdwn } from "./slack-render";
-import { SlackApiError, SlackWebApi } from "./slack-web-api";
+import { SLACK_LIMIT_CODES, SLACK_SIDE_ERRORS, SlackApiError, SlackWebApi } from "./slack-web-api";
 
 const { io: adapterIo } = causeHelpers(MessagingAdapterError);
 
-const TEMPORARY_SLACK_ERRORS = new Set([
-  "ratelimited",
-  "internal_error",
-  "fatal_error",
-  "service_unavailable",
-  "request_timeout",
-]);
-
 function retryNameLookup({ cause }: MessagingAdapterError): boolean {
-  if (cause instanceof SlackApiError) return TEMPORARY_SLACK_ERRORS.has(cause.code) || cause.code.startsWith("http_");
+  if (cause instanceof SlackApiError)
+    return SLACK_SIDE_ERRORS.has(cause.code) || SLACK_LIMIT_CODES.has(cause.code) || cause.code.startsWith("http_");
   return !(cause instanceof MessagingConnectionError);
 }
 
@@ -69,12 +62,15 @@ const cachedName = Effect.fnUntraced(function* (
 const UPLOAD_BYTES = 100 * 1024 * 1024;
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
 const HISTORY_LIMIT = 100;
+const SLACK_SECTION_CHARACTERS = 3_000;
 const RECENT_THREAD_LIMIT = 200;
 const RECENT_THREAD_PAGES = 5;
+const SLACK_THREAD_CUT =
+  "Slack stopped this read before the end of the thread. These messages are from the start of the thread, and newer messages are missing. Do not say that this is the latest state of the thread.";
 const RECENT_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message"]);
 const CHANNEL_PAGE_LIMIT = 200;
 const PLACES_LIMIT = 500;
-const SLACK_PLACES_CUT = `This list shows only the first ${PLACES_LIMIT} channels, and this workspace has more. When a channel is not in the list, do not say that it does not exist: ask the user for its Slack link or channel ID. messaging_post and messaging_history also take the id of a channel that OpenBot is in and that is not listed: the last part of its link (/archives/<id>). Direct messages are never listed, and messaging_history does not read them.`;
+const SLACK_PLACES_CUT = `This list shows only the first ${PLACES_LIMIT} channels, and this workspace has more. When a channel is not in the list, do not say that it does not exist: ask the user for its Slack link or channel ID. messaging_post and messaging_history also take the id of a channel that OpenBot is in and that is not listed: the last part of its link (/archives/<id>).`;
 
 function attachedFilesText(files: unknown): string {
   if (!Array.isArray(files)) return "";
@@ -94,12 +90,6 @@ const REACTIONS: Record<StatusReaction, string> = {
   failed: "x",
   stopped: "black_square_for_stop",
 };
-
-const BUTTON_ACTIONS = {
-  accept: SLACK_ACTION_IDS.accept,
-  decline: SLACK_ACTION_IDS.decline,
-  stop: SLACK_ACTION_IDS.stop,
-} as const;
 
 class SlackAdapter implements MessagingAdapter {
   readonly platform = "slack" as const;
@@ -268,7 +258,7 @@ class SlackAdapter implements MessagingAdapter {
     target: MessageTarget,
     files: MessagingAnswerFile[],
   ) {
-    const channelId = files.length ? yield* this.#fileChannel(target.platformChannelId) : target.platformChannelId;
+    const channelId = files.length ? yield* this.#openedChannel(target.platformChannelId) : target.platformChannelId;
     const skipped: string[] = [];
     const uploaded: Array<{ id: string; title: string }> = [];
     for (const file of files) {
@@ -298,7 +288,11 @@ class SlackAdapter implements MessagingAdapter {
     return { skipped, firstId: null };
   });
 
-  readonly #fileChannel = Effect.fnUntraced(function* (
+  postPlaceId(placeId: string): Effect.Effect<string> {
+    return this.#openedChannel(placeId).pipe(Effect.orElseSucceed(() => placeId));
+  }
+
+  readonly #openedChannel = Effect.fnUntraced(function* (
     this: SlackAdapter,
     placeId: string,
   ): Effect.fn.Return<string, MessagingAdapterError> {
@@ -320,7 +314,7 @@ class SlackAdapter implements MessagingAdapter {
     afterId: string | null,
     beforeId: string,
   ): Effect.fn.Return<ContextEntry[], MessagingAdapterError> {
-    const messages = yield* this.#threadReplies(platformChannelId, threadKey, {
+    const { messages } = yield* this.#threadReplies(platformChannelId, threadKey, {
       range: { latest: beforeId, oldest: afterId ?? undefined, inclusive: false },
       firstPage: {},
     });
@@ -342,18 +336,19 @@ class SlackAdapter implements MessagingAdapter {
     threadKey: string | null,
     limit: number,
   ): Effect.fn.Return<RecentMessages, MessagingAdapterError> {
-    const messages = threadKey
+    const { messages, cut } = threadKey
       ? yield* this.#threadReplies(platformChannelId, threadKey, { range: {}, firstPage: { rateLimitRetries: 0 } })
       : yield* this.#api
           .call("conversations.history", { channel: platformChannelId, limit }, { rateLimitRetries: 0 })
-          .pipe(Effect.map(responseMessages));
+          .pipe(Effect.map((response) => ({ messages: responseMessages(response), cut: false })));
     const kept = messages.filter(
       (message) =>
         isString(message.ts) &&
         (message.subtype === undefined || RECENT_SUBTYPES.has(String(message.subtype))) &&
         (isString(message.user) || message.bot_id !== undefined),
     );
-    return { messages: (yield* this.#entries(kept, threadKey === null)).slice(-limit) };
+    const entries = (yield* this.#entries(kept, threadKey === null)).slice(-limit);
+    return cut ? { messages: entries, note: SLACK_THREAD_CUT } : { messages: entries };
   });
 
   readonly #threadReplies = Effect.fnUntraced(function* (
@@ -361,7 +356,7 @@ class SlackAdapter implements MessagingAdapter {
     platformChannelId: string,
     threadKey: string,
     read: { range: DynamicRecord; firstPage: { rateLimitRetries?: number } },
-  ): Effect.fn.Return<DynamicRecord[], MessagingAdapterError> {
+  ): Effect.fn.Return<{ messages: DynamicRecord[]; cut: boolean }, MessagingAdapterError> {
     const messages: DynamicRecord[] = [];
     const seen = new Set<unknown>();
     let cursor: string | undefined;
@@ -382,7 +377,7 @@ class SlackAdapter implements MessagingAdapter {
       cursor = isString(metadata.next_cursor) && metadata.next_cursor ? metadata.next_cursor : undefined;
       if (!cursor) break;
     }
-    return messages;
+    return { messages, cut: cursor !== undefined };
   });
 
   readonly #entries = Effect.fnUntraced(function* (
@@ -427,6 +422,20 @@ class SlackAdapter implements MessagingAdapter {
 
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError> {
     return this.#api.download(file.url, destination, maxBytes);
+  }
+
+  completeFiles(files: readonly InboundFile[]): Effect.Effect<InboundFile[]> {
+    return Effect.forEach(files, (file) =>
+      file.url
+        ? Effect.succeed(file)
+        : this.#api.call("files.info", { file: file.id }).pipe(
+            Effect.map((payload) => {
+              const fresh = isDynamicRecord(payload.file) ? slackInboundFile(payload.file) : null;
+              return fresh?.id === file.id && fresh.url ? fresh : file;
+            }),
+            Effect.orElseSucceed(() => file),
+          ),
+    );
   }
 
   authorName(userId: string): Effect.Effect<string> {
@@ -559,6 +568,10 @@ class SlackAdapter implements MessagingAdapter {
     return response.ts;
   });
 
+  fits(body: MessageBody): boolean {
+    return this.#statusText(body.text).length <= SLACK_SECTION_CHARACTERS;
+  }
+
   #content(body: MessageBody): DynamicRecord {
     const text = this.#statusText(body.text);
     if (!body.buttons?.length) return { text, blocks: [] };
@@ -570,7 +583,7 @@ class SlackAdapter implements MessagingAdapter {
           type: "actions",
           elements: body.buttons.map((button) => ({
             type: "button",
-            action_id: BUTTON_ACTIONS[button.action],
+            action_id: SLACK_ACTION_IDS[button.action],
             text: { type: "plain_text", text: button.label },
             value: button.token,
             ...(button.style ? { style: button.style } : {}),

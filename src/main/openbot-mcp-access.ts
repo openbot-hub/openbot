@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer } from "node:net";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { McpLinkIssue, McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -18,9 +18,9 @@ import {
 } from "../backend/agent/mcp-task-access";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "../backend/mcp-effects";
-import { McpPublicAddress } from "./mcp-public-address";
+import { CLOUD_SERVER_OWNER, McpPublicAddress } from "./mcp-public-address";
 import { OpenBotMcpRemote, redeemOpenBotMcpInvite } from "./openbot-mcp-remote";
-import type { OpenBotMcpOptions } from "./openbot-mcp-tools";
+import type { McpLinkCheck, OpenBotMcpOptions } from "./openbot-mcp-tools";
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -43,7 +43,7 @@ const linkSchema = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const LINK_CHECK_TTL_MS = 30_000;
-const linkActions = mcpActions.filter((action) => action !== "delegate");
+const linkActions = mcpActions.filter((action) => action !== "delegate" && action !== "apps");
 
 const mcpLinkGrantName = (hostId: string) => `link-${digest(hostId).slice(0, 24)}`;
 
@@ -165,7 +165,7 @@ export class McpAccess {
     );
   }
 
-  readonly #linkChecks = new Map<string, { own: string; at: number; issue: McpLinkIssue | null }>();
+  readonly #linkChecks = new Map<string, { own: string; at: number; issue: McpLinkCheck }>();
 
   readonly checkSavedLinks = Effect.fn("McpAccess.checkSavedLinks")(function* (
     this: McpAccess,
@@ -181,8 +181,8 @@ export class McpAccess {
         links,
         ({ hostId: peer }) => {
           const cached = this.#linkChecks.get(peer);
-          if (cached?.own === hostId && cached.issue !== "unverified" && now - cached.at < LINK_CHECK_TTL_MS)
-            return Effect.void;
+          const settled = cached?.issue === null || cached?.issue === "ineligible";
+          if (cached?.own === hostId && settled && now - cached.at < LINK_CHECK_TTL_MS) return Effect.void;
           return check(hostId, peer).pipe(
             Effect.map((issue) => this.#linkChecks.set(peer, { own: hostId, at: Date.now(), issue })),
           );
@@ -195,7 +195,10 @@ export class McpAccess {
       const cached = this.#linkChecks.get(peer);
       const reason =
         cached?.own === hostId && (!refresh || now - cached.at < LINK_CHECK_TTL_MS) ? cached.issue : "unverified";
-      if (reason) state.linkIssues.push({ hostId: peer, reason });
+      if (reason === "registration-refused") {
+        state.registrationRefused = true;
+        state.linkIssues.push({ hostId: peer, reason: "unverified" });
+      } else if (reason) state.linkIssues.push({ hostId: peer, reason });
     }
     return state;
   }).bind(this);
@@ -231,6 +234,7 @@ export class McpAccess {
     const issue = yield* this.options.checkLink(own, input.peerHostId);
     if (outgoing) this.#linkChecks.set(input.peerHostId, { own, at: Date.now(), issue });
     if (issue === "ineligible") return yield* Effect.fail(new Error(sourceText("error.mcp.linkOwner")));
+    if (issue === "registration-refused") return yield* Effect.fail(new Error(sourceText("error.mcp.linkUnavailable")));
     if (issue || this.options.hostId?.() !== own)
       return yield* Effect.fail(new Error(sourceText("error.mcp.linkCheckFailed")));
     yield* this.#prepare();
@@ -353,10 +357,14 @@ export class McpAccess {
     });
   }
 
+  servesPublicly(grant: McpTaskGrant): boolean {
+    return grant.relay === true && (grant.relayOwner ?? CLOUD_SERVER_OWNER) === this.publicAddress?.owner();
+  }
+
   readonly #hasRelayGrant = Effect.fn("McpAccess.hasRelayGrant")(function* (this: McpAccess) {
     for (const name of yield* this.#clientNames()) {
       const entry = yield* this.#existing(name).pipe(Effect.orElseSucceed(() => null));
-      if (entry?.grant.relay) return true;
+      if (entry && this.servesPublicly(entry.grant)) return true;
     }
     return false;
   }).bind(this);
@@ -366,7 +374,8 @@ export class McpAccess {
   }).bind(this);
 
   readonly resumePublicAddress = Effect.fn("McpAccess.resumePublicAddress")(function* (this: McpAccess) {
-    if (!this.publicAddress?.available()) return;
+    if (!this.publicAddress) return;
+    if (!this.publicAddress.available()) return this.publicAddress.stop();
     if (yield* this.#hasRelayGrant()) yield* this.publicAddress.resume();
     else yield* this.publicAddress.close();
   }).bind(this);
@@ -396,6 +405,7 @@ export class McpAccess {
     if (input.action === "create") {
       const { action, redirectUri, remoteKey, ...settings } = input;
       const publicAddress = remoteKey ? this.publicAddress : undefined;
+      const relayOwner = publicAddress?.owner();
       if ((remoteKey && redirectUri) || ((remoteKey || redirectUri) && !this.remote && !publicAddress))
         return yield* invalid();
       const grant = yield* mcpSync(() =>
@@ -405,6 +415,7 @@ export class McpAccess {
             ? { oauth: true, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
             : { expiresAt: null }),
           ...(publicAddress ? { remote: true, relay: true } : {}),
+          ...(relayOwner && relayOwner !== CLOUD_SERVER_OWNER ? { relayOwner } : {}),
           ...(remoteKey && this.remote ? { remote: true, remoteOrigin: this.remote.origin } : {}),
         }),
       );
@@ -496,7 +507,7 @@ export class McpAccess {
   }).bind(this);
 
   #grantUrl(grant: McpTaskGrant, port: number | null): string | null {
-    if (grant.relay) return this.publicAddress?.url() ?? null;
+    if (grant.relay) return this.servesPublicly(grant) ? (this.publicAddress?.url() ?? null) : null;
     if (grant.remoteOrigin) return `${grant.remoteOrigin}/mcp`;
     if (grant.oauth) return this.remote ? `${this.remote.origin}/mcp` : null;
     return port ? `http://127.0.0.1:${port}/mcp` : null;

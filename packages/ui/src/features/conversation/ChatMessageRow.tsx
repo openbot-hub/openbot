@@ -29,9 +29,16 @@ export interface ChatMessageAuthor {
   kind: "you" | "agent" | "member";
   name: string;
   agent?: AgentProfile | undefined;
+  opensChat?: boolean | undefined;
   avatarSeed?: string | undefined;
+  picture?: { seed: string; url: string | null } | undefined;
+  inChannel?: boolean | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
+}
+
+export function messageSide(author: ChatMessageAuthor): "agent" | "user" {
+  return author.kind === "agent" || (author.kind === "member" && author.inChannel === true) ? "agent" : "user";
 }
 
 export interface ChatMessageRowProps {
@@ -52,7 +59,6 @@ export interface ChatMessageRowProps {
   pinned?: boolean | undefined;
   stillWorking?: boolean | undefined;
   reactions?: readonly ConversationReaction[] | undefined;
-  reactionOverflowCount?: number | undefined;
   onRemoveReaction?: (() => void) | undefined;
   actions?: JSX.Element;
   menu?: (() => JSX.Element) | undefined;
@@ -62,7 +68,6 @@ export interface ChatMessageRowProps {
   actionsBeside?: boolean | undefined;
   actionRow?: boolean | undefined;
   actionTime?: boolean | undefined;
-  class?: string | undefined;
   "data-chat-search-message"?: string | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
@@ -72,6 +77,7 @@ export interface ChatMessageRowProps {
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -117,7 +123,9 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const own = () => props.author.kind === "you";
   const member = () => props.author.kind === "member";
   const person = () => own() || member();
+  const atEnd = () => messageSide(props.author) === "user";
   const variant = createMemo(() => conversationBubbleVariant(props.message));
+  const chatAgent = () => (props.author.opensChat === false ? undefined : props.author.agent);
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
   const backdropBubbles = useBackdropBubbles();
   const chatColor = () => chatBubbleColor(backdropBubbles(), props.author);
@@ -149,12 +157,11 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     "message-entry",
     {
       "message-entry-animated": props.animate === true,
-      "message-entry-user": person(),
-      "message-entry-agent": !person(),
-      "message-entry-with-author": props.showAuthor === true && !person(),
+      "message-entry-user": atEnd(),
+      "message-entry-agent": !atEnd(),
+      "message-entry-with-author": props.showAuthor === true && !atEnd(),
       "message-entry-actions-beside": beside(),
     },
-    props.class,
   ];
   const onSelection = (event: MouseEvent) => {
     const selection = window.getSelection();
@@ -192,7 +199,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           target instanceof HTMLImageElement &&
           target.complete &&
           target.naturalWidth > 0 &&
-          target.closest(".message-author-avatar, [aria-hidden='true']") === null;
+          target.closest(".message-author-avatar, [aria-hidden='true'], [data-picture-menu]") === null;
         if (event.shiftKey || link || image || selected) event.stopPropagation();
       },
       { capture: true },
@@ -205,6 +212,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       showFull={props.showFull}
       open={props.open}
       animate={props.animate === true && props.textAtOnce !== true}
+      arriving={props.animate}
       message={props.message}
       referencedMessage={props.referencedMessage}
       referencedAuthorName={props.referencedAuthorName}
@@ -220,6 +228,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       onOpenSharedFile={props.onOpenSharedFile}
       onOpenWorkspaceFile={props.onOpenWorkspaceFile}
       onOpenQuote={props.onOpenQuote}
+      onQuote={props.onQuote}
       onOpenTag={props.onOpenTag}
       onDownload={props.onDownload}
       mediaSource={props.mediaSource}
@@ -235,7 +244,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const bubble = (content: JSX.Element): JSX.Element => (
     <Bubble
       class={bubbleClass()}
-      align={person() ? "end" : "start"}
+      align={atEnd() ? "end" : "start"}
       variant={variant()}
       data-author={person() ? "user" : "assistant"}
       data-streaming={props.message.streaming === true ? "" : undefined}
@@ -248,8 +257,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         <BubbleReactions
           ref={reactionGroup}
           class="message-reaction-anchor"
-          align={person() ? "start" : "end"}
-          overflowCount={props.reactionOverflowCount}
+          align={atEnd() ? "start" : "end"}
           role="group"
           aria-label={t("chat.row.reactions", {
             emoji: (props.reactions ?? []).map((reaction) => reaction.emoji).join(", "),
@@ -320,9 +328,18 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const body = (): JSX.Element => (
     <>
-      <Show when={props.showAuthor && !person()}>
+      <Show when={props.showAuthor && !atEnd()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
+          <Show
+            when={chatAgent()}
+            fallback={
+              <AgentAvatar
+                agent={props.author.agent}
+                seed={props.author.picture?.seed ?? seed()}
+                url={props.author.picture?.url}
+              />
+            }
+          >
             {(agent) => (
               <Button
                 variant="ghost"
@@ -336,13 +353,13 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </Show>
         </MessageAvatar>
       </Show>
-      <Show when={props.showAuthor === false && !person()}>
+      <Show when={props.showAuthor === false && !atEnd()}>
         <div class="message-author-gutter" aria-hidden="true" />
       </Show>
       <MessageContent>
         <Show when={props.showAuthor && !own()}>
           <MessageHeader class="message-author-name">
-            <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
+            <Show when={chatAgent()} fallback={<span>{props.author.name}</span>}>
               {(agent) => (
                 <Button
                   variant="ghost"
@@ -362,6 +379,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </MessageHeader>
         </Show>
         <div class="message-shell">
+          {props.steps}
           <Show when={person()} fallback={bubble(messageBody())}>
             <div class="message-stack">
               {messageBody((content, imagesOnly) => (
@@ -372,7 +390,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </div>
           </Show>
           <Show when={props.actionRow !== false && beside()}>{actionRow()}</Show>
-          {props.steps}
         </div>
         <Show when={markBelowBubble()}>{pinnedMark()}</Show>
         <Show when={props.actionRow !== false && !beside()}>{actionRow()}</Show>
@@ -402,7 +419,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         }}
         role="article"
         data-slot="message"
-        data-align={person() ? "end" : "start"}
+        data-align={atEnd() ? "end" : "start"}
         aria-label={t("chat.row.label", { name: props.author.name })}
         data-author={person() ? "user" : "assistant"}
         data-chat-search-message={props["data-chat-search-message"]}

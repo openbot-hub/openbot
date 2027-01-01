@@ -1,13 +1,22 @@
-// @vitest-environment node
-
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import {
+  CHAT_BACKDROP_MOTION_MESSAGE,
+  CHAT_BACKDROP_STATIC_PAUSE_STYLE,
+  CHAT_BACKDROP_STATIC_REST_STYLE,
+  chatBackdropFrameUrl,
+  chatBackdropStaticFrameUrl,
+  chatVisualAppTheme,
+  chatVisualStandaloneUrl,
+} from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { afterEach, describe, expect, it } from "vitest";
 import { FilePreviewPages } from "./file-preview-pages";
+import { rendererOrigin } from "./trusted-renderer";
 
-const html = new TextEncoder().encode("<main>Preview</main><script>showPreview()</script>");
+const htmlText = "<main>Preview</main><script>showPreview()</script>";
+const html = new TextEncoder().encode(htmlText);
 
 function previewFixture(capacity?: number) {
   const store = new FilePreviewPages(capacity);
@@ -19,19 +28,21 @@ function previewFixture(capacity?: number) {
   function fetchPage(url: URL, method = "GET") {
     return store.response(new Request(url.href, { method }));
   }
-  return { store, publish, fetchPage };
+  async function fetchText(url: URL) {
+    return (await fetchPage(url)).text();
+  }
+  return { store, publish, fetchPage, fetchText };
 }
 
 describe("workspace preview protocol", () => {
   it("isolates scripts and resolves document fragments only for a registered page", async () => {
-    const { store, publish, fetchPage } = previewFixture();
+    const { publish, fetchPage, fetchText } = previewFixture();
     const document = publish();
-    expect(store.get(document)).toEqual(html);
     const result = await fetchPage(document);
     expect(result.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-forms");
     expect(result.headers.has("access-control-allow-origin")).toBe(false);
-    expect(await result.text()).toContain("showPreview()");
-    expect(store.get(new URL("#theme=dark", document))).toEqual(html);
+    expect(await result.text()).toContain(htmlText);
+    expect(await fetchText(new URL("#theme=dark", document))).toContain(htmlText);
 
     const blocked = [
       new URL("unknown", document),
@@ -41,13 +52,57 @@ describe("workspace preview protocol", () => {
       new URL("?path=/private.html", document),
     ];
     for (const url of blocked) {
-      expect(store.get(url), url.href).toBeUndefined();
       expect((await fetchPage(url)).status, url.href).toEqual(404);
     }
   });
 
-  it("applies both the HTML size limit and the media type check before reserving space", () => {
-    const { store, publish } = previewFixture(1);
+  it("shows an app with its own style at the standalone address, and refuses each other query", async () => {
+    const { publish, fetchPage } = previewFixture();
+    const document = publish();
+    const result = await fetchPage(new URL(chatVisualStandaloneUrl(document.href)));
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-forms");
+    const page = await result.text();
+    expect(page).toContain("showPreview()");
+    expect(page).not.toContain('<style id="openbot-visual-base"');
+    for (const query of ["?standalone=2", "?standalone=1&path=/private.html", "?standalone="])
+      expect((await fetchPage(new URL(query, document))).status, query).toBe(404);
+  });
+
+  it("injects backdrop pause support only for valid backdrop query parameters", async () => {
+    const { publish, fetchPage } = previewFixture();
+    const document = publish();
+
+    const scripted = await fetchPage(new URL(chatBackdropFrameUrl(document.href, chatVisualAppTheme("dark"))));
+    expect(scripted.status).toBe(200);
+    expect(scripted.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-forms");
+    expect(await scripted.text()).toContain(CHAT_BACKDROP_MOTION_MESSAGE);
+
+    const staticStill = await fetchPage(new URL(chatBackdropStaticFrameUrl(document.href, "dark", true)));
+    expect(staticStill.status).toBe(200);
+    expect(staticStill.headers.get("content-security-policy")).toContain("sandbox;");
+    const staticStillText = await staticStill.text();
+    expect(staticStillText).toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
+    expect(staticStillText).not.toContain(CHAT_BACKDROP_MOTION_MESSAGE);
+
+    const staticActive = await fetchPage(new URL(chatBackdropStaticFrameUrl(document.href, "dark", false)));
+    expect(staticActive.status).toBe(200);
+    const staticActiveText = await staticActive.text();
+    expect(staticActiveText).toContain(CHAT_BACKDROP_STATIC_REST_STYLE);
+    expect(staticActiveText).not.toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
+
+    for (const query of [
+      "?backdrop=still",
+      "?backdrop=rest",
+      "?backdrop=bridge&path=/private.html",
+      "?static=1&backdrop=bridge",
+    ]) {
+      expect((await fetchPage(new URL(query, document))).status, query).toBe(404);
+    }
+  });
+
+  it("applies both the HTML size limit and the media type check before reserving space", async () => {
+    const { store, publish, fetchText } = previewFixture(1);
     const oversized = new Uint8Array(PAGE_FILE_LIMIT + 1);
     for (const [type, content] of [
       ["image/svg+xml", html],
@@ -56,22 +111,22 @@ describe("workspace preview protocol", () => {
     ] as const) {
       expect(store.add(type, content, store.generation), type).toBeUndefined();
     }
-    expect(store.get(publish())).toEqual(html);
+    expect(await fetchText(publish())).toContain(htmlText);
   });
 
-  it("copies the input and waits for an explicit release when full", () => {
-    const { store, publish } = previewFixture(2);
+  it("copies the input and waits for an explicit release when full", async () => {
+    const { store, publish, fetchPage, fetchText } = previewFixture(2);
     const source = new Uint8Array(html);
     const first = publish(source);
     source.fill(0);
     const second = publish();
-    expect(store.get(first)).toEqual(html);
+    expect(await fetchText(first)).toContain(htmlText);
     expect(store.add("text/html", html, store.generation)).toBeUndefined();
-    for (const url of [first, second]) expect(store.get(url)).toEqual(html);
+    for (const url of [first, second]) expect(await fetchText(url)).toContain(htmlText);
     store.release(first.href);
-    expect(store.get(first)).toBeUndefined();
-    expect(store.get(publish())).toEqual(html);
-    expect(store.get(second)).toEqual(html);
+    expect((await fetchPage(first)).status).toEqual(404);
+    expect(await fetchText(publish())).toContain(htmlText);
+    expect(await fetchText(second)).toContain(htmlText);
   });
 
   it("returns 404 for POST and for GET after release", async () => {
@@ -164,6 +219,31 @@ describe("workspace preview protocol", () => {
       expect((await pages.response(new Request(`${address}/style.css`, { method: "POST" }))).status).toBe(404);
       pages.release(address);
       expect((await pages.response(new Request(`${address}/style.css`))).status).toBe(404);
+    });
+
+    it("shows a neighbouring HTML file with the sandbox and remote content policy of the opened page (#43963)", async () => {
+      const pages = new FilePreviewPages();
+      const folder = await reviewFolder();
+      await writeFile(join(folder, "index.html"), htmlText);
+      await writeFile(join(folder, ".hidden.html"), htmlText);
+      await writeFile(join(folder, "large.html"), new Uint8Array(PAGE_FILE_LIMIT + 1));
+      await writeFile(join(root ?? "", "outside.html"), htmlText);
+      await symlink(join(root ?? "", "outside.html"), join(folder, "escape.html"));
+      const address = pages.add("text/html", html, pages.generation, folder) ?? "";
+      const open = (path: string) => pages.response(new Request(`${address}${path}`));
+      const policy = async (path: string) => (await open(path)).headers.get("Content-Security-Policy");
+
+      const scripted = await policy("");
+      const onlyInOpenBot = `frame-ancestors ${rendererOrigin()}`;
+      expect(await policy("/index.html")).toBe(`${scripted}, ${onlyInOpenBot}`);
+      expect(await (await open("/index.html")).text()).toContain(htmlText);
+      const withoutScripts = await policy("?static=1&appearance=dark");
+      expect(withoutScripts).not.toBe(scripted);
+      expect(await policy("/index.html")).toBe(`${withoutScripts}, ${onlyInOpenBot}`);
+      for (const path of ["/%2e%2e/outside.html", "/escape.html", "/.hidden.html", "/large.html", "/missing.html"])
+        expect((await open(path)).status, path).toBe(404);
+      pages.release(address);
+      expect((await open("/index.html")).status).toBe(404);
     });
 
     it("gives no files and no base to a page without a folder, or to a page with its own base address", async () => {

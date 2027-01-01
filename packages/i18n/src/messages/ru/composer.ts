@@ -5,12 +5,20 @@ export const messages = {
   "composer.queueEdit.body":
     "Вы редактируете сообщение в очереди. Сохраните или отмените правку, чтобы разрешить его выполнение.",
   "composer.queueEdit.cancel": "Отменить правку",
+  "composer.queueEdit.discardBody":
+    "Вы редактируете другое сообщение в очереди. Несохранённые изменения в нём пропадут.",
   "composer.feedbackFix.body":
     "Исправление отчёта #{number}. Отправьте запрос или отмените, чтобы оставить отчёт как есть.",
   "composer.feedbackFix.cancel": "Отмена",
   "composer.providerWait.offlineTitle": "Нет подключения к интернету",
   "composer.providerWait.offline": "{provider} не сможет ответить, пока этот компьютер не подключится к сети.",
   "composer.providerWait.silent": "Время без обновлений от {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ответа пока нет",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} ничего не присылает уже несколько минут. Повтор остановит этот ход и отправит ваше сообщение ещё раз.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} ничего не присылает уже несколько минут. Повтор невозможен: агент мог уже выполнить часть работы. Подождите или остановите его.",
+  "composer.providerWait.stop": "Остановить",
   "composer.notice.dismiss": "Закрыть сообщение об ошибке",
   "composer.signIn.title": "Требуется вход",
   "composer.signIn.body": "Чтобы отправлять сообщения, войдите в {provider}.",
@@ -78,13 +86,18 @@ export const messages = {
   "composer.voice.starting": "Запуск голосовой записи",
   "composer.voice.requesting": "Запрашиваем доступ к микрофону",
   "composer.voice.transcribing": "Расшифровываем голосовой запрос",
+  "composer.voice.transcribingPlaceholder": "Расшифровываем запись…",
+  "composer.voice.textAfterStop": "Текст появится здесь, когда вы остановите запись.",
   "composer.voice.start": "Надиктовать запрос",
   "composer.voice.blocked":
     "Доступ к микрофону заблокирован. Разрешите OpenBot пользоваться микрофоном в системных настройках.",
-  "composer.voice.noMicrophone": "Микрофона нет.",
+  "composer.voice.noMicrophone":
+    "OpenBot не нашёл микрофон. Подключите его и выберите в настройках звука. Если он работает в других приложениях, разрешите OpenBot в программе безопасности и повторите попытку.",
   "composer.voice.startFailed": "OpenBot не смог начать запись голоса.",
   "composer.voice.microphoneUnavailable":
     "OpenBot не удалось открыть микрофон. Закройте другие приложения, которые его используют, проверьте, что он подключён и разрешён в системных настройках, и повторите попытку.",
+  "composer.voice.microphoneDidNotStart":
+    "Микрофон не запустился. Закройте другие приложения, которые используют микрофон или меняют звук этого компьютера, и повторите попытку.",
   "composer.voice.transcribeFailed": "OpenBot не смог расшифровать эту запись.",
   "composer.reply.toYou": "Вы отвечаете на своё сообщение",
   "composer.reply.toAgent": "Вы отвечаете агенту",
@@ -96,6 +109,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Прикрепить {name} снова",
   "composer.placeholder.hostSetup": "Чтобы начать, завершите настройку провайдера на хосте",
   "composer.placeholder.connectHost": "Чтобы начать, подключитесь к хосту",
+  "composer.placeholder.sendLater": "Напишите сообщение. Оно отправится, когда {server} вернётся",
   "composer.placeholder.hostSleeping": "Этот сервер спит. Нажмите клавишу или щёлкните, чтобы разбудить его",
   "composer.placeholder.hostWaking": "Будим сервер…",
   "composer.placeholder.cliSetup": "Чтобы начать, завершите настройку CLI агента",
@@ -123,9 +137,22 @@ export const messages = {
   "composer.voice.limitSoon": "Запись остановится через {seconds} секунд.",
   "composer.voice.limitReached": "Запись остановлена: достигнут лимит в 10 минут. Сказанное уже в сообщении.",
   "composer.voice.microphoneStopped": "Микрофон перестал работать. Сказанное до этого момента уже в сообщении.",
+  "composer.voice.leftChat":
+    "Запись остановлена: вы вышли из сообщения, которое диктовали. Сказанное находится в том сообщении.",
+  "composer.voice.stopped.limit": "Запись остановлена: достигнут лимит в 10 минут.",
+  "composer.voice.stopped.microphone": "Микрофон перестал работать.",
+  "composer.voice.stopped.left": "Запись остановлена: вы вышли из сообщения, которое диктовали.",
   "composer.voice.languageNotice":
-    "Диктовка сама определяет язык среди 25 европейских языков, например английского. Для другого языка или если ваши слова получаются не на том языке, используйте модель побольше ({size}). Тогда текст появится после остановки.",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Выберите другой язык, чтобы установить его небольшой пакет ({size}) из 65 языков, или переключитесь на более крупную модель для остальных языков.",
   "composer.voice.languageNotice.action": "Я говорю на другом языке",
+  "composer.voice.liveLanguageNotice":
+    "Если живой голос записал ваши слова не на том языке, выберите язык, на котором вы говорите. Следующий звонок будет его ожидать.",
+  "composer.voice.gptLiveNotice":
+    "Этот голосовой разговор использует голос этого компьютера. Живой голос GPT может говорить с вами в реальном времени через ваш вход в ChatGPT. Тогда ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Живой голос GPT выключен. Он говорит с вами в реальном времени через вход сервера в ChatGPT. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Использовать живой голос GPT",
+  "composer.voice.gptLiveNotice.saved": "Живой голос GPT включён. Он начнёт работать в следующем голосовом разговоре.",
   "composer.send.saveQueued": "Сохранить сообщение из очереди",
   "composer.send.voice": "Отправить голосом",
   "composer.send.message": "Отправить",
@@ -158,8 +185,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Не удалось подготовить голосовую модель. Повторите попытку.",
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
+  "composer.voice.notUnderstood": "Извините, не удалось разобрать. Повторите, пожалуйста.",
   "composer.voice.otherLanguageOffer":
-    "Диктовка знает 25 европейских языков, например английский. Если вы говорили на другом языке, выберите его. Тогда диктовка будет использовать модель побольше ({size}).",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Если вы говорили на другом языке, выберите его, чтобы установить пакет ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
   "composer.voice.silentMicrophone": "Микрофон «{microphone}» не передал звук.",
   "composer.voice.silentMicrophoneUnnamed": "Микрофон не передал звук.",
@@ -169,6 +197,7 @@ export const messages = {
     "Откройте Параметры → Система → Звук и выберите микрофон в разделе «Ввод».",
   "composer.voice.silentMicrophoneHelp.linux":
     "Откройте настройки звука компьютера и выберите микрофон как устройство ввода.",
+  "composer.voice.dictationFailed": "Не удалось начать диктовку.",
   "composer.voice.readFailed": "Не удалось прочитать ответ вслух.",
   "composer.voice.languageUnsupported": "Не удалось прочитать ответ вслух. Этот язык пока недоступен.",
   "composer.error.saveEditTryAgain": "Не удалось сохранить это изменение на этом компьютере. Повторите попытку.",
@@ -176,6 +205,7 @@ export const messages = {
   "composer.error.changeModel": "Не удалось сменить модель. Повторите попытку.",
   "composer.error.changeEffort": "Не удалось изменить уровень усилий. Повторите попытку.",
   "composer.error.changeFastMode": "Не удалось изменить быстрый режим. Повторите попытку.",
+  "composer.error.changeDaybreak": "Не удалось изменить Daybreak. Повторите попытку.",
   "composer.fastMode.confirmTitle": "Включить быстрый режим?",
   "composer.fastMode.confirmDescription":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",
@@ -220,6 +250,15 @@ export const messages = {
   "composer.picker.section.tabs": "Вкладки браузера",
   "composer.picker.section.threads": "Ветки",
   "composer.picker.section.messages": "В сообщениях",
+  "composer.runner.label": "Работает на",
+  "composer.runner.menu": "Компьютер для этого чата",
+  "composer.runner.copying": "Копирование файлов {done}/{total}",
+  "composer.runner.offline": "Не в сети",
+  "composer.runner.update": "Нужно обновление",
+  "composer.runner.off": "Не раннер",
+  "composer.runner.noProvider": "Нет провайдера ИИ",
+  "composer.runner.removed": "Удалённый компьютер",
+  "composer.runner.changeFailed": "Не удалось сменить компьютер.",
   "composer.token.tab": "Вкладка браузера {name}",
   "composer.token.thread": "Ветка {name}",
   "composer.token.unavailableTab": "Закрытая вкладка браузера {name}",

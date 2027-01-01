@@ -64,11 +64,10 @@ export const messages = defineMessages("skill", {
   "skill.local.loading": "Loading local skills…",
   "skill.local.empty": "No local skills yet.",
   "skill.local.deleteDescription":
-    "This deletes the skill from the skill library and from each agent that has it, with its local changes. You can't undo this.",
+    "This deletes the skill from the skill library and from each agent that has it, with its local changes. If the workflow chat has it, it loses it too. You can't undo this.",
   "skill.local.deleteFailed": "Could not delete the skill. Try again.",
 
   "skill.preview.label": "{name} preview",
-  "skill.preview.creator": "By {name}",
   "skill.preview.examplePrompt": "Help me use this skill.",
   "skill.preview.try": "Try skill",
   "skill.preview.linkFailed": "Could not open the link.",

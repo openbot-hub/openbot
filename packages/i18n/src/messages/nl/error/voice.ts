@@ -41,23 +41,32 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot kon het antwoord niet voorlezen.",
   "error.voice.speech.providerRefused": "{provider} weigerde de audio te maken: {reason}",
   "error.voice.recordingNotKept": "OpenBot kon de spraakopname niet bewaren.",
-  "error.voice.live.timedOut": "Codex live spraak is niet op tijd gestart. Probeer het opnieuw.",
+  "error.voice.live.timedOut":
+    "Codex live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.failed": "Live spraak is gestopt: {reason}",
   "error.voice.live.disconnected": "Live spraak is verbroken.",
   "error.voice.live.connectionLost":
     "Live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
   "error.voice.live.startFailed":
     "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten. Reden: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.hostFailed":
     "De server kon live spraak niet starten. Als de server een oudere versie van OpenBot gebruikt, vraag de eigenaar dan om OpenBot op die computer bij te werken en probeer het opnieuw. Of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signIn": "Meld je met je ChatGPT-account aan bij Codex om live spraak te gebruiken.",
-  "error.voice.live.chooseAccount":
-    "Dit ChatGPT-account kan geen live spraak gebruiken. Kies in Instellingen → Spraak een account waarvan het abonnement spraak bevat.",
+  "error.voice.live.chooseAccount": "OpenAI heeft dit ChatGPT-account geweigerd. Kies een ander of log opnieuw in.",
   "error.voice.live.unavailable":
-    "OpenAI kon live spraak niet starten. Het probleem ligt bij OpenAI. Probeer het later opnieuw.",
+    "OpenAI kon live spraak niet starten. De oorzaak kan het ChatGPT-account of een probleem bij OpenAI zijn. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.refused":
     "OpenAI weigerde live spraak te starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.signInRefused":
+    "Live spraak accepteerde de Codex-aanmelding niet. Meld je opnieuw aan bij Codex en controleer of het ChatGPT-abonnement spraak bevat, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.limited":
+    "Live spraak heeft een limiet bereikt. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.off": "Codex live spraak staat uit. Zet het aan in Instellingen → Spraak.",
+  "error.voice.layered.off": "Snelle spraak staat uit. Zet het aan in Instellingen → Spraak.",
+  "error.voice.layered.noModel":
+    "Snelle spraak werkt alleen met Claude-, GPT- en Gemini-agents. Controleer of de aanbieder van deze agent verbonden is.",
   "error.voice.geminiLive.off": "Gemini live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.serverKeyRequired":
     "Deze server heeft geen Gemini API-sleutel. De eigenaar of een beheerder voegt die toe in Serverinstellingen → Standaarden voor agents.",
@@ -68,10 +77,17 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google stuurde een antwoord dat OpenBot niet kan lezen. Probeer het opnieuw.",
   "error.voice.geminiLive.connectionLost":
     "Gemini live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
+  "error.voice.server.routeOff": "De spraakserver is hier niet voor ingesteld. Controleer Instellingen.",
+  "error.voice.server.keyRefused": "{host} heeft de API-sleutel geweigerd.",
+  "error.voice.server.invalidAnswer": "{host} stuurde geen OpenAI-compatibel antwoord.",
+  "error.voice.server.invalidAudio":
+    "{host} stuurde audio die OpenBot niet kan afspelen. Gebruik een server die WAV stuurt.",
+  "error.voice.server.tooLarge": "Het antwoord van {host} is te groot.",
   "error.voice.server.modelUnsupported":
     "{host} kan niet transcriberen met {model}. Kies in Instellingen een ander dicteermodel voor de spraakserver.",
   "error.voice.server.speechModelUnsupported":
     "{host} kan geen antwoorden voorlezen met {model}. Kies in Instellingen een ander model voor gesproken antwoorden voor de spraakserver.",
   "error.voice.server.noModels":
     "{host} heeft geen modellen voor dicteren of gesproken antwoorden. Controleer het adres.",
+  "error.voice.server.httpsRequired": "iOS staat geen http://-verbindingen met {host} toe. Gebruik een https://-adres.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,4 +1,4 @@
-import type { SpeechAudio, SpeechInput, SpeechLanguage, SpeechSpeed, SpeechVoice } from "@openbot/contracts/ipc";
+import type { LocalSpeechLanguage, SpeechAudio, SpeechInput, SpeechSpeed, SpeechVoice } from "@openbot/contracts/ipc";
 import { createStore } from "solid-js";
 import { speechPort } from "./speech-port";
 import { partBudget, SelectionSpeechParts, SpeechParts } from "./speech-text";
@@ -22,6 +22,7 @@ export interface SpeechReading {
   part: string;
   levels: number[];
   paused: boolean;
+  waiting: boolean;
   duration: number | null;
   elapsed: number;
 }
@@ -37,6 +38,9 @@ const SPOKEN_AUDIO_SECONDS = 3 * 60;
 const DECODED_RECORDING_LIMIT = 4;
 const SYNTHESIS_AHEAD_SECONDS = 30;
 const SELECTION_BUFFER_SECONDS = 12;
+const WAIT_SHOWN_AFTER_MS = 1000;
+const DUCKED_VOLUME = 0.25;
+const DUCK_FADE_SECONDS = 0.05;
 
 export type SpeechAgent = Pick<SpeechSource, "serverId" | "agentId" | "taskId">;
 
@@ -58,6 +62,8 @@ interface Reading {
   stopMeter: (() => void) | undefined;
   seekTo: number | undefined;
   before: number;
+  heardLength: number;
+  partLength: number;
   played: AudioBuffer[];
   lastPartAsked: boolean;
   askNext: (() => void) | undefined;
@@ -69,12 +75,22 @@ interface SpokenPart {
   synthesisMs: number | undefined;
 }
 
+export interface ReadingGrowth {
+  added: string[];
+  closed: boolean;
+  messageId: string | null;
+  changed?: (() => void) | undefined;
+}
+
 export interface UpcomingReading extends SpeechInput {
   first?: Promise<SpeechAudio>;
+  growth?: ReadingGrowth;
 }
 
 let audioContext: AudioContext | undefined;
 let analyser: AnalyserNode | undefined;
+let volume: GainNode | undefined;
+let ducked = false;
 let reading: Reading | undefined;
 let upcoming: UpcomingReading | undefined;
 let heldAgent: SpeechAgent | undefined;
@@ -213,6 +229,13 @@ function sameAgent(first: SpeechAgent | null | undefined, second: SpeechAgent | 
   );
 }
 
+export function duckSpeech(down: boolean): void {
+  if (ducked === down) return;
+  ducked = down;
+  if (volume && audioContext)
+    volume.gain.setTargetAtTime(down ? DUCKED_VOLUME : 1, audioContext.currentTime, DUCK_FADE_SECONDS);
+}
+
 export function holdSpeech(agent: SpeechAgent): void {
   heldAgent = agent;
   if (!reading || reading.paused || !sameAgent(reading.agent, agent)) return;
@@ -228,6 +251,13 @@ export function releaseSpeech(agent: SpeechAgent, resume: boolean): void {
   own.held = false;
   if (resume) resumeSpeech();
   else releaseSpeechWaiters();
+}
+
+export function heardSpeechLength(agent: SpeechAgent): number {
+  if (!reading || !sameAgent(reading.agent, agent) || state.reading?.messageId) return 0;
+  const { element, heardLength, partLength } = reading;
+  const played = element && element.duration > 0 ? element.currentTime / element.duration : 0;
+  return Math.round(heardLength + partLength * played);
 }
 
 export function seekSpeech(seconds: number): void {
@@ -294,7 +324,7 @@ export interface ReadAloudResult {
 
 export async function readAloud(
   text: string,
-  language: SpeechLanguage | null,
+  language: LocalSpeechLanguage | null,
   origin: SpeechSource | SelectionPlayback | null = null,
   prepared?: UpcomingReading,
   speaker?: SpeechVoice,
@@ -303,9 +333,9 @@ export async function readAloud(
   const result: ReadAloudResult = { completed: false, firstAudioMs: null, seconds: 0 };
   stopSpeech();
   const selection = origin && "selectionId" in origin ? origin : undefined;
-  const parts = selection
-    ? new SelectionSpeechParts(text, language ?? undefined)
-    : new SpeechParts(text, language ?? undefined, replyRate);
+  const growth = prepared?.growth;
+  const replyParts = new SpeechParts(text, language ?? undefined, replyRate);
+  const parts = selection ? new SelectionSpeechParts(text, language ?? undefined) : replyParts;
   const first = parts.next();
   if (first === undefined) return result;
   const source = origin && "serverId" in origin ? origin : null;
@@ -320,10 +350,11 @@ export async function readAloud(
     draft.reading = {
       serverId: source?.serverId ?? null,
       agentId: source?.agentId ?? null,
-      messageId: source?.messageId ?? null,
+      messageId: growth?.messageId ?? source?.messageId ?? null,
       part: first,
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: own.paused,
+      waiting: false,
       duration: null,
       elapsed: 0,
     };
@@ -346,6 +377,7 @@ export async function readAloud(
   let asking = false;
   let lastPart = first;
   let lastSynthesisMs: number | undefined;
+  let wake: (() => void) | undefined;
   const enqueue = (part: string, spoken: Promise<SpokenPart | null>) => {
     asking = true;
     const ready = spoken.then((answer) => {
@@ -359,18 +391,22 @@ export async function readAloud(
     });
     ready.catch(() => undefined);
     queue.push(ready);
+    wake?.();
   };
   const askNext = (playing = 0) => {
     const target = selection ? SELECTION_BUFFER_SECONDS * selection.speed : SYNTHESIS_AHEAD_SECONDS;
     if (own.stopped || own.paused || own.lastPartAsked || asking || ahead >= target) return;
+    for (const added of growth?.added.splice(0) ?? []) replyParts.append(added);
     const budget =
       lastSynthesisMs === undefined
         ? undefined
         : partBudget(lastPart, ahead + playing, lastSynthesisMs, selection?.speed ?? replyRate);
     const following = parts.next(budget, selection?.speed);
     if (following === undefined) {
+      if (growth && !growth.closed) return;
       own.lastPartAsked = true;
       prepareUpcoming();
+      wake?.();
       return;
     }
     lastPart = following;
@@ -385,9 +421,27 @@ export async function readAloud(
     first,
     preparedFirst ? preparedFirst.then((audio) => ({ audio, synthesisMs: undefined })).catch(askFirst) : askFirst(),
   );
+  if (growth)
+    growth.changed = () => {
+      nameReading(own, growth.messageId);
+      own.askNext?.();
+    };
+  const waitForGrowth = async () => {
+    if (!growth) return;
+    own.askNext?.();
+    while (queue.length === 0 && !own.lastPartAsked && !own.stopped) {
+      const added = new Promise<void>((resolve) => {
+        wake = resolve;
+        own.finish = resolve;
+      });
+      await showingWait(own, added);
+      wake = undefined;
+      own.finish = undefined;
+    }
+  };
   try {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const part = await next;
+      const part = await showingWait(own, next);
       if (!part || own.stopped) return result;
       const { audio, text: current, seconds } = part;
       ahead -= seconds;
@@ -398,18 +452,48 @@ export async function readAloud(
       });
       result.firstAudioMs ??= Math.round(performance.now() - calledAt);
       result.seconds += seconds;
+      own.partLength = current.length;
       await play(own, audio);
       if (own.failure) throw own.failure;
       if (own.stopped) return result;
+      own.heardLength += current.length;
+      own.partLength = 0;
       selection?.onPartComplete(current.length);
+      await waitForGrowth();
     }
-    const messageId = source?.messageId;
+    if (own.stopped) return result;
+    const messageId = growth?.messageId ?? source?.messageId;
     if (messageId) keepSpokenAudio(messageId, own.played);
     result.completed = true;
     return result;
   } finally {
+    if (growth) growth.changed = undefined;
     end(own);
   }
+}
+
+function nameReading(own: Reading, messageId: string | null): void {
+  if (reading !== own || !messageId || state.reading?.messageId === messageId) return;
+  setState((draft) => {
+    if (draft.reading) draft.reading.messageId = messageId;
+  });
+}
+
+async function showingWait<Part>(own: Reading, part: Promise<Part>): Promise<Part> {
+  const timer = setTimeout(() => setWaiting(own, true), WAIT_SHOWN_AFTER_MS);
+  try {
+    return await part;
+  } finally {
+    clearTimeout(timer);
+    setWaiting(own, false);
+  }
+}
+
+function setWaiting(own: Reading, waiting: boolean): void {
+  if (reading !== own || own.selection) return;
+  setState((draft) => {
+    if (draft.reading) draft.reading.waiting = waiting;
+  });
 }
 
 export async function playRecording(messageId: string, url: string, from = 0): Promise<void> {
@@ -423,6 +507,7 @@ export async function playRecording(messageId: string, url: string, from = 0): P
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: state.recordings[url]?.duration ?? null,
       elapsed: from,
     };
@@ -452,6 +537,7 @@ export function playSpokenReply(messageId: string, from = 0): boolean {
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: buffer.duration,
       elapsed: from,
     };
@@ -516,6 +602,8 @@ function newReading(reply: boolean, agent: SpeechAgent | null = null): Reading {
     stopMeter: undefined,
     seekTo: undefined,
     before: 0,
+    heardLength: 0,
+    partLength: 0,
     played: [],
     lastPartAsked: false,
     askNext: undefined,
@@ -526,8 +614,9 @@ function newReading(reply: boolean, agent: SpeechAgent | null = null): Reading {
 }
 
 async function play(own: Reading, audio: SpeechAudio): Promise<void> {
-  audioContext ??= new AudioContext();
   const length = audio.pcm.byteLength / 2;
+  if (length === 0 || audio.sampleRate <= 0) return;
+  audioContext ??= new AudioContext();
   const buffer = audioContext.createBuffer(1, length, audio.sampleRate);
   const channel = buffer.getChannelData(0);
   const view = new DataView(audio.pcm.buffer, audio.pcm.byteOffset, audio.pcm.byteLength);
@@ -546,7 +635,9 @@ async function playBuffer(own: Reading, buffer: AudioBuffer, offset = 0): Promis
   if (!analyser) {
     analyser = context.createAnalyser();
     analyser.fftSize = 512;
-    analyser.connect(context.destination);
+    volume = context.createGain();
+    volume.gain.value = ducked ? DUCKED_VOLUME : 1;
+    analyser.connect(volume).connect(context.destination);
   }
   const output = analyser;
   const url = URL.createObjectURL(new Blob([wavFile(buffer)], { type: "audio/wav" }));

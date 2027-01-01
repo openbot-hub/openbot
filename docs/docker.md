@@ -402,9 +402,9 @@ container again. A newer image is the fix. See [hosted servers](hosted-servers.m
 
 The entrypoint also starts the [watchdog](hosted-servers.md#watchdog) of the hosted servers. When
 main stops updating its heartbeat file for 10 minutes, for example because its main thread is
-blocked, the watchdog stops OpenBot with `SIGKILL`. The container then exits, and the restart policy
-starts it again. A blocked main thread cannot answer `docker stop`, so without the watchdog the
-container stayed running and did not answer until someone restarted it.
+blocked, also during a start, the watchdog stops OpenBot with `SIGKILL`. The container then exits,
+and the restart policy starts it again. A blocked main thread cannot answer `docker stop`, so without
+the watchdog the container stayed running and did not answer until someone restarted it.
 
 OpenBot does not update itself in a container. A new image replaces it. An instance of
 `docker/instances` can ask the host for that from the app, see
@@ -576,7 +576,7 @@ does not use systemd.
 ## Limits
 
 - Remote desktop and Computer Use need a display. The container has a virtual display for the
-  agents, but remote desktop and Computer Use were not tested in it. The arm64 release has no remote desktop runtime.
+  agents, but remote desktop and Computer Use were not tested in it.
 - Voice prompts are not available: the container has no microphone, and the web app has no voice prompts.
 - Gemini signs in on a Google page in the browser of the container. An owner or admin opens it
   with Connect in the app, and signs in through the live view of that page. This needs a release

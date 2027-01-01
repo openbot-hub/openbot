@@ -119,7 +119,7 @@ const postTags = z.array(z.string().trim().min(1).max(DISCORD_THREAD_NAME_LIMIT)
 const changePostShape = {
   connection: postShape.connection,
   place: postShape.place,
-  action: z.enum(["rename", "tags", ...otherChanges.options]),
+  action: z.enum(["rename", "tags", ...otherChanges.options, "read_only"]),
   name: postName.optional(),
   tags: postTags.optional(),
 };
@@ -177,12 +177,12 @@ export const MESSAGING_TOOL_DEFINITIONS: readonly { name: string; description: s
   },
   {
     name: "messaging_post",
-    description: `Post markdown as OpenBot to a place of a connected Slack workspace, Discord server, Telegram or WhatsApp chat, such as a routine's report. Take connection and place from messaging_list_places. text: max ${POST_CHARACTERS} characters. files: local files from your workspace or the OpenBot shared directory, sent after text. replyTo posts in a thread: a Slack thread ts, a Discord or Telegram message id, or t<topic id> for a Telegram forum topic. embeds: Discord only, up to ${DISCORD_EMBEDS_LIMIT} embed objects; text is then optional. Everyone in the place sees the post. A Slack or Discord <@user id>, Telegram @username, or Telegram or WhatsApp @<user id> pings that person. Your final answer still goes only to the conversation you answer. Works in any turn.`,
+    description: `Post Markdown to a Slack, Discord, Telegram, or WhatsApp place (ids from messaging_list_places). text <=${POST_CHARACTERS}ch; files from workspace/shared (WhatsApp mono Opus .ogg plays as voice); replyTo: thread ts/message id/t<topic>; embeds: Discord <=${DISCORD_EMBEDS_LIMIT}. Pings: user id/@username only (no channel/role/@here/@everyone).`,
     shape: postShape,
   },
   {
     name: "messaging_change_post",
-    description: `Discord only: change a forum post or thread. place: its id. action: rename (with name, max ${DISCORD_THREAD_NAME_LIMIT} characters), lock, unlock, close, reopen, pin, unpin, tags (with tags: all tag names, max ${DISCORD_POST_TAGS_LIMIT}; forum posts) or delete (for good). Only the OpenBot user or a member with Manage Threads there can ask; the tool checks it.`,
+    description: `Discord: change a forum post or thread. place: its id. action: rename (with name, max ${DISCORD_THREAD_NAME_LIMIT} characters), lock, unlock, close, reopen, pin, unpin, tags (with tags: all tag names, max ${DISCORD_POST_TAGS_LIMIT}; forum posts) or delete (for good). Only the OpenBot user or a member with Manage Threads there can ask. WhatsApp: read_only stops OpenBot posts in an allowed contact or group; instructions cannot. The owner approves a card.`,
     shape: changePostShape,
   },
 ];

@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "L’agente non ha mostrato progressi per molto tempo, quindi OpenBot ha terminato questa richiesta. Invia di nuovo il messaggio.",
   "status.messaging.noAnswer": "OpenBot ha terminato senza una risposta scritta.",
+  "status.messaging.answerNotPosted":
+    "L’agente ha finito, ma OpenBot non ha potuto confermare che la risposta sia stata pubblicata qui. Se non la vedi, invia di nuovo il messaggio.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot non ha potuto confermare che questa risposta sia stata pubblicata, quindi la persona potrebbe non averla ricevuta.",
   "status.messaging.noAgent":
     "Qui non c’è ancora nessun agente in grado di rispondere. Aggiungi lo Slack Orchestrator da OpenBot.",
   "status.messaging.delegated": "Un membro del team ci sta lavorando. La risposta arriva qui.",
@@ -34,6 +38,8 @@ export const messages = {
   "status.messaging.requestInactive": "Questa richiesta non è più valida.",
   "status.messaging.onlyRequester": "Solo {user} può farlo. Può rispondere anche l’host OpenBot.",
   "status.messaging.hostOnly": "Solo l’host OpenBot può rispondere a questa richiesta.",
+  "status.messaging.approvalTooLong":
+    "Questa richiesta è troppo lunga per essere mostrata qui. Leggila per intero in OpenBot, sull’host OpenBot, per consentirla.",
   "status.messaging.filesSkipped": "Non sono stati inviati alcuni file: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Risponde in Slack e interpella il team",
@@ -65,8 +71,9 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Risponde in Telegram e interpella il team",
   "status.messaging.whatsappGroupFailed": "Non ho potuto completare la tua richiesta.",
   "status.messaging.whatsappNoAgent":
-    "Nessun agente può ancora rispondere qui. Aggiungi il WhatsApp Orchestrator in OpenBot.",
+    "Nessun agente può ancora rispondere qui. In OpenBot vai su Marketplace > App > WhatsApp e aggiungi il WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "Rispondi 1 per approvare o 2 per rifiutare.",
+  "status.messaging.whatsappDenyMenu": "Rispondi 2 per rifiutare.",
   "status.messaging.whatsappStopMenu": "Rispondi «stop» per interrompere.",
   "status.messaging.whatsappQuotedMedia": "Allegato",
   "status.messaging.whatsappPairingCode":

@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "O OpenBot está demorando mais que o normal",
   "webClient.slowLoad.body": "Verifique sua conexão com a internet e recarregue a página.",
   "webClient.slowLoad.reload": "Recarregar",
+  "webClient.oldBrowser.title": "Este navegador é antigo demais para o OpenBot",
+  "webClient.oldBrowser.body":
+    "Atualize o navegador ou o dispositivo e abra esta página novamente. Se não houver atualização, use o OpenBot em um dispositivo mais recente.",
   "webClient.login.failed": "Não foi possível entrar.",
   "webClient.login.requestFailed": "Falha na solicitação da conta.",
   "webClient.login.sessionFailed": "Falha ao verificar esta sessão.",
@@ -34,7 +37,7 @@ export const messages = {
   "webClient.connect.stepInstall": "Instale o OpenBot no computador e abra-o.",
   "webClient.connect.stepSignIn": "Faça login com seu e-mail.",
   "webClient.connect.stepRemote":
-    "No OpenBot, abra Configurações do servidor > Membros e ative Publicar este servidor.",
+    "No OpenBot, abra Configurações de servidor > Membros e ative “Tornar este servidor público”.",
   "webClient.notice.download": "Baixar o OpenBot",
   "webClient.notice.createServer": "Criar servidor hospedado",
   "webClient.notice.join": "Entrar com um convite",
@@ -42,6 +45,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} está aberto em outra aba",
   "webClient.otherTab.description": "O OpenBot pode usar um servidor em uma aba de cada vez.",
   "webClient.otherTab.useHere": "Usar aqui",
+  "webClient.identityChanged.title": "{name} tem uma nova identidade",
+  "webClient.identityChanged.description":
+    "Este navegador conhece outra identidade para {name}. Isso é normal quando o proprietário configura o servidor de novo. Pergunte ao proprietário antes de confiar na nova identidade.",
+  "webClient.identityChanged.code": "Código da nova identidade: {code}",
+  "webClient.identityChanged.trust": "Confiar na nova identidade",
   "webClient.agent.modelsFailed": "Não foi possível carregar os modelos do servidor.",
   "webClient.agent.refreshFailed":
     "O agente foi criado, mas não foi possível atualizar a área de trabalho. Recarregue antes de tentar de novo.",
@@ -53,6 +61,10 @@ export const messages = {
     "O reconhecimento de fala não está configurado neste servidor. O proprietário ou um administrador pode escolher um modelo em Configurações do servidor → Agentes → Reconhecimento de fala.",
   "webClient.voice.notUnderstood":
     "O OpenBot não entendeu esta gravação. Fale de novo. Se isso continuar, o proprietário ou um administrador deste servidor pode escolher outro modelo em Configurações do servidor → Agentes → Reconhecimento de fala.",
+  "webClient.voice.liveTimedOut":
+    "A voz ao vivo do GPT não começou a tempo. Verifique a conexão com a internet e tente novamente.",
+  "webClient.voice.liveUnavailable":
+    "A OpenAI não conseguiu iniciar a voz ao vivo. A causa pode ser a conta ChatGPT deste servidor ou um problema da OpenAI. Tente novamente mais tarde ou use outra conta ChatGPT neste servidor.",
   "webClient.settings.preferences.title": "Preferências",
   "webClient.settings.preferences.description": "Defina o idioma e os sons do OpenBot neste navegador.",
   "webClient.error.checkConversation": "Verifique a conversa antes de enviar de novo.",

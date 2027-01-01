@@ -20,6 +20,8 @@ export const messages = {
   "email.list.label": "Цепочки",
   "email.list.empty": "Нет писем",
   "email.list.noMatch": "Нет подходящих писем",
+  "email.list.unsearchable":
+    "Почтовый сервер {mailboxes} не поддерживает поиск писем. Ищите в веб-почте вашего почтового сервиса.",
   "email.list.clear": "Сбросить поиск и фильтры",
   "email.list.loading": "Загрузка почты",
 
@@ -29,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Черновики",
   "email.place.sent": "Отправленные",
   "email.place.archive": "Архив",
+  "email.place.junk": "Спам",
   "email.place.folder": "Папка",
   "email.place.tag": "Метка",
 
@@ -70,6 +73,10 @@ export const messages = {
   "email.filter.remove": "Убрать фильтр {name}",
   "email.filter.fromName": "От: {name}",
   "email.filter.showAnyone": "Показать письма от всех",
+  "email.filter.anyTag": "Любая метка",
+  "email.sort.label": "Сортировать по",
+  "email.sort.date": "Дате",
+  "email.sort.tags": "Меткам",
 
   "email.senders.label": "Отправители, письма которых идут в {folder}",
   "email.senders.add": "Добавить отправителей",
@@ -111,6 +118,8 @@ export const messages = {
   "email.thread.attachments": "Вложения",
   "email.attachment.save": "Сохранить {name}",
   "email.thread.truncated": "Это письмо слишком длинное, чтобы показать его полностью.",
+  "email.thread.draftNotEditable":
+    "Этот черновик нельзя изменить здесь: в нём есть форматирование или вложения, либо он слишком длинный. Измените его в почтовом приложении, где вы его написали.",
   "email.thread.content": "Содержимое письма",
   "email.thread.showPictures": "Показать изображения",
   "email.thread.loading": "Загрузка цепочки",
@@ -170,7 +179,9 @@ export const messages = {
   "email.rules.noMatch": "Нет правил для «{query}»",
   "email.toast.undo": "Отменить",
   "email.toast.moved": "Перемещено в {folder}",
+  "email.toast.archiving": "Перемещение в архив…",
   "email.toast.archived": "Перемещено в архив",
+  "email.toast.archiveFailed": "Не удалось переместить письмо в архив.",
   "email.toast.deleted": "{name} удалено",
   "email.toast.senderTo": "Письма от {name} идут в {folder}",
   "email.toast.senderInbox": "Письма от {name} остаются во входящих",
@@ -198,6 +209,7 @@ export const messages = {
   "email.compose.removeRecipient": "Удалить {address}",
   "email.compose.invalidRecipient": "{address} — неверный адрес электронной почты",
   "email.compose.replyAll": "Ответить всем",
+  "email.compose.replyOnly": "Ответить только: {name}",
   "email.compose.attach": "Прикрепить файлы",
   "email.compose.subject": "Тема",
   "email.compose.message": "Сообщение",
@@ -229,6 +241,16 @@ export const messages = {
   "email.compose.send": "Отправить",
   "email.compose.sent": "Отправлено",
   "email.compose.saveFailed": "Черновик не сохранён",
+  "email.compose.senderReplaced": "Отправлено с адреса {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail не использовал {alias}. Проверьте в Gmail, что адрес добавлен и подтверждён: Настройки > Аккаунты > Отправлять письма как.",
+  "email.compose.notInSent": "Не сохранено в «Отправленные»",
+  "email.compose.notInSentHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные».",
+  "email.compose.notInSentCopyHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные». Копия находится в разделе «Архив».",
+  "email.compose.notInSentDraftHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные». Последний сохранённый черновик находится в разделе «Архив».",
   "email.compose.failed": "Не удалось отправить письмо.",
   "email.compose.tooManyRecipients": "Укажите не более {limit} адресов в полях «Кому», «Копия» и «Скрытая».",
   "email.compose.invalidRecipients": "Исправьте адреса, выделенные красным.",
@@ -304,10 +326,7 @@ export const messages = {
   "email.connect.addressPlaceholder": "hello@company.com",
   "email.connect.password": "Пароль",
   "email.connect.appPassword": "Пароль приложения",
-  "email.connect.found": "Найдены настройки для {provider}.",
-  "email.connect.foundServer": "Настройки сервера найдены.",
   "email.connect.notFound": "OpenBot не нашёл настройки сервера. Введите их ниже.",
-  "email.connect.appPasswordNeeded": "Для этого аккаунта нужен пароль приложения.",
   "email.connect.appPasswordLink": "Создать пароль приложения",
   "email.connect.servers": "Настройки сервера",
   "email.connect.username": "Имя пользователя",
@@ -331,4 +350,12 @@ export const messages = {
   "email.link.notFound": "OpenBot не может найти это письмо. Оно удалено или находится в ящике, который вам не виден.",
   "email.link.openFailed": "Не удалось открыть письмо.",
   "email.link.noServer": "Вы не участник сервера OpenBot этого письма.",
+  "email.signIn.failed": "Не удалось войти через Microsoft. Попробуйте ещё раз.",
+  "email.signIn.ended": "Microsoft завершила вход в {address}. OpenBot не может получать новую почту.",
+  "email.signIn.again": "Войти снова",
+  "email.signIn.waiting": "Ожидание браузера",
+  "email.signIn.onPage": "Вводится на странице Microsoft",
+  "email.signIn.openAgain": "Открыть снова",
+  "email.signIn.open": "Открыть страницу",
+  "email.signIn.notBack": "Браузер не вернулся?",
 } as const satisfies PartialTranslation<typeof source>;

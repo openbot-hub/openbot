@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Socket } from "node:net";
 import { isAbsolute } from "node:path";
 import type { Readable } from "node:stream";
-import { HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
+import { decodeHostKeyHandover, type HostKeyHandover } from "@openbot/contracts/host-key-handover";
+import { HOSTED_SITE_OPEN_END_HEADER, HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
@@ -18,12 +19,18 @@ export const LOCAL_SERVER_READY_PREFIX = "OPENBOT_LOCAL_SERVER_READY ";
 export const LOCAL_SERVER_MEMBERS_REQUEST = "OPENBOT_LOCAL_SERVER_REQUEST members";
 export const LOCAL_SERVER_WORKING_PREFIX = "OPENBOT_LOCAL_SERVER_WORKING ";
 const LOCAL_SERVER_WORKING_DELAY_MS = 100;
+const LOCAL_SERVER_KEY_TIMEOUT_MS = 30_000;
 const LOCAL_SERVER_MEMBERS_TIMEOUT_MS = 30_000;
 const LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST marketplace ";
 const LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS = 60_000;
 const LOCAL_SERVER_ANSWER_MARGIN_MS = 20_000;
 const LOCAL_SERVER_CONCURRENT_FILES = 2;
-const LOCAL_SERVER_REQUEST_HEADERS = ["Content-Type", "Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER];
+const LOCAL_SERVER_REQUEST_HEADERS = [
+  "Content-Type",
+  "Idempotency-Key",
+  HOSTED_SITE_OPEN_END_HEADER,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+];
 
 export const LOCAL_SERVER_CONTROL_FD = 3;
 export const LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE = 65;
@@ -63,15 +70,23 @@ export interface LocalServerReady {
   fingerprint: string;
   publicKey: string;
   ownerMemberId: string;
+  keyPending?: boolean;
 }
 
 const localServerCommandSchema = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("resume-key") }),
+  Schema.Struct({
+    type: Schema.Literal("key-result"),
+    id: Schema.String,
+    result: Schema.Literals(["accepted", "refused", "unavailable"]),
+  }),
   Schema.Struct({ type: Schema.Literal("publish"), machineToken: Schema.String }),
   Schema.Struct({ type: Schema.Literal("unpublish") }),
   Schema.Struct({ type: Schema.Literal("members"), members: Schema.Unknown }),
   Schema.Struct({ type: Schema.Literal("members-unavailable") }),
   Schema.Struct({ type: Schema.Literal("telemetry"), off: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("account"), signedIn: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("recheck-computer-use") }),
   Schema.Struct({
     type: Schema.Literal("marketplace"),
     id: Schema.String,
@@ -114,7 +129,7 @@ function parseLocalServerCommand(line: string): ParsedLocalServerCommand | null 
 
 const localServerMarketplaceRequestSchema = Schema.Struct({
   id: Schema.String,
-  method: Schema.Literals(["GET", "POST", "PUT", "DELETE"]),
+  method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: Schema.String,
   download: Schema.Boolean,
   body: Schema.optional(Schema.String),
@@ -132,6 +147,63 @@ export function parseLocalServerMarketplaceRequest(line: string): LocalServerMar
   } catch {
     return null;
   }
+}
+
+const KEY_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST key ";
+const decodeKeyRequest = Schema.decodeUnknownSync(
+  Schema.Struct({
+    id: Schema.String,
+    handover: Schema.optional(Schema.Unknown),
+    publicKey: Schema.optional(Schema.String),
+  }),
+);
+
+export type LocalKeyRequest = { id: string } & ({ handover: HostKeyHandover } | { publicKey: string });
+
+export function parseLocalKeyRequest(line: string): LocalKeyRequest | null {
+  if (!line.startsWith(KEY_REQUEST_PREFIX)) return null;
+  try {
+    const { id, handover, publicKey } = decodeKeyRequest(JSON.parse(line.slice(KEY_REQUEST_PREFIX.length)));
+    return publicKey === undefined ? { id, handover: decodeHostKeyHandover(handover) } : { id, publicKey };
+  } catch {
+    return null;
+  }
+}
+
+type KeyAnswer = Extract<LocalServerCommand, { type: "key-result" }>;
+export class LocalServerKeys {
+  readonly #write: (line: string) => void;
+  readonly #pending = new Map<string, Deferred.Deferred<KeyAnswer["result"]>>();
+  published = false;
+
+  constructor(write: (line: string) => void) {
+    this.#write = write;
+  }
+
+  answer(answer: KeyAnswer): void {
+    const pending = this.#pending.get(answer.id);
+    if (pending) Deferred.doneUnsafe(pending, Exit.succeed(answer.result));
+  }
+
+  readonly request = Effect.fn("LocalServerKeys.request")(function* (
+    this: LocalServerKeys,
+    request: { handover: HostKeyHandover } | { publicKey: string },
+  ): Effect.fn.Return<"accepted" | "refused", RemoteWorkflowError> {
+    const id = randomUUID();
+    const pending = Deferred.makeUnsafe<KeyAnswer["result"]>();
+    this.#pending.set(id, pending);
+    this.#write(`${KEY_REQUEST_PREFIX}${JSON.stringify({ id, ...request })}\n`);
+    const result = yield* Deferred.await(pending).pipe(
+      Effect.timeoutOrElse({
+        duration: LOCAL_SERVER_KEY_TIMEOUT_MS,
+        orElse: () => Effect.succeed("unavailable" as const),
+      }),
+      Effect.ensuring(Effect.sync(() => this.#pending.delete(id))),
+    );
+    if (result === "unavailable")
+      return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.keyRotationUnavailable")) });
+    return result;
+  }).bind(this);
 }
 
 function membersUnavailable(): RemoteWorkflowError {
@@ -216,6 +288,7 @@ export class LocalServerMarketplace {
   readonly #pending = new Map<string, Deferred.Deferred<LocalServerMarketplaceAnswer, CentralAuthOperationError>>();
   readonly #files = Semaphore.makeUnsafe(LOCAL_SERVER_CONCURRENT_FILES);
   #signedIn = false;
+  #onSignedIn: (() => void) | undefined;
 
   constructor(write: (line: string) => void, resolveApiUrl: (path: string) => string) {
     this.#write = write;
@@ -232,6 +305,11 @@ export class LocalServerMarketplace {
 
   setSignedIn(signedIn: boolean): void {
     this.#signedIn = signedIn;
+    if (signedIn) this.#onSignedIn?.();
+  }
+
+  onSignedIn(listener: () => void): void {
+    this.#onSignedIn = listener;
   }
 
   requestAuthorized<T>(
@@ -323,25 +401,30 @@ export function takeLocalServerChildEnvironment(
   return { agentRoot, serverName, ownerSecret, runtimeRoot: isAbsolute(runtimeRoot) ? runtimeRoot : null };
 }
 
+export interface LocalServerWork {
+  agents: AgentSummary[];
+  quitWarningAgentIds: string[];
+}
+
 export function reportLocalServerWorkingAgents({
   read,
   subscribe,
   write,
 }: {
-  read: () => AgentSummary[];
+  read: () => LocalServerWork;
   subscribe: (listener: () => void) => void;
   write: (line: string) => void;
 }): void {
-  let last = "[]";
+  let last = JSON.stringify({ agents: [], quitWarningAgentIds: [] } satisfies LocalServerWork);
   let timer: ReturnType<typeof setTimeout> | null = null;
   subscribe(() => {
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
-      const agents = JSON.stringify(read());
-      if (agents === last) return;
-      last = agents;
-      write(`${LOCAL_SERVER_WORKING_PREFIX}${agents}\n`);
+      const work = JSON.stringify(read());
+      if (work === last) return;
+      last = work;
+      write(`${LOCAL_SERVER_WORKING_PREFIX}${work}\n`);
     }, LOCAL_SERVER_WORKING_DELAY_MS);
   });
 }
@@ -352,13 +435,15 @@ export function formatLocalServerReady(ready: LocalServerReady): string {
 
 export interface StartLocalServerChildOptions {
   environment: LocalServerChildEnvironment;
-  teamStore: Pick<TeamStore, "configured" | "configure" | "getIdentity" | "getOwnerMemberId">;
-  host: Pick<HostService, "startLoopbackOnly" | "applyAccountDirectory">;
+  teamStore: Pick<TeamStore, "configured" | "configure" | "getIdentity" | "getOwnerMemberId" | "getPendingKeyHandover">;
+  host: Pick<HostService, "startLoopbackOnly" | "applyAccountDirectory" | "resumeLocalKeyRotation">;
+  keys: LocalServerKeys;
   members: Pick<LocalServerMembers, "answer">;
   marketplace: Pick<LocalServerMarketplace, "answer" | "setSignedIn">;
   writeReady: (line: string) => void;
   readCommands: (onLine: (line: string) => void) => void;
   setTelemetryOff: (off: boolean) => Effect.Effect<unknown, { cause: unknown }>;
+  recheckComputerUse: () => void;
   publisher: LocalServerPublisher;
   warn: (message: string, cause: unknown) => void;
 }
@@ -370,9 +455,11 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   writeReady,
   readCommands,
   publisher,
+  keys,
   members,
   marketplace,
   setTelemetryOff,
+  recheckComputerUse,
   warn,
 }: StartLocalServerChildOptions) {
   if (!teamStore.configured)
@@ -386,6 +473,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   readCommands((line) => {
     const command = parseLocalServerCommand(line);
     if (!command) return;
+    if (command.type === "key-result") {
+      keys.answer(command);
+      return;
+    }
     if (command.type === "marketplace") {
       marketplace.answer(command);
       return;
@@ -408,6 +499,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
       marketplace.setSignedIn(command.signedIn);
       return;
     }
+    if (command.type === "recheck-computer-use") {
+      recheckComputerUse();
+      return;
+    }
     if (command.type === "members") {
       if (members.answer(command.members)) return;
       Effect.runFork(
@@ -421,7 +516,13 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
       );
       return;
     }
-    const run = command.type === "publish" ? publisher.publish(command.machineToken) : publisher.unpublish();
+    if (command.type !== "resume-key") keys.published = command.type === "publish";
+    const run =
+      command.type === "resume-key"
+        ? host.resumeLocalKeyRotation()
+        : command.type === "publish"
+          ? publisher.publish(command.machineToken)
+          : publisher.unpublish();
     Effect.runFork(
       commands.withPermit(
         run.pipe(
@@ -440,6 +541,7 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
       fingerprint: identity.fingerprint,
       publicKey: identity.publicKey,
       ownerMemberId,
+      keyPending: teamStore.getPendingKeyHandover() !== null,
     }),
   );
 });

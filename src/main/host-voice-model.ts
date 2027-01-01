@@ -1,6 +1,6 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   type HostVoiceLanguageInput,
   type HostVoiceModel,
   type HostVoiceModelChange,
@@ -18,6 +18,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { Deferred, Effect, Semaphore } from "effect";
 import { PreferenceStore } from "./preference-file";
+import { isNotUnderstood } from "./voice-model-service";
 import type { VoiceServerService } from "./voice-server-service";
 import type { VoiceTranscriptionService } from "./voice-transcription-service";
 
@@ -39,16 +40,19 @@ export function createMeetModels(
   path: string,
   voice: () => Pick<VoiceModels, "getModelStatuses">,
   server?: () => Pick<VoiceServerService, "meetModel">,
+  defaultModel: MeetModelId | (() => MeetModelId) = DEFAULT_MEET_MODEL_ID,
 ) {
-  const preference = new PreferenceStore<{ modelId: MeetModelId }>({
+  const resolveDefault = typeof defaultModel === "function" ? defaultModel : () => defaultModel;
+  const preference = new PreferenceStore<{ modelId: MeetModelId | null }>({
     path,
-    defaultValue: { modelId: DEFAULT_VOICE_MODEL_ID },
+    defaultValue: { modelId: null },
     decode: (value) =>
       isDynamicRecord(value) && value.version === 1 && isMeetModelId(value.modelId) ? { modelId: value.modelId } : null,
   });
   return {
     load: () => preference.load(),
-    defaultModel: () => preference.get().modelId,
+    defaultModel: () => preference.get().modelId ?? resolveDefault(),
+    fallbackModel: () => resolveDefault(),
     save: (modelId: MeetModelId) => preference.set({ modelId }),
     available: () =>
       voice()
@@ -58,7 +62,7 @@ export function createMeetModels(
             const available: MeetModelId[] = VOICE_MODELS.filter((model) => {
               if (model.kind === "local" && model.retired) return false;
               const phase = statuses.find((status) => status.modelId === model.id)?.phase;
-              return phase === "ready" || (model.id === DEFAULT_VOICE_MODEL_ID && phase === "missing");
+              return phase === "ready" || (model.id === DEFAULT_MEET_MODEL_ID && phase === "missing");
             }).map((model) => model.id);
             const custom = server?.().meetModel();
             if (custom?.name) available.push(custom.id);
@@ -77,7 +81,10 @@ export function transcribeMeet(
   const work = isVoiceModelId(modelId)
     ? voice.transcribe(pcm, modelId)
     : server.transcribe(encodeVoiceServerWav(pcm, VOICE_AUDIO_LIMITS.sampleRate), AUTOMATIC_VOICE_LANGUAGE, modelId);
-  const transcript = work.pipe(Effect.map((result) => result.text));
+  const transcript = work.pipe(
+    Effect.map((result) => result.text),
+    Effect.catch((error) => (isNotUnderstood(error.cause) ? Effect.succeed("") : Effect.fail(error))),
+  );
   return isLocalVoiceModelId(modelId) ? transcript : transcript.pipe(Effect.timeout(15_000));
 }
 

@@ -41,21 +41,31 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} menolak membuat audio: {reason}",
   "error.voice.speech.providerUnreachable": "Gagal terhubung ke {provider}. Periksa koneksi.",
   "error.voice.recordingNotKept": "OpenBot gagal menyimpan rekaman suara.",
-  "error.voice.live.timedOut": "Suara langsung Codex tidak dimulai tepat waktu. Coba lagi.",
+  "error.voice.live.timedOut":
+    "Suara langsung Codex tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi, atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.failed": "Suara langsung berhenti: {reason}",
   "error.voice.live.disconnected": "Koneksi suara langsung terputus.",
   "error.voice.live.connectionLost": "Koneksi suara langsung terputus. Aktifkan mikrofon untuk memulainya kembali.",
   "error.voice.live.startFailed":
     "Suara langsung gagal dimulai. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara. Alasan: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Suara langsung gagal dimulai. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.hostFailed":
     "Server gagal memulai suara langsung. Jika server menjalankan OpenBot versi lama, minta pemiliknya memperbarui OpenBot di komputer itu, lalu coba lagi. Anda juga dapat menonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.signIn": "Masuk ke Codex dengan akun ChatGPT Anda untuk menggunakan suara langsung.",
-  "error.voice.live.chooseAccount":
-    "Akun ChatGPT ini tidak dapat menggunakan suara langsung. Di Pengaturan → Suara, pilih akun dengan paket yang mencakup suara.",
-  "error.voice.live.unavailable": "OpenAI gagal memulai suara langsung. Masalah ada di pihak OpenAI. Coba lagi nanti.",
+  "error.voice.live.chooseAccount": "OpenAI menolak akun ChatGPT ini. Pilih akun lain atau masuk lagi.",
+  "error.voice.live.unavailable":
+    "OpenAI gagal memulai suara langsung. Penyebabnya bisa akun ChatGPT atau masalah di OpenAI. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.refused":
     "OpenAI menolak memulai suara langsung. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
+  "error.voice.live.signInRefused":
+    "Suara langsung tidak menerima login Codex. Masuk lagi ke Codex dan pastikan paket ChatGPT mencakup suara, atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
+  "error.voice.live.limited":
+    "Suara langsung mencapai batas. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.off": "Suara langsung Codex nonaktif. Aktifkan di Pengaturan → Suara.",
+  "error.voice.layered.off": "Suara cepat nonaktif. Aktifkan di Pengaturan → Suara.",
+  "error.voice.layered.noModel":
+    "Suara cepat hanya berfungsi dengan agen Claude, GPT, dan Gemini. Periksa apakah penyedia agen ini terhubung.",
   "error.voice.geminiLive.off": "Suara langsung Gemini nonaktif. Aktifkan di Pengaturan → Suara.",
   "error.voice.geminiLive.serverKeyRequired":
     "Server ini tidak memiliki kunci API Gemini. Pemilik atau admin dapat menambahkannya di Pengaturan server → Pengaturan bawaan agen.",
@@ -77,6 +87,7 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} tidak dapat membacakan balasan dengan {model}. Di Pengaturan → Suara, pilih model balasan lisan lain untuk server suara.",
   "error.voice.server.noModels": "{host} tidak memiliki model untuk dikte atau balasan lisan. Periksa alamatnya.",
+  "error.voice.server.httpsRequired": "iOS tidak mengizinkan koneksi http:// ke {host}. Gunakan alamat https://.",
   "error.voice.host.preparing": "Server sedang mengunduh model pengenalan ucapannya. Coba lagi dalam beberapa menit.",
   "error.voice.host.notSetUp":
     "Pengenalan ucapan belum disiapkan di server ini. Minta pemiliknya menyiapkannya di Pengaturan → Suara.",

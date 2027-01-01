@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "エージェントが長い間進まなかったため、OpenBot はこのリクエストを終了しました。もう一度メッセージを送ってください。",
   "status.messaging.noAnswer": "OpenBot はテキストの回答を返さずに終了しました。",
+  "status.messaging.answerNotPosted":
+    "エージェントは終了しましたが、OpenBot は回答がここに投稿されたことを確認できませんでした。回答が表示されない場合は、もう一度メッセージを送ってください。",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot はこの回答が投稿されたことを確認できませんでした。相手に届いていない可能性があります。",
   "status.messaging.noAgent":
     "ここで回答できるエージェントはまだいません。OpenBot で Slack Orchestrator を追加してください。",
   "status.messaging.delegated": "チームメイトが対応しています。回答はここに届きます。",
@@ -32,6 +36,8 @@ export const messages = {
   "status.messaging.requestInactive": "このリクエストはもう有効ではありません。",
   "status.messaging.onlyRequester": "これを行えるのは {user} だけです。OpenBot のホストでも回答できます。",
   "status.messaging.hostOnly": "このリクエストに回答できるのは OpenBot のホストだけです。",
+  "status.messaging.approvalTooLong":
+    "このリクエストは長すぎるため、ここには表示しきれません。許可するには、OpenBot のホストの OpenBot で全文を読んでください。",
   "status.messaging.filesSkipped": "一部のファイルは送信されませんでした: {names}。",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Slack で回答し、チームに依頼します",
@@ -63,8 +69,9 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram で回答し、チームに依頼します",
   "status.messaging.whatsappGroupFailed": "リクエストを完了できませんでした。",
   "status.messaging.whatsappNoAgent":
-    "ここで回答できるエージェントはまだいません。OpenBot で WhatsApp Orchestrator を追加してください。",
+    "ここで回答できるエージェントはまだいません。OpenBot で マーケットプレイス > アプリ > WhatsApp を開き、WhatsApp Orchestrator を追加してください。",
   "status.messaging.whatsappApprovalMenu": "承認する場合は 1、拒否する場合は 2 と返信してください。",
+  "status.messaging.whatsappDenyMenu": "拒否する場合は 2 と返信してください。",
   "status.messaging.whatsappStopMenu": "停止するには「stop」と返信してください。",
   "status.messaging.whatsappQuotedMedia": "添付ファイル",
   "status.messaging.whatsappPairingCode":

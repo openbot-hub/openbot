@@ -6,6 +6,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { LOGO_RATIO, PLAN_LIMIT_TONE_TEXT, PlanLimitRing } from "@/features/servers/components/plan-limit-ring";
+import { PlanLimitSameAccount } from "@/features/servers/components/plan-limit-same-account";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import {
   lowestPlanLimitsFirst,
@@ -14,6 +15,7 @@ import {
   planLimitMoney,
   planLimitName,
   planLimitResetDate,
+  planLimitSameAccountText,
   planLimitUnavailableText,
   planLimitWindowKey,
   usePlanLimits,
@@ -36,14 +38,17 @@ export function PlanLimitsScreen() {
         <SettingsSection key={`${row.provider}-${row.accountId ?? ""}`}>
           <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
             <PlanLimitRing row={row} size={RING_SIZE} />
-            <Typography.Paragraph className="min-w-0 flex-1 font-semibold" numberOfLines={1}>
-              {planLimitName(row, accounts, t)}
-            </Typography.Paragraph>
+            <View className="min-w-0 flex-1">
+              <Typography.Paragraph className="font-semibold" numberOfLines={1}>
+                {planLimitName(row, accounts, t)}
+              </Typography.Paragraph>
+              <PlanLimitSameAccount text={planLimitSameAccountText(row, accounts, t)} />
+            </View>
           </View>
           {row.unavailable ? (
             <View className="px-4 py-3">
               <Typography.Paragraph className="text-grouped-secondary">
-                {planLimitUnavailableText(row.unavailable, t)}
+                {planLimitUnavailableText(row, t)}
               </Typography.Paragraph>
             </View>
           ) : null}
@@ -89,7 +94,7 @@ function PlanLimitWindowRow({ window }: { window: PlanLimitListedWindow }) {
   return (
     <View className="gap-1.5 px-4 py-3">
       <View className="flex-row items-baseline justify-between gap-3">
-        <Typography.Paragraph numberOfLines={1} className="shrink">
+        <Typography.Paragraph numberOfLines={2} className="shrink">
           {planLimitListedWindowLabel(window, t)}
         </Typography.Paragraph>
         <Typography.Paragraph className={PLAN_LIMIT_TONE_TEXT[window.tone]} style={{ fontVariant: ["tabular-nums"] }}>

@@ -1,4 +1,5 @@
 import { VOICE_KEY_PROVIDER_NAMES, type VoiceModelPhase, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Badge,
   Button,
@@ -36,7 +37,6 @@ import {
   type ModelSpeed,
   modelFullName,
   suitsLanguages,
-  VOICE_LANGUAGE_NAME,
   weakestGrade,
 } from "./voice-model-catalog";
 
@@ -87,7 +87,7 @@ function ModelGrades(props: { model: CatalogModel; languages: readonly WhisperLa
     props.languages
       .map((language) =>
         t("settings.voice.model.gradeLabel", {
-          language: t(VOICE_LANGUAGE_NAME[language]),
+          language: t(LANGUAGE_NAMES[language]),
           grade: spoken(props.model.grade(language)),
         }),
       )
@@ -130,11 +130,21 @@ function ModelSpeedBars(props: { speed: ModelSpeed }) {
   );
 }
 
-function ModelBadges(props: { model: CatalogModel }) {
+function ModelBadges(props: {
+  model: CatalogModel;
+  languages: readonly WhisperLanguage[];
+  recommendedId: string | undefined;
+}) {
   const { t } = useText();
+  const shownBadge = (): ModelBadge | null => {
+    const badge = props.model.badge;
+    if (props.model.id === props.recommendedId && suitsLanguages(props.model, props.languages)) return "recommended";
+    if (badge === "recommended" && !suitsLanguages(props.model, props.languages)) return null;
+    return badge;
+  };
   return (
     <>
-      <Show when={props.model.badge}>{(badge) => <Badge variant="outline">{t(BADGE_TEXT[badge()])}</Badge>}</Show>
+      <Show when={shownBadge()}>{(badge) => <Badge variant="outline">{t(BADGE_TEXT[badge()])}</Badge>}</Show>
       <Show when={props.model.isNew}>
         <Badge variant="primary-light">{t("settings.voice.model.badge.new")}</Badge>
       </Show>
@@ -177,6 +187,7 @@ interface VoiceModelCardProps {
   model: CatalogModel | undefined;
   state: ModelState | null;
   languages: readonly WhisperLanguage[];
+  recommendedId?: string | undefined;
   note?: string | undefined;
   noteAction?: JSX.Element | undefined;
   keyNote?: string | undefined;
@@ -223,7 +234,7 @@ export function VoiceModelCard(props: VoiceModelCardProps) {
               <Heading as="h4" size="md">
                 {name()}
               </Heading>
-              <ModelBadges model={model()} />
+              <ModelBadges model={model()} languages={props.languages} recommendedId={props.recommendedId} />
             </div>
             <Text variant="caption" tone="secondary" class="voice-model-card-place">
               <PlaceIcon model={model()} />
@@ -320,6 +331,7 @@ interface VoiceModelSheetProps<Id extends string> {
   kind: ModelKind | "read";
   models: readonly CatalogModel<Id>[];
   languages: readonly WhisperLanguage[];
+  recommendedId?: string | undefined;
   state: (id: Id) => ModelState;
   onUse: (id: Id) => void;
   onDownload: (id: Id) => void;
@@ -351,11 +363,20 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
   });
   const suggested = () => (searching() ? [] : shown().filter((model) => suitsLanguages(model, props.languages)));
   const other = () => shown().filter((model) => !suggested().includes(model));
-  const languageList = () => format.list(props.languages.map((language) => t(VOICE_LANGUAGE_NAME[language])));
+  const languageList = () => format.list(props.languages.map((language) => t(LANGUAGE_NAMES[language])));
+  const weakLanguages = () =>
+    props.languages.filter((language) => !shown().some((model) => suitsLanguages(model, [language])));
+  const noSuggestedText = () => {
+    const weak = weakLanguages();
+    if (weak.length === 0) return t("settings.voice.model.noSuggested");
+    const languages = format.list(weak.map((language) => t(LANGUAGE_NAMES[language])));
+    return t("settings.voice.model.noneKnowsWell", { languages });
+  };
   const row = (model: CatalogModel<Id>) => (
     <VoiceModelSheetRow
       model={model}
       languages={props.languages}
+      recommendedId={props.recommendedId}
       state={props.state(model.id)}
       open={view.open === model.id}
       onToggle={() =>
@@ -446,7 +467,7 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
                   when={suggested().length > 0}
                   fallback={
                     <Text as="p" variant="body-sm" tone="secondary" class="voice-model-sheet-empty">
-                      {t("settings.voice.model.noSuggested")}
+                      {noSuggestedText()}
                     </Text>
                   }
                 >
@@ -488,6 +509,7 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
 interface VoiceModelSheetRowProps {
   model: CatalogModel;
   languages: readonly WhisperLanguage[];
+  recommendedId: string | undefined;
   state: ModelState;
   open: boolean;
   onToggle: () => void;
@@ -535,7 +557,7 @@ function VoiceModelSheetRow(props: VoiceModelSheetRowProps) {
         </span>
         <span class="voice-model-row-name">
           <span class="voice-model-row-title">{name()}</span>
-          <ModelBadges model={props.model} />
+          <ModelBadges model={props.model} languages={props.languages} recommendedId={props.recommendedId} />
         </span>
         <ModelGrades model={props.model} languages={props.languages} />
         <span class="voice-model-row-description">{t(props.model.description)}</span>
@@ -548,7 +570,7 @@ function VoiceModelSheetRow(props: VoiceModelSheetRowProps) {
               <For each={props.languages}>
                 {(language) => (
                   <div>
-                    <dt>{t(VOICE_LANGUAGE_NAME[language])}</dt>
+                    <dt>{t(LANGUAGE_NAMES[language])}</dt>
                     <dd class={{ "voice-model-grade-missing": props.model.grade(language) === null }}>
                       {gradeShown(props.model.grade(language))}
                     </dd>

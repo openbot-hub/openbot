@@ -2,6 +2,7 @@ export const APP_LANGUAGES = [
   "system",
   "en",
   "ar",
+  "cs",
   "de",
   "es",
   "fr",
@@ -16,6 +17,7 @@ export const APP_LANGUAGES = [
   "ru",
   "th",
   "tr",
+  "uz",
   "zh",
   "zh-Hant",
 ] as const;

@@ -1,4 +1,3 @@
-import type { BillingPlanId } from "@openbot/contracts/billing";
 import type {
   HostedServerIssue,
   HostedServerSleep,
@@ -14,6 +13,7 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AppLoadingScreen, type LoadingScene } from "../account/AppLoadingScreen";
 import type { AppWindowView } from "../account/window-drawing";
+import { PLAN_NAMES } from "../billing/billing-labels";
 import { ServerStatusDialog } from "./ServerStatusDialog";
 import { formatElapsed } from "./server-steps";
 
@@ -25,12 +25,6 @@ const START_STEP_TEXT = {
   openbot: "server.hosted.detail.start.app",
   provider_limit: "server.connection.providerLimit",
 } as const satisfies Record<HostedServerStartStep, AppTextKey>;
-
-const PLAN_NAMES = {
-  starter: "billing.plan.starter",
-  standard: "billing.plan.standard",
-  pro: "billing.plan.pro",
-} as const satisfies Record<BillingPlanId, AppTextKey>;
 
 export type ServerWorkspacePhase =
   | "connecting"
@@ -71,6 +65,9 @@ export interface ServerConnectionNoticeProps {
   busy?: boolean;
   detail?: string | null;
   nextStep?: string | null;
+  lastOnline?: number | null;
+  waitingMessages?: number;
+  onEditWaiting?: (() => void) | undefined;
   reference?: string | null;
   updateVersion?: string | null;
   ready?: boolean | undefined;
@@ -86,13 +83,14 @@ export interface ServerConnectionNoticeProps {
   onSwitchAccount?: (() => void) | undefined;
   upsell?: { onSeePlans: () => void } | null | undefined;
   otherServer?: { name: string; onOpen: () => void } | null | undefined;
+  barRef?: ((element: HTMLElement) => void) | undefined;
 }
 
 const FIRST_LOAD_TOAST_DELAY_MS = 10_000;
 let firstLoadToasts = 0;
 
 export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const since = Date.now();
   const [detailsOpen, setDetailsOpen] = createSignal(false);
   const toastId = `server-connection-first-load:${++firstLoadToasts}`;
@@ -248,6 +246,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       updateVersion={props.updateVersion ?? null}
       remainingSeconds={props.remainingSeconds ?? 0}
       detail={props.detail ?? null}
+      nextStep={props.nextStep ?? null}
       reference={props.reference ?? null}
       since={since}
     />
@@ -260,6 +259,30 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
           <Button size="sm" variant="link" onClick={() => offer().onSeePlans()}>
             {t("server.upsell.seePlans")}
           </Button>
+        </p>
+      )}
+    </Show>
+  );
+  const lastOnline = () => {
+    const at = props.lastOnline;
+    return at
+      ? t("server.connection.lastOnline", {
+          time: format.date(new Date(at), { dateStyle: "medium", timeStyle: "short" }),
+        })
+      : null;
+  };
+  const waitingMessages = () => (
+    <Show when={props.waitingMessages}>
+      {(count) => (
+        <p class="server-connection-waiting">
+          <span>{t("server.connection.waitingMessages", { count: count(), name: props.name })}</span>
+          <Show when={props.onEditWaiting}>
+            {(onEditWaiting) => (
+              <Button size="sm" variant="link" onClick={() => onEditWaiting()()}>
+                {t("server.connection.editWaiting")}
+              </Button>
+            )}
+          </Show>
         </p>
       )}
     </Show>
@@ -280,7 +303,9 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       <strong class="server-connection-toast-title">{title()}</strong>
       <Show when={detail()}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
       <Show when={props.nextStep}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
+      <Show when={lastOnline()}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
       <ErrorReference reference={reference()} />
+      {waitingMessages()}
       {upsell()}
       <Show when={!starting()}>
         <div class="server-connection-toast-actions ui-toast-card-actions">
@@ -332,13 +357,17 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
         when={props.initial}
         fallback={
           <section
-            class={["server-connection-notice", { "server-connection-notice-other": Boolean(props.otherServer) }]}
+            ref={(element) => props.barRef?.(element)}
+            class="server-connection-notice server-connection-notice-wrap"
             role="status"
             aria-live="polite"
           >
             <div>
               <p>{title()}</p>
               <p class="server-connection-detail">{detail()}</p>
+              <Show when={props.nextStep}>{(text) => <p class="server-connection-detail">{text()}</p>}</Show>
+              <Show when={lastOnline()}>{(text) => <p class="server-connection-detail">{text()}</p>}</Show>
+              {waitingMessages()}
               <ErrorReference reference={reference()} />
               {upsell()}
             </div>

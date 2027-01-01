@@ -2,9 +2,12 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
+import type { UsageTokens } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
+import { databaseStatVersion } from "./file-stat-version";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
@@ -32,9 +35,9 @@ class OpenCodeUsageFailed extends Schema.TaggedError<OpenCodeUsageFailed>()("Ope
 const OPENCODE_CONSOLE_URL = "https://opencode.ai/console";
 const OPENCODE_DB_BUSY_TIMEOUT_MS = 100;
 
-export function openCodeDatabasePath(env: NodeJS.ProcessEnv, home?: string): string | null {
+export function openCodeDatabasePath(env: NodeJS.ProcessEnv): string | null {
   const databaseFile = env.OPENCODE_DB || "opencode.db";
-  return databaseFile === ":memory:" ? null : resolve(openCodeDataDirectory(env, home), databaseFile);
+  return databaseFile === ":memory:" ? null : resolve(openCodeDataDirectory(env), databaseFile);
 }
 
 export function readOpenCodeDatabase<A>(databasePath: string, read: (database: DatabaseSync) => A): A {
@@ -48,10 +51,12 @@ export function readOpenCodeDatabase<A>(databasePath: string, read: (database: D
 }
 
 const AuthFileKey = Schema.Struct({ type: Schema.Literal("api"), key: Schema.String });
+const decodeAuthFileKey = Schema.decodeUnknownOption(AuthFileKey);
 const AuthFile = Schema.Struct({
   "opencode-go": Schema.optionalKey(Schema.Unknown),
   opencode: Schema.optionalKey(Schema.Unknown),
 });
+const decodeAuthFile = Schema.decodeUnknownOption(Schema.fromJsonString(AuthFile));
 const StoredMetadata = Schema.optionalKey(
   Schema.NullOr(
     Schema.Struct({ server: Schema.optionalKey(Schema.Unknown), orgID: Schema.optionalKey(Schema.Unknown) }),
@@ -65,6 +70,7 @@ const StoredSignIn = Schema.Struct({
   metadata: StoredMetadata,
 });
 const StoredCredential = Schema.Union([StoredKey, StoredSignIn]);
+const decodeStoredCredential = Schema.decodeUnknownOption(Schema.fromJsonString(StoredCredential));
 type StoredCredential = typeof StoredCredential.Type;
 
 interface GoUsageCredential {
@@ -77,6 +83,7 @@ export const readOpenCodeGoUsage = Effect.fn("OpenCode.readGoUsage")(function* (
   for (const credential of credentials) {
     const usage = yield* readGoUsage(credential);
     if (usage) return usage;
+    if (!apiKey) storedGoCredentialsCache = null;
   }
   return NO_USAGE;
 });
@@ -104,38 +111,44 @@ const readOwnCredentials = Effect.fn("OpenCode.readOwnCredentials")(function* ()
       try: () => readFile(join(dataDirectory, "auth.json"), "utf8"),
       catch: (cause) => new OpenCodeUsageFailed({ cause }),
     }).pipe(Effect.orElseSucceed(() => "")));
-  const authFile = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(AuthFile))(authText));
+  const authFile = Option.getOrUndefined(decodeAuthFile(authText));
   const goKey = (authFileApiKey(authFile, "opencode-go")?.key ?? env.OPENCODE_API_KEY)?.trim();
   const consoleFile = authFileApiKey(authFile, "opencode");
   const consoleFileKey = consoleFile?.servedByConsole ? consoleFile.key.trim() : undefined;
   const databasePath = openCodeDatabasePath(env);
   const storedKeysPath = inlineAuth ? null : databasePath;
-  const consoleCredential = storedKeysPath ? yield* readConsoleServedCredential(storedKeysPath, "opencode") : undefined;
-  const storedGoCredential = storedKeysPath
-    ? yield* readConsoleServedCredential(storedKeysPath, OPENCODE_GO_PROVIDER)
-    : undefined;
+  const stored = storedKeysPath
+    ? yield* readConsoleServedCredentials(storedKeysPath)
+    : { consoleCredential: undefined, storedGoCredential: undefined };
   return distinctCredentials([
-    consoleCredential,
-    storedGoCredential,
+    stored.consoleCredential,
+    stored.storedGoCredential,
     keyCredential(goKey),
     keyCredential(consoleFileKey),
   ]);
 });
 
-const AuthFileEntries = Schema.Record(Schema.String, Schema.Unknown);
+const AuthFileEntries = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+const decodeAuthFileEntriesOption = Schema.decodeUnknownOption(AuthFileEntries);
+const decodeAuthFileEntriesSync = Schema.decodeUnknownSync(AuthFileEntries);
 const AuthFileEntry = Schema.Struct({ type: Schema.String });
+const decodeAuthFileEntry = Schema.decodeUnknownOption(AuthFileEntry);
 
-const readAuthFileProviders = Effect.fn("OpenCode.readAuthFileProviders")(function* (env: NodeJS.ProcessEnv) {
+const readAuthFileEntries = Effect.fn("OpenCode.readAuthFileEntries")(function* (env: NodeJS.ProcessEnv) {
   const authText =
     env.OPENCODE_AUTH_CONTENT ||
     (yield* Effect.try({
       try: () => readFileSync(join(openCodeDataDirectory(env), "auth.json"), "utf8"),
       catch: (cause) => new OpenCodeUsageFailed({ cause }),
     }).pipe(Effect.orElseSucceed(() => "")));
-  const entries = Schema.decodeUnknownOption(Schema.fromJsonString(AuthFileEntries))(authText);
+  return decodeAuthFileEntriesOption(authText);
+});
+
+const readAuthFileProviders = Effect.fn("OpenCode.readAuthFileProviders")(function* (env: NodeJS.ProcessEnv) {
+  const entries = yield* readAuthFileEntries(env);
   if (Option.isNone(entries)) return [];
   return Object.entries(entries.value)
-    .filter(([, entry]) => Option.isSome(Schema.decodeUnknownOption(AuthFileEntry)(entry)))
+    .filter(([, entry]) => Option.isSome(decodeAuthFileEntry(entry)))
     .map(([provider]) => provider);
 });
 
@@ -144,13 +157,16 @@ const ACTIVE_CREDENTIAL_PROVIDERS_QUERY = "SELECT DISTINCT integration_id FROM c
 
 const hasStoredCredential = Effect.fn("OpenCode.hasStoredCredential")(function* (
   env: NodeJS.ProcessEnv,
-  query: string,
   provider: string,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return false;
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return false;
   return yield* Effect.try({
-    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(query).get(provider) !== undefined),
+    try: () =>
+      readOpenCodeDatabase(
+        databasePath,
+        (database) => database.prepare(PROVIDER_CREDENTIAL_QUERY).get(provider) !== undefined,
+      ),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => false));
 });
@@ -160,14 +176,45 @@ export const hasOpenCodeProviderKey = Effect.fn("OpenCode.hasProviderKey")(funct
   env: NodeJS.ProcessEnv,
 ) {
   if ((yield* readAuthFileProviders(env)).includes(provider)) return true;
-  return yield* hasStoredCredential(env, PROVIDER_CREDENTIAL_QUERY, provider);
+  return yield* hasStoredCredential(env, provider);
+});
+
+const StoredSecretFields = Schema.Struct({
+  key: Schema.optional(Schema.String),
+  access: Schema.optional(Schema.String),
+  refresh: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
+});
+const decodeStoredSecretFields = Schema.decodeUnknownOption(StoredSecretFields);
+const decodeStoredSecretRow = Schema.decodeUnknownOption(Schema.fromJsonString(StoredSecretFields));
+
+function storedSecretValues(fields: Option.Option<typeof StoredSecretFields.Type>): string[] {
+  if (Option.isNone(fields)) return [];
+  const { key, access, refresh, token } = fields.value;
+  return [key, access, refresh, token].flatMap((value) => (value?.trim() ? [value.trim()] : []));
+}
+
+const ACTIVE_CREDENTIAL_VALUES_QUERY = "SELECT value FROM credential WHERE active IS NOT 0";
+
+export const readOpenCodeStoredSecrets = Effect.fn("OpenCode.readStoredSecrets")(function* (env: NodeJS.ProcessEnv) {
+  const entries = yield* readAuthFileEntries(env);
+  const fileSecrets = Option.isSome(entries)
+    ? Object.values(entries.value).flatMap((entry) => storedSecretValues(decodeStoredSecretFields(entry)))
+    : [];
+  const databasePath = openCodeDatabasePath(env);
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return fileSecrets;
+  const rows = yield* Effect.try({
+    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(ACTIVE_CREDENTIAL_VALUES_QUERY).all()),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => []));
+  return [...fileSecrets, ...rows.flatMap((row) => storedSecretValues(decodeStoredSecretRow(row.value)))];
 });
 
 const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialProviders")(function* (
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return [];
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return [];
   return yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -190,10 +237,10 @@ function fileVersion(path: string): string {
 
 function authFileSignIns(path: string): string[] {
   if (!existsSync(path)) return [];
-  const entries = Schema.decodeUnknownSync(Schema.fromJsonString(AuthFileEntries))(readFileSync(path, "utf8"));
+  const entries = decodeAuthFileEntriesSync(readFileSync(path, "utf8"));
   return Object.entries(entries)
     .flatMap(([provider, entry]) =>
-      Option.match(Schema.decodeUnknownOption(AuthFileEntry)(entry), {
+      Option.match(decodeAuthFileEntry(entry), {
         onNone: () => [],
         onSome: ({ type }) => [`${provider}:${type}`],
       }),
@@ -239,7 +286,19 @@ export interface OpenCodeMediaProviders {
   readonly paysForMediaKey: (variable: string) => boolean;
 }
 
-const OPENCODE_CATALOG_KEYS = ["models-dev:v3:catalog", "models-dev:v2:catalog"] as const;
+const CATALOG_META_KEY = /^models-dev:v(\d+):catalog:meta$/u;
+
+export function newestCatalogMeta(database: DatabaseSync): { readonly key: string; readonly value: unknown } | null {
+  const newest = database
+    .prepare("SELECT key, value FROM kv WHERE key GLOB 'models-dev:v*:catalog:meta'")
+    .all()
+    .flatMap(({ key, value }) => {
+      const version = typeof key === "string" ? CATALOG_META_KEY.exec(key)?.[1] : undefined;
+      return version ? [{ version: Number(version), value }] : [];
+    })
+    .sort((left, right) => right.version - left.version)[0];
+  return newest ? { key: `models-dev:v${newest.version}:catalog`, value: newest.value } : null;
+}
 
 const MEDIA_PROVIDERS_WITHOUT_CATALOG: OpenCodeMediaProviders = {
   paysForMedia: (provider) => provider !== OPENCODE_GO_PROVIDER,
@@ -247,45 +306,81 @@ const MEDIA_PROVIDERS_WITHOUT_CATALOG: OpenCodeMediaProviders = {
 };
 
 const CatalogMeta = Schema.fromJsonString(Schema.Struct({ digest: Schema.String }));
-const CatalogBody = Schema.Record(Schema.String, Schema.Unknown);
-const Catalog = Schema.fromJsonString(
-  Schema.Struct({ digest: Schema.String, body: Schema.Union([CatalogBody, Schema.fromJsonString(CatalogBody)]) }),
+const decodeCatalogMeta = Schema.decodeUnknownOption(CatalogMeta);
+const CatalogBody = Schema.Union([Schema.Array(Schema.Unknown), Schema.Record(Schema.String, Schema.Unknown)]);
+const StoredCatalog = Schema.fromJsonString(
+  Schema.Struct({
+    digest: Schema.String,
+    body: Schema.optionalKey(Schema.Unknown),
+    base: Schema.optionalKey(Schema.String),
+  }),
 );
-const decodeCatalogProvider = Schema.decodeUnknownOption(
+const decodeStoredCatalog = Schema.decodeUnknownOption(StoredCatalog);
+const decodeCatalogBody = Schema.decodeUnknownOption(Schema.Union([CatalogBody, Schema.fromJsonString(CatalogBody)]));
+const decodeKeyedProvider = Schema.decodeUnknownOption(
   Schema.Struct({
     env: Schema.optionalKey(Schema.Array(Schema.String)),
     models: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   }),
 );
+const decodeListedProvider = Schema.decodeUnknownOption(
+  Schema.Struct({
+    info: Schema.Struct({ id: Schema.String }),
+    environment: Schema.optionalKey(Schema.Array(Schema.String)),
+    models: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  }),
+);
 const isMediaModel = Schema.is(Schema.Struct({ type: Schema.Literals(["image", "video"]) }));
+
+interface CatalogProvider {
+  readonly id: string;
+  readonly keys: readonly string[];
+  readonly models: readonly unknown[];
+}
 
 let catalogCache: { readonly source: string; readonly media: OpenCodeMediaProviders } | null = null;
 
+function catalogProviders(body: typeof CatalogBody.Type): CatalogProvider[] {
+  if (Array.isArray(body))
+    return body.flatMap((entry) =>
+      Option.match(decodeListedProvider(entry), {
+        onNone: () => [],
+        onSome: ({ info, environment = [], models = [] }) => [{ id: info.id, keys: environment, models }],
+      }),
+    );
+  return Object.entries(body).flatMap(([id, entry]) =>
+    Option.match(decodeKeyedProvider(entry), {
+      onNone: () => [],
+      onSome: ({ env = [], models = {} }) => [{ id, keys: env, models: Object.values(models) }],
+    }),
+  );
+}
+
 function mediaProvidersOf(body: typeof CatalogBody.Type): OpenCodeMediaProviders {
-  const providers = new Set(["opencode"]);
-  const keys = new Set(["OPENCODE_API_KEY"]);
-  for (const [id, entry] of Object.entries(body)) {
-    const provider = decodeCatalogProvider(entry);
-    if (Option.isNone(provider) || !Object.values(provider.value.models ?? {}).some(isMediaModel)) continue;
-    providers.add(id);
-    for (const name of provider.value.env ?? []) keys.add(name.toUpperCase());
-  }
+  const paying = catalogProviders(body).filter(({ models }) => models.some(isMediaModel));
+  const providers = new Set(["opencode", ...paying.map(({ id }) => id)]);
+  const keys = new Set(["OPENCODE_API_KEY", ...paying.flatMap((entry) => entry.keys.map((key) => key.toUpperCase()))]);
   return { paysForMedia: (provider) => providers.has(provider), paysForMediaKey: (variable) => keys.has(variable) };
 }
 
+function unpackedCatalog(base: string): string | null {
+  return Result.getOrNull(Result.try(() => gunzipSync(Buffer.from(base, "base64")).toString("utf8")));
+}
+
 function readCatalogMediaProviders(database: DatabaseSync, databasePath: string): OpenCodeMediaProviders {
-  const select = database.prepare("SELECT value FROM kv WHERE key = ?");
-  for (const key of OPENCODE_CATALOG_KEYS) {
-    const meta = Schema.decodeUnknownOption(CatalogMeta)(select.get(`${key}:meta`)?.value);
-    if (Option.isNone(meta)) continue;
-    const source = `${databasePath}\n${key}\n${meta.value.digest}`;
-    if (catalogCache?.source === source) return catalogCache.media;
-    const catalog = Schema.decodeUnknownOption(Catalog)(select.get(key)?.value);
-    const media = Option.isSome(catalog) ? mediaProvidersOf(catalog.value.body) : MEDIA_PROVIDERS_WITHOUT_CATALOG;
-    if (Option.isNone(catalog) || catalog.value.digest === meta.value.digest) catalogCache = { source, media };
-    return media;
-  }
-  return MEDIA_PROVIDERS_WITHOUT_CATALOG;
+  const newest = newestCatalogMeta(database);
+  const meta = decodeCatalogMeta(newest?.value);
+  if (!newest || Option.isNone(meta)) return MEDIA_PROVIDERS_WITHOUT_CATALOG;
+  const source = `${databasePath}\n${newest.key}\n${meta.value.digest}`;
+  if (catalogCache?.source === source) return catalogCache.media;
+  const row = database.prepare("SELECT value FROM kv WHERE key = ?").get(newest.key);
+  const catalog = decodeStoredCatalog(row?.value);
+  const body = Option.flatMap(catalog, ({ base, body }) =>
+    decodeCatalogBody(base === undefined ? body : unpackedCatalog(base)),
+  );
+  const media = Option.isSome(body) ? mediaProvidersOf(body.value) : MEDIA_PROVIDERS_WITHOUT_CATALOG;
+  if (Option.isNone(body) || Option.getOrNull(catalog)?.digest === meta.value.digest) catalogCache = { source, media };
+  return media;
 }
 
 export const readOpenCodeMediaProviders = Effect.fn("OpenCode.readMediaProviders")(function* (env: NodeJS.ProcessEnv) {
@@ -321,13 +416,14 @@ const RefusedTurn = Schema.Struct({
     response: Schema.optional(Schema.Unknown),
   }),
 });
+const decodeRefusedTurn = Schema.decodeUnknownOption(Schema.fromJsonString(RefusedTurn));
 
 export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   sessionId: string,
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -337,7 +433,7 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
       ),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => undefined));
-  const refused = Schema.decodeUnknownOption(Schema.fromJsonString(RefusedTurn))(row?.data);
+  const refused = decodeRefusedTurn(row?.data);
   if (Option.isNone(refused)) return null;
   const { type, status, message, response } = refused.value.error;
   return {
@@ -354,14 +450,20 @@ const StoredTokens = Schema.Struct({
   reasoning: Schema.Finite,
   cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
 });
+
+function tokenSum({ input, output, reasoning, cache }: typeof StoredTokens.Type): number {
+  return input + output + reasoning + cache.read + cache.write;
+}
+
 const TruncatedReply = Schema.Struct({ finish: Schema.Literal("length"), tokens: StoredTokens });
+const decodeTruncatedReply = Schema.decodeUnknownOption(Schema.fromJsonString(TruncatedReply));
 
 export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncatedReplyTokens")(function* (
   sessionId: string,
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -373,16 +475,89 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
       ),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => undefined));
-  const reply = Schema.decodeUnknownOption(Schema.fromJsonString(TruncatedReply))(row?.data);
+  const reply = decodeTruncatedReply(row?.data);
   if (Option.isNone(reply)) return null;
-  const { input, output, reasoning, cache } = reply.value.tokens;
-  return input + output + reasoning + cache.read + cache.write;
+  return tokenSum(reply.value.tokens);
+});
+
+const OPENCODE_NEWEST_REPLIES = 16;
+const FAILED_REPLIES_QUERY = `WITH newest AS (
+  SELECT id, seq, time_created FROM session_message
+  WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
+), calls AS (
+  SELECT newest.seq, json_extract(part.data, '$.state.status') AS status
+  FROM newest JOIN session_part part ON part.message_id = newest.id
+  WHERE newest.time_created >= ? AND part.call_id IN (SELECT value FROM json_each(?))
+) SELECT count(DISTINCT seq) AS replies FROM calls
+  WHERE status = 'error' AND seq > (SELECT coalesce(max(seq), -1) FROM calls WHERE status = 'completed')`;
+
+export const countOpenCodeFailedReplies = Effect.fn("OpenCode.countFailedReplies")(function* (
+  sessionId: string,
+  callIds: readonly string[],
+  sinceMs: number,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath || !existsSync(databasePath)) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) =>
+        database.prepare(FAILED_REPLIES_QUERY).get(sessionId, sinceMs, JSON.stringify(callIds)),
+      ),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  return row ? Number(row.replies) : null;
 });
 
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
   SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
 ) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
-const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ tokens: StoredTokens })));
+const TURN_TOKENS_QUERY = `SELECT type, time_created, json_extract(data, '$.tokens') AS tokens FROM session_message
+  WHERE session_id = ? AND time_created >= ? AND type IN ('assistant', 'compaction')`;
+const SUBAGENT_USAGE_QUERY = `WITH RECURSIVE tree(id) AS (
+  SELECT id FROM session_v2 WHERE parent_id = ?
+  UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
+) SELECT id, model, cost, time_updated, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write
+  FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
+const decodeTokens = Schema.decodeUnknownOption(Schema.fromJsonString(StoredTokens));
+const decodeSubagentSession = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.String,
+    model: Schema.fromJsonString(Schema.Struct({ id: Schema.String, providerID: Schema.String })),
+    cost: Schema.Finite,
+    time_updated: Schema.Finite,
+    tokens_input: Schema.Finite,
+    tokens_output: Schema.Finite,
+    tokens_reasoning: Schema.Finite,
+    tokens_cache_read: Schema.Finite,
+    tokens_cache_write: Schema.Finite,
+  }),
+);
+
+interface OpenCodeSubagentUsage {
+  readonly sessionId: string;
+  readonly model: string;
+  readonly modifiedAt: number;
+  readonly cost: number;
+  readonly tokens: UsageTokens;
+}
+
+function decodeSubagentRows(rows: readonly unknown[]): OpenCodeSubagentUsage[] {
+  return rows.flatMap((row): OpenCodeSubagentUsage[] =>
+    Option.toArray(decodeSubagentSession(row)).map((session) => ({
+      sessionId: session.id,
+      model: `${session.model.providerID}/${session.model.id}`,
+      modifiedAt: session.time_updated,
+      cost: session.cost,
+      tokens: {
+        uncachedInput: session.tokens_input,
+        cachedInput: session.tokens_cache_read,
+        cacheCreation: session.tokens_cache_write,
+        output: session.tokens_output + session.tokens_reasoning,
+      },
+    })),
+  );
+}
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
@@ -390,22 +565,31 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const stored = yield* Effect.try({
     try: () =>
-      readOpenCodeDatabase(databasePath, (database) => ({
-        steps: database
-          .prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? AND type = 'assistant'")
-          .all(sessionId, sinceMs),
-        session: database.prepare(SESSION_TREE_COST_QUERY).get(sessionId),
-      })),
+      readOpenCodeDatabase(databasePath, (database) => {
+        const requests = database.prepare(TURN_TOKENS_QUERY).all(sessionId, sinceMs);
+        const session = database.prepare(SESSION_TREE_COST_QUERY).get(sessionId);
+        let subagentUsage: OpenCodeSubagentUsage[] = [];
+        if (requests.length > 0) {
+          try {
+            subagentUsage = decodeSubagentRows(database.prepare(SUBAGENT_USAGE_QUERY).all(sessionId));
+          } catch {
+            subagentUsage = [];
+          }
+        }
+        return { requests, session, subagentUsage };
+      }),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
   if (!stored) return null;
-  const steps = stored.steps.flatMap((row) => Option.toArray(decodeStepTokens(row.data)));
-  if (steps.length === 0) return null;
+  const requests = stored.requests.flatMap(({ type, time_created, tokens }) =>
+    Option.toArray(decodeTokens(tokens)).map((counts) => ({ type, createdAt: Number(time_created), counts })),
+  );
+  if (requests.length === 0) return null;
   const total = (count: (tokens: typeof StoredTokens.Type) => number) =>
-    steps.reduce((sum, step) => sum + count(step.tokens), 0);
+    requests.reduce((sum, { counts }) => sum + count(counts), 0);
   const sessionCost = stored.session?.cost;
   return {
     usage: {
@@ -415,7 +599,10 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
       cachedReadTokens: total((tokens) => tokens.cache.read),
       cachedWriteTokens: total((tokens) => tokens.cache.write),
     },
+    replyTokens: requests.reduce((sum, { type, counts }) => (type === "assistant" ? sum + tokenSum(counts) : sum), 0),
     sessionCost: typeof sessionCost === "number" && Number.isFinite(sessionCost) ? sessionCost : null,
+    lastRequestAt: Math.max(...requests.map(({ createdAt }) => createdAt)),
+    subagentUsage: stored.subagentUsage,
   };
 });
 
@@ -429,7 +616,7 @@ function authFileApiKey(
   integration: "opencode" | "opencode-go",
 ): AuthFileApiKey | undefined {
   const entry = file?.[integration];
-  const decoded = Schema.decodeUnknownOption(AuthFileKey)(entry);
+  const decoded = decodeAuthFileKey(entry);
   if (Option.isNone(decoded)) return undefined;
   return {
     key: decoded.value.key,
@@ -443,17 +630,29 @@ function servedByOpenCodeConsole(server: unknown): boolean {
   return url !== null && `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === OPENCODE_CONSOLE_URL;
 }
 
-function newestStoredCredential(databasePath: string, integration: string) {
-  const row = readOpenCodeDatabase(databasePath, (database) =>
-    database
-      .prepare(
-        `SELECT value FROM credential
+const NEWEST_CREDENTIAL_QUERY = `SELECT value FROM credential
          WHERE integration_id = ? AND active IS NOT 0
-         ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`,
-      )
-      .get(integration),
-  );
-  return Schema.decodeUnknownOption(Schema.fromJsonString(StoredCredential))(row?.value);
+         ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`;
+
+function newestStoredCredentialFrom(database: DatabaseSync, integration: string) {
+  const row = database.prepare(NEWEST_CREDENTIAL_QUERY).get(integration);
+  return decodeStoredCredential(row?.value);
+}
+
+function newestStoredCredential(databasePath: string, integration: string) {
+  return readOpenCodeDatabase(databasePath, (database) => newestStoredCredentialFrom(database, integration));
+}
+
+let storedGoCredentialsCache: {
+  readonly path: string;
+  readonly version: string;
+  readonly opencode: Option.Option<StoredCredential>;
+  readonly go: Option.Option<StoredCredential>;
+} | null = null;
+
+function consoleUsageCredential(stored: Option.Option<StoredCredential>, now: number): GoUsageCredential | undefined {
+  if (Option.isNone(stored) || !servedByOpenCodeConsole(stored.value.metadata?.server)) return undefined;
+  return usageCredential(stored.value, now);
 }
 
 function signInExpired(expires: number, now: number): boolean {
@@ -474,7 +673,7 @@ export const readOpenCodeStoredKey = Effect.fn("OpenCode.readStoredKey")(functio
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   return yield* Effect.try({
     try: () => {
       const stored = newestStoredCredential(databasePath, integration);
@@ -484,18 +683,30 @@ export const readOpenCodeStoredKey = Effect.fn("OpenCode.readStoredKey")(functio
   }).pipe(Effect.orElseSucceed(() => null));
 });
 
-const readConsoleServedCredential = Effect.fn("OpenCode.readConsoleServedCredential")(function* (
+const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCredentials")(function* (
   databasePath: string,
-  integration: "opencode" | typeof OPENCODE_GO_PROVIDER,
 ) {
-  return yield* Effect.try({
-    try: () => {
-      const stored = newestStoredCredential(databasePath, integration);
-      if (Option.isNone(stored) || !servedByOpenCodeConsole(stored.value.metadata?.server)) return undefined;
-      return usageCredential(stored.value, Date.now());
-    },
-    catch: (cause) => new OpenCodeUsageFailed({ cause }),
-  }).pipe(Effect.orElseSucceed(() => undefined));
+  const version = yield* Effect.promise(() => databaseStatVersion(databasePath));
+  if (version === null) return { consoleCredential: undefined, storedGoCredential: undefined };
+  let entry = storedGoCredentialsCache;
+  if (!entry || entry.path !== databasePath || entry.version !== version) {
+    const loaded = yield* Effect.try({
+      try: () =>
+        readOpenCodeDatabase(databasePath, (database) => ({
+          opencode: newestStoredCredentialFrom(database, "opencode"),
+          go: newestStoredCredentialFrom(database, OPENCODE_GO_PROVIDER),
+        })),
+      catch: (cause) => new OpenCodeUsageFailed({ cause }),
+    }).pipe(Effect.orElseSucceed(() => null));
+    if (!loaded) return { consoleCredential: undefined, storedGoCredential: undefined };
+    entry = { path: databasePath, version, ...loaded };
+    storedGoCredentialsCache = entry;
+  }
+  const now = Date.now();
+  return {
+    consoleCredential: consoleUsageCredential(entry.opencode, now),
+    storedGoCredential: consoleUsageCredential(entry.go, now),
+  };
 });
 
 function goUsageHeaders(credential: GoUsageCredential): Record<string, string> {
@@ -542,6 +753,7 @@ export const checkOpenCodeGoKey = Effect.fn("OpenCode.checkGoKey")(function* (ke
 });
 
 const UsageWindow = Schema.Struct({ percent: Schema.Finite, resetsAt: Schema.NullOr(Schema.String) });
+const decodeUsageWindow = Schema.decodeUnknownOption(UsageWindow);
 
 function openCodeGoRateLimits(value: unknown): AccountRateLimitsReadResult {
   const usage = getRecord(value, "usage");
@@ -563,7 +775,7 @@ function usageWindow(
   windowDurationMins: number,
 ): (AccountRateLimitWindowResult & { usedPercent: number }) | null {
   if (!window) return null;
-  const decoded = Schema.decodeUnknownOption(UsageWindow)({
+  const decoded = decodeUsageWindow({
     percent: window.percent,
     resetsAt: getString(window, "resetsAt"),
   });

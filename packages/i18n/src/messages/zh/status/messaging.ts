@@ -10,6 +10,9 @@ export const messages = {
   "status.messaging.failed": "OpenBot 无法完成此请求。详情请见 OpenBot 主机。",
   "status.messaging.stalled": "代理长时间没有进展，因此 OpenBot 结束了此请求。请再次发送消息。",
   "status.messaging.noAnswer": "OpenBot 已结束，但没有文字回答。",
+  "status.messaging.answerNotPosted":
+    "助手已完成，但 OpenBot 无法确认回答已发到这里。如果你没有看到回答，请再次发送消息。",
+  "status.messaging.answerNotConfirmed": "OpenBot 无法确认这条回答已发出，所以对方可能没有收到。",
   "status.messaging.noAgent": "这里还没有可以回答的助手。请在 OpenBot 中添加 Slack 调度助手。",
   "status.messaging.delegated": "一位队友正在处理。答案会发到这里。",
   "status.messaging.delegatedBehindOtherWork": "团队成员完成当前工作后会开始处理，回答会发到这里。",
@@ -30,6 +33,8 @@ export const messages = {
   "status.messaging.requestInactive": "此请求已不再有效。",
   "status.messaging.onlyRequester": "只有 {user} 可以执行此操作。OpenBot 主机也可以回答。",
   "status.messaging.hostOnly": "只有 OpenBot 主机可以回答此请求。",
+  "status.messaging.approvalTooLong":
+    "此请求过长，无法在此完整显示。请在 OpenBot 主机上的 OpenBot 中阅读全文后再允许。",
   "status.messaging.filesSkipped": "有些文件未发送：{names}。",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "在 Slack 中回答并询问团队",
@@ -57,8 +62,10 @@ export const messages = {
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "在 Telegram 中回答并询问团队",
   "status.messaging.whatsappGroupFailed": "我未能完成你的请求。",
-  "status.messaging.whatsappNoAgent": "这里还没有助手能回答。请在 OpenBot 中添加 WhatsApp 调度助手。",
+  "status.messaging.whatsappNoAgent":
+    "这里还没有助手能回答。请在 OpenBot 中打开 市场 > 应用 > WhatsApp，然后添加 WhatsApp 调度助手。",
   "status.messaging.whatsappApprovalMenu": "回复 1 批准，回复 2 拒绝。",
+  "status.messaging.whatsappDenyMenu": "回复 2 拒绝。",
   "status.messaging.whatsappStopMenu": "回复“stop”即可停止。",
   "status.messaging.whatsappQuotedMedia": "附件",
   "status.messaging.whatsappPairingCode": "该号码只回答其所有者允许的人。请把这个代码交给所有者：{code}",

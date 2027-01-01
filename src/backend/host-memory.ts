@@ -8,7 +8,7 @@ export interface HostMemory {
   level(): HostMemoryLevel;
   recentShortage(): boolean;
   turnLimit(): number | null;
-  reserveTurn(): () => void;
+  reserveTurn(turnEnded: () => boolean): () => void;
   subscribe(listener: () => void): () => void;
   readonly host: HostMemoryKind;
 }
@@ -24,4 +24,9 @@ export function lowMemoryWaitText(memory: HostMemory | null): string {
   if (memory?.host === "hosted") return sourceText("error.agent.lowMemory");
   if (memory?.host === "computer") return sourceText("error.agent.lowMemoryComputer");
   return sourceText("error.agent.lowMemoryServer");
+}
+
+export interface HostProcessLimit {
+  limitHits(): number | null;
+  reachedLimit(hitsAtStart: number | null): number | null;
 }

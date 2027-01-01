@@ -40,22 +40,31 @@ export const messages = defineMessages("error.voice", {
   "error.voice.speech.providerRefused": "{provider} refused to make the audio: {reason}",
   "error.voice.speech.providerUnreachable": "Could not connect to {provider}. Check the connection.",
   "error.voice.recordingNotKept": "OpenBot could not keep the voice recording.",
-  "error.voice.live.timedOut": "Codex live voice did not start in time. Try again.",
+  "error.voice.live.timedOut":
+    "Codex live voice did not start in time. Check the internet connection and try again, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.failed": "Live voice stopped: {reason}",
   "error.voice.live.disconnected": "Live voice disconnected.",
   "error.voice.live.connectionLost": "Live voice lost its connection. Unmute the microphone to start it again.",
   "error.voice.live.startFailed":
     "Live voice could not start. Try again later, or turn off live voice in Settings to talk by voice. Reason: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live voice could not start. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.hostFailed":
     "The server could not start live voice. If it runs an older OpenBot version, ask its owner to update OpenBot on that computer, then try again. Or turn off live voice in Settings to talk by voice.",
   "error.voice.live.signIn": "Sign in to Codex with your ChatGPT account to use live voice.",
-  "error.voice.live.chooseAccount":
-    "This ChatGPT account cannot use live voice. In Settings → Voice, choose an account whose plan includes voice.",
+  "error.voice.live.chooseAccount": "OpenAI refused this ChatGPT account. Choose another or sign in again.",
   "error.voice.live.unavailable":
-    "OpenAI could not start live voice. The problem is on OpenAI's side. Try again later.",
+    "OpenAI could not start live voice. The cause can be the ChatGPT account or a problem at OpenAI. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.refused":
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.signInRefused":
+    "Live voice did not accept the Codex sign-in. Sign in to Codex again and check that the ChatGPT plan includes voice, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.limited":
+    "Live voice reached a limit. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
+  "error.voice.layered.off": "Fast voice is off. Turn it on in Settings → Voice.",
+  "error.voice.layered.noModel":
+    "Fast voice works only with Claude, GPT and Gemini agents. Check that the provider of this agent is connected.",
   "error.voice.geminiLive.off": "Gemini live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.serverKeyRequired":
     "This server has no Gemini API key. An owner or admin adds it in Server settings → Agent defaults.",
@@ -76,6 +85,7 @@ export const messages = defineMessages("error.voice", {
   "error.voice.server.speechModelUnsupported":
     "{host} cannot read replies aloud with {model}. In Settings → Voice, choose a different spoken replies model for the voice server.",
   "error.voice.server.noModels": "{host} lists no models for dictation or spoken replies. Check the address.",
+  "error.voice.server.httpsRequired": "iOS does not allow http:// connections to {host}. Use an https:// address.",
   "error.voice.host.preparing": "The server is downloading its speech recognition model. Try again in a few minutes.",
   "error.voice.host.notSetUp":
     "Speech recognition is not set up on this server. Ask its owner to set it up in Settings → Voice.",

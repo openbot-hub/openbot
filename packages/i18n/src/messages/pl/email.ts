@@ -20,6 +20,8 @@ export const messages = {
   "email.list.label": "Wątki",
   "email.list.empty": "Brak poczty",
   "email.list.noMatch": "Brak pasującej poczty",
+  "email.list.unsearchable":
+    "Serwer poczty {mailboxes} nie może przeszukiwać poczty. Szukaj w poczcie internetowej swojego dostawcy.",
   "email.list.clear": "Wyczyść wyszukiwanie i filtry",
   "email.list.loading": "Wczytywanie poczty",
 
@@ -29,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Wersje robocze",
   "email.place.sent": "Wysłane",
   "email.place.archive": "Archiwum",
+  "email.place.junk": "Spam",
   "email.place.folder": "Folder",
   "email.place.tag": "Tag",
 
@@ -70,6 +73,10 @@ export const messages = {
   "email.filter.remove": "Usuń filtr {name}",
   "email.filter.fromName": "Od: {name}",
   "email.filter.showAnyone": "Pokaż pocztę od każdego",
+  "email.filter.anyTag": "Dowolny tag",
+  "email.sort.label": "Sortuj według",
+  "email.sort.date": "Data",
+  "email.sort.tags": "Tagi",
 
   "email.senders.label": "Nadawcy przenoszeni do {folder}",
   "email.senders.add": "Dodaj nadawców",
@@ -111,6 +118,8 @@ export const messages = {
   "email.thread.attachments": "Załączniki",
   "email.attachment.save": "Zapisz {name}",
   "email.thread.truncated": "Ta wiadomość jest za długa, aby pokazać ją w całości.",
+  "email.thread.draftNotEditable":
+    "Tej wersji roboczej nie można tu zmienić, bo ma formatowanie lub załączniki albo jest za długa. Zmień ją w aplikacji pocztowej, w której powstała.",
   "email.thread.content": "Treść wiadomości",
   "email.thread.showPictures": "Pokaż obrazy",
   "email.thread.loading": "Wczytywanie wątku",
@@ -170,7 +179,9 @@ export const messages = {
   "email.rules.noMatch": "Żadna reguła nie pasuje do „{query}”",
   "email.toast.undo": "Cofnij",
   "email.toast.moved": "Przeniesiono do {folder}",
+  "email.toast.archiving": "Archiwizowanie…",
   "email.toast.archived": "Zarchiwizowano",
+  "email.toast.archiveFailed": "Nie udało się zarchiwizować wiadomości.",
   "email.toast.deleted": "Usunięto {name}",
   "email.toast.senderTo": "Poczta od {name} trafia do {folder}",
   "email.toast.senderInbox": "Poczta od {name} zostaje w Odebranych",
@@ -198,6 +209,7 @@ export const messages = {
   "email.compose.removeRecipient": "Usuń {address}",
   "email.compose.invalidRecipient": "{address} nie jest prawidłowym adresem e-mail",
   "email.compose.replyAll": "Odpowiedz wszystkim",
+  "email.compose.replyOnly": "Odpowiedz tylko: {name}",
   "email.compose.attach": "Załącz pliki",
   "email.compose.subject": "Temat",
   "email.compose.message": "Wiadomość",
@@ -229,6 +241,16 @@ export const messages = {
   "email.compose.send": "Wyślij",
   "email.compose.sent": "Wysłano",
   "email.compose.saveFailed": "Nie zapisano wersji roboczej",
+  "email.compose.senderReplaced": "Wysłano z adresu {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail nie użył adresu {alias}. Sprawdź w Gmailu, czy jest dodany i zweryfikowany: Ustawienia > Konta > Wyślij pocztę jako.",
+  "email.compose.notInSent": "Nie zapisano w folderze Wysłane",
+  "email.compose.notInSentHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane.",
+  "email.compose.notInSentCopyHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Kopia jest w folderze Archiwum.",
+  "email.compose.notInSentDraftHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Ostatnia zapisana wersja robocza jest w folderze Archiwum.",
   "email.compose.failed": "Nie udało się wysłać e-maila.",
   "email.compose.tooManyRecipients": "Użyj najwyżej {limit} adresów w polach Do, DW i UDW.",
   "email.compose.invalidRecipients": "Popraw adresy zaznaczone na czerwono.",
@@ -304,10 +326,7 @@ export const messages = {
   "email.connect.addressPlaceholder": "hello@company.com",
   "email.connect.password": "Hasło",
   "email.connect.appPassword": "Hasło aplikacji",
-  "email.connect.found": "Znaleziono ustawienia dla {provider}.",
-  "email.connect.foundServer": "Znaleziono ustawienia serwera.",
   "email.connect.notFound": "OpenBot nie znalazł ustawień serwera. Wpisz je poniżej.",
-  "email.connect.appPasswordNeeded": "To konto wymaga hasła aplikacji.",
   "email.connect.appPasswordLink": "Utwórz hasło aplikacji",
   "email.connect.servers": "Ustawienia serwera",
   "email.connect.username": "Nazwa użytkownika",
@@ -332,4 +351,12 @@ export const messages = {
     "OpenBot nie może znaleźć tego e-maila. Został usunięty albo jest w skrzynce, której nie widzisz.",
   "email.link.openFailed": "Nie udało się otworzyć e-maila.",
   "email.link.noServer": "Nie jesteś członkiem serwera OpenBot tego e-maila.",
+  "email.signIn.failed": "Logowanie przez Microsoft nie powiodło się. Spróbuj ponownie.",
+  "email.signIn.ended": "Microsoft zakończył logowanie do {address}. OpenBot nie może pobierać nowej poczty.",
+  "email.signIn.again": "Zaloguj ponownie",
+  "email.signIn.waiting": "Czekam na przeglądarkę",
+  "email.signIn.onPage": "Wpiszesz je na stronie Microsoft",
+  "email.signIn.openAgain": "Otwórz ponownie",
+  "email.signIn.open": "Otwórz stronę",
+  "email.signIn.notBack": "Przeglądarka nie wróciła?",
 } as const satisfies PartialTranslation<typeof source>;

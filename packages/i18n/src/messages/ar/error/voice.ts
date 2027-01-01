@@ -37,21 +37,30 @@ export const messages = {
   "error.voice.speech.failed": "تعذّر على OpenBot قراءة الرد بصوت عالٍ.",
   "error.voice.speech.providerRefused": "رفضت {provider} إنشاء الصوت: {reason}",
   "error.voice.recordingNotKept": "تعذّر على OpenBot الاحتفاظ بالتسجيل الصوتي.",
-  "error.voice.live.timedOut": "لم يبدأ صوت Codex المباشر في الوقت المحدد. حاول مرة أخرى.",
+  "error.voice.live.timedOut":
+    "لم يبدأ صوت Codex المباشر في الوقت المحدد. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.failed": "توقف الصوت المباشر: {reason}",
   "error.voice.live.disconnected": "انقطع اتصال الصوت المباشر.",
   "error.voice.live.connectionLost": "انقطع اتصال الصوت المباشر. ألغِ كتم الميكروفون لبدئه مرة أخرى.",
   "error.voice.live.startFailed":
     "تعذّر بدء الصوت المباشر. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت. السبب: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "تعذّر بدء الصوت المباشر. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.hostFailed":
     "لم يتمكن الخادم من بدء الصوت المباشر. إذا كان يشغّل إصدارًا قديمًا من OpenBot، فاطلب من مالكه تحديث OpenBot على ذلك الكمبيوتر، ثم حاول مرة أخرى. أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.signIn": "سجّل الدخول إلى Codex بحساب ChatGPT لاستخدام الصوت المباشر.",
-  "error.voice.live.chooseAccount":
-    "لا يمكن لحساب ChatGPT هذا استخدام الصوت المباشر. في الإعدادات ← الصوت، اختر حسابًا تتضمن خطته الصوت.",
-  "error.voice.live.unavailable": "تعذّر على OpenAI بدء الصوت المباشر. المشكلة من جهة OpenAI. حاول مرة أخرى لاحقًا.",
+  "error.voice.live.chooseAccount": "رفضت OpenAI حساب ChatGPT هذا. اختر حسابًا آخر أو سجّل الدخول مرة أخرى.",
+  "error.voice.live.unavailable":
+    "تعذّر على OpenAI بدء الصوت المباشر. قد يكون السبب حساب ChatGPT أو مشكلة لدى OpenAI. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.refused":
     "رفضت OpenAI بدء الصوت المباشر. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.signInRefused":
+    "لم يقبل الصوت المباشر تسجيل الدخول إلى Codex. سجّل الدخول إلى Codex مرة أخرى وتأكد من أن خطة ChatGPT تتضمن الصوت، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.limited":
+    "وصل الصوت المباشر إلى حد الاستخدام. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.off": "صوت Codex المباشر متوقف. شغّله من الإعدادات ← الصوت.",
+  "error.voice.layered.off": "الصوت السريع متوقف. شغّله من الإعدادات ← الصوت.",
+  "error.voice.layered.noModel": "يعمل الصوت السريع مع وكلاء Claude وGPT وGemini فقط. تحقق من أن مزوّد هذا الوكيل متصل.",
   "error.voice.geminiLive.off": "صوت Gemini المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.serverKeyRequired":
     "لا يوجد مفتاح Gemini API على هذا الخادم. يضيفه المالك أو مسؤول في إعدادات الخادم ← الإعدادات الافتراضية للوكلاء.",
@@ -71,4 +80,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "لا يستطيع {host} قراءة الردود بصوت عالٍ باستخدام {model}. في الإعدادات ← الصوت، اختر نموذج ردود منطوقة آخر لخادم الصوت.",
   "error.voice.server.noModels": "لا يعرض {host} أي نماذج للإملاء أو للردود المنطوقة. تحقّق من العنوان.",
+  "error.voice.server.httpsRequired": "لا يسمح iOS باتصالات http:// مع {host}. استخدم عنوانًا يبدأ بـ https://.",
 } as const satisfies PartialTranslation<typeof source>;

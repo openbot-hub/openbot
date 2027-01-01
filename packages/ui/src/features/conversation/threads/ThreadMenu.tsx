@@ -11,13 +11,16 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { RenameThreadDialog, type ThreadRename } from "./RenameThreadDialog";
 import { ThreadArchiveMenu } from "./ThreadArchiveMenu";
 import {
+  ThreadStatusBadge,
   ThreadStatusMark,
   ThreadStatusText,
   ThreadTabIcon,
   threadAttention,
   threadShowsUnread,
+  threadStatusLabel,
 } from "./ThreadStatusMark";
 import { ThreadTabMenuItems } from "./ThreadTabMenuItems";
 import { ThreadTitle } from "./ThreadTitle";
@@ -101,7 +104,12 @@ function isContextMenuKey(event: KeyboardEvent): boolean {
 }
 
 function ThreadMenuTrigger(
-  props: ThreadHeaderProps & { mode: ThreadRowMode; onActions: (clientX: number, clientY: number) => void },
+  props: ThreadHeaderProps & {
+    mode: ThreadRowMode;
+    switcherRef: (element: HTMLElement) => void;
+    onActions: (clientX: number, clientY: number) => void;
+    onStartRename: (() => void) | undefined;
+  },
 ) {
   const { t } = useText();
   const active = () => props.tabs.find((thread) => thread.id === props.activeId);
@@ -117,7 +125,22 @@ function ThreadMenuTrigger(
         thread.id !== props.activeId &&
         (props.mode !== "tabs" || !props.tabs.some((tab) => tab.id === thread.id)),
     );
-  const notShown = () => props.threads.filter((thread) => !shownInRow(thread.id)).length;
+  const hidden = () => props.threads.filter((thread) => !shownInRow(thread.id));
+  const notShown = () => hidden().length;
+  const hiddenBusy = () =>
+    hidden().find((thread) => thread.status.kind === "waiting") ??
+    hidden().find((thread) => thread.status.kind === "working");
+  const hiddenBusyText = () => {
+    const thread = hiddenBusy();
+    return thread
+      ? t("conversation.threads.hiddenStatus", { title: thread.title, status: threadStatusLabel(thread.status, t) })
+      : undefined;
+  };
+  const withHiddenBusy = (text: string | undefined) =>
+    [text, hiddenBusyText()].filter((line) => line !== undefined).join("\n") || undefined;
+  const buttonDescription = () => withHiddenBusy(counted() ? allLabel() : notShown() > 0 ? notShownText() : undefined);
+  const switcherDescription = () =>
+    withHiddenBusy(unreadInMenu() ? t("conversation.threads.allUnread") : notShown() > 0 ? notShownText() : undefined);
   const notShownText = () => t("conversation.threads.notShownCount", { count: notShown() });
   const counted = () => props.mode === "tabs" && notShown() > 0;
   const allLabel = () => t(unreadInMenu() ? "conversation.threads.allUnread" : "conversation.threads.all");
@@ -132,10 +155,12 @@ function ThreadMenuTrigger(
             class: `${counted() ? "agent-threads-menu-count" : "agent-threads-icon-button"} agent-threads-menu-button no-drag`,
           })}
           aria-label={counted() ? undefined : allLabel()}
-          aria-description={counted() ? allLabel() : notShown() > 0 ? notShownText() : undefined}
-          title={allLabel()}
+          aria-description={buttonDescription()}
+          title={withHiddenBusy(allLabel())}
         >
-          <ChevronDown aria-hidden="true" />
+          <Show when={hiddenBusy()} fallback={<ChevronDown aria-hidden="true" />}>
+            {(busy) => <ThreadStatusBadge status={busy().status} />}
+          </Show>
           <Show when={counted()}>
             <span>{notShownText()}</span>
           </Show>
@@ -147,19 +172,23 @@ function ThreadMenuTrigger(
     >
       {(thread) => (
         <DropdownMenu.Trigger
+          ref={props.switcherRef}
           class={buttonVariants({ variant: "ghost", size: "sm", class: "agent-threads-switcher no-drag" })}
           data-attention={threadAttention(thread().status)}
-          title={thread().title}
+          title={withHiddenBusy(thread().title)}
           aria-label={t("conversation.threads.current", { title: thread().title })}
-          aria-description={
-            unreadInMenu() ? t("conversation.threads.allUnread") : notShown() > 0 ? notShownText() : undefined
-          }
-          aria-keyshortcuts="Shift+F10"
+          aria-description={switcherDescription()}
+          aria-keyshortcuts={props.onStartRename ? "Shift+F10 F2" : "Shift+F10"}
           onContextMenu={(event: MouseEvent) => {
             event.preventDefault();
             props.onActions(event.clientX, event.clientY);
           }}
           onKeyDown={(event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+            if (event.key === "F2" && props.onStartRename) {
+              event.preventDefault();
+              props.onStartRename();
+              return;
+            }
             if (!isContextMenuKey(event)) return;
             event.preventDefault();
             const bounds = event.currentTarget.getBoundingClientRect();
@@ -174,7 +203,12 @@ function ThreadMenuTrigger(
           </span>
           <ThreadTitle class="agent-threads-tab-title" title={thread().title} naming={thread().naming} />
           <ThreadStatusText status={thread().status} />
-          <ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />
+          <Show
+            when={hiddenBusy()}
+            fallback={<ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />}
+          >
+            {(busy) => <ThreadStatusBadge status={busy().status} />}
+          </Show>
           <Show when={unreadInMenu()}>
             <span class="agent-threads-menu-unread" aria-hidden="true" />
           </Show>
@@ -189,26 +223,47 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
   const hasArchived = () => props.archived.length > 0 || props.olderArchived !== undefined;
   let archivedMenu: HTMLDivElement | undefined;
   let actionsAnchor: HTMLElement | undefined;
+  let switcher: HTMLElement | undefined;
   const [listOpen, setListOpen] = createSignal(false);
   const [actionsId, setActionsId] = createSignal("");
+  const [fromSwitcher, setFromSwitcher] = createSignal(false);
+  const [renaming, setRenaming] = createSignal<ThreadRename | null>(null);
   const [preview, setPreview] = createSignal<ReadonlySet<string> | null>(null);
   const changeListOpen = (open: boolean) => {
     setListOpen(open);
     if (!open) setPreview(null);
   };
   const openRowActions: OpenThreadActions = (id, clientX, clientY) => {
-    if (props.onArchive || props.onDelete || props.chatLinks || props.tabs.some((thread) => thread.id === id))
+    if (props.onArchive || props.onDelete || props.chatLinks || props.tabs.some((thread) => thread.id === id)) {
+      setFromSwitcher(false);
       openActions(id, clientX, clientY);
+    }
   };
   const openActions: OpenThreadActions = (id, clientX, clientY) => {
     changeListOpen(false);
     setActionsId(id);
     actionsAnchor?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
   };
+  const renameOf = (id: string) => {
+    const thread = props.tabs.find((tab) => tab.id === id);
+    const rename = props.onRename;
+    if (thread?.kind !== "side" || !rename) return undefined;
+    return () => setRenaming({ title: thread.title, save: (title) => rename(id, title) });
+  };
   return (
     <>
       <DropdownMenu.Root open={listOpen()} onOpenChange={changeListOpen} placement="bottom-start" gutter={4}>
-        <ThreadMenuTrigger {...props} onActions={(x, y) => openActions(props.activeId, x, y)} />
+        <ThreadMenuTrigger
+          {...props}
+          switcherRef={(element) => {
+            switcher = element;
+          }}
+          onActions={(x, y) => {
+            setFromSwitcher(true);
+            openActions(props.activeId, x, y);
+          }}
+          onStartRename={renameOf(props.activeId)}
+        />
         <DropdownMenu.Portal>
           <DropdownMenu.Content class="agent-threads-menu">
             <DropdownMenu.Item disabled={!props.canStartNew} onSelectAfterClose={props.onNew}>
@@ -281,10 +336,24 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
             class="agent-threads-tab-menu"
             aria-label={props.tabText?.actions ?? t("conversation.threads.actions")}
           >
-            <ThreadTabMenuItems header={props} threadId={actionsId()} />
+            <ThreadTabMenuItems
+              header={props}
+              threadId={actionsId()}
+              onRename={fromSwitcher() ? renameOf(actionsId()) : undefined}
+            />
           </ContextMenu.Content>
         </ContextMenu.Portal>
       </ContextMenu.Root>
+      <Show when={renaming()} keyed>
+        {(rename) => (
+          <RenameThreadDialog
+            rename={rename}
+            text={props.tabText}
+            opener={switcher}
+            onClose={() => setRenaming(null)}
+          />
+        )}
+      </Show>
     </>
   );
 }

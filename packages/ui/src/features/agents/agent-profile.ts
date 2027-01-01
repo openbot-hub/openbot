@@ -20,11 +20,15 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.access === undefined ? {} : { access: stored.access }),
     ...(stored.computerUse === undefined ? {} : { computerUse: stored.computerUse }),
     ...(stored.allowAutomation === undefined ? {} : { allowAutomation: stored.allowAutomation }),
+    ...(stored.automationLevel === undefined ? {} : { automationLevel: stored.automationLevel }),
     ...(stored.allowNewChat === undefined ? {} : { allowNewChat: stored.allowNewChat }),
     ...(stored.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: stored.quickAcknowledgement }),
+    ...(stored.autoContinue === undefined ? {} : { autoContinue: stored.autoContinue }),
+    ...(stored.compactChatsAt === undefined ? {} : { compactChatsAt: stored.compactChatsAt }),
     ...(stored.memory === undefined ? {} : { memory: stored.memory }),
     ...(stored.fastMode === undefined ? {} : { fastMode: stored.fastMode }),
     ...(stored.ultrafast === undefined ? {} : { ultrafast: stored.ultrafast }),
+    ...(stored.cyberAccessProgram === undefined ? {} : { cyberAccessProgram: stored.cyberAccessProgram }),
     ...(stored.ownBrowserSession === undefined ? {} : { ownBrowserSession: stored.ownBrowserSession }),
     ...(stored.browserProfileId === undefined ? {} : { browserProfileId: stored.browserProfileId }),
     ...(stored.busyMessageMode === undefined ? {} : { busyMessageMode: stored.busyMessageMode }),
@@ -53,10 +57,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
 function cleanPreview(preview: string): string {
   if (!preview.trim() || preview === NEW_AGENT_PREVIEW) return "";
   const text = cleanAgentMessageText(preview);
-  const cleaned = markdownPreviewText(text)
-    .replace(/\binbox\s+at\s+zero\b[:,]?\s*/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  const cleaned = markdownPreviewText(text);
   return cleaned || markdownImageNames(text).join(", ");
 }
 

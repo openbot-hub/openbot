@@ -20,6 +20,7 @@
 @import "@openbot/ui/styles/settings-panel.css";
 @import "@openbot/ui/features/settings/chat-color-picker.css";
 @import "@openbot/ui/features/agents/avatar-editor.css";
+@import "@openbot/ui/features/agents/glow-avatar.css";
 
 @source "../../../packages/ui/src";
 
@@ -966,6 +967,17 @@ textarea:focus-visible {
   padding: 16px 20px;
   font-size: 14px;
   color: var(--openbot-text-muted);
+}
+
+.ph-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.ph-failed p {
+  margin: 0;
 }
 
 .ext-field.ph-search {

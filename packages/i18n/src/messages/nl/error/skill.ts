@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "De frontmatter van SKILL.md is geen geldige YAML.",
   "error.skill.descriptionLength": "SKILL.md heeft een beschrijving van 1 tot {limit} tekens nodig.",
   "error.skill.nameMismatch": "SKILL.md heeft “name: {slug}” nodig, gelijk aan de mapnaam.",
-  "error.skill.draftExpired": "Het gekozen vaardigheidspakket is verlopen. Kies het opnieuw.",
   "error.skill.localHasNoVersion": "Een lokale vaardigheid heeft geen gepubliceerde versie.",
   "error.skill.publishLocalFirst": "Publiceer lokale vaardigheden apart voordat je deze agent publiceert.",
   "error.skill.bundleMismatch": "De gedownloade vaardigheid kwam niet overeen met het ondertekende catalogusrecord.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "Deze vaardigheid heeft lokale wijzigingen. Bevestig het vervangen om door te gaan.",
   "error.skill.removeModified": "Deze vaardigheid heeft lokale wijzigingen. Bevestig het verwijderen om ze te wissen.",
   "error.skill.notFound": "Vaardigheid niet gevonden.",
+  "error.skill.folderSkillToggle":
+    "OpenBot heeft deze vaardigheid niet geïnstalleerd en kan hem dus niet aan- of uitzetten. Bewerk of verwijder hem in {location}.",
   "error.skill.disableModified":
     "Deze vaardigheid heeft lokale wijzigingen. Sla beide kopieën bij de aanbieders op of breng ze in overeenstemming voordat je haar uitschakelt.",
   "error.skill.disableDifferentChanges":
@@ -43,6 +44,10 @@ export const messages = {
   "error.skill.recordDamaged":
     "Het installatierecord van deze vaardigheid is beschadigd. Herstel de vaardigheid of verwijder deze.",
   "error.skill.installPathSymlink": "Installatiepaden van vaardigheden kunnen geen symbolische links bevatten.",
+  "error.skill.installPathLinked":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat {path} in de map van de agent een koppeling is. Als je de koppeling niet nodig hebt, vervang je die door een kopie van de bestanden waarnaar die verwijst. Probeer het daarna opnieuw.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat de map van de agent een koppeling is die geen map opent. Herstel de map waarnaar die verwijst en probeer het daarna opnieuw.",
   "error.skill.duplicateSlug": "Twee vaardigheden heten “{slug}”. Geef er een een andere naam voordat je publiceert.",
   "error.skill.publishNeedsRepair": "{name} heeft lokale wijzigingen of moet worden hersteld voordat je publiceert.",
   "error.skill.publishUntracked":
@@ -50,15 +55,23 @@ export const messages = {
   "error.skill.tooManySkills": "Een agent kan maximaal {limit} vaardigheden hebben.",
   "error.skill.ownSkillExists":
     "Deze agent heeft al een eigen vaardigheid met de naam {slug}. Vraag de agent om die vaardigheid te hernoemen of te verwijderen en voeg deze vaardigheid daarna opnieuw toe.",
+  "error.skill.ownCopyOlder":
+    "De eigen vaardigheid {slug} van deze agent is een oudere revisie van deze vaardigheid. Vervang de bestanden ervan door deze revisie en voeg de vaardigheid daarna opnieuw toe.",
   "error.skill.managedSlug":
     "OpenBot geeft elke agent een eigen vaardigheid {slug}. Geef deze vaardigheid een andere naam.",
+  "error.skill.managedReadOnly":
+    "De ingebouwde vaardigheid {slug} is alleen-lezen. Open Instructies in de instellingen van de agent om persoonlijke regels toe te voegen.",
   "error.skill.templateMarkdownTooLarge":
     "{name}: SKILL.md is groter dan 64 KB. Maak het korter voordat je publiceert.",
   "error.skill.localNoRevisions": "De lokale vaardigheid heeft geen gepubliceerde revisies.",
   "error.skill.localNotFound":
     "Deze lokale vaardigheid bestaat niet. Controleer de ID in de lijst met lokale vaardigheden.",
+  "error.skill.localIdNear":
+    "Geen lokale vaardigheid heeft de ID {id}. De vaardigheid {name} heeft de ID {nearId}, die bijna gelijk is. Bedoel je die vaardigheid, probeer het dan opnieuw met die ID.",
   "error.skill.localRevisionNotFound":
     "Deze lokale vaardigheid heeft geen revisie {revision}. De nieuwste revisie is {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Revisie {revision} van deze vaardigheid is beschadigd. Sla de vaardigheid opnieuw op vanuit de map. Als dat mislukt, kopieer de map, verwijder de vaardigheid en maak deze opnieuw vanuit de kopie.",
   "error.skill.localRevisionAhead":
     "Revisie {revision} van deze vaardigheid bestaat nog niet. De nieuwste revisie is {latest}. Zet expectedRevision op {latest}.",
   "error.skill.localRevisionChanged":

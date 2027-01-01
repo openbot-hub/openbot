@@ -6,15 +6,10 @@ export const messages = {
   "agent.setup.nameFallback": "Agen baru",
   "agent.setup.titleAdditional": "Buat agen baru",
   "agent.setup.titleFirst": "Buat agen pertama Anda",
-  "agent.setup.color": "Warna agen",
-  "agent.setup.colorAutomatic": "Warna agen otomatis",
-  "agent.setup.colorOption": "Warna agen {color}",
   "agent.setup.face": "Wajah agen",
   "agent.setup.faceOption": "Wajah agen {number}",
   "agent.setup.name": "Nama",
   "agent.setup.purpose": "Apa yang perlu dibantu agen ini?",
-  "agent.setup.purposePlaceholder":
-    "Merencanakan perjalanan, membandingkan pilihan, atau membantu pekerjaan sehari-hari.",
   "agent.description.tooLong":
     "Persingkat deskripsi menjadi {limit} karakter. Deskripsi yang lebih panjang tidak disimpan.",
   "agent.instructions.length": "{length} / {limit}",
@@ -26,35 +21,6 @@ export const messages = {
   "agent.setup.runsOn": "Berjalan di {name}",
   "agent.setup.runsOnThisComputer": "Berjalan di komputer ini",
   "agent.setup.runsOnThisMac": "Berjalan di Mac ini",
-  "agent.setup.suggestions": "Saran",
-  "agent.setup.suggestion.label": "{name}. {description}",
-  "agent.setup.suggestion.inboxHelper.name": "Asisten Kotak Masuk",
-  "agent.setup.suggestion.inboxHelper.description":
-    "Menyusun draf balasan dan memastikan tindak lanjut tidak terlewat.",
-  "agent.setup.suggestion.inboxHelper.purpose":
-    "Buat draf balasan email yang jelas dengan gaya saya, ringkas utas panjang, dan pantau tindak lanjut.",
-  "agent.setup.suggestion.tripPlanner.name": "Perencana Perjalanan",
-  "agent.setup.suggestion.tripPlanner.description":
-    "Membandingkan pilihan dan membuat rencana perjalanan yang praktis.",
-  "agent.setup.suggestion.tripPlanner.purpose":
-    "Bandingkan pilihan perjalanan dan ubah ide awal saya menjadi rencana perjalanan harian yang praktis.",
-  "agent.setup.suggestion.personalOrganizer.name": "Asisten Pribadi",
-  "agent.setup.suggestion.personalOrganizer.description":
-    "Mengubah catatan, urusan, dan tugas menjadi rencana sederhana.",
-  "agent.setup.suggestion.personalOrganizer.purpose":
-    "Susun catatan, urusan, dan tugas saya yang belum tertata menjadi prioritas yang jelas dan langkah berikutnya yang sederhana.",
-  "agent.setup.suggestion.shoppingScout.name": "Pemandu Belanja",
-  "agent.setup.suggestion.shoppingScout.description": "Membandingkan produk, harga, dan ulasan sebelum saya membeli.",
-  "agent.setup.suggestion.shoppingScout.purpose":
-    "Bandingkan produk, harga, dan ulasan agar saya dapat memutuskan apa yang perlu dibeli tanpa terlalu banyak riset.",
-  "agent.setup.suggestion.writingPartner.name": "Rekan Menulis",
-  "agent.setup.suggestion.writingPartner.description": "Menyusun draf pesan dan dokumen dengan bahasa yang alami.",
-  "agent.setup.suggestion.writingPartner.purpose":
-    "Bantu saya menyusun dan memperbaiki pesan serta dokumen dengan bahasa yang jelas dan alami.",
-  "agent.setup.suggestion.learningCoach.name": "Pembimbing Belajar",
-  "agent.setup.suggestion.learningCoach.description": "Menjelaskan topik yang sulit dan menyusun rencana belajar.",
-  "agent.setup.suggestion.learningCoach.purpose":
-    "Jelaskan topik yang sulit dengan jelas dan susun rencana belajar sesuai kemampuan dan tujuan saya.",
   "agent.deleteUndo.title": "{name} dihapus",
   "agent.deleteUndo.action": "Urungkan",
   "agent.screenAsk.title": "Tanyakan tentang layar",
@@ -66,6 +32,41 @@ export const messages = {
   "agent.screenAsk.reselect": "Pilih area lain",
   "agent.screenAsk.preview": "Area yang dipilih",
   "agent.screenAsk.markup": "Beri anotasi pada area",
+  "agent.screenAsk.live.title": "Glide",
+  "agent.screenAsk.live.start": "Mulai Glide",
+  "agent.screenAsk.live.end": "Tutup Glide",
+  "agent.screenAsk.live.confirm": "Mulai Glide dengan {agent} di {server}?",
+  "agent.screenAsk.live.detail":
+    "OpenBot menyalakan mikrofon dan menggunakan layanan dikte Anda. Setiap permintaan yang diucapkan atau diketik mengirim gambar baru dari area yang dipilih ({width} × {height} piksel di {x}, {y}). Area tetap di posisi yang sama saat Anda berganti aplikasi. Izin Kendali Komputer tidak berubah.",
+  "agent.screenAsk.live.prompt": "Ucapkan atau ketik permintaan",
+  "agent.screenAsk.live.hint":
+    "Setiap permintaan menyertakan gambar baru dari area yang dipilih. Ucapkan “{command}” untuk menghentikan tugas.",
+  "agent.screenAsk.live.collapse": "Sembunyikan chat",
+  "agent.screenAsk.live.expand": "Tampilkan chat",
+  "agent.screenAsk.live.include": "Izinkan kendali layar",
+  "agent.screenAsk.live.type": "Ketik permintaan",
+  "agent.screenAsk.live.clear": "Hapus gambar dan balasan",
+  "agent.screenAsk.live.queue": "Masukkan permintaan ke antrean",
+  "agent.screenAsk.live.approve": "Konfirmasi",
+  "agent.screenAsk.live.welcome":
+    "Glide mendengar Anda, melihat layar Anda, serta dapat mengeklik dan mengetik. Permintaan dan gambar layar dikirim ke penyedia AI Anda.",
+  "agent.screenAsk.live.approveByVoice": "Ucapkan “Ya” atau “Tidak”",
+  "agent.screenAsk.live.displayConfirm": "Izinkan {agent} di {server} melihat dan mengendalikan “{display}”?",
+  "agent.screenAsk.live.displayDetail":
+    "Selama tugas, OpenBot dapat berulang kali mengirim gambar seluruh layar ini ke server dan model. OpenBot dapat mengeklik, mengetik, dan membuka aplikasi. Mikrofon menggunakan layanan dikte Anda saat menyala. Tutup kontrol untuk mengakhiri akses.",
+  "agent.screenAsk.live.shortcut":
+    "Ucapkan atau ketik permintaan dari aplikasi apa pun. Tekan pintasan lagi untuk menutup Glide.",
+  "agent.screenAsk.live.drawing": "Menggambar di layar",
+  "agent.screenAsk.live.heard": "Ya, saya bisa mendengar Anda.",
+  "agent.screenAsk.live.lockedApp": "Mode privat: dikunci ke {app}.",
+  "agent.screenAsk.live.lockedAppOther":
+    "Mode privat dikunci ke {app}. Kembali ke aplikasi itu atau ucapkan buka kunci.",
+  "agent.screenAsk.live.unlockedApp": "Mode privat nonaktif.",
+  "agent.screenAsk.live.switchedDisplay": "Beralih ke {display}.",
+  "agent.screenAsk.live.displayNumber": "Layar {number}",
+  "agent.screenAsk.live.onlyOneDisplay": "Hanya satu layar yang terhubung.",
+  "agent.screenAsk.sayYesOrNo": "Katakan ya atau tidak.",
+  "agent.screenAsk.live.stopWord": "Berhenti",
   "agent.screenAsk.arrow": "Panah",
   "agent.screenAsk.box": "Kotak",
   "agent.screenAsk.pen": "Gambar",
@@ -121,9 +122,11 @@ export const messages = {
   "agent.error.adminOnly": "Hanya administrator server yang dapat mengubah pengaturan agen.",
   "agent.error.continueFailed": "Agen tidak dapat melanjutkan. Coba lagi.",
   "agent.error.copyDetails": "Salin detail",
+  "agent.error.mcpToolsLeftOut": "Beberapa alat MCP tidak disertakan",
   "agent.error.mcpNotStarted": "Server MCP belum dimulai",
   "agent.error.mcpNotStartedSeveral": "Server MCP belum dimulai",
   "agent.error.openMarketplace": "Buka Marketplace",
+  "agent.error.folderHeld": "Folder agen belum dihapus",
   "agent.error.provider": "Kesalahan penyedia",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "Kesalahan {provider}",

@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { BrowserWindow, shell, type WebContents } from "electron";
 import { PrivateSessionPool } from "../backend/private-session-pool";
+import { onceReadyToShow } from "./window-ready";
 
 const WINDOW_WIDTH = 460;
 const WINDOW_HEIGHT = 600;
@@ -14,7 +15,6 @@ export interface HumanCheckWindowOptions {
 }
 
 interface OpenCheck {
-  window: BrowserWindow;
   finish: (passed: boolean) => void;
 }
 
@@ -67,7 +67,6 @@ export class HumanCheckWindow {
     const contents = window.webContents;
     let finished = false;
     const check: OpenCheck = {
-      window,
       finish: (passed) => {
         if (finished) return;
         finished = true;
@@ -86,7 +85,7 @@ export class HumanCheckWindow {
       )
         check.finish(true);
     });
-    window.once("ready-to-show", () => window.show());
+    onceReadyToShow(window, () => window.show());
     window.on("closed", () => check.finish(false));
     contents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
       if (isMainFrame && code !== ERR_ABORTED) check.finish(false);

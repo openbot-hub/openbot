@@ -43,23 +43,33 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot konnte die Antwort nicht vorlesen.",
   "error.voice.speech.providerRefused": "{provider} hat die Audioausgabe abgelehnt: {reason}",
   "error.voice.recordingNotKept": "OpenBot konnte die Sprachaufnahme nicht speichern.",
-  "error.voice.live.timedOut": "Codex-Live-Sprache ist nicht rechtzeitig gestartet. Versuche es erneut.",
+  "error.voice.live.timedOut":
+    "Codex-Live-Sprache ist nicht rechtzeitig gestartet. Prüfe die Internetverbindung und versuche es erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.failed": "Live-Sprache wurde beendet: {reason}",
   "error.voice.live.disconnected": "Live-Sprache wurde getrennt.",
   "error.voice.live.connectionLost":
     "Live-Sprache hat die Verbindung verloren. Hebe die Stummschaltung des Mikrofons auf, um sie neu zu starten.",
   "error.voice.live.startFailed":
     "Live-Sprache konnte nicht starten. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen. Grund: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live-Sprache konnte nicht starten. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.hostFailed":
     "Der Server konnte Live-Sprache nicht starten. Wenn er eine ältere OpenBot-Version nutzt, bitte den Eigentümer, OpenBot auf diesem Computer zu aktualisieren, und versuche es dann noch einmal. Oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.signIn": "Melde dich mit deinem ChatGPT-Konto bei Codex an, um Live-Sprache zu nutzen.",
   "error.voice.live.chooseAccount":
-    "Dieses ChatGPT-Konto kann Live-Sprache nicht nutzen. Wähle in Einstellungen → Sprache ein Konto, dessen Abo Sprache enthält.",
+    "OpenAI hat dieses ChatGPT-Konto abgelehnt. Wähle ein anderes oder melde dich erneut an.",
   "error.voice.live.unavailable":
-    "OpenAI konnte die Live-Sprache nicht starten. Das Problem liegt bei OpenAI. Versuche es später erneut.",
+    "OpenAI konnte die Live-Sprache nicht starten. Die Ursache kann das ChatGPT-Konto oder ein Problem bei OpenAI sein. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.refused":
     "OpenAI hat den Start der Live-Sprache abgelehnt. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
+  "error.voice.live.signInRefused":
+    "Die Live-Sprache hat die Codex-Anmeldung nicht akzeptiert. Melde dich erneut bei Codex an und prüfe, ob das ChatGPT-Abo Sprache enthält, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
+  "error.voice.live.limited":
+    "Die Live-Sprache hat ein Limit erreicht. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.off": "Codex-Live-Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
+  "error.voice.layered.off": "Schnelle Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
+  "error.voice.layered.noModel":
+    "Schnelle Sprache funktioniert nur mit Claude-, GPT- und Gemini-Agenten. Prüfe, ob der Anbieter dieses Agenten verbunden ist.",
   "error.voice.geminiLive.off": "Gemini-Live-Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
   "error.voice.geminiLive.serverKeyRequired":
     "Dieser Server hat keinen Gemini-API-Schlüssel. Der Eigentümer oder ein Admin fügt ihn unter Servereinstellungen → Standardwerte für Agenten hinzu.",
@@ -71,10 +81,18 @@ export const messages = {
     "Google hat eine Antwort gesendet, die OpenBot nicht lesen kann. Versuche es erneut.",
   "error.voice.geminiLive.connectionLost":
     "Gemini-Live-Sprache hat die Verbindung verloren. Hebe die Stummschaltung des Mikrofons auf, um sie neu zu starten.",
+  "error.voice.server.routeOff": "Der Sprachserver ist dafür nicht eingerichtet. Prüfe ihn in den Einstellungen.",
+  "error.voice.server.keyRefused": "{host} hat den API-Schlüssel abgelehnt.",
+  "error.voice.server.invalidAnswer": "{host} hat keine mit OpenAI kompatible Antwort gesendet.",
+  "error.voice.server.invalidAudio":
+    "{host} hat Audio gesendet, das OpenBot nicht abspielen kann. Verwende einen Server, der WAV sendet.",
+  "error.voice.server.tooLarge": "Die Antwort von {host} ist zu groß.",
   "error.voice.server.modelUnsupported":
     "{host} kann mit {model} nicht transkribieren. Wähle in den Einstellungen ein anderes Diktatmodell für den Sprachserver.",
   "error.voice.server.speechModelUnsupported":
     "{host} kann mit {model} keine Antworten vorlesen. Wähle in den Einstellungen ein anderes Modell für gesprochene Antworten für den Sprachserver.",
   "error.voice.server.noModels":
     "{host} bietet keine Modelle für Diktat oder gesprochene Antworten. Prüfe die Adresse.",
+  "error.voice.server.httpsRequired":
+    "iOS erlaubt keine http://-Verbindungen zu {host}. Verwende eine https://-Adresse.",
 } as const satisfies PartialTranslation<typeof source>;

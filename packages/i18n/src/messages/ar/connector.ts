@@ -93,6 +93,9 @@ export const messages = {
   "connector.dangerZone": "منطقة الخطر",
   "connector.statusUnknown": "غير معروف",
   "connector.readFailed": "تعذّر على OpenBot قراءة حالة هذا الاتصال.",
+  "connector.statusReconnecting": "جارٍ إعادة الاتصال",
+  "connector.summaryReconnecting": "يعيد OpenBot الاتصال بـ {app}",
+  "connector.helpReconnecting": "يعيد OpenBot الاتصال بـ {app} تلقائيًا. وحتى ذلك الحين، لا يرد على الرسائل هناك.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -419,7 +422,6 @@ export const messages = {
     "اربط رقم WhatsApp بهذا الخادم. يسأل WhatsApp Orchestrator الوكيل المناسب ويجيب.",
   "connector.whatsapp.statusConnected": "متصل",
   "connector.whatsapp.statusAttention": "يحتاج إلى انتباه",
-  "connector.whatsapp.statusReconnecting": "جارٍ إعادة الاتصال",
   "connector.whatsapp.summaryConnected": {
     zero: "لا أرقام · يجيب WhatsApp Orchestrator",
     one: "رقم واحد · يجيب WhatsApp Orchestrator",
@@ -436,7 +438,6 @@ export const messages = {
     many: "{count} رقمًا · لا يجيب أي وكيل بعد",
     other: "{count} رقم · لا يجيب أي وكيل بعد",
   },
-  "connector.whatsapp.summaryReconnecting": "يعيد OpenBot الاتصال بـ WhatsApp",
   "connector.whatsapp.attentionTitle": {
     zero: "لا أرقام تحتاج إلى انتباه",
     one: "رقم واحد يحتاج إلى انتباه",
@@ -480,13 +481,15 @@ export const messages = {
     "يُقطع اتصال كل الأرقام. لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "يُقطع اتصال كل الأرقام. يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "يُقطع اتصال كل الأرقام. تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "رقم شخصي",
   "connector.whatsapp.ownNumberDescription":
     "يمكن فقط لدردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم المراسلة. لا يتلقى الآخرون أي رد. عند إيقافه، يرد OpenBot على الأشخاص غير المعروفين برمز.",
   "connector.whatsapp.workingMessage": "رسالة «جارٍ العمل على ذلك…»",
   "connector.whatsapp.workingMessageDescription":
-    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. أوقفها لإرسال الإجابة فقط.",
+    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. عند إيقاف «رقم شخصي»، تظل الدردشة المباشرة مع شخص آخر تتلقى نصك الخاص لحالة «أُسند الطلب إلى زميل»، ورسالة قصيرة عندما يتوقف طلب أو ينتهي دون إجابة. أوقفها لإرسال الإجابة فقط.",
   "connector.whatsapp.statusReactions": "تفاعلات الحالة",
   "connector.whatsapp.statusReactionsDescription":
     "يتفاعل OpenBot بـ 👀 عند وصول رسالة، وبـ ✅ عندما تصبح الإجابة جاهزة. أوقفها لعدم إرسال أي تفاعلات.",
@@ -555,6 +558,8 @@ export const messages = {
     "يسجّل OpenBot الخروج من WhatsApp على {number}. إذا كان OpenBot متوقفًا، فأزل الجهاز أيضًا من WhatsApp > الأجهزة المرتبطة.",
   "connector.whatsapp.disconnectEffect": "لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر {number}.",
   "connector.whatsapp.removeEffectKept": "تبقى المحادثات وWhatsApp Orchestrator في OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "connector.whatsapp.removeEffectDeleted": "هذا آخر رقم، لذلك يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
   "connector.whatsapp.keep": "إبقاء الربط",
   "connector.whatsapp.close": "إغلاق",
@@ -562,6 +567,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "يمكن لجهات الاتصال والمجموعات هذه إسناد أعمال إلى وكلائك.",
   "connector.whatsapp.sendersEmpty": "أنت فقط تستطيع الكتابة. أضف جهة اتصال أو مجموعة.",
   "connector.whatsapp.sendersLimit": "يمكن لرقم واحد أن يسمح بما يصل إلى {count} من جهات الاتصال والمجموعات.",
+  "connector.whatsapp.sendersPaused": "هذا الرقم متوقف مؤقتًا. لإضافة مجموعة، انقر على «{action}» أولًا.",
   "connector.whatsapp.senderGroup": "مجموعة",
   "connector.whatsapp.removeSender": "إزالة",
   "connector.whatsapp.senderAccess": "صلاحية {name}",
@@ -569,6 +575,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "للقراءة فقط",
   "connector.whatsapp.senderMentions": "الإشارات فقط",
   "connector.whatsapp.senderEveryMessage": "كل رسالة",
+  "connector.whatsapp.everyMessageDetail":
+    "يقرأ الوكيل كل رسالة ويرد على الطلبات. لا يرد على التحيات والشكر والمحادثات بين الأشخاص. اذكر الرقم لتحصل على رد دائمًا.",
   "connector.whatsapp.addContact": "إضافة جهة اتصال",
   "connector.whatsapp.addGroup": "إضافة مجموعة",
   "connector.whatsapp.contactTitle": "إضافة جهة اتصال",

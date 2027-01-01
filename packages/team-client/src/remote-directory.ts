@@ -10,6 +10,8 @@ import {
   parseInviteUrl,
   selfHostedApiOrigin,
 } from "@openbot/contracts/invite-links";
+import type { TeamInviteSummary, TeamMemberSummary } from "@openbot/contracts/ipc";
+import { readOrganizationName } from "@openbot/contracts/license";
 import type { MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
 import {
   type AcceptedOwnerTransfer,
@@ -43,7 +45,6 @@ import {
   rememberAccountBookmark,
 } from "./account-bookmark";
 import { clientRuntime } from "./client-runtime";
-import { runTeamEffect } from "./effect-boundary";
 import {
   followHostKeyHandovers,
   type HostKeySignatureCheck,
@@ -59,9 +60,11 @@ export interface RemoteTeamHost {
   logoKey: string | null;
   appearance?: ServerAppearance | null;
   devicePublicKey: string;
+  unverifiedPublicKey?: string;
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -81,6 +84,8 @@ export interface RemoteTeamMember {
   status: "active" | "revoked";
   avatarUrl?: string | null;
   createdAt?: number;
+  licensed?: true;
+  guest?: true;
 }
 
 export interface RemoteTeamInvite {
@@ -174,7 +179,9 @@ const DIRECTORY_ERROR_TEXT = new Map<string, string>([
   ["invite_already_used", sourceText("error.remote.inviteAlreadyUsed")],
   ["invite_not_found", sourceText("error.remote.inviteNotFound")],
   ["member_limit_reached", sourceText("error.remote.memberLimitReached")],
-  ["license_users_full", sourceText("error.remote.licenseUsersFull")],
+  ["organization_members_only", sourceText("error.remote.organizationMembersOnly")],
+  ["organization_license_needed", sourceText("error.remote.organizationLicenseNeeded")],
+  ["organization_licenses_full", sourceText("error.remote.organizationLicensesFull")],
   ["host_not_found", sourceText("error.remote.hostNotRegistered")],
   ["membership_not_found", sourceText("error.remote.membershipEnded")],
   ["membership_changed", sourceText("error.remote.membershipChanged")],
@@ -263,6 +270,7 @@ export class RemoteTeamDirectoryClient {
             if (!isDynamicRecord(candidate) || !isString(candidate.devicePublicKey) || !candidate.devicePublicKey)
               return [];
             const memberLimit = candidate.memberLimit;
+            const organization = readOrganizationName(candidate.organization);
             const licenseRaisesMemberLimit = candidate.licenseRaisesMemberLimit;
             const planRaisesMemberLimit = candidate.planRaisesMemberLimit;
             const hosted = candidate.hosted;
@@ -283,6 +291,10 @@ export class RemoteTeamDirectoryClient {
             const handovers = optionalHostKeyHandovers(candidate.keyHandovers);
             handoversByHost.set(hostId, handovers);
             const devicePublicKey = yield* this.#trustedHostKey(hostId, candidate.devicePublicKey, handovers);
+            const unverifiedPublicKey =
+              devicePublicKey.replace(/\s/gu, "") === candidate.devicePublicKey.replace(/\s/gu, "")
+                ? null
+                : candidate.devicePublicKey;
             const keyChangedAt = handovers.length
               ? yield* hostKeyChangedAt({
                   hostId,
@@ -298,9 +310,11 @@ export class RemoteTeamDirectoryClient {
                 logoKey: candidate.logoKey,
                 ...optionalServerAppearanceField(candidate.appearance),
                 devicePublicKey,
+                ...(unverifiedPublicKey === null ? {} : { unverifiedPublicKey }),
                 membershipId: candidate.membershipId,
                 role: candidate.role,
                 ...(memberLimit === undefined ? {} : { memberLimit }),
+                ...(organization === null ? {} : { organization }),
                 ...(isBoolean(licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit } : {}),
                 ...(isBoolean(planRaisesMemberLimit) ? { planRaisesMemberLimit } : {}),
                 ...(isBoolean(hosted) ? { hosted } : {}),
@@ -880,6 +894,8 @@ function decodeMember(value: unknown): RemoteTeamMember {
     status: value.status,
     ...(value.avatarUrl === null || isString(value.avatarUrl) ? { avatarUrl: value.avatarUrl } : {}),
     ...(isNumber(value.createdAt) ? { createdAt: value.createdAt } : {}),
+    ...(value.licensed === true ? { licensed: true as const } : {}),
+    ...(value.guest === true ? { guest: true as const } : {}),
   };
 }
 
@@ -908,37 +924,50 @@ function decodeInvite(value: unknown): RemoteTeamInvite {
 
 export const REMOTE_ACCOUNT_CHECK_INTERVAL_MS = 15 * 60_000;
 
-export function watchRemoteDirectory<E>(refresh: () => Effect.Effect<void, E>): () => void {
-  const timer = clientRuntime.setInterval(
-    () => void runTeamEffect(refresh()).catch(() => undefined),
-    REMOTE_ACCOUNT_CHECK_INTERVAL_MS,
-  );
-  return () => clientRuntime.clearInterval(timer);
-}
-
-export function createRemoteDirectoryRefresh<E, R>(load: () => Effect.Effect<void, E, R>, now = Date.now) {
+export function createRemoteDirectoryRefresh<E, R>(load: () => Effect.Effect<void, E, R>) {
   let pending: Deferred.Deferred<void, E> | null = null;
   let lastAttempt = Number.NEGATIVE_INFINITY;
   const refresh = Effect.fn("RemoteDirectory.refresh")(function* (force = false) {
     if (pending) return yield* Deferred.await(pending);
-    if (!force && now() - lastAttempt < REMOTE_ACCOUNT_CHECK_INTERVAL_MS) return;
-    lastAttempt = now();
+    if (!force && Date.now() - lastAttempt < REMOTE_ACCOUNT_CHECK_INTERVAL_MS) return;
+    lastAttempt = Date.now();
     const operation = Deferred.makeUnsafe<void, E>();
     pending = operation;
     return yield* load().pipe(
       Effect.onExit((exit) =>
         Effect.gen(function* () {
           yield* Deferred.done(operation, exit);
-          if (pending === operation) pending = null;
+          pending = null;
         }),
       ),
     );
   });
+  return { refresh };
+}
+
+export function toTeamMember(member: RemoteTeamMember): TeamMemberSummary {
   return {
-    refresh,
-    invalidate(): void {
-      pending = null;
-      lastAttempt = Number.NEGATIVE_INFINITY;
-    },
+    id: member.membershipId,
+    username: member.email,
+    email: member.email,
+    name: member.name,
+    avatarUrl: member.avatarUrl ?? null,
+    role: member.role,
+    createdAt: new Date(member.createdAt ?? 0).toISOString(),
+    disabled: member.status !== "active",
+    ...(member.licensed ? { licensed: true } : {}),
+    ...(member.guest ? { guest: true } : {}),
+  };
+}
+
+export function toTeamInvite(invite: RemoteTeamInvite): TeamInviteSummary {
+  return {
+    id: invite.inviteId,
+    role: invite.role,
+    expiresAt: new Date(invite.expiresAt).toISOString(),
+    usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
+    email: invite.email,
+    permanent: invite.permanent,
+    useCount: invite.useCount,
   };
 }

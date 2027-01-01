@@ -5,7 +5,6 @@ import {
   type RemoteTeamHost,
   remoteRecoveryMessage,
 } from "@openbot/team-client";
-import { serverAccent } from "./server-order";
 import type { MobileServer, MobileServerState } from "./workspace-types";
 
 const LABELS = {
@@ -31,6 +30,10 @@ export function serverUnreachable(
   );
 }
 
+export function organizationExcludesGuests(server: Pick<MobileServer, "organization" | "hosted"> | undefined): boolean {
+  return server?.organization !== undefined && server.hosted !== true;
+}
+
 export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | undefined): boolean {
   return server?.state === "online" || server?.resuming === true;
 }
@@ -48,9 +51,8 @@ export function serverStatusLabel(
 export function applyServerRecovery(
   server: MobileServer,
   status: RemoteRecoveryStatus,
-  failure: string | null,
-  details: RemoteConnectionFailure | null = null,
-  resuming = false,
+  failure: RemoteConnectionFailure | null,
+  resuming: boolean,
 ): MobileServer {
   const state: MobileServerState =
     status.phase === "online"
@@ -63,8 +65,8 @@ export function applyServerRecovery(
   return {
     ...server,
     state,
-    connectionMessage: remoteRecoveryMessage(status, failure),
-    connectionFailure: status.phase === "online" ? null : details,
+    connectionMessage: remoteRecoveryMessage(status, failure?.message ?? null),
+    connectionFailure: status.phase === "online" ? null : failure,
     recoveryStatus: status,
     resuming: resuming && state !== "online",
     initialConnectionPending: server.initialConnectionPending && state === "connecting",
@@ -119,13 +121,12 @@ export function serverFromHost(
     connectionFailure: previous?.connectionFailure,
     recoveryStatus: previous?.recoveryStatus,
     resuming: previous?.resuming,
-    address: null,
-    accent: serverAccent(host.hostId),
     publicKey: host.devicePublicKey,
     membershipId: host.membershipId,
     role: host.role,
     ...(host.memberLimit === undefined ? {} : { memberLimit: host.memberLimit }),
     ...(host.planRaisesMemberLimit === undefined ? {} : { planRaisesMemberLimit: host.planRaisesMemberLimit }),
+    ...(host.organization === undefined ? {} : { organization: host.organization }),
     ...(host.hosted === undefined ? {} : { hosted: host.hosted }),
     ...(host.hidden ? { hidden: host.hidden } : {}),
     ...(host.storageGb === undefined ? {} : { storageGb: host.storageGb }),

@@ -43,8 +43,15 @@ export const messages = {
     "Claude ענה במהירות הרגילה. Claude Code לא הצליח להשתמש במצב המהיר בתור הזה.",
   "status.provider.claudeOwnApiKey":
     "Claude Code מוגדר להשתמש במפתח API של Anthropic. Anthropic מחייבת כל בקשה מקרדיט ה-API של המפתח, ולא מתוכנית Claude שלך. כדי להשתמש בתוכנית שלך, הסר את המפתח מההגדרות של Claude Code או ממשתני הסביבה, ואז הפעל מחדש את OpenBot.",
+  "status.provider.claudeCustomApiHost":
+    "Claude Code שולח את הבקשות של החשבון הזה אל {host}, לא אל Anthropic. ההגדרות של Claude Code או משתני הסביבה קובעים את הכתובת הזו.",
   "status.provider.codexAccountShared":
     "חשבון {provider} הזה מחובר גם בשורה אחרת ({account}), ולכן שתי השורות משתמשות באותן מגבלות של התוכנית. כדי להשתמש כאן בחשבון אחר, יש לבחור ב״ניתוק״, להתנתק מ-chatgpt.com בדפדפן ואז לבחור ב״התחברות מחדש״.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot מסיר את החשבון הזה כשהתורות הפעילים מסתיימים. אז הסוכנים שלו משתמשים בחשבונות אחרים.",
+  "status.provider.usageNoConnection":
+    "אין חיבור אל {provider}. יש לבדוק את החיבור לאינטרנט ואת ה-VPN במחשב שמריץ את OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} מגביל את התדירות שבה אפשר לקרוא את השימוש. OpenBot ינסה שוב מאוחר יותר.",
+  "status.provider.usageRefused": "{provider} סירב לשלוח את נתוני השימוש שלך. OpenBot ינסה שוב מאוחר יותר.",
 } as const satisfies PartialTranslation<typeof source>;

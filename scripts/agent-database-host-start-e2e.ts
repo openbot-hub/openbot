@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -34,6 +35,7 @@ const WRITE_DEADLINE_MS = 4_000;
 const SLOW_REPLY_MS = 2_000;
 const READY_DELAY_MS = 2_000;
 const START_DEADLINE_MS = 3_000;
+const EXIT_DEADLINE_MS = 10_000;
 const NOT_STARTED = "The database process did not start. Nothing was run. Try the call again.";
 const UNAVAILABLE =
   "The database process could not start, so shared tables are not available now. Nothing was run. Do not retry now: keep these records in a file in your workspace, and try shared tables again later.";
@@ -43,7 +45,6 @@ interface Case {
   failure: string | null;
   starts: number;
   settledMs: number[];
-  aliveAfter: number;
 }
 
 interface TriggerStep {
@@ -58,6 +59,7 @@ interface Report {
   neverReady?: Case & { elapsedMs: number };
   exitBeforeReady?: Case;
   prewarm?: Case;
+  idleShutdown?: { starts: number; okBefore: boolean; okAfter: boolean };
   repeatedFailure?: { failures: string[]; starts: number; reasons: string[]; recovered: string[] };
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
@@ -68,6 +70,7 @@ interface Report {
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
   failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
+  wholeTableWrites?: Awaited<ReturnType<typeof checkWholeTableWrites>>;
   failure?: string;
 }
 
@@ -216,6 +219,38 @@ async function checkUserPages(tables: AgentTables) {
   return { rows: seen.length, longPageRows: long.rows.length, wide, refusals };
 }
 
+async function checkAddedColumns(execute: (agent: string, sql: string) => Promise<string>, otherAgent: string) {
+  const addDone = "ADD COLUMN done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))";
+  assert.equal(await execute("A", 'CREATE TABLE "Added ""columns""" (id INTEGER PRIMARY KEY)'), "ok");
+  assert.equal(await execute("A", 'INSERT INTO "Added ""columns""" (id) VALUES (1)'), "ok");
+  assert.match(await execute("B", `ALTER TABLE "Added ""columns""" ${addDone}`), new RegExp(otherAgent));
+  assert.equal(
+    await execute("A", `ALTER TABLE "added ""COLUMNS""" ${addDone}`),
+    "ok",
+    "an agent could not add a column with a CHECK to its own table",
+  );
+  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2 WHERE true'), /CHECK constraint failed/);
+  assert.equal(
+    await execute(
+      "A",
+      'ALTER TABLE "Added ""columns""" ADD COLUMN next_id INTEGER NOT NULL GENERATED ALWAYS AS (id + 1)',
+    ),
+    "ok",
+  );
+  assert.match(
+    await execute("A", 'ALTER TABLE "Added ""columns""" ADD COLUMN bad INTEGER DEFAULT 5 CHECK (bad IN (0, 1))'),
+    /CHECK constraint failed/,
+    "rows that break the new CHECK did not give the reason",
+  );
+  for (const argument of ["", "(5)", "('Added \"columns\"')", "('b_table')", "('openbot_metadata')"])
+    assert.match(
+      await execute("A", `INSERT INTO "Added ""columns""" (id) SELECT 9 FROM pragma_quick_check${argument}`),
+      /PRAGMA/,
+      `an agent ran a database check: ${argument}`,
+    );
+  assert.equal(await execute("A", 'DROP TABLE "Added ""columns"""'), "ok");
+}
+
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
   const call = async (agent: string, tool: string, args: Record<string, string>) => {
     const reply = await Effect.runPromise(handleDataTool(tool, args, agent, tables));
@@ -314,8 +349,10 @@ class UnreadOwnersSupervisor extends AgentDatabaseSupervisor {
   override send(...[request]: Parameters<AgentDatabaseSupervisor["send"]>) {
     if (
       this.refusesOwners &&
-      request.kind === "statement" &&
-      request.sql.startsWith("SELECT table_name, owner_agent_id")
+      ((request.kind === "statement" && request.sql.startsWith("SELECT table_name, owner_agent_id")) ||
+        (request.kind === "batch" &&
+          request.statements.some((statement) => statement.sql.startsWith("SELECT table_name, owner_agent_id"))) ||
+        request.kind === "list-tables")
     )
       return Effect.succeed<AgentDatabaseOutcome>({ ok: false, failure: { kind: "busy", message: OWNERS_UNREAD } });
     return super.send(request);
@@ -373,6 +410,42 @@ async function checkFailedProvision() {
   } finally {
     tables.dispose();
   }
+}
+
+async function checkWholeTableWrites(tables: AgentTables, execute: (agent: string, sql: string) => Promise<string>) {
+  const notes = async () => {
+    const result = await Effect.runPromise(tables.query("SELECT note FROM shared_notes ORDER BY id", []));
+    assert.ok(result.ok, "the notes could not be read");
+    return result.value.rows.flat();
+  };
+  assert.equal(await execute("A", "CREATE TABLE shared_notes (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"), "ok");
+  assert.equal(await execute("A", "INSERT INTO shared_notes (note) VALUES ('a'), ('b'), ('c')"), "ok");
+  const refused = [
+    "UPDATE shared_notes SET note = 'x'",
+    "DELETE FROM shared_notes",
+    "UPDATE shared_notes SET note = 'WHERE id = 1' -- WHERE id = 1",
+    "UPDATE shared_notes SET note = (SELECT note FROM shared_notes WHERE id = 1)",
+    "WITH one AS (SELECT id FROM shared_notes WHERE id = 1) DELETE FROM shared_notes",
+  ];
+  for (const sql of refused) assert.match(await execute("B", sql), /has no WHERE clause/, sql);
+  assert.deepEqual(await notes(), ["a", "b", "c"], "a refused statement changed rows");
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'one' WHERE id = 1"), "ok");
+  const oneRow = await notes();
+  assert.deepEqual(oneRow, ["one", "b", "c"]);
+  assert.equal(
+    await execute(
+      "B",
+      "INSERT INTO shared_notes (id, note) VALUES (2, 'two') ON CONFLICT (id) DO UPDATE SET note = excluded.note",
+    ),
+    "ok",
+    "an upsert needs no WHERE",
+  );
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'all' WHERE true"), "ok");
+  const everyRow = await notes();
+  assert.deepEqual(everyRow, ["all", "all", "all"]);
+  assert.equal(await execute("B", "DELETE FROM shared_notes WHERE true"), "ok");
+  assert.deepEqual(await notes(), []);
+  return { refused, oneRow, everyRow };
 }
 
 async function checkQueryPages(tables: AgentTables) {
@@ -565,15 +638,12 @@ async function checkDeadlines() {
   return { slowWrite, slowRead, stoppedWrite, queuedRead };
 }
 
-function alive(): number {
-  return children.filter((child) => child.exitCode === null && child.signalCode === null).length;
-}
-
 async function waitForExits(): Promise<void> {
+  const signal = AbortSignal.timeout(EXIT_DEADLINE_MS);
   await Promise.all(
     children
       .filter((child) => child.exitCode === null && child.signalCode === null)
-      .map((child) => new Promise((done) => child.once("exit", done))),
+      .map((child) => once(child, "exit", { signal }).catch(() => assert.fail("the host was not ended"))),
   );
 }
 
@@ -605,7 +675,6 @@ async function run(
     failure: outcome.ok ? null : outcome.failure.message,
     starts,
     settledMs,
-    aliveAfter: alive(),
   };
 }
 
@@ -628,7 +697,6 @@ try {
   assert.equal(neverReady.failure, NOT_STARTED);
   assert.equal(neverReady.starts, 1);
   assert.deepEqual(neverReady.settledMs, [], "a start failure was reported as statement time");
-  assert.equal(neverReady.aliveAfter, 0, "the host that never became ready was not ended");
   assert.ok(report.neverReady.elapsedMs >= START_DEADLINE_MS, "the start deadline fired early");
 
   const exitBeforeReady = await run(["-e", "process.exit(1)"], { dispose: false });
@@ -640,6 +708,28 @@ try {
   report.prewarm = prewarm;
   assert.equal(prewarm.failure, null);
   assert.equal(prewarm.starts, 1, "the statement after a prewarm started a second host");
+
+  children.length = 0;
+  let idleStarts = 0;
+  const idleSupervisor = new AgentDatabaseSupervisor({
+    spawnHost: () => {
+      idleStarts += 1;
+      return stdioHost(["--disable-warning=ExperimentalWarning", HOST]);
+    },
+    idleShutdownMs: 150,
+  });
+  const idleBefore = await select(idleSupervisor);
+  assert.equal(idleBefore.ok, true);
+  assert.equal(idleStarts, 1);
+  const firstChild = children[0];
+  assert.ok(firstChild);
+  await once(firstChild, "exit", { signal: AbortSignal.timeout(EXIT_DEADLINE_MS) });
+  const idleAfter = await select(idleSupervisor);
+  idleSupervisor.dispose();
+  await waitForExits();
+  report.idleShutdown = { starts: idleStarts, okBefore: idleBefore.ok, okAfter: idleAfter.ok };
+  assert.equal(idleAfter.ok, true, "a request after idle shutdown did not succeed");
+  assert.equal(idleStarts, 2, "a request after idle shutdown did not start a fresh host");
 
   children.length = 0;
   report.deadlines = await checkDeadlines();
@@ -713,6 +803,7 @@ try {
   };
   const OTHER_AGENT = "a table another agent created cannot";
   try {
+    report.wholeTableWrites = await checkWholeTableWrites(tables, execute);
     assert.equal(await execute("A", "CREATE TABLE item_revisions (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"), "ok");
     assert.equal(
       await execute(
@@ -723,7 +814,7 @@ try {
       "a trigger was refused",
     );
     assert.equal(await execute("A", "INSERT INTO item_revisions (body) VALUES ('a')"), "ok");
-    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b'"), /Revisions are immutable/);
+    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b' WHERE id = 1"), /Revisions are immutable/);
     assert.match(
       await execute(
         "A",
@@ -748,6 +839,7 @@ try {
     );
 
     assert.equal(await execute("B", "CREATE TABLE b_table (id INTEGER PRIMARY KEY)"), "ok");
+    await checkAddedColumns(execute, OTHER_AGENT);
     assert.equal(await execute("A", "CREATE TABLE parent (id INTEGER PRIMARY KEY)"), "ok");
     assert.equal(
       await execute(

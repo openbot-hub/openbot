@@ -1,7 +1,7 @@
-import { AVATAR_MIME_TYPES, hasImageSignature } from "@openbot/contracts/avatar-images";
+import { AVATAR_MIME_TYPES, hasImageSignature, isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { imageSizeFromBytes } from "@openbot/contracts/image-size";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
-import type { AvatarImageInput } from "@openbot/contracts/ipc";
+import { type AvatarImageInput, RUNNER_PICTURE_CHARACTERS, type RunnerPicture } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { currentText } from "./text";
 
@@ -16,30 +16,51 @@ const ENCODINGS = [
   { size: 320, quality: 0.7 },
 ] as const;
 
-type Encoding = (typeof ENCODINGS)[number];
+const RUNNER_ENCODINGS = [
+  { size: 128, quality: 0.88 },
+  { size: 96, quality: 0.76 },
+] as const;
+
+type Encoding = (typeof ENCODINGS | typeof RUNNER_ENCODINGS)[number];
+
+function checkSource(file: File): void {
+  if (!isOneOf(AVATAR_SOURCE_TYPES, file.type)) throw new Error(currentText().t("app.avatar.type"));
+  if (file.size > AVATAR_IMAGE_LIMITS.sourceBytes) throw new Error(currentText().t("app.avatar.size"));
+}
+
+export async function runnerPicture(file: File): Promise<RunnerPicture> {
+  checkSource(file);
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const encoding of RUNNER_ENCODINGS) {
+      const image = await storableAvatar(await renderAvatar(bitmap, encoding));
+      const picture = image ? avatarImageDataUrl(image) : null;
+      if (picture && picture.length <= RUNNER_PICTURE_CHARACTERS) return picture;
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error(currentText().t("app.avatar.tooLarge"));
+}
 
 export async function normalizeAvatarFile(file: File): Promise<AvatarImageInput> {
-  if (!isOneOf(AVATAR_SOURCE_TYPES, file.type)) throw new Error(currentText().t("app.avatar.type"));
-  if (file.size > AVATAR_IMAGE_LIMITS.sourceBytes) {
-    throw new Error(currentText().t("app.avatar.size"));
-  }
+  checkSource(file);
   const input = await file.arrayBuffer();
   if (isStorableAnimation(input) && (await decodesEveryFrame(input))) {
     return { mimeType: "image/webp", bytes: new Uint8Array(input) };
   }
-  const animated = hasAnimation(input) || (file.type === "image/gif" && typeof ImageDecoder !== "undefined");
+  const animated = typeof ImageDecoder !== "undefined" && (hasAnimation(input) || file.type === "image/gif");
   if (animated) {
     for (const encoding of ENCODINGS) {
       const result = await encodeAnimation(input, file.type, encoding);
-      if (result) return { mimeType: "image/webp", bytes: result };
+      if (result) return result;
     }
   } else {
     const bitmap = await createImageBitmap(file);
     try {
       for (const encoding of ENCODINGS) {
-        const image = await renderAvatar(bitmap, encoding);
-        if (image.size > AVATAR_IMAGE_LIMITS.storedBytes) continue;
-        return { mimeType: "image/webp", bytes: new Uint8Array(await image.arrayBuffer()) };
+        const image = await storableAvatar(await renderAvatar(bitmap, encoding));
+        if (image) return image;
       }
     } finally {
       bitmap.close();
@@ -48,7 +69,7 @@ export async function normalizeAvatarFile(file: File): Promise<AvatarImageInput>
   throw new Error(currentText().t("app.avatar.tooLarge"));
 }
 
-export function avatarImageDataUrl(image: AvatarImageInput): string {
+export function avatarImageDataUrl(image: AvatarImageInput): RunnerPicture {
   let binary = "";
   const chunkSize = 0x8000;
   for (let offset = 0; offset < image.bytes.length; offset += chunkSize) {
@@ -159,7 +180,13 @@ function webpAnimation(side: number) {
   };
 }
 
-async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encoding) {
+async function storableAvatar(image: Blob): Promise<AvatarImageInput | null> {
+  if (!isAvatarMimeType(image.type)) throw new Error(currentText().t("app.avatar.processFailed"));
+  if (image.size > AVATAR_IMAGE_LIMITS.storedBytes) return null;
+  return { mimeType: image.type, bytes: new Uint8Array(await image.arrayBuffer()) };
+}
+
+async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encoding): Promise<AvatarImageInput | null> {
   const source = new ImageDecoder({ type, data: input });
   try {
     await source.tracks.ready;
@@ -169,12 +196,10 @@ async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encod
       const frame = (await source.decode({ frameIndex: index })).image;
       const duration = Math.round((frame.duration ?? 0) / 1000);
       const still = await renderAvatar(frame, encoding).finally(() => frame.close());
-      if (count === 1) {
-        return still.size <= AVATAR_IMAGE_LIMITS.storedBytes ? new Uint8Array(await still.arrayBuffer()) : null;
-      }
+      if (count === 1 || still.type !== "image/webp") return await storableAvatar(still);
       if (!output.append(await still.arrayBuffer(), duration)) return null;
     }
-    return output.finish();
+    return { mimeType: "image/webp", bytes: output.finish() };
   } finally {
     source.close();
   }

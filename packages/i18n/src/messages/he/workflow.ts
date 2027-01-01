@@ -74,6 +74,7 @@ export const messages = {
   "workflow.node.stop": "עצירה",
   "workflow.node.retry": "ניסיון חוזר",
   "workflow.node.failed": "נכשל",
+  "workflow.node.failedAttempt": "נכשל · ניסיון {attempt}",
   "workflow.node.runTime": "{seconds} ש׳",
   "workflow.node.name": "שם השלב",
   "workflow.node.stepsDone": {
@@ -429,6 +430,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot לא רואה את {repository} ב-GitHub.",
   "workflow.github.alert.readOnly": "OpenBot לא יכול לשנות Issues ו-Pull requests ב-{repository}.",
   "workflow.github.alert.eventsOff": "GitHub עדיין לא שולח אירועים מ-{repository}.",
+  "workflow.github.alert.hostRemoved": "ה-OpenBot הזה הוסר מהחשבון שלך, ולכן הוא לא מקבל אירועי GitHub.",
+  "workflow.github.alert.reconnecting": "לא מגיעים עכשיו אירועים מ-{repository}. OpenBot מנסה להתחבר שוב בעצמו.",
   "workflow.github.alert.notReceiving":
     "OpenBot לא מקבל עכשיו אירועים מ-{repository}. אירועים חדשים לא יפעילו הרצות עד שהחיבור יחזור.",
   "workflow.github.alert.noEvent": "הטריגר אינו אירוע של GitHub. יש לבחור מאגר ולקחת את המספר מהקלט.",
@@ -535,6 +538,8 @@ export const messages = {
   "workflow.canvas.label": "קנבס תהליך העבודה: {name}",
   "workflow.canvas.untitled": "תהליך עבודה ללא שם",
   "workflow.canvas.opening": "פותח את תהליך העבודה…",
+  "workflow.canvas.failed.title": "לא ניתן לפתוח את תהליך העבודה הזה",
+  "workflow.canvas.failed.open": "פתיחת {name}",
   "workflow.canvas.updating": "מתעדכן…",
   "workflow.canvas.copyOf": "עותק של {name}",
   "workflow.canvas.step": "שלב",
@@ -677,6 +682,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "ביטול",
   "workflow.runs.stopRun": "עצירת {item}",
   "workflow.runs.retryRun": "ניסיון חוזר ל-{item}",
+  "workflow.runs.retriedAt": "ניסיון חוזר · {time}",
   "workflow.runs.removeQueued": "הסרת {item}",
   "workflow.runs.next": "הבא",
   "workflow.runs.stopped": "נעצר",
@@ -759,11 +765,6 @@ export const messages = {
   "workflow.canvas.deleteUndo.action": "ביטול",
   "workflow.canvas.deleteConfirm.title": "למחוק את {name}?",
   "workflow.canvas.deleteConfirm.body": "תהליך העבודה וההרצות שלו יימחקו עבור כל חבר בשרת.",
-  "workflow.canvas.none.lead": "הגדירו את השלבים פעם אחת.",
-  "workflow.canvas.none.title": "תנו לו {run}.",
-  "workflow.canvas.none.run": "לרוץ",
-  "workflow.canvas.none.trigger": "טריגר מפעיל את תהליך העבודה.",
-  "workflow.canvas.none.handoff": "כל שלב מעביר את התוצאה שלו לשלב הבא.",
   "workflow.builder.minimize": "מזעור הצ'אט של תהליך העבודה",
   "workflow.builder.expand": "הרחבת הצ'אט של תהליך העבודה",
   "workflow.builder.title": "צ'אט תהליך העבודה",
@@ -784,6 +785,9 @@ export const messages = {
   "workflow.builder.change.removed": "הוסר",
   "workflow.builder.change.linked": "חובר",
   "workflow.page.failed": "OpenBot לא הצליח לבצע את הפעולה. יש לנסות שוב.",
-  "workflow.page.needsNewerApp": "בתהליך העבודה הזה יש שלבים מ-OpenBot חדש יותר. יש לעדכן את OpenBot כדי לשנות אותו.",
+  "workflow.page.needsNewerApp":
+    "בתהליך העבודה הזה יש שלבים מ-OpenBot חדש יותר. יש לעדכן את אפליקציית OpenBot במחשב הזה כדי לשנות אותו.",
+  "workflow.page.needsReload":
+    "בתהליך העבודה הזה יש שלבים מ-OpenBot חדש יותר. יש לטעון מחדש את הדף הזה כדי לשנות אותו.",
   "workflow.page.manageOnly": "כדי לשנות את תהליך העבודה הזה, נדרשת ההרשאה ״Can manage״ בכל אחד מהסוכנים שלו.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot memerlukan waktu lebih lama dari biasanya",
   "webClient.slowLoad.body": "Periksa koneksi internet Anda, lalu muat ulang halaman.",
   "webClient.slowLoad.reload": "Muat ulang halaman",
+  "webClient.oldBrowser.title": "Browser ini terlalu lama untuk OpenBot",
+  "webClient.oldBrowser.body":
+    "Perbarui browser atau perangkat Anda, lalu buka halaman ini lagi. Jika tidak ada pembaruan, gunakan OpenBot di perangkat yang lebih baru.",
   "webClient.login.failed": "Gagal masuk.",
   "webClient.login.requestFailed": "Permintaan akun gagal.",
   "webClient.login.sessionFailed": "Gagal memeriksa sesi ini.",
@@ -48,6 +51,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} terbuka di tab lain",
   "webClient.otherTab.description": "OpenBot hanya dapat menggunakan satu tab untuk setiap server pada satu waktu.",
   "webClient.otherTab.useHere": "Gunakan di sini",
+  "webClient.identityChanged.title": "{name} memiliki identitas baru",
+  "webClient.identityChanged.description":
+    "Browser ini mengenal identitas yang berbeda untuk {name}. Ini wajar jika pemilik menyiapkan ulang server. Tanyakan kepada pemilik sebelum memercayai identitas baru ini.",
+  "webClient.identityChanged.code": "Kode identitas baru: {code}",
+  "webClient.identityChanged.trust": "Percayai identitas baru",
   "webClient.agent.modelsFailed": "Gagal memuat model server.",
   "webClient.agent.refreshFailed": "Agen dibuat, tetapi ruang kerja gagal disegarkan. Muat ulang sebelum mencoba lagi.",
   "webClient.agent.unconfirmed":
@@ -58,6 +66,10 @@ export const messages = {
     "Pengenalan ucapan belum disiapkan di server ini. Pemilik atau admin dapat memilih model di Pengaturan server → Agen → Pengenalan ucapan.",
   "webClient.voice.notUnderstood":
     "OpenBot tidak dapat memahami rekaman ini. Coba bicara lagi. Jika masalah berlanjut, pemilik atau admin server dapat memilih model lain di Pengaturan server → Agen → Pengenalan ucapan.",
+  "webClient.voice.liveTimedOut":
+    "Suara langsung GPT tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI gagal memulai suara langsung. Penyebabnya bisa akun ChatGPT server ini atau masalah di OpenAI. Coba lagi nanti atau gunakan akun ChatGPT lain di server ini.",
   "webClient.settings.preferences.title": "Preferensi",
   "webClient.settings.preferences.description": "Pilih bahasa dan suara OpenBot di browser ini.",
   "webClient.error.checkConversation": "Periksa percakapan sebelum mengirim ulang.",

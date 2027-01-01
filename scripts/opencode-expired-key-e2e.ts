@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gzipSync } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { chatFailureReason } from "../src/backend/messaging/messaging-types";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
+import { OPENCODE_GO_KEY_PLUGIN } from "../src/backend/opencode-go-key-plugin";
+import { OPENCODE_MEDIA_PROVIDER_PLUGIN } from "../src/backend/opencode-media-provider-plugin";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
 
@@ -22,7 +27,7 @@ interface LogEntry {
   envKey?: string | null;
   imageTool?: boolean | null;
   videoTool?: boolean | null;
-  plugins?: string[];
+  plugins?: (string | { package: string })[];
   sessionId?: string;
   key?: string | null;
 }
@@ -34,11 +39,20 @@ interface Report {
   noStoredKey?: { configKey: string | null; key: string | null };
   endpoint?: { baseURL: string | null; zenKey: string | null };
   authRequired?: { error: string };
-  refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
+  refusedV2?: {
+    saved: string;
+    notSaved: string;
+    refused401: string | null;
+    refused403: string | null;
+    savedGoKey: Record<string, string | null>;
+  };
+  goRefusals?: Record<string, string | null>;
   providerRefused?: { error: string; keyRefused: string };
+  configKey?: Record<"unsetReference" | "refused" | "word" | "reason" | "bareToken", string | null>;
   inheritedEnvKey?: { envKey: string | null; configKey: string | null };
   ownGoKey?: { error: string; firstMajorError: string; pluginError: string; plugins: string[] };
   endpointPlugins?: string[];
+  mediaProviderPlugins?: Record<string, number>;
   sameGoKey?: { error: string };
   storedImageRefusal?: { error: string; shown: string | null; withoutBody: string; shownWithoutBody: string | null };
   mediaTools?: {
@@ -49,6 +63,8 @@ interface Report {
     textCustomProviderKey: (boolean | null)[];
     compatibleCustomProviderKey: (boolean | null)[];
     envKeyWithoutCatalog: (boolean | null)[];
+    packedCatalogTextKey: (boolean | null)[];
+    packedCatalogMediaKey: (boolean | null)[];
     userConfigKey: (boolean | null)[];
     otherProviderKey: (boolean | null)[];
   };
@@ -86,6 +102,30 @@ function seedOpenCodeCatalog() {
   insert.run("models-dev:v3:catalog", JSON.stringify({ updatedAt: 1, digest: "d1", body: JSON.stringify(body) }));
   insert.run("models-dev:v3:catalog:meta", JSON.stringify({ updatedAt: 1, digest: "d1" }));
   catalog.close();
+}
+
+function seedPackedOpenCodeCatalog() {
+  const providers = [
+    { info: { id: "openai" }, environment: ["OPENAI_API_KEY"], models: [{ id: "image", type: "image" }] },
+    { info: { id: "deepseek" }, environment: ["DEEPSEEK_API_KEY"], models: [{ id: "m", type: "chat" }] },
+  ];
+  const base = gzipSync(JSON.stringify(providers)).toString("base64");
+  const catalog = new DatabaseSync(join(openCodeData, "opencode.db"));
+  const insert = catalog.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)");
+  insert.run("models-dev:v10:catalog", JSON.stringify({ updatedAt: 2, digest: "d2", version: 1, base }));
+  insert.run("models-dev:v10:catalog:meta", JSON.stringify({ updatedAt: 2, digest: "d2" }));
+  catalog.close();
+}
+
+function loadedPlugins(entries: readonly LogEntry[], id: string): string[] {
+  const loaded = entries.find((entry) => entry.event === "spawn")?.plugins ?? [];
+  return loaded
+    .map((plugin) => (typeof plugin === "string" ? plugin : plugin.package))
+    .filter((address) => address.endsWith(id));
+}
+
+function goKeyPlugins(entries: readonly LogEntry[]): string[] {
+  return loadedPlugins(entries, OPENCODE_GO_KEY_PLUGIN.id);
 }
 
 function open(cli: AgentCliInfo, providerStateDirectory?: string): AgentClient {
@@ -241,6 +281,20 @@ try {
     [null, null],
     "Before OpenCode stores its catalog, a provider key keeps the image and video tools as before.",
   );
+  seedPackedOpenCodeCatalog();
+  process.env.DEEPSEEK_API_KEY = "text-provider";
+  const packedCatalogTextKey = await mediaToolsOfNewProcess().finally(() => {
+    delete process.env.DEEPSEEK_API_KEY;
+  });
+  assert.deepEqual(packedCatalogTextKey, [false, false], "The packed catalog shows that a text provider has no media.");
+  process.env.OPENAI_API_KEY = "other-provider";
+  const packedCatalogMediaKey = await mediaToolsOfNewProcess().finally(() => {
+    delete process.env.OPENAI_API_KEY;
+  });
+  assert.deepEqual(packedCatalogMediaKey, [null, null], "The packed catalog keeps the tools of a media provider.");
+  const withoutPackedCatalog = new DatabaseSync(join(openCodeData, "opencode.db"));
+  withoutPackedCatalog.exec("DELETE FROM kv");
+  withoutPackedCatalog.close();
   seedOpenCodeCatalog();
 
   const userConfig = join(root, "config", "opencode", "opencode.json");
@@ -305,38 +359,77 @@ try {
   const { error: saved } = await runTurn(sixth, await startThread(sixth, { cwd: workspace }));
   assert.equal(saved, sourceText("error.provider.opencodeKeyRefused"), "A refused saved key names its fix.");
   await mkdir(openCodeData, { recursive: true });
-  const sessions = new DatabaseSync(join(openCodeData, "opencode.db"));
-  sessions.exec(
-    "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, data TEXT)",
-  );
-  const refusal = async (status: number) => {
-    const session = await startThread(sixth, { cwd: workspace });
-    const error = { type: "provider.auth", message: "refused", status, response: { body: "{}" } };
+  const refusal = async (client: AgentClient, status: number, message = "refused") => {
+    const session = await startThread(client, { cwd: workspace });
+    const error = { type: "provider.auth", message, status, response: { body: "{}" } };
+    const sessions = new DatabaseSync(join(openCodeData, "opencode.db"));
+    sessions.exec(
+      "CREATE TABLE IF NOT EXISTS session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, data TEXT)",
+    );
     const insert = sessions.prepare(
       "INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)",
     );
     insert.run(`${session}-1`, session, "user", 1, JSON.stringify({ text: "Say hi" }));
     insert.run(`${session}-2`, session, "idle", 2, JSON.stringify({ outcome: "failed", error }));
-    return (await runTurn(sixth, session)).error;
-  };
-  let refused401: string | null;
-  let refused403: string | null;
-  try {
-    refused401 = await refusal(401);
-    assert.equal(refused401, sourceText("error.provider.opencodeKeyRefused"), "A 401 names the refused key.");
-    refused403 = await refusal(403);
-    assert.equal(
-      refused403,
-      sourceText("error.provider.opencodeGoRequestRefused"),
-      "A 403 with a saved key does not ask for a new key.",
-    );
-  } finally {
     sessions.close();
-  }
+    return (await runTurn(client, session)).error;
+  };
+  const refused401 = await refusal(sixth, 401);
+  assert.equal(refused401, sourceText("error.provider.opencodeKeyRefused"), "A 401 names the refused key.");
+  const refused403 = await refusal(sixth, 403);
+  assert.equal(
+    refused403,
+    sourceText("error.provider.opencodeGoRequestRefused"),
+    "A 403 with a saved key does not ask for a new key.",
+  );
+  const noPlan =
+    "This workspace doesn't have OpenCode Go. Subscribe at https://opencode.ai/console/wrk_01K6XNQ4J5F1T0Z8W3B7C2D9EM/go, or use an API key from a workspace that has Go";
+  const withReason = (detail: string) => sourceText("error.provider.opencodeGoRefusalReason", { detail });
+  const goKey = `sk-${"a1B2".repeat(12)}`;
+  const registeredGoKey = "plain-go-key-41c7";
+  registerSecretValue(registeredGoKey);
+  const savedGoKey = {
+    noPlan: await refusal(sixth, 403, noPlan),
+    knownKey: await refusal(sixth, 403, `The key ${goKey} has no active plan.`),
+    savedKey: await refusal(sixth, 403, `The key ${registeredGoKey} has no active plan.`),
+    oneWord: await refusal(sixth, 403, "Forbidden"),
+    webPage: await refusal(sixth, 403, "<html>Blocked by the firewall</html>"),
+  };
+  assert.deepEqual(
+    savedGoKey,
+    {
+      noPlan: withReason(noPlan),
+      knownKey: withReason("The key [redacted] has no active plan."),
+      savedKey: withReason("The key [redacted] has no active plan."),
+      oneWord: sourceText("error.provider.opencodeGoRequestRefused"),
+      webPage: sourceText("error.provider.opencodeGoRequestRefused"),
+    },
+    "A 403 with a saved key shows the reason of OpenCode Go and no key (#46954).",
+  );
+  for (const shown of Object.values(savedGoKey))
+    assert.equal(
+      chatFailureReason(shown),
+      sourceText("error.provider.opencodeGoRequestRefused"),
+      "A chat app gets the fixed text, not the reason.",
+    );
+  for (const reason of ["Invalid API key.", "This API key has expired.", "Missing API key.", "Invalid credential"])
+    assert.equal(
+      chatFailureReason(withReason(reason)),
+      null,
+      "A chat app does not say that a new key cannot help when OpenCode Go refused the key.",
+    );
   await runCauseEffect(sixth.stop());
   storedKey = null;
   process.env.FAKE_AUTH_KEY = "expired-v2";
   await mkdir(openCodeData, { recursive: true });
+  const keyless = open(cli);
+  const missingKey = await refusal(keyless, 401, "Missing API key.");
+  assert.equal(
+    missingKey,
+    sourceText("error.provider.opencodeAuthRequired", { provider: "opencode-go" }),
+    "With no key, a 401 that asks for one stays the missing sign-in.",
+  );
+  await runCauseEffect(keyless.stop());
   await writeFile(
     join(openCodeData, "auth.json"),
     JSON.stringify({ "opencode-go": { type: "api", key: "expired-v2" } }),
@@ -348,8 +441,149 @@ try {
     sourceText("error.provider.opencodeAuthRequired", { provider: "opencode-go" }),
     "With no saved key, the error stays the missing sign-in.",
   );
-  report.refusedV2 = { saved, notSaved, refused401, refused403 };
+  report.refusedV2 = { saved, notSaved, refused401, refused403, savedGoKey };
+  const ownStoredGoKey = {
+    noPlan: await refusal(seventh, 403, noPlan),
+    invalidKey: await refusal(seventh, 401, "Invalid API key."),
+    secret: await refusal(seventh, 403, `The key ${goKey} has no active plan.`),
+    oneWord403: await refusal(seventh, 403, "Forbidden"),
+    oneWord401: await refusal(seventh, 401, "Unauthorized"),
+    webPage: await refusal(seventh, 403, "<html>Blocked by the firewall</html>"),
+    serverError: await refusal(seventh, 500, "The service failed."),
+  };
+  assert.equal(ownStoredGoKey.noPlan, withReason(noPlan), "A 403 shows why OpenCode Go refused (#39897).");
+  assert.equal(ownStoredGoKey.invalidKey, withReason("Invalid API key."), "A 401 shows why the key was refused.");
+  assert.equal(
+    ownStoredGoKey.secret,
+    withReason("The key [redacted] has no active plan."),
+    "The reason shows, and the key in it does not.",
+  );
+  assert.equal(ownStoredGoKey.oneWord403, sourceText("error.provider.opencodeGoRequestRefused"));
+  assert.equal(ownStoredGoKey.oneWord401, sourceText("error.provider.opencodeKeyRefused"));
+  assert.equal(ownStoredGoKey.webPage, sourceText("error.provider.opencodeGoRequestRefused"));
+  assert.equal(
+    ownStoredGoKey.serverError,
+    sourceText("error.provider.opencodeAuthRequired", { provider: "opencode-go" }),
+    "Only a 401 or a 403 proves that OpenCode Go refused the request.",
+  );
   await runCauseEffect(seventh.stop());
+  process.env.FAKE_GO_ACCESS_REASON = noPlan;
+  const planClient = open(cli);
+  const { error: goAccess } = await runTurn(planClient, await startThread(planClient, { cwd: workspace }));
+  assert.equal(goAccess, withReason(noPlan), "A plan refusal shows its reason without a technical prefix.");
+  await runCauseEffect(planClient.stop());
+  delete process.env.FAKE_GO_ACCESS_REASON;
+  report.goRefusals = { ...ownStoredGoKey, missingKey, goAccess };
+
+  const configKeyFolder = join(root, "config", "opencode");
+  const configKeyFile = join(configKeyFolder, "opencode.json");
+  const writeGlobalKey = (apiKey: string) =>
+    writeFile(configKeyFile, JSON.stringify({ provider: { anthropic: { options: { apiKey } } } }));
+  await mkdir(configKeyFolder, { recursive: true });
+  delete process.env.OPENBOT_E2E_UNSET_KEY;
+  await writeGlobalKey("{env:OPENBOT_E2E_UNSET_KEY}");
+  process.env.FAKE_PROVIDER_AUTH = "1";
+  const configKeyClient = open(cli);
+  let unsetReference: string | null;
+  let configRefused: string | null;
+  let configWord: string | null;
+  let configReason: string | null;
+  let configBareToken: string | null;
+  try {
+    unsetReference = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
+    assert.equal(
+      unsetReference,
+      sourceText("error.provider.opencodeAuthRequired", { provider: "anthropic" }),
+      "A config key that names an unset variable is no key: the chat keeps the missing sign-in (#32530).",
+    );
+    await writeFile(join(configKeyFolder, "anthropic.key"), "file-config-key\n");
+    await writeGlobalKey("{file:anthropic.key}");
+    configRefused = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
+    assert.equal(
+      configRefused,
+      sourceText("error.provider.opencodeProviderRefused", { provider: "anthropic" }),
+      "A provider key in the user's OpenCode config is a key: the chat does not say that the provider has no sign-in (#32530).",
+    );
+    await rm(configKeyFile, { force: true });
+    const projectKey = "project-config-key";
+    process.env.OPENBOT_E2E_PROJECT_KEY = projectKey;
+    await writeFile(
+      join(workspace, "opencode.json"),
+      JSON.stringify({
+        providers: {
+          anthropic: {
+            settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}", secretAccessKey: "second-secret" },
+            headers: { "x-api-key": "gateway-pass", Authorization: "Bearer gateway-token" },
+          },
+        },
+      }),
+    );
+    const refusedWith = async (status: number, message: string) => {
+      const session = await startThread(configKeyClient, { cwd: workspace });
+      const turns = new DatabaseSync(join(openCodeData, "opencode.db"));
+      try {
+        const error = { type: "provider.auth", message, status, response: { body: "{}" } };
+        turns
+          .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
+          .run(`${session}-1`, session, "idle", 1, JSON.stringify({ outcome: "failed", error }));
+      } finally {
+        turns.close();
+      }
+      return (await runTurn(configKeyClient, session)).error;
+    };
+    configWord = await refusedWith(403, "Forbidden");
+    assert.equal(
+      configWord,
+      sourceText("error.provider.opencodeProviderRefused", { provider: "anthropic" }),
+      "One word is no reason: the chat keeps the advice about the network.",
+    );
+    configReason = await refusedWith(
+      401,
+      `Your plan does not include this model.\n\nKey: ${projectKey}, header: gateway-pass, Go key: expired-v2`,
+    );
+    assert.equal(
+      configReason,
+      sourceText("error.provider.opencodeProviderRefusedReason", {
+        provider: "anthropic",
+        detail: "Your plan does not include this model. Key: [redacted], header: [redacted], Go key: [redacted]",
+      }),
+      "A key in the project's OpenCode config is a key, and the chat shows the provider's reason without the config key, its secret header or OpenCode's stored key (#32530).",
+    );
+    const authFile = join(openCodeData, "auth.json");
+    const storedSignIns = await readFile(authFile, "utf8");
+    await writeFile(
+      authFile,
+      JSON.stringify({
+        ...JSON.parse(storedSignIns),
+        "https://corp.example": { type: "wellknown", key: "CORP_TOKEN", token: "corp-sign-in" },
+      }),
+    );
+    configBareToken = await refusedWith(
+      401,
+      "The key gateway-token is not valid. Sign-in: corp-sign-in, secret: second-secret",
+    ).finally(() => writeFile(authFile, storedSignIns));
+    assert.equal(
+      configBareToken,
+      sourceText("error.provider.opencodeProviderRefusedReason", {
+        provider: "anthropic",
+        detail: "The key [redacted] is not valid. Sign-in: [redacted], secret: [redacted]",
+      }),
+      "The token of a Bearer header, an organization sign-in and another secret option are masked.",
+    );
+  } finally {
+    delete process.env.OPENBOT_E2E_PROJECT_KEY;
+    await rm(configKeyFile, { force: true });
+    await rm(join(configKeyFolder, "anthropic.key"), { force: true });
+    await rm(join(workspace, "opencode.json"), { force: true });
+  }
+  report.configKey = {
+    unsetReference,
+    refused: configRefused,
+    word: configWord,
+    reason: configReason,
+    bareToken: configBareToken,
+  };
+  await runCauseEffect(configKeyClient.stop());
 
   const database = new DatabaseSync(join(openCodeData, "opencode.db"));
   database.exec(
@@ -370,7 +604,7 @@ try {
   const keyRefusedSession = await startThread(eighth, { cwd: workspace });
   const refusedTurns = new DatabaseSync(join(openCodeData, "opencode.db"));
   try {
-    const error = { type: "provider.auth", message: "Invalid API key", status: 401, response: { body: "{}" } };
+    const error = { type: "provider.auth", message: "<none>", status: 401, response: { body: "{}" } };
     refusedTurns
       .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
       .run(`${keyRefusedSession}-1`, keyRefusedSession, "idle", 1, JSON.stringify({ outcome: "failed", error }));
@@ -381,7 +615,7 @@ try {
   assert.equal(
     keyRefused,
     sourceText("error.provider.opencodeProviderKeyRefused", { provider: "anthropic" }),
-    "A 401 for a provider with a stored key names the refused key, not the network.",
+    "A 401 with no readable reason for a provider with a stored key names the refused key, not the network.",
   );
   report.providerRefused = { error: refused, keyRefused };
   const otherKeySpawn = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "spawn").at(-1);
@@ -399,6 +633,8 @@ try {
     textCustomProviderKey,
     compatibleCustomProviderKey,
     envKeyWithoutCatalog,
+    packedCatalogTextKey,
+    packedCatalogMediaKey,
     userConfigKey,
     otherProviderKey,
   };
@@ -406,14 +642,12 @@ try {
 
   delete process.env.FAKE_PROVIDER_AUTH;
   storedKey = "fresh";
-  const inheritedKey = process.env.OPENCODE_API_KEY;
   process.env.OPENCODE_API_KEY = "old-env";
   await rm(log, { force: true });
   try {
     await startThread(open(cli), { cwd: workspace });
   } finally {
-    if (inheritedKey === undefined) delete process.env.OPENCODE_API_KEY;
-    else process.env.OPENCODE_API_KEY = inheritedKey;
+    delete process.env.OPENCODE_API_KEY;
   }
   const inheritedSpawn = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn");
   assert.equal(inheritedSpawn?.envKey, "", "With a saved key, an inherited OPENCODE_API_KEY is cleared (#15988).");
@@ -440,7 +674,7 @@ try {
   await rm(log, { force: true });
   const withPlugin = open(secondMajorCli, join(root, "provider-state"));
   const { error: pluginError } = await runTurn(withPlugin, await startThread(withPlugin, { cwd: workspace }));
-  const plugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const plugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.equal(
     plugins.length,
     1,
@@ -466,9 +700,25 @@ try {
   await rm(log, { force: true });
   await startThread(open(secondMajorCli, join(root, "provider-state")), { cwd: workspace });
   endpoints = [];
-  const endpointPlugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const endpointPlugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.deepEqual(endpointPlugins, [], "A custom provider named opencode-go keeps its own key handling.");
   report.endpointPlugins = endpointPlugins;
+
+  const mediaProviderPlugins: Record<string, number> = {};
+  for (const version of ["2.5.0", "2.5.1"]) {
+    await rm(log, { force: true });
+    const client = open({ ...cli, version }, join(root, "provider-state"));
+    await startThread(client, { cwd: workspace });
+    await runCauseEffect(client.stop());
+    const started = await readJsonl<LogEntry>(log);
+    mediaProviderPlugins[version] = loadedPlugins(started, OPENCODE_MEDIA_PROVIDER_PLUGIN.id).length;
+  }
+  assert.deepEqual(
+    mediaProviderPlugins,
+    { "2.5.0": 1, "2.5.1": 0 },
+    "Only an OpenCode that sends the provider name as text in OpenRouter image jobs gets the plugin for it (#30042).",
+  );
+  report.mediaProviderPlugins = mediaProviderPlugins;
 
   const ninth = open(secondMajorCli);
   const { error: ownGo } = await runTurn(ninth, await startThread(ninth, { cwd: workspace }));

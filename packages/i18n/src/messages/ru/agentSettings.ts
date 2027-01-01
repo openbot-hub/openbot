@@ -130,9 +130,24 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "agentSettings.backupModels.copy": "Копировать агентам с {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "agentSettings.backupModels.copyConfirm": "Копировать список",
+  "agentSettings.backupModels.copyReading": "Проверка агентов…",
+  "agentSettings.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "agentSettings.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "agentSettings.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "agentSettings.groups.brain": "Мозг",
   "agentSettings.groups.knows": "Знает",
   "agentSettings.groups.does": "Делает",
+  "agentSettings.groups.browser": "Браузер",
   "agentSettings.groups.rules": "Правила",
   "agentSettings.saveFailed": "Настройки агента не удалось сохранить.",
   "agentSettings.voice.title": "Голос",
@@ -178,6 +193,7 @@ export const messages = {
   "agentSettings.avatar.style": "Стиль аватара",
   "agentSettings.avatar.stylePlush": "Плюш",
   "agentSettings.avatar.styleFlat": "Плоский",
+  "agentSettings.avatar.styleGlow": "Сияние",
   "agentSettings.avatar.shapes": "Формы аватара",
   "agentSettings.avatar.shapeOption": "Форма {number}",
   "agentSettings.avatar.eyes": "Глаза",
@@ -202,7 +218,7 @@ export const messages = {
     "У агента полный доступ к компьютеру; он работает из своего рабочего пространства и общей папки.",
 
   "agentSettings.runtime.askNote":
-    "Агент спрашивает вас, прежде чем использовать инструмент OpenBot или опубликовать сайт, а также когда его провайдер запрашивает одобрение.",
+    "Агент спрашивает вас перед важными действиями, например перед публикацией сайта, а также когда его провайдер запрашивает одобрение.",
   "agentSettings.runtime.fullNote": "Он действует без подтверждений, кроме вопросов, которые задаёт вам.",
 
   "agentSettings.access.workspace": "Рабочее пространство",
@@ -237,7 +253,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Удалить",
   "agentSettings.deleteHistory.confirmTitle": "Удалить историю чата с {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся.",
+    "Все сообщения и файлы этого чата будут удалены из OpenBot, и агент их забудет. Это нельзя отменить. Побочные ветки, инструкции, модель, инструменты, воспоминания, рабочая папка и браузер не изменятся. OpenBot также удаляет историю, которую хранит CLI-провайдер. Часть может остаться: Codex только архивирует свои чаты, некоторые провайдеры не могут удалить свою историю, а сервер со старой версией её сохраняет.",
   "agentSettings.deleteHistory.confirm": "Удалить историю",
   "agentSettings.deleteHistory.failed": "Не удалось удалить историю.",
   "agentSettings.deleteAgent.title": "Удалить агента",
@@ -309,9 +325,21 @@ export const messages = {
   "agentSettings.automation.title": "Локальные скрипты",
   "agentSettings.automation.description":
     "Разрешить скриптам на хосте отправлять сообщения, запускать регулярные задачи, отвечать на вопросы и подтверждать или отклонять запросы на разрешение",
+  "agentSettings.automation.levelOff": "Выкл.",
+  "agentSettings.automation.levelView": "Просмотр",
+  "agentSettings.automation.levelFull": "Полный",
+  "agentSettings.automation.noteOff": "Локальные скрипты не видят этого агента и не управляют им.",
+  "agentSettings.automation.noteView":
+    "Локальные скрипты могут читать имя, аватар и статус этого агента. Они не могут отправлять сообщения, запускать регулярные задачи и подтверждать запросы.",
+  "agentSettings.automation.noteFull":
+    "Локальные скрипты могут читать статус и аватар, отправлять сообщения, запускать регулярные задачи, отвечать на вопросы и принимать или отклонять запросы.",
   "agentSettings.agentNewChat.title": "Агент начинает новые чаты",
   "agentSettings.agentNewChat.description":
     "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки. Другие агенты тоже могут начать для него новый чат.",
+  "agentSettings.autoContinue.title": "Продолжать незавершённую работу",
+  "agentSettings.autoContinue.description":
+    "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "agentSettings.compactionSize.provider": "Как у провайдера",
   "agentSettings.quickAcknowledgement.title": "Показывать план перед долгими задачами",
   "agentSettings.quickAcknowledgement.description": "Перед долгой задачей агент показывает свой план.",
   "agentSettings.emailSendWithoutAsking.title": "Отправлять письма без вопроса",
@@ -350,6 +378,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Введите адрес сервера http:// или https://.",
   "agentSettings.memorySource.bankInvalid": "Введите более короткое название банка памяти.",
   "agentSettings.memorySource.readFailed": "Не удалось прочитать настройку памяти.",
+  "agentSettings.browserComputer.label": "Выходить в интернет через мой компьютер",
+  "agentSettings.browserComputer.memberLabel": "Выходить в интернет через компьютер участника",
+  "agentSettings.browserComputer.off":
+    "Агенты выходят в интернет с сервера. Включите, чтобы все агенты на этом сервере использовали интернет-подключение этого компьютера, пока OpenBot открыт.",
+  "agentSettings.browserComputer.online":
+    "{computer} в сети. Все агенты на этом сервере выходят в интернет через него.",
+  "agentSettings.browserComputer.offline":
+    "{computer} не в сети. Агенты выходят в интернет с сервера, пока он снова не появится в сети.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Агенты выходят в интернет с сервера. Чтобы использовать свой компьютер, включите эту настройку в настольном приложении OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "У этого профиля браузера есть собственный прокси, {proxy}. Компьютер он не использует.",
+  "agentSettings.browserComputer.failed": "Подключение браузера не удалось изменить.",
   "agentSettings.browserProfile.label": "Профиль браузера",
   "agentSettings.browserProfile.shared": "Общий",
   "agentSettings.browserProfile.agent": "Только этот агент",

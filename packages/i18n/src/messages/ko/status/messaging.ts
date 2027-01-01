@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "에이전트가 오랫동안 진행되지 않아 OpenBot이 이 요청을 끝냈어요. 메시지를 다시 보내 주세요.",
   "status.messaging.noAnswer": "OpenBot이 텍스트 답변 없이 작업을 마쳤어요.",
+  "status.messaging.answerNotPosted":
+    "에이전트가 작업을 마쳤지만 OpenBot이 답변이 여기에 게시되었는지 확인하지 못했어요. 답변이 보이지 않으면 메시지를 다시 보내 주세요.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot이 이 답변이 게시되었는지 확인하지 못했어요. 상대방이 답변을 받지 못했을 수 있어요.",
   "status.messaging.noAgent":
     "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 Slack Orchestrator를 추가하세요.",
   "status.messaging.delegated": "팀원이 작업 중이에요. 답변은 여기에 올라와요.",
@@ -32,6 +36,8 @@ export const messages = {
   "status.messaging.requestInactive": "이 요청은 더 이상 유효하지 않아요.",
   "status.messaging.onlyRequester": "{user} 님만 할 수 있어요. OpenBot 호스트에서도 답변할 수 있어요.",
   "status.messaging.hostOnly": "OpenBot 호스트에서만 이 요청에 답변할 수 있어요.",
+  "status.messaging.approvalTooLong":
+    "이 요청은 너무 길어서 여기에 모두 표시할 수 없어요. 허용하려면 OpenBot 호스트의 OpenBot에서 전체 내용을 읽어 주세요.",
   "status.messaging.filesSkipped": "일부 파일을 보내지 못했어요: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Slack에서 답변하고 팀에 요청해요",
@@ -62,8 +68,9 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram에서 답변하고 팀에 요청해요",
   "status.messaging.whatsappGroupFailed": "요청을 완료하지 못했습니다.",
   "status.messaging.whatsappNoAgent":
-    "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 WhatsApp Orchestrator를 추가하세요.",
+    "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 마켓플레이스 > 앱 > WhatsApp을 열고 WhatsApp 오케스트레이터를 추가하세요.",
   "status.messaging.whatsappApprovalMenu": "승인하려면 1, 거부하려면 2로 답장하세요.",
+  "status.messaging.whatsappDenyMenu": "거부하려면 2로 답장하세요.",
   "status.messaging.whatsappStopMenu": "중지하려면 “stop”으로 답장하세요.",
   "status.messaging.whatsappQuotedMedia": "첨부 파일",
   "status.messaging.whatsappPairingCode":

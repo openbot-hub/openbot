@@ -16,6 +16,7 @@ import {
   type CrmActivityPage,
   type CrmActivityPageInput,
   type CrmActor,
+  type CrmAgentLevel,
   type CrmApplyResult,
   type CrmChange,
   type CrmCustomer,
@@ -98,10 +99,6 @@ export interface CrmCustomerRecord extends CrmCustomerText {
   revision: number;
   sourceId: string | null;
   sourceRef: string | null;
-}
-
-export interface CrmStatusRecord extends CrmStatus {
-  position: number;
 }
 
 export interface CrmPaymentRecord extends CrmPayment {
@@ -311,12 +308,11 @@ function editable(row: { source: CrmSourceKind | null }): void {
   if (row.source !== null) throw crmRefused("error.crm.sourceOwned");
 }
 
-function decodeStatus(row: DynamicRecord): CrmStatusRecord {
+function decodeStatus(row: DynamicRecord): CrmStatus {
   return {
     id: requiredStringColumn(row, "status_id"),
     label: optionalStringColumn(row, "label"),
     tone: checkedColumn(row, "tone", CRM_TONES),
-    position: requiredNumberColumn(row, "position"),
   };
 }
 
@@ -445,7 +441,7 @@ export class CrmStore {
     return decodeCrmPayment(row);
   }
 
-  status(statusId: string): CrmStatusRecord {
+  status(statusId: string): CrmStatus {
     const row = databaseRow(this.db.prepare("SELECT * FROM crm_statuses WHERE status_id = ?").get(statusId));
     if (!row) throw crmMissing("error.crm.statusMissing");
     return decodeStatus(row);
@@ -457,7 +453,7 @@ export class CrmStore {
     return decodeTag(row);
   }
 
-  statuses(): CrmStatusRecord[] {
+  statuses(): CrmStatus[] {
     return databaseRows(this.db.prepare("SELECT * FROM crm_statuses ORDER BY position, status_id").all()).map(
       decodeStatus,
     );
@@ -508,6 +504,22 @@ export class CrmStore {
     );
   }
 
+  isTrustedAgent(agentId: string): boolean {
+    return (
+      databaseRow(
+        this.db
+          .prepare("SELECT 1 AS found FROM crm_agent_access WHERE agent_id = ? AND trusted_at IS NOT NULL")
+          .get(agentId),
+      ) !== null
+    );
+  }
+
+  #agentIds(where: "" | "WHERE trusted_at IS NOT NULL"): string[] {
+    return databaseRows(
+      this.db.prepare(`SELECT agent_id FROM crm_agent_access ${where} ORDER BY granted_at, agent_id`).all(),
+    ).map((row) => requiredStringColumn(row, "agent_id"));
+  }
+
   tagIdsOf(customerId: string): string[] {
     return databaseRows(
       this.db.prepare("SELECT tag_id FROM crm_customer_tags WHERE customer_id = ?").all(customerId),
@@ -538,12 +550,11 @@ export class CrmStore {
       ];
     });
     return {
-      statuses: this.statuses().map(({ id, label, tone }) => ({ id, label, tone })),
+      statuses: this.statuses(),
       tags: this.tags(),
       privateFields: this.privateFields(),
-      agentIds: databaseRows(
-        this.db.prepare("SELECT agent_id FROM crm_agent_access ORDER BY granted_at, agent_id").all(),
-      ).map((row) => requiredStringColumn(row, "agent_id")),
+      agentIds: this.#agentIds(""),
+      trustedAgentIds: this.#agentIds("WHERE trusted_at IS NOT NULL"),
       proposals,
       sources: this.sources(),
     };
@@ -743,7 +754,7 @@ function linkedIdChange(customer: CrmCustomerRecord, patch: CrmCustomerPatch): b
   );
 }
 
-const AGENT_PENDING_PROPOSALS = 50;
+const AGENT_PENDING_PROPOSALS = 250;
 
 export class CrmWrite {
   readonly #store: CrmStore;
@@ -918,9 +929,29 @@ export class CrmWrite {
         for (const agentId of change.agentIds) insert.run(agentId, this.#at);
         return null;
       }
+      case "agent-level":
+        this.#changedAll = true;
+        this.#setAgentLevel(change.agentId, change.level);
+        return null;
       case "proposal-decide":
         throw crmRefused("error.crm.invalidChange");
     }
+  }
+
+  #setAgentLevel(agentId: string, level: CrmAgentLevel): void {
+    if (level === "none") {
+      this.#db.prepare("DELETE FROM crm_agent_access WHERE agent_id = ?").run(agentId);
+      return;
+    }
+    this.#db
+      .prepare(
+        `INSERT INTO crm_agent_access (agent_id, granted_at, trusted_at) VALUES (?, ?, ?)
+         ON CONFLICT (agent_id) DO UPDATE SET trusted_at =
+           CASE WHEN excluded.trusted_at IS NOT NULL THEN coalesce(trusted_at, excluded.trusted_at) END`,
+      )
+      .run(agentId, this.#at, level === "edit" ? this.#at : null);
+    if (this.#count("SELECT count(*) AS count FROM crm_agent_access") > CRM_LIMITS.agents)
+      throw crmRefused("error.crm.invalidChange");
   }
 
   createCustomer(input: CrmCustomerInput): string {
@@ -1280,12 +1311,7 @@ export class CrmWrite {
     if (plan.every === "once") return;
     if (this.#count("SELECT count(*) AS count FROM crm_payments WHERE plan_id = ? AND paid_at IS NULL", planId) > 0)
       return;
-    const last = optionalStringColumn(
-      databaseRow(this.#db.prepare("SELECT max(due_on) AS due_on FROM crm_payments WHERE plan_id = ?").get(planId)) ?? {
-        due_on: null,
-      },
-      "due_on",
-    );
+    const last = this.#lastPlanPeriod(planId, plan.customerId);
     const months = PERIOD_MONTHS[plan.every];
     let dueOn: string | null = null;
     for (let step = 1; ; step += 1) {
@@ -1312,6 +1338,42 @@ export class CrmWrite {
       paidAt: null,
       plan: plan.name,
     });
+  }
+
+  #lastPlanPeriod(planId: string, customerId: string): string | null {
+    const periods = this.#paymentPeriods(customerId);
+    let last: string | null = null;
+    for (const row of databaseRows(
+      this.#db.prepare("SELECT number, due_on, source_ref FROM crm_payments WHERE plan_id = ?").all(planId),
+    )) {
+      const dueOn = requiredStringColumn(row, "due_on");
+      const period = row.source_ref === null ? (periods.get(Number(row.number)) ?? dueOn) : dueOn;
+      if (last === null || period > last) last = period;
+    }
+    return last;
+  }
+
+  #paymentPeriods(customerId: string): Map<number, string> {
+    const periods = new Map<number, string>();
+    const rows = databaseRows(
+      this.#db
+        .prepare(
+          `SELECT * FROM crm_activity WHERE customer_id = ? AND kind IN ('plan-created', 'payment-created', 'payment-split')
+           ORDER BY created_at, rowid`,
+        )
+        .all(customerId),
+    );
+    for (const { kind, details } of rows.map(decodeCrmActivity)) {
+      const number = kind === "plan-created" ? details.payment : details.number;
+      if (!isNumber(number)) continue;
+      const period =
+        kind === "payment-split" ? periods.get(number) : kind === "plan-created" ? details.startsOn : details.dueOn;
+      if (!isString(period)) continue;
+      periods.set(number, period);
+      if (kind !== "payment-split" || !isString(details.numbers)) continue;
+      for (const part of details.numbers.split(", ")) periods.set(Number(part), period);
+    }
+    return periods;
   }
 
   #split(paymentId: string, parts: readonly { amountMinor: number; dueOn: string }[]): void {
@@ -1392,7 +1454,7 @@ export class CrmWrite {
     return statusId;
   }
 
-  #customStatus(statusId: string): CrmStatusRecord {
+  #customStatus(statusId: string): CrmStatus {
     if (isOneOf(CRM_BUILTIN_STATUS_IDS, statusId)) throw crmRefused("error.crm.builtinStatus");
     return this.#store.status(statusId);
   }

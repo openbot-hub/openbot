@@ -1,6 +1,11 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
-import { mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
+import {
+  type ConnectorId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  isPasswordManagerId,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
+import { mcpKeyField } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { pluginLinkText } from "@openbot/contracts/plugin-links";
 import type { AppTextKey } from "@openbot/i18n";
@@ -15,7 +20,6 @@ import {
   ConfirmDialog,
   DropdownMenu,
   Ellipsis,
-  ExternalLink,
   Item,
   ItemActions,
   ItemContent,
@@ -30,34 +34,33 @@ import {
   Plus,
   SettingsSection,
   SwitchField,
-  Text,
   Trash2,
   TriangleAlert,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { ProviderAccountRenameField } from "../../components/ProviderAccountList";
 import { type ConnectorDetail, ConnectorDetailPanel, connectorDescription } from "../connectors/ConnectorDetailPanel";
-import type { ConnectorId } from "../connectors/connectors";
 import { DangerZone, IntegrationPage, StatusPill, WizardDialog } from "../settings/IntegrationLayout";
 import type { MarketplacePluginApp } from "../settings/marketplace-plugins";
 import { AppAccessSections, AppAgentsSection } from "./MarketplaceAppAccess";
 import { AppAction } from "./MarketplaceCards";
-import { AppMark, TryCard } from "./MarketplaceParts";
+import { AppMark, InformationSection, MissingNotice, TryCard } from "./MarketplaceParts";
 import { MarketplaceXAppPage } from "./MarketplaceXAppPage";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import {
-  appSetup,
   customServerStatus,
   type MarketplaceApp,
   type MarketplaceAppAccount,
   type MarketplaceAppConnection,
   type MarketplaceAppStatus,
   type MarketplaceMacAutomation,
+  type MarketplaceServerTest,
   pluginAppSetup,
   pluginNeedsMac,
 } from "./marketplace-model";
 import { consumeAppSetup, type MarketplaceScope, serverAddress } from "./marketplace-view";
+import { NotionConnectSection } from "./NotionConnectSection";
 import { PluginIcon } from "./PluginIcon";
 
 type PluginApp = Extract<MarketplaceApp, { kind: "plugin" }>;
@@ -81,6 +84,14 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
       { label: t("plugin.link.privacyPolicy"), url: plugin().privacyPolicyUrl },
       { label: t("plugin.link.terms"), url: plugin().termsUrl },
     ].flatMap((link) => (link.url ? [{ label: link.label, url: link.url, text: pluginLinkText(link.url) }] : []));
+  const facts = () => {
+    const { creatorName, category, version } = plugin();
+    return [
+      { label: t("plugin.info.developer"), value: creatorName },
+      { label: t("plugin.info.category"), value: t(CATEGORY_LABELS[category]) },
+      ...(version ? [{ label: t("plugin.info.version"), value: version }] : []),
+    ];
+  };
   const refused = () => plugin().apps.find((app) => props.app.connections[app.id]?.signInNeeded);
   const paused = () => !refused() && plugin().apps.some((app) => props.app.connections[app.id]?.paused);
   const accountsEntry = () =>
@@ -171,11 +182,9 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
         </Show>
       }
       details={
-        <AppInformation
-          description={plugin().description}
-          developer={plugin().creatorName}
-          category={t(CATEGORY_LABELS[plugin().category])}
-          version={plugin().version}
+        <InformationSection
+          description={plugin().description || undefined}
+          facts={facts()}
           links={links()}
           onOpenUrl={(url) => model().openUrl(url)}
         />
@@ -245,6 +254,17 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
           <AppAccessSections access={held()} agents={model().agents()} rows={accessRows()} name={props.app.name} />
         )}
       </Show>
+      <Show when={plugin().slug === "notion" && model().canConnectApps() ? model().notionConnect : undefined}>
+        {(notionConnect) => (
+          <NotionConnectSection
+            connect={notionConnect()}
+            agents={model().agents()}
+            activeAgentId={model().activeAgentId()}
+            iconUrl={plugin().iconUrl}
+            onOpenUrl={(url) => model().openUrl(url)}
+          />
+        )}
+      </Show>
       <Show when={plugin().skills.length > 0}>
         <SettingsSection title={t("plugin.section.skills")}>
           <ItemGroup class="settings-modal-card">
@@ -270,6 +290,47 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
 
 const NOT_HELD: MarketplaceAppConnection = { held: false, signInNeeded: false, accounts: [], multipleAccounts: false };
 
+function createServerTest(scope: () => MarketplaceScope, id: () => string | undefined) {
+  return createMemo(() => {
+    const model = scope().model;
+    return model.canConnectApps() ? model.servers?.test(id) : undefined;
+  });
+}
+
+function ServerTestButton(props: { test: MarketplaceServerTest; disabled: boolean }) {
+  const { t } = useText();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={props.disabled}
+      loading={props.test.running()}
+      loadingLabel={t("common.connecting")}
+      onClick={() => props.test.run()}
+    >
+      {t("mcp.panel.testConnection")}
+    </Button>
+  );
+}
+
+function ServerTestResult(props: { test: MarketplaceServerTest | undefined }) {
+  return (
+    <>
+      <Show when={props.test?.message()}>
+        {(text) => (
+          <ItemDescription class="marketplace-app-reason" role="status">
+            {text()}
+          </ItemDescription>
+        )}
+      </Show>
+      <Show when={props.test?.note()}>
+        {(note) => <ItemDescription class="marketplace-app-reason">{note()}</ItemDescription>}
+      </Show>
+    </>
+  );
+}
+
 function AccountRow(props: {
   scope: MarketplaceScope;
   app: PluginApp;
@@ -282,11 +343,18 @@ function AccountRow(props: {
   const [renaming, setRenaming] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const busy = () => model().appBusy(props.app.id);
-  const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
+  const test = createServerTest(
+    () => props.scope,
+    () => props.account.id,
+  );
+  const signInAgain = async () => {
+    const current = test();
+    if (await model().reconnectApp(props.app, props.entry.id, props.account.id)) current?.clear();
+  };
   const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
   const above = () => props.account.renamable || signInNeeded();
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row marketplace-connection-row">
       <ItemMedia>
         <PluginIcon iconUrl={props.entry.iconUrl} />
       </ItemMedia>
@@ -305,9 +373,13 @@ function AccountRow(props: {
         </Show>
         <Show when={!signInNeeded()}>
           <ItemDescription>{t("mcp.status.signedIn")}</ItemDescription>
+          <ServerTestResult test={test()} />
         </Show>
       </ItemContent>
       <ItemActions>
+        <Show when={signInNeeded() ? undefined : test()}>
+          {(current) => <ServerTestButton test={current()} disabled={busy()} />}
+        </Show>
         <Show when={signInNeeded()}>
           <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
           <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={signInAgain}>
@@ -379,10 +451,16 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   const connection = () => props.app.connections[props.entry.id] ?? NOT_HELD;
   const setup = () => (connection().keySaved ? "key" : pluginAppSetup(props.entry));
   const host = () => model().appHostName ?? t("mcp.connect.thisComputer");
-  const keyField = () => {
-    const fields = mcpFlowFields(props.entry.server.auth?.find((flow) => flow.kind === "key"));
-    return (fields.find((field) => !field.optional) ?? fields[0])?.label ?? "";
+  const keyField = () => mcpKeyField(props.entry.server.auth?.find((flow) => flow.kind === "key"))?.label ?? "";
+  const test = createServerTest(
+    () => props.scope,
+    () => connection().accounts[0]?.id,
+  );
+  const reconnect = async () => {
+    const current = test();
+    if (await model().reconnectApp(props.app, props.entry.id)) current?.clear();
   };
+  const shownTest = () => (connection().held && !connection().signInNeeded ? test() : undefined);
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
       return t("marketplace.app.blocked.mac", { name: props.entry.name });
@@ -401,9 +479,9 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
           ? t("mcp.status.signedIn")
           : t("marketplace.app.setup.account", { name });
       case "key":
-        return held
-          ? t("marketplace.app.setup.keySaved", { field: keyField(), host: host() })
-          : t("marketplace.app.setup.key", { name });
+        if (!held || connection().withoutKey === "missing") return t("marketplace.app.setup.key", { name });
+        if (connection().keySaved) return t("marketplace.app.setup.keySaved", { field: keyField(), host: host() });
+        return connection().withoutKey === "signed-in" ? t("mcp.status.signedIn") : undefined;
       case "desktop":
         return held
           ? t("marketplace.app.setup.desktopConnected", { address: localAddress(props.entry) })
@@ -418,7 +496,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       case "account":
         return "provider.account.signInAgain";
       case "key":
-        return "provider.settings.changeKey";
+        return connection().withoutKey ? "provider.settings.addKey" : "provider.settings.changeKey";
       case "desktop":
         return "marketplace.app.connectAgain";
       default:
@@ -426,18 +504,25 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
     }
   };
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row marketplace-connection-row">
       <ItemMedia>
         <PluginIcon iconUrl={props.entry.iconUrl} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.entry.name}</ItemTitle>
-        <Show when={reason()} fallback={<ItemDescription>{description()}</ItemDescription>}>
+        <Show
+          when={reason()}
+          fallback={<Show when={description()}>{(text) => <ItemDescription>{text()}</ItemDescription>}</Show>}
+        >
           {(text) => <ItemDescription class="marketplace-app-reason">{text()}</ItemDescription>}
         </Show>
+        <ServerTestResult test={shownTest()} />
       </ItemContent>
-      <Show when={connection().signInNeeded || action()}>
+      <Show when={connection().signInNeeded || action() || shownTest()}>
         <ItemActions>
+          <Show when={shownTest()}>
+            {(current) => <ServerTestButton test={current()} disabled={model().appBusy(props.app.id)} />}
+          </Show>
           <Show when={connection().signInNeeded}>
             <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
           </Show>
@@ -448,7 +533,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
                 variant="outline"
                 size="sm"
                 disabled={model().appBusy(props.app.id)}
-                onClick={() => void model().reconnectApp(props.app, props.entry.id)}
+                onClick={() => void reconnect()}
               >
                 {t(label())}
               </Button>
@@ -498,99 +583,6 @@ function AutomationRow(props: { scope: MarketplaceScope; app: PluginApp; automat
   );
 }
 
-interface AppInformationLink {
-  label: string;
-  url: string;
-  text: string;
-}
-
-function AppInformation(props: {
-  description?: string | undefined;
-  developer: string;
-  category: string;
-  version?: string | undefined;
-  links: readonly AppInformationLink[];
-  onOpenUrl: (url: string) => void;
-}) {
-  const { t } = useText();
-  return (
-    <SettingsSection title={t("plugin.section.information")}>
-      <ItemGroup class="settings-modal-card">
-        <div class="integration-card-body">
-          <Show when={props.description}>
-            {(description) => (
-              <Text as="p" variant="body-sm">
-                {description()}
-              </Text>
-            )}
-          </Show>
-          <dl class="marketplace-props marketplace-info">
-            <dt>
-              <Text as="span" variant="caption" tone="muted">
-                {t("plugin.info.developer")}
-              </Text>
-            </dt>
-            <dd>
-              <Text as="span" variant="body-sm">
-                {props.developer}
-              </Text>
-            </dd>
-            <dt>
-              <Text as="span" variant="caption" tone="muted">
-                {t("plugin.info.category")}
-              </Text>
-            </dt>
-            <dd>
-              <Text as="span" variant="body-sm">
-                {props.category}
-              </Text>
-            </dd>
-            <Show when={props.version}>
-              {(version) => (
-                <>
-                  <dt>
-                    <Text as="span" variant="caption" tone="muted">
-                      {t("plugin.info.version")}
-                    </Text>
-                  </dt>
-                  <dd>
-                    <Text as="span" variant="body-sm">
-                      {version()}
-                    </Text>
-                  </dd>
-                </>
-              )}
-            </Show>
-            <For each={props.links}>
-              {(link) => (
-                <>
-                  <dt>
-                    <Text as="span" variant="caption" tone="muted">
-                      {link.label}
-                    </Text>
-                  </dt>
-                  <dd>
-                    <Button
-                      type="button"
-                      variant="link"
-                      class="marketplace-link"
-                      aria-label={`${link.label}: ${link.text}`}
-                      onClick={() => props.onOpenUrl(link.url)}
-                    >
-                      {link.text}
-                      <ExternalLink aria-hidden="true" />
-                    </Button>
-                  </dd>
-                </>
-              )}
-            </For>
-          </dl>
-        </div>
-      </ItemGroup>
-    </SettingsSection>
-  );
-}
-
 const X_WEBSITE = "https://x.com";
 
 interface ConnectorLink {
@@ -612,17 +604,6 @@ const CONNECTOR_LINKS: Readonly<Record<ConnectorId, readonly ConnectorLink[]>> =
   bitwarden: [{ label: "plugin.link.website", url: "https://bitwarden.com" }],
   protonpass: [{ label: "plugin.link.website", url: "https://proton.me/pass" }],
 };
-
-const CONNECTOR_DEVELOPER = {
-  slack: "connector.slack.title",
-  discord: "connector.discord.title",
-  telegram: "connector.telegram.title",
-  whatsapp: "connector.whatsapp.title",
-  github: "connector.github.title",
-  onepassword: "connector.onePassword.title",
-  bitwarden: "connector.bitwarden.title",
-  protonpass: "connector.protonPass.title",
-} as const satisfies Record<ConnectorId, AppTextKey>;
 
 const GITHUB_ACCESS_ROWS = [{ id: GITHUB_CONNECTOR_MCP_SERVER_ID, name: "GitHub" }];
 
@@ -649,12 +630,16 @@ function GitHubAgents(props: { scope: MarketplaceScope }) {
 function ConnectorInformation(props: { scope: MarketplaceScope; app: ConnectorApp; detail: ConnectorDetail }) {
   const { t } = useText();
   const category = () =>
-    appSetup(props.app) === "vault" ? t("marketplace.app.onePasswordCategory") : t(CATEGORY_LABELS[props.app.category]);
+    isPasswordManagerId(props.app.connector)
+      ? t("marketplace.app.onePasswordCategory")
+      : t(CATEGORY_LABELS[props.app.category]);
   return (
-    <AppInformation
-      description={connectorDescription(props.detail, t)}
-      developer={t(CONNECTOR_DEVELOPER[props.app.connector])}
-      category={category()}
+    <InformationSection
+      description={connectorDescription(props.detail, t) || undefined}
+      facts={[
+        { label: t("plugin.info.developer"), value: props.app.name },
+        { label: t("plugin.info.category"), value: category() },
+      ]}
       links={CONNECTOR_LINKS[props.app.connector].map((link) => ({
         label: t(link.label),
         url: link.url,
@@ -679,7 +664,6 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
         setBusy(false);
         if (!removed) return;
         setConfirm(false);
-        props.scope.nav.back();
       });
   };
   return (
@@ -811,10 +795,12 @@ export function MarketplaceServerPage(props: {
 export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string; setup?: boolean }) {
   const { t } = useText();
   const model = () => props.scope.model;
-  const app = () =>
+  const custom = () => props.id.startsWith("custom:");
+  const listed = () =>
     model()
       .apps()
       .find((entry) => entry.id === props.id);
+  const app = createMemo<MarketplaceApp | undefined>((shown) => listed() ?? (custom() ? shown : undefined));
   const connector = () => {
     const current = app();
     if (current?.kind !== "connector") return undefined;
@@ -825,7 +811,7 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     const current = app();
     return current?.kind === "plugin" ? current : undefined;
   };
-  const custom = () => {
+  const customApp = () => {
     const current = app();
     return current?.kind === "custom" ? current : undefined;
   };
@@ -833,6 +819,10 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     const current = app();
     return current?.kind === "x" ? current : undefined;
   };
+  const gone = createMemo(() => custom() && !listed());
+  createEffect(gone, (left) => {
+    if (left) untrack(() => props.scope.nav.back());
+  });
   onSettled(() => {
     if (untrack(() => props.setup === true && connector()?.controller.ready() === true))
       consumeAppSetup(props.scope.nav, props.id);
@@ -841,11 +831,9 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     <div class="marketplace-view marketplace-app-page">
       <Switch
         fallback={
-          <div class="marketplace-empty" role="alert">
-            <Text as="p" variant="body-sm" tone="muted">
-              {t("marketplace.plugins.missing")}
-            </Text>
-          </div>
+          <Show when={!custom()}>
+            <MissingNotice>{t("marketplace.plugins.missing")}</MissingNotice>
+          </Show>
         }
       >
         <Match when={connector()}>
@@ -864,7 +852,7 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
           )}
         </Match>
         <Match when={plugin()}>{(current) => <PluginAppPage scope={props.scope} app={current()} />}</Match>
-        <Match when={custom()}>{(current) => <CustomServerPage scope={props.scope} app={current()} />}</Match>
+        <Match when={customApp()}>{(current) => <CustomServerPage scope={props.scope} app={current()} />}</Match>
         <Match when={x()}>
           {(current) => (
             <MarketplaceXAppPage
@@ -872,10 +860,12 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
               app={current()}
               setup={props.setup === true}
               details={
-                <AppInformation
+                <InformationSection
                   description={t("marketplace.xApp.description")}
-                  developer={t("marketplace.xApp.developer")}
-                  category={t(CATEGORY_LABELS[current().category])}
+                  facts={[
+                    { label: t("plugin.info.developer"), value: t("marketplace.xApp.developer") },
+                    { label: t("plugin.info.category"), value: t(CATEGORY_LABELS[current().category]) },
+                  ]}
                   links={[{ label: t("plugin.link.website"), url: X_WEBSITE, text: pluginLinkText(X_WEBSITE) }]}
                   onOpenUrl={(url) => props.scope.model.openUrl(url)}
                 />

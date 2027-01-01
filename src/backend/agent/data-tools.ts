@@ -5,8 +5,8 @@ import { z } from "zod";
 import { AGENT_DATABASE_LIMITS } from "../agent-data/agent-database-protocol";
 import { checkAgentParameters } from "../agent-data/agent-database-rules";
 import type { AgentDatabaseQueryResult, AgentTableSummary, AgentTables } from "../agent-data/agent-tables";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { profileToolErrorMessage } from "./profile-tools";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const sql = z.string().min(1).max(AGENT_DATABASE_LIMITS.maxSqlLength);
@@ -34,7 +34,7 @@ export const DATA_TOOL_DEFINITIONS = [
   {
     name: "execute_data",
     description:
-      "Run one INSERT, UPDATE, DELETE, CREATE TABLE, or other write on the shared database. One statement per call, with values in params. Keep structured information here, not in a JSON or CSV file. Write many rows with one multi-row statement such as INSERT INTO people (name, email) VALUES (?, ?), (?, ?), not one call per row. Give each table a primary key and a UNIQUE natural key, and write with INSERT ... ON CONFLICT DO UPDATE so a repeated task updates a row instead of duplicating it. You own a table you create. Change rows of any table, but drop or alter only your own, or one with ownerDeleted true when the user asks. Transactions, ATTACH, PRAGMA and VACUUM are unavailable.",
+      "Run one SQL write (INSERT/UPDATE/DELETE/CREATE TABLE) with ? params. Batch rows in one multi-row INSERT; use primary + UNIQUE natural keys with ON CONFLICT DO UPDATE for idempotency. No transactions, ATTACH, PRAGMA, or VACUUM.",
     shape: dataStatementSchema.shape,
   },
   {

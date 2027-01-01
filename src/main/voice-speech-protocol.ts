@@ -1,10 +1,17 @@
+import type { VoiceHostProcess } from "./voice-host-process";
+
+export type VoiceSpeechEngine = "supertonic" | "pokka";
+
 export interface VoiceSpeechRequest {
   id: number;
+  engine: VoiceSpeechEngine;
   addonPath: string;
   modelDirectory: string;
   text: string;
   language: string;
   speakerId: number;
+  voiceId?: string;
+  variety?: string;
   loadOnly: boolean;
   startOfVoiceReply?: boolean;
   selectionSpeed?: number;
@@ -22,9 +29,4 @@ export type VoiceSpeechResponse =
     }
   | { id: number; error: VoiceSpeechFailure };
 
-export interface VoiceSpeechHostProcess {
-  send(request: VoiceSpeechRequest): void;
-  onResponse(listener: (response: VoiceSpeechResponse) => void): void;
-  onExit(listener: () => void): void;
-  kill(): void;
-}
+export type VoiceSpeechHostProcess = VoiceHostProcess<VoiceSpeechRequest, VoiceSpeechResponse>;

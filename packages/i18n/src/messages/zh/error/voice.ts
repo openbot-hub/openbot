@@ -36,18 +36,25 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot 无法朗读这条回复。",
   "error.voice.speech.providerRefused": "{provider} 拒绝生成音频：{reason}",
   "error.voice.recordingNotKept": "OpenBot 无法保留这段语音录音。",
-  "error.voice.live.timedOut": "Codex 实时语音未能及时启动。请重试。",
+  "error.voice.live.timedOut": "Codex 实时语音未能及时启动。检查网络连接后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.failed": "实时语音已停止：{reason}",
   "error.voice.live.disconnected": "实时语音已断开。",
   "error.voice.live.connectionLost": "实时语音连接已中断。取消麦克风静音以重新开始。",
   "error.voice.live.startFailed": "无法启动实时语音。请稍后重试，或在 设置 中关闭实时语音以用语音对话。原因：{reason}",
+  "error.voice.live.startFailedNoReason": "无法启动实时语音。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.hostFailed":
     "服务器无法启动实时语音。如果服务器使用的是旧版 OpenBot，请让所有者更新那台电脑上的 OpenBot，然后重试。或者在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.signIn": "请用 ChatGPT 账号登录 Codex 以使用实时语音。",
-  "error.voice.live.chooseAccount": "此 ChatGPT 账号无法使用实时语音。请在“设置 → 语音”中选择套餐包含语音的账号。",
-  "error.voice.live.unavailable": "OpenAI 无法启动实时语音。问题出在 OpenAI 一方。请稍后重试。",
+  "error.voice.live.chooseAccount": "OpenAI 拒绝了此 ChatGPT 账号。请选择其他账号或再次登录。",
+  "error.voice.live.unavailable":
+    "OpenAI 无法启动实时语音。原因可能是 ChatGPT 账号，也可能是 OpenAI 一方的问题。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.refused": "OpenAI 拒绝启动实时语音。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
+  "error.voice.live.signInRefused":
+    "实时语音未接受 Codex 登录。请重新登录 Codex，并确认 ChatGPT 套餐包含语音，或在 设置 中关闭实时语音以用语音对话。",
+  "error.voice.live.limited": "实时语音已达到限制。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.off": "Codex 实时语音已关闭。请在 设置 → 语音 中打开。",
+  "error.voice.layered.off": "快速语音已关闭。请在 设置 → 语音 中打开。",
+  "error.voice.layered.noModel": "快速语音仅适用于 Claude、GPT 和 Gemini 智能体。请检查此智能体的提供商是否已连接。",
   "error.voice.geminiLive.off": "Gemini 实时语音已关闭。请在 设置 → 语音 中打开。",
   "error.voice.geminiLive.serverKeyRequired":
     "该服务器没有 Gemini API 密钥。服务器所有者或管理员可以在 服务器设置 → 助手默认值 中添加。",
@@ -57,9 +64,15 @@ export const messages = {
   "error.voice.geminiLive.failed": "无法启动 Gemini 实时语音：{reason}",
   "error.voice.geminiLive.badAnswer": "Google 发送了 OpenBot 无法读取的回复。请重试。",
   "error.voice.geminiLive.connectionLost": "Gemini 实时语音连接已中断。取消麦克风静音以重新开始。",
+  "error.voice.server.routeOff": "语音服务器尚未为此设置。请检查 设置 → 语音。",
+  "error.voice.server.keyRefused": "{host} 拒绝了 API 密钥。",
+  "error.voice.server.invalidAnswer": "{host} 没有返回兼容 OpenAI 的响应。",
+  "error.voice.server.invalidAudio": "{host} 发送的音频 OpenBot 无法播放。请使用发送 WAV 的服务器。",
+  "error.voice.server.tooLarge": "{host} 的响应太大。",
   "error.voice.server.modelUnsupported":
     "{host} 无法使用 {model} 转写。请在 设置 → 语音 中为语音服务器选择其他听写模型。",
   "error.voice.server.speechModelUnsupported":
     "{host} 无法使用 {model} 朗读回复。请在 设置 → 语音 中为语音服务器选择其他朗读回复模型。",
   "error.voice.server.noModels": "{host} 没有可用于听写或朗读回复的模型。请检查地址。",
+  "error.voice.server.httpsRequired": "iOS 不允许通过 http:// 连接 {host}。请使用 https:// 地址。",
 } as const satisfies PartialTranslation<typeof source>;

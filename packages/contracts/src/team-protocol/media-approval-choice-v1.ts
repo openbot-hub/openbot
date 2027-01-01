@@ -7,14 +7,13 @@ import {
 import { isRequestId } from "../ipc-bounded-values";
 import {
   CREDITS_HOLD_ACTIONS,
+  CREDITS_HOLD_MODEL_LIMIT,
   CREDITS_HOLD_REASONS,
   type CreditsHold,
   decodeCreditsHoldResult,
-  decodeMediaApprovalRead,
   isCreditsHoldAmount,
   isCreditsHoldCalls,
   MEDIA_APPROVAL_MODEL_LIMIT,
-  type MediaApprovalRead,
 } from "../ipc-media-approval";
 import { isDynamicRecord } from "../runtime-values";
 import {
@@ -92,7 +91,7 @@ export const hold = fields(
     balance: nullable(amount),
     canEnable: boolean,
   },
-  { own: amount },
+  { own: amount, free: fields({ credits: amount, model: nullable(string(CREDITS_HOLD_MODEL_LIMIT)) }) },
 );
 
 const price = fields({
@@ -165,10 +164,6 @@ export const MEDIA_APPROVAL_CHOICE_CODECS: ReadonlyMap<string, OptionalRouteCode
   [MEDIA_APPROVAL_CHOICE_ROUTES.muted, adminRoute(fields({ muted: boolean }), empty)],
   [MEDIA_APPROVAL_CHOICE_ROUTES.mutedRead, adminRoute(empty, fields({ muted: boolean }))],
 ]);
-
-export function decodeMediaApprovalReadResponse(value: unknown): MediaApprovalRead {
-  return decodeMediaApprovalRead(value);
-}
 
 export function decodeCreditsHoldResponse(value: unknown): CreditsHold | null {
   if (!isDynamicRecord(value)) throw new Error("Invalid credits hold.");

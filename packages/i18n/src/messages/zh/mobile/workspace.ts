@@ -26,7 +26,7 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "这台主机不支持文件管理。请更新主机上的 OpenBot。",
   "mobile.workspace.error.agentUnavailableOnHost": "此主机上没有该助手。",
   "mobile.workspace.error.agentUnavailable": "此助手暂不可用。",
-  "mobile.workspace.error.formUnavailable": "此表单已不可用。",
+  "mobile.workspace.error.formUnavailable": "此表单已关闭。如果助手仍需要你的回答，请以消息形式发送。",
   "mobile.workspace.error.approvalInactive": "此请求已不在等待中。可能已由其他设备回复，或任务已停止。",
   "mobile.workspace.error.approvalOffline": "请连接到服务器后再回复此请求。",
   "mobile.workspace.alert.preferencesTitle": "无法保存聊天偏好设置",
@@ -40,6 +40,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "服务器顺序保存失败",
   "mobile.workspace.alert.serverOrderBody": "你之前的顺序已保留。请重试。",
   "mobile.workspace.error.connectFailed": "无法连接到服务器。",
-  "mobile.workspace.error.disconnectFailed": "服务器未能正常断开连接。",
   "mobile.workspace.error.queueEditRejected": "主机未接受此次编辑。",
 } as const satisfies PartialTranslation<typeof source>;

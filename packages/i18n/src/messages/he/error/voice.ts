@@ -37,21 +37,31 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot לא הצליח להקריא את התשובה.",
   "error.voice.speech.providerRefused": "{provider} סירבה ליצור את השמע: {reason}",
   "error.voice.recordingNotKept": "OpenBot לא הצליח לשמור את הקלטת הקול.",
-  "error.voice.live.timedOut": "הקול החי של Codex לא התחיל בזמן. יש לנסות שוב.",
+  "error.voice.live.timedOut":
+    "הקול החי של Codex לא התחיל בזמן. יש לבדוק את החיבור לאינטרנט ולנסות שוב, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.failed": "הקול החי נעצר: {reason}",
   "error.voice.live.disconnected": "הקול החי התנתק.",
   "error.voice.live.connectionLost": "הקול החי איבד את החיבור. בטלו את השתקת המיקרופון כדי להפעיל אותו שוב.",
   "error.voice.live.startFailed":
     "לא ניתן היה להפעיל את הקול החי. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול. סיבה: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "לא ניתן היה להפעיל את הקול החי. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.hostFailed":
     "השרת לא הצליח להפעיל את הקול החי. אם הוא מריץ גרסה ישנה של OpenBot, בקשו מהבעלים לעדכן את OpenBot במחשב הזה ואז נסו שוב. או כבו את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.signIn": "יש להתחבר ל-Codex עם חשבון ChatGPT כדי להשתמש בקול חי.",
-  "error.voice.live.chooseAccount":
-    "חשבון ChatGPT זה לא יכול להשתמש בקול חי. בהגדרות ← קול יש לבחור חשבון שהמינוי שלו כולל קול.",
-  "error.voice.live.unavailable": "OpenAI לא הצליחה להפעיל קול חי. הבעיה היא בצד של OpenAI. יש לנסות שוב מאוחר יותר.",
+  "error.voice.live.chooseAccount": "OpenAI סירבה לקבל את חשבון ChatGPT הזה. יש לבחור חשבון אחר או להתחבר מחדש.",
+  "error.voice.live.unavailable":
+    "OpenAI לא הצליחה להפעיל קול חי. הסיבה יכולה להיות חשבון ChatGPT או בעיה בצד של OpenAI. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.refused":
     "OpenAI סירבה להפעיל קול חי. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
+  "error.voice.live.signInRefused":
+    "הקול החי לא קיבל את ההתחברות ל-Codex. יש להתחבר שוב ל-Codex ולוודא שהמינוי של ChatGPT כולל קול, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
+  "error.voice.live.limited":
+    "הקול החי הגיע למגבלה. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.off": "הקול החי של Codex כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
+  "error.voice.layered.off": "הקול המהיר כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
+  "error.voice.layered.noModel":
+    "הקול המהיר פועל רק עם סוכני Claude, GPT ו-Gemini. כדאי לבדוק שהספק של הסוכן הזה מחובר.",
   "error.voice.geminiLive.off": "הקול החי של Gemini כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
   "error.voice.geminiLive.serverKeyRequired":
     "בשרת הזה אין מפתח Gemini API. הבעלים או מנהל יכולים להוסיף אותו בהגדרות השרת ← ברירות מחדל של סוכנים.",
@@ -72,4 +82,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} לא יכול להקריא תשובות עם {model}. יש לבחור מודל אחר לתשובות מוקראות לשרת הקול בהגדרות ← קול.",
   "error.voice.server.noModels": "{host} לא מציג מודלים להכתבה או לתשובות מוקראות. יש לבדוק את הכתובת.",
+  "error.voice.server.httpsRequired": "iOS לא מאפשר חיבורי http:// אל {host}. יש להשתמש בכתובת https://.",
 } as const satisfies PartialTranslation<typeof source>;

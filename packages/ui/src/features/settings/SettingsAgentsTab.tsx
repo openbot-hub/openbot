@@ -1,9 +1,14 @@
-import type {
-  AgentDefaultChoice,
-  AgentDefaultKey,
-  AgentDefaultSetting,
-  AgentDefaults,
-  ClientAgentSummary,
+import {
+  AGENT_AUTOMATION_LEVELS,
+  AGENT_DEFAULT_SETTING_KEYS,
+  type AgentAutomationLevel,
+  type AgentDefaultChoice,
+  type AgentDefaultKey,
+  type AgentDefaultSetting,
+  type AgentDefaults,
+  type ClientAgentSummary,
+  defaultAgentAutomationLevel,
+  ownAgentAutomationLevel,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -12,7 +17,6 @@ import {
   AlertDescription,
   Button,
   buttonVariants,
-  Check,
   ChevronDown,
   ChevronRight,
   DropdownMenu,
@@ -33,39 +37,40 @@ import {
   Text,
 } from "@openbot/ui";
 import { For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFaces } from "../agents/AgentFace";
 import { AutomationLimitRow } from "./AutomationLimitRow";
 import { PlanStartRow } from "./PlanStartRow";
 
 const CHOICES: AgentDefaultChoice[] = ["default", "on", "off"];
+const AUTOMATION_CHOICES: AgentDefaultChoice[] = ["default", "off", "view", "on"];
+const AUTOMATION_LEVELS: AgentAutomationLevel[] = [...AGENT_AUTOMATION_LEVELS];
 
 export type AgentDefaultsAgent = Pick<
   ClientAgentSummary,
-  "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl" | AgentDefaultKey | "busyMessageMode"
+  "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl" | AgentDefaultKey | "automationLevel" | "busyMessageMode"
 >;
 
-export const AGENT_DEFAULT_SETTINGS = [
-  {
-    key: "allowAutomation",
+const AGENT_DEFAULT_TEXT: Record<AgentDefaultSetting, { title: AppTextKey; description: AppTextKey }> = {
+  allowAutomation: {
     title: "agentSettings.automation.title",
     description: "agentSettings.automation.description",
   },
-  {
-    key: "allowNewChat",
+  allowNewChat: {
     title: "agentSettings.agentNewChat.title",
     description: "agentSettings.agentNewChat.description",
   },
-  {
-    key: "quickAcknowledgement",
+  quickAcknowledgement: {
     title: "agentSettings.quickAcknowledgement.title",
     description: "agentSettings.quickAcknowledgement.description",
   },
-  { key: "busyMessageMode", title: "settings.busyMessage.title", description: "settings.busyMessage.description" },
-] as const satisfies ReadonlyArray<{ key: AgentDefaultSetting; title: AppTextKey; description: AppTextKey }>;
+  busyMessageMode: { title: "settings.busyMessage.title", description: "settings.busyMessage.description" },
+};
 
 export function agentDefaultSettingTitle(setting: AgentDefaultSetting): AppTextKey {
-  return AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.title ?? "settings.tab.agents.title";
+  return AGENT_DEFAULT_TEXT[setting].title;
 }
 
 export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
@@ -73,47 +78,14 @@ export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefa
     if (agent.busyMessageMode === undefined) return "default";
     return agent.busyMessageMode === "steer" ? "on" : "off";
   }
+  if (setting === "allowAutomation") {
+    const level = ownAgentAutomationLevel(agent);
+    if (level === undefined) return "default";
+    return level === "full" ? "on" : level;
+  }
   const own = agent[setting];
   if (own === undefined) return "default";
   return own ? "on" : "off";
-}
-
-const FACES = 4;
-
-function AgentFaces(props: { agents: AgentDefaultsAgent[] }) {
-  const { t } = useText();
-  return (
-    <Show when={props.agents.length > 0}>
-      <span
-        class="integrations-face-stack"
-        role="img"
-        aria-label={t("settings.agentDefaults.agentList", {
-          names: props.agents.map((agent) => agent.name).join(", "),
-        })}
-      >
-        <For each={props.agents.slice(0, FACES)}>
-          {(agent) => (
-            <span class="integrations-agent-face" data-size="sm">
-              <AgentAvatar agent={agent} motion="idle" />
-            </span>
-          )}
-        </For>
-        <Show when={props.agents.length > FACES}>
-          <span class="integrations-face-more" aria-hidden="true">{`+${props.agents.length - FACES}`}</span>
-        </Show>
-      </span>
-    </Show>
-  );
-}
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
 }
 
 export interface SettingsAgentsTabProps {
@@ -121,11 +93,13 @@ export interface SettingsAgentsTabProps {
   loadFailed: boolean;
   defaults: AgentDefaults;
   steer: boolean;
+  automationLevelSupported?: boolean;
   setting: AgentDefaultSetting | null;
   scope?: "computer" | "server";
   menuMount: HTMLElement | undefined;
   onOpen: (setting: AgentDefaultSetting) => void;
   onDefaultChange: (setting: AgentDefaultSetting, on: boolean) => void;
+  onAutomationDefaultChange?: (level: AgentAutomationLevel) => void;
   onPlanStartChange: (value: number | null) => void;
   onAutomationLimitChange: (value: number) => void;
   onCommitCoAuthorChange: (on: boolean) => void;
@@ -134,11 +108,27 @@ export interface SettingsAgentsTabProps {
 
 export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
   const { t } = useText();
+  const hasAutomationLevels = () =>
+    props.automationLevelSupported === true && props.onAutomationDefaultChange !== undefined;
+  const automationDefault = () => defaultAgentAutomationLevel(props.defaults);
   const defaultOn = (setting: AgentDefaultSetting) =>
     setting === "busyMessageMode" ? props.steer : props.defaults[setting];
   const isOn = (agent: AgentDefaultsAgent, setting: AgentDefaultSetting) => {
     const choice = agentDefaultChoice(agent, setting);
+    if (setting === "allowAutomation" && hasAutomationLevels()) {
+      const effective = choice === "default" ? automationDefault() : choice === "on" ? "full" : choice;
+      return effective !== "off";
+    }
     return choice === "default" ? defaultOn(setting) : choice === "on";
+  };
+  const automationLevelLabel = (level: AgentAutomationLevel) => {
+    if (level === "view") return t("settings.agentDefaults.viewOnly");
+    if (level === "full") return t("settings.agentDefaults.full");
+    return t("settings.agentDefaults.off");
+  };
+  const defaultSummaryLabel = (setting: AgentDefaultSetting) => {
+    if (setting === "allowAutomation" && hasAutomationLevels()) return automationLevelLabel(automationDefault());
+    return valueLabel(setting, defaultOn(setting));
   };
   const valueLabel = (setting: AgentDefaultSetting, on: boolean) => {
     if (setting === "busyMessageMode")
@@ -146,11 +136,18 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
     return t(on ? "settings.agentDefaults.on" : "settings.agentDefaults.off");
   };
   const choiceLabel = (setting: AgentDefaultSetting, choice: AgentDefaultChoice) => {
+    if (setting === "allowAutomation" && hasAutomationLevels()) {
+      if (choice === "default")
+        return t("settings.agentDefaults.followDefault", { value: automationLevelLabel(automationDefault()) });
+      return automationLevelLabel(choice === "on" ? "full" : choice);
+    }
     if (choice !== "default") return valueLabel(setting, choice === "on");
     if (setting === "busyMessageMode")
       return t(props.steer ? "agentSettings.busyMessage.appDefaultSteer" : "agentSettings.busyMessage.appDefaultQueue");
     return t("settings.agentDefaults.followDefault", { value: valueLabel(setting, defaultOn(setting)) });
   };
+  const choicesFor = (setting: AgentDefaultSetting) =>
+    setting === "allowAutomation" && hasAutomationLevels() ? AUTOMATION_CHOICES : CHOICES;
 
   const loadError = () => (
     <Show when={props.loadFailed}>
@@ -165,26 +162,36 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
   const list = () => (
     <SettingsSection title={t("settings.agentDefaults.title")} description={t("settings.agentDefaults.description")}>
       <ItemGroup class="settings-modal-card">
-        <For each={AGENT_DEFAULT_SETTINGS}>
+        <For each={AGENT_DEFAULT_SETTING_KEYS}>
           {(setting) => {
-            const on = () => props.agents.filter((agent) => isOn(agent, setting.key));
+            const on = () => props.agents.filter((agent) => isOn(agent, setting));
             return (
-              <Item data-settings-row={setting.title} class="settings-modal-row integrations-hub-row">
+              <Item
+                data-settings-row={agentDefaultSettingTitle(setting)}
+                class="settings-modal-row integrations-hub-row"
+              >
                 <Button
                   type="button"
                   variant="ghost"
                   class="integrations-hub-hitarea"
-                  aria-label={t("settings.agentDefaults.open", { name: t(setting.title) })}
-                  onClick={() => props.onOpen(setting.key)}
+                  aria-label={t("settings.agentDefaults.open", { name: t(agentDefaultSettingTitle(setting)) })}
+                  onClick={() => props.onOpen(setting)}
                 />
                 <ItemContent>
-                  <ItemTitle>{t(setting.title)}</ItemTitle>
+                  <ItemTitle>{t(agentDefaultSettingTitle(setting))}</ItemTitle>
                   <ItemDescription>
-                    {t("settings.agentDefaults.value", { value: valueLabel(setting.key, defaultOn(setting.key)) })}
+                    {t("settings.agentDefaults.value", { value: defaultSummaryLabel(setting) })}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions class="integrations-hub-actions">
-                  <AgentFaces agents={on()} />
+                  <AgentFaces
+                    agents={on()}
+                    label={t("settings.agentDefaults.agentList", {
+                      names: on()
+                        .map((agent) => agent.name)
+                        .join(", "),
+                    })}
+                  />
                   <Show when={props.agents.length > 0}>
                     <Text variant="label-sm" tone="muted" class="server-roles-member-count">
                       {t("settings.agentDefaults.count", {
@@ -218,14 +225,24 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
 
   const settingPage = (setting: AgentDefaultSetting) => {
     const title = () => t(agentDefaultSettingTitle(setting));
-    const description = () =>
-      t(AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.description ?? "settings.tab.agents.description");
+    const description = () => t(AGENT_DEFAULT_TEXT[setting].description);
     const common = () => {
       const choices = props.agents.map((agent) => agentDefaultChoice(agent, setting));
       const [first] = choices;
       return first !== undefined && choices.every((choice) => choice === first) ? first : undefined;
     };
     const setAllLabel = () => t("settings.agentDefaults.setAllLabel", { setting: title() });
+    const choices = () => choicesFor(setting);
+    const defaultNote = () =>
+      setting === "allowAutomation" && hasAutomationLevels()
+        ? t(
+            automationDefault() === "off"
+              ? "agentSettings.automation.noteOff"
+              : automationDefault() === "view"
+                ? "agentSettings.automation.noteView"
+                : "agentSettings.automation.noteFull",
+          )
+        : description();
     return (
       <>
         <SettingsSection
@@ -233,12 +250,44 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
           description={t("settings.agentDefaults.defaultDescription")}
         >
           <ItemGroup class="settings-modal-card">
-            <SwitchField
-              checked={defaultOn(setting)}
-              onChange={(next) => props.onDefaultChange(setting, next)}
-              label={title()}
-              description={description()}
-            />
+            <Show
+              when={setting === "allowAutomation" && hasAutomationLevels()}
+              fallback={
+                <SwitchField
+                  checked={defaultOn(setting)}
+                  onChange={(next) => props.onDefaultChange(setting, next)}
+                  label={title()}
+                  description={description()}
+                />
+              }
+            >
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{title()}</ItemTitle>
+                  <ItemDescription>{defaultNote()}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Select<AgentAutomationLevel>
+                    options={AUTOMATION_LEVELS}
+                    value={automationDefault()}
+                    placement="bottom-end"
+                    onChange={(next) => {
+                      if (next && next !== automationDefault()) props.onAutomationDefaultChange?.(next);
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{automationLevelLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger size="sm" class="server-roles-level" aria-label={title()}>
+                      <SelectValue<AgentAutomationLevel>>
+                        {(state) => automationLevelLabel(state.selectedOption() ?? automationDefault())}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent mount={props.menuMount} />
+                  </Select>
+                </ItemActions>
+              </Item>
+            </Show>
             <Show when={setting === "quickAcknowledgement"}>
               <PlanStartRow
                 value={props.defaults.planStartAfterMs}
@@ -266,7 +315,7 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
                       aria-label={setAllLabel()}
                       value={common() ?? ""}
                       onChange={(value: string) => {
-                        const choice = CHOICES.find((item) => item === value);
+                        const choice = choices().find((item) => item === value);
                         if (!choice) return;
                         const changed = props.agents
                           .filter((agent) => agentDefaultChoice(agent, setting) !== choice)
@@ -274,7 +323,7 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
                         if (changed.length > 0) props.onChoiceChange(changed, setting, choice);
                       }}
                     >
-                      <For each={CHOICES}>
+                      <For each={choices()}>
                         {(choice) => (
                           <DropdownMenu.RadioItem value={choice} closeOnSelect>
                             <MenuMark on={common() === choice} />
@@ -302,7 +351,7 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
                     </ItemContent>
                     <ItemActions>
                       <Select<AgentDefaultChoice>
-                        options={CHOICES}
+                        options={choices()}
                         value={agentDefaultChoice(agent, setting)}
                         placement="bottom-end"
                         onChange={(choice) => {

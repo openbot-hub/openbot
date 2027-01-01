@@ -113,9 +113,23 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "כשמגבלת שימוש עוצרת את {name} אחרי שהתחיל לעבוד, {name} ממשיך באותה עבודה במודל הזמין הראשון לפי הסדר. הוא חוזר ל-{model} כשהמגבלה מסתיימת, או 10 דקות אחרי שגיאת ספק.",
+  "agentSettings.backupModels.copy": "העתקה לסוכנים עם {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "להעתיק לסוכן {count}?",
+    two: "להעתיק ל-{count} סוכנים?",
+    other: "להעתיק ל-{count} סוכנים?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "הפעולה מחליפה את מודלי הגיבוי של הסוכנים האלה ברשימה של {name}. המודל שלהם לא משתנה.",
+  "agentSettings.backupModels.copyConfirm": "העתקת הרשימה",
+  "agentSettings.backupModels.copyReading": "הסוכנים נבדקים…",
+  "agentSettings.backupModels.copyNone": "אף סוכן אחר עם {model} לא צריך את הרשימה הזו.",
+  "agentSettings.backupModels.copyUnread": "לא ניתן היה לבדוק את {names}.",
+  "agentSettings.backupModels.copyFailed": "לא ניתן היה להעתיק אל {names}: {reason}",
   "agentSettings.groups.brain": "מוח",
   "agentSettings.groups.knows": "יודע",
   "agentSettings.groups.does": "עושה",
+  "agentSettings.groups.browser": "דפדפן",
   "agentSettings.groups.rules": "כללים",
   "agentSettings.saveFailed": "לא ניתן לשמור את הגדרות הסוכן.",
   "agentSettings.voice.title": "קול",
@@ -161,6 +175,7 @@ export const messages = {
   "agentSettings.avatar.style": "סגנון אווטאר",
   "agentSettings.avatar.stylePlush": "פרווה",
   "agentSettings.avatar.styleFlat": "שטוח",
+  "agentSettings.avatar.styleGlow": "זוהר",
   "agentSettings.avatar.shapes": "צורות אווטאר",
   "agentSettings.avatar.shapeOption": "צורה {number}",
   "agentSettings.avatar.eyes": "עיניים",
@@ -183,8 +198,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "תיקיית עבודה",
   "agentSettings.runtime.notAvailable": "עדיין לא זמין",
   "agentSettings.runtime.fullAccessNote": "הסוכן פועל עם גישה מלאה למחשב מתוך סביבת העבודה שלו והתיקייה המשותפת.",
-  "agentSettings.runtime.askNote":
-    "הוא שואל אותך לפני שהוא משתמש בכלי של OpenBot או מפרסם אתר, וכשהספק שלו מבקש אישור.",
+  "agentSettings.runtime.askNote": "הוא שואל אותך לפני פעולות רגישות, כמו פרסום אתר, וכשהספק שלו מבקש אישור.",
   "agentSettings.runtime.fullNote": "הוא פועל בלי לשאול, מלבד שאלות שהוא מפנה אליך.",
 
   "agentSettings.access.workspace": "סביבת עבודה בלבד",
@@ -218,7 +232,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "מחיקה",
   "agentSettings.deleteHistory.confirmTitle": "למחוק את היסטוריית הצ'אט עם {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים.",
+    "כל ההודעות והקבצים של הצ'אט הזה יימחקו מ-OpenBot, והסוכן ישכח אותם. אי אפשר לבטל את הפעולה. שרשורים צדדיים, הוראות, מודל, כלים, זיכרונות, סביבת עבודה ודפדפן לא משתנים. OpenBot מוחק גם את ההיסטוריה שספק ה-CLI שומר. חלק ממנה עשוי להישאר: Codex רק מעביר את הצ'אטים שלו לארכיון, חלק מהספקים לא יכולים למחוק את ההיסטוריה שלהם, ושרת עם גרסה ישנה יותר שומר אותה.",
   "agentSettings.deleteHistory.confirm": "מחיקת היסטוריה",
   "agentSettings.deleteHistory.failed": "לא ניתן למחוק את ההיסטוריה.",
   "agentSettings.deleteAgent.title": "מחיקת הסוכן",
@@ -267,9 +281,21 @@ export const messages = {
   "agentSettings.automation.title": "סקריפטים מקומיים",
   "agentSettings.automation.description":
     "לאפשר לסקריפטים במארח לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות אישור",
+  "agentSettings.automation.levelOff": "כבוי",
+  "agentSettings.automation.levelView": "צפייה בלבד",
+  "agentSettings.automation.levelFull": "מלא",
+  "agentSettings.automation.noteOff": "סקריפטים מקומיים אינם יכולים לראות את הסוכן הזה או לשלוט בו.",
+  "agentSettings.automation.noteView":
+    "סקריפטים מקומיים יכולים לקרוא את השם, התמונה והמצב של הסוכן הזה. הם אינם יכולים לשלוח הודעות, להריץ שגרות או לאשר בקשות.",
+  "agentSettings.automation.noteFull":
+    "סקריפטים מקומיים יכולים לקרוא מצב ותמונה, לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות.",
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",
+  "agentSettings.autoContinue.title": "המשך עבודה שלא הושלמה",
+  "agentSettings.autoContinue.description":
+    "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
+  "agentSettings.compactionSize.provider": "כמו אצל הספק",
   "agentSettings.quickAcknowledgement.title": "הצגת התוכנית לפני משימות ארוכות",
   "agentSettings.quickAcknowledgement.description": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "agentSettings.emailSendWithoutAsking.title": "שליחת אימייל בלי לשאול",
@@ -308,6 +334,16 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "יש להזין כתובת שרת שמתחילה ב-http:// או https://.",
   "agentSettings.memorySource.bankInvalid": "יש להזין שם קצר יותר למאגר הזיכרון.",
   "agentSettings.memorySource.readFailed": "לא ניתן לקרוא את הגדרת הזיכרון.",
+  "agentSettings.browserComputer.label": "גלישה דרך המחשב שלי",
+  "agentSettings.browserComputer.memberLabel": "גלישה דרך המחשב של חבר",
+  "agentSettings.browserComputer.off":
+    "הסוכנים גולשים מהשרת. הפעילו כדי שכל הסוכנים בשרת הזה יגלשו דרך חיבור האינטרנט של המחשב הזה כל עוד OpenBot פתוח.",
+  "agentSettings.browserComputer.online": "{computer} מחובר. כל הסוכנים בשרת הזה גולשים דרכו.",
+  "agentSettings.browserComputer.offline": "{computer} לא מחובר. הסוכנים גולשים מהשרת עד שהוא יתחבר שוב.",
+  "agentSettings.browserComputer.desktopOnly":
+    "הסוכנים גולשים מהשרת. כדי להשתמש במחשב שלכם במקום זאת, הפעילו את האפשרות באפליקציית OpenBot למחשב.",
+  "agentSettings.browserComputer.ownProxy": "לפרופיל הדפדפן הזה יש פרוקסי משלו, {proxy}. הוא לא משתמש במחשב.",
+  "agentSettings.browserComputer.failed": "לא ניתן לשנות את חיבור הדפדפן.",
   "agentSettings.browserProfile.label": "פרופיל דפדפן",
   "agentSettings.browserProfile.shared": "משותף",
   "agentSettings.browserProfile.agent": "רק הסוכן הזה",

@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
+import { Effect } from "effect";
+import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -20,6 +24,8 @@ const NEON = "gemini-4-neon";
 const CARBON = "gemini-4-carbon";
 const HELIUM = "gemini-helium";
 const HYDROGEN = "gemini-4-hydrogen";
+const ORCHESTRATOR = "gemini-pro-orchestrator-neon";
+const ORCHESTRATOR_CARBON = "gemini-pro-orchestrator";
 const ALL = [NEON, CARBON, HELIUM, HYDROGEN];
 
 interface Case {
@@ -38,10 +44,27 @@ const CASES: Case[] = [
   { name: "neon-without-hydrogen", listed: [NEON, CARBON, HELIUM], model: NEON, checks: NEON, title: NEON },
 ];
 
+const FOLLOW_UP_CASES = [
+  { name: "orchestrator", model: ORCHESTRATOR, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "orchestrator-carbon", model: ORCHESTRATOR_CARBON, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "neon", model: NEON, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "carbon", model: CARBON, efforts: [NEON, CARBON, HYDROGEN], checks: CARBON, effort: "low" },
+  { name: "neon-without-effort", model: ORCHESTRATOR, efforts: [HYDROGEN], checks: ORCHESTRATOR, effort: null },
+  {
+    name: "neon-not-listed",
+    model: ORCHESTRATOR,
+    efforts: [HYDROGEN],
+    checks: ORCHESTRATOR,
+    effort: null,
+    hidden: NEON,
+  },
+];
+
 interface Prompt {
   event: string;
   kind: string;
   model: string | null;
+  effort?: string | null;
   pid?: number;
   addedAccount?: boolean;
   at?: number;
@@ -65,20 +88,28 @@ const report: {
   live: boolean;
   cases: CaseReport[];
   addedAccount?: AccountCaseReport;
+  taskAccount?: { refused: string; ranOn: string | null };
+  followUps: { name: string; model: string | null; effort: string | null; pending: number }[];
   error?: string;
 } = {
   passed: false,
   live,
   cases: [],
+  followUps: [],
 };
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-check-model-"));
 const executable = join(root, "bin", "antigravity");
 const logPath = join(root, "agent.jsonl");
+const codexExecutable = join(root, "bin", "codex");
+const codexLog = join(root, "codex.jsonl");
 
 if (!live) {
   process.env.HOME = join(root, "home");
   process.env.GEMINI_HOME = join(root, "home", ".gemini");
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  process.env.OPENBOT_CODEX_PATH = codexExecutable;
+  process.env.CODEX_HOME = join(root, "codex-home");
+  mkdirSync(process.env.CODEX_HOME, { recursive: true });
   mkdirSync(process.env.HOME, { recursive: true });
 }
 
@@ -191,6 +222,173 @@ async function runCase(entry: Case): Promise<void> {
   }
 }
 
+async function runFollowUpCase(entry: (typeof FOLLOW_UP_CASES)[number]): Promise<void> {
+  const folder = join(root, `follow-up-${entry.name}`);
+  const home = join(folder, "home");
+  mkdirSync(home, { recursive: true });
+  const sentBefore = (await readJsonl<Prompt>(logPath)).length;
+  await installFakeAgent(executable, "antigravity-check-model", {
+    FAKE_LOG: logPath,
+    FAKE_MODELS: [...ALL, ORCHESTRATOR, ORCHESTRATOR_CARBON].filter((id) => id !== entry.hidden).join(","),
+    FAKE_EFFORT_MODELS: entry.efforts.join(","),
+  });
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const store = new AgentStore(join(folder, "user-data"), home, database);
+  const member = SIGNED_OUT_CHANNEL_MEMBER_ID;
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    preferredProvider: "antigravity",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+    followUpIdleMs: 100,
+    followUpSources: {
+      active: (id) => id === member,
+      canChat: () => true,
+      soleViewer: () => true,
+      canUseConnectors: () => false,
+      mailboxes: () => [],
+      githubAvailable: () => false,
+      readMail: () => Effect.fail("unavailable"),
+      readPull: () => Effect.fail("unavailable"),
+    },
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Follow-up model",
+        description: "Checks the model of the Proactivity check.",
+        avatarSeed: "follow-up-model",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "antigravity",
+        model: entry.model,
+      }),
+    );
+    const idle = () =>
+      agents.listQueue(agent.id).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
+    await waitForProvider(`${entry.name}: the welcome turn to end`, idle, 60_000);
+    const { revision, settings } = agents.followUps.list(member);
+    agents.followUps.change(member, {
+      kind: "settings",
+      revision,
+      recent: false,
+      settings: { ...settings, enabled: true, timezone: "UTC" },
+    });
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "I will send the garden plan to Sam." }));
+    const check = await waitForProvider(
+      `${entry.name}: the Proactivity check`,
+      async () =>
+        (await readJsonl<Prompt>(logPath))
+          .slice(sentBefore)
+          .find(({ event, kind }) => event === "prompt" && kind === "follow-up"),
+      60_000,
+    );
+    await waitForProvider(
+      `${entry.name}: the messages to leave the queue`,
+      () => agents.followUps.list(member).pending === 0,
+      30_000,
+    );
+    const { model, effort = null } = check;
+    report.followUps.push({ name: entry.name, model, effort, pending: agents.followUps.list(member).pending });
+    assert.deepEqual({ model, effort }, { model: entry.checks, effort: entry.effort }, `${entry.name}: the check`);
+    const recorded = database.connection
+      .prepare("SELECT DISTINCT model FROM agent_usage_records WHERE session_id LIKE 'follow-up:%'")
+      .all()
+      .map((row) => String(row.model));
+    assert.deepEqual(recorded, [entry.checks], `${entry.name}: the recorded model of the check`);
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+  }
+}
+
+async function runTaskAccountCase(): Promise<void> {
+  const folder = join(root, "task-account");
+  const home = join(folder, "home");
+  const accountModels = join(folder, "account-models");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(accountModels, [NEON, HELIUM].join(","));
+  const sentBefore = (await readJsonl<Prompt>(logPath)).length;
+  await installFakeAgent(executable, "antigravity-check-model", {
+    FAKE_LOG: logPath,
+    FAKE_MODELS: HELIUM,
+    FAKE_ACCOUNT_MODELS_FILE: accountModels,
+  });
+  await writeFile(codexExecutable, fakeCodexProgram({ logPath: codexLog, callMark: "CODEX-CALL" }), { mode: 0o755 });
+  const accounts = new ProviderAccountStore(join(folder, "accounts.json"), join(folder, "provider-accounts"));
+  await runCauseEffect(accounts.load());
+  const account = await runCauseEffect(accounts.create("antigravity"));
+  assert.ok(account);
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const store = new AgentStore(join(folder, "user-data"), home, database);
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    providerAccounts: accounts,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity" && provider !== "codex"),
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    await waitForProvider(
+      "the account to list the model",
+      () =>
+        agents
+          .getStatus()
+          .providers?.find((row) => row.id === "antigravity")
+          ?.accounts?.find((row) => row.id === account.id)
+          ?.models?.some((model) => model.id === NEON),
+      30_000,
+    );
+    const caller = await runCauseEffect(
+      agents.createAgent({
+        name: "Caller",
+        description: "Caller",
+        avatarSeed: "caller",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "codex",
+        model: "gpt-6-luna",
+      }),
+    );
+    const startTask = async (providerAccountId?: string) => {
+      const answers = () =>
+        readJsonLines<unknown>(codexLog)
+          .map((entry) => JSON.stringify(entry))
+          .filter((line) => line.includes("contentItems"));
+      const answered = answers().length;
+      const call = { __tool: "start_task", title: "Plan", brief: "Hello.", provider: "antigravity", model: NEON };
+      const text = `CODEX-CALL <<ARGS${JSON.stringify({ ...call, ...(providerAccountId ? { providerAccountId } : {}) })}ARGS>>`;
+      await runCauseEffect(agents.sendMessage({ agentId: caller.id, text }));
+      return waitForProvider("the answer of start_task", () => answers()[answered], 30_000);
+    };
+    const refused = await startTask();
+    assert.ok(refused.includes(`antigravity (${account.id})`), `start_task names the Gemini account: ${refused}`);
+    assert.equal(agents.listTasks(caller.id).tasks.length, 0, "OpenBot does not choose a Gemini account by itself");
+    await startTask(account.id);
+    const prompt = await waitForProvider(
+      "the task to run",
+      async () =>
+        (await readJsonl<Prompt>(logPath))
+          .slice(sentBefore)
+          .find(({ event, kind }) => event === "prompt" && kind === "chat"),
+      30_000,
+    );
+    assert.deepEqual(
+      { model: prompt.model, addedAccount: prompt.addedAccount },
+      { model: NEON, addedAccount: true },
+      "the task runs on the named Gemini account",
+    );
+    report.taskAccount = { refused, ranOn: prompt.model };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+  }
+}
+
 async function runAccountCase(): Promise<void> {
   const folder = join(root, "added-account");
   const home = join(folder, "home");
@@ -229,14 +427,7 @@ async function runAccountCase(): Promise<void> {
   };
   let app = await startApp();
   const log = () => readJsonl<Prompt>(logPath);
-  const alive = (entry: Prompt) => {
-    try {
-      process.kill(entry.pid ?? 0, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const alive = (entry: Prompt) => isProcessAlive(entry.pid ?? 0);
   const idle = (agentId: string) =>
     app.listQueue(agentId).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
   const say = async (agentId: string) => {
@@ -351,6 +542,8 @@ async function runAccountCase(): Promise<void> {
 }
 
 try {
+  if (!live) for (const entry of FOLLOW_UP_CASES) await runFollowUpCase(entry);
+  if (!live) await runTaskAccountCase();
   if (!live) await runAccountCase();
   for (const entry of live ? CASES.slice(0, 1) : CASES) await runCase(entry);
   report.passed = true;

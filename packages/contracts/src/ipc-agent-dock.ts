@@ -190,6 +190,7 @@ export interface AgentDockChat {
   takeover: AgentDockTakeover | null;
   usageLimit: AgentDockUsageLimit | null;
   files?: boolean;
+  loadFailed?: boolean;
 }
 
 export interface AgentDockResult {
@@ -312,9 +313,9 @@ export type AgentDockAction =
       attachmentDraftIds?: string[];
       clientMessageId: string;
     }
-  | { type: "open-agent"; serverId: string; agentId: string }
+  | { type: "open-agent"; serverId: string; agentId: string; threadId?: string }
   | { type: "open-browser-takeover"; serverId: string; agentId: string; tabId: string }
-  | { type: "open-channel"; serverId: string; channelId: string }
+  | { type: "open-channel"; serverId: string; channelId: string; threadId?: string }
   | { type: "open-window"; serverId: string; agentId: string }
   | {
       type: "respond-approval";
@@ -403,6 +404,7 @@ export function isAgentDockAction(value: unknown): value is AgentDockAction {
     case "move":
       return isSeatRef(value.seat) && (value.before === null || isSeatRef(value.before));
     case "open-agent":
+      return isIdentifier(value.agentId) && (value.threadId === undefined || isIdentifier(value.threadId));
     case "open-window":
     case "new-thread":
       return isIdentifier(value.agentId);
@@ -423,7 +425,7 @@ export function isAgentDockAction(value: unknown): value is AgentDockAction {
     case "open-browser-takeover":
       return isIdentifier(value.agentId) && isIdentifier(value.tabId);
     case "open-channel":
-      return isIdentifier(value.channelId);
+      return isIdentifier(value.channelId) && (value.threadId === undefined || isIdentifier(value.threadId));
     case "respond-approval":
       return (
         isIdentifier(value.agentId) &&
@@ -631,7 +633,8 @@ function isChat(value: unknown): value is AgentDockChat {
     (value.prompt === null || isPrompt(value.prompt)) &&
     (value.takeover === null || isTakeover(value.takeover)) &&
     (value.usageLimit === null || isUsageLimit(value.usageLimit)) &&
-    (value.files === undefined || isBoolean(value.files))
+    (value.files === undefined || isBoolean(value.files)) &&
+    (value.loadFailed === undefined || isBoolean(value.loadFailed))
   );
 }
 
@@ -751,7 +754,7 @@ export function isAgentDockMessage(value: unknown): value is AgentDockMessage {
     (value.senderMember === null || isConversationMessageSender(value.senderMember)) &&
     isOneOf(["text", "error"] as const, value.kind) &&
     isBoundedString(value.body, INPUT_LIMITS.messageText) &&
-    isList(value.attachments, INPUT_LIMITS.attachments, isAttachmentSummary) &&
+    isList(value.attachments, INPUT_LIMITS.messageAttachments, isAttachmentSummary) &&
     (value.visual === undefined || isBoolean(value.visual)) &&
     (value.streaming === undefined || isBoolean(value.streaming))
   );

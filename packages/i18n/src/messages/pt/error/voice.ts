@@ -41,22 +41,31 @@ export const messages = {
   "error.voice.speech.failed": "O OpenBot não conseguiu ler a resposta em voz alta.",
   "error.voice.speech.providerRefused": "{provider} recusou-se a criar o áudio: {reason}",
   "error.voice.recordingNotKept": "O OpenBot não conseguiu guardar a gravação de voz.",
-  "error.voice.live.timedOut": "A voz ao vivo do Codex não começou a tempo. Tente novamente.",
+  "error.voice.live.timedOut":
+    "A voz ao vivo do Codex não começou a tempo. Verifique a conexão com a internet e tente novamente, ou desative a voz ao vivo em Configurações para falar por voz.",
   "error.voice.live.failed": "A voz ao vivo parou: {reason}",
   "error.voice.live.disconnected": "A voz ao vivo foi desligada.",
   "error.voice.live.connectionLost": "A voz ao vivo perdeu a conexão. Ative o microfone para iniciá-la de novo.",
   "error.voice.live.startFailed":
     "Não foi possível iniciar a voz ao vivo. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz. Motivo: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Não foi possível iniciar a voz ao vivo. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.hostFailed":
     "O servidor não conseguiu iniciar a voz ao vivo. Se ele usar uma versão antiga do OpenBot, peça ao proprietário para atualizar o OpenBot nesse computador e tente novamente. Ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.signIn": "Inicie sessão no Codex com a sua conta ChatGPT para usar a voz ao vivo.",
-  "error.voice.live.chooseAccount":
-    "Esta conta ChatGPT não pode usar a voz ao vivo. Em Definições → Voz, escolha uma conta cujo plano inclua voz.",
+  "error.voice.live.chooseAccount": "A OpenAI recusou esta conta ChatGPT. Escolha outra ou entre novamente.",
   "error.voice.live.unavailable":
-    "A OpenAI não conseguiu iniciar a voz ao vivo. O problema é da OpenAI. Tente novamente mais tarde.",
+    "A OpenAI não conseguiu iniciar a voz ao vivo. A causa pode ser a conta ChatGPT ou um problema da OpenAI. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.refused":
     "A OpenAI recusou iniciar a voz ao vivo. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
+  "error.voice.live.signInRefused":
+    "A voz ao vivo não aceitou a sessão do Codex. Inicie sessão no Codex novamente e verifique se o plano do ChatGPT inclui voz, ou desative a voz ao vivo em Definições para falar por voz.",
+  "error.voice.live.limited":
+    "A voz ao vivo atingiu um limite. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.off": "A voz ao vivo do Codex está desativada. Ative-a em Definições → Voz.",
+  "error.voice.layered.off": "A voz rápida está desativada. Ative-a em Configurações → Voz.",
+  "error.voice.layered.noModel":
+    "A voz rápida funciona apenas com agentes Claude, GPT e Gemini. Verifique se o provedor deste agente está conectado.",
   "error.voice.geminiLive.off": "A voz ao vivo do Gemini está desativada. Ative-a em Configurações → Voz.",
   "error.voice.geminiLive.serverKeyRequired":
     "Este servidor não tem uma chave de API do Gemini. O proprietário ou um administrador a adiciona em Configurações do servidor → Padrões dos agentes.",
@@ -67,9 +76,16 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "O Google enviou uma resposta que o OpenBot não consegue ler. Tente novamente.",
   "error.voice.geminiLive.connectionLost":
     "A voz ao vivo do Gemini perdeu a conexão. Ative o microfone para iniciá-la de novo.",
+  "error.voice.server.routeOff": "O servidor de voz não está configurado para isso. Verifique Definições → Voz.",
+  "error.voice.server.keyRefused": "{host} recusou a chave de API.",
+  "error.voice.server.invalidAnswer": "{host} não enviou uma resposta compatível com a OpenAI.",
+  "error.voice.server.invalidAudio":
+    "{host} enviou um áudio que o OpenBot não consegue reproduzir. Use um servidor que envie WAV.",
+  "error.voice.server.tooLarge": "A resposta de {host} é grande demais.",
   "error.voice.server.modelUnsupported":
     "{host} não consegue transcrever com {model}. Em Definições → Voz, escolha outro modelo de ditado para o servidor de voz.",
   "error.voice.server.speechModelUnsupported":
     "{host} não consegue ler as respostas em voz alta com {model}. Em Definições → Voz, escolha outro modelo de respostas faladas para o servidor de voz.",
   "error.voice.server.noModels": "{host} não tem modelos para ditado ou respostas faladas. Verifique o endereço.",
+  "error.voice.server.httpsRequired": "O iOS não permite conexões http:// com {host}. Use um endereço https://.",
 } as const satisfies PartialTranslation<typeof source>;

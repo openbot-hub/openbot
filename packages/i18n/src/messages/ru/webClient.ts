@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot загружается дольше обычного",
   "webClient.slowLoad.body": "Проверьте подключение к интернету, затем перезагрузите страницу.",
   "webClient.slowLoad.reload": "Перезагрузить",
+  "webClient.oldBrowser.title": "Этот браузер слишком старый для OpenBot",
+  "webClient.oldBrowser.body":
+    "Обновите браузер или устройство, затем снова откройте эту страницу. Если обновления нет, используйте OpenBot на более новом устройстве.",
   "webClient.login.failed": "Войти не удалось.",
   "webClient.login.requestFailed": "Запрос к аккаунту не выполнен.",
   "webClient.login.sessionFailed": "Не удалось проверить этот сеанс.",
@@ -34,7 +37,7 @@ export const messages = {
   "webClient.connect.stepInstall": "Установите OpenBot на компьютер и откройте его.",
   "webClient.connect.stepSignIn": "Войдите по электронной почте.",
   "webClient.connect.stepRemote":
-    "В OpenBot откройте Настройки сервера > Участники и включите Опубликовать этот сервер.",
+    "В OpenBot откройте Параметры сервера > Участники и включите «Сделать этот сервер публичным».",
   "webClient.notice.download": "Загрузить OpenBot",
   "webClient.notice.createServer": "Создать облачный сервер",
   "webClient.notice.join": "Присоединиться по приглашению",
@@ -42,6 +45,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} открыт в другой вкладке",
   "webClient.otherTab.description": "OpenBot может использовать сервер только в одной вкладке одновременно.",
   "webClient.otherTab.useHere": "Использовать здесь",
+  "webClient.identityChanged.title": "У {name} новый идентификатор",
+  "webClient.identityChanged.description":
+    "Этот браузер знает другой идентификатор сервера {name}. Так бывает, когда владелец заново настраивает сервер. Спросите владельца, прежде чем доверять новому идентификатору.",
+  "webClient.identityChanged.code": "Код нового идентификатора: {code}",
+  "webClient.identityChanged.trust": "Доверять новому",
   "webClient.agent.modelsFailed": "Не удалось загрузить модели сервера.",
   "webClient.agent.refreshFailed":
     "Агент создан, но рабочее пространство не обновилось. Перезагрузите страницу, прежде чем повторять.",
@@ -53,6 +61,10 @@ export const messages = {
     "Распознавание речи не настроено на этом сервере. Владелец или администратор может выбрать модель в разделе Настройки сервера → Агенты → Распознавание речи.",
   "webClient.voice.notUnderstood":
     "OpenBot не удалось разобрать эту запись. Скажите ещё раз. Если это повторяется, владелец или администратор этого сервера может выбрать другую модель в разделе Настройки сервера → Агенты → Распознавание речи.",
+  "webClient.voice.liveTimedOut":
+    "Живой голос GPT не запустился вовремя. Проверьте подключение к интернету и попробуйте ещё раз.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI не удалось запустить живой голос. Причиной может быть аккаунт ChatGPT этого сервера или проблема на стороне OpenAI. Повторите попытку позже или используйте на этом сервере другой аккаунт ChatGPT.",
   "webClient.settings.preferences.title": "Параметры",
   "webClient.settings.preferences.description": "Выберите язык и звуки OpenBot для этого браузера.",
   "webClient.error.checkConversation": "Прежде чем отправлять снова, проверьте диалог.",

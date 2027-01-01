@@ -25,6 +25,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Gaya avatar",
   "mobile.agent.appearance.stylePlush": "Boneka",
   "mobile.agent.appearance.styleFlat": "Datar",
+  "mobile.agent.appearance.look": "Tampilan",
   "mobile.agent.appearance.styleHeading": "Gaya",
   "mobile.agent.appearance.shape": "Bentuk",
   "mobile.agent.appearance.shapeOption": "Bentuk {number}",
@@ -78,6 +79,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} menggunakan {size}",
   "mobile.agent.files.chatsBySize": "Obrolan menurut ukuran",
   "mobile.agent.files.fileCount": { other: "{count} file" },
+  "mobile.agent.files.fileCountMore": { other: "{count}+ file" },
   "mobile.agent.files.messageCount": { other: "{count} pesan" },
   "mobile.agent.files.files": "File",
   "mobile.agent.files.empty": "File yang Anda kirim ke {name} dan file buatannya muncul di sini.",
@@ -98,7 +100,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Gagal membuka foto ini. Coba lagi.",
   "mobile.agent.photo.change": "Ganti foto",
   "mobile.agent.photo.add": "Tambahkan foto",
-  "mobile.agent.photo.remove": "Hapus foto",
   "mobile.agent.usage.oneYear": "1 tahun",
   "mobile.agent.usage.custom": "Khusus",
   "mobile.agent.usage.days": { other: "{count} hari" },
@@ -147,6 +148,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Tambahkan memori",
   "mobile.agent.info.routinePaused": "Dijeda",
   "mobile.agent.info.noRoutines": "Belum ada rutinitas.",
+  "mobile.agent.info.webhooksForAdmins": "Hanya pemilik server atau admin yang melihat rutinitas webhook.",
   "mobile.agent.info.addRoutine": "Tambahkan rutinitas",
   "mobile.agent.info.skillsUnsupported": "Host ini tidak mendukung keahlian. Perbarui OpenBot di host.",
   "mobile.agent.info.noSkills": "Belum ada keahlian.",
@@ -233,13 +235,15 @@ export const messages = {
   "mobile.agent.webhook.secret": "Rahasia penandatanganan",
   "mobile.agent.webhook.secretHidden": "Rahasia penandatanganan, disembunyikan",
   "mobile.agent.webhook.secretOnce": "Salin rahasia ini sekarang. Rahasia tidak akan ditampilkan lagi.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "mobile.agent.webhook.copySecret": "Salin rahasia",
   "mobile.agent.webhook.secretUrl": "URL dengan rahasia",
   "mobile.agent.webhook.copySecretUrl": "Salin URL dengan rahasia",
   "mobile.agent.webhook.secretUrlHint":
     "Berikan URL ini kepada pengirim yang tidak dapat membuat tanda tangan OpenBot, seperti Tally atau Gumroad. URL ini menerima isi permintaan berupa JSON apa pun atau data formulir.",
   "mobile.agent.webhook.copyFailed": "Gagal menyalin. Coba lagi.",
-  "mobile.agent.webhook.rotate": "Buat ulang rahasia penandatanganan",
+  "mobile.agent.webhook.newSecret": "Buat baru",
   "mobile.agent.webhook.events": "Peristiwa",
   "mobile.agent.webhook.filterEvents": "Filter peristiwa",
   "mobile.agent.webhook.eventsAll": "Semua peristiwa",
@@ -256,6 +260,15 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Berikan rahasia",
   "mobile.agent.webhook.giveFailed": "Gagal memberikan rahasia penandatanganan kepada agen. Coba lagi.",
   "mobile.agent.webhook.given": "{name} sudah menerima rahasia penandatanganan baru.",
+  "mobile.agent.webhook.verifyNotion": "Verifikasi webhook Notion",
+  "mobile.agent.webhook.notionWaiting": "Menunggu Notion… Buat langganan webhook di Notion dengan endpoint di atas.",
+  "mobile.agent.webhook.notionReady":
+    "Tempel token ini di Notion untuk verifikasi. OpenBot menyimpannya sebagai rahasia penandatanganan.",
+  "mobile.agent.webhook.notionToken": "Token verifikasi Notion",
+  "mobile.agent.webhook.copyNotionToken": "Salin token verifikasi",
+  "mobile.agent.webhook.notionFailed": "Tidak dapat memulai verifikasi Notion.",
+  "mobile.agent.webhook.notionExpired": "Waktu verifikasi habis. Mulai lagi untuk menunggu Notion.",
+  "mobile.agent.webhook.notionCancel": "Batalkan verifikasi",
   "mobile.agent.webhook.activity": "Aktivitas",
   "mobile.agent.webhook.activityFailed": "Gagal memuat aktivitas. Coba lagi.",
   "mobile.agent.webhook.activity.ignored": "Diabaikan",
@@ -290,9 +303,15 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Bulan yang tidak memiliki tanggal {day} dilewati.",
   "mobile.agent.record.cronHint":
     "Lima kolom: menit, jam, tanggal dalam bulan, bulan, dan hari dalam minggu. Misalnya, 0 9 * * 1-5 berjalan pukul 09.00 pada hari kerja.",
-  "mobile.agent.record.intervalMinutes": "Setiap {amount} menit",
-  "mobile.agent.record.intervalHours": "Setiap {amount} jam",
-  "mobile.agent.record.intervalDays": "Setiap {amount} hari",
+  "mobile.agent.record.intervalMinutes": {
+    other: "Setiap {count} menit",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "Setiap {count} jam",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "Setiap {count} hari",
+  },
   "mobile.agent.record.intervalFirstRun": "Jadwal pertama: {start}",
   "mobile.agent.record.intervalStarted": "Dimulai: {start}",
   "mobile.agent.record.problem.invalidDate": "Tanggal ini tidak ada di bulan ini.",
@@ -305,6 +324,7 @@ export const messages = {
   "mobile.agent.record.minute": "Menit",
   "mobile.agent.record.timeZone": "Zona waktu",
   "mobile.agent.record.missedPolicy": "Jika server mati pada waktu yang dijadwalkan",
+  "mobile.agent.record.missedPolicyBusy": "Jika server mati atau sibuk pada waktu yang dijadwalkan",
   "mobile.agent.record.missedPolicy.skip": "Lewati pelaksanaan ini",
   "mobile.agent.record.missedPolicy.runOnce": "Jalankan sekali saat server aktif kembali",
   "mobile.agent.record.checkScript": "Skrip pemeriksaan",
@@ -349,7 +369,9 @@ export const messages = {
   "mobile.agent.advanced.title": "Lanjutan",
   "mobile.agent.runtime.unavailable": "Tidak tersedia",
   "mobile.agent.runtime.updateToUse": "Perbarui OpenBot untuk menggunakan {name}",
-  "mobile.agent.runtime.hostDefault": "Bawaan host",
+  "mobile.agent.runtime.hostDefault": "Bawaan server",
+  "mobile.agent.runtime.useHostDefault": "Gunakan bawaan server",
+  "mobile.agent.runtime.hostDefaultUnknown": "Perbarui OpenBot di server untuk melihat bawaannya di sini.",
   "mobile.agent.runtime.provider": "Penyedia",
   "mobile.agent.runtime.customProvider": "Khusus",
   "mobile.agent.runtime.account": "Akun",
@@ -383,7 +405,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Batas {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Direset {time}",
   "mobile.agent.runtime.pendingWait":
-    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu.",
+    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu. Selama pekerjaan latar belakang, model saat ini menjawabnya.",
   "mobile.agent.runtime.keepCurrent": "Pertahankan model saat ini",
   "mobile.agent.access.title": "Akses",
   "mobile.agent.access.label": "Akses agen",
@@ -394,7 +416,7 @@ export const messages = {
     "Mode Turbo aktif di host ini sehingga setiap agen memberikan persetujuan otomatis.",
   "mobile.agent.access.workspaceNote": "Agen bekerja di ruang kerjanya dan di folder bersama di host.",
   "mobile.agent.access.askNote":
-    "Agen meminta izin Anda sebelum menggunakan alat OpenBot atau memublikasikan situs, serta saat penyedianya meminta persetujuan.",
+    "Agen meminta izin Anda sebelum tindakan sensitif, seperti memublikasikan situs, serta saat penyedianya meminta persetujuan.",
   "mobile.agent.access.fullNote": "Agen bertindak tanpa meminta izin, kecuali saat mengajukan pertanyaan kepada Anda.",
   "mobile.agent.access.fullTitle": "Beri agen ini akses penuh?",
   "mobile.agent.access.askTitle": "Izinkan agen ini bekerja di luar ruang kerjanya?",
@@ -411,6 +433,12 @@ export const messages = {
   "mobile.agent.host.automation": "Skrip lokal",
   "mobile.agent.host.automationFooter":
     "Izinkan skrip di host mengirim pesan, menjalankan rutinitas, menjawab pertanyaan, serta menyetujui atau menolak permintaan",
+  "mobile.agent.host.automationOff": "Nonaktif",
+  "mobile.agent.host.automationView": "Hanya lihat",
+  "mobile.agent.host.automationFull": "Penuh",
+  "mobile.agent.host.automationFooterOff": "Skrip lokal tidak dapat melihat atau mengontrol agen ini.",
+  "mobile.agent.host.automationFooterView":
+    "Skrip lokal dapat membaca nama, avatar, dan status agen ini. Skrip tidak dapat mengirim pesan, menjalankan rutinitas, atau menyetujui permintaan.",
   "mobile.agent.host.failed": "Gagal mengubah pengaturan ini.",
   "mobile.agent.host.unsupported": "Host ini tidak dapat mengubah pengaturan ini dari perangkat jarak jauh.",
   "mobile.agent.backupModels.title": "Model cadangan",
@@ -442,6 +470,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Jika batas penggunaan menghentikan {name} setelah mulai bekerja, {name} melanjutkan pekerjaan yang sama dengan model pertama yang tersedia sesuai urutan. Agen kembali ke {model} saat batas direset atau 10 menit setelah kesalahan penyedia.",
+  "mobile.agent.backupModels.copy": "Salin ke agen dengan {model}",
+  "mobile.agent.backupModels.copyTitle": { other: "Salin ke {count} agen?" },
+  "mobile.agent.backupModels.copyDescription":
+    "Ini mengganti model cadangan agen-agen ini dengan daftar {name}. Model utama mereka tidak berubah.",
+  "mobile.agent.backupModels.copyConfirm": "Salin daftar",
+  "mobile.agent.backupModels.copyReading": "Memeriksa agen…",
+  "mobile.agent.backupModels.copyNone": "Tidak ada agen lain dengan {model} yang memerlukan daftar ini.",
+  "mobile.agent.backupModels.copyUnread": "Tidak dapat memeriksa {names}.",
+  "mobile.agent.backupModels.copyFailed": "Tidak dapat menyalin ke {names}: {reason}",
   "mobile.agent.busyMessage.label": "Saat bekerja",
   "mobile.agent.busyMessage.footer":
     "Tentukan apa yang terjadi jika pesan Anda atau agen lain tiba saat agen bekerja. Antrean menyimpan pesan hingga giliran berakhir. Arahkan memberikan pesan kepada agen saat giliran masih berlangsung. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
@@ -456,6 +493,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Bawaan ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} menjalankan satu giliran pada satu waktu. Utas agen ini saling menunggu.",
+  "mobile.agent.browserComputer.label": "Jelajahi lewat komputer saya",
+  "mobile.agent.browserComputer.memberLabel": "Jelajahi lewat komputer anggota",
+  "mobile.agent.browserComputer.online":
+    "{computer} sedang online. Semua agen di server ini menjelajah lewat komputer tersebut.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} sedang offline. Agen menjelajah dari server sampai komputer itu online lagi.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agen menjelajah dari server. Untuk memakai komputer Anda, aktifkan ini di aplikasi desktop OpenBot.",
+  "mobile.agent.browserComputer.failed": "Gagal mengubah koneksi browser.",
   "mobile.agent.browserProfile.label": "Profil browser",
   "mobile.agent.browserProfile.shared": "Bersama",
   "mobile.agent.browserProfile.own": "Hanya agen ini",
@@ -470,6 +516,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "Kirim email tanpa bertanya",
   "mobile.agent.emailSend.footer":
     "Agen mengirim email dari akun Anda tanpa kartu konfirmasi. Anda dapat melihat tiap email yang dikirim di obrolan.",
+  "mobile.agent.autoContinue.label": "Lanjutkan pekerjaan yang belum selesai",
+  "mobile.agent.autoContinue.footer":
+    "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
+  "mobile.agent.compactionSize.provider": "Sama dengan penyedia",
   "mobile.agent.planCard.label": "Tampilkan rencana sebelum tugas panjang",
   "mobile.agent.planCard.footer":
     "Sebelum tugas panjang, agen menampilkan rencananya. Agen mulai setelah 10 detik atau saat Anda menekan Mulai.",
@@ -602,7 +652,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} token",
   "mobile.agent.usage.noDailyCost": "Tidak ada perkiraan biaya harian untuk rentang ini.",
   "mobile.agent.usage.noDailyTokens": "Tidak ada penggunaan token harian yang tercatat dalam rentang ini.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} token · {cost} · {sessions} sesi",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} token · {cost} · {sessions} sesi",
+  },
   "mobile.agent.usage.selectDay": "Pilih hari untuk melihat totalnya.",
   "mobile.agent.usage.tryOtherRange": "Coba rentang tanggal lain untuk melihat aktivitas sebelumnya.",
   "mobile.agent.usage.activity": "Aktivitas",
@@ -680,7 +732,7 @@ export const messages = {
   "mobile.agent.add.create": "Buat agen",
   "mobile.agent.add.creating": "Membuat…",
   "mobile.agent.form.name": "Nama",
-  "mobile.agent.add.namePlaceholder": "Beri nama agen Anda",
+  "mobile.agent.add.namePlaceholder": "Perencana perjalanan",
   "mobile.agent.add.descriptionLabel": "Apa yang perlu dibantu agen ini?",
   "mobile.agent.add.descriptionPlaceholder":
     "Merencanakan perjalanan, membandingkan pilihan, atau membantu pekerjaan sehari-hari.",
@@ -689,6 +741,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Buka Penyedia untuk menyiapkannya, lalu buat agen lagi.",
   "mobile.agent.add.providerSetupAsk": "Minta pemilik server menyiapkannya, lalu coba lagi.",
   "mobile.agent.add.openProviders": "Buka Penyedia",
+  "mobile.agent.add.connecting": "Menghubungkan ke {server}. OpenBot akan membuat agen setelah terhubung.",
+  "mobile.agent.add.otherProvider": "{unavailable} belum siap di server ini. Agen ini akan menggunakan {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Tidak ada penyedia yang siap di server ini. Masuk ke salah satunya, atau gunakan model gratis.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Tidak ada penyedia yang siap di server ini. Minta pemilik server untuk menyiapkannya.",
+  "mobile.agent.add.useFreeModel": "Gunakan model gratis",
+  "mobile.agent.add.useOther": "Gunakan {provider}",
+  "mobile.agent.add.useOtherHint": "Anda dapat menggunakan {provider} untuk agen ini sekarang.",
   "mobile.agent.edit.loading": "Memuat agen…",
   "mobile.agent.edit.gone": "Agen ini tidak lagi tersedia di host ini.",
   "mobile.agent.edit.failed": "OpenBot gagal memperbarui agen ini.",
@@ -821,6 +882,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude menjawab lebih cepat, tetapi biaya tiap token lebih tinggi. Dengan langganan Claude, mode cepat selalu memakai kredit penggunaan meski kuota paket Anda masih tersedia.",
   "mobile.agent.fastMode.confirm": "Aktifkan",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Menggunakan OpenAI Daybreak pada model yang didukung untuk akun ini. Perubahan berlaku pada giliran berikutnya.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Padatkan konteks",
   "mobile.agent.compact.compacting": "Memulai pemadatan…",
   "mobile.agent.compact.footer": "Penyedia mempersingkat konteks obrolan ini. Pesan tetap ada.",
@@ -834,7 +901,7 @@ export const messages = {
     "Pesan dalam obrolan ini dihapus dan agen melupakannya. Konfigurasinya tetap sama.",
   "mobile.agent.deleteHistory.confirmTitle": "Hapus riwayat obrolan dengan {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
+    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "mobile.agent.deleteHistory.confirm": "Hapus riwayat",
   "mobile.agent.deleteHistory.failed": "Gagal menghapus riwayat",
   "mobile.agent.deleteHistory.failedBody": "Host gagal menghapus riwayat.",

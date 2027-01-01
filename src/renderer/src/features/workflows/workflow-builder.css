@@ -210,6 +210,10 @@
   inset-inline-start: 0;
 }
 
+.wfb-panel:has(> .wfb-drop) iframe {
+  pointer-events: none;
+}
+
 .wfb-panel .wfb-drop {
   --wfb-drop-radius: calc(var(--openbot-radius-bubble) - var(--openbot-space-2));
   inset: var(--openbot-space-2);
@@ -326,6 +330,11 @@
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   text-align: center;
+}
+
+.wfb-failure {
+  color: var(--openbot-danger-text);
+  overflow-wrap: anywhere;
 }
 
 .wfb-kind.wfn-menu-icon {

@@ -6,7 +6,6 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolResultSchema,
   ElicitRequestSchema,
@@ -32,46 +31,39 @@ import {
   type McpToolCaller,
   marketplaceAppStatus,
   mcpFallbackRunsServer,
+  mcpServerNotForAgent,
   mcpServersFromGateway,
   mcpToolCallResponse,
+  searchSignIns,
 } from "../src/backend/agent/mcp-tools";
+import {
+  type MissingChatTools,
+  type MissingChatToolsNote,
+  namesMissingTool,
+} from "../src/backend/agent/missing-chat-tools";
+import { namesInSearch } from "../src/backend/agent/tool-catalog";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpFormAnswer } from "../src/backend/mcp-approval-relay";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
+import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
+import type { StdioMcpForms } from "../src/backend/mcp-stdio-forms";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
 const HEADER_SECRET = "header-secret-2c8d40";
+let toolDescriptionEdition: string | null = "first";
+let toolSchemaKeysReversed = false;
 
 type Mode = "open" | "sign-in" | "key" | "guarded";
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
 
 async function body(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -133,7 +125,11 @@ async function mcpServer(mode: Mode): Promise<{ url: string; close: () => Promis
           },
         });
       if (message.method === "tools/list") {
-        const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
+        const tool = (name: string) => ({
+          name,
+          description: toolDescriptionEdition === null ? null : `${name} (${toolDescriptionEdition} edition)`,
+          inputSchema: toolSchemaKeysReversed ? { properties: {}, type: "object" } : { type: "object", properties: {} },
+        });
         return json(response, 200, {
           jsonrpc: "2.0",
           id: message.id,
@@ -212,12 +208,21 @@ async function closedUrl(): Promise<string> {
 }
 
 interface ToolAnswer {
+  inThisChat?: string;
   status?: string;
   error?: string;
   toolCount?: number;
   tools?: string[];
   server?: { signedIn?: boolean };
-  servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; forYou?: boolean }>;
+  servers?: Array<{
+    name: string;
+    headerNames?: string[];
+    builtIn?: boolean;
+    serverLink?: string;
+    forYou?: boolean;
+    signedIn?: boolean;
+    usesSavedKey?: boolean;
+  }>;
   enabled?: boolean;
   removed?: boolean;
   setupSteps?: string[];
@@ -235,6 +240,7 @@ interface Call {
   signInCards: string[];
   added: string[];
   removed: string[];
+  chatNote?: MissingChatToolsNote | null;
 }
 
 interface LateServerBehavior {
@@ -249,8 +255,6 @@ interface LateServerBehavior {
 }
 
 interface LateStdioStartReport {
-  sessions: number;
-  processesBeforeCalls: number;
   failures: string[];
   alwaysStarted: string[];
 }
@@ -281,7 +285,7 @@ const answers = {
 const receive = (message) => {
   if (!message.method) {
     const id = elicited.get(message.id);
-    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result.action }] } });
+    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result?.action ?? message.error.message }] } });
     return;
   }
   log({ method: message.method, name: message.params?.name });
@@ -291,9 +295,10 @@ const receive = (message) => {
   }
   if (message.id === undefined) return;
   if (message.params?.name === "ask") {
-    elicited.set("ask", message.id);
+    const form = "ask-" + message.id;
+    elicited.set(form, message.id);
     const requestedSchema = { type: "object", properties: {} };
-    return send({ id: "ask", method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
+    return send({ id: form, method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
   }
   if (message.params?.name === "exit") process.exit(4);
   if (message.params?.name === "login") {
@@ -324,13 +329,27 @@ const lateServerRuns = (pid: number) => {
   }
 };
 
-async function waitUntil(what: string, ready: () => boolean): Promise<void> {
-  const deadline = performance.now() + 10_000;
-  while (!ready()) {
-    assert.ok(performance.now() < deadline, `timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+const waitUntil = (what: string, ready: () => boolean) => waitFor(what, ready, 10_000, 10);
+
+const stdioServerSource = (name: string, textExpression: string) => `let buffer = "";
+let calls = 0;
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
+    const message = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    if (message.id === undefined) continue;
+    const result =
+      message.method === "initialize"
+        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: ${JSON.stringify(name)}, version: "1" } }
+        : message.method === "tools/call"
+          ? { content: [{ type: "text", text: ${textExpression} }] }
+          : {};
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
   }
-}
+});
+`;
 
 async function lateServer(folder: string, name: string) {
   const program = join(folder, "late-mcp-server.mjs");
@@ -348,7 +367,14 @@ async function lateServer(folder: string, name: string) {
       .map((line) => JSON.parse(line));
   const pids = () => events().flatMap(({ pid, started }) => (started ? [pid] : []));
   const session = async (
-    options: { secret?: string; roots?: boolean; lateStartLimitMs?: number; args?: string[] } = {},
+    options: {
+      secret?: string;
+      roots?: boolean;
+      lateStartLimitMs?: number;
+      args?: string[];
+      forms?: StdioMcpForms;
+      onRefreshFailed?: () => void;
+    } = {},
   ) => {
     const relay = await runCauseEffect(
       startStdioMcpRelay({
@@ -362,6 +388,8 @@ async function lateServer(folder: string, name: string) {
         },
         cwd: folder,
         ...(options.lateStartLimitMs ? { lateStartLimitMs: options.lateStartLimitMs } : {}),
+        ...(options.forms ? { forms: options.forms } : {}),
+        onRefreshFailed: options.onRefreshFailed,
       }),
     );
     const client = new Client(
@@ -569,6 +597,37 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await waitUntil("a change of the tools arrives after its call ended", () => leftCallSession.listChanges.length === 1);
   await leftCallSession.stop();
 
+  const old = await lateServer(folder, "old");
+  await old.learn();
+  await old.behave({ tools: ["read", "write"], delayMs: 300 });
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 61 * 60_000;
+  const notKept = await old.session();
+  assert.deepEqual(notKept.tools, ["read", "write"], "an agent that takes no old list waits for the server");
+  await notKept.stop();
+  performance.now = () => now() + 122 * 60_000;
+  await old.behave({ tools: ["read"], delayMs: 300 });
+  let failedRefreshes = 0;
+  const onRefreshFailed = () => {
+    failedRefreshes += 1;
+  };
+  const refreshed = await old.session({ onRefreshFailed });
+  assert.deepEqual(refreshed.tools, ["read", "write"], "an old list shows at once");
+  await waitUntil("the server starts with no call", () => old.pids().length === 3);
+  await waitUntil("the change of an old list arrives", () => refreshed.listChanges.length === 1);
+  assert.equal(await refreshed.relay.connected?.(), true);
+  assert.equal((await refreshed.call("read")).name, "read");
+  assert.equal(old.pids().length, 3, "the call uses the server that started");
+  await refreshed.stop();
+  performance.now = () => now() + 183 * 60_000;
+  await old.behave({ crash: true });
+  const lost = await old.session({ onRefreshFailed });
+  assert.equal(failedRefreshes, 0);
+  await waitUntil("the failed start is reported", () => failedRefreshes === 1);
+  assert.equal(await lost.relay.connected?.(), false);
+  await lost.stop();
+  performance.now = now;
+
   const again = await lateServer(folder, "again");
   await again.learn();
   const reconnecting = await again.session();
@@ -600,7 +659,69 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await capabilities.learn();
   await capabilities.learn({ roots: true });
   assert.equal(capabilities.pids().length, 2, "another client capability starts the server");
-  return { sessions: 5, processesBeforeCalls: 0, failures, alwaysStarted };
+  return { failures, alwaysStarted };
+}
+
+async function checkServerForms(folder: string): Promise<string[]> {
+  const asked: string[] = [];
+  let answer: McpFormAnswer | null | "wait" | "fail" = { action: "accept", content: {} };
+  const forms = (limitMs: number): StdioMcpForms => ({
+    limitMs,
+    ask: ({ tool, message }, signal) => {
+      asked.push(`${tool}: ${message}`);
+      if (answer === "fail") throw new Error("The card was not saved.");
+      if (answer !== "wait") return Effect.succeed(answer);
+      return Effect.callback((resume) => {
+        const close = () => resume(Effect.succeed({ action: "cancel", content: null }));
+        if (signal.aborted) close();
+        else signal.addEventListener("abort", close, { once: true });
+      });
+    },
+  });
+  const closed = "closed before the user answered";
+  const nobody = sourceText("error.backend.mcpApprovalNobodyAnswers");
+  const server = await lateServer(folder, "forms");
+  const session = await server.session({ forms: forms(60_000) });
+  const direct = async () => JSON.stringify(await session.client.callTool({ name: "ask", arguments: {} }));
+  const hidden = async (startedAt?: number) =>
+    JSON.stringify(await runCauseEffect(session.relay.callTool("ask", {}, startedAt)));
+  for (const call of [direct, hidden]) {
+    answer = { action: "accept", content: {} };
+    assert.match(await call(), /"text":"accept"/u, "OpenBot answers the server, not the client");
+    answer = { action: "decline", content: null };
+    assert.match(await call(), /"text":"decline"/u);
+    answer = null;
+    const refused = await call();
+    assert.ok(refused.includes(nobody), "a form that nobody can answer ends at once");
+    assert.equal(refused.split(nobody).length, 2, "the agent reads the reason one time");
+    answer = "fail";
+    const broken = await call();
+    assert.ok(broken.includes(sourceText("error.backend.mcpApprovalUnavailable")), "a failed card ends the wait");
+  }
+  const shown = asked.length;
+  assert.deepEqual([...new Set(asked)], ["ask: Continue?"]);
+  const late = await hidden(Date.now() - 61_000);
+  assert.ok(late.includes('"text":"cancel"') && late.includes(closed), "the limit counts from the start of the call");
+  assert.equal(asked.length, shown, "a call that is over its limit shows no form");
+
+  answer = "wait";
+  const stopped = new AbortController();
+  const left = session.client.callTool({ name: "ask", arguments: {} }, undefined, { signal: stopped.signal });
+  await waitUntil("the form is open", () => asked.length === shown + 1);
+  assert.match(await hidden(), /cannot tell which call/u, "two open calls get no form");
+  assert.doesNotMatch(JSON.stringify(await session.client.callTool({ name: "read", arguments: {} })), /approv/u);
+  stopped.abort();
+  await assert.rejects(left);
+  answer = { action: "accept", content: {} };
+  assert.match(await direct(), /"text":"accept"/u, "a stopped call does not block the next form");
+  await session.stop();
+
+  answer = "wait";
+  const short = await server.session({ forms: forms(500) });
+  const expired = JSON.stringify(await short.client.callTool({ name: "ask", arguments: {} }));
+  assert.ok(expired.includes('"text":"cancel"') && expired.includes(closed), "an open form closes at the limit");
+  await short.stop();
+  return asked;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
@@ -614,13 +735,25 @@ const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
 const calls: Call[] = [];
 let refreshes = 0;
 let keysFromPerson = true;
+let whileApprovalWaits = () => {};
 const report: {
   passed: boolean;
   calls: Call[];
   refreshes: number;
   failures: string[];
   relayedStdio?: { pid: string; calls: number };
+  notForAgent?: string | null;
+  descriptionChange?: {
+    firstTest: number;
+    sameTest: number;
+    changedTest: number;
+    sameAgain: number;
+    reorderedTest: number;
+    nullDescriptionTest: number;
+    codexHeaders: Array<string | null>;
+  };
   lateStdioStart?: LateStdioStartReport;
+  serverForms?: string[];
 } = {
   passed: false,
   calls,
@@ -653,11 +786,13 @@ try {
     approved = true,
     using = tools,
     inAgentTask = false,
+    inMcpTask = false,
   ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
     const added: string[] = [];
     const removed: string[] = [];
+    let chatNote: MissingChatToolsNote | null = null;
     const response = await runCauseEffect(
       handleMcpServerTool(using, {
         tool,
@@ -667,6 +802,7 @@ try {
         approve: (reason) =>
           Effect.sync(() => {
             approvals.push(reason);
+            whileApprovalWaits();
             return approved;
           }),
         keysFromPerson: () => Effect.succeed(keysFromPerson),
@@ -675,6 +811,11 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        personReads: !inAgentTask,
+        toolsChecked: (_server, note) => {
+          chatNote = note;
+        },
+        inMcpTask,
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -697,14 +838,21 @@ try {
       signInCards,
       added,
       removed,
+      chatNote,
     };
     calls.push(entry);
     return entry;
   };
-  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
+  const appStatus = async (
+    name: string,
+    appId: string,
+    app: MarketplaceAppServer,
+    using = tools,
+    inMcpTask = false,
+  ) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a" }, (config) =>
+      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a", inMcpTask }, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -760,6 +908,35 @@ try {
   assert.equal(signIn.result.status, "needs_sign_in");
   assert.deepEqual(signIn.signInCards, [row("calendar")?.id]);
   assert.deepEqual(signIn.added, [row("calendar")?.id], "a new server names the person who added it");
+
+  const calendarRow = row("calendar");
+  assert.ok(calendarRow);
+  const foundInSearch = async (searched: string, name: string, url: string) => {
+    const params: DynamicToolCallParams = {
+      threadId: "chat-a",
+      turnId: "turn-a",
+      callId: "search",
+      namespace: "openbot",
+      tool: "tool_search",
+      arguments: { query: searched },
+    };
+    if (!namesInSearch(params, [name]).includes(name)) return [];
+    return runCauseEffect(searchSignIns(tools, [{ ...calendarRow, name, url }]));
+  };
+  const [otherService] = await foundInSearch("connect OpenAI Dot", "Dot", calendarRow.url);
+  assert.equal(otherService?.status, "check_service");
+  assert.match(
+    otherService.next,
+    /^A match by name is not a match of the service\. The saved Dot belongs to 127\.0\.0\.1:/,
+  );
+  const [sameName] = await foundInSearch(
+    "localhost events",
+    "Localhost",
+    calendarRow.url.replace("127.0.0.1", "localhost"),
+  );
+  assert.equal(sameName?.status, "check_service");
+  assert.match(sameName.next, /^The saved Localhost is localhost:/);
+  assert.deepEqual(await foundInSearch("calendar events", "Dot", calendarRow.url), []);
 
   const taskSignIn = await call(
     "a task that the agent started asks for the Sign in card and names the main chat",
@@ -891,7 +1068,22 @@ try {
   const listed = await call("list shows no secret", "list_mcp_servers", {});
   const crmListed = listed.result.servers?.find((entry) => entry.name === "crm");
   assert.deepEqual(crmListed?.headerNames, ["Authorization"]);
+  assert.equal(crmListed?.usesSavedKey, true, "A server with a saved key shows that it uses the key.");
+  assert.equal(crmListed?.signedIn, undefined, "A server with a saved key does not show that it is signed out.");
+  const docsListed = listed.result.servers?.find((entry) => entry.name === "docs");
+  assert.equal(docsListed?.signedIn, false, "A server with no key header and no sign-in shows that it is signed out.");
+  assert.equal(docsListed?.usesSavedKey, undefined);
   assert.equal(crmListed?.forYou, true, "A server with no selected agents goes to every agent.");
+
+  const linkUrls = ["http://127.0.0.1:28418/link/host-peer/mcp", "https://example.com/link/host-peer/mcp"];
+  for (const [index, url] of linkUrls.entries())
+    store.save({ ...(row("crm") ?? crm), id: "", name: `Link ${index}`, url, headers: [] });
+  const linksListed = await call("list tells which server is a linked OpenBot server", "list_mcp_servers", {});
+  const linkNote = (name: string) => linksListed.result.servers?.find((entry) => entry.name === name)?.serverLink;
+  assert.match(linkNote("Link 0") ?? "", /another OpenBot server/);
+  assert.equal(linkNote("Link 1"), undefined, "Another address with the same path is not a server link.");
+  assert.equal(linkNote("crm"), undefined);
+  for (const index of linkUrls.keys()) store.remove(row(`Link ${index}`)?.id ?? "");
 
   const crmId = row("crm")?.id;
   const limited = mcpServersFromGateway(gateway, undefined, undefined, (mcpServerId, agentId) =>
@@ -907,14 +1099,117 @@ try {
   const forYou = Object.fromEntries((limitedListed.result.servers ?? []).map((entry) => [entry.name, entry.forYou]));
   assert.equal(forYou.crm, false);
   assert.equal(forYou.docs, true);
+  const notForAgentText = mcpServerNotForAgent(limited, "agent-a", "crm.search");
+  assert.equal(
+    notForAgentText,
+    "The app crm is not on for this agent. The user can choose the agents that can use it in Marketplace, Apps, crm, Agents.",
+  );
+  assert.equal(mcpServerNotForAgent(limited, "agent-b", "crm.search"), null, "an agent that has the app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "docs.search"), null, "an app that is on for the agent");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "unknown.search"), null, "an unknown app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "crm."), null, "no tool name");
+  const unreadable = mcpServersFromGateway(
+    gateway,
+    undefined,
+    undefined,
+    () => false,
+    undefined,
+    () => false,
+  );
+  assert.equal(mcpServerNotForAgent(unreadable, "agent-a", "crm.search"), null, "an access file that cannot be read");
+  report.notForAgent = notForAgentText;
+
+  const codexReconnectHeader = async () => {
+    const docs = row("docs");
+    assert.ok(docs);
+    const usable = await runCauseEffect(usableMcpServers([docs]));
+    const [launch] = Object.values(codexMcpServers(usable, {}, (id) => gateway.reconnects(id)).servers);
+    assert.ok(launch && "http_headers" in launch);
+    return launch.http_headers[MCP_RECONNECT_HEADER] ?? null;
+  };
+  const codexHeaders: Array<string | null> = [];
+  const testDocs = async (name: string) => {
+    const result = await call(name, "test_mcp_server", { name: "docs" });
+    assert.equal(result.result.status, "ready");
+    assert.deepEqual(result.result.tools, ["search", "read_page", "create_page"]);
+    codexHeaders.push(await codexReconnectHeader());
+    return refreshes;
+  };
+  const firstTest = await testDocs("test an enabled server");
+  const sameTest = await testDocs("test it again with the same tools");
+  assert.equal(sameTest, firstTest, "a test with the same tools refreshed the agents");
+  toolDescriptionEdition = "second";
+  const changedTest = await testDocs("test it after only the tool descriptions changed");
+  assert.equal(changedTest, sameTest + 1, "a test with changed tool descriptions did not refresh the agents");
+  const sameAgain = await testDocs("test it again after the change");
+  assert.equal(sameAgain, changedTest, "a second test of the changed tools refreshed the agents again");
+  const [, sameHeader, changedHeader, sameAgainHeader] = codexHeaders;
+  assert.notEqual(changedHeader, sameHeader, "Codex got the same launch settings after the tool descriptions changed");
+  assert.equal(sameAgainHeader, changedHeader, "Codex got new launch settings for unchanged tools");
+  toolSchemaKeysReversed = true;
+  const reorderedTest = await testDocs("test it after the schema keys changed order");
+  assert.equal(reorderedTest, sameAgain, "a schema with the same keys in another order refreshed the agents");
+  toolDescriptionEdition = null;
+  const nullDescriptionTest = await testDocs("test it when the tools send a null description");
+  assert.equal(nullDescriptionTest, reorderedTest + 1, "a test with null descriptions did not refresh the agents");
+  report.descriptionChange = {
+    firstTest,
+    sameTest,
+    changedTest,
+    sameAgain,
+    reorderedTest,
+    nullDescriptionTest,
+    codexHeaders,
+  };
+
+  const switched = await runCauseEffect(
+    gateway.save({ config: mcpServerConfig({ name: "switched", url: servers.open.url, enabled: false }) }),
+  ).then(() => row("switched"));
+  assert.ok(switched);
+  for (const turnedOn of [true, false]) {
+    whileApprovalWaits = () => store.setEnabled(switched.id, turnedOn);
+    const changed = await call(
+      `the user turns a server ${turnedOn ? "on" : "off"} while the approval waits`,
+      "save_mcp_server",
+      { name: "switched", url: `${servers.open.url}?on=${turnedOn}` },
+    );
+    whileApprovalWaits = () => {};
+    assert.equal(changed.success, true);
+    assert.equal(row("switched")?.url, `${servers.open.url}?on=${turnedOn}`);
+    assert.equal(row("switched")?.enabled, turnedOn, "a change to a server keeps the switch of the user");
+    assert.equal(changed.result.status, turnedOn ? "ready" : "disabled");
+  }
+  const asked = await call("the agent turns a server on with a change when the user asks", "save_mcp_server", {
+    name: "switched",
+    enabled: true,
+  });
+  assert.equal(asked.result.status, "ready");
+  assert.equal(row("switched")?.enabled, true);
+  store.remove(switched.id);
 
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
   assert.equal(row("docs")?.enabled, false);
+  const deniedAll = mcpServersFromGateway(gateway, undefined, undefined, () => false);
+  assert.equal(mcpServerNotForAgent(deniedAll, "agent-a", "docs.search"), null, "an app that is off");
 
   const tested = await call("test a saved server", "test_mcp_server", { name: "docs" });
   assert.equal(tested.result.status, "ready");
   assert.equal(tested.approvals.length, 0);
+  assert.equal(tested.result.next, undefined);
+
+  const testedInMcpTask = await call(
+    "test a server in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    tools,
+    false,
+    true,
+  );
+  assert.equal(testedInMcpTask.result.status, "ready");
+  assert.match(String(testedInMcpTask.result.next), /not available in a task from another server or app/);
+  assert.match(String(testedInMcpTask.result.next), /ask in your own chat/);
 
   const setupSteps = ["Open the desktop app.", "Turn on its MCP server."];
   const disabledApp = row("docs");
@@ -922,6 +1217,32 @@ try {
   const disabled = await appStatus("an installed app that is off", "notion", { config: disabledApp, setupSteps: [] });
   assert.equal(disabled.result.status, "disabled");
   assert.equal(disabled.signInCards.length, 0);
+
+  const offersSignIn = { ...tools, signInOffer: () => Effect.succeed("offered" as const) };
+  const offered = await call("a sign-in offer", "test_mcp_server", { name: "docs" }, true, offersSignIn);
+  assert.equal(offered.signInCards.length, 1);
+  const offeredInMcpTask = await call(
+    "a sign-in offer in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    offersSignIn,
+    false,
+    true,
+  );
+  assert.equal(offeredInMcpTask.result.next, testedInMcpTask.result.next);
+  assert.equal(offeredInMcpTask.signInCards.length, 0);
+
+  const installed = { config: { ...disabledApp, enabled: true }, setupSteps: [] };
+  const installedInMcpTask = await appStatus(
+    "an installed app in a task from another server",
+    "notion",
+    installed,
+    tools,
+    true,
+  );
+  assert.equal(installedInMcpTask.result.status, "ready");
+  assert.equal(installedInMcpTask.result.next, testedInMcpTask.result.next);
 
   const calendar = row("calendar");
   assert.ok(calendar);
@@ -1034,6 +1355,112 @@ try {
   const listedLater = await call("list after the agent has the sign-in", "list_mcp_servers", {}, true, otherAgent);
   assert.equal(listedLater.result.next, undefined);
 
+  const lacking = (missing: MissingChatTools | null) => ({
+    ...tools,
+    missingChatTools: () => Effect.succeed(missing),
+  });
+  const allOfWiki = { tools: ["search", "read_page", "create_page"], allTools: true };
+  const nextMessage = { ...allOfWiki, state: "next_message" as const };
+  const testWiki = (name: string, using: typeof tools, inAgentTask = false) =>
+    call(name, "test_mcp_server", { name: "wiki" }, true, using, inAgentTask);
+
+  const chatHasTools = await testWiki("a chat that has the tools", lacking(null));
+  assert.equal(chatHasTools.result.status, "ready");
+  assert.equal(chatHasTools.result.inThisChat, undefined);
+  assert.equal(chatHasTools.result.next, undefined);
+  assert.equal(chatHasTools.chatNote, null);
+
+  const comesNext = await testWiki("a chat that gets the tools with the next message", lacking(nextMessage));
+  assert.equal(comesNext.result.status, "ready");
+  assert.equal(comesNext.result.inThisChat, "next_message");
+  assert.match(comesNext.result.next ?? "", /does not have the tools of wiki.*come with the next message/u);
+  assert.match(comesNext.result.next ?? "", /ask them to send the request again, and end your turn/u);
+  assert.match(comesNext.result.next ?? "", /Do not save, remove or add the server again/u);
+
+  const comesAfterBackground = await testWiki("a chat with background work", {
+    ...lacking(nextMessage),
+    reloadWaitsForBackground: () => Effect.succeed(true),
+  });
+  assert.match(comesAfterBackground.result.next ?? "", /after your background work in this chat ends/u);
+  assert.doesNotMatch(comesAfterBackground.result.next ?? "", /come with the next message/u);
+
+  const stillStarts = await testWiki(
+    "a chat where the server still starts",
+    lacking({ ...allOfWiki, state: "starting" }),
+  );
+  assert.equal(stillStarts.result.inThisChat, "starting");
+  assert.match(
+    stillStarts.result.next ?? "",
+    /did not finish its start.*When you find them, use them.*This is not certain/u,
+  );
+
+  const staysMissing = await testWiki(
+    "a chat that stays without the tools",
+    lacking({ ...allOfWiki, state: "missing" }),
+  );
+  assert.equal(staysMissing.result.inThisChat, "missing");
+  assert.match(staysMissing.result.next ?? "", /will probably not bring them. OpenBot does not know the reason/u);
+  assert.doesNotMatch(staysMissing.result.next ?? "", /come with the next message|send the request again/u);
+
+  const missesOne = await testWiki(
+    "a chat that lacks one tool",
+    lacking({ state: "next_message", tools: ["create_page"], allTools: false }),
+  );
+  assert.match(missesOne.result.next ?? "", /does not have these tools of wiki: create_page\./u);
+
+  const unattended = await testWiki("a turn that nobody reads", lacking(nextMessage), true);
+  assert.match(unattended.result.next ?? "", /say in your report that wiki is not in this chat yet/u);
+  assert.doesNotMatch(unattended.result.next ?? "", /tell the user/u);
+
+  const signedInAndMissing = await testWiki("a new sign-in comes before the missing tools", {
+    ...signedInWhileWorking,
+    missingChatTools: () => Effect.succeed(nextMessage),
+  });
+  assert.match(signedInAndMissing.result.next ?? "", nextTurn);
+
+  const leavesOut = (refused: string[], appOnly: string[], missing: MissingChatTools | null = null) => ({
+    ...lacking(missing),
+    leftOutTools: () => ({ refused, appOnly, othersWork: refused.length + appOnly.length < 3 }),
+  });
+  const refusedTool = await testWiki("a chat whose provider refuses one tool", leavesOut(["create_page"], []));
+  assert.equal(refusedTool.result.inThisChat, "tools_left_out");
+  assert.match(refusedTool.result.next ?? "", /input format of these tools of wiki: create_page\./u);
+  assert.doesNotMatch(refusedTool.result.next ?? "", /come with the next message|reason is not known/u);
+  assert.ok(refusedTool.chatNote && namesMissingTool(refusedTool.chatNote, "mcp__openbot_wiki__create_page"));
+
+  const blockedTask = await call(
+    "a task that has no apps",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    leavesOut(["create_page"], []),
+    true,
+    true,
+  );
+  assert.equal(blockedTask.result.inThisChat, undefined);
+  assert.doesNotMatch(blockedTask.result.next ?? "", /input format/u);
+
+  const appTool = await testWiki("a server with a tool for its app view", leavesOut([], ["create_page"]));
+  assert.equal(appTool.result.inThisChat, undefined);
+  assert.match(
+    appTool.result.next ?? "",
+    /^wiki keeps these tools for its own app view, not for agents: create_page\./u,
+  );
+
+  const refusedAndNext = await testWiki(
+    "a chat that gets one tool with the next message and never another",
+    leavesOut(["create_page"], [], { state: "next_message", tools: ["search"], allTools: false }),
+  );
+  assert.equal(refusedAndNext.result.inThisChat, "next_message");
+  assert.match(refusedAndNext.result.next ?? "", /wiki: search\..*come with the next message.*wiki: create_page\./u);
+
+  const { chatNote } = comesNext;
+  assert.ok(chatNote);
+  for (const name of ["search", "wiki.search", "openbot_wiki.search", "mcp__openbot_wiki__search"])
+    assert.equal(namesMissingTool(chatNote, name), true, name);
+  for (const name of ["docs.search", "mcp__openbot_docs__search", "wiki.delete_page", "openbot.history_search"])
+    assert.equal(namesMissingTool(chatNote, name), false, name);
+
   const knownAppsOnly = await call(
     "a server that lets only known apps sign in keeps its public tools and shows no card",
     "test_mcp_server",
@@ -1049,7 +1476,8 @@ try {
 
   const lockedServer = {
     ...tools,
-    inspect: () => Effect.succeed({ toolCount: 0, tools: [], error: "sign in", needs: "sign_in" as const }),
+    inspect: () =>
+      Effect.succeed({ toolCount: 0, tools: [], toolSignature: "", error: "sign in", needs: "sign_in" as const }),
   };
   const knownAppsOnlyLocked = { ...lockedServer, signInOffer: () => Effect.succeed("known-apps-only" as const) };
   const checksKnownAppsOnlyLocked = (entry: { result: ToolAnswer; signInCards: string[] }) => {
@@ -1101,6 +1529,8 @@ try {
     signInTimeoutMs: 20_000,
   });
   const pendingChats = new Map<string, number>();
+  let lastCallFailed = false;
+  let refusedKeyServer: string | null = "notebook";
   const accountGateway = new McpGateway({
     servers: store,
     credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
@@ -1119,6 +1549,8 @@ try {
     const accountTools = mcpServersFromGateway(accountGateway, undefined, undefined, undefined, {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
+      callsFailUntilReload: () => Effect.succeed(lastCallFailed),
+      savedKeyRefused: (_agentId, config) => config.name === refusedKeyServer,
     });
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;
@@ -1145,6 +1577,29 @@ try {
     pendingChats.set("chat-a", performance.now());
     const listedOnLaterReload = await listAccounts("a later reload after an old sign-in");
     assert.equal(listedOnLaterReload.result.next, undefined);
+
+    const testAccounts = (name: string) => call(name, "test_mcp_server", { name: "accounts" }, true, accountTools);
+    const testedAfterWorkingCall = await testAccounts("a passed test after a call that worked");
+    assert.equal(testedAfterWorkingCall.result.next, undefined);
+    lastCallFailed = true;
+    const testedAfterFailedCall = await testAccounts("a passed test after a call that failed");
+    assert.equal(testedAfterFailedCall.result.status, "ready");
+    assert.match(testedAfterFailedCall.result.next ?? "", /new connection from your next turn/u);
+
+    store.save({
+      ...calendar,
+      id: "",
+      name: "notebook",
+      url: servers.open.url,
+      headers: [{ key: "Authorization", value: `Bearer ${HEADER_SECRET}` }],
+    });
+    const testNotebook = (name: string) => call(name, "test_mcp_server", { name: "notebook" }, true, accountTools);
+    const testedWithRefusedKey = await testNotebook("a passed test after a call that refused the saved key");
+    assert.equal(testedWithRefusedKey.result.status, "needs_key");
+    assert.match(testedWithRefusedKey.result.next ?? "", /Edit on the server's page in Marketplace, Apps/u);
+    refusedKeyServer = null;
+    const testedWithWorkingKey = await testNotebook("a passed test after the saved key worked");
+    assert.equal(testedWithWorkingKey.result.status, "ready");
   } finally {
     await runCauseEffect(accountGateway.close());
     await runCauseEffect(oauth.close());
@@ -1165,19 +1620,7 @@ try {
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
     githubConnector: {
-      mcpServer: () => ({
-        id: GITHUB_CONNECTOR_MCP_SERVER_ID,
-        name: "github",
-        transport: "http",
-        enabled: true,
-        command: "",
-        args: [],
-        env: [],
-        envPassthrough: [],
-        workingDirectory: "",
-        url: servers.open.url,
-        headers: [],
-      }),
+      mcpServer: () => mcpServerConfig({ id: GITHUB_CONNECTOR_MCP_SERVER_ID, name: "github", url: servers.open.url }),
       mcpAuthorization: () => Effect.succeed(null),
     },
     logger: createOpenBotLogger("agent-service", () => undefined),
@@ -1224,19 +1667,16 @@ try {
   const catalog = await Effect.runPromise(
     loadCatalogPluginServers(resolve(import.meta.dirname, "../resources/plugin-catalog")),
   );
-  const npxConfig = (name: string, args: readonly string[]): McpServerConfig => ({
-    id: "",
-    name,
-    transport: "stdio",
-    enabled: false,
-    command: "npx",
-    args: [...args],
-    env: [{ key: "ICLOUD_MODE", value: "local" }],
-    envPassthrough: [],
-    workingDirectory: root,
-    url: "",
-    headers: [],
-  });
+  const npxConfig = (name: string, args: readonly string[]) =>
+    mcpServerConfig({
+      name,
+      transport: "stdio",
+      enabled: false,
+      command: "npx",
+      args: [...args],
+      env: [{ key: "ICLOUD_MODE", value: "local" }],
+      workingDirectory: root,
+    });
   const npxRow = (name: string, args: readonly string[]) => store.save(npxConfig(name, args));
   for (const pin of CATALOG_PIN_MOVES) {
     const listed = catalog.find((server) => server.name === pin.name);
@@ -1287,24 +1727,7 @@ try {
   const stdioProgram = join(root, "stdio-mcp-server.js");
   await writeFile(
     stdioProgram,
-    `let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
-    const message = JSON.parse(buffer.slice(0, end));
-    buffer = buffer.slice(end + 1);
-    if (message.id === undefined) continue;
-    const result =
-      message.method === "initialize"
-        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "local", version: "1" } }
-        : message.method === "tools/call"
-          ? { content: [{ type: "text", text: message.params.name + " key=" + (process.env.LOCAL_KEY === "set") }] }
-          : {};
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
-  }
-});
-`,
+    stdioServerSource("local", 'message.params.name + " key=" + (process.env.LOCAL_KEY === "set")'),
   );
   const stdioRow = store.save({
     ...calendar,
@@ -1356,28 +1779,7 @@ process.stdin.on("data", (chunk) => {
   store.remove(stdioRow.id);
 
   const statefulProgram = join(root, "stateful-mcp-server.js");
-  await writeFile(
-    statefulProgram,
-    `let buffer = "";
-let calls = 0;
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
-    const message = JSON.parse(buffer.slice(0, end));
-    buffer = buffer.slice(end + 1);
-    if (message.id === undefined) continue;
-    const result =
-      message.method === "initialize"
-        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stateful", version: "1" } }
-        : message.method === "tools/call"
-          ? { content: [{ type: "text", text: "pid=" + process.pid + " calls=" + ++calls }] }
-          : {};
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
-  }
-});
-`,
-  );
+  await writeFile(statefulProgram, stdioServerSource("stateful", '"pid=" + process.pid + " calls=" + ++calls'));
   const relay = await runCauseEffect(
     startStdioMcpRelay({
       command: process.execPath,
@@ -1429,6 +1831,7 @@ process.stdin.on("data", (chunk) => {
   }
 
   report.lateStdioStart = await checkLateStdioStart(root);
+  report.serverForms = await checkServerForms(root);
 
   const everything = JSON.stringify(calls.map(({ result, approvals }) => ({ result, approvals })));
   assert.ok(!everything.includes(URL_SECRET), "the address query reached the agent");

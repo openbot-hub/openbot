@@ -21,6 +21,8 @@ import { matchesPluginTags, SITE_PLUGINS } from "../../lib/plugins";
 import { PluginCard } from "../plugins/PluginCard";
 import { PluginTagFilters } from "../plugins/PluginTagFilters";
 import { AgentMark, ListingLink, MarketplaceFrame, SkillIcon, VerifiedMark } from "./MarketplaceParts";
+import "./Marketplace.css";
+import "../plugins/Plugin.css";
 
 interface Listing {
   link: MarketplaceListingLink;
@@ -64,6 +66,11 @@ const FEATURED_LIMIT = 3;
 
 function featuredListings(listings: readonly Listing[]): Listing[] {
   return listings.filter((listing) => listing.featured).slice(0, FEATURED_LIMIT);
+}
+
+function verifiedListings(listings: readonly Listing[]): Listing[] {
+  if (listings.every((listing) => listing.verified)) return [];
+  return listings.filter((listing) => listing.verified).slice(0, ROWS_PER_GROUP);
 }
 
 function filledCategories(listings: readonly Listing[]): SkillCategory[] {
@@ -159,7 +166,7 @@ function ListingGroup(props: {
           {(category) => (
             <Link to={props.route} search={{ category: category() }} class="marketplace-site-view-all">
               {t("sitePage.marketplace.seeAll")}
-              <span class="landing-visually-hidden"> {props.title}</span>
+              <span class="sr-only"> {props.title}</span>
             </Link>
           )}
         </Show>
@@ -190,7 +197,7 @@ function Catalog(props: {
     ),
   );
   const featured = () => featuredListings(props.listings);
-  const verified = () => props.listings.filter((listing) => listing.verified);
+  const verified = () => verifiedListings(props.listings);
   const inCategory = (category: SkillCategory) => props.listings.filter((listing) => listing.category === category);
   const groupRows = (category: SkillCategory) => inCategory(category).slice(0, ROWS_PER_GROUP);
   const seeAll = (category: SkillCategory) => (inCategory(category).length > ROWS_PER_GROUP ? category : undefined);
@@ -203,7 +210,7 @@ function Catalog(props: {
 
   return (
     <>
-      <p class="landing-visually-hidden" role="status">
+      <p class="sr-only" role="status">
         {text().shown(matches().length, props.listings.length)}
       </p>
 
@@ -308,11 +315,11 @@ function AppsList(props: { query: string; search: () => JSX.Element }) {
     <>
       <PluginTagFilters selected={selected} onToggle={toggle} onClear={() => setSelected([])} />
       {props.search()}
-      <p class="landing-visually-hidden" role="status">
+      <p class="sr-only" role="status">
         {t("sitePage.marketplace.shownApps", { shown: shown().length, total: SITE_PLUGINS.length })}
       </p>
       <div class="plugin-grid">
-        <For each={shown()}>{(plugin, index) => <PluginCard plugin={plugin} index={index()} />}</For>
+        <For each={shown()}>{(plugin) => <PluginCard plugin={plugin} />}</For>
       </div>
       <Show when={shown().length === 0}>
         <p class="plugin-empty marketplace-site-empty">{t("sitePage.marketplace.emptyApps")}</p>

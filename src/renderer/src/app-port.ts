@@ -14,6 +14,7 @@ export interface AppPort {
   onAppLogoColorPreference: OpenBotDesktopApi["onAppLogoColorPreference"];
   openExternal: OpenBotDesktopApi["openExternal"];
   getSentMessageStats: OpenBotDesktopApi["getSentMessageStats"];
+  fileWindowsWork: OpenBotDesktopApi["fileWindowsWork"];
   reportRendererTiming: OpenBotDesktopApi["reportRendererTiming"];
   openUrl: OpenBotDesktopApi["openUrl"];
   openChatWindow: OpenBotDesktopApi["openChatWindow"];
@@ -76,6 +77,7 @@ export interface AppPort {
     OpenBotDesktopApi["servers"],
     "onInvite" | "takePendingInvite" | "getOwnerTransfer" | "startOwnerTransfer" | "cancelOwnerTransfer"
   >;
+  voice: Pick<OpenBotDesktopApi["voice"], "ensureDefaultModel">;
 }
 
 export function appPort(): AppPort {

@@ -3,7 +3,6 @@ import { currentText } from "@openbot/ui/text";
 
 export interface DayMarkerOptions {
   now?: Date;
-  locale?: string;
   t?: AppTranslate;
   format?: AppFormat;
   gapMs?: number;
@@ -18,16 +17,15 @@ function dayDifference(from: Date, to: Date): number {
 }
 
 function timeOf(value: Date, options: DayMarkerOptions): string {
-  const time = { hour: "numeric", minute: "2-digit" } as const;
-  return options.format ? options.format.date(value, time) : value.toLocaleTimeString(options.locale, time);
+  return (options.format ?? currentText().format).date(value, { hour: "numeric", minute: "2-digit" });
 }
 
-function dateOf(value: Date, now: Date, options: DayMarkerOptions): string {
+export function dayDateLabel(value: Date, now: Date, options: DayMarkerOptions = {}): string {
   const date: Intl.DateTimeFormatOptions =
     value.getFullYear() === now.getFullYear()
       ? { weekday: "short", month: "short", day: "numeric" }
       : { month: "short", day: "numeric", year: "numeric" };
-  return options.format ? options.format.date(value, date) : value.toLocaleDateString(options.locale, date);
+  return (options.format ?? currentText().format).date(value, date);
 }
 
 export function dayMarkerLabel(
@@ -49,5 +47,5 @@ export function dayMarkerLabel(
   const time = timeOf(current, options);
   if (age === 0) return t("chat.day.today", { time });
   if (age === 1) return t("chat.day.yesterday", { time });
-  return t("chat.day.date", { date: dateOf(current, now, options), time });
+  return t("chat.day.date", { date: dayDateLabel(current, now, options), time });
 }
