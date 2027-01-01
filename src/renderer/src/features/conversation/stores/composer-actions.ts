@@ -5,7 +5,7 @@ import {
   rewriteAttachmentReferences,
   serializeAttachmentReference,
 } from "@openbot/contracts/attachment-references";
-import { fileQuoteTarget, readableChatTags } from "@openbot/contracts/chat-tag-references";
+import { fileQuoteTarget, readableQuotes } from "@openbot/contracts/chat-tag-references";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AttachmentDataInput,
@@ -893,7 +893,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         deps.setComposerError(refusal, target);
         return false;
       }
-      if (deps.submitting() || !promptAnswer.answer(readableChatTags(text, "quote"))) return false;
+      if (deps.submitting() || !promptAnswer.answer(readableQuotes(text))) return false;
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
         discardDraft(conversationRuntime(deps.props).agent, voice.recordingDraftId, target.serverId);

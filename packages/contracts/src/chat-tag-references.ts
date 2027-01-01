@@ -97,11 +97,18 @@ export function chatTagText(reference: Pick<ChatTagReference, "kind" | "name">):
   return reference.kind === "tab" || reference.kind === "thread" ? reference.name : `@${reference.name}`;
 }
 
-export function readableChatTags(value: string, only?: ChatTagKind): string {
+export function readableQuotes(value: string): string {
+  return readableChatTags(value, ({ kind, name, id }) => kind === "quote" && !`${name}${id}`.includes("@["));
+}
+
+export function readableChatTags(
+  value: string,
+  converts: (reference: ChatTagReference) => boolean = () => true,
+): string {
   let text = "";
   let cursor = 0;
   for (const reference of chatTagReferences(value)) {
-    if (only && reference.kind !== only) continue;
+    if (!converts(reference)) continue;
     text += `${value.slice(cursor, reference.start)}${chatTagText(reference)}${fileQuoteSource(reference)}`;
     cursor = reference.end;
   }
