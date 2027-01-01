@@ -1,12 +1,12 @@
 import {
   ACCOUNT_BOOKMARK_HEADER,
   ACCOUNT_HOST_BOOKMARK_HEADER,
-  isAccountBookmark,
   newerAccountBookmark,
 } from "@openbot/contracts/account-bookmark";
 import { Effect, Schema } from "effect";
 import { type AccountLiveBindings, accountLiveNamespace, hostListCopyOn } from "./account-live";
 import type { AccountLive } from "./account-live-object";
+import { requestBookmark } from "./d1-request-session";
 import type { HostListClientBookmarks } from "./host-list-reads";
 import { d1OverloadedRecently, rememberD1Overload } from "./observed-d1";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
@@ -17,7 +17,12 @@ const HOST_LIST_COPY_MAX_AGE_MS = 120_000;
 type HostList = Effect.Success<ReturnType<RemoteControlPlane["listHostsWithTransfers"]>>;
 
 export type HostListCopyReply =
-  | { readonly kind: "list"; readonly text: string; readonly hostBookmark?: string | null }
+  | {
+      readonly kind: "list";
+      readonly text: string;
+      readonly bookmark?: string | null;
+      readonly hostBookmark?: string | null;
+    }
   | {
       readonly kind: "refused";
       readonly status: number;
@@ -33,15 +38,10 @@ export function hostListCopyNamespace(bindings: AccountLiveBindings): DurableObj
   return hostListCopyOn(bindings) ? accountLiveNamespace(bindings) : null;
 }
 
-function headerBookmark(request: Request, header: string): string | null {
-  const value = request.headers.get(header);
-  return isAccountBookmark(value) ? value : null;
-}
-
 export function requestBookmarks(request: Request): HostListClientBookmarks {
   return {
-    main: headerBookmark(request, ACCOUNT_BOOKMARK_HEADER),
-    host: headerBookmark(request, ACCOUNT_HOST_BOOKMARK_HEADER),
+    main: requestBookmark(request, ACCOUNT_BOOKMARK_HEADER),
+    host: requestBookmark(request, ACCOUNT_HOST_BOOKMARK_HEADER),
   };
 }
 
@@ -65,6 +65,7 @@ interface KeptHostList {
   readonly userId: string;
   readonly email: string;
   readonly text: string;
+  readonly empty: boolean;
   readonly bookmark: string | null;
   readonly hostBookmark: string | null;
   readonly readAt: number;
@@ -105,6 +106,19 @@ export class HostListCopy {
     this.#generation += 1;
   }
 
+  emptyHostBookmark(userId: string, client: HostListClientBookmarks, now: number): string | null | undefined {
+    const kept = this.#kept;
+    if (
+      kept?.empty &&
+      kept.userId === userId &&
+      now - kept.readAt < HOST_LIST_COPY_MAX_AGE_MS &&
+      covers(kept.bookmark, client.main) &&
+      covers(kept.hostBookmark, client.host)
+    )
+      return kept.hostBookmark;
+    return undefined;
+  }
+
   list(user: AuthUser, client: HostListClientBookmarks, now: number): Promise<HostListCopyReply> {
     const kept = this.#kept;
     if (
@@ -114,7 +128,12 @@ export class HostListCopy {
       covers(kept.bookmark, client.main) &&
       covers(kept.hostBookmark, client.host)
     )
-      return Promise.resolve({ kind: "list", text: kept.text, hostBookmark: kept.hostBookmark });
+      return Promise.resolve({
+        kind: "list",
+        text: kept.text,
+        bookmark: kept.bookmark,
+        hostBookmark: kept.hostBookmark,
+      });
     const reading = this.#reading;
     if (
       reading &&
@@ -141,16 +160,18 @@ export class HostListCopy {
     try {
       const listed = await this.source.read(user, client);
       const text = JSON.stringify(listed.body);
+      const bookmark = newerAccountBookmark(client.main, listed.bookmark);
       if (generation === this.#generation)
         this.#kept = {
           userId: user.id,
           email: user.email,
           text,
-          bookmark: newerAccountBookmark(client.main, listed.bookmark),
+          empty: listed.body.hosts.length === 0,
+          bookmark,
           hostBookmark: newerAccountBookmark(client.host, listed.hostBookmark),
           readAt,
         };
-      return { kind: "list", text, hostBookmark: listed.hostBookmark };
+      return { kind: "list", text, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark };
     } catch (error) {
       const overloaded = d1OverloadedRecently(Date.now());
       if (error instanceof RemoteControlPlaneError)
@@ -165,16 +186,18 @@ async function askHostListCopy(
   namespace: DurableObjectNamespace<AccountLive>,
   user: AuthUser,
   client: HostListClientBookmarks,
+  hostD1SettledAt: number | undefined,
 ): Promise<HostListCopyReply> {
-  return await namespace.get(namespace.idFromName(user.id)).hostList(user, client.main, client.host);
+  return await namespace.get(namespace.idFromName(user.id)).hostList(user, client.main, client.host, hostD1SettledAt);
 }
 
 export const copiedHostList = Effect.fn("HostListCopy.list")(function* (
   namespace: DurableObjectNamespace<AccountLive>,
   user: AuthUser,
   client: HostListClientBookmarks,
+  hostD1SettledAt?: number,
 ): Effect.fn.Return<CopiedHostList | null, RemoteControlPlaneError | HostListCopyFailed> {
-  const reply = yield* Effect.tryPromise(() => askHostListCopy(namespace, user, client)).pipe(
+  const reply = yield* Effect.tryPromise(() => askHostListCopy(namespace, user, client, hostD1SettledAt)).pipe(
     Effect.catch(() => Effect.succeed(null)),
   );
   if (reply === null) return null;

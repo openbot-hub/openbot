@@ -39,7 +39,7 @@ import type { OpenBotDatabase } from "../../backend/openbot-database";
 import { shortMessageId } from "../../backend/short-message-id";
 import type { TeamApiAgents } from "./dependencies";
 import { markerExclusionsForCapabilities, messageTextCut } from "./request-helpers";
-import { channelReadPage, channelVisible, peerChannel, shownChannelMessage } from "./route-channels";
+import { channelReadMeta, channelVisible, peerChannel, shownChannelMessage } from "./route-channels";
 import { type TeamSyncViewer, teamSyncSharedKey, wireRowKey } from "./sync-collections";
 import type { SyncEntries, SyncHostCollection, SyncHostLog, SyncLogDiff, SyncLogPage, SyncLogWindow } from "./sync-hub";
 
@@ -48,7 +48,11 @@ type TeamSyncChannels = Pick<ChannelService, "store" | "taskWaits" | "startingTa
 export interface TeamSyncLogSources {
   agents(): Pick<
     TeamApiAgents,
-    "listAgents" | "queuedDeliveryPositions" | "readConversationPageFor" | "readConversationMetadataFor"
+    | "listAgents"
+    | "queuedDeliveryPositions"
+    | "readConversationHeaderFor"
+    | "readConversationPageFor"
+    | "readConversationMetadataFor"
   >;
   channels(): TeamSyncChannels | undefined;
   database(): Pick<OpenBotDatabase, "connection"> | undefined;
@@ -78,7 +82,7 @@ const QUEUE_MARK_WIDTH = 8;
 const ROW_BODY_BUDGET = Math.floor(SYNC_LIMITS.rowBytes * 0.75);
 const THREAD_ORDER_COLUMNS = "group_start, group_first, group_id, turn_rank, created_at, ordinal";
 
-export type TeamSyncLogBody = ConversationPage | ChannelPage;
+type TeamSyncLogBody = ConversationPage | ChannelPage;
 
 export function teamSyncLogs(sources: TeamSyncLogSources): SyncHostLog<TeamSyncViewer>[] {
   return [agentMessagesLog(sources), channelMessagesLog(sources)];
@@ -101,6 +105,10 @@ export function channelWaitsMark(sources: TeamSyncLogSources, channelId: string)
 
 export function teamSyncPageMetas(sources: TeamSyncLogSources): SyncHostCollection<TeamSyncViewer>[] {
   return [conversationPageMeta(sources), channelPageMeta(sources)];
+}
+
+function readConversationHeader(sources: TeamSyncLogSources, agentId: string) {
+  return runCauseEffect(sources.agents().readConversationHeaderFor(agentId));
 }
 
 function readConversationMetadata(sources: TeamSyncLogSources, viewer: TeamSyncViewer, agentId: string) {
@@ -166,12 +174,12 @@ function channelMeta(
   channels: TeamSyncChannels,
   channelId: string,
 ): DynamicRecord {
-  const page = channelReadPage(channels, channelId, undefined, {
+  const page = channelReadMeta(channels, channelId, {
     capabilities: viewer.capabilities,
     hiddenAgentIds: viewer.hiddenAgentIds,
     channelHiddenAgentIds: channelHiddenAgentIds(viewer),
   });
-  const body = sources.response(viewer, "POST", CHANNEL_ROUTES.read, { ...page, messages: [] });
+  const body = sources.response(viewer, "POST", CHANNEL_ROUTES.read, page);
   if (!isDynamicRecord(body)) throw new Error("Team sync channel page is not a record.");
   const { messages: _messages, ...meta } = body;
   CHANNEL_PAGE_META_SYNC_COLLECTION.decode(meta);
@@ -236,7 +244,7 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
     async since(viewer, agentId, cursor): Promise<SyncLogDiff | "reset" | null> {
       const database = sources.database();
       if (!database || !readableAgent(sources, viewer, agentId)) return null;
-      const header = await readConversationMetadata(sources, viewer, agentId);
+      const header = await readConversationHeader(sources, agentId);
       const tag = cursorTag(viewer, "thread", header.threadId);
       const threadId = header.threadId ?? "";
       const sent = cursorQueueMark(cursor);
@@ -275,6 +283,17 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
         const message = withQueuePosition(stored, positions);
         messages.push(message);
         orders.set(message.id, threadRowOrder(change));
+      }
+      if (messages.length === 0) {
+        return {
+          rows: [],
+          references: [],
+          deletes: removedKeys(
+            changes.map((change) => shortMessageId(requiredStringColumn(change, "changed_id"))),
+            [],
+          ),
+          cursor: queueCursor(changeCursor(range.through, tag), mark),
+        };
       }
       const { rows, references } = agentRows(
         sources,
@@ -593,11 +612,17 @@ function prefixed(table: string, columns: string): string {
     .join(", ");
 }
 
+const cursorTags = new Map<string, string>();
+const CURSOR_TAG_CACHE_LIMIT = 512;
+
 function cursorTag(viewer: TeamSyncViewer, scope: ChangeScope, ownerId: string | null): string {
-  return createHash("sha256")
-    .update(`${teamSyncSharedKey(viewer)}\n${scope}\n${ownerId ?? ""}`)
-    .digest("hex")
-    .slice(0, 12);
+  const input = `${teamSyncSharedKey(viewer)}\n${scope}\n${ownerId ?? ""}`;
+  const cached = cursorTags.get(input);
+  if (cached !== undefined) return cached;
+  const tag = createHash("sha256").update(input).digest("hex").slice(0, 12);
+  if (cursorTags.size >= CURSOR_TAG_CACHE_LIMIT) cursorTags.clear();
+  cursorTags.set(input, tag);
+  return tag;
 }
 
 function changeCursor(sequence: number, tag: string): string {

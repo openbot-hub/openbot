@@ -19,6 +19,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { nextValidRoutineOccurrence, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import { Context, Duration, Effect, Exit, Layer, ManagedRuntime, Schema, Scope, Semaphore } from "effect";
 import { quietRoutineRun } from "../agent/routine-quiet-runs";
+import { joinRunAnswers } from "../agent/routine-run-answer";
 import { coalescedPasses } from "../coalesced-passes";
 import { routineFlowDepths } from "./routine-flow-graph";
 import { RoutineFlowError, type RoutineFlowRun, type RoutineFlowStore } from "./routine-flow-store";
@@ -195,13 +196,13 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
         });
 
         const disconnect = Effect.fn("RoutineFlows.disconnect")(function* (input: DisconnectRoutineFlowInput) {
-          const removed = yield* attempt(() => {
+          const affected = yield* attempt(() => {
             const before = store.link(input.linkId);
-            const affected = before ? agentsOfRoutine(before.routineId) : [];
-            const gone = store.deleteLink(input.linkId, (routineId) => store.routineOwner(routineId));
-            return { gone, affected };
+            const agentIds = before ? agentsOfRoutine(before.routineId) : [];
+            store.deleteLink(input.linkId);
+            return agentIds;
           });
-          dependencies.changed(removed.affected);
+          dependencies.changed(affected);
         });
 
         const agentsOf = Effect.fn("RoutineFlows.agentsOf")(function* (
@@ -241,8 +242,7 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             }
           }
           const laterAnswers = (later?.turnIds ?? []).map((turnId) => dependencies.turnAnswer(agentId, turnId));
-          const answers = [ownAnswer(), ...laterAnswers].filter((answer) => answer !== null);
-          return { waiting: false, output: [...new Set(answers)].join("\n\n") || null };
+          return { waiting: false, output: joinRunAnswers([ownAnswer(), ...laterAnswers]) };
         };
 
         const recordOwnerStep = (run: RoutineFlowRun): boolean => {
@@ -309,11 +309,10 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             store.attachDelivery(step.id, sent.value);
             return;
           }
-          const cause = Exit.isFailure(sent) ? sent.cause : null;
           logger.warn("A routine flow could not hand work on.", {
             runId: run.id,
             agentId: step.agentId,
-            cause: String(cause),
+            cause: String(sent.cause),
           });
           store.settleStep(step.id, "failed", null, sourceText("error.backend.routineFlowHandoffFailed"));
         });

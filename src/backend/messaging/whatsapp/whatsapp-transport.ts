@@ -44,6 +44,11 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface HandedMessage {
+  followers: readonly string[];
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
 export interface WhatsAppTransportOptions {
   runtime: WhatsAppRuntime;
   handle: WhatsAppConnectionHandle;
@@ -58,7 +63,7 @@ export class WhatsAppTransport implements MessagingTransport {
   readonly #workspaceId: string;
   readonly #seen = new Set<string>();
   readonly #pending = new Map<string, Pending>();
-  readonly #handed = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #handed = new Map<string, HandedMessage>();
   #sink: TransportSink | null = null;
   #reading: Promise<void> = Promise.resolve();
   #unsubscribe: Array<() => void> = [];
@@ -109,9 +114,9 @@ export class WhatsAppTransport implements MessagingTransport {
     for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
     for (const pending of this.#pending.values()) clearTimeout(pending.timer);
     this.#pending.clear();
-    for (const [dedupKey, timer] of this.#handed) {
-      clearTimeout(timer);
-      this.#handle.store.markHandled(dedupKey);
+    for (const [dedupKey, { followers, timer }] of this.#handed) {
+      if (timer) clearTimeout(timer);
+      for (const key of [dedupKey, ...followers]) this.#handle.store.markHandled(key);
     }
     this.#handed.clear();
     if (this.#prune) clearInterval(this.#prune);
@@ -134,27 +139,20 @@ export class WhatsAppTransport implements MessagingTransport {
     if (!dedupKey) return;
     if (historyOnly || arrivedWithoutContent(message) ? this.#seen.has(dedupKey) : this.#remember(dedupKey)) return;
     const { session, store, chats } = this.#handle;
-    let event: WhatsAppEvent | null;
-    try {
-      event = await whatsAppInbound(message, {
-        me: this.#identity(),
-        openedAt: session.openedAt,
-        now: Date.now(),
-        rules: this.#runtime.policy.rules(this.#workspaceId),
-        chats,
-        isOwnPost: (id) => session.isOwnPost(id),
-        threadOf: (id) => store.getPost(id)?.threadKey ?? null,
-        numberForLid: async (lid) => {
-          const mapping = session.socket()?.signalRepository.lidMapping;
-          const pn = mapping ? await mapping.getPNForLID(lid).catch(() => null) : null;
-          return pn ? (jidNormalizedUser(pn).split("@")[0]?.split(":")[0] ?? null) : null;
-        },
-        historyOnly,
-      });
-    } catch (cause) {
-      logger.warn("A WhatsApp message could not be read.", { cause: cause instanceof Error ? cause.name : "unknown" });
-      return;
-    }
+    const event = await whatsAppInbound(message, {
+      me: this.#identity(),
+      now: Date.now(),
+      rules: this.#runtime.policy.rules(this.#workspaceId),
+      chats,
+      isOwnPost: (id) => session.isOwnPost(id),
+      threadOf: (id) => store.getPost(id)?.threadKey ?? null,
+      numberForLid: async (lid) => {
+        const mapping = session.socket()?.signalRepository.lidMapping;
+        const pn = mapping ? await mapping.getPNForLID(lid).catch(() => null) : null;
+        return pn ? (jidNormalizedUser(pn).split("@")[0]?.split(":")[0] ?? null) : null;
+      },
+      historyOnly,
+    });
     if (!event || !this.#sink) return;
     if (event.type === "pairing") return this.#pair(event);
     if (event.type === "otherOpenBot") {
@@ -234,23 +232,25 @@ export class WhatsAppTransport implements MessagingTransport {
     this.#pending.delete(key);
     if (!pending || !this.#sink) return;
     clearTimeout(pending.timer);
-    this.#sink.message(pending.message);
-    for (const follower of pending.followers) this.#handle.store.markHandled(follower);
-    this.#handledLater(pending.head);
+    this.#hand(pending.message, pending.head, pending.followers);
   }
 
-  #hand(message: InboundMessage, dedupKey: string): void {
-    this.#sink?.message(message);
-    this.#handledLater(dedupKey);
+  #hand(message: InboundMessage, dedupKey: string, followers: readonly string[] = []): void {
+    if (!this.#sink) return;
+    this.#handed.set(dedupKey, { followers, timer: null });
+    this.#sink.message(message, () => this.#handledLater(dedupKey));
   }
 
   #handledLater(dedupKey: string): void {
+    const handed = this.#handed.get(dedupKey);
+    if (!handed) return;
+    for (const follower of handed.followers) this.#handle.store.markHandled(follower);
     const timer = setTimeout(() => {
       this.#handed.delete(dedupKey);
       this.#handle.store.markHandled(dedupKey);
     }, HANDLED_AFTER_MS);
     timer.unref?.();
-    this.#handed.set(dedupKey, timer);
+    this.#handed.set(dedupKey, { followers: [], timer });
   }
 
   async #pair(event: Extract<WhatsAppEvent, { type: "pairing" }>): Promise<void> {
@@ -259,9 +259,12 @@ export class WhatsAppTransport implements MessagingTransport {
     await Effect.runPromise(
       this.#handle.session
         .send(event.chatJid, {
-          text: sourceTranslateFor(this.#runtime.policy.locale())("status.messaging.whatsappPairingCode", {
-            code: request.code,
-          }),
+          text: sourceTranslateFor(this.#runtime.policy.locale(this.#workspaceId))(
+            "status.messaging.whatsappPairingCode",
+            {
+              code: request.code,
+            },
+          ),
         })
         .pipe(Effect.catch(() => Effect.void)),
     );
@@ -269,10 +272,12 @@ export class WhatsAppTransport implements MessagingTransport {
 
   #tell(chatJid: string, key: "status.messaging.whatsappOtherOpenBot" | "status.messaging.whatsappPaused") {
     return Effect.runPromise(
-      this.#handle.session.send(chatJid, { text: sourceTranslateFor(this.#runtime.policy.locale())(key) }).pipe(
-        Effect.as(true),
-        Effect.catch(() => Effect.succeed(false)),
-      ),
+      this.#handle.session
+        .send(chatJid, { text: sourceTranslateFor(this.#runtime.policy.locale(this.#workspaceId))(key) })
+        .pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        ),
     );
   }
 

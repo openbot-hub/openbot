@@ -1,5 +1,6 @@
 import { For } from "solid-js";
 import { type PluginTag, pluginTagFilters, SITE_PLUGINS } from "../../lib/plugins";
+import "./Plugin.css";
 
 export interface PluginTagFiltersProps {
   selected: () => readonly string[];
@@ -13,7 +14,7 @@ export function PluginTagFilters(props: PluginTagFiltersProps) {
 
   return (
     <fieldset class="plugin-filters">
-      <legend class="landing-visually-hidden">Filter plugins by tag</legend>
+      <legend class="sr-only">Filter plugins by tag</legend>
       <button
         type="button"
         class="plugin-tag-button"

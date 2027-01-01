@@ -12,12 +12,16 @@ import { withAccountLiveCredits } from "../src/server/account-live";
 import { ACTIVITY_COPY_GAP_MS, type ActivityRow } from "../src/server/activity-truth";
 import { REMOTE_AUTH_EVENT_DELIVERED } from "../src/server/auth-event-push";
 import { billingD1 } from "../src/server/billing-d1";
+import { ownerLicenseForHost } from "../src/server/billing-entitlement";
+import { CreditGrants } from "../src/server/credit-grants";
+import { CreditMediaService } from "../src/server/credit-media-service";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { forgetD1SplitTruth } from "../src/server/d1-split-route";
 import { HostCopySink } from "../src/server/host-copy-sink-object";
 import { hostCopySinkName } from "../src/server/host-copy-sink-shard";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
+import { type HostTruthBindings, hostTruthOwnerReader, hostTruthReachableReader } from "../src/server/host-truth";
 import type {
   HostTruthAnswer,
   HostTruthHostSessionsAnswer,
@@ -27,12 +31,14 @@ import type {
   HostTruthSessionAnswer,
 } from "../src/server/host-truth-object";
 import { flushHostTruthOutbox, type HostTruthSource, type OutboxFlush } from "../src/server/host-truth-outbox";
+import type { HostTruthSourceBindings } from "../src/server/host-truth-source";
 import { RemoteControlPlane, type RemoteFailure, type RemoteResumeClaims } from "../src/server/remote-control-plane";
-import { remoteControlPlaneErrorResponse } from "../src/server/request-auth";
 import { forgetIsolateSessionTokenOwners } from "../src/server/session-directory";
 import { type SessionTruthBindings, sessionTruth, syncSessionTruthUsers } from "../src/server/session-truth";
-import { truthAddBackCuts } from "../src/server/truth-add-back-cuts";
+import { type TruthAddBackCutBindings, truthAddBackCuts } from "../src/server/truth-add-back-cuts";
 import type { WorkerBindings } from "../src/server/types";
+import { controlPlaneOutcome } from "./control-plane-outcome";
+import { countedNamespace } from "./counted-bindings";
 import { countedDatabase, type D1Call, type D1Count, MeasuredHostState } from "./host-state-object-worker";
 import { MeasuredAccountLive } from "./measured-account-live";
 
@@ -41,6 +47,7 @@ const FAST_OUTBOX_GAP_MS = 1_000;
 const PROBE_COPY_WINDOW_MS = 500;
 const PROBE_WEBHOOK_URL = "https://signal.probe.test/v1/auth-events";
 const PROBE_SIGNAL_HOMES = "probe-home=wss://home.signal.probe.test";
+const PROBE_MULTI_SIGNAL_HOMES = "probe-home=wss://home.signal.probe.test,probe-other=wss://other.signal.probe.test";
 const ELSEWHERE_EXPIRES_AT = 4_102_444_800_000;
 const TRUTH_READS_KEY = "probe:truth-reads";
 
@@ -53,23 +60,21 @@ export interface ProbeObjectState {
   truthReads: number;
 }
 
-function batchCountingDatabase(database: D1Database, batches: number[], failBatch: number | null): D1Database {
-  const counted =
-    (target: D1Database | D1DatabaseSession) =>
-    <T>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> => {
-      batches.push(statements.length);
-      if (failBatch !== null && batches.length === failBatch) return Promise.reject(new Error("probe batch failed"));
-      return target.batch<T>(statements);
-    };
+type BatchTarget = Pick<D1Database, "batch">;
+
+function databaseWithBatch(
+  database: D1Database,
+  batch: <T>(target: BatchTarget, statements: D1PreparedStatement[]) => Promise<D1Result<T>[]>,
+): D1Database {
   return {
     prepare: (sql) => database.prepare(sql),
-    batch: counted(database),
+    batch: (statements) => batch(database, statements),
     exec: (sql) => database.exec(sql),
     withSession: (constraint) => {
       const session = database.withSession(constraint);
       return {
-        prepare: (sql: string) => session.prepare(sql),
-        batch: counted(session),
+        prepare: (sql) => session.prepare(sql),
+        batch: (statements) => batch(session, statements),
         getBookmark: () => session.getBookmark(),
       };
     },
@@ -77,31 +82,23 @@ function batchCountingDatabase(database: D1Database, batches: number[], failBatc
   };
 }
 
+function batchCountingDatabase(database: D1Database, batches: number[], failBatch: number | null): D1Database {
+  return databaseWithBatch(database, (target, statements) => {
+    batches.push(statements.length);
+    if (failBatch !== null && batches.length === failBatch) return Promise.reject(new Error("probe batch failed"));
+    return target.batch(statements);
+  });
+}
+
 function racingDatabase(database: D1Database, race: readonly ProbeRaceStep[]): D1Database {
   let pending = race.length > 0;
-  const racing =
-    (target: D1Database | D1DatabaseSession) =>
-    async <T>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> => {
-      if (pending) {
-        pending = false;
-        await database.batch(race.map((step) => database.prepare(step.sql).bind(...step.binds)));
-      }
-      return target.batch<T>(statements);
-    };
-  return {
-    prepare: (sql) => database.prepare(sql),
-    batch: racing(database),
-    exec: (sql) => database.exec(sql),
-    withSession: (constraint) => {
-      const session = database.withSession(constraint);
-      return {
-        prepare: (sql: string) => session.prepare(sql),
-        batch: racing(session),
-        getBookmark: () => session.getBookmark(),
-      };
-    },
-    dump: () => database.dump(),
-  };
+  return databaseWithBatch(database, async (target, statements) => {
+    if (pending) {
+      pending = false;
+      await database.batch(race.map((step) => database.prepare(step.sql).bind(...step.binds)));
+    }
+    return target.batch(statements);
+  });
 }
 
 export interface ProbeFlush {
@@ -207,49 +204,13 @@ export class DownHostState extends SourceHostState {
 export class OldHostState extends SourceHostState {}
 Object.defineProperty(OldHostState.prototype, "readTruthHostSessions", { value: undefined });
 
-const MISSING_JOINED_READ = 'The RPC receiver does not implement the method "readTruthHostSessions".';
+const MISSING_JOINED_READ = {
+  name: "readTruthHostSessions",
+  error: 'The RPC receiver does not implement the method "readTruthHostSessions".',
+};
 const objectCalls: string[] = [];
 const accountCalls: string[] = [];
 const countedNamespaces = new Map<string, DurableObjectNamespace<SourceHostState>>();
-
-interface StubMethods {
-  readonly [method: string]: unknown;
-}
-
-function countedStub<T extends StubMethods>(stub: T, hidden: boolean, calls = objectCalls): T {
-  return new Proxy(stub, {
-    get(target, property) {
-      if (typeof property !== "string") return undefined;
-      if (hidden && property === "readTruthHostSessions") {
-        return () => {
-          calls.push(property);
-          return Promise.reject(new TypeError(MISSING_JOINED_READ));
-        };
-      }
-      const value = target[property];
-      if (property === "then" || typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        calls.push(property);
-        return Function.prototype.apply.call(value, target, args);
-      };
-    },
-  });
-}
-
-function countedNamespace<T extends Rpc.DurableObjectBranded | undefined>(
-  namespace: DurableObjectNamespace<T>,
-  hidden: boolean,
-  calls = objectCalls,
-): DurableObjectNamespace<T> {
-  return {
-    newUniqueId: (options) => namespace.newUniqueId(options),
-    idFromName: (name) => namespace.idFromName(name),
-    idFromString: (id) => namespace.idFromString(id),
-    get: (id, options) => countedStub(namespace.get(id, options), hidden, calls),
-    getByName: (name, options) => countedStub(namespace.getByName(name, options), hidden, calls),
-    jurisdiction: (jurisdiction) => countedNamespace(namespace.jurisdiction(jurisdiction), hidden, calls),
-  };
-}
 
 function rememberedNamespace(
   key: string,
@@ -258,7 +219,11 @@ function rememberedNamespace(
 ): DurableObjectNamespace<SourceHostState> {
   const known = countedNamespaces.get(key);
   if (known) return known;
-  const counted = countedNamespace(namespace, hidden);
+  const counted = countedNamespace(
+    namespace,
+    (method) => objectCalls.push(method),
+    hidden ? MISSING_JOINED_READ : undefined,
+  );
   countedNamespaces.set(key, counted);
   return counted;
 }
@@ -414,7 +379,13 @@ export type ProbeRequest =
       path: "joined" | "split";
       revokeBetween?: string;
     }
-  | { op: "validate-batch"; hostIds: string[]; sessions: ProbeClaimSession[] };
+  | { op: "validate-batch"; hostIds: string[]; sessions: ProbeClaimSession[] }
+  | { op: "mobile-devices"; userId: string; hostId: string }
+  | { op: "homed-elsewhere"; signalId: string; hostIds: string[] }
+  | { op: "host-ticket-signal"; hostId: string; token: string }
+  | { op: "owner-license"; hostId: string }
+  | { op: "credit-media-balance"; serverId: string }
+  | { op: "credit-grants-expire" };
 
 export interface ProbeClaimSession {
   hostId: string;
@@ -442,7 +413,7 @@ export interface ProbeOptions {
   authEventPush?: "on";
   memberships?: "read";
   hostListCopy?: "on";
-  signalHomes?: "on";
+  signalHomes?: "on" | "multi";
   laggingReplica?: "on";
   joined?: "hidden";
   localCache?: "on";
@@ -491,19 +462,6 @@ export interface D1Session {
   ended_at: number | null;
 }
 
-async function outcome<A>(operation: Effect.Effect<A, RemoteFailure | object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  const response = remoteControlPlaneErrorResponse(failure);
-  return {
-    ok: false as const,
-    code: "code" in failure ? String(failure.code) : failure.constructor.name,
-    status: response.status,
-    retryAfter: response.headers.get("Retry-After"),
-  };
-}
-
 function binding(env: ProbeEnv, object: ProbeObject): DurableObjectNamespace<SourceHostState> {
   if (object === "fast") return env.FAST_HOST_STATE;
   if (object === "switch") return env.SWITCH_HOST_STATE;
@@ -513,7 +471,7 @@ function binding(env: ProbeEnv, object: ProbeObject): DurableObjectNamespace<Sou
 }
 
 interface ProbeContext {
-  bindings: SessionTruthBindings;
+  bindings: SessionTruthBindings & HostTruthBindings & HostTruthSourceBindings & TruthAddBackCutBindings;
   schedule: (effect: Effect.Effect<void>) => void;
   now: () => number;
 }
@@ -593,7 +551,9 @@ function probeUser(userId: string) {
 }
 
 async function issueWebhookTicket(plane: RemoteControlPlane, hostId: string, token: string) {
-  const issued = await outcome(plane.issueIngressTickets(hostId, token, new Set(["webhook"] as const), "place"));
+  const issued = await controlPlaneOutcome(
+    plane.issueIngressTickets(hostId, token, new Set(["webhook"] as const), "place"),
+  );
   if (!issued.ok) return issued;
   const ingress: ProbeIngress = {
     signalUrl: issued.value.signalUrl,
@@ -648,7 +608,7 @@ async function hostSession(
   request: Extract<ProbeRequest, { op: "host-session" }>,
   context: ProbeContext,
 ) {
-  const checked = await outcome(
+  const checked = await controlPlaneOutcome(
     request.path === "split"
       ? plane
           .assertHostCredential(request.hostId, request.token)
@@ -657,7 +617,7 @@ async function hostSession(
   );
   if (!checked.ok) return checked;
   const revoked = request.revokeBetween ? await revokeAccountSession(context, request.revokeBetween) : null;
-  const open = await outcome(checked.value);
+  const open = await controlPlaneOutcome(checked.value);
   return open.ok ? { ok: true, open: open.value, revoked } : open;
 }
 
@@ -672,7 +632,9 @@ async function run(
   const stub = (hostId: string) => namespace.get(namespace.idFromName(hostId));
   switch (request.op) {
     case "start": {
-      const result = await outcome(plane.startSession(request.userId, request.hostId, request.authSessionHash));
+      const result = await controlPlaneOutcome(
+        plane.startSession(request.userId, request.hostId, request.authSessionHash),
+      );
       return result.ok ? { ok: true, sessionId: result.value.sessionId } : result;
     }
     case "start-elsewhere": {
@@ -690,7 +652,7 @@ async function run(
         : { ok: false, code: started.state };
     }
     case "ticket": {
-      const signedIn = await outcome(
+      const signedIn = await controlPlaneOutcome(
         plane.findSignedInSession({
           authSessionHash: request.authSessionHash,
           sessionId: request.sessionId,
@@ -699,23 +661,27 @@ async function run(
       );
       if (!signedIn.ok) return signedIn;
       if (!signedIn.value) return { ok: false, code: "unauthorized" };
-      const issued = await outcome(plane.issueSignedInSessionTicket(signedIn.value, "probe-client-public-key"));
+      const issued = await controlPlaneOutcome(
+        plane.issueSignedInSessionTicket(signedIn.value, "probe-client-public-key"),
+      );
       return issued.ok ? { ok: true } : issued;
     }
     case "end": {
-      const result = await outcome(plane.endSession(request.userId, request.sessionId, request.authSessionHash));
+      const result = await controlPlaneOutcome(
+        plane.endSession(request.userId, request.sessionId, request.authSessionHash),
+      );
       return result.ok ? { ok: true } : result;
     }
     case "host": {
-      const result = await outcome(plane.authenticateHost(request.hostId, request.token));
+      const result = await controlPlaneOutcome(plane.authenticateHost(request.hostId, request.token));
       return result.ok ? { ok: true } : result;
     }
     case "credential": {
-      const result = await outcome(plane.assertHostCredential(request.hostId, request.token));
+      const result = await controlPlaneOutcome(plane.assertHostCredential(request.hostId, request.token));
       return result.ok ? { ok: true } : result;
     }
     case "host-ticket": {
-      const result = await outcome(plane.issueHostTicket(request.hostId, request.token));
+      const result = await controlPlaneOutcome(plane.issueHostTicket(request.hostId, request.token));
       return result.ok ? { ok: true } : result;
     }
     case "peer-ticket": {
@@ -725,7 +691,7 @@ async function run(
         headers: bookmark ? { [ACCOUNT_BOOKMARK_HEADER]: bookmark } : {},
       });
       const response = await withD1RequestSession(peerRequest, context.bindings.DB, async () => {
-        const result = await outcome(
+        const result = await controlPlaneOutcome(
           plane.issuePeerTicket(request.hostId, request.token, {
             targetHostId: request.targetHostId,
             clientPublicKey: "probe-client-public-key",
@@ -735,10 +701,10 @@ async function run(
         const ticket = result.value.sessionTicket?.ticket;
         return Response.json({ ok: true, ...(ticket ? { authEpoch: Number(decodeJwt(ticket).authEpoch) } : {}) });
       });
-      return await response.json<Awaited<ReturnType<typeof outcome>> & { authEpoch?: number }>();
+      return await response.json<Awaited<ReturnType<typeof controlPlaneOutcome>> & { authEpoch?: number }>();
     }
     case "revoke-host": {
-      const result = await outcome(
+      const result = await controlPlaneOutcome(
         plane.revokeHostCredential(probeUser("owner"), { hostId: request.hostId, machineToken: request.token }),
       );
       return result.ok ? { ok: true } : result;
@@ -799,13 +765,13 @@ async function run(
       await Effect.runPromise(syncSessionTruthUsers(context.bindings, [request.userId]));
       return { ok: true };
     case "remove-member": {
-      const result = await outcome(
+      const result = await controlPlaneOutcome(
         plane.changeMembership("owner", { hostId: request.hostId, membershipId: request.membershipId, revoke: true }),
       );
       return result.ok ? { ok: true, endedSessions: await endedEvents(env.DB, request.hostId) } : result;
     }
     case "delete-host": {
-      const result = await outcome(plane.deleteHost("owner", request.hostId));
+      const result = await controlPlaneOutcome(plane.deleteHost("owner", request.hostId));
       return result.ok ? { ok: true, endedSessions: await endedEvents(env.DB, request.hostId) } : result;
     }
     case "d1-events":
@@ -865,16 +831,16 @@ async function run(
         ...request.hostIds.map(hostClaims),
         ...(await Promise.all(request.sessions.map((claim) => sessionClaims(namespace, claim, context.now())))),
       ];
-      const result = await outcome(plane.validateResumeClaimsBatch(claims));
+      const result = await controlPlaneOutcome(plane.validateResumeClaimsBatch(claims));
       return result.ok ? { ok: true, valid: result.value } : result;
     }
     case "hide-host": {
-      const result = await outcome(plane.setHostHidden(request.userId, request.hostId, request.hidden));
+      const result = await controlPlaneOutcome(plane.setHostHidden(request.userId, request.hostId, request.hidden));
       return result.ok ? { ok: true } : result;
     }
     case "register": {
       const userId = request.userId ?? "owner";
-      const result = await outcome(
+      const result = await controlPlaneOutcome(
         plane.registerHost(probeUser(userId), {
           hostId: request.hostId,
           name: request.name,
@@ -887,7 +853,7 @@ async function run(
       return result.ok ? { ok: true } : result;
     }
     case "plan-changed": {
-      const result = await outcome(plane.planChanged(request.hostId));
+      const result = await controlPlaneOutcome(plane.planChanged(request.hostId));
       return result.ok ? { ok: true } : result;
     }
     case "sink-names":
@@ -905,6 +871,68 @@ async function run(
         retry: row.next_attempt_at !== REMOTE_AUTH_EVENT_DELIVERED,
       }));
       return { ok: true, notices };
+    }
+    case "mobile-devices": {
+      const repo = new D1AuthRepository(context.bindings.DB, {
+        hostReachable: hostTruthReachableReader(context.bindings, context.schedule),
+      });
+      const devices = await Effect.runPromise(
+        repo.listMobileAuthDevices(request.userId, context.now(), request.hostId),
+      );
+      return { ok: true, deviceCount: devices.length };
+    }
+    case "homed-elsewhere": {
+      const result = await controlPlaneOutcome(plane.signalHostsHomedElsewhere(request.signalId, request.hostIds));
+      return result.ok ? { ok: true, hostIds: result.value } : result;
+    }
+    case "host-ticket-signal": {
+      const result = await controlPlaneOutcome(
+        plane.issueHostTicket(request.hostId, request.token, { signalHome: true, failedSignalUrl: null }),
+      );
+      return result.ok ? { ok: true } : result;
+    }
+    case "owner-license": {
+      const license = await Effect.runPromise(
+        ownerLicenseForHost(
+          {
+            database: context.bindings.DB,
+            hosts: context.bindings.DB,
+          },
+          request.hostId,
+          context.now(),
+        ),
+      );
+      return { ok: true, ownerLicense: license };
+    }
+    case "credit-media-balance": {
+      const service = new CreditMediaService({
+        database: context.bindings.DB,
+        hosts: context.bindings.DB,
+        billing: context.bindings.DB,
+        gateway: null,
+        now: context.now,
+        replicaOwnerReads: true,
+        hostOwner: hostTruthOwnerReader(context.bindings, context.schedule),
+      });
+      const balance = await Effect.runPromise(service.balance({ wallet: "server", serverId: request.serverId }));
+      return { ok: true, creditBalance: balance };
+    }
+    case "credit-grants-expire": {
+      const tracked: (string | null)[] = [];
+      const grants = new CreditGrants({
+        database: context.bindings.DB,
+        hosts: context.bindings.DB,
+        billing: context.bindings.DB,
+        now: context.now,
+        analytics: {
+          track: (userId) => {
+            tracked.push(userId);
+          },
+        },
+        hostOwner: hostTruthOwnerReader(context.bindings, context.schedule),
+      });
+      const expired = await Effect.runPromise(grants.expire());
+      return { ok: true, expiredGrants: expired, trackedAccounts: tracked };
     }
   }
 }
@@ -963,7 +991,11 @@ export default {
       REMOTE_TICKET_PUBLIC_JWKS: env.REMOTE_TICKET_PUBLIC_JWKS,
       REMOTE_TICKET_KEY_ID: env.REMOTE_TICKET_KEY_ID,
       REMOTE_SIGNAL_URL: "wss://signal.probe.test",
-      ...(body.options.signalHomes ? { REMOTE_SIGNAL_HOMES: PROBE_SIGNAL_HOMES } : {}),
+      ...(body.options.signalHomes
+        ? {
+            REMOTE_SIGNAL_HOMES: body.options.signalHomes === "multi" ? PROBE_MULTI_SIGNAL_HOMES : PROBE_SIGNAL_HOMES,
+          }
+        : {}),
       HOST_STATE: rememberedNamespace(
         `${body.options.object}:${body.options.joined ?? "on"}`,
         binding(env, body.options.object),
@@ -973,7 +1005,7 @@ export default {
       HOST_TRUTH_MODE: "read",
       HOST_TRUTH_SOURCE: body.options.source,
       HOST_TRUTH_SAMPLE: "1000000",
-      ACCOUNT_LIVE: countedNamespace(env.ACCOUNT_LIVE, false, accountCalls),
+      ACCOUNT_LIVE: countedNamespace(env.ACCOUNT_LIVE, (method) => accountCalls.push(method)),
       SESSION_TRUTH_MODE: "read",
       SESSION_TRUTH_COMPARE_SAMPLE: "1000000",
       TICKET_TRUTH_MODE: "read",
@@ -1003,14 +1035,11 @@ export default {
       now,
     });
     const foreground = calls.splice(0);
-    let background = 0;
     for (let effect = scheduled.shift(); effect; effect = scheduled.shift()) {
-      background += 1;
       await Effect.runPromise(Effect.exit(effect));
     }
     return Response.json({
       ...result,
-      background,
       d1: foreground,
       backgroundD1: calls,
       signal: signalCalls,

@@ -23,7 +23,7 @@ export function useServerActions() {
   const { t, errorMessage } = useText();
   const {
     servers,
-    setServerMuted,
+    changeNotifications,
     setJoinServerOpen,
     setAddServerOpen,
     setCreateLocalServerOpen,
@@ -74,9 +74,7 @@ export function useServerActions() {
 
   function selectFailed(error: unknown): void {
     actionToast.error(t("server.select.failedTitle"), {
-      ...{
-        description: errorMessage(error, t("server.select.failedDescription")),
-      },
+      description: errorMessage(error, t("server.select.failedDescription")),
       report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
     });
   }
@@ -167,7 +165,7 @@ export function useServerActions() {
   }
 
   const callbacks = {
-    onSetMuted: (serverId, muted, durationMs) => void setServerMuted(serverId, muted, durationMs),
+    onChangeNotifications: (serverId, change) => void changeNotifications(serverId, change),
     onOpenNotificationSettings: openNotificationLevels,
     onOpenSettings: openServerSettings,
     onLeave: requestLeaveServer,

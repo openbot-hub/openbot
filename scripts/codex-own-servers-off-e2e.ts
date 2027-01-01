@@ -9,35 +9,20 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
+  CODEX_PLACEHOLDER_URL,
   type CodexMcpServer,
   codexDisabledServers,
   codexThreadMcpServers,
   toMcpShapeFailed,
 } from "../src/backend/mcp-provider-shapes";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
-import { modelStreamServer } from "./provider-fakes/host";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex, PING_MCP_PROGRAM } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-own-servers-off-e2e");
 const NL = String.fromCharCode(10);
 const DEADLINE_MS = 60_000;
 const HTTP_URL = "http://127.0.0.1:9/mcp?key=private-value";
-
-const STDIO_SERVER = `
-const fs = require("node:fs");
-const readline = require("node:readline");
-fs.writeFileSync(process.argv[2], "started");
-const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  if (message.method === "initialize") {
-    send({ id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stdio", version: "1" } } });
-  } else if (message.method === "tools/list") {
-    send({ id: message.id, result: { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object", properties: {} } }] } });
-  } else if (message.id !== undefined) {
-    send({ id: message.id, result: {} });
-  }
-});
-`;
 
 interface Paths {
   script: string;
@@ -55,6 +40,7 @@ interface Case {
   launch?: (paths: Paths) => string[];
   user?: (paths: Paths) => string;
   removedAfterRead?: boolean;
+  otherChatServer?: OpenBotServer;
   openBotServer?: OpenBotServer;
 }
 
@@ -64,6 +50,7 @@ interface Outcome {
   textError: string | null;
   ownServerStarted: boolean;
   openBotServerStarted: boolean;
+  settingsError: string | null;
   sent: DynamicRecord;
 }
 
@@ -89,6 +76,12 @@ const CASES: Case[] = [
   { name: "removed-stdio", user: stdioTable("own"), removedAfterRead: true },
   { name: "removed-http", user: httpTable, removedAfterRead: true },
   { name: "launch-stdio-with-openbot-server", launch: stdioLaunch, openBotServer: openBotServer("openbot_row") },
+  { name: "own-server-with-openbot-prefix", user: stdioTable("openbot_own") },
+  {
+    name: "other-chat-changes-openbot-placeholder",
+    user: () => `[mcp_servers.openbot_row]${NL}url = "${CODEX_PLACEHOLDER_URL}"${NL}enabled = false${NL}`,
+    otherChatServer: openBotServer("openbot_row"),
+  },
   {
     name: "same-key-openbot-server",
     user: (paths) => `${stdioTable("own")(paths)}[mcp_servers.own.tools.ping]${NL}approval_mode = "approve"${NL}`,
@@ -105,28 +98,10 @@ async function run(executable: string, test: Case): Promise<Outcome> {
     ownMark: posix("own-started"),
     openBotMark: posix("openbot-started"),
   };
-  await writeFile(paths.script, STDIO_SERVER);
-  const model = modelStreamServer(() => ({
-    type: "message",
-    role: "assistant",
-    id: "m",
-    content: [{ type: "output_text", text: "done" }],
-  }));
-  await new Promise<void>((done) => model.listen(0, "127.0.0.1", done));
-  const address = model.address();
-  assert(address && typeof address === "object");
-  const base = [
-    'model = "fake-model"',
-    'model_provider = "fake"',
-    "[model_providers.fake]",
-    'name = "fake"',
-    `base_url = "http://127.0.0.1:${address.port}/v1"`,
-    'env_key = "FAKE_KEY"',
-    'wire_api = "responses"',
-    "",
-  ].join(NL);
+  await writeFile(paths.script, PING_MCP_PROGRAM);
+  const model = await listenLocally(modelStreamServer(() => modelMessage("done")));
   const file = join(home, "config.toml");
-  await writeFile(file, base + (test.user?.(paths) ?? ""));
+  await writeFile(file, fakeModelConfig(model.port, { user: test.user?.(paths) }));
   const client = new CodexAppServerClient(
     executable,
     30_000,
@@ -151,30 +126,30 @@ async function run(executable: string, test: Case): Promise<Outcome> {
     );
   client.start();
   try {
-    await runCauseEffect(
-      client.request(
-        "initialize",
-        { clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" }, capabilities: {} },
-        decodeRecordResponse,
-      ),
-    );
-    client.notify("initialized");
+    await initializeCodex(client);
     const own = await runCauseEffect(
       codexDisabledServers(() => readCodexMcpConfig(client, () => ({})).pipe(toMcpShapeFailed)),
     );
     const text = await runCauseEffect(toollessConfig(client));
-    if (test.removedAfterRead) await writeFile(file, base);
+    if (test.removedAfterRead) await writeFile(file, fakeModelConfig(model.port));
     const servers = test.openBotServer ? { [test.openBotServer.key]: test.openBotServer.server(paths) } : {};
-    const sent = codexThreadMcpServers(own.disabled, servers, true);
+    const sent = codexThreadMcpServers(own, servers, true);
     const textThread = await start(text);
     const chat = await start({ mcp_servers: sent });
+    let settingsError: string | null = null;
     if (Result.isSuccess(chat)) {
       const threadId = getString(getRecord(chat.success, "thread"), "id");
       assert(threadId, "thread/start returned no thread id");
+      const other = test.otherChatServer;
+      if (other) await runCauseEffect(readCodexMcpConfig(client, () => ({ [other.key]: other.server(paths) })));
+      const status = await runCauseEffect(
+        Effect.result(client.request("mcpServerStatus/list", { threadId }, decodeRecordResponse)),
+      );
+      if (Result.isFailure(status)) settingsError = String(status.failure.cause);
       await runCauseEffect(
         client.request("turn/start", { threadId, input: [{ type: "text", text: "hello" }] }, decodeRecordResponse),
       );
-      await Promise.race([turnDone, deadline(test.name)]);
+      await Promise.race([turnDone, deadline(test.name, DEADLINE_MS)]);
     }
     return {
       name: test.name,
@@ -182,19 +157,13 @@ async function run(executable: string, test: Case): Promise<Outcome> {
       textError: Result.isFailure(textThread) ? String(textThread.failure.cause) : null,
       ownServerStarted: await exists(paths.ownMark),
       openBotServerStarted: await exists(paths.openBotMark),
+      settingsError,
       sent: { ...sent },
     };
   } finally {
     await runCauseEffect(client.stop());
-    model.closeAllConnections();
-    model.close();
+    await model.close();
   }
-}
-
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -208,6 +177,7 @@ function check(test: Case, outcome: Outcome): string | null {
   try {
     assert.equal(outcome.chatError, null);
     assert.equal(outcome.textError, null);
+    assert.equal(outcome.settingsError, null);
     assert.equal(outcome.ownServerStarted, false, "a turned-off server started");
     assert.equal(outcome.openBotServerStarted, test.openBotServer !== undefined, "the OpenBot server state is wrong");
     assert.ok(!JSON.stringify(outcome.sent).includes("private-value"), "the address of the user's server was sent");

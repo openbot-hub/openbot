@@ -2,6 +2,17 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Все агенты",
+  "vault.agents.some": "{chosen} из {total}",
+  "vault.agents.choose": "Выбрать агентов для {name}: {agents}",
+  "vault.agents.list": "Агенты, которые могут использовать {name}",
+  "vault.unreadableTitle": "OpenBot не может прочитать Vault",
+  "vault.unreadableDescription":
+    "Файл Vault на месте, но OpenBot не может его расшифровать. Так бывает, когда связка ключей системы заблокирована или изменилась. На компьютере, где хранится этот Vault, разблокируйте связку ключей, затем выйдите из OpenBot и откройте его снова. Сбрасывайте Vault, только если это не помогло.",
+  "vault.reset": "Сбросить Vault",
+  "vault.resetTitle": "Сбросить Vault?",
+  "vault.resetDescription":
+    "Перед сбросом разблокируйте связку ключей системы, затем выйдите из OpenBot и откройте его снова. Сброс удаляет файл Vault и все элементы в нём. Это действие нельзя отменить.",
   "vault.cardLimit.payment": "Лимит на платёж (USD)",
   "vault.cardLimit.day": "Лимит на день (USD)",
   "vault.cardLimit.overDay": "Это больше дневного лимита.",
@@ -132,7 +143,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Отключить криптокошелёк?",
   "vault.near.disconnectDescription":
     "Агенты больше не смогут платить из этого кошелька, и OpenBot забудет его. Средства останутся в кошельке на NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Оплатить {amount} {symbol}",
   "vault.near.overLimit": "Сверх дневного лимита",
   "vault.near.approve": "Одобрить",
   "vault.near.reject": "Отклонить",

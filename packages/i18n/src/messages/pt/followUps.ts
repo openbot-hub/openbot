@@ -24,15 +24,20 @@ export const messages = {
   "followUps.waiting": "Respostas",
   "followUps.goal": "Próximos passos",
   "followUps.idea": "Ideias",
-  "followUps.commitmentDetail": "“O orçamento precisa sair até as 15h. Quer um rascunho?”",
-  "followUps.waitingDetail": "“A Maya aprovou o orçamento?”",
+  "followUps.commitmentDetail":
+    "“O orçamento precisa sair até as 15h. Quer um rascunho?” Sem data, só o agente principal pode escrever para você.",
+  "followUps.waitingDetail":
+    "Guardar respostas pendentes. Sem data, só o agente principal ou uma verificação do GitHub com falha pode avisar você.",
   "followUps.replyApproved": "{person} aprovou “{subject}”.",
   "followUps.replyReceived": "{person} respondeu sobre “{subject}”.",
   "followUps.replyUnconfirmed": "Não consegui confirmar uma resposta de {person} sobre “{subject}” dentro do prazo.",
   "followUps.replyRequest": "Olá, {person}. Alguma novidade sobre “{subject}”?",
-  "followUps.goalDetail": "“Quer uma lista de tarefas para o lançamento?”",
+  "followUps.goalDetail": "Guardar próximos passos. Sem data, só o agente principal pode escrever para você.",
   "followUps.ideaDetail": "Guardar sugestões para depois, sem enviar alertas.",
   "followUps.agentChats": "Chats com agentes",
+  "followUps.channels": "Canais",
+  "followUps.channelsDetail":
+    "Só as suas mensagens nos canais marcados são usadas. Se você desmarcar um canal, o OpenBot não o usa.",
   "followUps.checkNow": "Verificar agora",
   "followUps.sourceNotice":
     "O provedor do modelo vê trechos das suas mensagens e as suas prioridades. As verificações podem usar seu plano ou seus créditos. O OpenBot nunca envia rascunhos.",
@@ -158,6 +163,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "O provedor não informa o saldo restante. Defina a reserva como 0% para permitir as verificações.",
   "followUps.modelPause": "Selecione o agente e o modelo de novo para retomar as análises.",
+  "followUps.selectAgain": "Selecione de novo",
   "followUps.reviewFailed": "O modelo não conseguiu concluir esta análise.",
   "followUps.conflict": "Conflito de horários",
   "followUps.conflictTiming": "Sua reunião começa às {meeting}. Você chega às {arrival}.",
@@ -192,8 +198,9 @@ export const messages = {
   "followUps.attentionHigh": "Antecipado",
   "followUps.attentionOffDetail": "Os itens ficam na lista de acompanhamento.",
   "followUps.attentionLowDetail":
-    "Um resumo no início do seu horário de alertas. Um item urgente ainda pode chegar separadamente.",
-  "followUps.attentionNormalDetail": "Os alertas chegam perto do prazo.",
+    "Um resumo no início do seu horário de alertas. Um item urgente ainda pode chegar separadamente. Um prazo sem horário normalmente não gera alerta.",
+  "followUps.attentionNormalDetail":
+    "Os alertas chegam perto do prazo. Um prazo sem horário normalmente não gera alerta.",
   "followUps.attentionHighDetail":
     "Os alertas chegam mais cedo, inclusive para itens que vencem em um dia sem horário definido.",
   "followUps.calendar": "Verificar reuniões do calendário",

@@ -38,11 +38,15 @@ import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/
 import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
+import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { CONTEXT_COMPACT_ROUTES } from "@openbot/contracts/team-protocol/context-compact-v1";
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
@@ -71,9 +75,7 @@ import {
   WriteBarrierTracker,
 } from "@openbot/team-client/sync-write-scope";
 import { decodeRemoteWorkflowList } from "@openbot/team-client/workflow-decoding";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -92,10 +94,24 @@ import {
   decodeRoutines,
   decodeSidebarPinsFromHost,
 } from "../src/main/remote-agent-decoding";
+import { RemoteEventRefresh } from "../src/main/remote-server-event-refresh";
 import { addRemotePreviewUrls, parseRemoteAvatarUrl } from "../src/main/remote-server-urls";
-import type { RemoteWorkflowError } from "../src/main/remote-service-effects";
+import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { isClientUse } from "../src/main/team-api/client-use";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { listenOnLoopback } from "./electron-fixture";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import {
+  channelUpserts,
+  conversationMessages,
+  countHttpCall,
+  httpCallCount,
+  ids,
+  recordSync,
+  until,
+} from "./remote-sync-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -119,68 +135,30 @@ delete process.env.ELECTRON_RENDERER_URL;
 
 const rendererSends: { channel: string; payload: unknown }[] = [];
 
-plugin({
-  name: "remote-server-sync-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class RecordingWindow {
-          static getAllWindows() {
-            return [];
-          }
-          readonly webContents = {
-            isDestroyed: () => false,
-            isLoadingMainFrame: () => false,
-            getURL: () => "app://openbot/index.html",
-            mainFrame: { isDestroyed: () => false, detached: false },
-            send: (channel: string, payload: unknown) => rendererSends.push({ channel, payload }),
-          };
-          isDestroyed() {
-            return false;
-          }
-          isFocused() {
-            return false;
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
+stubElectron("remote-server-sync-electron-boundary", APP_VERSION, {
+  BrowserWindow: class RecordingWindow {
+    static getAllWindows() {
+      return [];
+    }
+    readonly webContents = {
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false,
+      getURL: () => "app://openbot/index.html",
+      mainFrame: { isDestroyed: () => false, detached: false },
+      send: (channel: string, payload: unknown) => rendererSends.push({ channel, payload }),
+    };
+    isDestroyed() {
+      return false;
+    }
+    isFocused() {
+      return false;
+    }
   },
 });
 
 const realFetch = globalThis.fetch;
-const httpCalls = new Map<string, number>();
 const legacyPorts = new Set<string>();
 const noLogMetaPorts = new Set<string>();
-
-function callKey(port: string | number, method: string, path: string): string {
-  return `${port} ${method} ${path}`;
-}
-
-function httpCallCount(port: string | number, method: string, path: string): number {
-  return httpCalls.get(callKey(port, method, path)) ?? 0;
-}
 
 async function withoutCapability(response: Response, removed: string): Promise<Response> {
   const body = await response.json();
@@ -195,10 +173,7 @@ async function withoutCapability(response: Response, removed: string): Promise<R
 
 globalThis.fetch = Object.assign(
   async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const call = callKey(url.port, method, url.pathname);
-    httpCalls.set(call, (httpCalls.get(call) ?? 0) + 1);
+    const url = countHttpCall(input, init);
     const response = await realFetch(input, init);
     if (url.pathname !== TEAM_API_ROUTES.compatibility) return response;
     if (legacyPorts.has(url.port)) return withoutCapability(response, SYNC_CAPABILITY);
@@ -220,14 +195,7 @@ const mainWindow = new BrowserWindow();
 
 type Manager = InstanceType<typeof RemoteServerManager>;
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The WebRTC path. test:remote-sync-webrtc checks the sync frames as event-control and event, and the event-reset resubscribe; this check uses the WebSocket event stream.",
@@ -238,85 +206,11 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  describe: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: describe(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-remote-sync-"));
 const userData = join(root, "user-data");
 const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
@@ -365,17 +259,6 @@ function blockProxy(): void {
   proxySockets.clear();
 }
 
-function listen(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    proxy.once("error", reject);
-    proxy.listen(0, "127.0.0.1", () => {
-      const address = proxy.address();
-      if (address === null || typeof address === "string") reject(new Error("The proxy has no port."));
-      else resolvePort(address.port);
-    });
-  });
-}
-
 async function wire<Result>(
   path: string,
   init: { method: string; body?: unknown; token?: string },
@@ -402,16 +285,6 @@ async function wire<Result>(
 function decodeSessionToken(value: unknown): string {
   assert.ok(isDynamicRecord(value) && isString(value.sessionToken), "The login returned no session.");
   return value.sessionToken;
-}
-
-function recordSync(manager: Manager): SyncServerMessage[] {
-  const received: SyncServerMessage[] = [];
-  const receive = manager.sync.receive.bind(manager.sync);
-  manager.sync.receive = (serverId, message) => {
-    received.push(message);
-    receive(serverId, message);
-  };
-  return received;
 }
 
 interface HeldSync {
@@ -474,23 +347,6 @@ async function readAfterHeldWrite<Value>(
   return reading;
 }
 
-function until<T>(manager: Manager, read: () => T | null | undefined): Promise<T> {
-  return new Promise((resolveValue) => {
-    const check = () => {
-      const value = read();
-      if (value === null || value === undefined) return;
-      manager.off("changed", check);
-      manager.off("syncChanged", check);
-      clearInterval(poll);
-      resolveValue(value);
-    };
-    manager.on("changed", check);
-    manager.on("syncChanged", check);
-    const poll = setInterval(check, 25);
-    check();
-  });
-}
-
 function readChannels(manager: Manager, serverId: string): ChannelSummary[] | Promise<ChannelSummary[]> {
   return (
     manager.sync.channels.values(serverId) ??
@@ -498,22 +354,8 @@ function readChannels(manager: Manager, serverId: string): ChannelSummary[] | Pr
   );
 }
 
-function ids(channels: readonly ChannelSummary[]): string[] {
-  return channels.map((channel) => channel.id).sort();
-}
-
 function byId(channels: readonly ChannelSummary[]): ChannelSummary[] {
   return [...channels].sort((left, right) => (left.id < right.id ? -1 : 1));
-}
-
-function channelUpserts(messages: readonly SyncServerMessage[]): { keys: string[]; deletes: string[] } {
-  const changes = messages.flatMap((message) =>
-    message.type === "sync-changes" && message.collection === CHANNELS ? [message] : [],
-  );
-  return {
-    keys: changes.flatMap((message) => message.upserts.map((upsert) => upsert.key)).sort(),
-    deletes: changes.flatMap((message) => message.deletes),
-  };
 }
 
 function syncChangedSends(serverId: string, name = CHANNELS): number {
@@ -579,11 +421,9 @@ async function hostChangeArrives<Value>(
     const value = read.synced(manager, serverId);
     return value !== null && arrived(value) ? value : null;
   });
-  const callsAfterChange = httpCallCount(port, read.method, read.path) - callsBefore;
   const viaIpc = await readThroughSync(read, manager, serverId);
   const httpListCalls = httpCallCount(port, read.method, read.path) - callsBefore;
   assert.equal(httpListCalls, 0, `The ${read.name} change or the next read made an HTTP list call.`);
-  assert.equal(callsAfterChange, 0);
   assert.deepStrictEqual(viaIpc, changed);
   assert.deepStrictEqual(
     changed,
@@ -672,6 +512,17 @@ try {
     assert.deepEqual(posts, [], "A read POST gets a write scope.");
     assert.equal(classifySyncWriteScope("GET", TEAM_API_ROUTES.agents.all), null);
     assert.equal(classifySyncWriteScope("POST", FOCUS_USE_ROUTES.ping), null);
+    for (const path of Object.values(CLIENT_COMPUTER_ROUTES)) {
+      assert.equal(classifySyncWriteScope("POST", path), null, `Computer sharing gets a write scope: ${path}.`);
+      assert.equal(isClientUse("POST", path), false, `Computer sharing counts as use by a person: ${path}.`);
+    }
+    const proactivityRoutes = [FOLLOW_UP_ROUTES, FOLLOW_UP_CONTROLS_ROUTES, ASSISTANCE_ROUTES].flatMap(Object.values);
+    const proactivityUse = proactivityRoutes.filter((path) => isClientUse("POST", path));
+    assert.deepEqual(
+      proactivityUse,
+      [FOLLOW_UP_ROUTES.change, FOLLOW_UP_CONTROLS_ROUTES.change, ASSISTANCE_ROUTES.change],
+      "Only a Proactivity change is use by a person.",
+    );
     assert.equal(classifySyncWriteScope("POST", AGENT_SESSION_SETTINGS_ROUTES.read), null);
     assert.equal(classifySyncWriteScope("POST", AGENT_THREAD_UNREAD_ROUTE), null, "The unread thread list is a write.");
     assert.equal(classifySyncWriteScope("POST", "/v1/no-such-route"), null, "An unknown POST gets a write scope.");
@@ -882,7 +733,12 @@ try {
           avatarHue: null,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       agents = service;
       const workflowHandle = await Effect.runPromise(
         createWorkflows({
@@ -932,7 +788,7 @@ try {
         store: team,
         agents: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         channels: service.channels,
@@ -948,7 +804,7 @@ try {
         },
       });
       hostPort = await Effect.runPromise(server.start());
-      const proxyPort = await listen();
+      const proxyPort = await listenOnLoopback(proxy);
       const token = await wire("/v1/auth/login", { method: "POST", body: OWNER }, decodeSessionToken);
       const manager = await joinedManager("remote-servers.json", proxyPort, token);
       const received = recordSync(manager);
@@ -965,6 +821,7 @@ try {
         getFormat: () => createFormat("en"),
         desktopNotificationsEnabled: () => false,
         notificationPreviewEnabled: () => false,
+        agentPicture: () => null,
         ownAgentNotificationLevels: () => new Map(),
         ownNotificationRules: () => null,
       });
@@ -1250,19 +1107,7 @@ try {
     },
   );
   const baseTime = Date.now();
-  let messageClock = 0;
-  const conversationMessage = (id: string, author: "user" | "assistant", text: string): ConversationMessage => {
-    messageClock += 1;
-    return {
-      id,
-      author,
-      text,
-      createdAt: new Date(baseTime + messageClock * 1000).toISOString(),
-      status: "completed",
-      reactions: [],
-      reaction: null,
-    };
-  };
+  const conversationMessage = conversationMessages(baseTime);
   const writeAgentMessages = (changedMessages: ConversationMessage[]) => {
     const threadId = agentStore.ensureThreadIdNow(agentId);
     database.persistConversationChanges({
@@ -1278,7 +1123,12 @@ try {
       revision: database.readConversationRevision(agentId, threadId),
     });
   };
-  const captureChannelMessage = (channelId: string, id: string, text: string) => {
+  const captureChannelMessage = (
+    channelId: string,
+    id: string,
+    text: string,
+    attachments?: ConversationMessage["attachments"],
+  ) => {
     const store = hostService.channels.store;
     store.captureMessage(store.get(channelId), {
       id,
@@ -1287,7 +1137,7 @@ try {
       author: { kind: "member", id: "remote-sync-writer", name: "Writer" },
       taskId: null,
       superseded: false,
-      message: conversationMessage(id, "user", text),
+      message: { ...conversationMessage(id, "user", text), ...(attachments ? { attachments } : {}) },
     });
     hostService.emit("event", { type: "channels-changed", channelId, revision: store.get(channelId).revision });
   };
@@ -1455,6 +1305,48 @@ try {
       syncedRevision: updated.channel.revision,
     };
   });
+
+  await step(
+    "a synced message with 50 pictures keeps all files, sizes and placeholders on the desktop, the web client and the phone",
+    async () => {
+      const attachments = Array.from({ length: 50 }, (_, index) => ({
+        ...PICTURE_ATTACHMENT,
+        id: `sync-file-${index}`,
+        name: `picture-${index}.png`,
+        width: 100 + index,
+        height: 50,
+        thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+      }));
+      const factsOf = (message: Pick<ConversationMessage, "attachments"> | undefined) =>
+        message?.attachments?.map(({ name, width, height, thumbhash }) => ({ name, width, height, thumbhash }));
+      const facts = factsOf({ attachments });
+      const receivedBefore = received.length;
+      writeAgentMessages([{ ...conversationMessage("sync-fifty", "user", "Read these files."), attachments }]);
+      captureChannelMessage(first, "sync-channel-fifty", "Read these files.", attachments);
+      const agentPage = await until(manager, () => {
+        const page = conversationRead.synced(manager, serverId);
+        return page?.messages.some(({ id }) => id === "sync-fifty") ? page : null;
+      });
+      const channelPage = await until(manager, () => {
+        const page = channelRead.synced(manager, serverId);
+        return page?.messages.some(({ message }) => message.id === "sync-channel-fifty") ? page : null;
+      });
+      assert.deepEqual(factsOf(agentPage.messages.find(({ id }) => id === "sync-fifty")), facts);
+      assert.deepEqual(
+        factsOf(channelPage.messages.find(({ message }) => message.id === "sync-channel-fifty")?.message),
+        facts,
+      );
+      const rows = received
+        .slice(receivedBefore)
+        .flatMap((message) => (message.type === "sync-log-changes" ? message.rows : []));
+      const agentRow = rows.find(({ key }) => key === "sync-fifty");
+      const channelRow = rows.find(({ key }) => key === "sync-channel-fifty");
+      assert.ok(agentRow && channelRow, "The sync rows did not arrive.");
+      assert.deepEqual(factsOf(AGENT_MESSAGES_SYNC_LOG.decode(agentRow.value)), facts);
+      assert.deepEqual(factsOf(CHANNEL_MESSAGES_SYNC_LOG.decode(channelRow.value).message), facts);
+      return { files: attachments.length };
+    },
+  );
 
   await step(
     "agent-messages.v1: a read right after a reaction waits for the sync barrier and returns the reaction with no HTTP page call",
@@ -1726,6 +1618,130 @@ try {
       return { httpReads, retryBarrier: true, retryHttpReads };
     },
   );
+
+  await step(
+    "agent-messages.v1: when the sync barrier gets no reply, a chat page read uses HTTP after a short wait",
+    async () => {
+      await syncedEqualsHttp(manager, serverId, conversationRead);
+      const httpBefore = httpCallCount(proxyKey, conversationRead.method, conversationRead.path);
+      const hold = holdSync(manager);
+      manager.sync.wrote(serverId, "POST", TEAM_API_ROUTES.agent.reactions(agentId));
+      const startedAt = performance.now();
+      const page = await runCauseEffect(
+        manager.sync.settledOrRequest(
+          serverId,
+          "messages",
+          "conversation-page",
+          () => conversationRead.synced(manager, serverId),
+          () => conversationRead.http(manager, serverId),
+        ),
+      );
+      const waitedMs = Math.round(performance.now() - startedAt);
+      const heldBarriers = hold.held().filter((message) => message.type === "sync-barrier").length;
+      hold.release();
+      const httpReads = httpCallCount(proxyKey, conversationRead.method, conversationRead.path) - httpBefore;
+      assert.ok(heldBarriers > 0, "The read did not ask for a sync barrier.");
+      assert.equal(httpReads, 1, "The chat page read did not use HTTP.");
+      assert.ok(waitedMs >= 1_000 && waitedMs < 4_000, `The chat page read waited ${waitedMs} ms.`);
+      assert.ok(page.messages.length > 0);
+      return { waitedMs, httpReads };
+    },
+  );
+
+  await step("A small page read of an idle chat does not subscribe to its message log", async () => {
+    const idleAgentId = "idle-chat";
+    assert.equal(manager.sync.latestConversationPage(serverId, idleAgentId, 24), null);
+    assert.equal(manager.sync.agentPages.isSynced(serverId, idleAgentId), false);
+    return { limit: 24 };
+  });
+
+  await step("A busy chat that is not synced shows new pages while it changes, with paced reads", async () => {
+    const busyAgentId = "busy-chat";
+    const invalidations = 40;
+    const spacingMs = 40;
+    const readMs = 60;
+    let revision = 0;
+    let streaming = true;
+    const starts: number[] = [];
+    const shown: { revision: number; streaming: boolean }[] = [];
+    const refresh = new RemoteEventRefresh({
+      request: (_serverId, _path, decoder) =>
+        Effect.gen(function* () {
+          starts.push(performance.now());
+          const body = {
+            agentId: busyAgentId,
+            threadId: "busy-thread",
+            activeTurnId: null,
+            revision,
+            messages: [],
+            references: {},
+            pageInfo: { hasOlder: false, olderCursor: null },
+          };
+          yield* Effect.sleep(readMs);
+          return decoder(body);
+        }).pipe(Effect.mapError((cause) => new RemoteWorkflowError({ cause }))),
+      hasServer: () => true,
+      emit: (_serverId, event) => {
+        if (event.type === "conversation-page") shown.push({ revision: event.page.revision, streaming });
+      },
+      onReceivedRuntimeSnapshot: () => undefined,
+      onMemberExtras: () => undefined,
+      hasModelSources: () => false,
+      hasUsageLimits: () => false,
+      hasAgentWaits: () => false,
+      hasSyncedQueue: () => false,
+      hasSyncedConversation: () => false,
+    });
+    const running: Promise<void>[] = [];
+    for (let index = 0; index < invalidations; index += 1) {
+      revision += 3;
+      running.push(
+        runCauseEffect(refresh.forward(serverId, { type: "conversation-invalidated", agentId: busyAgentId, revision })),
+      );
+      await new Promise((done) => setTimeout(done, spacingMs));
+    }
+    streaming = false;
+    await Promise.all(running);
+    const revisions = shown.map((page) => page.revision);
+    const shownWhileBusy = shown.filter((page) => page.streaming).length;
+    const gaps = starts.slice(1).map((start, index) => start - (starts[index] ?? 0));
+    assert.ok(shownWhileBusy >= 3, `Only ${shownWhileBusy} pages came while the chat was busy.`);
+    assert.deepEqual(
+      revisions,
+      [...new Set(revisions)].sort((left, right) => left - right),
+      "A page came twice or in the wrong order.",
+    );
+    assert.equal(revisions.at(-1), revision, "The last page is not the newest page.");
+    assert.ok(Math.min(...gaps) >= 240, `Two reads started ${Math.round(Math.min(...gaps))} ms apart.`);
+    return { reads: starts.length, shownWhileBusy, smallestGapMs: Math.round(Math.min(...gaps)) };
+  });
+
+  await step("A license change on a joined server updates its member list at once", async () => {
+    const updates: string[] = [];
+    const shown: string[] = [];
+    const refresh = new RemoteEventRefresh({
+      request: () => Effect.fail(new RemoteWorkflowError({ cause: new Error("A license change made a request.") })),
+      hasServer: () => true,
+      emit: (_serverId, event) => shown.push(event.type),
+      onReceivedRuntimeSnapshot: () => undefined,
+      onMemberExtras: (changed) => updates.push(changed),
+      hasModelSources: () => false,
+      hasUsageLimits: () => false,
+      hasAgentWaits: () => false,
+      hasSyncedQueue: () => false,
+      hasSyncedConversation: () => false,
+    });
+    const change = (memberIds: string[]) =>
+      refresh.forwardSync(serverId, { type: "member-licensed-changed", memberIds });
+    assert.equal(change(["member-a"]), true);
+    assert.deepEqual(updates, [serverId], "The assigned license did not update the member list.");
+    change(["member-a"]);
+    assert.equal(updates.length, 1, "The same licenses updated the member list again.");
+    change([]);
+    assert.equal(updates.length, 2, "The removed license did not update the member list.");
+    assert.deepEqual(shown, []);
+    return { updates: updates.length };
+  });
 
   const collectionMessages = (messages: readonly SyncServerMessage[], collection: string) =>
     messages.filter(

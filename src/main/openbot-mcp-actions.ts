@@ -14,6 +14,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
+import { WorkspaceModelUnavailable } from "../backend/agent/agent-settings-refused";
 import { permitsMcpTasks } from "../backend/agent/mcp-task-access";
 import type { AgentTables } from "../backend/agent-data/agent-tables";
 import type { AgentService } from "../backend/agent-service";
@@ -62,6 +63,8 @@ export interface McpActionHost {
   tables: Pick<AgentTables, "query" | "execute">;
   crm: Pick<TeamApiCrm, "customers" | "customersByIds" | "settings" | "apply">;
 }
+
+const OUTSIDE_WORK = { outsideWork: true };
 
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);
 const agent = { agentId: id };
@@ -146,13 +149,13 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireAgent(input.agentId);
-        return { routine: schedule(agents.createRoutine(input)) };
+        return { routine: schedule(agents.createRoutine(input, OUTSIDE_WORK)) };
       }),
   );
   register("routines", "run_routine", "Start a manual run of a shared routine.", routine, true, (input) =>
     Effect.gen(function* () {
       yield* mcpSync(() => requireRoutine(input.agentId, input.routineId));
-      return { run: runSummary(yield* agents.testRoutine(input)) };
+      return { run: runSummary(yield* agents.testRoutine(input, OUTSIDE_WORK)) };
     }),
   );
   register(
@@ -203,7 +206,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireRoutine(input.agentId, input.routineId);
-        return { routine: schedule(agents.updateRoutine(input)) };
+        return { routine: schedule(agents.updateRoutine(input, OUTSIDE_WORK)) };
       }),
   );
   register(
@@ -215,7 +218,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireRoutine(input.agentId, input.routineId);
-        return { routine: schedule(agents.updateRoutine(input)) };
+        return { routine: schedule(agents.updateRoutine(input, OUTSIDE_WORK)) };
       }),
   );
 
@@ -238,7 +241,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   const start = (workflowId: string, revision: number, requestId: string, input?: string) =>
     Effect.gen(function* () {
       yield* mcpSync(() => requireWorkflow(workflowId, revision));
-      const { run } = yield* workflows.startRun({ workflowId, requestId }, input);
+      const { run } = yield* workflows.startRun({ workflowId, requestId, ...OUTSIDE_WORK }, input);
       return { id: run.id, workflowId, status: run.status };
     });
   const revision = z.int().nonnegative().describe("Use the revision from list_workflows.");
@@ -339,7 +342,13 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       Effect.gen(function* () {
         yield* mcpSync(() => requireWorkflow(input.workflowId, input.revision));
-        return { workflow: yield* workflows.setPaused({ workflowId: input.workflowId, paused: input.paused }) };
+        return {
+          workflow: yield* workflows.setPaused({
+            workflowId: input.workflowId,
+            paused: input.paused,
+            ...OUTSIDE_WORK,
+          }),
+        };
       }),
   );
 
@@ -379,7 +388,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
           { agentId, text, replyToMessageId: replyToMessageId ?? null, clientMessageId: key },
           sender,
           undefined,
-          false,
+          null,
           false,
         );
         return { messageId: receipt.messageId, deliveries: receipt.deliveries };
@@ -524,7 +533,14 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   );
 
   const models = (entry: AgentSummary) =>
-    agents.agentModels(entry).filter((model) => model.provider === entry.provider && !model.workspaceOnlyUnavailable);
+    agents
+      .agentModels(entry)
+      .filter(
+        (model) =>
+          model.provider === entry.provider &&
+          !model.workspaceOnlyUnavailable &&
+          (model.listing !== "kept" || model.id === entry.model),
+      );
   register(
     "agents",
     "list_agent_models",
@@ -594,18 +610,24 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   register(
     "agents",
     "create_agent",
-    "Create a workspace-only agent. The owner must grant access to this new agent separately.",
+    "Create a workspace-only agent. If the default provider cannot run it, OpenBot selects another available provider. Tell the user which provider and model were selected. On workspace_model_unavailable, ask the owner to connect a compatible provider in Server settings > Providers and retry. The owner must grant access to this new agent separately.",
     { name, title: title.default(""), description: description.default("") },
     true,
     (input, key) =>
       Effect.gen(function* () {
-        const created = yield* agents.createAgentProfile({
-          ...input,
-          avatarSeed: key,
-          avatarHue: null,
-          workspaceOnly: true,
-          newAgentSkills: true,
-        });
+        const created = yield* agents
+          .createAgentProfile({
+            ...input,
+            avatarSeed: key,
+            avatarHue: null,
+            workspaceOnly: true,
+            newAgentSkills: true,
+          })
+          .pipe(
+            Effect.mapError((failure) =>
+              failure.cause instanceof WorkspaceModelUnavailable ? mcpFailure("workspace_model_unavailable") : failure,
+            ),
+          );
         return { agent: profile(created) };
       }),
   );
@@ -811,9 +833,9 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     ({ agentId, cardId, cols, rows }) =>
       Effect.gen(function* () {
         if (!resources.has(cardId)) return yield* mcpFailure("not_found");
-        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ card }) => {
+        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ cards }) => {
           requireAgent(agentId);
-          check(card.agentId === agentId);
+          check(cards?.card.agentId === agentId);
         });
         return { cardId, revision: updated.revision };
       }),

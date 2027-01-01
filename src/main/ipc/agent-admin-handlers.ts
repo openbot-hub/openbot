@@ -1,15 +1,17 @@
 import {
   type AddedAgent,
   type AgentAdminSettings,
+  type AgentCyberAccessSettings,
   type AgentFastModeSettings,
   agentFastModeSettings,
   agentSpeed,
-  type BrowserComputerSharing,
-  type ComputerAccessSetting,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
+  decodeAgentCyberAccessSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentMemorySourceSettings,
@@ -20,6 +22,7 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeComputerAccessSetting,
   decodeHostAddedAgent,
   decodeHostAgentTemplatePreview,
@@ -34,10 +37,14 @@ import {
   parseSaveBrowserProxyInput,
   parseSetAgentDefaultChoiceInput,
   parseSetBrowserProfileProxyInput,
+  parseSetBrowserServerComputerInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBrowserProfileInput,
   parseUpdateAgentBuiltinMemoryInput,
+  parseUpdateAgentCompactionSizeInput,
+  parseUpdateAgentCyberAccessInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -46,9 +53,14 @@ import {
   parseUpdateAgentNewChatInput,
   parseUpdateAgentPlanCardInput,
   parseUpdateBrowserProfileInput,
+  type UpdateAgentCyberAccessInput,
   type UpdateAgentFastModeInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
+import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
@@ -57,6 +69,14 @@ import {
   AGENT_BUILTIN_MEMORY_CAPABILITY,
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -67,6 +87,7 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -96,12 +117,15 @@ import {
   BROWSER_PROXIES_CAPABILITY,
   BROWSER_PROXIES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY, SKILLS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/skills-admin-v1";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
 import type { AgentDefaultsSettingsService } from "../agent-defaults-settings";
@@ -118,7 +142,7 @@ import {
 } from "../remote-agent-decoding";
 import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import { TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS } from "../team-webrtc-client-transport";
 import { parseInstallAgentTemplate, parsePublishAgentTemplate } from "./agent-template-handlers";
@@ -135,19 +159,16 @@ import { requireString } from "./validation";
 
 const SKILL_INSTALL_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 
-interface AgentAdminRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  browserComputerSharing(serverId: string): BrowserComputerSharing | null;
-  setBrowserComputerSharing(serverId: string, sharing: boolean): Effect.Effect<void, RemoteWorkflowError>;
-  computerAccess(serverId: string): ComputerAccessSetting | null;
-  setComputerAccess(serverId: string, setting: ComputerAccessSetting): Effect.Effect<void, RemoteWorkflowError>;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type AgentAdminRemoteServers = Pick<
+  RemoteServerManager,
+  | "supportsCapability"
+  | "browserComputerSharing"
+  | "setBrowserServerComputer"
+  | "setBrowserComputerSharing"
+  | "computerAccess"
+  | "setComputerAccess"
+  | "request"
+>;
 
 interface AgentAdminIpcDependencies {
   settings: AgentAdminSettingsService;
@@ -220,6 +241,25 @@ export function agentAdminIpcHandlers({
     );
   }
 
+  function agentSetting<T>(capability: TeamCurrentCapability, decoder: ResponseDecoder<T>) {
+    return (serverId: string, path: string, body: unknown): Promise<T> => {
+      if (!remoteServers.supportsCapability(serverId, capability))
+        throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+      return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
+    };
+  }
+
+  const remoteHostSettings = agentSetting(AGENT_HOST_SETTINGS_CAPABILITY, decodeAgentHostSettingsFromHost);
+  const remoteBackupModels = agentSetting(AGENT_BACKUP_MODELS_CAPABILITY, decodeAgentBackupModelSettings);
+  const remoteAgentDefaults = agentSetting(AGENT_DEFAULTS_CAPABILITY, decodeAgentDefaultsOverview);
+  const remotePlanCard = agentSetting(AGENT_PLAN_CARD_CAPABILITY, decodeAgentPlanCardSettings);
+  const remoteAutoContinue = agentSetting(AGENT_AUTO_CONTINUE_CAPABILITY, decodeAgentAutoContinueSettings);
+  const remoteCompactionSize = agentSetting(AGENT_COMPACTION_SIZE_CAPABILITY, decodeAgentCompactionSizeSettings);
+  const remoteEmailSend = agentSetting(AGENT_EMAIL_SEND_CAPABILITY, decodeAgentEmailSendSettings);
+  const remoteBuiltinMemory = agentSetting(AGENT_BUILTIN_MEMORY_CAPABILITY, decodeAgentBuiltinMemorySettings);
+  const remoteMemorySource = agentSetting(AGENT_MEMORY_SOURCE_CAPABILITY, decodeAgentMemorySourceSettings);
+  const remoteNewChat = agentSetting(AGENT_NEW_CHAT_CAPABILITY, decodeRemoteAgentNewChatSettings);
+
   return {
     agentAdmin: {
       getAgentHostSettings: scopedHandler((value) => requireString(value, "agentId"), {
@@ -228,7 +268,14 @@ export function agentAdminIpcHandlers({
       }),
       updateAgentHostSettings: scopedHandler(parseUpdateAgentHostSettingsInput, {
         local: (input) => runCauseEffect(hostSettings.update(input)),
-        remote: (input, serverId) => remoteHostSettings(serverId, AGENT_HOST_SETTINGS_ROUTES.update, input),
+        remote: (input, serverId) => {
+          if (
+            input.automationLevel !== undefined &&
+            !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY)
+          )
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteHostSettings(serverId, AGENT_HOST_SETTINGS_ROUTES.update, input);
+        },
       }),
       getAgentBackupModels: scopedHandler((value) => requireString(value, "agentId"), {
         local: (agentId) => hostSettings.readBackupModels(agentId),
@@ -253,6 +300,23 @@ export function agentAdminIpcHandlers({
       updateAgentPlanCard: scopedHandler(parseUpdateAgentPlanCardInput, {
         local: (input) => runCauseEffect(hostSettings.updatePlanCard(input)),
         remote: (input, serverId) => remotePlanCard(serverId, AGENT_PLAN_CARD_ROUTES.update, input),
+      }),
+      getAgentAutoContinue: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readAutoContinue(agentId),
+        remote: (agentId, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.settings, { agentId }),
+      }),
+      updateAgentAutoContinue: scopedHandler(parseUpdateAgentAutoContinueInput, {
+        local: (input) => runCauseEffect(hostSettings.updateAutoContinue(input)),
+        remote: (input, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.update, input),
+      }),
+      getAgentCompactionSize: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readCompactionSize(agentId),
+        remote: (agentId, serverId) =>
+          remoteCompactionSize(serverId, AGENT_COMPACTION_SIZE_ROUTES.settings, { agentId }),
+      }),
+      updateAgentCompactionSize: scopedHandler(parseUpdateAgentCompactionSizeInput, {
+        local: (input) => runCauseEffect(hostSettings.updateCompactionSize(input)),
+        remote: (input, serverId) => remoteCompactionSize(serverId, AGENT_COMPACTION_SIZE_ROUTES.update, input),
       }),
       getAgentEmailSend: scopedHandler((value) => requireString(value, "agentId"), {
         local: (agentId) => runCauseEffect(hostSettings.readEmailSend(agentId)),
@@ -292,6 +356,14 @@ export function agentAdminIpcHandlers({
       updateAgentFastMode: scopedHandler(parseUpdateAgentFastModeInput, {
         local: (input) => runCauseEffect(hostSettings.updateFastMode(input)),
         remote: (input, serverId) => remoteFastMode(serverId, { agentId: input.agentId }, input),
+      }),
+      getAgentCyberAccess: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readCyberAccessProgram(agentId),
+        remote: (agentId, serverId) => remoteCyberAccess(serverId, { agentId }),
+      }),
+      updateAgentCyberAccess: scopedHandler(parseUpdateAgentCyberAccessInput, {
+        local: (input) => runCauseEffect(hostSettings.updateCyberAccessProgram(input)),
+        remote: (input, serverId) => remoteCyberAccess(serverId, { agentId: input.agentId }, input),
       }),
       listBrowserProfiles: scopedQueryHandler({
         local: () => browserProfiles.list(),
@@ -333,11 +405,22 @@ export function agentAdminIpcHandlers({
       }),
       updateAgentDefaultsOverview: scopedHandler(parseUpdateAgentDefaultsInput, {
         local: (input) => runCauseEffect(defaultsSettings.update(input)),
-        remote: (input, serverId) => remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.update, input),
+        remote: (input, serverId) => {
+          if (
+            input.automationLevel !== undefined &&
+            !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY)
+          )
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.update, input);
+        },
       }),
       setAgentDefaultChoice: scopedHandler(parseSetAgentDefaultChoiceInput, {
         local: (input) => runCauseEffect(defaultsSettings.setChoice(input)),
-        remote: (input, serverId) => remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.choice, input),
+        remote: (input, serverId) => {
+          if (input.choice === "view" && !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY))
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.choice, input);
+        },
       }),
       listBrowserProxies: scopedQueryHandler({
         local: () => browserProfiles.listProxies(),
@@ -368,6 +451,25 @@ export function agentAdminIpcHandlers({
           throw new Error(sourceText("error.team.agentSettingsUnsupported"));
         },
         remote: ({ sharing }, serverId) => runCauseEffect(remoteServers.setBrowserComputerSharing(serverId, sharing)),
+      }),
+      getBrowserServerComputer: scopedQueryHandler({
+        local: () => ({ computer: browserProfiles.serverComputer() }),
+        remote: (serverId) =>
+          remoteServers.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState, {
+                  method: "POST",
+                  body: {},
+                }),
+              )
+            : null,
+      }),
+      setBrowserServerComputer: scopedHandler(parseSetBrowserServerComputerInput, {
+        local: async ({ on }) => {
+          if (on) throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          await runCauseEffect(browserProfiles.stopServerComputer());
+        },
+        remote: ({ on }, serverId) => runCauseEffect(remoteServers.setBrowserServerComputer(serverId, on)),
       }),
       getComputerAccess: scopedQueryHandler({
         local: () => null,
@@ -479,22 +581,6 @@ export function agentAdminIpcHandlers({
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
   }
 
-  function remoteHostSettings(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_HOST_SETTINGS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentHostSettingsFromHost, { method: "POST", body }),
-    );
-  }
-
-  function remoteBackupModels(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_BACKUP_MODELS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentBackupModelSettings, { method: "POST", body }),
-    );
-  }
-
   function remoteBrowserProfiles<A>(serverId: string, path: string, body: unknown, decode: ResponseDecoder<A>) {
     if (!remoteServers.supportsCapability(serverId, BROWSER_PROFILES_CAPABILITY))
       throw new Error(sourceText("error.team.agentSettingsUnsupported"));
@@ -505,50 +591,6 @@ export function agentAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, BROWSER_PROXIES_CAPABILITY))
       throw new Error(sourceText("error.team.agentSettingsUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, path, decode, { method: "POST", body }));
-  }
-
-  function remoteAgentDefaults(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_DEFAULTS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeAgentDefaultsOverview, { method: "POST", body }));
-  }
-
-  function remotePlanCard(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_PLAN_CARD_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeAgentPlanCardSettings, { method: "POST", body }));
-  }
-
-  function remoteEmailSend(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_EMAIL_SEND_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentEmailSendSettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteBuiltinMemory(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_BUILTIN_MEMORY_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentBuiltinMemorySettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteMemorySource(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_SOURCE_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentMemorySourceSettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteNewChat(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_NEW_CHAT_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeRemoteAgentNewChatSettings, { method: "POST", body }),
-    );
   }
 
   async function remoteFastMode(
@@ -571,6 +613,20 @@ export function agentAdminIpcHandlers({
     const body = update ? { agentId, fastMode: update.fastMode } : { agentId };
     return runCauseEffect(
       remoteServers.request(serverId, path, decodeRemoteAgentFastModeSettings, { method: "POST", body }),
+    );
+  }
+
+  function remoteCyberAccess(
+    serverId: string,
+    { agentId }: { agentId: string },
+    update?: UpdateAgentCyberAccessInput,
+  ): Promise<AgentCyberAccessSettings> {
+    if (!remoteServers.supportsCapability(serverId, AGENT_CYBER_ACCESS_CAPABILITY))
+      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+    const path = update ? AGENT_CYBER_ACCESS_ROUTES.update : AGENT_CYBER_ACCESS_ROUTES.settings;
+    const body = update ? { agentId, cyberAccessProgram: update.cyberAccessProgram } : { agentId };
+    return runCauseEffect(
+      remoteServers.request(serverId, path, decodeAgentCyberAccessSettings, { method: "POST", body }),
     );
   }
 }

@@ -137,6 +137,13 @@ function LanguageFlag(props: { locale: SiteLocale }) {
         <Match when={props.locale === "en"}>
           <UnitedStatesFlag />
         </Match>
+        <Match when={props.locale === "cs"}>
+          <svg viewBox="0 0 20 14" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="20" height="7" fill="#fff" />
+            <rect y="7" width="20" height="7" fill="#d7141a" />
+            <polygon points="0,0 10,7 0,14" fill="#11457e" />
+          </svg>
+        </Match>
         <Match when={props.locale === "pl"}>
           <svg viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <rect width="16" height="5" fill="#fff" />
@@ -162,6 +169,29 @@ function LanguageFlag(props: { locale: SiteLocale }) {
             <circle cx="7.5" cy="7" r="3.5" fill="#fff" />
             <circle cx="8.4" cy="7" r="2.8" fill="#e30a17" />
             <polygon points={starPoints(12.6, 7, 1.6)} fill="#fff" />
+          </svg>
+        </Match>
+        <Match when={props.locale === "uz"}>
+          <svg viewBox="0 0 20 14" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="20" height="4.4" fill="#0099b5" />
+            <rect y="4.4" width="20" height="0.4" fill="#ce1126" />
+            <rect y="4.8" width="20" height="4.4" fill="#fff" />
+            <rect y="9.2" width="20" height="0.4" fill="#ce1126" />
+            <rect y="9.6" width="20" height="4.4" fill="#1eb53a" />
+            <circle cx="3.1" cy="2.2" r="1.4" fill="#fff" />
+            <circle cx="3.6" cy="2.2" r="1.15" fill="#0099b5" />
+            <circle cx="6.2" cy="1.3" r="0.32" fill="#fff" />
+            <circle cx="7.4" cy="1.3" r="0.32" fill="#fff" />
+            <circle cx="8.6" cy="1.3" r="0.32" fill="#fff" />
+            <circle cx="5.6" cy="2.2" r="0.32" fill="#fff" />
+            <circle cx="6.8" cy="2.2" r="0.32" fill="#fff" />
+            <circle cx="8.0" cy="2.2" r="0.32" fill="#fff" />
+            <circle cx="9.2" cy="2.2" r="0.32" fill="#fff" />
+            <circle cx="5.0" cy="3.1" r="0.32" fill="#fff" />
+            <circle cx="6.2" cy="3.1" r="0.32" fill="#fff" />
+            <circle cx="7.4" cy="3.1" r="0.32" fill="#fff" />
+            <circle cx="8.6" cy="3.1" r="0.32" fill="#fff" />
+            <circle cx="9.8" cy="3.1" r="0.32" fill="#fff" />
           </svg>
         </Match>
         <Match when={props.locale === "zh"}>

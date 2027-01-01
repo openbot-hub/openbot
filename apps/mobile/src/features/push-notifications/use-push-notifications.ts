@@ -43,7 +43,7 @@ interface PushNotificationsInput {
   supportsPush(serverId: string): boolean;
   supportsThreads(serverId: string): boolean;
   supportsRules(serverId: string): boolean;
-  onPushPreviews?(previews: readonly PushNotificationPreview[]): void;
+  onPushPreviews(previews: readonly PushNotificationPreview[]): void;
 }
 
 const RETRY_MS = 30_000;
@@ -107,13 +107,13 @@ export function usePushNotifications({
   const unreadable = useText().t("mobile.app.notification.unreadable");
   const [token, setToken] = useState<string | null>(null);
   const [secret, setSecret] = useState<Uint8Array | null>(null);
-  const registered = useRef(new Map<string, { key: string; removed: boolean; threads: boolean | null }>());
+  const registered = useRef(new Map<string, { key: string; threads: boolean | null }>());
   const postRef = useRef(post);
   postRef.current = post;
   const readInbox = useEffectEvent((key: Uint8Array) => {
     try {
       const replies = drainPushNotificationInbox(key);
-      if (replies.length > 0) onPushPreviews?.(replies);
+      if (replies.length > 0) onPushPreviews(replies);
     } catch {}
   });
   const queues = useRef(new Map<string, Promise<void>>());
@@ -249,7 +249,7 @@ export function usePushNotifications({
       const sendRegistration = last?.key !== key;
       const replies = threads !== null && last?.threads !== threads ? threads : null;
       if (!sendRegistration && replies === null) continue;
-      registered.current.set(server.id, { key, removed: registration === null, threads });
+      registered.current.set(server.id, { key, threads });
       const serverId = server.id;
       enqueue(serverId, async () => {
         try {
@@ -298,18 +298,18 @@ export function usePushNotifications({
     attempt,
   ]);
 
-  useEffect(() => {
-    const sent = registered.current;
-    return () => {
+  useEffect(
+    () => () => {
       if (retry.current) clearTimeout(retry.current);
       retry.current = null;
-      for (const [serverId, { removed }] of sent) {
-        if (!removed) void postRef.current(serverId, ROUTES.remove, {}).catch(() => undefined);
-      }
-      sent.clear();
-      try {
-        native?.removeKeys();
-      } catch {}
-    };
-  }, []);
+      registered.current.clear();
+    },
+    [],
+  );
+}
+
+export function resetPushNotifications(): void {
+  try {
+    native?.removeKeys();
+  } catch {}
 }

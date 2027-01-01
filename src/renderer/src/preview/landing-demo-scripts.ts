@@ -14,6 +14,30 @@ export type LandingPromptAnswers = Record<string, string[]>;
 
 type LandingSubagent = Omit<ConversationSubagent, "startedAt" | "endedAt" | "error">;
 
+const RETROS_READ: LandingSubagent = {
+  id: "retros",
+  title: "Read the last three launch retros",
+  agentType: "Explore",
+  prompt: "List what went wrong in the last three launches.",
+  status: "completed",
+  steps: [
+    { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
+    { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
+  ],
+};
+
+const BLOCKERS_RUNNING: LandingSubagent = {
+  id: "blockers",
+  title: "Collect the open launch blockers",
+  agentType: "Explore",
+  prompt: "Find every open issue that blocks the launch.",
+  status: "running",
+  steps: [
+    { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
+    { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
+  ],
+};
+
 export type LandingSceneStep =
   | { at: number; kind: "user"; text: string }
   | { at: number; kind: "progress"; detail: string }
@@ -21,13 +45,13 @@ export type LandingSceneStep =
   | { at: number; kind: "memory"; text: string }
   | { at: number; kind: "plan"; plan: ConversationPlan }
   | { at: number; kind: "subagents"; subagents: LandingSubagent[] }
-  | { at: number; kind: "exchange"; text: string; recipientAgentIds: string[] }
+  | { at: number; kind: "exchange"; text: string; recipientAgentIds: string[]; leadChatOnly?: boolean }
   | {
       at: number;
       kind: "teammate-reply";
       agentId: string;
       summary: string;
-      answer: string;
+      answer?: string;
       attachments?: AttachmentSummary[];
     }
   | {
@@ -41,11 +65,11 @@ export type LandingSceneStep =
       at: number;
       kind: "answer";
       text: string | ((answers: LandingPromptAnswers) => string);
-      attachments?: AttachmentSummary[];
+      attachments?: AttachmentSummary[] | ((answers: LandingPromptAnswers) => AttachmentSummary[]);
     }
   | { at: number; kind: "reactions"; reactions: { emoji: string; agentId: string }[] };
 
-export interface LandingDemoScene {
+interface LandingDemoScene {
   agentId: string;
   steps: LandingSceneStep[];
 }
@@ -135,30 +159,7 @@ const ATLAS_SCENE: LandingDemoScene = {
     {
       at: 3_900,
       kind: "subagents",
-      subagents: [
-        {
-          id: "retros",
-          title: "Read the last three launch retros",
-          agentType: "Explore",
-          prompt: "List what went wrong in the last three launches.",
-          status: "completed",
-          steps: [
-            { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
-            { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
-          ],
-        },
-        {
-          id: "blockers",
-          title: "Collect the open launch blockers",
-          agentType: "Explore",
-          prompt: "Find every open issue that blocks the launch.",
-          status: "running",
-          steps: [
-            { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
-            { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
-          ],
-        },
-      ],
+      subagents: [RETROS_READ, BLOCKERS_RUNNING],
     },
     {
       at: 4_700,
@@ -183,28 +184,11 @@ const ATLAS_SCENE: LandingDemoScene = {
       at: 5_300,
       kind: "subagents",
       subagents: [
+        RETROS_READ,
         {
-          id: "retros",
-          title: "Read the last three launch retros",
-          agentType: "Explore",
-          prompt: "List what went wrong in the last three launches.",
+          ...BLOCKERS_RUNNING,
           status: "completed",
-          steps: [
-            { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
-            { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
-          ],
-        },
-        {
-          id: "blockers",
-          title: "Collect the open launch blockers",
-          agentType: "Explore",
-          prompt: "Find every open issue that blocks the launch.",
-          status: "completed",
-          steps: [
-            { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
-            { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
-            { id: "blockers-3", kind: "text", text: "One blocker: the banner copy." },
-          ],
+          steps: [...BLOCKERS_RUNNING.steps, { id: "blockers-3", kind: "text", text: "One blocker: the banner copy." }],
         },
       ],
     },
@@ -362,14 +346,14 @@ const PULSE_SCENE: LandingDemoScene = {
   ],
 };
 
-export const LANDING_DEMO_SCENES: Record<string, LandingDemoScene> = {
+const LANDING_DEMO_SCENES: Record<string, LandingDemoScene> = {
   [ATLAS_SCENE.agentId]: ATLAS_SCENE,
   [SCOUT_SCENE.agentId]: SCOUT_SCENE,
   [FORGE_SCENE.agentId]: FORGE_SCENE,
   [PULSE_SCENE.agentId]: PULSE_SCENE,
 };
 
-export const LANDING_TYPED_REPLIES: Record<string, { progress: string; answer: string }> = {
+const LANDING_TYPED_REPLIES: LandingDemoStory["typedReplies"] = {
   atlas: {
     progress: "Checking Friday's launch plan",
     answer: "Got it. I added this to Friday's launch plan, and I will check it with the team at Thursday's review.",
@@ -396,7 +380,7 @@ export interface LandingDirectDemoScript {
   finalAnswer: string;
 }
 
-export const LANDING_DIRECT_DEMO_SCRIPTS: Record<string, LandingDirectDemoScript> = {
+const LANDING_DIRECT_DEMO_SCRIPTS: Record<string, LandingDirectDemoScript> = {
   "member-alice": {
     memberId: "member-alice",
     question: "Atlas sent the launch plan. Can you take the launch post?",
@@ -411,4 +395,16 @@ export const LANDING_DIRECT_DEMO_SCRIPTS: Record<string, LandingDirectDemoScript
     followUp: "Do you need anything from me before then?",
     finalAnswer: "Only the final launch post, so the support replies match it.",
   },
+};
+
+export interface LandingDemoStory {
+  scenes: Record<string, LandingDemoScene>;
+  typedReplies: Record<string, { progress: string; answer: string }>;
+  directScripts: Record<string, LandingDirectDemoScript>;
+}
+
+export const LANDING_DEMO_STORY: LandingDemoStory = {
+  scenes: LANDING_DEMO_SCENES,
+  typedReplies: LANDING_TYPED_REPLIES,
+  directScripts: LANDING_DIRECT_DEMO_SCRIPTS,
 };

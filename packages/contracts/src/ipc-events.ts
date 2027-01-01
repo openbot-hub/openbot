@@ -1,12 +1,15 @@
+import { guardedDecoder, guardedListDecoder } from "./ipc-decoding";
 import {
   isRoutineEnded,
   isRoutineEndTime,
+  isRoutineFailureHold,
   isRoutinePausedByRun,
   isRoutineRunFields,
   isRoutineSchedule,
   ROUTINE_MISSED_POLICIES,
   ROUTINE_RUN_PLACES,
   type RoutineEnded,
+  type RoutineFailureHold,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
   type RoutinePausedByRun,
@@ -15,7 +18,7 @@ import {
   type RoutineSchedule,
 } from "./ipc-routines";
 import { API_KEY_NAME_PATTERN } from "./ipc-vault";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isDynamicRecord, isNullableString, isNumber, isOneOf, isString } from "./runtime-values";
 import { isOptionalWebhookUrlToken } from "./signal-protocol/webhook-route";
 
 export type EventJsonValue =
@@ -34,6 +37,7 @@ export interface EventStatus {
   supported: boolean;
   connected: boolean;
   removed?: boolean;
+  notionVerify?: true;
 }
 
 export interface EventFilter {
@@ -51,9 +55,10 @@ export interface RoutineWebhookTrigger {
   url: string | null;
   eventType: string | null;
   filters: EventFilter[];
+  secretUnreadable?: true;
 }
 
-export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url">;
+export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url" | "secretUnreadable">;
 
 export type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
 export type EventRoutineTriggerInput = RoutineScheduleTrigger | RoutineWebhookTriggerInput;
@@ -72,6 +77,7 @@ export interface EventRoutine {
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
   pausedByRun?: RoutinePausedByRun;
+  failureHold?: RoutineFailureHold;
   endsAt?: string;
   ended?: RoutineEnded;
   createdAt: string;
@@ -114,6 +120,17 @@ export interface WebhookDomainSettings {
 export interface SetWebhookSecretInput extends EventRoutineRef {
   secret: string;
 }
+
+export type VerifyNotionWebhookAction = "start" | "poll" | "cancel";
+
+export interface VerifyNotionWebhookInput extends EventRoutineRef {
+  action: VerifyNotionWebhookAction;
+}
+
+export type NotionWebhookVerificationState =
+  | { state: "idle" }
+  | { state: "waiting"; expiresAt: string }
+  | { state: "ready"; token: string };
 
 export interface ListEventRoutinesInput {
   owner: EventRoutineOwner;
@@ -176,7 +193,8 @@ function isEventStatus(value: unknown): value is EventStatus {
     isDynamicRecord(value) &&
     typeof value.supported === "boolean" &&
     typeof value.connected === "boolean" &&
-    (value.removed === undefined || typeof value.removed === "boolean")
+    (value.removed === undefined || typeof value.removed === "boolean") &&
+    (value.notionVerify === undefined || value.notionVerify === true)
   );
 }
 
@@ -210,10 +228,6 @@ function isScalar(value: unknown): value is EventScalar {
 
 function isTimestamp(value: unknown): value is string {
   return isString(value) && !Number.isNaN(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || isString(value);
 }
 
 export function isEventFilterPointer(value: unknown): value is string {
@@ -251,7 +265,10 @@ export function isEventRoutineTriggerInput(value: unknown): value is EventRoutin
 export function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
   return (
     isRoutineScheduleTrigger(value) ||
-    (isDynamicRecord(value) && isNullableString(value.url) && isRoutineWebhookTriggerInput(value))
+    (isDynamicRecord(value) &&
+      isNullableString(value.url) &&
+      (value.secretUnreadable === undefined || value.secretUnreadable === true) &&
+      isRoutineWebhookTriggerInput(value))
   );
 }
 
@@ -269,6 +286,7 @@ function isEventRoutine(value: unknown): value is EventRoutine {
     (value.missedPolicy === undefined || isOneOf(ROUTINE_MISSED_POLICIES, value.missedPolicy)) &&
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
+    (value.failureHold === undefined || isRoutineFailureHold(value.failureHold)) &&
     (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
     (value.ended === undefined || isRoutineEnded(value.ended)) &&
     isTimestamp(value.createdAt) &&
@@ -300,6 +318,14 @@ function isAgentWebhookSecret(value: unknown): value is AgentWebhookSecret {
 
 function isWebhookDomainSettings(value: unknown): value is WebhookDomainSettings {
   return isDynamicRecord(value) && isNullableString(value.domain);
+}
+
+function isNotionWebhookVerificationState(value: unknown): value is NotionWebhookVerificationState {
+  if (!isDynamicRecord(value)) return false;
+  if (value.state === "idle") return true;
+  if (value.state === "waiting") return isTimestamp(value.expiresAt);
+  if (value.state === "ready") return isString(value.token) && value.token.length > 0 && value.token.length <= 1024;
+  return false;
 }
 
 function isDeliveryId(value: unknown): value is string {
@@ -334,28 +360,18 @@ function isWebhookTestResult(value: unknown): value is WebhookTestResult {
   );
 }
 
-function decodeList<T>(guard: (value: unknown) => value is T, message: string): (value: unknown) => T[] {
-  return (value) => {
-    if (!Array.isArray(value) || !value.every(guard)) throw new Error(message);
-    return value;
-  };
-}
-
-function decodeOne<T>(guard: (value: unknown) => value is T, message: string): (value: unknown) => T {
-  return (value) => {
-    if (!guard(value)) throw new Error(message);
-    return value;
-  };
-}
-
-export const decodeEventStatus = decodeOne(isEventStatus, "Invalid event status response.");
-export const decodeEventActivity = decodeList(isEventActivity, "Invalid event activity response.");
-export const decodeEventRoutines = decodeList(isEventRoutine, "Invalid event routine response.");
-export const decodeSaveEventRoutineResult = decodeOne(isSaveEventRoutineResult, "Invalid event routine response.");
-export const decodeWebhookSecret = decodeOne(isWebhookSecret, "Invalid webhook secret response.");
-export const decodeAgentWebhookSecret = decodeOne(isAgentWebhookSecret, "Invalid webhook secret response.");
-export const decodeWebhookTestResult = decodeOne(isWebhookTestResult, "Invalid webhook test response.");
-export const decodeWebhookDomainSettings = decodeOne(isWebhookDomainSettings, "Invalid webhook domain response.");
+export const decodeEventStatus = guardedDecoder(isEventStatus, "event status response");
+export const decodeEventActivity = guardedListDecoder(isEventActivity, "event activity response");
+export const decodeEventRoutines = guardedListDecoder(isEventRoutine, "event routine response");
+export const decodeSaveEventRoutineResult = guardedDecoder(isSaveEventRoutineResult, "event routine response");
+export const decodeWebhookSecret = guardedDecoder(isWebhookSecret, "webhook secret response");
+export const decodeAgentWebhookSecret = guardedDecoder(isAgentWebhookSecret, "webhook secret response");
+export const decodeWebhookTestResult = guardedDecoder(isWebhookTestResult, "webhook test response");
+export const decodeWebhookDomainSettings = guardedDecoder(isWebhookDomainSettings, "webhook domain response");
+export const decodeNotionWebhookVerificationState = guardedDecoder(
+  isNotionWebhookVerificationState,
+  "Notion webhook verification response",
+);
 function isEventRoutineRun(value: unknown): value is EventRoutineRun {
   return (
     isRoutineRunFields(value) &&
@@ -365,4 +381,4 @@ function isEventRoutineRun(value: unknown): value is EventRoutineRun {
   );
 }
 
-export const decodeEventRoutineRuns = decodeList(isEventRoutineRun, "Invalid routine run response.");
+export const decodeEventRoutineRuns = guardedListDecoder(isEventRoutineRun, "routine run response");

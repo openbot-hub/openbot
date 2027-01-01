@@ -13,6 +13,7 @@ import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
+import type { DashboardCardChoice } from "@/features/dashboard/components/dashboard-card";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -69,7 +70,7 @@ export function beforeCardId(ids: readonly string[], id: string): string | null 
 }
 
 function dashboardUpdatePrompt(card: DashboardCard): string {
-  return currentText().t("mobile.server.dashboard.askUpdatePrompt", { title: card.title, id: card.id });
+  return currentText().t("dashboard.askUpdate.prompt", { title: card.title, id: card.id });
 }
 
 export function useDashboard(serverId: string) {
@@ -109,8 +110,8 @@ export function useDashboard(serverId: string) {
         showFailureAlert(
           error,
           "other",
-          t("mobile.server.dashboard.changeFailed"),
-          errorMessage(error, t("mobile.server.dashboard.tryAgain")),
+          t("dashboard.error.change"),
+          errorMessage(error, t("dashboard.error.tryAgain")),
         );
       }
     },
@@ -124,9 +125,25 @@ export function useDashboard(serverId: string) {
     [change],
   );
 
+  const place = useCallback(
+    (card: DashboardCard, tabId: string | null) => change({ type: "place", cardId: card.id, tabId }),
+    [change],
+  );
+
   const askUpdate = useCallback(
     (card: DashboardCard) => {
       appendComposerDraft({ kind: "agent", serverId, id: card.agentId }, dashboardUpdatePrompt(card));
+      router.push({ pathname: "/chat/[agentId]", params: { agentId: card.agentId, serverId } });
+    },
+    [serverId],
+  );
+
+  const messageAgent = useCallback(
+    (card: DashboardCard, request: string, choice?: DashboardCardChoice) => {
+      const { t } = currentText();
+      const parts = [t("dashboard.card.message.prompt", { title: card.title, id: card.id, request })];
+      if (choice) parts.push(t("dashboard.doc.prompt.choice", { choice: choice.label, action: choice.action }));
+      appendComposerDraft({ kind: "agent", serverId, id: card.agentId }, parts.join("\n\n"));
       router.push({ pathname: "/chat/[agentId]", params: { agentId: card.agentId, serverId } });
     },
     [serverId],
@@ -145,17 +162,12 @@ export function useDashboard(serverId: string) {
         if (!ok) Alert.alert(t("common.refreshFailed"), card.title);
         return ok;
       } catch (error) {
-        showFailureAlert(
-          error,
-          "other",
-          t("common.refreshFailed"),
-          errorMessage(error, t("mobile.server.dashboard.tryAgain")),
-        );
+        showFailureAlert(error, "other", t("common.refreshFailed"), errorMessage(error, t("dashboard.error.tryAgain")));
         return false;
       }
     },
     [serverId, refreshDashboardCard, queryClient, queryScope],
   );
 
-  return { server, online, supported, query, remove, move, askUpdate, canRefresh, refreshCard };
+  return { server, online, supported, query, remove, move, place, askUpdate, messageAgent, canRefresh, refreshCard };
 }

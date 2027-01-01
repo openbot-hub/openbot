@@ -23,15 +23,20 @@ export const messages = {
   "followUps.waiting": "Antwoorden",
   "followUps.goal": "Volgende stappen",
   "followUps.idea": "Ideeën",
-  "followUps.commitmentDetail": "‘Je offerte moet om drie uur klaar zijn. Zal ik een concept maken?’",
-  "followUps.waitingDetail": "‘Heeft Maya het budget goedgekeurd?’",
+  "followUps.commitmentDetail":
+    "‘Je offerte moet om drie uur klaar zijn. Zal ik een concept maken?’ Zonder datum kan alleen de primaire agent je een bericht sturen.",
+  "followUps.waitingDetail":
+    "Bewaar openstaande antwoorden. Zonder datum krijg je alleen bericht van de primaire agent of bij een mislukte GitHub-controle.",
   "followUps.replyApproved": "{person} heeft ‘{subject}’ goedgekeurd.",
   "followUps.replyReceived": "{person} heeft gereageerd op ‘{subject}’.",
   "followUps.replyUnconfirmed": "Ik kon vóór de deadline geen reactie van {person} op ‘{subject}’ bevestigen.",
   "followUps.replyRequest": "Hallo {person}, is er al nieuws over ‘{subject}’?",
-  "followUps.goalDetail": "‘Wil je een checklist voor je lancering?’",
+  "followUps.goalDetail": "Bewaar volgende stappen. Zonder datum kan alleen de primaire agent je een bericht sturen.",
   "followUps.ideaDetail": "Bewaar suggesties voor later zonder meldingen.",
   "followUps.agentChats": "Chats met agenten",
+  "followUps.channels": "Kanalen",
+  "followUps.channelsDetail":
+    "Alleen jouw berichten in de aangevinkte kanalen zijn een bron. Kanalen zonder vinkje gebruikt OpenBot niet.",
   "followUps.checkNow": "Nu controleren",
   "followUps.sourceNotice":
     "Je modelaanbieder ziet delen van je berichten en je prioriteiten. Controles kunnen je abonnement of tegoed gebruiken. OpenBot verstuurt nooit concepten.",
@@ -158,6 +163,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "De aanbieder meldt niet hoeveel tegoed er nog is. Stel de reserve in op 0% om controles toe te staan.",
   "followUps.modelPause": "Kies opnieuw de agent en het model om de controles te hervatten.",
+  "followUps.selectAgain": "Kies opnieuw",
   "followUps.reviewFailed": "Het model kon deze controle niet afronden.",
   "followUps.conflict": "Overlappende afspraken",
   "followUps.conflictTiming": "Je afspraak begint om {meeting}. Je komt om {arrival} aan.",
@@ -191,8 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Vroeg",
   "followUps.attentionOffDetail": "Lopende zaken blijven in de lijst staan.",
   "followUps.attentionLowDetail":
-    "Eén overzicht aan het begin van je meldingstijden. Een dringend actiepunt kan nog steeds apart komen.",
-  "followUps.attentionNormalDetail": "Meldingen komen kort voor de deadline.",
+    "Eén overzicht aan het begin van je meldingstijden. Een dringend actiepunt kan nog steeds apart komen. Een deadline zonder tijd geeft meestal geen melding.",
+  "followUps.attentionNormalDetail":
+    "Meldingen komen kort voor de deadline. Een deadline zonder tijd geeft meestal geen melding.",
   "followUps.attentionHighDetail":
     "Meldingen komen eerder, ook voor actiepunten met een deadline op een dag zonder tijd.",
   "followUps.calendar": "Afspraken in je agenda controleren",

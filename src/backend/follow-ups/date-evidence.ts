@@ -112,13 +112,19 @@ function calendarTerms(language?: string) {
       const weekday = new Intl.DateTimeFormat(lang, { timeZone: "UTC", weekday: style });
       for (let i = 0; i < 7; i++) {
         const name = words(weekday.format(Date.UTC(2023, 0, 1 + i)));
-        if (style === "long" || name.length >= 3) weekdays.set(name, i);
+        if (style === "long" || (name.length >= 3 && !(lang === "uz" && !language && name === "pay")))
+          weekdays.set(name, i);
       }
       const month = new Intl.DateTimeFormat(lang, { timeZone: "UTC", month: style, day: "numeric" });
       for (let i = 0; i < 12; i++) {
         const name = month.formatToParts(Date.UTC(2023, i, 1)).find((part) => part.type === "month")?.value;
         if (name && /\p{L}/u.test(name)) months.set(words(name), i + 1);
       }
+    }
+    if (lang === "cs") {
+      weekdays.set("neděli", 0);
+      weekdays.set("středu", 3);
+      weekdays.set("sobotu", 6);
     }
   }
   return { relative: [...relative].sort(([a], [b]) => b.length - a.length), weekdays, months, past };

@@ -2,38 +2,29 @@ import { toast } from "@openbot/ui";
 import { type ShortcutChord, shortcutText } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { useText } from "@openbot/ui/text";
 import { createEffect, onCleanup } from "solid-js";
-import { screenShortcut, selectionShortcut } from "./global-shortcut-preference";
+import { modeShortcut, screenShortcut, selectionShortcut } from "./global-shortcut-preference";
 import { shortcutEnvironment } from "./keyboard-shortcut-preference";
+import { readStored, writeStored } from "./stored-value";
+
+const TOASTS = {
+  askScreen: { id: "screen-shortcut-taken", shownKey: "openbot:screen-ask-taken-shown" },
+  screenMode: { id: "screen-mode-taken", shownKey: "openbot:screen-mode-taken-shown" },
+  readSelection: { id: "selection-shortcut-taken", shownKey: "openbot:read-selection-taken-shown" },
+};
 
 function chordId(key: ShortcutChord): string {
   return [key.ctrl, key.alt, key.shift, key.meta, key.code].join(":");
 }
 
-function readShown(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeShown(key: string, id: string | null): void {
-  try {
-    if (id === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, id);
-  } catch {}
-}
-
-export function createGlobalShortcutToasts(openSettings: (tab: "keyboard" | "read-aloud") => void): void {
+export function createGlobalShortcutToasts(openSettings: (tab: "keyboard" | "read-aloud" | "glide") => void): void {
   createShortcutToast(screenShortcut, () => openSettings("keyboard"));
+  createShortcutToast(modeShortcut, () => openSettings("glide"));
   createShortcutToast(selectionShortcut, () => openSettings("read-aloud"));
 }
 
 function createShortcutToast(preference: typeof screenShortcut, openSettings: () => void): void {
   const { t } = useText();
-  const screen = preference.command === "askScreen";
-  const toastId = screen ? "screen-shortcut-taken" : "selection-shortcut-taken";
-  const shownKey = screen ? "openbot:screen-ask-taken-shown" : "openbot:read-selection-taken-shown";
+  const { id: toastId, shownKey } = TOASTS[preference.command];
   let open = false;
   const close = () => {
     if (!open) return;
@@ -47,23 +38,18 @@ function createShortcutToast(preference: typeof screenShortcut, openSettings: ()
       const shortcut = shortcutText(key, shortcutEnvironment().platform, t);
       return {
         id: chordId(key),
-        title: screen
-          ? t("agent.screenAsk.takenNotice.title", { shortcut })
-          : t("settings.shortcuts.command.readSelection"),
-        description: screen
-          ? t("agent.screenAsk.takenNotice.description", { shortcut })
-          : t("agent.screenAsk.taken", { shortcut }),
+        ...noticeText(preference.command, shortcut, t),
         label: t("agent.screenAsk.takenNotice.action"),
       };
     },
     (notice) => {
       if (!notice || notice === "resolved") {
-        if (notice === "resolved") writeShown(shownKey, null);
+        if (notice === "resolved") writeStored(shownKey, null);
         close();
         return;
       }
-      if (readShown(shownKey) === notice.id) return;
-      writeShown(shownKey, notice.id);
+      if (readStored(shownKey) === notice.id) return;
+      writeStored(shownKey, notice.id);
       open = true;
       toast(notice.title, {
         id: toastId,
@@ -80,4 +66,20 @@ function createShortcutToast(preference: typeof screenShortcut, openSettings: ()
     },
   );
   onCleanup(close);
+}
+
+function noticeText(
+  command: keyof typeof TOASTS,
+  shortcut: string,
+  t: ReturnType<typeof useText>["t"],
+): { title: string; description: string } {
+  if (command === "askScreen")
+    return {
+      title: t("agent.screenAsk.takenNotice.title", { shortcut }),
+      description: t("agent.screenAsk.takenNotice.description", { shortcut }),
+    };
+  return {
+    title: t(command === "screenMode" ? "agent.screenAsk.live.title" : "settings.shortcuts.command.readSelection"),
+    description: t("agent.screenAsk.taken", { shortcut }),
+  };
 }

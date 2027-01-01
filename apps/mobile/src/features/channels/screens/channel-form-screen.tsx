@@ -24,6 +24,7 @@ import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { ChannelFoldersRow } from "@/features/channels/components/channel-folders";
+import { ChannelThreadsRow } from "@/features/channels/components/channel-threads-row";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
@@ -42,7 +43,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
-import { BookBookmark, CalendarClock, Crown, Pencil, Trash2, Users } from "@/shared/ui/icons";
+import { BookBookmark, CalendarClock, Crown, Pencil, Trash2, UsersRound } from "@/shared/ui/icons";
 import { useChannelAgentPicker } from "../model/channel-agent-picker";
 import { toggleChannelMember } from "../model/channel-draft";
 import type { MobileChannelStore } from "../model/channel-store";
@@ -352,7 +353,7 @@ function ChannelForm({
       ) : null}
       <SettingsSection>
         <SettingsRow
-          leading={<RowIcon icon={Users} />}
+          leading={<RowIcon icon={UsersRound} />}
           value={String(draft.members.length)}
           disabled={disabled}
           onPress={() => {
@@ -456,6 +457,7 @@ function ChannelForm({
       ) : null}
       {!create && !channel?.archived ? (
         <SettingsSection>
+          <ChannelThreadsRow serverId={serverId} channelId={channelId} disabled={saving} />
           <SettingsRow
             leading={<RowIcon icon={BookBookmark} />}
             disabled={saving}

@@ -4,13 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CrmChange } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
 import { CRM_CAPABILITY, CRM_CODECS, CRM_ROUTES, crmEvent } from "@openbot/contracts/team-protocol/crm-v1";
 import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
@@ -25,17 +20,19 @@ import {
   decodeRemoteCrmPaymentPage,
   decodeRemoteCrmSettings,
 } from "@openbot/team-client/crm-decoding";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { type CrmHandle, createCrm } from "../src/backend/crm/crm";
+import type { CrmAgentChange } from "../src/backend/crm/crm-agent-view";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, nextMessage, openEventScope, record, stopTeamApiHost } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/crm-team-api-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -43,47 +40,14 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 
-plugin({
-  name: "crm-team-api-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("crm-team-api-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 const { TeamStore } = await import("../src/main/team-store");
 const { createCrmPreferenceStore, crmSettingsStore } = await import("../src/main/crm-preference-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "WebRTC: the clients use HTTP and the event socket; the frame budget is not reached by these pages.",
@@ -92,105 +56,12 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function list(value: unknown, label: string): unknown[] {
   assert.ok(Array.isArray(value), `${label} is not a list.`);
   return value;
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-crm-team-api-"));
 const userData = join(root, "user-data");
@@ -222,7 +93,7 @@ async function startHost(): Promise<Host> {
   await runCauseEffect(team.initialize());
   assert.equal(await runCauseEffect(access.load()), true, "The roles file did not load.");
   if (!team.getIdentity()) await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-  const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const preference = createCrmPreferenceStore(crmPreferencePath);
   await Effect.runPromise(preference.load());
   const crm = await Effect.runPromise(
@@ -236,7 +107,7 @@ async function startHost(): Promise<Host> {
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     hiddenAgents: agents,
@@ -251,10 +122,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await Effect.runPromise(stopping.crm.close()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping, () => Effect.runPromise(stopping.crm.close()).catch(() => undefined));
 }
 
 function current(): Host {
@@ -262,28 +130,7 @@ function current(): Host {
   return host;
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; capabilities?: readonly string[]; protocol?: number } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V9;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: (input.capabilities ?? teamCapabilitiesForProtocol(protocol)).join(","),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V9 });
 
 async function wire(
   path: string,
@@ -312,6 +159,16 @@ async function applied(token: string, change: CrmChange): Promise<string | null>
   return result.id;
 }
 
+function propose(agentId: string, changes: readonly CrmAgentChange[], reason: string, createMissingLabels = false) {
+  return current().crm.agentPropose(agentId, { changes, createMissingLabels, reason, threadId: null });
+}
+
+async function proposed(agentId: string, change: CrmAgentChange, reason: string): Promise<{ proposalId: string }> {
+  const [outcome] = await Effect.runPromise(propose(agentId, [change], reason));
+  assert.ok(outcome?.status === "pending", `The change did not wait for a person: ${JSON.stringify(outcome)}`);
+  return outcome;
+}
+
 async function customer(token: string, id: string) {
   const page = await ok(CRM_ROUTES.customers, token, {}, decodeRemoteCrmCustomerPage);
   const found = page.customers.find((entry) => entry.id === id);
@@ -319,62 +176,21 @@ async function customer(token: string, id: string) {
   return found;
 }
 
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
-
 function typeOf(value: unknown): string[] {
-  return isRecord(value) && typeof value.type === "string" ? [value.type] : [];
+  return isDynamicRecord(value) && typeof value.type === "string" ? [value.type] : [];
 }
 
 async function openEvents(token: string): Promise<{ socket: WebSocket; types: string[] }> {
-  const socket = new WebSocket(`ws://127.0.0.1:${current().port}${TEAM_API_ROUTES.events}`, [
-    TEAM_PROTOCOL_V1_WEBSOCKET,
-    `openbot-token.${token}`,
-  ]);
-  sockets.push(socket);
   const types: string[] = [];
-  socket.addEventListener("message", (event) => {
-    types.push(...typeOf(JSON.parse(String(event.data))));
-  });
-  await new Promise<void>((resolveOpen, reject) => {
-    socket.addEventListener("open", () => resolveOpen(), { once: true });
-    socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
-  });
-  const snapshot = nextMessage(socket, (value) =>
-    isRecord(value) && value.type === "runtime-snapshot" ? value : null,
-  );
-  socket.send(
-    JSON.stringify({
-      type: "agent-event-scope",
-      includeConversations: false,
-      capabilities: ["agent-runtime-snapshots", CRM_CAPABILITY, VAULT_CAPABILITY],
-    }),
-  );
-  await snapshot;
+  const capabilities = ["agent-runtime-snapshots", CRM_CAPABILITY, VAULT_CAPABILITY];
+  const socket = await openEventScope(current().port, token, capabilities, (value) => types.push(...typeOf(value)));
+  sockets.push(socket);
   return { socket, types };
-}
-
-function nextMessage<T>(socket: WebSocket, pick: (value: unknown) => T | null): Promise<T> {
-  return new Promise((resolveMessage, reject) => {
-    const onMessage = (event: MessageEvent) => {
-      const picked = pick(JSON.parse(String(event.data)));
-      if (picked === null) return;
-      socket.removeEventListener("message", onMessage);
-      resolveMessage(picked);
-    };
-    socket.addEventListener("message", onMessage);
-    socket.addEventListener("close", (event) => reject(new Error(`The event socket closed: ${event.code}.`)), {
-      once: true,
-    });
-  });
 }
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const memberToken = await step(
     "setup: an owner and a member",
@@ -384,7 +200,7 @@ try {
         body: { inviteToken: invite.token, ...MEMBER },
       });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-      return login(MEMBER);
+      return login(call, MEMBER);
     },
     () => ({ member: MEMBER.username }),
   );
@@ -628,16 +444,10 @@ try {
   await step("proposals: the owner approves one agent proposal and rejects another", async () => {
     const [agentId] = (await ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview)).agentIds;
     assert.ok(agentId, "No agent has CRM access.");
-    const propose = (domain: string) =>
-      Effect.runPromise(
-        current().crm.agentPropose(agentId, {
-          change: { kind: "customer-update", customerId, patch: { domain } },
-          reason: "The customer's site moved.",
-          threadId: null,
-        }),
-      );
-    const approve = await propose("acme.example");
-    const reject = await propose("wrong.example");
+    const move = (domain: string) =>
+      proposed(agentId, { kind: "customer-update", customerId, patch: { domain } }, "The customer's site moved.");
+    const approve = await move("acme.example");
+    const reject = await move("wrong.example");
     const pending = await ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview);
     assert.deepEqual(
       pending.proposals.map((proposal) => proposal.id).sort(),
@@ -669,12 +479,97 @@ try {
     return { pending: pending.proposals.length, member: member.status, decidedAgain: again.status };
   });
 
+  await step("trusted agent: customer changes apply at once, and plans, payments and hidden fields wait", async () => {
+    const overview = () => ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview);
+    const [agentId] = (await overview()).agentIds;
+    assert.ok(agentId, "No agent has CRM access.");
+    assert.deepEqual((await overview()).trustedAgentIds, []);
+    const failure = async (changes: readonly CrmAgentChange[], createMissingLabels = false) =>
+      (await Effect.runPromise(propose(agentId, changes, "Import", createMissingLabels).pipe(Effect.flip))).message;
+    const lead = (name: string, status?: string): CrmAgentChange => ({
+      kind: "customer-create",
+      customer: { name, currency: "EUR", ...(status ? { status } : {}), tags: [] },
+    });
+
+    const listed = record(await Effect.runPromise(current().crm.agentFind(agentId, {})), "find");
+    assert.ok(list(listed.statuses, "statuses").includes("lead"), JSON.stringify(listed.statuses));
+    assert.ok((await failure([lead("Refused", "Demo booked")], true)).includes('"lead"'));
+    assert.ok(!(await overview()).statuses.some((status) => status.label === "Demo booked"));
+
+    const member = await wire(CRM_ROUTES.apply, memberToken, {
+      kind: "agent-level",
+      agentId,
+      level: "edit",
+    });
+    assert.equal(member.status, 403, JSON.stringify(member.body));
+    const setLevel = async (level: "none" | "suggest" | "edit") => {
+      await applied(ownerToken, { kind: "agent-level", agentId, level });
+      const { agentIds, trustedAgentIds } = await overview();
+      return [agentIds, trustedAgentIds];
+    };
+    assert.deepEqual(await setLevel("none"), [[], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
+    assert.deepEqual(await setLevel("suggest"), [[agentId], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
+
+    const batch = await Effect.runPromise(
+      propose(
+        agentId,
+        [
+          lead("Import one", "Demo booked"),
+          { kind: "customer-create", customer: { name: "Import two", currency: "EUR", tags: ["Spring fair"] } },
+          { kind: "customer-update", customerId, patch: { address: "1 New Street" } },
+          {
+            kind: "payment-create",
+            payment: { customerId, label: "Setup", amount: "10.00", dueOn: "2027-01-15" },
+          },
+          { kind: "customer-update", customerId, patch: { notes: "Overwrites a hidden field" } },
+          { kind: "customer-create", customer: { name: "Import three", currency: "EUR", notes: "Hidden" } },
+        ],
+        "Import",
+        true,
+      ),
+    );
+    assert.deepEqual(
+      batch.map((outcome) => outcome.status),
+      ["applied", "applied", "applied", "pending", "pending", "pending"],
+    );
+    const after = await overview();
+    assert.equal(after.proposals.length, 3);
+    const booked = after.statuses.find((status) => status.label === "Demo booked");
+    const [one, two] = batch;
+    assert.ok(booked && one?.status === "applied" && two?.status === "applied");
+    assert.equal((await customer(ownerToken, one.customerId)).statusId, booked.id);
+    assert.equal((await customer(ownerToken, two.customerId)).tagIds.length, 1);
+    const updated = await customer(ownerToken, customerId);
+    assert.equal(updated.address, "1 New Street");
+    assert.equal(updated.notes, "Pays on time.");
+    const { activity } = await ok(CRM_ROUTES.activity, ownerToken, { customerId }, decodeRemoteCrmActivityPage);
+    assert.ok(activity.some((item) => item.actor.kind === "agent" && item.actor.id === agentId));
+
+    const names = async () =>
+      (await ok(CRM_ROUTES.customers, ownerToken, {}, decodeRemoteCrmCustomerPage)).customers.map((item) => item.name);
+    const before = await names();
+    const refused = await failure([lead("Half import"), lead("Bad import", "No such status")]);
+    assert.ok(refused.startsWith("Change 2: ") && refused.includes('"Demo booked"'), refused);
+    assert.deepEqual(await names(), before);
+
+    for (const proposal of after.proposals)
+      await applied(ownerToken, { kind: "proposal-decide", proposalId: proposal.id, approve: false });
+    await applied(ownerToken, { kind: "agent-access", agentIds: [] });
+    await applied(ownerToken, { kind: "agent-access", agentIds: [agentId] });
+    assert.deepEqual((await overview()).trustedAgentIds, []);
+    for (const outcome of [one, two])
+      await applied(ownerToken, { kind: "customer-delete", customerId: outcome.customerId });
+    return { outcomes: batch.map((outcome) => outcome.status), refused };
+  });
+
   await step("event: the owner's socket hears crm-changed and the member's socket does not", async () => {
     const owner = await openEvents(ownerToken);
     const member = await openEvents(memberToken);
     const heard = nextMessage(owner.socket, crmEvent);
     const memberMarker = nextMessage(member.socket, (value) =>
-      isRecord(value) && value.type === "vault-changed" ? value : null,
+      isDynamicRecord(value) && value.type === "vault-changed" ? value : null,
     );
     const before = await customer(ownerToken, customerId);
     await applied(ownerToken, {
@@ -708,16 +603,10 @@ try {
     const ids: string[] = [];
     for (const [number, agentId] of agentIds.entries())
       for (let index = 0; index < 50; index++) {
-        const proposal = await Effect.runPromise(
-          current().crm.agentPropose(agentId, {
-            change: {
-              kind: "customer-update",
-              customerId,
-              patch: { notes: `${number}-${index} `.padEnd(4_000, "n") },
-            },
-            reason: "r".repeat(1_000),
-            threadId: null,
-          }),
+        const proposal = await proposed(
+          agentId,
+          { kind: "customer-update", customerId, patch: { notes: `${number}-${index} `.padEnd(4_000, "n") } },
+          "r".repeat(1_000),
         );
         ids.push(proposal.proposalId);
       }

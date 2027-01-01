@@ -67,7 +67,6 @@ interface LeaseRow {
   epoch: number;
   truth: string;
   closed: number;
-  reverse: number;
   hold: string | null;
 }
 
@@ -126,7 +125,7 @@ interface CompareResult {
   readonly splitRows: number;
 }
 
-const LEASE_MS = 5 * 60_000;
+const LEASE_MS = 10 * 60_000;
 const DRAIN_BATCH = 200;
 const DRAIN_ROUNDS = 5;
 const WIPE_BATCH = 1_000;
@@ -346,7 +345,7 @@ class D1SplitCopy {
         .prepare(
           `UPDATE ${this.#prefix}_d1_state SET lease_owner = ?1, lease_until = ?2, updated_at = ?3
             WHERE id = 1 AND lease_until <= ?3
-           RETURNING epoch, truth, closed, reverse, hold`,
+           RETURNING epoch, truth, closed, hold`,
         )
         .bind(this.#owner, this.#now + LEASE_MS, this.#now)
         .first<LeaseRow>(),

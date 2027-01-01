@@ -9,19 +9,26 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { bytesToBase64 } from "@openbot/team-client/base64";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
-import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attachmentSizeBucket } from "@/features/analytics/events";
 import { reportMobileNotification, showFailureAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
+import { randomFileName } from "@/features/chat/model/random-file-name";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
+import { keptFileName } from "../model/composer-draft-files";
+import {
+  type ChatDraftTarget,
+  type DraftScreen,
+  openComposerDraftFiles,
+  saveComposerDraftFiles,
+} from "../model/composer-drafts";
 import { cropPage, liveDocumentScanAvailable, type ScannedPage, scanDocument } from "../model/document-scanner";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import { fileLimitText } from "../model/large-files";
@@ -44,10 +51,17 @@ export interface ChatAttachment extends RemoteFileUpload {
 }
 
 export const LARGE_TEXT_LENGTH = 4_000;
+const INLINE_ATTACHMENT_BYTES = 10 * MOBILE_ATTACHMENT_BYTES;
 
 export interface ScanCrop {
   source: string;
   outline: number[][] | null;
+}
+
+interface AttachmentDraft {
+  chat: ChatDraftTarget;
+  focused: boolean;
+  editing: () => boolean;
 }
 
 let sharedImagesCleared = false;
@@ -77,12 +91,7 @@ async function keepSharedImage(file: RemoteFileUpload): Promise<string | undefin
   }
   try {
     folder.create({ intermediates: true, idempotent: true });
-    const extension =
-      file.name
-        .split(".")
-        .at(-1)
-        ?.replace(/[^a-zA-Z0-9]/gu, "") || "img";
-    const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
+    const copy = new File(folder, randomFileName(file.name, "img"));
     await copy.write(file.base64, { encoding: "base64" });
     return copy.uri;
   } catch {
@@ -101,12 +110,7 @@ async function keepLargeFile(uri: string, name: string): Promise<string> {
     } catch {}
   }
   folder.create({ intermediates: true, idempotent: true });
-  const extension =
-    name
-      .split(".")
-      .at(-1)
-      ?.replace(/[^a-zA-Z0-9]/gu, "") || "bin";
-  const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
+  const copy = new File(folder, randomFileName(name, "bin"));
   await new File(uri).copy(copy);
   return copy.uri;
 }
@@ -115,12 +119,14 @@ export function useChatAttachments(
   initialItems: ChatAttachment[] = [],
   persist?: (items: ChatAttachment[]) => Promise<void>,
   support?: () => AttachmentSupport,
+  limit: () => number = () => INPUT_LIMITS.attachments,
+  draft?: AttachmentDraft,
 ) {
   const text = useText();
   const { t, errorMessage } = text;
   const tooLarge = (name: string, bytes: number) =>
     new Error(t("mobile.chat.attachment.tooLarge", { name, limit: fileLimitText(text, bytes) }));
-  const limitMessage = () => t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments });
+  const limitMessage = () => t("mobile.chat.attachment.limit", { limit: limit() });
   const [menuAnchor, setMenuAnchor] = useState<ChatAttachmentAnchor | null>(null);
   const [cameraRequest, setCameraRequest] = useState(0);
   const [items, setItems] = useState<ChatAttachment[]>(initialItems);
@@ -138,9 +144,54 @@ export function useChatAttachments(
   const scanCrops = useRef(new Map<string, ScanCrop>());
   const sequence = useRef(initialItems.reduce((max, item) => Math.max(max, Number(item.id.split("-").at(-1)) || 0), 0));
   function replace(next: ChatAttachment[]) {
+    for (const item of itemsRef.current) {
+      const name = next.includes(item) ? undefined : keptFileName(item);
+      if (name) removedFiles.current.add(name);
+    }
     itemsRef.current = next;
     setItems(next);
+    saveDraft();
   }
+  const removedFiles = useRef(new Set<string>());
+  const draftScreen = useRef<DraftScreen>(Symbol());
+  const draftOpen = useRef(false);
+  const draftOpening = useRef<Promise<void>>(Promise.resolve());
+  function saveDraft() {
+    if (!draft || !draftOpen.current || draft.editing()) return;
+    saveComposerDraftFiles(draft.chat, draftScreen.current, itemsRef.current, removedFiles.current);
+    removedFiles.current.clear();
+  }
+  async function openDraft() {
+    if (!draft) return;
+    const opening = openComposerDraftFiles(draft.chat, draftScreen.current, () => itemsRef.current, draft.editing());
+    if (opening) {
+      draftOpen.current = false;
+      beginPreparing();
+      const { sent, restored, missing } = await opening.finally(endPreparing);
+      replace([...restored, ...itemsRef.current.filter((item) => !sent.has(item))]);
+      for (const { fileName } of missing) removedFiles.current.add(fileName);
+      const names = missing.map(({ name }) => name).join("\n");
+      if (names) showFailureAlert(undefined, "turn", names, t("mobile.chat.attachment.missing"));
+    }
+    draftOpen.current = true;
+    saveDraft();
+  }
+  const latestDraft = useRef({ draft, openDraft });
+  latestDraft.current = { draft, openDraft };
+  const draftFocused = draft?.focused ?? false;
+  const [queueOpenDraft] = useState(() => () => {
+    if (latestDraft.current.draft?.focused)
+      draftOpening.current = draftOpening.current.then(() => latestDraft.current.openDraft());
+  });
+  useEffect(() => {
+    if (draftFocused) queueOpenDraft();
+  }, [draftFocused, queueOpenDraft]);
+  useEffect(
+    () => () => {
+      if (latestDraft.current.draft?.editing()) draftScreen.current = Symbol();
+    },
+    [],
+  );
   async function persistItems(next: ChatAttachment[]) {
     if (persist) {
       beginPreparing();
@@ -195,8 +246,13 @@ export function useChatAttachments(
     });
   }
   async function add(input: RemoteFileUpload & { uri?: string }) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const item = prepare(input);
+    const inlineBytes = [...itemsRef.current, item].reduce((sum, held) => sum + (held.file ? 0 : held.size), 0);
+    if (inlineBytes > INLINE_ATTACHMENT_BYTES)
+      throw new Error(
+        t("mobile.chat.attachment.totalTooLarge", { limit: fileLimitText(text, INLINE_ATTACHMENT_BYTES) }),
+      );
     const saved = persistItems([...itemsRef.current, item]);
     trackSelected(item.size);
     await saved;
@@ -218,11 +274,11 @@ export function useChatAttachments(
     return { name: safeName, mimeType, base64, uri };
   }
   async function addFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     return await add(await readFile(uri, name));
   }
   async function addPhotoFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const photo = await smallerPhoto(uri, name);
     return await addFile(photo.uri, photo.name);
   }
@@ -280,7 +336,7 @@ export function useChatAttachments(
   }
   async function requestCamera(): Promise<boolean> {
     try {
-      if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+      if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
       if (isIOS && !Device.isDevice) throw new Error(t("mobile.chat.attachment.cameraUnavailable"));
       if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         mobileAnalytics.track("attachment_action", {
@@ -341,13 +397,13 @@ export function useChatAttachments(
     scanCrops.current.set(item.id, { source: scan.source, outline });
   }
   async function choosePhotos() {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const result = await pickFromLibrary({
       mediaTypes: libraryMediaTypes(),
       allowsMultipleSelection: true,
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      selectionLimit: INPUT_LIMITS.attachments - itemsRef.current.length,
+      selectionLimit: limit() - itemsRef.current.length,
     });
     if (result.canceled)
       mobileAnalytics.track("attachment_action", { action: "select", result: "cancelled", attachment_count: 0 });
@@ -401,7 +457,7 @@ export function useChatAttachments(
       }
       for (const file of files) {
         try {
-          if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+          if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
           const photo = await smallerPhoto(file.uri, file.name);
           const read = await readFile(photo.uri, photo.name)
             .then(async ({ uri, ...rest }) => {
@@ -458,12 +514,16 @@ export function useChatAttachments(
     replace: (id: string) => report(() => replaceItem(id)),
     pasteText,
     addShared,
+    limit,
     remove: (id: string) => {
       scanCrops.current.delete(id);
       void report(() => persistItems(itemsRef.current.filter((item) => item.id !== id)));
       mobileAnalytics.track("attachment_action", { action: "remove", result: "succeeded", attachment_count: 1 });
     },
-    clear: () => replace([]),
+    clear: () => {
+      replace([]);
+      queueOpenDraft();
+    },
     restore: (files: readonly ChatAttachment[]) =>
       replace([
         ...itemsRef.current,
@@ -491,6 +551,7 @@ export function useChatAttachments(
     remove: (id: string) => latestActions.current.remove(id),
     clear: () => latestActions.current.clear(),
     restore: (files: readonly ChatAttachment[]) => latestActions.current.restore(files),
+    limit: () => latestActions.current.limit(),
   }));
   return useMemo(
     () => ({ items, preparing, menuAnchor, menuOpen: menuAnchor !== null, cameraRequest, ...stableActions }),

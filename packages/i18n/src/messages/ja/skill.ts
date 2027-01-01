@@ -66,11 +66,10 @@ export const messages = {
   "skill.local.loading": "ローカルスキルを読み込んでいます…",
   "skill.local.empty": "まだローカルスキルはありません。",
   "skill.local.deleteDescription":
-    "スキルをスキルライブラリと、このスキルを持つすべてのエージェントから、ローカルの変更も含めて削除します。元に戻せません。",
+    "スキルをスキルライブラリと、このスキルを持つすべてのエージェントから、ローカルの変更も含めて削除します。ワークフローのチャットにある場合は、そこからも削除されます。元に戻せません。",
   "skill.local.deleteFailed": "スキルを削除できませんでした。もう一度お試しください。",
 
   "skill.preview.label": "{name} のプレビュー",
-  "skill.preview.creator": "作成者: {name}",
   "skill.preview.examplePrompt": "このスキルの使い方を手伝ってください。",
   "skill.preview.try": "スキルを試す",
   "skill.preview.linkFailed": "リンクを開けませんでした。",

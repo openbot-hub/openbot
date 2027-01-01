@@ -13,7 +13,6 @@ import {
   Badge,
   Button,
   buttonVariants,
-  Check,
   ChevronRight,
   ConfirmDialog,
   DropdownMenu,
@@ -37,6 +36,7 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createStore, For, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 
 export interface BrowserProxyDraft {
@@ -50,6 +50,7 @@ export interface BrowserProxyDraft {
 export interface BrowserProfileProxies {
   list: readonly BrowserProxySummary[];
   computers: readonly BrowserProxyComputer[];
+  serverComputerMemberId?: string | undefined;
   sharing?: boolean | undefined;
   onSave: (draft: BrowserProxyDraft) => Promise<void>;
   onDelete: (proxyId: string, profileIds: readonly string[]) => Promise<void>;
@@ -88,25 +89,33 @@ export function browserProfileProxyNames(
   return names;
 }
 
+function proxyChoice(proxy: BrowserProxySummary, list: readonly BrowserProxySummary[]): BrowserProxyChoice {
+  return {
+    id: proxy.id,
+    name: browserProxyName(proxy, list),
+    failure: proxy.failure,
+    offline: false,
+    profileIds: proxy.profileIds,
+  };
+}
+
+function computerChoice(computer: BrowserProxyComputer, t: ReturnType<typeof useText>["t"]): BrowserProxyChoice {
+  return {
+    id: computer.id,
+    name: browserComputerName(computer, t),
+    failure: computer.failure,
+    offline: !computer.online,
+    profileIds: computer.profileIds,
+  };
+}
+
 export function browserProxyChoices(
   proxies: BrowserProfileProxies,
   t: ReturnType<typeof useText>["t"],
 ): BrowserProxyChoice[] {
   return [
-    ...proxies.list.map((proxy) => ({
-      id: proxy.id,
-      name: browserProxyName(proxy, proxies.list),
-      failure: proxy.failure,
-      offline: false,
-      profileIds: proxy.profileIds,
-    })),
-    ...proxies.computers.map((computer) => ({
-      id: computer.id,
-      name: browserComputerName(computer, t),
-      failure: computer.failure,
-      offline: !computer.online,
-      profileIds: computer.profileIds,
-    })),
+    ...proxies.list.map((proxy) => proxyChoice(proxy, proxies.list)),
+    ...proxies.computers.map((computer) => computerChoice(computer, t)),
   ];
 }
 
@@ -125,16 +134,6 @@ export function createAfterMenuClose() {
       requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(next)));
     },
   };
-}
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
 }
 
 export function BrowserProxySubmenu(props: {
@@ -332,13 +331,7 @@ export function BrowserProxyList(props: {
   onStopSharing: () => void;
 }) {
   const { t } = useText();
-  const choice = (proxy: BrowserProxySummary): BrowserProxyChoice => ({
-    id: proxy.id,
-    name: browserProxyName(proxy, props.proxies.list),
-    failure: proxy.failure,
-    offline: false,
-    profileIds: proxy.profileIds,
-  });
+  const choice = (proxy: BrowserProxySummary) => proxyChoice(proxy, props.proxies.list);
   return (
     <SettingsSection
       title={t("browser.proxies.title")}
@@ -386,6 +379,7 @@ export function BrowserProxyList(props: {
             {(computer) => (
               <BrowserComputerRow
                 computer={computer}
+                allAgents={computer.memberId === props.proxies.serverComputerMemberId}
                 sharing={computer.mine ? props.proxies.sharing : undefined}
                 disabled={props.disabled}
                 mount={props.mount}
@@ -403,6 +397,7 @@ export function BrowserProxyList(props: {
 
 function BrowserComputerRow(props: {
   computer: BrowserProxyComputer;
+  allAgents: boolean;
   sharing: boolean | undefined;
   disabled: boolean;
   mount: HTMLElement | undefined;
@@ -412,13 +407,7 @@ function BrowserComputerRow(props: {
 }) {
   const { t } = useText();
   const name = () => browserComputerName(props.computer, t);
-  const choice = (): BrowserProxyChoice => ({
-    id: props.computer.id,
-    name: name(),
-    failure: props.computer.failure,
-    offline: !props.computer.online,
-    profileIds: props.computer.profileIds,
-  });
+  const choice = () => computerChoice(props.computer, t);
   return (
     <Item>
       <ItemMedia class="browser-proxy-icon">
@@ -429,7 +418,9 @@ function BrowserComputerRow(props: {
         <ItemDescription>
           {t("browser.proxies.computerSummary", {
             state: props.computer.online ? t("browser.proxies.online") : t("browser.proxies.offline"),
-            profiles: t("browser.proxies.profiles", { count: props.computer.profileIds.length }),
+            profiles: props.allAgents
+              ? t("browser.proxies.allAgents")
+              : t("browser.proxies.profiles", { count: props.computer.profileIds.length }),
           })}
         </ItemDescription>
       </ItemContent>

@@ -75,6 +75,8 @@ The panel keeps its tabs while it is collapsed. Each agent and each channel has 
 The panel stays open or closed when the user opens another agent or channel on the same server
 (`keepSidePanelShown` in `conversation-scope.ts`). An open panel shows the last tab of the new chat,
 or the pane list when that chat has no tab.
+`activeRightPanel` in `panels-store.ts` applies this rule from the first draw of the new chat, so the
+chat does not change its width after it shows.
 
 ### Verification
 
@@ -92,7 +94,7 @@ these in the real app:
 - Right-click each kind of tab: Close tab closes it, and Open in the chat moves a side thread to the chat.
 
 `scripts/side-panel-panes-e2e.ts` checks the launcher and Add menu order, selection, close, collapse,
-maximize, an agent change with the panel open and closed, and the side question release in the
+maximize, an agent change with the panel open and closed, the chat width in that change, and the side question release in the
 `App/Playground` story.
 
 An agent change closes Agent settings, Files, and a file preview (`resetPanelsForAgent` in
@@ -125,6 +127,9 @@ its user can view.
   applies to the files that an answer names and to files for chat apps, so each person in that chat gets
   the file, also a member who cannot open the link. A Workspace only agent gets a
   refusal that names the Folders setting. A file that is itself a link is always refused.
+- A stored chat file opens when its saved path is in `Shared/Transfers`, also when a folder on that path is a link
+  to a different drive (`resolveManagedAttachmentEffect` in `attachment-files.ts`). Its size and SHA-256 must
+  match the saved values, so a link cannot show other contents. A delete in the Library does not follow such a link.
 - When a click finds no file, the client asks the host to search the subfolders of the workspace
   (`findWorkspacePath`) and opens the path that the host answers. The tab keeps that path. A refresh, a
   reopened tab and a cell edit do not search. The host answers a path only when one file matches. It

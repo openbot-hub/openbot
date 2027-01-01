@@ -8,8 +8,8 @@ const CHANGELOG_TITLE = `${CHANGELOG_NAME}: Release Notes for Every Version`;
 export const CHANGELOG_DESCRIPTION =
   "Every OpenBot release, newest first: new features, improvements and fixes, with what to do after you upgrade.";
 const CHANGELOG_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/changelog.jpg",
-  alt: "Good things in the making. OpenBot agents around a paper sun",
+  path: "/social/changelog.png",
+  alt: "Fresh from the workshop. OpenBot agents around a paper sun",
 };
 
 export type ChangelogPlatform = "desktop" | "mobile";
@@ -56,6 +56,7 @@ export interface ChangelogView {
   platform: ChangelogPlatform;
   month: string | null;
   monthPlatforms: ChangelogPlatform[];
+  latestAnchor: string | null;
   index: ChangelogReleaseSummary[];
   releases: ChangelogRelease[];
 }
@@ -192,7 +193,7 @@ export function parseChangelog(
 
     const continuation = CONTINUATION.exec(line);
     const text = (continuation?.[1] ?? line).trim();
-    if (open && open.length > 0) {
+    if (open) {
       open[open.length - 1] = `${open.at(-1)} ${text}`;
       continue;
     }
@@ -211,7 +212,7 @@ export function parseInline(text: string): InlineSegment[] {
   const segments: InlineSegment[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > last) segments.push({ kind: "text", text: text.slice(last, index) });
     const [whole, code, strong, label, href] = match;
     if (code !== undefined) segments.push({ kind: "code", text: code });
