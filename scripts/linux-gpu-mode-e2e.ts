@@ -270,6 +270,10 @@ try {
     }
     assert.equal(tracker.hasFailures(), false);
 
+    checks.push("context losses spread over time stay below the limit and count as no failure");
+  }
+
+  if (process.platform === "linux") {
     const userDataPath = join(root, "context-loss");
     const crashLimitOff = () => app.commandLine.hasSwitch("disable-gpu-process-crash-limit");
     const loseContext = () => {
