@@ -27,6 +27,7 @@ import { UpdateService } from "../src/main/update-service";
 import { parseReleases, startedJobNames } from "./github-releases";
 import { mergeMacUpdateManifests } from "./merge-mac-update-manifests";
 import { decide, postOnce, type Report, stepOf } from "./release-health";
+import { rolloutNotice } from "./release-rollout-notice";
 import { firstPercentageAfter, nextRolloutStep } from "./rollout-steps";
 import { readScriptArguments } from "./script-arguments";
 import {
@@ -587,7 +588,35 @@ async function rolloutStepChecks() {
   });
   const healthWorkflow = await readFile(join(workflows, "release-health.yml"), "utf8");
   assert.doesNotMatch(healthWorkflow, /release-rollout\.yml|actions: write/u, "the health check raises no release");
-  return { firstPercentages, decisions, messages };
+
+  const inputs = { version: VERSION, result: "raised", percentage: "20", text: "No signal is worse." };
+  const notice = (change: Partial<typeof inputs>) => rolloutNotice({ inputs: { ...inputs, ...change } });
+  const notices = {
+    raised: notice({}).title,
+    complete: notice({ percentage: "100" }).title,
+    held: notice({ result: "held" }).title,
+    paused: notice({ result: "paused", percentage: "0" }).title,
+    failed: notice({ result: "failed" }).title,
+  };
+  assert.deepEqual(notices, {
+    raised: `🟢 ${VERSION} raised to 20%`,
+    complete: `🎉 ${VERSION} is out to all installs`,
+    held: `🟡 ${VERSION} held at 20%`,
+    paused: `🔴 ${VERSION} paused`,
+    failed: `🔴 ${VERSION} at 20%: the rollout task failed`,
+  });
+  assert.equal(notice({}).description, inputs.text);
+  const token = `ghp_${"a1B2".repeat(9)}`;
+  assert.ok(!notice({ text: `The log has ${token}` }).description.includes(token), "a notice shows no secret");
+  const privateText = "private ".repeat(300);
+  assert.throws(
+    () => notice({ text: privateText }),
+    (error: Error) => error.message.includes("inputs.text") && !error.message.includes("private"),
+    "the public log does not show the text of a refused notice",
+  );
+  const noticeWorkflow = await readFile(join(workflows, "release-rollout-notice.yml"), "utf8");
+  assert.doesNotMatch(noticeWorkflow, /inputs\.text/u, "the workflow does not put the text in the public log");
+  return { firstPercentages, decisions, messages, notices };
 }
 
 async function postedTitles(name: string, reports: readonly Report[]): Promise<string[]> {

@@ -1033,6 +1033,14 @@ stays at its percentage.
    leaks a secret, or makes starts or updates fail. For each other reason, the maintainer decides. The task
    never raises a paused release.
 
+The task posts each raise, hold, pause and failure to the private release regression Discord channel. Only
+workflows on `main` can read the webhook, so the task starts `release-rollout-notice.yml`. The repository is
+public: the workflow reads the text from the event file and does not write it to the log.
+
+```sh
+gh workflow run release-rollout-notice.yml --ref main -f version=X.Y.Z -f result=raised -f percentage=20 -f text="<message>"
+```
+
 A person can also raise a release with `release-rollout.yml`. The check then measures the new step. The
 workflow stops when the percentage is not the `expected` input. Add `-f dry-run=true` to see the change
 in the run summary and upload nothing.
