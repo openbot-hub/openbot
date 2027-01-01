@@ -148,7 +148,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Le micro s’est arrêté.",
   "composer.voice.stopped.left": "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez.",
   "composer.voice.languageNotice":
-    "La dictée installe l’anglais et votre langue choisie par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
+    "La dictée installe l’anglais et les langues de votre ordinateur par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
   "composer.voice.liveLanguageNotice":
     "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
@@ -194,7 +194,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
   "composer.voice.notUnderstood": "Pardon, je n’ai pas compris. Répétez, s’il vous plaît.",
   "composer.voice.otherLanguageOffer":
-    "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
+    "La dictée installe l’anglais et les langues de votre ordinateur par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",

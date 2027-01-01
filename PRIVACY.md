@@ -2372,7 +2372,8 @@ Network traffic can also occur when:
   TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
   Transcribe, Cohere Transcribe 2 Nano or Lomasub-open, from `huggingface.co`, checks its size and
   SHA-256, and keeps it in `runtimes` in the application data folder. For TinyASR, OpenBot downloads
-  English and the chosen app or preferred language packs automatically in the background unless the
+  English and the packs of the app language, the languages in the language list of the computer (up
+  to three in total) or the preferred languages automatically in the background unless the
   user cancels or removes TinyASR, chooses another model, or uses a voice server for dictation.
   When a member dictates in the Chrome extension or the web app through a server that uses TinyASR,
   the server gets up to three languages of the browser with the recording, and downloads the packs of

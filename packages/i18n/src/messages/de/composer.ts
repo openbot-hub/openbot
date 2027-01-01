@@ -148,7 +148,7 @@ export const messages = {
   "composer.voice.stopped.left":
     "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
-    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
+    "Die Diktierfunktion installiert standardmäßig Englisch und die Sprachen Ihres Computers. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
   "composer.voice.liveLanguageNotice":
     "Wenn die Live-Sprache deine Worte in der falschen Sprache geschrieben hat, wähle die Sprache, die du sprichst. Dein nächster Anruf rechnet dann damit.",
@@ -195,7 +195,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
   "composer.voice.notUnderstood": "Entschuldigung, das habe ich nicht verstanden. Bitte sag es noch einmal.",
   "composer.voice.otherLanguageOffer":
-    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
+    "Die Diktierfunktion installiert standardmäßig Englisch und die Sprachen Ihres Computers. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",

@@ -135,7 +135,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "توقف الميكروفون.",
   "composer.voice.stopped.left": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها.",
   "composer.voice.languageNotice":
-    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
+    "يثبّت الإملاء الإنجليزية ولغات جهاز الكمبيوتر لديك افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
   "composer.voice.liveLanguageNotice":
     "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
@@ -178,7 +178,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
   "composer.voice.notUnderstood": "عذرًا، لم أفهم ما قلته. من فضلك قله مرة أخرى.",
   "composer.voice.otherLanguageOffer":
-    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
+    "يثبّت الإملاء الإنجليزية ولغات جهاز الكمبيوتر لديك افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",

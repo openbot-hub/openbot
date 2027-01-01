@@ -138,7 +138,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "마이크가 멈췄어요.",
   "composer.voice.stopped.left": "말하고 있던 메시지에서 벗어나 녹음이 중지되었어요.",
   "composer.voice.languageNotice":
-    "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어를 선택하면 65개 언어 중 작은 팩({size})을 설치하며, 그 외 언어는 더 큰 모델로 전환합니다.",
+    "받아쓰기는 기본적으로 영어와 컴퓨터의 언어를 설치합니다. 다른 언어를 선택하면 65개 언어 중 작은 팩({size})을 설치하며, 그 외 언어는 더 큰 모델로 전환합니다.",
   "composer.voice.languageNotice.action": "다른 언어로 말해요",
   "composer.voice.liveLanguageNotice":
     "라이브 음성이 말을 다른 언어로 적었다면 사용하는 언어를 선택해 주세요. 다음 통화부터 그 언어를 예상하고 들어요.",
@@ -181,7 +181,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "감지된 음성이 없어요.",
   "composer.voice.notUnderstood": "죄송해요, 잘 듣지 못했어요. 다시 말씀해 주세요.",
   "composer.voice.otherLanguageOffer":
-    "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어로 말했다면 선택해 팩({size})을 설치하세요.",
+    "받아쓰기는 기본적으로 영어와 컴퓨터의 언어를 설치합니다. 다른 언어로 말했다면 선택해 팩({size})을 설치하세요.",
   "composer.voice.transcriptTooShort": "이 녹음의 일부만 받아썼어요.",
   "composer.voice.silentMicrophone": "마이크 “{microphone}”에서 소리가 들어오지 않았어요.",
   "composer.voice.silentMicrophoneUnnamed": "마이크에서 소리가 들어오지 않았어요.",

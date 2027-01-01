@@ -144,7 +144,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "O microfone parou.",
   "composer.voice.stopped.left": "A gravação parou porque você saiu da mensagem que estava ditando.",
   "composer.voice.languageNotice":
-    "O ditado instala inglês e o idioma escolhido por padrão. Selecione outro idioma para instalar o pacote pequeno ({size}) entre 65 idiomas ou mude para um modelo maior para outros idiomas.",
+    "O ditado instala inglês e os idiomas do seu computador por padrão. Selecione outro idioma para instalar o pacote pequeno ({size}) entre 65 idiomas ou mude para um modelo maior para outros idiomas.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
   "composer.voice.liveLanguageNotice":
     "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
@@ -190,7 +190,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
   "composer.voice.notUnderstood": "Desculpe, não entendi. Fale de novo, por favor.",
   "composer.voice.otherLanguageOffer":
-    "O ditado instala inglês e o idioma escolhido por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
+    "O ditado instala inglês e os idiomas do seu computador por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",

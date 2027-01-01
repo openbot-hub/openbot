@@ -144,7 +144,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "マイクが停止しました。",
   "composer.voice.stopped.left": "音声入力中のメッセージから移動したため、録音を停止しました。",
   "composer.voice.languageNotice":
-    "音声入力は既定で英語と選択した言語をインストールします。別の言語を選ぶと65言語から小さなパック（{size}）を追加でき、その他の言語ではより大きなモデルに切り替えられます。",
+    "音声入力は既定で英語とコンピューターの言語をインストールします。別の言語を選ぶと65言語から小さなパック（{size}）を追加でき、その他の言語ではより大きなモデルに切り替えられます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
   "composer.voice.liveLanguageNotice":
     "ライブ音声が違う言語で書き取った場合は、話す言語を選んでください。次の通話から、その言語として聞き取ります。",
@@ -188,7 +188,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
   "composer.voice.notUnderstood": "すみません、聞き取れませんでした。もう一度お願いします。",
   "composer.voice.otherLanguageOffer":
-    "音声入力は既定で英語と選択した言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
+    "音声入力は既定で英語とコンピューターの言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
   "composer.voice.silentMicrophone": "マイク「{microphone}」から音が届いていません。",
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",

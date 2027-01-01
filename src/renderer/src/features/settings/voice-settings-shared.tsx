@@ -2,6 +2,7 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   type ComputerUseState,
   defaultPreferredLanguages,
+  defaultTinyAsrLanguages,
   type LocalVoiceModelId,
   localVoiceModelBytes,
   type MacPermissionId,
@@ -11,7 +12,7 @@ import {
   type VoiceModelId,
   voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
-import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
+import { tinyAsrBytesForLanguages, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -225,7 +226,17 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
   const server = () => store().state.server;
   const serverDictates = () => server()?.routes.dictation === true;
   const tinyAsrActive = () => !serverDictates() && settings()?.modelId === "tinyasr";
-  const tinyAsrDefaultLanguages = createMemo(() => defaultPreferredLanguages(["en", locale()]));
+  const tinyAsrDefaultLanguages = createMemo(() => {
+    const saved = settings();
+    const downloadsPacks = saved === null || voiceAutoUpdateEnabled(saved);
+    const downloaded = store().state.tinyAsrPacks;
+    return defaultTinyAsrLanguages(
+      locale(),
+      navigator.languages.filter(
+        (language) => downloadsPacks || downloaded.includes(tinyAsrPackForLanguage(language)?.id ?? ""),
+      ),
+    );
+  });
   const preferredLanguages = createMemo(() => {
     const saved = settings()?.preferredLanguages;
     if (saved) return saved;

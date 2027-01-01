@@ -135,7 +135,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
   "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
-    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
+    "ההכתבה מתקינה אנגלית ואת שפות המחשב שלך כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
   "composer.voice.languageNotice.action": "שפה אחרת",
   "composer.voice.liveLanguageNotice":
     "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
@@ -178,7 +178,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
   "composer.voice.notUnderstood": "סליחה, לא הבנתי. אפשר לומר את זה שוב?",
   "composer.voice.otherLanguageOffer":
-    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
+    "ההכתבה מתקינה אנגלית ואת שפות המחשב שלך כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",

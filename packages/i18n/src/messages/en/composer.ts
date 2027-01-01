@@ -137,7 +137,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.stopped.microphone": "The microphone stopped.",
   "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
-    "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
+    "Dictation installs English and the languages of your computer by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
   "composer.voice.liveLanguageNotice":
     "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
@@ -181,7 +181,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.noSpeechDetected": "No speech was detected.",
   "composer.voice.notUnderstood": "Sorry, I did not catch that. Please say it again.",
   "composer.voice.otherLanguageOffer":
-    "Dictation installs English and your chosen language by default. If you spoke another language, select it to install its pack ({size}).",
+    "Dictation installs English and the languages of your computer by default. If you spoke another language, select it to install its pack ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",

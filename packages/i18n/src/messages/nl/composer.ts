@@ -146,7 +146,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "De microfoon is gestopt.",
   "composer.voice.stopped.left": "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde.",
   "composer.voice.languageNotice":
-    "Dicteren installeert standaard Engels en je gekozen taal. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
+    "Dicteren installeert standaard Engels en de talen van je computer. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
   "composer.voice.liveLanguageNotice":
     "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
@@ -190,7 +190,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
   "composer.voice.notUnderstood": "Sorry, ik verstond dat niet. Zeg het nog eens.",
   "composer.voice.otherLanguageOffer":
-    "Dicteren installeert standaard Engels en je gekozen taal. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
+    "Dicteren installeert standaard Engels en de talen van je computer. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
   "composer.voice.silentMicrophone": "De microfoon ‘{microphone}’ stuurde geen geluid.",
   "composer.voice.silentMicrophoneUnnamed": "De microfoon stuurde geen geluid.",

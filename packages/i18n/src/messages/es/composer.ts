@@ -141,7 +141,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "El micrófono se detuvo.",
   "composer.voice.stopped.left": "La grabación se detuvo porque saliste del mensaje que estabas dictando.",
   "composer.voice.languageNotice":
-    "El dictado instala inglés y tu idioma elegido de forma predeterminada. Selecciona otro idioma para instalar su paquete pequeño ({size}) entre 65 idiomas, o cambia a un modelo más grande para otros idiomas.",
+    "El dictado instala inglés y los idiomas de tu ordenador de forma predeterminada. Selecciona otro idioma para instalar su paquete pequeño ({size}) entre 65 idiomas, o cambia a un modelo más grande para otros idiomas.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",
   "composer.voice.liveLanguageNotice":
     "Si la voz en directo escribió tus palabras en el idioma equivocado, elige el idioma que hablas. Tu próxima llamada ya lo esperará.",
@@ -187,7 +187,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "No se detectó ninguna voz.",
   "composer.voice.notUnderstood": "Perdona, no te he entendido. Repítelo, por favor.",
   "composer.voice.otherLanguageOffer":
-    "El dictado instala inglés y tu idioma elegido de forma predeterminada. Si hablaste en otro idioma, selecciónalo para instalar su paquete ({size}).",
+    "El dictado instala inglés y los idiomas de tu ordenador de forma predeterminada. Si hablaste en otro idioma, selecciónalo para instalar su paquete ({size}).",
   "composer.voice.transcriptTooShort": "Solo se transcribió una pequeña parte de esta grabación.",
   "composer.voice.silentMicrophone": "El micrófono «{microphone}» no envió sonido.",
   "composer.voice.silentMicrophoneUnnamed": "El micrófono no envió sonido.",

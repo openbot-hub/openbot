@@ -144,7 +144,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon przestał działać.",
   "composer.voice.stopped.left": "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta.",
   "composer.voice.languageNotice":
-    "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
+    "Dyktowanie domyślnie instaluje angielski i języki komputera. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
   "composer.voice.liveLanguageNotice":
     "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
@@ -189,7 +189,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
   "composer.voice.notUnderstood": "Przepraszam, nie udało się tego zrozumieć. Powiedz to jeszcze raz.",
   "composer.voice.otherLanguageOffer":
-    "Dyktowanie domyślnie instaluje angielski i wybrany język. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
+    "Dyktowanie domyślnie instaluje angielski i języki komputera. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}” nie przesłał dźwięku.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon nie przesłał dźwięku.",

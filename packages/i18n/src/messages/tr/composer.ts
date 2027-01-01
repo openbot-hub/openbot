@@ -145,7 +145,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon durdu.",
   "composer.voice.stopped.left": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu.",
   "composer.voice.languageNotice":
-    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. 65 dil arasından küçük paketini ({size}) yüklemek için başka bir dil seçin veya diğer diller için daha büyük bir modele geçin.",
+    "Dikte varsayılan olarak İngilizceyi ve bilgisayarınızın dillerini yükler. 65 dil arasından küçük paketini ({size}) yüklemek için başka bir dil seçin veya diğer diller için daha büyük bir modele geçin.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
   "composer.voice.liveLanguageNotice":
     "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
@@ -189,7 +189,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
   "composer.voice.notUnderstood": "Üzgünüm, anlayamadım. Lütfen tekrar söyleyin.",
   "composer.voice.otherLanguageOffer":
-    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
+    "Dikte varsayılan olarak İngilizceyi ve bilgisayarınızın dillerini yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofonu ses göndermedi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",

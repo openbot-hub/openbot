@@ -130,7 +130,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "麥克風已停止。",
   "composer.voice.stopped.left": "你離開了正在口述的訊息，錄音已停止。",
   "composer.voice.languageNotice":
-    "聽寫預設安裝英語和您選擇的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
+    "聽寫預設安裝英語和您電腦的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
   "composer.voice.languageNotice.action": "我說其他語言",
   "composer.voice.liveLanguageNotice":
     "如果即時語音把你的話寫成了錯誤的語言，請選擇你說的語言。下次通話會按這種語言來聽。",
@@ -171,7 +171,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "沒有聽到語音。",
   "composer.voice.notUnderstood": "抱歉，我沒聽清。請再說一遍。",
   "composer.voice.otherLanguageOffer":
-    "聽寫預設安裝英語和您選擇的語言。如果您說了其他語言，請選擇它以安裝語言包（{size}）。",
+    "聽寫預設安裝英語和您電腦的語言。如果您說了其他語言，請選擇它以安裝語言包（{size}）。",
   "composer.voice.transcriptTooShort": "此錄音只轉寫了一小部分。",
   "composer.voice.silentMicrophone": "麥克風「{microphone}」沒有傳來聲音。",
   "composer.voice.silentMicrophoneUnnamed": "麥克風沒有傳來聲音。",

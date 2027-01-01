@@ -212,7 +212,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
         ? Effect.succeed(false)
         : this.#isVerified(file).pipe(Effect.map((verified) => !verified)),
     );
-    if ((yield* wanted).length === 0) return;
+    if ((yield* wanted).length === 0) return false;
     const download = Effect.gen({ self: this }, function* () {
       const missing = yield* wanted;
       if (!(yield* this.#isComplete(tinyAsrPacksForLanguages([TINYASR_DEFAULT_LANGUAGE])))) return;
@@ -232,6 +232,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
       }
     });
     yield* this.#languageDownloads.withPermit(Effect.uninterruptible(download));
+    return true;
   }).bind(this);
 
   #withoutLanguageDownload<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {

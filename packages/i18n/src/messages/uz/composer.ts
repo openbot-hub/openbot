@@ -146,7 +146,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon toʻxtadi.",
   "composer.voice.stopped.left": "Yozib olish toʻxtadi, chunki siz gapirayotgan xabardan chiqib ketdingiz.",
   "composer.voice.languageNotice":
-    "Diktovka sukut boʻyicha ingliz tili va siz tanlagan tilni oʻrnatadi. 65 ta til orasidan kichik paketini ({size}) oʻrnatish uchun boshqa tilni tanlang yoki boshqa tillar uchun kattaroq modelga oʻting.",
+    "Diktovka sukut boʻyicha ingliz tili va kompyuteringiz tillarini oʻrnatadi. 65 ta til orasidan kichik paketini ({size}) oʻrnatish uchun boshqa tilni tanlang yoki boshqa tillar uchun kattaroq modelga oʻting.",
   "composer.voice.languageNotice.action": "Men boshqa tilda gapiraman",
   "composer.voice.liveLanguageNotice":
     "Agar jonli ovoz soʻzlaringizni notoʻgʻri tilda yozgan boʻlsa, oʻzingiz gapiradigan tilni tanlang. Keyingi qoʻngʻiroqda u shu tilni kutadi.",
@@ -190,7 +190,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Hech qanday nutq aniqlanmadi.",
   "composer.voice.notUnderstood": "Kechirasiz, tushunmadim. Iltimos, qayta ayting.",
   "composer.voice.otherLanguageOffer":
-    "Diktovka sukut boʻyicha ingliz tili va siz tanlagan tilni oʻrnatadi. Agar boshqa tilda gapirgan boʻlsangiz, uning paketini ({size}) oʻrnatish uchun oʻsha tilni tanlang.",
+    "Diktovka sukut boʻyicha ingliz tili va kompyuteringiz tillarini oʻrnatadi. Agar boshqa tilda gapirgan boʻlsangiz, uning paketini ({size}) oʻrnatish uchun oʻsha tilni tanlang.",
   "composer.voice.transcriptTooShort": "Bu yozuvning faqat kichik qismi matnga aylantirildi.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofoni hech qanday ovoz yubormadi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon hech qanday ovoz yubormadi.",
