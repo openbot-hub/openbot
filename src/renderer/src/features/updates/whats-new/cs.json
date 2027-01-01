@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.99.0, abyste mohli využívat nové funkce a opravy serveru.",
+      "Pokud agent Claude přešel z Opus na jiný model, vyberte Opus znovu. Opus je zpět v nabídce modelů pro plány Claude Max a Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nechte agenta pracovat na jiném z vašich počítačů. Tato funkce je experimentální. Přidejte VPS, PC nebo notebook v Nastavení serveru › Sdílení a pak ho vyberte ve výběru modelů u agenta Claude nebo ChatGPT. Práce pokračuje, i když tento počítač usne.",
+          "Mluvte s agenty Claude, GPT a Gemini v režimu Rychlý hlas. Rychlý model odpoví za chvíli, zatímco váš agent pracuje. Zapněte ho v Nastavení › Hlas.",
+          "Nechte agenty na připojeném serveru procházet web přes váš počítač. Zapněte „Procházet přes můj počítač“ v nastavení agenta. Platí pro všechny agenty na tomto serveru.",
+          "V dlouhém chatu s agentem přejděte na starší datum. Klikněte na značku data na okraji chatu.",
+          "Připojte Google Search Console v Marketplace › Aplikace. Agenti mohou číst vaše kliknutí, zobrazení a pozice ve Vyhledávání Google.",
+          "Dejte svým agentům nový styl avatara Zářivý. V části Výchozí nastavení agentů můžete nastavit jeden styl pro všechny agenty.",
+          "Používejte OpenBot v češtině."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení oznámení je jednodušší. Jednou vyberte, o čem vás má OpenBot informovat, a přidejte výjimku pro server, agenta nebo kanál. Všechna oznámení můžete také pozastavit na 1 hodinu nebo do zítřka.",
+          "Všechny karty v chatu mají jednotný čistý vzhled. Otázky, oprávnění a přihlášení se lépe čtou a snáze na ně odpovíte.",
+          "Odpověď na e-mail nyní začíná se stejnými lidmi v Kopii. Pokud chcete odpovědět pouze odesílateli, klikněte v řádku Kopie na „Odpovědět pouze …“.",
+          "Avatar nového agenta vzniká z jeho jména. Můžete také vybrat obličej ze seznamu nebo dostat náhodný.",
+          "Desktopová aplikace ve výchozím nastavení čte odpovědi nahlas pomocí Pokka Mini. Začne mluvit dříve. Pokud jste už model hlasu vybrali nebo stáhli, OpenBot ho zachová."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti opět dávají kratší a přirozenější odpovědi. Od verze 0.97.0 do nich často přidávali tabulky, upozornění a souvislosti, o které jste nežádali.",
+          "Glide se méně často zastaví s chybou. Když aplikace krok odmítne, Glide zkusí jiný postup nebo vám řekne, jaký krok máte udělat.",
+          "Agenti Claude opět otevírají velké soubory z připojených aplikací, například naskenované PDF z Google Drive.",
+          "E-mailová workflow už nepřehlížejí e-maily, které poštovní server vrací se zpožděním. Fungují také s 163.com a podobnými poštovními servery.",
+          "Wisper přidává mezeru mezi texty, které diktujete za sebou. Na Macu už v některých webových editorech nezapisuje text dvakrát.",
+          "Chat už neskáče, když otevřete jiného agenta nebo kanál, zatímco je otevřený boční panel."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [
