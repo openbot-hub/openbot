@@ -6994,7 +6994,7 @@ const CLAUDE_ACCESS_DENIED = /\bAPI Error: 403\b/u;
 const CLAUDE_EXTERNAL_KEY_REFUSED = /\binvalid api key\b\s*·\s*fix external api key\b/iu;
 
 const CLAUDE_CONNECTION_NOT_OPENED =
-  /^API Error: (?:Unable to connect to API|Connection refused|Can't reach the API server|Couldn't connect through your proxy)\b[^\n(]*\((?:E(?!RR_)[A-Z_]+|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|ERR_PROXY_TUNNEL)\)/u;
+  /^API Error: (?:Unable to connect to API|Connection refused|Can't reach the API server|Couldn't connect through your proxy)\b[^\n(]*\((?:E(?!RR_|PROTO\b)[A-Z_]+|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|ERR_PROXY_TUNNEL)\)(?: — [^\n.]+)?\.?\s*$/u;
 
 const CLAUDE_CLOUDFLARE_BLOCK =
   /\b403\b[\s\S]*(?:attention required!? \| cloudflare|sorry, you have been blocked|cf-browser-verification|__cf_chl|cdn-cgi\/challenge-platform)/iu;
