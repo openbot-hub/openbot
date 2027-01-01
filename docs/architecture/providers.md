@@ -1299,7 +1299,8 @@ Codex itself checks for this file when a session starts, and sends a `warning` w
 Codex on this computer, `noteCodexToolHostMissing` then marks the CLI as incomplete, also when a launcher starts it, and
 the chat says how to repair it (#46965). When the managed copy is on disk and the user did not choose "Use installed
 version", Codex restarts with that copy when it is idle. The mark holds the path and version of the CLI, so a new version
-is checked again. "Use installed version" clears it, so a repaired Codex of the same version can run again.
+is checked again. "Use installed version" clears it, and so does Restart in Settings when no managed copy is
+on disk, so a repaired Codex of the same version can run again.
 `openbot-provider-use-v1.json` keeps the mark, and a start uses it only while the managed copy is on disk. The same warning with "Falling back to direct tools" does nothing, because commands still work then.
 
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an

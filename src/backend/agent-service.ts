@@ -10519,6 +10519,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   restartProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     this.#delegatedSubagents.evictProvider(provider);
+    if (provider === "codex") this.#providers.checkInstalledCodexAgain();
     return this.#providers.restartProviderWhenIdle(provider).pipe(toLifecycleFailed("restartProvider"));
   }
 

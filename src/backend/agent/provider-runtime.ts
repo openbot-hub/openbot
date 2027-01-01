@@ -1307,6 +1307,10 @@ export class ProviderRuntime implements ProviderPort {
     return Boolean(copy && existsSync(copy));
   }
 
+  checkInstalledCodexAgain(): void {
+    if (!this.#codexCopyOnDisk()) noteCodexWithoutToolHost(null);
+  }
+
   noteCodexToolHostMissing(client: AgentClient): boolean {
     const cli = this.#cli.get("codex");
     if (client.provider !== "codex" || client.onRunner || cli?.source !== "system") return false;
