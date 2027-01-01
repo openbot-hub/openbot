@@ -2121,7 +2121,12 @@ async function oldSavedModelList() {
     refreshTo(older);
     Date.now = () => realNow() + 11 * 60_000;
     await waitFor("the agent to leave its removed model", () => models()[0] === OLDER_OPUS).catch(() => {});
-    pass("When the connection is back, an agent leaves a model that is removed", models()[0] === OLDER_OPUS, models());
+    await pause(1_000);
+    pass(
+      "When the connection is back, only the agent on a removed model moves",
+      models().join() === [OLDER_OPUS, accountModel].join(),
+      models(),
+    );
     Date.now = realNow;
     await service.close();
 

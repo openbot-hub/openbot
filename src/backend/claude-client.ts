@@ -1481,6 +1481,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #lateModels: { models: unknown[]; listedAt: number } | null = null;
   #lateModelsWaitMs = 0;
   #savedModelsRefresh: Deferred.Deferred<boolean> | null = null;
+  #savedModelsRefreshFailed = false;
   #refreshedModels: { models: unknown[]; listedAt: number } | null = null;
   readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
@@ -1674,6 +1675,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#running = false;
     this.#lateModels = null;
     this.#refreshedModels = null;
+    this.#savedModelsRefreshFailed = false;
     for (const threadId of this.#lostWork.keys()) this.#keepUntoldLostWork(threadId);
     this.#lostWork.clear();
     this.#lostWorkWakes.clear();
@@ -2524,7 +2526,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   savedModelsRefresh(): Effect.Effect<boolean> | null {
-    return this.#savedModelsRefresh ? Deferred.await(this.#savedModelsRefresh) : null;
+    if (this.#savedModelsRefresh) return Deferred.await(this.#savedModelsRefresh);
+    return this.#savedModelsRefreshFailed ? Effect.succeed(false) : null;
   }
 
   #followSavedModels(shown: unknown[], file: string): Effect.Effect<void> {
@@ -2540,8 +2543,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ),
         Effect.onExit((exit) =>
           Effect.suspend(() => {
+            const refreshed = Exit.isSuccess(exit) && exit.value;
             this.#savedModelsRefresh = null;
-            return Deferred.succeed(refresh, Exit.isSuccess(exit) && exit.value);
+            this.#savedModelsRefreshFailed = !refreshed;
+            return Deferred.succeed(refresh, refreshed);
           }),
         ),
         Effect.asVoid,
@@ -2683,7 +2688,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const waitMs = claudeQuery.reinitialize ? yield* this.#gatewayListWaitMs(options.env) : 0;
     this.#lateModelsWaitMs = waitMs;
     if (waitMs === 0) {
-      if (!savedModelsFile || savedModelsAge !== "old") return { models, late: null };
+      if (!savedModelsFile || savedModelsAge !== "old") {
+        if (!afterRefresh) this.#savedModelsRefreshFailed = false;
+        return { models, late: null };
+      }
       const onPlan = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
         Effect.map(isClaudePlanSignIn),
         Effect.orElseSucceed(() => false),

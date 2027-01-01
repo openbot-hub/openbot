@@ -1579,6 +1579,7 @@ export class ProviderAccounts {
           refresh = client.savedModelsRefresh?.() ?? null;
           if (client.lateModelsWaitMs?.() || refresh) this.#waitsForLateList.add(account.id);
           if (refresh) this.#waitsForSavedList.add(account.id);
+          else if (models) this.#waitsForSavedList.delete(account.id);
           yield* this.#storeModels(account, models, refresh !== null);
         }),
       ({ client }, exit) =>
@@ -1618,7 +1619,11 @@ export class ProviderAccounts {
           refresh ?? Effect.as(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS), true),
         ),
         Effect.flatMap((mayRead) => (mayRead ? this.#host.readModels(client) : Effect.succeed(null))),
-        Effect.tap(() => Effect.sync(() => this.#waitsForSavedList.delete(account.id))),
+        Effect.tap((models) =>
+          Effect.sync(() => {
+            if (models?.length) this.#waitsForSavedList.delete(account.id);
+          }),
+        ),
         Effect.flatMap((models) =>
           this.#storeModels(account, accountListsFollowCli(account.provider) && !models?.length ? null : models),
         ),
@@ -1626,7 +1631,6 @@ export class ProviderAccounts {
           this.#host.stopClient(client).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                this.#waitsForSavedList.delete(account.id);
                 if (this.#waitsForLateList.delete(account.id)) this.#host.changed(account.provider);
                 if (this.#modelRechecks.get(account.id) === fiber) this.#modelRechecks.delete(account.id);
               }),
@@ -1721,6 +1725,17 @@ export class ProviderAccounts {
     if (!mayRead(client)) return true;
     if (!models?.length) return false;
     this.#modelsListedAt.set(accountId, Date.now());
+    const refresh = client.savedModelsRefresh?.();
+    if (!refresh) this.#waitsForSavedList.delete(accountId);
+    else
+      yield* refresh.pipe(
+        Effect.tap((refreshed) =>
+          Effect.sync(() => {
+            if (refreshed && mayRead(client)) this.#waitsForSavedList.delete(accountId);
+          }),
+        ),
+        Effect.forkIn(this.#host.scope()),
+      );
     if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
     this.#checkedModels.set(accountId, models);
     this.#modelsRevision += 1;
