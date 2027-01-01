@@ -759,7 +759,10 @@ export class AgentMeet {
         this.#options.browser.agentConnection(agent.id) === "member-online"
           ? browserSync(() =>
               this.#chat.publish(agent.id, sourceText("status.agent.meetStepComputer"), false, undefined, id),
-            ).pipe(Effect.andThen(join(true)))
+            ).pipe(
+              Effect.andThen(join(true)),
+              Effect.catchIf(isRefusedEarly, (second) => Effect.fail(second.signIn ? second : refused)),
+            )
           : Effect.fail(refused),
       ),
       Effect.catchIf(isRefusedEarly, ({ signIn }) => Effect.fail(signIn ? new MeetDeclined() : new MeetGuestBlocked())),
