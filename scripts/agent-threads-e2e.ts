@@ -38,6 +38,7 @@ interface Report {
   reload?: { tabSelected: boolean };
   undo?: { archivedDuringUndo: boolean; state: string };
   deleteAcrossReload?: { taskId: string; hiddenAfterReload: boolean };
+  deleteInHiddenWindow?: { taskId: string; archivedFirst: boolean; seconds: number };
   unsentDraft?: { typedDuringTurn: boolean; afterTurn: string; afterSwitch: string; afterReload: string };
   pageErrors: string[];
   screenshots: string[];
@@ -94,6 +95,13 @@ async function shot(label: string): Promise<void> {
   const path = resolve(OUT, `${label}.png`);
   await page.screenshot({ path });
   report.screenshots.push(path);
+}
+
+async function setPageHidden(hidden: boolean): Promise<void> {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
 }
 
 async function selected(title: string): Promise<boolean> {
@@ -310,6 +318,41 @@ try {
   await waitForTask("the delete after the reload", (current) => current === undefined);
   deleted = true;
   report.deleteAcrossReload = { taskId: second.id, hiddenAfterReload };
+
+  const third = await page.evaluate(
+    (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
+    { agentId, text: SHORT_PROMPT },
+  );
+  threadId = third.id;
+  deleted = false;
+  await waitForTask("the third thread's turn ends", (current) => current?.state === "idle");
+  const thirdTitle = `${title} third`;
+  await page.evaluate((input) => window.openbot.agent.renameTask(input), {
+    agentId,
+    taskId: third.id,
+    title: thirdTitle,
+  });
+  await threadMenuButton(page).click();
+  await page
+    .getByRole("menuitem", { name: new RegExp(RegExp.escape(thirdTitle)) })
+    .first()
+    .click();
+  await tab(thirdTitle).waitFor({ timeout: UI_WAIT_MS });
+  await menuItem(await openTabMenu(thirdTitle), english("common.delete")).click();
+  await page
+    .getByText(english("conversation.threads.deleteUndo.title", { title: thirdTitle }), { exact: true })
+    .waitFor({ timeout: UI_WAIT_MS });
+  await setPageHidden(true);
+  const hiddenAt = Date.now();
+  const archivedFirst = (await readTask())?.state === "closed";
+  await waitFor(page, "the delete in a hidden window", readTask, (current) => current === undefined, UI_WAIT_MS);
+  deleted = true;
+  report.deleteInHiddenWindow = {
+    taskId: third.id,
+    archivedFirst,
+    seconds: Math.round((Date.now() - hiddenAt) / 1_000),
+  };
+  await setPageHidden(false);
   report.passed = true;
 } finally {
   await interruptOwnChat(page, agentId);

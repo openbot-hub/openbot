@@ -1,5 +1,5 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { TOAST_DURATION, toast } from "@openbot/ui";
+import { finishInHiddenWindow, TOAST_DURATION, toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore, onCleanup, snapshot } from "solid-js";
 import type { ChannelsController } from "./channels-controller";
@@ -124,6 +124,7 @@ export function createChannelThreadTabs(channels: ChannelsController, serverId: 
     const settle = () => {
       if (settled) return false;
       settled = true;
+      stopHiddenFinish();
       pendingDeletes.delete(threadId);
       queueMicrotask(() => toast.dismiss(toastId));
       return true;
@@ -133,6 +134,7 @@ export function createChannelThreadTabs(channels: ChannelsController, serverId: 
       await command("delete", threadId);
       setHidden(threadId, false);
     };
+    const stopHiddenFinish = finishInHiddenWindow(() => void commit());
     pendingDeletes.set(threadId, commit);
     const { t } = currentText();
     toast(t("conversation.threads.deleteUndo.title", { title: thread.title }), {

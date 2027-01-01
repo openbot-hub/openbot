@@ -65,6 +65,20 @@ export const toast = Object.assign((...args: Parameters<typeof sonnerToast>) => 
 
 export const TOAST_DURATION = 6_000;
 
+export function finishInHiddenWindow(finish: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const followVisibility = () => {
+    clearTimeout(timer);
+    if (document.hidden) timer = setTimeout(finish, TOAST_DURATION);
+  };
+  document.addEventListener("visibilitychange", followVisibility);
+  followVisibility();
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", followVisibility);
+  };
+}
+
 export function Toaster(props: ToasterProps): JSX.Element {
   const { t } = currentText();
   const notifications = useSonner();

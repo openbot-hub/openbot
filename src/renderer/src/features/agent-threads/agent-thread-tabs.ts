@@ -1,6 +1,6 @@
 import type { AgentTask, ThreadModelChoice } from "@openbot/contracts/ipc";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
-import { TOAST_DURATION, toast } from "@openbot/ui";
+import { finishInHiddenWindow, TOAST_DURATION, toast } from "@openbot/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js";
@@ -426,6 +426,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     function settle(): boolean {
       if (settled) return false;
       settled = true;
+      stopHiddenFinish();
       pendingDeletes.delete(id);
       queueMicrotask(() => toast.dismiss(toastId));
       return true;
@@ -446,6 +447,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       if (deleted || scopeIsCurrent()) takePendingThreadDelete(pending);
       if (!deleted && scopeIsCurrent()) setHiddenThread(id, false);
     }
+    const stopHiddenFinish = finishInHiddenWindow(() => void commit());
     pendingDeletes.set(id, () => void commit());
     const { t } = currentText();
     toast(t("conversation.threads.deleteUndo.title", { title: entry.title }), {
