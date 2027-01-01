@@ -125,6 +125,9 @@ function computerUseNotReadyRule(serverHost: boolean): string {
 const MCP_TASK_RULE = `Computer Use is not available in this task (no MCP apps or ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
 const MCP_TASK_APPS_RULE = `Computer Use is not available in this task (no ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
 
+const LINKED_WORK_RULE =
+  "Another OpenBot server sent this work, so your connections to other OpenBot servers are off here, also when the user writes in it. Your other apps work as usual. Do not search for these connections, test them or ask for a new one. When a request needs one, say in one plain sentence that work from a linked server cannot start work on another OpenBot server, and that the user can ask in your own chat instead.";
+
 const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins and use submit_secret(loginId); do not call request_takeover or submit_secret without loginId—report sign-in needed instead.";
 
@@ -292,6 +295,7 @@ export interface DeveloperInstructionOptions {
   computerUseRestartSteps?: string | null;
   mcpTask?: boolean;
   mcpTaskApps?: boolean;
+  linkedWork?: boolean;
   sideThread?: boolean;
   reactionsRefused?: boolean;
   homeSkills?: readonly HomeSkill[];
@@ -975,6 +979,7 @@ function sharedWorkspaceAndSkillLines(
     ...workspaceFolderLines(agent, sharedRoot, options, options.commandPlatform ?? platform),
     ...(options.sideThread ? [SIDE_THREAD_WARNING] : []),
     ...homeSkillInstructions(options.homeSkills ?? []),
+    ...(options.linkedWork ? [LINKED_WORK_RULE] : []),
     computerUseStateLine(agent, options, platform),
   ];
 }

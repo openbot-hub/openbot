@@ -832,6 +832,11 @@ function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number]
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
+export function describedToolNames(params: DynamicToolCallParams, provider: AgentProviderId): string[] {
+  const catalog = catalogFor(provider);
+  return describedNames(params).map((name) => catalogEntry(catalog, name)?.name ?? name);
+}
+
 export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   if (params.tool === "tool_search") {
@@ -935,6 +940,10 @@ export function describedNames(params: DynamicToolCallParams): string[] {
   const parsed = params.tool === "tool_describe" ? describeSchema.safeParse(params.arguments) : null;
   if (!parsed?.success) return [];
   return [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+}
+
+export function isValidToolSearch(params: DynamicToolCallParams): boolean {
+  return searchTerms(params) !== null;
 }
 
 export function searchAppTools(params: DynamicToolCallParams, tools: readonly ListedMcpTool[]) {

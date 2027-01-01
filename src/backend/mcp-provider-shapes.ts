@@ -12,6 +12,7 @@ import {
   type McpTransport,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
 import { isPeerMcpServer } from "./agent/mcp-task-access";
@@ -156,6 +157,30 @@ export function agentMcpServers(configs: readonly McpServerConfig[], computerUse
   return computerUse ? configs : configs.filter((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID);
 }
 
+export function leadsToOpenBotServer({ name, transport, url, command, args }: McpServerConfig): boolean {
+  if (name.startsWith("peer-")) return true;
+  if (transport !== "http") return [command, ...args].some((part) => part.includes("openbot-mcp.mjs"));
+  const path = URL.canParse(url) ? new URL(url).pathname : "";
+  return /^\/link\/[A-Za-z0-9-]{1,64}\/mcp$/.test(path) || path.startsWith(`${MCP_RELAY_PATH}/`);
+}
+
+export type ThreadApps = "all" | "linked" | "key" | "none";
+
+export function appsWorkAsUsual(apps: ThreadApps): boolean {
+  return apps === "all" || apps === "linked";
+}
+
+export function threadMcpServers(
+  configs: readonly McpServerConfig[],
+  computerUse: boolean,
+  apps: ThreadApps,
+): readonly McpServerConfig[] {
+  if (apps === "none") return [];
+  const servers = agentMcpServers(configs, computerUse && apps !== "key");
+  if (apps === "linked") return servers.filter((config) => !leadsToOpenBotServer(config));
+  return apps === "key" ? servers.filter((config) => !isPeerMcpServer(config)) : servers;
+}
+
 export function computerUseParam(params: unknown): boolean {
   return !isDynamicRecord(params) || params.computerUse !== false;
 }
@@ -172,8 +197,11 @@ export function mcpSessionChat(scope: Pick<SessionMcpScope, "agentId" | "chatThr
   return scope.agentId && scope.chatThreadId ? { agentId: scope.agentId, threadId: scope.chatThreadId } : null;
 }
 
-export function withoutMcpServersParam(params: unknown): boolean {
-  return isDynamicRecord(params) && params.withoutMcpServers === true;
+export type WithheldMcpServers = boolean | "openbot";
+
+export function withoutMcpServersParam(params: unknown): WithheldMcpServers {
+  if (!isDynamicRecord(params)) return false;
+  return params.withoutMcpServers === "openbot" ? "openbot" : params.withoutMcpServers === true;
 }
 
 export function withoutPeerMcpServersParam(params: unknown): boolean {
@@ -184,7 +212,7 @@ export interface SessionMcpScope {
   agentId: string | null;
   chatThreadId: string | null;
   computerUse: boolean;
-  withoutMcpServers: boolean;
+  withoutMcpServers: WithheldMcpServers;
   withoutPeerMcpServers: boolean;
 }
 
@@ -202,8 +230,9 @@ export function sessionMcpServers(
   source: McpServerSource | undefined,
   { agentId, computerUse, withoutMcpServers, withoutPeerMcpServers }: Omit<SessionMcpScope, "chatThreadId">,
 ): readonly McpServerConfig[] {
-  if (withoutMcpServers) return [];
-  const servers = agentMcpServers(source?.(agentId) ?? [], computerUse);
+  if (withoutMcpServers === true) return [];
+  const configs = agentMcpServers(source?.(agentId) ?? [], computerUse);
+  const servers = withoutMcpServers === "openbot" ? configs.filter((config) => !leadsToOpenBotServer(config)) : configs;
   return withoutPeerMcpServers ? servers.filter((config) => !isPeerMcpServer(config)) : servers;
 }
 

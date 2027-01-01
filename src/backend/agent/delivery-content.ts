@@ -276,6 +276,9 @@ export interface DeliveryPromptSources {
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
   answeredWorkflowStep?: AnsweredWorkflowStep | null;
+  linkedTaskNote?: string | null;
+  linkedChatNote?: string | null;
+  mcpWork?: boolean;
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
   steersQuietTurn?: boolean;
@@ -721,6 +724,42 @@ function teammateQuestionLines(messageId: string, senderName: string): string[] 
   ];
 }
 
+function mcpWorkReplyProtocol(
+  { messageId, expectsReply }: QueueDelivery,
+  senderAgentId: string,
+  senderName: string,
+  answersRequest: boolean,
+  asksQuestion: boolean,
+): string[] {
+  if (asksQuestion)
+    return [
+      TEAMMATE_QUESTION_LINE,
+      `You have no tool to answer it in this work. A person can answer it on the card in ${senderName}'s chat. In your final answer, say that ${senderName} waits for an answer, and give the question with its choices.`,
+      USER_LANGUAGE_LINE,
+    ];
+  if (answersRequest)
+    return [
+      "This replies to a message you sent. Continue your task from this result, then write the outcome as your final answer.",
+      TEAMMATE_RESULT_FORMAT_LINE,
+      "For partial or blocked work, finish the rest yourself. If you cannot, say in your final answer what is missing and who must act.",
+      `When you may use openbot.send_message and need one more action of ${senderName}, use replyToMessageId "${messageId}". Never send the same request again or an acknowledgement.`,
+      USER_LANGUAGE_LINE,
+    ];
+  if (expectsReply === false)
+    return [
+      NO_ANSWER_LINE,
+      "Use it if it changes your work, and continue. Do not reply to the sender. End with one short line when it changes nothing.",
+      USER_LANGUAGE_LINE,
+    ];
+  return [
+    `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${messageId}", expectsReply false.`,
+    `${RESULT_FORMAT} Never acknowledge without a Status line.`,
+    "When something fails, find the cause and try other ways first. When you need data, a sign-in or a decision that only a person can give, do not wait for it: send Status: blocked, with what is missing and who must act.",
+    "After you send the result, end with at most one short line.",
+    TEAMMATE_REQUEST_LANGUAGE_LINE,
+  ];
+}
+
 function userFramedTeammateText(
   delivery: QueueDelivery,
   answer: "first" | "repeat" | null,
@@ -1107,39 +1146,41 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     const senderName = agentNames.get(senderAgentId) ?? senderAgentId;
     const routine = answersRequest ? sources.answeredRoutine : null;
     const externalChatResult = sources.externalChat ? OPENBOT_EXTERNAL_CHAT_VOICE_RULE : null;
-    const replyProtocol = answersRequest
-      ? [
-          routine
-            ? `Replies to your message in a run of your routine "${routine.routineName}" (task ${routine.task === null ? `above, in the first reply to ${delivery.replyToMessageId}` : "below"}). Continue next routine steps now, then ${externalChatResult ?? "report to the user starting with the teammate's name"}.`
-            : repeatsResult && !externalChatResult
-              ? `Repeat reply from ${senderName} for an already-handled message. Report only new info briefly starting with their name, or call ${ROUTINE_NO_UPDATE_TOOL} if nothing is new.`
-              : `Replies to your message. ${externalChatResult ?? "Report to the user starting with the teammate's name."}`,
-          ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
-          ...(repeatsResult && !externalChatResult ? [] : [COMPACT_TEAMMATE_RESULT_FORMAT]),
-          `Own partial/blocked work without repeating failed calls; surface blocker/Unblock only if user must act${sources.externalChat && sources.externalChat !== "owner" ? " (no approvals)" : ""}. Missing plugin: openbot.suggest_marketplace_app (end with next). Reply (replyToMessageId "${delivery.messageId}") only to assign/unblock, not ack.`,
-          ...(sources.externalChat ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]] : []),
-          COMPACT_USER_LANGUAGE,
-        ]
-      : sources.teammateQuestion
-        ? [TEAMMATE_QUESTION_LINE, ...teammateQuestionLines(delivery.messageId, senderName)]
-        : delivery.expectsReply === false
-          ? [
-              NO_ANSWER_LINE,
-              "Use if relevant; do not reply/ack sender. Share new findings with user.",
-              COMPACT_TEAMMATE_RESULT_FORMAT,
-              sources.externalChat
-                ? `If nothing is new for the external chat, reply only ${QUIET_ANSWER}.`
-                : `If nothing is new for the user, call ${ROUTINE_NO_UPDATE_TOOL}.`,
-              COMPACT_USER_LANGUAGE,
-            ]
-          : [
-              `Finish request, then openbot.send_message (recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false): Status: done|partial|blocked, Result: <outcome>, Evidence: <proof|none>. Never ack without Status.`,
-              "Try alternatives first; if blocked add Unblock: <action> (missing plugin: openbot.suggest_marketplace_app next).",
-              sources.externalChat
-                ? EXTERNAL_CHAT_ANSWER
-                : `Chat reply: <=1 line unless asked to inform user. Need user input: openbot.ask_user (Claude: AskUserQuestion), never text; answeredBy ${senderName} is valid.`,
-              COMPACT_USER_LANGUAGE,
-            ];
+    const replyProtocol = sources.mcpWork
+      ? mcpWorkReplyProtocol(delivery, senderAgentId, senderName, answersRequest, sources.teammateQuestion === true)
+      : answersRequest
+        ? [
+            routine
+              ? `Replies to your message in a run of your routine "${routine.routineName}" (task ${routine.task === null ? `above, in the first reply to ${delivery.replyToMessageId}` : "below"}). Continue next routine steps now, then ${externalChatResult ?? "report to the user starting with the teammate's name"}.`
+              : repeatsResult && !externalChatResult
+                ? `Repeat reply from ${senderName} for an already-handled message. Report only new info briefly starting with their name, or call ${ROUTINE_NO_UPDATE_TOOL} if nothing is new.`
+                : `Replies to your message. ${externalChatResult ?? "Report to the user starting with the teammate's name."}`,
+            ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
+            ...(repeatsResult && !externalChatResult ? [] : [COMPACT_TEAMMATE_RESULT_FORMAT]),
+            `Own partial/blocked work without repeating failed calls; surface blocker/Unblock only if user must act${sources.externalChat && sources.externalChat !== "owner" ? " (no approvals)" : ""}. Missing plugin: openbot.suggest_marketplace_app (end with next). Reply (replyToMessageId "${delivery.messageId}") only to assign/unblock, not ack.`,
+            ...(sources.externalChat ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]] : []),
+            COMPACT_USER_LANGUAGE,
+          ]
+        : sources.teammateQuestion
+          ? [TEAMMATE_QUESTION_LINE, ...teammateQuestionLines(delivery.messageId, senderName)]
+          : delivery.expectsReply === false
+            ? [
+                NO_ANSWER_LINE,
+                "Use if relevant; do not reply/ack sender. Share new findings with user.",
+                COMPACT_TEAMMATE_RESULT_FORMAT,
+                sources.externalChat
+                  ? `If nothing is new for the external chat, reply only ${QUIET_ANSWER}.`
+                  : `If nothing is new for the user, call ${ROUTINE_NO_UPDATE_TOOL}.`,
+                COMPACT_USER_LANGUAGE,
+              ]
+            : [
+                `Finish request, then openbot.send_message (recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false): Status: done|partial|blocked, Result: <outcome>, Evidence: <proof|none>. Never ack without Status.`,
+                "Try alternatives first; if blocked add Unblock: <action> (missing plugin: openbot.suggest_marketplace_app next).",
+                sources.externalChat
+                  ? EXTERNAL_CHAT_ANSWER
+                  : `Chat reply: <=1 line unless asked to inform user. Need user input: openbot.ask_user (Claude: AskUserQuestion), never text; answeredBy ${senderName} is valid.`,
+                COMPACT_USER_LANGUAGE,
+              ];
     text = [
       `${TEAMMATE_HEADER} ${senderName} (${senderAgentId}).`,
       `Message ID: ${delivery.messageId}`,
@@ -1365,6 +1406,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
     text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
+  if (sources.linkedChatNote && !isSlashCommand(delivery.text)) text = `${sources.linkedChatNote}\n\n${text}`;
+  if (sources.linkedTaskNote) text = `${sources.linkedTaskNote}\n\n${text}`;
   const notesBeforeCommand = text.trim();
   const prompt: DeliveryInputItem[] =
     command === null

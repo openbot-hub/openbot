@@ -41,6 +41,7 @@ import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-e
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
+import { isMcpTaskSender, linkedTaskSender } from "./agent/mcp-task-access";
 import { onlyAcknowledgesRequest } from "./agent/plan-continuation";
 import { answerTurnIds, earlierRunTurnIds } from "./agent/routine-run-answer";
 import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
@@ -401,7 +402,7 @@ interface IdempotencyMark {
 
 interface ThreadSenders {
   starterAgentId: string | null;
-  memberIds: Set<string>;
+  mcpSenderIds: Set<string>;
 }
 
 interface KeptIndex<Item, Index> {
@@ -513,6 +514,7 @@ interface EnqueueInput {
   voiceRecordingDraftId?: string;
   sourcePaths?: string[];
   idempotencyKey?: string;
+  refusal?: Effect.Effect<string | null>;
 }
 
 interface FileIndex {
@@ -1041,13 +1043,14 @@ export class MailboxStore {
       this.#keptThreadSenders,
       this.#state.messages,
       () => new Map(),
-      (threads, { taskId: threadTaskId, sender, senderMember }) => {
+      (threads, message) => {
+        const { taskId: threadTaskId, sender } = message;
         if (!threadTaskId) return;
         const senders = threads.get(threadTaskId) ?? {
           starterAgentId: sender.kind === "agent" ? sender.agentId : null,
-          memberIds: new Set(),
+          mcpSenderIds: new Set(),
         };
-        if (senderMember) senders.memberIds.add(senderMember.id);
+        for (const senderId of mcpSendersOfMessage(message)) senders.mcpSenderIds.add(senderId);
         threads.set(threadTaskId, senders);
       },
     );
@@ -1250,7 +1253,9 @@ export class MailboxStore {
               Effect.tapError(() => removeTransfers),
             )
         : undefined;
+      const refusal = input.refusal ? yield* input.refusal : null;
       try {
+        if (refusal) throw new Error(refusal);
         validateRecipients();
         if (input.reminder && !input.reminder.current()) throw new Error(sourceText("error.agent.followUpsStale"));
         input.unsavedThread?.makeRoom();
@@ -1273,7 +1278,7 @@ export class MailboxStore {
         id: messageId,
         sender: storedSender(input.sender),
         ...(input.sender.kind === "user" && input.senderMember ? { senderMember: input.senderMember } : {}),
-        ...(input.sender.kind === "agent" && input.requesterIds?.length
+        ...((input.sender.kind === "agent" || input.channelId !== undefined) && input.requesterIds?.length
           ? { requesterIds: [...input.requesterIds] }
           : {}),
         text: rewriteAttachmentReferences(text, (reference) => {
@@ -4587,12 +4592,24 @@ export class MailboxStore {
     return this.#messageById(messageId)?.expectsReply !== false;
   }
 
-  taskHasSender(taskId: string, match: (memberId: string) => boolean) {
-    return this.taskSender(taskId, match) !== null;
+  mcpSendersOf(messageId: string): string[] {
+    const message = this.#messageById(messageId);
+    return message ? mcpSendersOfMessage(message) : [];
   }
 
-  taskSender(taskId: string, match: (memberId: string) => boolean): string | null {
-    return [...(this.#threadSenders(taskId)?.memberIds ?? [])].find(match) ?? null;
+  mcpSendersBehind(requests: readonly DeliveryContext[], taskId: string | null): string[] {
+    const senders = requests.flatMap(({ delivery }) => this.mcpSendersOf(delivery.messageId));
+    const onlyPeople =
+      requests.length > 0 && senders.length === 0 && requests.every(({ delivery }) => delivery.sender.kind === "user");
+    return [...new Set(onlyPeople || taskId === null ? senders : [...senders, ...this.mcpSendersOfTask(taskId)])];
+  }
+
+  linkedTaskSendersOf(messageId: string): string[] {
+    return this.requesterIds(messageId).flatMap((id) => linkedTaskSender(id) ?? []);
+  }
+
+  mcpSendersOfTask(taskId: string): string[] {
+    return [...(this.#threadSenders(taskId)?.mcpSenderIds ?? [])];
   }
 
   deliveriesForMember(memberId: string) {
@@ -7430,6 +7447,11 @@ function toCurrentDelivery(value: unknown, flag: MigrationFlag): DynamicRecord |
 
 function toCurrentGeneratedAttachment(value: unknown, flag: MigrationFlag): DynamicRecord | null {
   return isRecord(value) ? withCurrentAgentKeys(value, GENERATED_AGENT_KEYS, flag) : null;
+}
+
+function mcpSendersOfMessage({ senderMember, requesterIds = [] }: StoredMessage): string[] {
+  const linked = requesterIds.flatMap((id) => linkedTaskSender(id) ?? []);
+  return senderMember && isMcpTaskSender(senderMember.id) ? [senderMember.id, ...linked] : linked;
 }
 
 function setSenderMember(message: StoredMessage, sender: ConversationMessageSender | undefined): void {

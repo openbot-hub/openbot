@@ -2,6 +2,16 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "مهام من الخوادم المرتبطة",
+  "server.links.tasksHint":
+    "اختر ما يمكن لوكيل على هذا الخادم فعله أثناء العمل على مهمة من خادم مرتبط. يمكن للوكيل دائمًا استخدام ملفاته وأوامره، لذا اربط فقط الخوادم التي تثق بها. تنطبق الأذونات فقط على المهام التي يرسلها الخادم المرتبط إلى هذا الخادم. عند ربط الخوادم، حتى مرة أخرى، تتوقف كل الأذونات على كل خادم متصل في ذلك الوقت.",
+  "server.links.tasksFrom": "مهام من {name}",
+  "server.links.tasksOff": "كل الأذونات متوقفة.",
+  "server.links.toolChannels": "رؤية القنوات",
+  "server.links.toolChannelEdit": "إنشاء قنواته الخاصة وتغييرها",
+  "server.links.toolChannelPost": "النشر في قنواته الخاصة",
+  "server.links.toolAgents": "إرسال العمل إلى الوكلاء",
+  "server.links.toolApps": "استخدام تطبيقات الوكلاء وComputer Use",
   "server.mcp.apps": "استخدام التطبيقات المتصلة للوكلاء",
   "server.mcp.appsShort": "التطبيقات",
   "server.mcp.place": "مكان تشغيل التطبيق",

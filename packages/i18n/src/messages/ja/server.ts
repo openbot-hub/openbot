@@ -2,6 +2,16 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "リンク済みサーバーからのタスク",
+  "server.links.tasksHint":
+    "リンク済みサーバーからのタスクで、このサーバーのエージェントができることを選びます。エージェントは常に自分のファイルとコマンドを使えるため、信頼できるサーバーだけをリンクしてください。権限は、リンク済みサーバーがこのサーバーに送るタスクにだけ適用されます。サーバーをリンクすると、再リンクの場合も、その時点でオンラインの各サーバーですべての権限がオフになります。",
+  "server.links.tasksFrom": "{name} からのタスク",
+  "server.links.tasksOff": "すべての権限がオフです。",
+  "server.links.toolChannels": "チャンネルを見る",
+  "server.links.toolChannelEdit": "自分のチャンネルを作成・変更する",
+  "server.links.toolChannelPost": "自分のチャンネルに投稿する",
+  "server.links.toolAgents": "エージェントに作業を送る",
+  "server.links.toolApps": "エージェントのアプリとComputer Useを使う",
   "server.mcp.apps": "エージェントの接続済みアプリを使う",
   "server.mcp.appsShort": "アプリ",
   "server.mcp.place": "アプリの実行場所",

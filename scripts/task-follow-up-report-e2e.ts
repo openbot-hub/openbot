@@ -872,16 +872,19 @@ try {
         senderMember: { id: appSender, name: "App" },
       }),
     );
-    const sentBy = (memberId: string) => mailbox.taskSender(edited.taskId, (id) => id === memberId);
-    assert.equal(sentBy(appSender), appSender);
+    assert.deepEqual(mailbox.mcpSendersOfTask(edited.taskId), [appSender]);
     await runCauseEffect(
       mailbox.updateQueuedMessage(lead.id, waiting.deliveries[0]?.id ?? "", "From a person.", [], [], undefined, {
         id: "person-1",
         name: "Person",
       }),
     );
-    assert.equal(sentBy(appSender), null, "An edit by a person replaces the sender of a waiting message.");
-    assert.equal(sentBy("person-1"), "person-1");
+    assert.deepEqual(
+      mailbox.mcpSendersOfTask(edited.taskId),
+      [],
+      "An edit by a person replaces the sender of a waiting message.",
+    );
+    assert.equal(mailbox.senderMember(waiting.messageId)?.id, "person-1");
     tasks.close(edited);
 
     const request = await runCauseEffect(

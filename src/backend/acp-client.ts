@@ -210,6 +210,7 @@ import {
   sessionMcpServers,
   type UsableMcpServer,
   usableMcpServers,
+  type WithheldMcpServers,
   withoutMcpServersParam,
   withoutPeerMcpServersParam,
 } from "./mcp-provider-shapes";
@@ -881,7 +882,7 @@ interface AcpThread {
   dynamicTools: DynamicToolNamespace[];
   workspaceRoots: string[];
   computerUse: boolean;
-  withoutMcpServers: boolean;
+  withoutMcpServers: WithheldMcpServers;
   withoutPeerMcpServers: boolean;
   agentId: string | null;
   chatThreadId: string | null;
@@ -3333,7 +3334,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#sharesSessionProcess) return this.#mcpServersNeedOwnProcess(cwd, usable, startedByAgent);
     return (
       this.#sessionProcesses ||
-      ((withoutMcpServers || withoutPeerMcpServers) && this.#flavor.mcpServersPerDirectory === true) ||
+      ((withoutMcpServers !== false || withoutPeerMcpServers) && this.#flavor.mcpServersPerDirectory === true) ||
       this.#handsOffComputerUse(usable, given)
     );
   }

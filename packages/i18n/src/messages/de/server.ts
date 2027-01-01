@@ -2,6 +2,16 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Aufgaben von verknüpften Servern",
+  "server.links.tasksHint":
+    "Lege fest, was ein Agent auf diesem Server bei einer Aufgabe von einem verknüpften Server tun darf. Der Agent kann immer seine Dateien und Befehle verwenden. Verknüpfe daher nur Server, denen du vertraust. Die Berechtigungen gelten nur für Aufgaben, die der verknüpfte Server an diesen Server sendet. Wenn du Server verknüpfst, auch erneut, werden alle Berechtigungen auf jedem Server ausgeschaltet, der dann online ist.",
+  "server.links.tasksFrom": "Aufgaben von {name}",
+  "server.links.tasksOff": "Alle Berechtigungen sind aus.",
+  "server.links.toolChannels": "Kanäle sehen",
+  "server.links.toolChannelEdit": "Eigene Kanäle erstellen und ändern",
+  "server.links.toolChannelPost": "In eigenen Kanälen posten",
+  "server.links.toolAgents": "Arbeit an Agenten senden",
+  "server.links.toolApps": "Apps der Agenten und Computer Use verwenden",
   "server.mcp.apps": "Verbundene Apps der Agenten nutzen",
   "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Wo die App läuft",

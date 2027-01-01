@@ -13,11 +13,13 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_PROVIDERS, HOME_COMPUTER, isAgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type { McpLinkTool } from "@openbot/contracts/openbot-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { RUNNER_CHOICES_ROUTES } from "@openbot/contracts/team-protocol/runner-choices-v1";
 import type { RunnerStartRequest } from "@openbot/contracts/team-protocol/runner-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { saveMcpLinkTool } from "../src/backend/agent/mcp-link-tools";
 import type { ProviderIdleRelease } from "../src/backend/agent/provider-runtime";
 import type { AgentService } from "../src/backend/agent-service";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
@@ -31,7 +33,7 @@ import { readJsonLines } from "./complete-lines";
 import { answerMcp, json, mcpServerConfig, rpcRequest } from "./mcp-e2e-support";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser, listenLocally, providerExited, refusalOf } from "./provider-fakes/host";
+import { idleAgentBrowser, linkedServerSender, listenLocally, providerExited, refusalOf } from "./provider-fakes/host";
 import { check, type Link, newLink, RUNNER_ID, report, runnerWorld, setLink, until } from "./runner-e2e-world";
 import { waitFor, waitForIdle } from "./wait-for";
 
@@ -44,6 +46,7 @@ const SIGN_IN = { message: "401 Unauthorized", codexErrorInfo: "unauthorized" };
 const BROKEN = { message: "The server had an error.", codexErrorInfo: "internalServerError" };
 const NO_CREDITS = { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" };
 const BACKUP = "gpt-6-terra";
+const DESCRIBE_PAGE = { names: ["notes.create_page"] };
 
 const program = (root: string) =>
   fakeCodexProgram({
@@ -90,7 +93,7 @@ const whenReleased = (step, run) => {
       const turnId = startTurn(message);
       lastTurns.set(params.threadId, turnId);
       fs.writeFileSync(${JSON.stringify(root)} + "/rollout-" + (onRunner ? "runner-" : "home-") + params.threadId, "");
-      log({ step, pid: process.pid, model: params.model, roots: params.runtimeWorkspaceRoots, steps: [...text.matchAll(/make report-on-([a-z]+)/g)].map((found) => found[1]), bigFiles: /<openbot_big_files>[^]*?<\\/openbot_big_files>/.exec(text)?.[0] });
+      log({ step, pid: process.pid, model: params.model, roots: params.runtimeWorkspaceRoots, steps: [...text.matchAll(/make report-on-([a-z]+)/g)].map((found) => found[1]), searchesApps: text.includes("openbot.tool_search finds only the tools of your apps"), bigFiles: /<openbot_big_files>[^]*?<\\/openbot_big_files>/.exec(text)?.[0] });
       const place = onRunner ? "runner" : "home";
       const error = fs.existsSync(${JSON.stringify(root)} + "/limit-" + place) ? ${JSON.stringify(LIMIT)} : fs.existsSync(${JSON.stringify(root)} + "/refused-" + place) ? ${JSON.stringify(SIGN_IN)} : fs.existsSync(${JSON.stringify(root)} + "/broken-" + place) ? ${JSON.stringify(BROKEN)} : null;
       if (error) {
@@ -204,6 +207,7 @@ interface FakeEntry {
   readonly instructions?: string;
   readonly steps?: readonly string[];
   readonly bigFiles?: string;
+  readonly searchesApps?: boolean;
   readonly roots?: readonly string[];
   readonly archived?: string;
   readonly place?: "home" | "runner";
@@ -314,7 +318,7 @@ async function newWorld(
       await runCauseEffect(agents.stop());
       database.close();
     });
-    return { link, runners, agents, ready, close };
+    return { link, runners, agents, store, ready, close };
   };
   const log = () => readJsonLines<FakeEntry>(join(world.root, "codex.jsonl"));
   return {
@@ -1544,6 +1548,219 @@ async function appTools(): Promise<void> {
   await newest.close();
 }
 
+async function linkedAppTools(): Promise<void> {
+  const tools = [
+    {
+      name: "create_page",
+      description: "Create a page in a notebook.",
+      inputSchema: { type: "object", properties: { heading: { type: "string" } }, required: ["heading"] },
+    },
+  ];
+  let beforeDraftTools: (() => Promise<void>) | null = null;
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", async () => {
+      if (request.method !== "POST") return void response.writeHead(405).end();
+      const message = rpcRequest.parse(JSON.parse(body));
+      if (message.method === "tools/call")
+        return json(response, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { content: [{ type: "text", text: "page-made" }] },
+        });
+      if (message.method === "tools/list" && request.url === "/drafts") {
+        await beforeDraftTools?.();
+        beforeDraftTools = null;
+      }
+      answerMcp(response, message, "notes", tools);
+    });
+  });
+  const app = await listenLocally(server);
+  const world = await newWorld("agents-linked-apps");
+  const { agents, store, close } = await world.openHome();
+  for (const config of [
+    { name: "notes", url: `http://127.0.0.1:${app.port}/mcp` },
+    { name: "branch", url: `http://localhost:${app.port}/link/other-host/mcp` },
+  ])
+    await runCauseEffect(agents.saveMcpServer({ config: mcpServerConfig(config) }));
+  agents.on("event", (event) => {
+    if (event.type === "approval")
+      Effect.runFork(agents.respondToApproval({ requestId: event.approval.requestId, decision: "accept" }));
+  });
+  const agent = await createAgent(agents, "Ada");
+  await choose(agents, agent.id, null, RUNNER_ID);
+  const peerHostId = "peer-host";
+  const sender = await linkedServerSender(store.mcpRoot, agent.id, { allAgents: true, peerHostId });
+  const permit = (tool: McpLinkTool, on: boolean) =>
+    runCauseEffect(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, tool, on));
+  const inTask = async (taskId: string) => {
+    await waitFor("the task to end its turn", () => !agents.readTask(agent.id, taskId).activeTurnId);
+    return (text: string) => send(agents, agent.id, text, taskId);
+  };
+  const ask = async (tool: string, args: unknown, from?: typeof sender | ((text: string) => Promise<unknown>)) => {
+    const before = world.results().length;
+    const logged = world.log().length;
+    writeFileSync(join(world.root, "ask"), JSON.stringify({ tool, arguments: args }));
+    if (typeof from === "function") await from("STEP:ask");
+    else if (from) await runCauseEffect(agents.startTask({ agentId: agent.id, text: "STEP:ask" }, from));
+    else await send(agents, agent.id, "STEP:ask");
+    const result = await waitFor(`the answer of ${tool}`, () => world.results()[before]);
+    const text = result.contentItems.map((item) => item.text).join("");
+    return {
+      success: result.success,
+      text,
+      searchesApps: world
+        .log()
+        .slice(logged)
+        .some((entry) => entry.searchesApps === true),
+    };
+  };
+  const query = { query: "create page in notebook or create a routine" };
+  const shows = ({ text }: { text: string }, ...names: string[]) => names.some((name) => text.includes(name));
+
+  const own = await ask("tool_search", query);
+  check(
+    "the agent's own chat finds both servers and the OpenBot tools",
+    shows(own, "notes.create_page") && shows(own, "branch.create_page") && shows(own, "openbot."),
+    own,
+  );
+  const ownAgents = await ask("list_agents", {});
+  check("the agent's own chat reads the computer of an agent", shows(ownAgents, '"computer":"Office PC"'), ownAgents);
+
+  const none = await ask("tool_search", query, sender);
+  check("linked work with no permission gets no search", !none.success && !shows(none, "create_page"), none);
+
+  await permit("agents", true);
+  const others = [await ask("tool_search", query, sender), await ask("tool_describe", DESCRIBE_PAGE, sender)];
+  check(
+    "linked work with only another permission gets no search and no description",
+    others.every((answer) => !answer.success && !shows(answer, "create_page") && answer.searchesApps === false),
+    others,
+  );
+  const linkedAgents = await ask("list_agents", {}, sender);
+  check(
+    "linked work lists the agents without their computer",
+    linkedAgents.success && shows(linkedAgents, agent.id) && !shows(linkedAgents, "computer", "Office PC"),
+    linkedAgents,
+  );
+
+  await permit("apps", true);
+  const found = await ask("tool_search", query, sender);
+  check(
+    "linked work with the apps permission finds only the permitted app tools",
+    found.success &&
+      shows(found, '"notes.create_page"') &&
+      shows(found, '"heading"') &&
+      !shows(found, "branch", "create_routine"),
+    found,
+  );
+  check("the note of linked work names the search", found.searchesApps === true, found);
+  const invalid = await ask("tool_search", {}, sender);
+  check("linked work with a wrong search gets an error", !invalid.success, invalid);
+  const described = await ask("tool_describe", DESCRIBE_PAGE, sender);
+  check(
+    "linked work reads the schema of a permitted app tool",
+    described.success && shows(described, '"heading"'),
+    described,
+  );
+  const refused = [];
+  for (const names of [
+    ["branch.create_page"],
+    ["notes.create_page", "branch.create_page"],
+    ["notes.create_page", "openbot.create_routine"],
+    ["openbot.create_routine"],
+  ])
+    refused.push(await ask("tool_describe", { names }, sender));
+  check(
+    "linked work gets no description with another server or an OpenBot tool that is off in the names",
+    refused.every((answer) => !answer.success && !shows(answer, '"heading"')),
+    refused,
+  );
+  const permitted = await ask("tool_describe", { names: ["openbot.list_agents"] }, sender);
+  check("linked work still reads the schema of a permitted OpenBot tool", permitted.success, permitted);
+  const both = { names: ["notes.create_page", "openbot.list_agents"] };
+  const together = await ask("tool_describe", both, sender);
+  check(
+    "linked work reads a permitted app tool and a permitted OpenBot tool together",
+    together.success && shows(together, '"heading"') && shows(together, '"openbot.list_agents"'),
+    together,
+  );
+  const page = { heading: "Plan" };
+  const called = await ask("tool_call", { name: "notes.create_page", arguments: page }, sender);
+  const peer = await ask("tool_call", { name: "branch.create_page", arguments: page }, sender);
+  check(
+    "linked work runs the found tool and no tool of another server",
+    called.success && shows(called, "page-made") && !peer.success,
+    [called, peer],
+  );
+
+  const drafts = mcpServerConfig({ name: "drafts", url: `http://127.0.0.1:${app.port}/drafts` });
+  await runCauseEffect(agents.saveMcpServer({ config: drafts }));
+  beforeDraftTools = () => permit("agents", false);
+  const changed = await ask("tool_describe", { names: ["drafts.create_page", "openbot.list_agents"] }, sender);
+  check(
+    "a permission that goes off while the app tools load gives no schema of its OpenBot tool",
+    beforeDraftTools === null && !changed.success && !shows(changed, '"heading"', "inputSchema"),
+    changed,
+  );
+  const savedDrafts = agents.enabledMcpServers(agent.id).find(({ name }) => name === "drafts");
+  await runCauseEffect(agents.removeMcpServer({ mcpServerId: savedDrafts?.id ?? "" }));
+  const appsOnly = await ask("tool_search", query, sender);
+  check(
+    "the apps permission alone gives the search",
+    appsOnly.success && shows(appsOnly, "notes.create_page") && !shows(appsOnly, "branch"),
+    appsOnly,
+  );
+  const withoutAgents = await ask("tool_describe", both, sender);
+  check(
+    "an app tool in the names does not permit an OpenBot tool that is off",
+    !withoutAgents.success && !shows(withoutAgents, '"heading"'),
+    withoutAgents,
+  );
+  await permit("apps", false);
+  const withdrawn = await ask("tool_search", query, sender);
+  check(
+    "after the apps permission goes off, linked work gets no search",
+    !withdrawn.success && !shows(withdrawn, "create_page"),
+    withdrawn,
+  );
+
+  await permit("apps", true);
+  await choose(agents, agent.id, null, null);
+  const task = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "STEP:start" }, sender));
+  const hints = async () => {
+    const inTaskText = await ask("tool_search", query, await inTask(task.id));
+    return { linked: shows(inTaskText, "mcpTools"), own: shows(await ask("tool_search", query), "mcpTools") };
+  };
+  const withNotes = await hints();
+  const notes = agents.enabledMcpServers(agent.id).find(({ name }) => name === "notes");
+  await runCauseEffect(agents.removeMcpServer({ mcpServerId: notes?.id ?? "" }));
+  const onlyBranch = await hints();
+  check(
+    "a search in linked work names the app tools only when the work has a server for them",
+    JSON.stringify([withNotes, onlyBranch]) ===
+      JSON.stringify([
+        { linked: true, own: true },
+        { linked: false, own: true },
+      ]),
+    [withNotes, onlyBranch],
+  );
+  await permit("agents", true);
+  await choose(agents, agent.id, null, RUNNER_ID);
+  const noApps = [await ask("list_agents", {}, sender), await ask("tool_search", query, sender)];
+  check(
+    "the note of linked work names no search when the work has no app server",
+    noApps[0]?.success === true && noApps[1]?.success === false && noApps.every((answer) => !answer.searchesApps),
+    noApps,
+  );
+  await close();
+  await world.close();
+  await app.close();
+}
+
 async function quietCommand(): Promise<void> {
   const variables: Record<string, string> = {};
   const world = await newWorld("agents-quiet", undefined, variables);
@@ -1977,6 +2194,7 @@ const scenarios = {
   mainChatRoutine,
   waitingLane,
   appTools,
+  linkedAppTools,
   quietCommand,
   lostLinkProbe,
   limits,

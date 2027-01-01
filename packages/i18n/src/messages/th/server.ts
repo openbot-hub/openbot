@@ -2,6 +2,16 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "งานจากเซิร์ฟเวอร์ที่เชื่อมโยง",
+  "server.links.tasksHint":
+    "เลือกสิ่งที่เอเจนต์บนเซิร์ฟเวอร์นี้ทำได้ระหว่างทำงานจากเซิร์ฟเวอร์ที่เชื่อมโยง เอเจนต์ใช้ไฟล์และคำสั่งของตนได้เสมอ จึงควรเชื่อมโยงเฉพาะเซิร์ฟเวอร์ที่คุณเชื่อถือ สิทธิ์ใช้กับงานที่เซิร์ฟเวอร์ที่เชื่อมโยงส่งมายังเซิร์ฟเวอร์นี้เท่านั้น เมื่อเชื่อมโยงเซิร์ฟเวอร์ รวมถึงการเชื่อมโยงอีกครั้ง สิทธิ์ทั้งหมดจะปิดบนทุกเซิร์ฟเวอร์ที่ออนไลน์อยู่ในขณะนั้น",
+  "server.links.tasksFrom": "งานจาก {name}",
+  "server.links.tasksOff": "สิทธิ์ทั้งหมดปิดอยู่",
+  "server.links.toolChannels": "ดูช่อง",
+  "server.links.toolChannelEdit": "สร้างและเปลี่ยนช่องของตนเอง",
+  "server.links.toolChannelPost": "โพสต์ในช่องของตนเอง",
+  "server.links.toolAgents": "ส่งงานให้เอเจนต์",
+  "server.links.toolApps": "ใช้แอปของเอเจนต์และ Computer Use",
   "server.mcp.apps": "ใช้แอปที่เชื่อมต่อของเอเจนต์",
   "server.mcp.appsShort": "แอป",
   "server.mcp.place": "ตำแหน่งที่แอปทำงาน",

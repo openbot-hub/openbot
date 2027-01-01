@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -17,6 +18,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { mcpServerConfig } from "./mcp-e2e-support";
+import { refusingMcpHost } from "./mcp-link-e2e-support";
 import { idleAgentBrowser, linkedServerSender, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-agent-access-e2e");
@@ -25,6 +27,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const logPath = join(root, "providers.jsonl");
 const grantedPath = join(root, "granted");
+const releasedPath = join(root, "released");
 const GH_CONFIG = join(root, "github", "gh");
 const PROVIDERS = ["antigravity", "codex", "claude"] as const satisfies readonly (typeof AGENT_PROVIDERS)[number][];
 type Tested = (typeof PROVIDERS)[number];
@@ -57,6 +60,10 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
+const { saveMcpLinkTool } = await import("../src/backend/agent/mcp-link-tools");
+const { mcpTaskSenderId } = await import("../src/backend/agent/mcp-task-access");
+const { manageOpenBotMcp } = await import("../src/main/mcp-management");
+const { OpenBotMcpServer } = await import("../src/main/openbot-mcp-server");
 const { MCP_ACCESS_FILE, McpAccessStore } = await import("../src/main/mcp-access-store");
 
 const HEAD = `#!${process.execPath}
@@ -79,7 +86,7 @@ const lines = (handle) => {
 };
 const write = (message) => fs.writeSync(1, JSON.stringify(message) + NL);
 const saysTaskLimit = (text) => text.includes("the agents on other servers are off in it");
-const marker = (text) => text.match(/MARK-[0-9]+-end/g)?.at(-1) ?? null;
+const marker = (text) => text.includes("OpenBot thread title.") ? null : text.match(/MARK-[0-9]+-end/g)?.at(-1) ?? null;
 `;
 
 const FAKES: Record<Tested, string> = {
@@ -157,10 +164,11 @@ lines((message) => {
       write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
       write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
     };
-    if (!text.includes("SUGGEST")) return finish(null);
+    const searches = text.includes("SEARCH MARK-");
+    if (!text.includes("SUGGEST") && !searches) return finish(null);
     const id = "ask-" + turnId;
     asked.set(id, (result) => finish(JSON.stringify(result)));
-    const ask = () => write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "suggest_marketplace_app", arguments: { app: "github" } } });
+    const ask = () => write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", ...(searches ? { tool: "tool_search", arguments: { query: "issues" } } : { tool: "suggest_marketplace_app", arguments: { app: "github" } }) } });
     if (!text.includes("LATE")) return ask();
     const wait = setInterval(() => {
       if (!fs.existsSync(${JSON.stringify(grantedPath)})) return;
@@ -194,7 +202,12 @@ lines((message) => {
   if (message.type !== "user") return;
   if (args.includes("--no-session-persistence")) return finish(message);
   log({ provider: "claude", marker: marker(JSON.stringify(message.message)), saysTaskLimit: saysTaskLimit(JSON.stringify(message.message)), servers });
-  finish(message);
+  if (!JSON.stringify(message.message).includes("HOLD MARK-")) return finish(message);
+  const wait = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(releasedPath)})) return;
+    clearInterval(wait);
+    finish(message);
+  }, 20);
 });
 function finish(message) {
   const usage = { input_tokens: 1, output_tokens: 1 };
@@ -228,6 +241,7 @@ interface TaskSession {
   process: number;
   saysTaskLimit: boolean;
   apps: string[];
+  office: boolean;
 }
 
 const report: {
@@ -331,24 +345,37 @@ async function turn(step: string, agent: AgentSummary, provider: Tested, text = 
   return entry;
 }
 
+async function providerEntry(step: string, provider: Tested, send: (mark: string) => Promise<unknown>): Promise<Entry> {
+  const mark = `MARK-${++marks}-end`;
+  await send(mark);
+  return waitForProvider(
+    `${provider} to get "${step}"`,
+    async () => (await readJsonl<Entry>(logPath)).find((candidate) => candidate.marker === mark),
+    20_000,
+  );
+}
+
 async function taskTurn(
   step: string,
   agent: AgentSummary,
   provider: Tested,
   send: (text: string) => Promise<unknown>,
 ): Promise<TaskSession> {
-  const mark = `MARK-${++marks}-end`;
-  await send(`Hello. ${mark}`);
-  const entry = await waitForProvider(
-    `${provider} to get "${step}"`,
-    async () => (await readJsonl<Entry>(logPath)).find((candidate) => candidate.marker === mark),
-    20_000,
-  );
+  const entry = await providerEntry(step, provider, (mark) => send(`Hello. ${mark}`));
   await waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000);
   const apps = entry.servers.filter((name) => name.includes("github") || name.includes(COMPUTER_USE_MCP_SERVER_NAME));
-  const session = { step, provider, process: entry.pid, saysTaskLimit: entry.saysTaskLimit, apps };
+  const office = entry.servers.some((name) => name.includes("office"));
+  const session = { step, provider, process: entry.pid, saysTaskLimit: entry.saysTaskLimit, apps, office };
   report.tasks.push(session);
   return session;
+}
+
+function runs(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
 }
 
 async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Promise<void> {
@@ -356,6 +383,7 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
     runCauseEffect(agents.startTask({ agentId: agent.id, text })),
   );
   assert.equal(own.apps.length, 2, `${provider}: a task of the user has Computer Use and GitHub: ${own.apps}`);
+  assert.equal(own.office, true, `${provider}: a task of the user has the connection to another OpenBot server`);
   assert.equal(own.saysTaskLimit, false, `${provider}: a task of the user has no note about a limit`);
 
   const sender = await linkedServerSender(store.mcpRoot, agent.id);
@@ -378,8 +406,139 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
   assert.deepEqual(person.apps, [], `${provider}: the task has no apps when the user writes in it`);
   assert.equal(person.saysTaskLimit, true, `${provider}: the agent gets the reason why the task has no apps`);
 
+  await linkedServerSender(store.mcpRoot, agent.id, { actions: ["tasks", "apps"] });
+  const key = await taskTurn("the same task for an app key with its apps action", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
+  );
+  assert.equal(key.apps.length, 1, `${provider}: an app key gives the apps without Computer Use: ${key.apps}`);
+  assert.ok(key.apps[0]?.includes("github"), `${provider}: an app key gives GitHub: ${key.apps}`);
+  assert.equal(key.office, false, `${provider}: an app key gives no connection to another OpenBot server`);
+
+  const PEER = "peer-host";
+  await linkedServerSender(store.mcpRoot, agent.id, { allAgents: true, peerHostId: PEER });
+  const permitApps = (on: boolean) => Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, PEER, "apps", on));
+  const linkedTurn = (step: string) =>
+    taskTurn(step, agent, provider, (text) =>
+      runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
+    );
+  await permitApps(true);
+  const permitted = await linkedTurn("the same task after the apps permission goes on");
+  assert.equal(permitted.apps.length, 2, `${provider}: the task gets Computer Use and GitHub: ${permitted.apps}`);
+  assert.equal(permitted.office, false, `${provider}: the task gets no connection to another OpenBot server`);
+  const kept = await linkedTurn("the next turn with the apps permission");
+  assert.equal(kept.process, permitted.process, `${provider}: an unchanged permission keeps the session`);
+  const personWithApps = await taskTurn("a message of the user with the apps permission", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text })),
+  );
+  assert.equal(personWithApps.apps.length, 2, `${provider}: the task keeps the apps when the user writes in it`);
+  assert.equal(personWithApps.office, false, `${provider}: the user's message gives no connection to another server`);
+  assert.equal(personWithApps.saysTaskLimit, false, `${provider}: the agent gets no note that the apps are off`);
+  await permitApps(false);
+  const withdrawn = await linkedTurn("the same task after the apps permission goes off");
+  assert.deepEqual(withdrawn.apps, [], `${provider}: the next turn has no apps after the permission goes off`);
+  await permitApps(true);
+  const again = await linkedTurn("the same task after the apps permission goes on again");
+  assert.equal(again.apps.length, 2, `${provider}: the task gets the apps again: ${again.apps}`);
+  await runCauseEffect(agents.endWithdrawnApps());
+  assert.equal(runs(again.process), true, `${provider}: a session with the permission stays open`);
+  await permitApps(false);
+  await runCauseEffect(agents.endWithdrawnApps());
+  if (provider === "claude")
+    await waitForProvider("the session with the apps to end without a new message", () => !runs(again.process), 10_000);
+
   await turn("the agent's own chat after a task from a linked server", agent, provider);
   expectGitHub(true);
+}
+
+async function checkRevokedKey(agent: AgentSummary): Promise<void> {
+  const server = new OpenBotMcpServer(store.mcpRoot, { ...refusingMcpHost, agents, mailbox });
+  try {
+    const key = { name: "office-app", agentIds: [agent.id], resourceIds: [], runsPerHour: 30 };
+    const actions = ["tasks", "control", "apps"];
+    const { connection } = await manageOpenBotMcp(server, { action: "create", ...key, actions });
+    assert.ok(connection, "The new app key has no connection.");
+    const id = mcpTaskSenderId(createHash("sha256").update(connection.apiKey).digest("hex"));
+    const sender = { id, name: "MCP · office-app" };
+    const start = (text: string) => runCauseEffect(agents.startTask({ agentId: agent.id, text }, sender));
+    const states = () => mailbox.deliveriesForMember(sender.id).map(({ status }) => status);
+    const keyTurnsEnd = () =>
+      waitForProvider(
+        "the turns of the app key to end",
+        () => states().every((state) => state === "completed"),
+        20_000,
+      );
+    const own = await turn("the agent's own chat before the app key is revoked", agent, "claude");
+    const ended = await taskTurn("a finished task of an app key", agent, "claude", start);
+    await keyTurnsEnd();
+    const running = await providerEntry("a running task of an app key", "claude", (mark) => start(`HOLD ${mark}`));
+    assert.equal(ended.apps.length, 1, `the finished task has the apps: ${ended.apps}`);
+    assert.ok(
+      running.servers.some((name) => name.includes("github")),
+      "the running task has the apps",
+    );
+    assert.equal([own, running].every(({ pid }) => runs(pid)) && runs(ended.process), true, "all sessions are open");
+
+    await manageOpenBotMcp(server, { action: "revoke", name: key.name });
+    await waitForProvider("the idle session of the revoked key to end", () => !runs(ended.process), 10_000);
+    assert.equal(runs(running.pid), true, "a running turn of the revoked key continues");
+    assert.equal(runs(own.pid), true, "the session of ordinary work stays open");
+    assert.deepEqual(states(), ["completed", "running"], "the turn still runs after the change");
+    await writeFile(releasedPath, "");
+    await keyTurnsEnd();
+    const next = await turn("the agent's own chat after the app key is revoked", agent, "claude");
+    assert.equal(next.pid, own.pid, "ordinary work keeps its session");
+  } finally {
+    await Effect.runPromise(server.stop());
+  }
+}
+
+async function checkSearchHint(agent: AgentSummary, other: AgentSummary): Promise<void> {
+  const peerHostId = "hint-host";
+  const sender = await linkedServerSender(store.mcpRoot, agent.id, { allAgents: true, peerHostId });
+  await Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", true));
+  const task = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Hello." }, sender));
+  const taskEnds = () =>
+    waitForProvider(
+      "the linked task to end its turn",
+      () => agents.readTask(agent.id, task.id).activeTurnId === null && !mailbox.laneActive(agent.id, task.id),
+      20_000,
+    );
+  const hint = async (step: string, taskId?: string) => {
+    const entry = await providerEntry(step, "codex", (mark) =>
+      runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `SEARCH ${mark}`, ...(taskId ? { taskId } : {}) })),
+    );
+    await (taskId ? taskEnds() : waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000));
+    return entry.suggested?.includes("mcpTools") === true;
+  };
+  const hints = async () => ({
+    linked: await hint("a search in linked work", task.id),
+    own: await hint("a search in the agent's own chat"),
+  });
+  await taskEnds();
+  assert.deepEqual(await hints(), { linked: true, own: true }, "linked work with only GitHub gets the search hint");
+
+  const config = mcpServerConfig({ name: "notes", url: githubServer.url });
+  await runCauseEffect(agents.saveMcpServer({ config }));
+  const notes = agents.enabledMcpServers().find(({ name }) => name === "notes");
+  assert.ok(notes);
+  await allow([other.id]);
+  await Effect.runPromise(
+    access.set(
+      {
+        revision: access.revision(),
+        mcpServerId: notes.id,
+        access: { ...DEFAULT_MCP_SERVER_ACCESS, agents: [other.id] },
+      },
+      new Set([notes.id]),
+    ),
+  );
+  assert.deepEqual(
+    await hints(),
+    { linked: false, own: true },
+    "linked work gets no search hint for an app that only another agent can use",
+  );
+  await allow(null);
+  await runCauseEffect(agents.removeMcpServer({ mcpServerId: notes.id }));
 }
 
 function expectGitHub(on: boolean): void {
@@ -422,6 +581,8 @@ async function create(name: string, provider: Tested): Promise<AgentSummary> {
 
 try {
   await runCauseEffect(agents.initialize());
+  const office = mcpServerConfig({ name: "office", url: `http://127.0.0.1:${address.port}/link/other-host/mcp` });
+  await runCauseEffect(agents.saveMcpServer({ config: office }));
   const pairs = [];
   for (const provider of PROVIDERS)
     pairs.push({
@@ -435,6 +596,12 @@ try {
     expectGitHub(true);
   }
   for (const { provider, coder } of pairs) await checkLinkedServerTask(coder, provider);
+  const claude = pairs.find(({ provider }) => provider === "claude");
+  assert.ok(claude);
+  await checkRevokedKey(claude.coder);
+  const searching = pairs.find(({ provider }) => provider === "codex");
+  assert.ok(searching);
+  await checkSearchHint(searching.coder, searching.reader);
 
   await allow(pairs.map(({ coder }) => coder.id));
   for (const { provider, coder, reader } of pairs) {

@@ -34,6 +34,7 @@ refuseGoogleRequests();
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { saveMcpLinkTool } = await import("../src/backend/agent/mcp-link-tools");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
@@ -87,7 +88,7 @@ async function run(server, plan, call) {
 }
 async function prompt(message, params) {
   const text = params.prompt.map((block) => block.text || "").join("");
-  const match = [...text.matchAll(/<<PLAN(.*?)PLAN>>/g)].at(-1);
+  const match = text.includes("OpenBot thread title.") ? null : [...text.matchAll(/<<PLAN(.*?)PLAN>>/g)].at(-1);
   if (match) {
     const plan = JSON.parse(match[1]);
     const server = servers.get(params.sessionId).find((entry) => entry.name === "openbot");
@@ -383,6 +384,31 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
     assert.equal(cardsOf(agentId).length, 0);
     assert.equal(runsOf(id), 0, "the app tool ran in a task from a linked server");
   },
+  "a task from a linked server runs an app tool only with the apps permission": async (agentId, id) => {
+    automatic.add(agentId);
+    const peerHostId = `peer-${id}`;
+    const sender = await linkedServerSender(store.mcpRoot, agentId, { allAgents: true, peerHostId });
+    const run = async (step: string, taskId?: string, call = search(step)) => {
+      const text = `<<PLAN${JSON.stringify({ id: step, calls: [[call]] })}PLAN>>`;
+      const sent = taskId
+        ? await runCauseEffect(agents.sendMessage({ agentId, taskId, text }, sender)).then(() => taskId)
+        : (await runCauseEffect(agents.startTask({ agentId, text }, sender))).id;
+      const [final] = await finalAnswers(step);
+      await waitForProvider(`${step}: the end of the turn`, () => idle(agentId), WAIT_MS);
+      return { taskId: sent, refused: final?.isError === true, runs: runsOf(step) };
+    };
+    const off = await run(`${id}-off`);
+    assert.deepEqual([off.refused, off.runs], [true, 0], "the app tool ran without the permission");
+    await Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", true));
+    const on = await run(`${id}-on`, off.taskId);
+    assert.deepEqual([on.refused, on.runs], [false, 1], "the app tool did not run with the permission");
+    const office = { name: "office.search", arguments: { q: `${id}-office` } };
+    const third = await run(`${id}-office`, off.taskId, office);
+    assert.deepEqual([third.refused, third.runs], [true, 0], "the work reached another OpenBot server");
+    await Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", false));
+    const again = await run(`${id}-again`, off.taskId);
+    assert.deepEqual([again.refused, again.runs], [true, 0], "the app tool ran after the permission went off");
+  },
 };
 
 try {
@@ -390,6 +416,11 @@ try {
   await runCauseEffect(
     agents.saveMcpServer({
       config: mcpServerConfig({ name: "notes", url: `http://127.0.0.1:${address.port}/mcp` }),
+    }),
+  );
+  await runCauseEffect(
+    agents.saveMcpServer({
+      config: mcpServerConfig({ name: "office", url: `http://127.0.0.1:${address.port}/link/other-host/mcp` }),
     }),
   );
   const ready: { name: string; id: string; agentId: string; run: (agentId: string, id: string) => Promise<void> }[] =

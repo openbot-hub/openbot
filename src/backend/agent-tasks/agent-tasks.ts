@@ -46,7 +46,6 @@ import {
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
 import { MAIN_CHAT_TASK_ID } from "../agent/history-tools";
-import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { profileToolErrorMessage, providerAccountId } from "../agent/profile-tools";
 import type { ThreadModels } from "../agent/thread-models";
@@ -1195,12 +1194,12 @@ export class AgentTasks implements TaskLanes {
   }
 
   isMcpTaskThread(threadId: string): boolean {
-    return this.mcpTaskSender(threadId) !== null;
+    return this.mcpSendersOfThread(threadId).length > 0;
   }
 
-  mcpTaskSender(threadId: string): string | null {
+  mcpSendersOfThread(threadId: string): string[] {
     const taskId = this.taskForThread(threadId);
-    return taskId === null ? null : this.#mailbox.taskSender(taskId, isMcpTaskSender);
+    return taskId === null ? [] : this.#mailbox.mcpSendersOfTask(taskId);
   }
 
   isRoutineThreadId(threadId: string): boolean {
@@ -1280,7 +1279,7 @@ export class AgentTasks implements TaskLanes {
       task.origin === "user" &&
       task.routineId === null &&
       task.workflowId === null &&
-      this.mcpTaskSender(task.threadId) === null
+      !this.isMcpTaskThread(task.threadId)
     );
   }
 

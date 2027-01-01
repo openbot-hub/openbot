@@ -8,6 +8,7 @@ import {
   channelHandoffSenderAgentId,
   channelHandoffSenderTaskId,
   channelHandoffSenderTurnId,
+  channelLinkedRequesterId,
   channelResultId,
   joinedChannelRequest,
 } from "./channel-service";
@@ -22,6 +23,7 @@ const OPEN_STATES: readonly ChannelTaskState[] = ["queued", "running", "waiting"
 export interface ChannelRequestReturnHooks {
   agentExists(agentId: string): boolean;
   taskOpen(taskId: string): boolean;
+  linkedOrigin(channelId: string): Effect.Effect<string | null>;
   delivered(recipientAgentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   error(error: unknown): void;
 }
@@ -197,10 +199,18 @@ export class ChannelRequestReturns {
     const sourcePaths = answer ? yield* this.#attachmentPaths(answer) : [];
     const taskId = this.#returnTaskId(handoff.request);
     const requestTurnId = channelHandoffSenderTurnId(handoff.request);
+    const linkedRequesterId = channelLinkedRequesterId(handoff.request);
+    const origin = [
+      returnOrigin(channelId, channelName),
+      linkedRequesterId ? null : yield* this.#hooks.linkedOrigin(channelId),
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
     const receipt = yield* this.#mailbox.enqueue({
       sender: { kind: "agent", agentId: senderAgentId },
+      ...(linkedRequesterId ? { requesterIds: [linkedRequesterId] } : {}),
       recipientAgentIds: [requesterId],
-      text: joined ? joinedText(joined, channelId, channelName) : returnText(task, channelId, channelName, answer),
+      text: joined ? joinedText(joined, origin) : returnText(task, origin, answer),
       sourcePaths,
       replyToMessageId: handoff.request.id,
       ...(taskId ? { taskId } : {}),
@@ -256,17 +266,16 @@ function returnOrigin(channelId: string, channelName: string): string {
   return `Channel: ${channelName} (${channelId}). This answers your openbot.send_to_channel request.`;
 }
 
-function joinedText(joined: ChannelMessage, channelId: string, channelName: string): string {
+function joinedText(joined: ChannelMessage, origin: string): string {
   return [
-    returnOrigin(channelId, channelName),
+    origin,
     "Status: joined to other work",
     `Result: OpenBot note, not written by this member: the channel added your request to the open work that ${joined.author.name} asked for. The result of that work goes to ${joined.author.name}, not here.`,
     "Next: Do not wait for a result and do not send the request again. The result also shows in the channel.",
   ].join("\n");
 }
 
-function returnText(task: ChannelTask, channelId: string, channelName: string, answer: ChannelMessage | null): string {
-  const origin = returnOrigin(channelId, channelName);
+function returnText(task: ChannelTask, origin: string, answer: ChannelMessage | null): string {
   if (task.state === "completed")
     return [
       origin,

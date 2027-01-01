@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -25,14 +26,28 @@ export function isMcpTaskSender(id: string): boolean {
 }
 
 export function personWritesInMcpTask(
-  mailbox: Pick<MailboxStore, "senderMember" | "taskIdForDelivery" | "taskHasSender">,
+  mailbox: Pick<MailboxStore, "senderMember" | "taskIdForDelivery" | "mcpSendersOfTask">,
   delivery: QueueDelivery,
 ): boolean {
   if (delivery.sender.kind !== "user") return false;
   const senderId = mailbox.senderMember(delivery.messageId)?.id;
   if (senderId && isMcpTaskSender(senderId)) return false;
   const taskId = mailbox.taskIdForDelivery(delivery.id);
-  return taskId !== null && mailbox.taskHasSender(taskId, isMcpTaskSender);
+  return taskId !== null && mailbox.mcpSendersOfTask(taskId).length > 0;
+}
+
+const LINKED_TASK_PREFIX = "linked-task:";
+
+export function linkedTaskRequesterId(senderId: string): string {
+  return `${LINKED_TASK_PREFIX}${senderId.slice(PREFIX.length)}`;
+}
+
+export function isLinkedTaskRequester(id: string): boolean {
+  return id.startsWith(LINKED_TASK_PREFIX);
+}
+
+export function linkedTaskSender(requesterId: string): string | null {
+  return isLinkedTaskRequester(requesterId) ? mcpTaskSenderId(requesterId.slice(LINKED_TASK_PREFIX.length)) : null;
 }
 
 export const mcpActions = [
@@ -100,18 +115,44 @@ export function isPeerMcpServer(config: Pick<McpServerConfig, "name" | "url">): 
   return config.name.startsWith("peer-") || isMcpServerLinkUrl(config.url);
 }
 
-export function readMcpTaskGrant(root: string, senderId: string) {
+function grantIdOf(senderId: string): string | null {
   const grantId = senderId.slice(PREFIX.length);
-  if (!isMcpTaskSender(senderId) || !/^[a-f0-9]{64}$/.test(grantId)) return Effect.succeed(null);
+  return isMcpTaskSender(senderId) && /^[a-f0-9]{64}$/.test(grantId) ? grantId : null;
+}
+
+function usableGrant(raw: string): McpTaskGrant | null {
+  const grant = grantSchema.parse(JSON.parse(raw));
+  return grant.actions.includes("review") || mcpGrantExpired(grant) ? null : grant;
+}
+
+function tokenOpensGrant(token: string, grantId: string): boolean {
+  return createHash("sha256").update(token.trim()).digest("hex") === grantId;
+}
+
+export function readMcpTaskGrant(root: string, senderId: string) {
+  const grantId = grantIdOf(senderId);
+  if (!grantId) return Effect.succeed(null);
   return mcpCall(() => readFile(join(root, "grants", `${grantId}.json`), "utf8")).pipe(
-    Effect.flatMap((raw) => mcpSync(() => grantSchema.parse(JSON.parse(raw)))),
-    Effect.flatMap((grant) => {
-      if (grant.actions.includes("review") || mcpGrantExpired(grant)) return Effect.succeed(null);
-      return mcpCall(async () => {
-        const token = await readFile(join(root, "clients", grant.name), "utf8");
-        return createHash("sha256").update(token.trim()).digest("hex") === grantId ? grant : null;
-      });
-    }),
+    Effect.flatMap((raw) => mcpSync(() => usableGrant(raw))),
+    Effect.flatMap((grant) =>
+      grant
+        ? mcpCall(async () => {
+            const token = await readFile(join(root, "clients", grant.name), "utf8");
+            return tokenOpensGrant(token, grantId) ? grant : null;
+          })
+        : Effect.succeed(null),
+    ),
     Effect.orElseSucceed(() => null),
   );
+}
+
+export function readMcpTaskGrantSync(root: string, senderId: string): McpTaskGrant | null {
+  const grantId = grantIdOf(senderId);
+  if (!grantId) return null;
+  try {
+    const grant = usableGrant(readFileSync(join(root, "grants", `${grantId}.json`), "utf8"));
+    return grant && tokenOpensGrant(readFileSync(join(root, "clients", grant.name), "utf8"), grantId) ? grant : null;
+  } catch {
+    return null;
+  }
 }

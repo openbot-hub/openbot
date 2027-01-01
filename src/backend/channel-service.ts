@@ -54,7 +54,7 @@ import {
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
-import { isMcpTaskSender } from "./agent/mcp-task-access";
+import { isMcpTaskSender, linkedTaskRequesterId, linkedTaskSender } from "./agent/mcp-task-access";
 import { CHANNEL_LANGUAGE_RULE } from "./agent/openbot-personality";
 import { isNoUpdateMarkerText, isTextAnswer } from "./agent/routine-quiet-runs";
 import { setChannelFolderSource } from "./agent/workspace-sandbox";
@@ -165,6 +165,7 @@ export interface ChannelHooks {
   memoriesChanged?(channelId: string): void;
   personAgentLevel?(personId: string, agentId: string): AgentAccessLevel;
   remotePerson?(personId: string): boolean;
+  linkedSender?(channelId: string): string | null;
   routines?: ChannelRoutineToolPort;
   outsideWork?(agentId: string, turnId: string): boolean;
   settleMissedRoutines?(channelId: string): void;
@@ -254,6 +255,14 @@ interface ChannelHandoffCommand {
   senderTaskId?: string;
   senderTurnId?: string;
   historyScope?: ChannelHistoryScopeInput;
+  linkedRequesterId?: string;
+  guard?: ChannelWriteGuard;
+}
+
+export type ChannelWriteGuard = Effect.Effect<void, ChannelOperationError>;
+
+export function channelLinkedRequesterId(request: ChannelMessage): string | null {
+  return "linkedRequesterId" in request && isString(request.linkedRequesterId) ? request.linkedRequesterId : null;
 }
 
 function messageClosesQuestion(request: ChannelMessage, senderId: string): boolean {
@@ -400,8 +409,10 @@ export class ChannelService {
       actor: ChannelActor,
       beforeApply?: (command: ChannelCommand) => ChannelCommand | null,
       fromChrome: string | null = null,
+      guard: ChannelWriteGuard = Effect.void,
     ) => {
-      const operation = channelSync(() => (beforeApply ? beforeApply(command) : command)).pipe(
+      const operation = guard.pipe(
+        Effect.andThen(channelSync(() => (beforeApply ? beforeApply(command) : command))),
         Effect.flatMap((pending) =>
           pending === null
             ? channelSync(() => this.store.get(command.channelId))
@@ -461,34 +472,48 @@ export class ChannelService {
       channelId: string;
       author: { kind?: "agent"; id: string; name: string };
       text: string;
+      linkedRequesterId?: string;
+      guard?: ChannelWriteGuard;
     },
   ) {
     let result: "posted" | "missing" | "archived" = "posted";
     yield* this.#serialize(
       input.channelId,
-      channelSync(() => {
-        const operationId = `note:${input.author.id}:${input.operationId}`;
-        if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) return;
-        if (!this.store.exists(input.channelId)) {
-          result = "missing";
-          return;
-        }
-        const channel = this.store.get(input.channelId);
-        if (channel.archived) {
-          result = "archived";
-          return;
-        }
-        const author = { kind: "coordinator" as const, ...input.author };
-        const note = this.message(channel.id, null, author, input.text);
-        if (author.kind === "agent") note.message.author = "assistant";
-        this.store.update(channel, { messages: [note] }, operationId);
-        this.publish(channel.id);
-      }),
+      (input.guard ?? Effect.void).pipe(
+        Effect.andThen(
+          channelSync(() => {
+            const operationId = `note:${input.author.id}:${input.operationId}`;
+            if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) return;
+            if (!this.store.exists(input.channelId)) {
+              result = "missing";
+              return;
+            }
+            const channel = this.store.get(input.channelId);
+            if (channel.archived) {
+              result = "archived";
+              return;
+            }
+            const author = { kind: "coordinator" as const, ...input.author };
+            const note = this.message(channel.id, null, author, input.text);
+            if (author.kind === "agent") note.message.author = "assistant";
+            const saved = input.linkedRequesterId ? { ...note, linkedRequesterId: input.linkedRequesterId } : note;
+            this.store.update(channel, { messages: [saved] }, operationId);
+            this.publish(channel.id);
+          }),
+        ),
+      ),
     );
     return result;
   });
 
-  postAgentNote(input: { operationId: string; channelId: string; agentId: string; text: string }) {
+  postAgentNote(input: {
+    operationId: string;
+    channelId: string;
+    agentId: string;
+    text: string;
+    linkedRequesterId?: string;
+    guard?: ChannelWriteGuard;
+  }) {
     const { agentId, ...note } = input;
     return this.postNote({ ...note, author: { kind: "agent", id: agentId, name: this.memberName(agentId) } });
   }
@@ -520,22 +545,24 @@ export class ChannelService {
       ),
   );
 
-  readonly setImage = Effect.fn("ChannelService.setImage")((channelId: string, image: AvatarImageInput | null) =>
-    this.#serialize(
-      channelId,
-      Effect.gen({ self: this }, function* () {
-        const images = this.images;
-        const channel = yield* channelSync(() => this.#settingsChannel(channelId));
-        const previous = images.resolve(channel);
-        const written = image ? yield* images.write(channelId, image) : null;
-        const result = yield* channelSync(() => this.store.update({ ...channel, imageUrl: written?.url ?? null })).pipe(
-          Effect.tapError(() => (written ? images.remove(written.path) : Effect.void)),
-        );
-        if (previous) yield* images.remove(previous.path);
-        this.publish(channelId);
-        return result;
-      }).pipe(Effect.uninterruptible),
-    ),
+  readonly setImage = Effect.fn("ChannelService.setImage")(
+    (channelId: string, image: AvatarImageInput | null, guard: ChannelWriteGuard = Effect.void) =>
+      this.#serialize(
+        channelId,
+        Effect.gen({ self: this }, function* () {
+          const images = this.images;
+          const channel = yield* channelSync(() => this.#settingsChannel(channelId));
+          const previous = images.resolve(channel);
+          const written = image ? yield* images.write(channelId, image) : null;
+          const result = yield* guard.pipe(
+            Effect.andThen(channelSync(() => this.store.update({ ...channel, imageUrl: written?.url ?? null }))),
+            Effect.tapError(() => (written ? images.remove(written.path) : Effect.void)),
+          );
+          if (previous) yield* images.remove(previous.path);
+          this.publish(channelId);
+          return result;
+        }).pipe(Effect.uninterruptible),
+      ),
   );
 
   readonly setFolders = Effect.fn("ChannelService.setFolders")((channelId: string, folders: readonly string[]) =>
@@ -705,7 +732,14 @@ export class ChannelService {
 
   readonly agentSave = Effect.fn("ChannelService.agentSave")(
     (
-      input: { channelId: string; operationId: string; agentId: string; create: boolean },
+      input: {
+        channelId: string;
+        operationId: string;
+        agentId: string;
+        create: boolean;
+        guard?: ChannelWriteGuard;
+        undo?: Effect.Effect<void>;
+      },
       draftOf: (stored: Channel | null) => ChannelDraft,
     ) =>
       this.#serialize(
@@ -719,8 +753,11 @@ export class ChannelService {
             (yield* channelSync(() =>
               this.store.database.commandResult(`channels:${actor.id}:${input.operationId}`),
             )) !== undefined;
+          const undo = Effect.suspend(() =>
+            input.undo && !this.store.exists(input.channelId) ? input.undo : Effect.void,
+          );
           const draft: ChannelDraft = done && stored ? stored : yield* channelSync(() => draftOf(stored));
-          return yield* this.apply(
+          const save = this.apply(
             {
               type: "save",
               operationId: input.operationId,
@@ -729,6 +766,10 @@ export class ChannelService {
               ...(input.create ? {} : { update: true }),
             },
             actor,
+          );
+          return yield* (input.guard ?? Effect.void).pipe(
+            Effect.andThen(save),
+            Effect.onError(() => undo),
           );
         }),
       ),
@@ -1530,6 +1571,7 @@ export class ChannelService {
           .pipe(Effect.mapError(channelFailure))
       : null;
     const result = yield* Effect.gen({ self: this }, function* () {
+      if (command.guard) yield* command.guard;
       const current = committed ? yield* channelSync(() => this.#openChannel(channel.id)) : channel;
       const text = committed?.text ?? command.text;
       const recipients = [
@@ -1545,6 +1587,7 @@ export class ChannelService {
         ...message,
         ...(command.senderTaskId ? { senderTaskId: command.senderTaskId } : {}),
         ...(command.senderTurnId ? { senderTurnId: command.senderTurnId } : {}),
+        ...(command.linkedRequesterId ? { linkedRequesterId: command.linkedRequesterId } : {}),
       };
       return yield* channelSync(() =>
         this.store.update(current, { messages: [request], tasks: [task, ...others] }, operationId),
@@ -2436,6 +2479,7 @@ export class ChannelService {
             this.mailbox
               .enqueue({
                 sender: { kind: "user" },
+                requesterIds: this.#linkedRequesterIds(channelId, task, assignment),
                 recipientAgentIds: [assignment.agentId],
                 text: assignmentText(task, request, origin),
                 draftIds: task.attachmentDraftIds,
@@ -3356,7 +3400,15 @@ export class ChannelService {
     const resumed = this.#resumesAfterSubtasks(assignment);
     if (resumed) this.#resumedDeliveries.add(delivery.delivery.id);
     else this.#resumedDeliveries.delete(delivery.delivery.id);
-    const history = yield* this.#history.prepare(task, agent, delivered, this.#peers(tasks, task), budget, resumed);
+    const history = yield* this.#history.prepare(
+      task,
+      agent,
+      delivered,
+      this.#peers(tasks, task),
+      budget,
+      resumed,
+      this.#linkedWork(channel.id, delivery.delivery.id),
+    );
     this.#summarizeAhead(channel.id, { agent, budget });
     if (delivered && history.delta !== null)
       this.#deltas.set(delivery.delivery.id, { sessionId: delivered.sessionId, text: history.delta });
@@ -4396,6 +4448,36 @@ export class ChannelService {
       : channelRequester(task, tasks, (messageId) => this.store.message(channelId, messageId));
   }
 
+  linkedSender(channelId: string): string | null {
+    return this.hooks.linkedSender?.(this.store.parentId(channelId)) ?? null;
+  }
+
+  #linkedRequesterIds(channelId: string, task: ChannelTask, assignment: ChannelAssignment): string[] {
+    const owner = this.linkedSender(channelId);
+    if (owner === null) return [];
+    const requests = [task.requestMessageId, ...task.sourceMessageIds].map((id) => this.store.message(channelId, id));
+    const continues = this.store
+      .assignments(channelId)
+      .some((item) => item.taskId === task.id && item.id !== assignment.id);
+    const fromPerson = (request: ChannelMessage | null) => {
+      const person = requestPerson(request);
+      return person !== null && !isMcpTaskSender(person.id);
+    };
+    if (task.parentTaskId === null && !continues && requests.every(fromPerson)) return [];
+    const senders = requests.flatMap((request) => {
+      const linked = request && linkedTaskSender(channelLinkedRequesterId(request) ?? "");
+      const person = requestPerson(request);
+      return linked ? [linked] : person && isMcpTaskSender(person.id) ? [person.id] : [];
+    });
+    return [...new Set([owner, ...senders])].map(linkedTaskRequesterId);
+  }
+
+  #linkedWork(channelId: string, deliveryId: string | null): boolean | null {
+    if (this.linkedSender(channelId) === null) return null;
+    const messageId = deliveryId === null ? undefined : this.mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    return messageId === undefined || this.mailbox.linkedTaskSendersOf(messageId).length > 0;
+  }
+
   readonly runningTaskId = Effect.fn("ChannelService.runningTaskId")(function* (
     this: ChannelService,
     channelId: string,
@@ -5122,7 +5204,7 @@ export class ChannelService {
     request: ChannelMessage,
   ): Effect.fn.Return<boolean, ChannelOperationError> {
     const steer = this.hooks.steer;
-    if (!steer || request.message.attachments?.length) return false;
+    if (!steer || request.message.attachments?.length || this.linkedSender(channelId) !== null) return false;
     const assignment = (yield* channelSync(() => this.store.assignments(channelId))).find(
       (item) =>
         item.taskId === task.id &&
@@ -5150,6 +5232,8 @@ export class ChannelService {
             this.#deliveredContext(channelId, context, agent),
             this.#peers(tasks, task),
             budget,
+            false,
+            this.#linkedWork(channelId, assignment.deliveryId ?? null),
           ),
         ),
       );

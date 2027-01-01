@@ -10,7 +10,13 @@ import { getArray, getString } from "../src/backend/protocol";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { answerMcp, json, mcpServerConfig, rpcRequest } from "./mcp-e2e-support";
 import { CODE_MODE_MODEL } from "./provider-fakes/codex-code-mode-model";
-import { idleAgentBrowser, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  linkedServerSender,
+  listenLocally,
+  modelMessage,
+  modelStreamServer,
+} from "./provider-fakes/host";
 import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/delegated-apps-e2e");
@@ -37,6 +43,7 @@ const NOTE = {
   login: { client_secret: NAMED_KEY },
   body: "long ".repeat(400),
 };
+const OTHER_SERVER = "office";
 const CODEX_APP = `mcp__openbot_${APP}`;
 const CLAUDE_TOOL = `mcp__${APP}__${TOOL}`;
 const DELEGATE = "DELEGATE-TO";
@@ -46,12 +53,14 @@ const WAIT_MS = 20_000;
 const SLOW_START_MS = 1_500;
 
 const modelRequest = z.record(z.string(), z.unknown());
+const offersOther = (names: readonly (string | null)[]) =>
+  names.some((name) => name?.includes(OTHER_SERVER)) ? { otherServer: true as const } : {};
 const root = await mkdtemp(join(tmpdir(), "openbot-delegated-apps-"));
 const home = join(root, "home");
 const codexHome = join(home, ".codex");
 const appCalls: string[] = [];
 let appStartDelayMs = 0;
-const childOffers: { provider: string; hasApp: boolean; openBotTools: boolean }[] = [];
+const childOffers: { provider: string; hasApp: boolean; openBotTools: boolean; otherServer?: true }[] = [];
 const childResults: string[] = [];
 const delegated: string[] = [];
 
@@ -108,7 +117,7 @@ function codexItem(body: string) {
     if (prompt.includes(NO_ANSWER)) return modelMessage(" ");
     const names = tools.map((tool) => getString(tool, "name"));
     const hasApp = names.includes(CODEX_APP);
-    childOffers.push({ provider: "codex", hasApp, openBotTools: names.includes("openbot") });
+    childOffers.push({ provider: "codex", hasApp, openBotTools: names.includes("openbot"), ...offersOther(names) });
     const tool = Object.values(TOOL_OF_ROLE).find((name) => prompt.includes(name)) ?? TOOL;
     return hasApp ? call(CODEX_APP, tool, NOTE) : modelMessage("There is no app.");
   }
@@ -175,6 +184,7 @@ const claudeModel = await listenLocally(
       provider: "claude",
       hasApp,
       openBotTools: names.some((name) => name.startsWith("mcp__openbot")),
+      ...offersOther(names),
     });
     answerClaude(response, hasApp);
   }),
@@ -222,7 +232,9 @@ await writeFile(
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { LinkedChannels } = await import("../src/backend/agent/linked-channels");
+const { saveMcpLinkTool } = await import("../src/backend/agent/mcp-link-tools");
+const { channelLane, MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { ApprovalAutomation } = await import("../src/main/approval-automation-store");
 
@@ -233,11 +245,12 @@ const approvals = new ApprovalAutomation({
   initial: { defaultAutoApprove: false, autoApproveOverrides: {} },
   knownAgentIds: () => store.list().map(({ id }) => id),
 });
+const mailbox = new MailboxStore(database.userDataPath, store.sharedRoot, database);
 const closedAgents = new Set<string>();
 const agents: InstanceType<typeof AgentService> = new AgentService({
   credentials: { apiKey: () => null, customProviders: () => [], mcpServers: () => agents.enabledMcpServers() },
   store,
-  mailbox: new MailboxStore(database.userDataPath, store.sharedRoot, database),
+  mailbox,
   browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "claude"),
@@ -274,9 +287,14 @@ async function createAgent(name: string, autoApprove: boolean): Promise<string> 
   return agent.id;
 }
 
-async function send(agentId: string, provider: "codex" | "claude", role: string) {
+async function send(
+  agentId: string,
+  provider: "codex" | "claude",
+  role: string,
+  post: (text: string) => Promise<unknown> = (text) => runCauseEffect(agents.sendMessage({ agentId, text })),
+) {
   const before = { calls: appCalls.length, cards: cards.length, offers: childOffers.length, done: delegated.length };
-  await runCauseEffect(agents.sendMessage({ agentId, text: `${DELEGATE} ${provider} ${role}` }));
+  await post(`${DELEGATE} ${provider} ${role}`);
   return {
     card: () => waitFor("the card of the app", () => cards[before.cards], WAIT_MS),
     finish: async () => {
@@ -440,6 +458,67 @@ try {
       assert.ok(shown.includes("(ECONNREFUSED)"), shown);
     }
     return { run, row };
+  });
+
+  await step("a subagent in work of a linked server gets the apps only with the permission", async () => {
+    const office = mcpServerConfig({ name: OTHER_SERVER, url: `http://localhost:${app.port}/link/other-host/mcp` });
+    await runCauseEffect(agents.saveMcpServer({ config: office }));
+    const peerHostId = "peer-host";
+    const sender = await linkedServerSender(store.mcpRoot, auto, { allAgents: true, peerHostId });
+    const task = await runCauseEffect(agents.startTask({ agentId: auto, text: "Hello." }, sender));
+    const channelId = crypto.randomUUID();
+    const linkedWorkEnds = () =>
+      waitFor(
+        "the linked task and channel to end their turns",
+        () =>
+          ![task.id, channelLane(channelId)].some((lane) => mailbox.laneActive(auto, lane)) &&
+          (!agents.channels.store.exists(channelId) ||
+            agents.channels.store.tasks(channelId).every(({ state }) => !["queued", "running"].includes(state))),
+        WAIT_MS,
+      );
+    await linkedWorkEnds();
+    const draft = {
+      name: "Linked",
+      title: "",
+      instructions: "",
+      members: [{ agentId: auto }],
+      leadAgentId: auto,
+    };
+    const person = { id: "person", name: "Person" };
+    await runCauseEffect(agents.channels.command({ type: "save", operationId: channelId, channelId, draft }, person));
+    await runCauseEffect(new LinkedChannels(store.mcpRoot).mark(channelId, sender.id));
+    const places = {
+      task: (text: string) => runCauseEffect(agents.sendMessage({ agentId: auto, taskId: task.id, text })),
+      channel: (text: string) =>
+        runCauseEffect(
+          agents.channels.command(
+            {
+              type: "send",
+              operationId: crypto.randomUUID(),
+              channelId,
+              text,
+              recipientAgentId: auto,
+              replyToMessageId: null,
+              attachmentDraftIds: [],
+            },
+            person,
+          ),
+        ),
+    };
+    const offers = [];
+    for (const on of [false, true]) {
+      await runCauseEffect(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", on));
+      for (const [place, post] of Object.entries(places))
+        for (const provider of ["codex", "claude"] as const) {
+          const run = await (await send(auto, provider, "implementation", post)).finish();
+          await linkedWorkEnds();
+          assert.deepEqual(run.offers, [{ provider, hasApp: on, openBotTools: false }], `${place}: ${run.result}`);
+          offers.push({ place, on, ...run.offers[0] });
+        }
+    }
+    const own = await (await send(auto, "codex", "implementation")).finish();
+    assert.equal(own.offers[0]?.otherServer, true, "the own chat of the agent keeps its other servers");
+    return offers;
   });
 
   await step("a subagent gets no app that its agent cannot use", async () => {

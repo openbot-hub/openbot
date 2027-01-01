@@ -54,9 +54,14 @@ const running = (status: string) => ["queued", "starting", "running"].includes(s
 
 function askAgentDescription(agent: Pick<AgentSummary, "name" | "title" | "description">): string {
   const about = redactText(agent.description || agent.title);
-  const task = `Start a new task with the agent ${redactText(agent.name)}. Use a unique requestId. Pass waitSeconds (up to 25) to wait for the answer in one call, or call wait_for_task with the returned receipt.`;
+  const task = `Start a new task with the agent ${redactText(agent.name)}. Use a unique requestId. Pass waitSeconds (up to 25) to wait for the answer in one call, or call wait_for_task with the returned receipt. For a follow-up or a later result, use send_task_message with the returned taskRef.`;
   return about ? `${task} About this agent: ${about}` : task;
 }
+
+const TASK_SENT_NEXT =
+  "Read the answer with wait_for_task and this receipt. The first answer can be interim, for example when the agent gave work to others. To get a later result, ask for it with send_task_message in the same task. Do not start the work again.";
+const TASK_ANSWER_NEXT =
+  "This is the answer to one message. If it says that work continues, it is not the final result: do not present it as final. To get the later result, ask for it with send_task_message and this receipt as taskRef. Do not start the work again.";
 
 export interface OpenBotMcpOptions {
   agents: Pick<
@@ -72,10 +77,11 @@ export interface OpenBotMcpOptions {
     | "closeTask"
     | "reopenTask"
     | "taskWaitsForPerson"
-  > & {
-    on(event: "event", listener: () => void): unknown;
-    off(event: "event", listener: () => void): unknown;
-  };
+  > &
+    Partial<Pick<AgentService, "endWithdrawnApps">> & {
+      on(event: "event", listener: () => void): unknown;
+      off(event: "event", listener: () => void): unknown;
+    };
   mailbox: Pick<
     MailboxStore,
     | "getDelivery"
@@ -277,6 +283,7 @@ export function openBotMcpToolServer(
       receipt,
       state: state(delivery, taskId),
       answer: text === null ? null : redactText(text),
+      ...(text !== null ? { next: TASK_ANSWER_NEXT } : taskRef === undefined ? {} : { next: TASK_SENT_NEXT }),
       files: outputFiles(delivery).map(({ id, name, mimeType, size }) => ({
         id,
         name: redactText(name),
@@ -392,6 +399,7 @@ export function openBotMcpToolServer(
       taskRef,
       receipt,
       state: state(item.delivery, item.taskId),
+      next: TASK_SENT_NEXT,
     });
   });
   server.registerTool(
@@ -427,7 +435,7 @@ export function openBotMcpToolServer(
     "start_task",
     {
       description:
-        "Start a new task. Use a unique requestId. Pass waitSeconds (up to 25) to wait for the answer in one call, or call wait_for_task later. Retry with the same arguments after a connection failure.",
+        "Start a new task. Use it for all new work for an agent, also when the agent must create a channel for it. Send a follow-up on that work to the same task with send_task_message. Use a unique requestId. Pass waitSeconds (up to 25) to wait for the answer in one call, or call wait_for_task later. Retry with the same arguments after a connection failure.",
       inputSchema: start,
     },
     (input, extra) => submitAndWait("start_task", input, extra.signal),
@@ -436,7 +444,7 @@ export function openBotMcpToolServer(
     "send_task_message",
     {
       description:
-        "Continue your task. Use a new requestId. Pass waitSeconds (up to 25) to wait for the reply in one call, or read it with wait_for_task.",
+        "Continue your task: send a follow-up, or ask for the later result of work that the first answer said was not finished. Use a new requestId. Pass waitSeconds (up to 25) to wait for the reply in one call, or read it with wait_for_task.",
       inputSchema: follow,
     },
     (input, extra) => submitAndWait("send_task_message", input, extra.signal),
@@ -515,7 +523,7 @@ export function openBotMcpToolServer(
   server.registerTool(
     "get_task_result",
     {
-      description: "Read task status, answer and available output files.",
+      description: "Read task status, the answer to that message and available output files.",
       inputSchema: z.strictObject({ receipt: id }),
       annotations: readOnly,
     },
@@ -528,7 +536,7 @@ export function openBotMcpToolServer(
   server.registerTool(
     "wait_for_task",
     {
-      description: "Wait for a final answer or a request for human input, up to 25 seconds.",
+      description: "Wait for the answer to a message or a request for human input, up to 25 seconds.",
       inputSchema: z.strictObject({ receipt: id, seconds: z.int().min(1).max(25).default(25) }),
       annotations: readOnly,
     },

@@ -3,11 +3,17 @@ import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer } from "node:net";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import {
+  MCP_LINK_TOOLS,
+  type McpManagementInput,
+  type McpManagementState,
+  type McpServerLink,
+} from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { z } from "zod";
+import { readMcpLinkTools, removeMcpLinkTools, saveMcpLinkTool } from "../backend/agent/mcp-link-tools";
 import {
   grantSchema,
   type McpTaskGrant,
@@ -218,6 +224,7 @@ export class McpAccess {
     const outgoing = yield* this.#link(input.peerHostId);
     if (input.action === "unlink") {
       if (incoming) {
+        yield* removeMcpLinkTools(this.root, incoming.senderId);
         yield* mcpCall(() => unlink(incoming.path));
         yield* mcpCall(() => unlink(join(this.root, "clients", name)));
       }
@@ -237,6 +244,7 @@ export class McpAccess {
     if (issue === "registration-refused") return yield* Effect.fail(new Error(sourceText("error.mcp.linkUnavailable")));
     if (issue || this.options.hostId?.() !== own)
       return yield* Effect.fail(new Error(sourceText("error.mcp.linkCheckFailed")));
+    if (incoming) yield* removeMcpLinkTools(this.root, incoming.senderId);
     yield* this.#prepare();
     const port = yield* start();
     if (!port) return yield* invalid();
@@ -278,6 +286,29 @@ export class McpAccess {
     }
     this.#linkChecks.set(input.peerHostId, { own, at: Date.now(), issue: null });
     return yield* this.#record(input.peerName, "link", "ok");
+  }).bind(this);
+
+  readonly #setLinkTool = Effect.fn("McpAccess.setLinkTool")(function* (
+    this: McpAccess,
+    { peerHostId, tool, on }: Extract<McpManagementInput, { action: "linkTool" }>,
+  ) {
+    const entry = yield* this.linkGrant(peerHostId);
+    if (!entry) return yield* invalid();
+    yield* saveMcpLinkTool(this.root, entry.senderId, peerHostId, tool, on);
+    const { name } = entry.grant;
+    return yield* this.audit(name, `${on ? "allow" : "block"}_${tool}_in_tasks`, "ok");
+  }).bind(this);
+
+  readonly #linkState = Effect.fn("McpAccess.linkState")(function* (
+    this: McpAccess,
+    { hostId, name }: z.output<typeof linkSchema>,
+  ): Effect.fn.Return<McpServerLink> {
+    const entry = yield* this.linkGrant(hostId);
+    return {
+      hostId,
+      name: redactText(name).slice(0, 256),
+      ...(entry ? { tools: yield* readMcpLinkTools(this.root, entry.senderId, hostId) } : {}),
+    };
   }).bind(this);
 
   readonly #existing = Effect.fn("McpAccess.existing")(function* (this: McpAccess, name: string) {
@@ -452,6 +483,8 @@ export class McpAccess {
       yield* this.options.savePeer(config);
     } else if (input.action === "link" || input.action === "unlink") {
       yield* this.#setLink(input, start);
+    } else if (input.action === "linkTool") {
+      yield* this.#setLinkTool(input);
     } else if (input.action !== "list") {
       const entry = yield* this.#existing(input.name);
       if (!entry) return yield* invalid();
@@ -467,6 +500,7 @@ export class McpAccess {
         if (grant.relay) yield* this.closeUnusedPublicAddress();
       } else return yield* invalid();
     }
+    if (input.action !== "list") yield* this.options.agents.endWithdrawnApps?.() ?? Effect.void;
     if ("name" in input) yield* this.audit(input.name, input.action, "ok");
     const names = yield* this.#clientNames();
     const port = names.length ? yield* this.#savedPort() : null;
@@ -498,10 +532,8 @@ export class McpAccess {
     const own = this.options.hostId?.();
     if (own && this.options.linkRequest) {
       state.hostId = own;
-      state.links = (yield* this.#links()).map(({ hostId, name }) => ({
-        hostId,
-        name: redactText(name).slice(0, 256),
-      }));
+      state.linkTools = [...MCP_LINK_TOOLS];
+      state.links = yield* Effect.forEach(yield* this.#links(), (link) => this.#linkState(link));
     }
     return state;
   }).bind(this);

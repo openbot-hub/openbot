@@ -39,6 +39,8 @@ export function OpenBotMcpLinks(props: {
   registrationRefused: boolean;
   servers: readonly LinkServer[];
   calls: OpenBotMcpCalls;
+  onState: (state: McpManagementState) => void;
+  onHostIds: (hostIds: readonly (readonly [serverId: string, hostId: string])[]) => void;
 }) {
   const { t, errorMessage } = useText();
   const [view, setView] = createStore<{
@@ -80,12 +82,9 @@ export function OpenBotMcpLinks(props: {
 
   async function read(serverId: string): Promise<HostLinks | "none"> {
     try {
-      const {
-        hostId,
-        linkIssues,
-        links,
-        registrationRefused = false,
-      } = await props.calls.manageOpenBotMcp({ action: "list" }, serverId);
+      const listed = await props.calls.manageOpenBotMcp({ action: "list" }, serverId);
+      if (serverId === props.serverId) props.onState(listed);
+      const { hostId, linkIssues, links, registrationRefused = false } = listed;
       return hostId
         ? { hostId, issues: linkIssues, links: (links ?? []).map((link) => link.hostId), registrationRefused }
         : "none";
@@ -110,6 +109,11 @@ export function OpenBotMcpLinks(props: {
     setView((state) => {
       for (const { id, order, value } of results) if (latestReads.get(id) === order) state.hosts[id] = value;
     });
+    props.onHostIds(
+      results.flatMap(({ id, order, value }) =>
+        typeof value === "string" || latestReads.get(id) !== order ? [] : [[id, value.hostId]],
+      ),
+    );
   }
 
   const connectionOf = (server: LinkServer) =>

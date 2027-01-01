@@ -1,5 +1,10 @@
 import { canAdministerServer } from "@openbot/contracts/ipc";
-import type { McpLinkIssue, McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import {
+  type McpLinkIssue,
+  type McpManagementInput,
+  type McpManagementState,
+  mcpLinkNames,
+} from "@openbot/contracts/openbot-mcp";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { normalizeMessage } from "@openbot/user-errors/reference";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -142,6 +147,10 @@ export function useServerLinks(serverId: string) {
     missingSide,
     unpublishedSide,
     change,
+    linkNames: mcpLinkNames(
+      own.state?.links ?? [],
+      (hostId) => servers.find((server) => server.id !== serverId && hostIdOf(server) === hostId)?.name,
+    ),
     linkedPeers: peers.filter((peer) => stateOf(peer) !== "off"),
     loading: own.snapshot.isPending || peerStates.some((query) => query.isPending),
   };

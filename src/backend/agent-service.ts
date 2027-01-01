@@ -404,6 +404,7 @@ import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
 import { LayeredVoice, type ShownVoiceLine } from "./agent/layered-voice";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
+import { LinkedChannels } from "./agent/linked-channels";
 import {
   LiveVoice,
   type LiveVoiceOwner,
@@ -415,7 +416,8 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
-import { permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
+import { linkedAppsPermitted, linkedChannelOrigin } from "./agent/mcp-link-tools";
+import { permitsMcpTasks, readMcpTaskGrantSync } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -686,7 +688,7 @@ import {
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
 import type { McpApprovalHandler } from "./mcp-oauth-proxy";
-import type { McpSessionChat } from "./mcp-provider-shapes";
+import { appsWorkAsUsual, type McpSessionChat, type ThreadApps } from "./mcp-provider-shapes";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -2718,8 +2720,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
-      mcpTaskThread: (threadId) => this.#tasks.isMcpTaskThread(threadId),
-      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
+      threadApps: (threadId) => this.#threadApps(threadId),
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       ...(approvalAutomation === undefined
@@ -2841,6 +2842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
       },
     });
+    const linkedChannels = new LinkedChannels(store.mcpRoot);
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
       personMessage: (row) => {
         const message = channelPersonMessage(row);
@@ -3208,6 +3210,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memoriesChanged: (channelId) => this.#emit({ type: "channel-memories-changed", channelId }),
       ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
+      linkedSender: (channelId) => linkedChannels.senderOf(channelId),
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
         create: (input, access) => this.#channelRoutines.create(input, access),
@@ -3249,6 +3252,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
       taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+      linkedOrigin: (channelId) => {
+        const senderId = this.channels.linkedSender(channelId);
+        return senderId === null ? Effect.succeed(null) : linkedChannelOrigin(this.#store.mcpRoot, senderId);
+      },
       delivered: (recipientAgentId, deliveryIds) =>
         Effect.gen({ self: this }, function* () {
           for (const deliveryId of deliveryIds) yield* this.#steerAgentMessage(recipientAgentId, deliveryId, false);
@@ -3447,7 +3454,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
       personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
       dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
-      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       chatGuidance: (...args) => this.followUps.chatGuidance(...args),
     };
     this.#drain = new DrainScheduler({
@@ -4126,6 +4132,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? this.#threads.delegatedMcpServers(agent, this.#conversation.publicThreadId(agentId, threadId))
             : Effect.succeed([]);
         },
+        withheldServers: (agentId, threadId) => {
+          const apps = this.#threadApps(this.#conversation.publicThreadId(agentId, threadId));
+          return apps === "linked" ? "openbot" : apps === "none";
+        },
         codexParams: (agentId, client, servers, asksForChanges) =>
           this.#threads.delegatedCodexParams(agentId, client, servers, asksForChanges),
         ask: (request, signal) => this.#attention.awaitDelegatedMcpElicitation(request, signal),
@@ -4155,7 +4165,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
-      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       store,
       mailbox,
       mailboxSync: this.#mailboxSync,
@@ -4200,6 +4209,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       screenCapture: options.screenCapture,
       videoReader: options.videoReader,
       avatarDecoder: options.avatarDecoder,
+      linkedChannels,
+      threadApps: (threadId) => this.#threadApps(threadId),
       fitImage: options.fitImage,
       creditMediaTools: this.#creditMediaTools,
       mcpServers: mcpServersFromGateway(
@@ -5381,6 +5392,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#threads.refreshAllAgentRuntimes(timing, affected).pipe(Effect.ensuring(this.#retireMcpServers()));
   }
 
+  endWithdrawnApps(): Effect.Effect<void> {
+    return this.#threads.endWithdrawnApps();
+  }
+
   refreshAfterToolRuntimeReady(): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#threads.refreshAfterToolRuntimeReady().pipe(Effect.ensuring(this.#restartForRetiredMcpServers()));
   }
@@ -5882,7 +5897,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const steps = agentComputerUseEnabled(agent) ? this.#computerUseRestartSteps() : null;
       const threadId = steps && taskId ? this.#tasks.require(agentId, taskId).threadId : null;
       const usesThisDesktop =
-        !this.#threadAgent(agent, threadId).runnerId && !(threadId && this.#tasks.isMcpTaskThread(threadId));
+        !this.#threadAgent(agent, threadId).runnerId &&
+        (threadId === null || appsWorkAsUsual(this.#threadApps(threadId)));
       const prompt = finishCheckPrompt({
         ...input,
         ...(steps && usesThisDesktop ? { computerUseRestartSteps: steps } : {}),
@@ -8153,13 +8169,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #mcpTaskAppsAllowed(agent: AgentSummary, threadId: string | null): Effect.Effect<boolean> {
-    if (!threadId) return Effect.succeed(false);
-    const senderId = this.#tasks.mcpTaskSender(threadId);
-    if (!senderId) return Effect.succeed(false);
-    return readMcpTaskGrant(this.#store.mcpRoot, senderId).pipe(
-      Effect.map((grant) => Boolean(grant?.actions.includes("apps") && permitsMcpTasks(grant, agent))),
-    );
+  #threadApps(threadId: string): ThreadApps {
+    const channelId = this.channels.store.channelForThread(threadId);
+    const owner = channelId === null ? null : this.channels.linkedSender(channelId);
+    const senders = [...new Set([...this.#tasks.mcpSendersOfThread(threadId), ...(owner === null ? [] : [owner])])];
+    if (senders.length === 0) return "all";
+    if (linkedAppsPermitted(this.#store.mcpRoot, senders)) return "linked";
+    return this.#keyAppsPermitted(senders, threadId) ? "key" : "none";
+  }
+
+  #keyAppsPermitted([senderId, other]: readonly string[], threadId: string): boolean {
+    const agentId = this.#tasks.recordOfThread(threadId)?.agentId;
+    const agent = agentId === undefined ? undefined : this.#store.get(agentId);
+    if (!agent || senderId === undefined || other !== undefined) return false;
+    const grant = readMcpTaskGrantSync(this.#store.mcpRoot, senderId);
+    return grant !== null && !grant.peerHostId && grant.actions.includes("apps") && permitsMcpTasks(grant, agent);
   }
 
   #threadAgent(agent: AgentSummary, threadId: string | null | undefined): AgentSummary {
@@ -13620,7 +13644,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #steerAgentMessage(recipientAgentId: string, deliveryId: string, wait: boolean): Effect.Effect<AgentMessageSteer> {
     const agent = this.#store.get(recipientAgentId);
     const entry = this.#mailbox.runningTurnEntry(deliveryId);
-    if (!agent || entry === null) return Effect.succeed(null);
+    const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    if (!agent || entry === null || (messageId && this.#mailbox.linkedTaskSendersOf(messageId).length > 0))
+      return Effect.succeed(null);
     const { taskId, task, snapshot } = this.#deliveryLane(recipientAgentId, deliveryId);
     if (!snapshot?.activeTurnId) {
       const threadId = taskId === null ? agent.threadId : this.#tasks.threadId(taskId);

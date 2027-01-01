@@ -19,7 +19,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Duration, Effect, Fiber, Option, Result, Schema, type Scope } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
-import { codexTurnedOffServers } from "../mcp-provider-shapes";
+import { codexTurnedOffServers, type WithheldMcpServers } from "../mcp-provider-shapes";
 import { type ProcessConfinement, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "../process-confinement";
 import {
   type AppServerNotification,
@@ -121,6 +121,7 @@ export type DelegatedSubagentParent = Pick<
 
 interface DelegatedApps {
   readonly servers: (agentId: string, threadId: string) => Effect.Effect<readonly McpServerConfig[]>;
+  readonly withheldServers?: (agentId: string, threadId: string) => WithheldMcpServers;
   readonly codexParams: (
     agentId: string,
     client: AgentClient,
@@ -1206,7 +1207,12 @@ export class DelegatedSubagentRunner {
     const effectiveCwd = useTools ? workspace.cwd : cwd;
     let config: DynamicRecord | undefined;
     let appParams: DynamicRecord = offersApps(apps)
-      ? { openbotAgentId: parent.id, computerUse: false, withoutPeerMcpServers: true }
+      ? {
+          openbotAgentId: parent.id,
+          computerUse: false,
+          withoutMcpServers: this.#deps.apps?.withheldServers?.(parent.id, active.threadId) ?? false,
+          withoutPeerMcpServers: true,
+        }
       : {};
     if (!useTools) {
       if (cache.toollessConfig === undefined) {

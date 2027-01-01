@@ -38,6 +38,14 @@ export const messages = {
   "mobile.server.incomingMcp.retry": "Qayta urinish",
   "mobile.server.incomingMcp.linkFailed":
     "{name} serverini oʻzgartirib boʻlmadi. Onlayn boʻlganda qayta urinib koʻring.",
+  "mobile.server.incomingMcp.tasksFrom": "{name} dan vazifalar",
+  "mobile.server.incomingMcp.tasksFooter":
+    "Bu serverdagi agent bogʻlangan serverdan kelgan vazifa ustida ishlayotganda nima qila olishini tanlang. Agent oʻz fayllari va buyruqlaridan har doim foydalana oladi, shuning uchun faqat ishonchli serverlarni bogʻlang. Ruxsatlar faqat bogʻlangan server bu serverga yuboradigan vazifalarga tegishli. Serverlarni bogʻlaganingizda, jumladan qayta bogʻlaganingizda ham, oʻsha paytda onlayn boʻlgan har bir serverda barcha ruxsatlar oʻchadi.",
+  "mobile.server.incomingMcp.toolChannels": "Kanallarni koʻrish",
+  "mobile.server.incomingMcp.toolChannelEdit": "Oʻz kanallarini yaratish va oʻzgartirish",
+  "mobile.server.incomingMcp.toolChannelPost": "Oʻz kanallarida yozish",
+  "mobile.server.incomingMcp.toolAgents": "Agentlarga ish yuborish",
+  "mobile.server.incomingMcp.toolApps": "Agentlarning ilovalari va Computer Use’dan foydalanish",
   "mobile.server.incomingMcp.connectionsTitle": "Ulangan ilovalar va serverlar",
   "mobile.server.incomingMcp.newConnection": "Yangi ulanish",
   "mobile.server.incomingMcp.serverBadge": "Server",

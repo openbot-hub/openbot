@@ -2,6 +2,16 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Zadania z połączonych serwerów",
+  "server.links.tasksHint":
+    "Wybierz, co agent na tym serwerze może robić podczas zadania z połączonego serwera. Agent zawsze może używać swoich plików i poleceń, więc łącz tylko serwery, którym ufasz. Uprawnienia dotyczą tylko zadań, które połączony serwer wysyła na ten serwer. Gdy łączysz serwery, także ponownie, wszystkie uprawnienia wyłączają się na każdym serwerze, który jest wtedy online.",
+  "server.links.tasksFrom": "Zadania z {name}",
+  "server.links.tasksOff": "Wszystkie uprawnienia są wyłączone.",
+  "server.links.toolChannels": "Widzieć kanały",
+  "server.links.toolChannelEdit": "Tworzyć i zmieniać własne kanały",
+  "server.links.toolChannelPost": "Publikować we własnych kanałach",
+  "server.links.toolAgents": "Wysyłać pracę do agentów",
+  "server.links.toolApps": "Używać aplikacji agentów i Computer Use",
   "server.mcp.apps": "Używaj połączonych aplikacji agentów",
   "server.mcp.appsShort": "Aplikacje",
   "server.mcp.place": "Gdzie działa aplikacja",

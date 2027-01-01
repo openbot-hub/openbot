@@ -31,7 +31,6 @@ import {
   type TurnInputHooks,
 } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
-import { personWritesInMcpTask } from "./mcp-task-access";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { ProviderRuntime } from "./provider-runtime";
 import { quietTeammateTurnDelivery } from "./routine-quiet-runs";
@@ -347,6 +346,8 @@ export class QueueControls {
         ),
       );
     const pastedTexts = yield* readPastedTexts([context]);
+    const linkedChatNote =
+      publicThreadId === agent.threadId ? yield* this.#drain.linkedChatNote(context.delivery) : null;
     const sampleUserText =
       context.delivery.sender.kind === "user" &&
       isLanguageSample(context.delivery.text) &&
@@ -374,11 +375,6 @@ export class QueueControls {
       this.#mailbox.messagingOrigin(input.deliveryId) === null
         ? this.#routines.forgottenWaits(agent.id, this.#mailbox.taskIdForDelivery(input.deliveryId))
         : [];
-    const personInMcpTask = personWritesInMcpTask(this.#mailbox, context.delivery)
-      ? (yield* this.#hooks.mcpTaskAppsAllowed(agent, publicThreadId))
-        ? ("apps" as const)
-        : true
-      : false;
     yield* client
       .request(
         "turn/steer",
@@ -439,7 +435,7 @@ export class QueueControls {
               personAnswers: this.#hooks.personAnswers(context.delivery),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
-              personInMcpTask,
+              personInMcpTask: this.#drain.personInMcpTask(context.delivery, publicThreadId),
               spoken: this.#hooks.spoken(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [...turnDeliveries, context]),
@@ -449,6 +445,7 @@ export class QueueControls {
               sender,
               senderRole: this.#hooks.senderRole(sender?.id),
               closedQuestions: this.#hooks.closedQuestions(input.deliveryId),
+              linkedChatNote,
               answeredWorkflowStep: this.#routines.answeredWorkflowStep(input.deliveryId),
               chatGuidance: !routineTurn && publicThreadId === agent.threadId ? this.#hooks.chatGuidance : undefined,
               steerFramedAsUser: provider === "claude",
