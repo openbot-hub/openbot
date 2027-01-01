@@ -1,10 +1,13 @@
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { Effect } from "effect";
 import { ACCOUNT_ANALYTICS_SCHEMA_VERSION, createAccountAnalytics } from "../src/server/account-analytics";
 import { BillingService } from "../src/server/billing-service";
+import { BACKEND_TEAM_ROLE_ID } from "../src/server/hosted-pool-alert";
 import { type HostedPoolGroup, readHostedPool } from "../src/server/hosted-pool-snapshot";
 import { OPERATOR_HOST_DATA_KEPT_MS } from "../src/server/hosted-server-service";
+import { serverWatchRunSql } from "../src/server/server-watch-run";
 import { SIGNAL_ENTRY_CRON } from "../src/server/signal-entry-failover";
 import { createWorkerHandler } from "../src/server/worker-handler";
 import { migratedDatabase } from "../test/sqlite-d1";
@@ -15,6 +18,7 @@ import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-operator-pool-e2e");
+const ALERT_URL = "https://alerts.example/webhook";
 const MINUTE = 60_000;
 const FIVE_MINUTE_CRON = "*/5 * * * *";
 const DAY = 24 * 60 * MINUTE;
@@ -475,7 +479,69 @@ async function scheduledSnapshots(database: DatabaseSync, at: number, cron: stri
   return snapshots;
 }
 
-await run().catch((error: unknown) => {
-  check("the E2E ran to its end", false, error instanceof Error ? error.stack : String(error));
-});
+async function silentServerWatch() {
+  const database = migratedDatabase();
+  const start = Date.UTC(2026, 10, 12, 12);
+  const originalFetch = globalThis.fetch;
+  const messages: unknown[] = [];
+  const routedFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input) !== ALERT_URL) return new Response(null, { status: 404 });
+    messages.push(JSON.parse(String(init?.body)));
+    return new Response(null, { status: 204 });
+  };
+  const tick = async (minutes: number, webhook: string | undefined = ALERT_URL) => {
+    messages.length = 0;
+    await createWorkerHandler(() => new Response(null, { status: 404 })).scheduled(
+      { scheduledTime: start + minutes * MINUTE, cron: FIVE_MINUTE_CRON },
+      { DB: sqliteD1(database), HOSTED_POOL_ALERT_WEBHOOK_URL: webhook },
+    );
+    return [...messages];
+  };
+  const alert = (minutes: number) => [
+    {
+      content: `<@&${BACKEND_TEAM_ROLE_ID}> 🔴 **Server watch silent** · last good run ${minutes} min ago · a server that is down sends no alert now · examine the core server`,
+      allowed_mentions: { parse: [], roles: [BACKEND_TEAM_ROLE_ID] },
+    },
+  ];
+  globalThis.fetch = Object.assign(routedFetch, { preconnect: originalFetch.preconnect });
+  try {
+    const beforeTheFirstRun = await tick(0);
+    database.exec(serverWatchRunSql(start + MINUTE));
+    const silence = {
+      beforeTheFirstRun,
+      recent: await tick(10),
+      noWebhook: await tick(15, ""),
+      late: await tick(15),
+      soonAgain: await tick(70),
+      hourLater: await tick(75),
+    };
+    check(
+      "the cron alerts when the server watch has no good run for 10 minutes, and again after one hour",
+      isDeepStrictEqual(silence, {
+        beforeTheFirstRun: [],
+        recent: [],
+        noWebhook: [],
+        late: alert(14),
+        soonAgain: [],
+        hourLater: alert(74),
+      }),
+      silence,
+    );
+    database.exec(serverWatchRunSql(start + 76 * MINUTE));
+    const next = { healthy: await tick(80), silentAgain: await tick(90) };
+    check(
+      "a good run of the server watch ends the alert, and the next silence alerts at once",
+      isDeepStrictEqual(next, { healthy: [], silentAgain: alert(14) }),
+      next,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+await run()
+  .then(silentServerWatch)
+  .catch((error: unknown) => {
+    check("the E2E ran to its end", false, error instanceof Error ? error.stack : String(error));
+  });
 if (!(await reportChecks(OUT, checks))) process.exit(1);

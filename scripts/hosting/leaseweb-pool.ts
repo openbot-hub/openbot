@@ -189,7 +189,7 @@ const D1_TARGET_ARGS: Record<D1Target, Record<D1Store, string[]>> = {
   local: { main: ["openbot-auth", "--local"], hosts: ["openbot-hosts", "--local"] },
 };
 
-function d1Statement(sql: string, database: D1Target, store: D1Store = "main") {
+export function d1Statement(sql: string, database: D1Target, store: D1Store = "main") {
   let output: string;
   try {
     output = execFileSync(

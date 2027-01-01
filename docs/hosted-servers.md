@@ -1666,19 +1666,25 @@ server, and a Contabo machine that is not paid.
 | 🟠 Not read | A machine list, the server list or the connected servers of a Signal home did not come for 15 runs in a row (about 30 minutes). It comes one time and tags the backend team. |
 | 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It is a Discord embed, green when all is OK and red when an issue is open. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the number of connected hosted servers on each OpenBot version, the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
 | 🔴 Server watch | The watch itself failed 3 times in a row. It tags the backend team and comes again after 720 more failed runs (about one day). |
+| 🔴 Server watch silent | The watch had no good run for 10 minutes, for example because the core server is down. The Worker sends it from its 5-minute cron, tags the backend team, and sends it again each hour until the next good run. |
 
 A server or a watch that works again sends no message. The next daily status shows the server under the
 fixed issues.
 
 The messages go to `HOSTED_POOL_ALERT_WEBHOOK_URL`. They have the start of the server ID and the machine,
-and no email address. The watch cannot report that the core server itself is down: then no status comes
-after 09:00. It does not check the customer containers on the core server.
+and no email address. The watch does not check the customer containers on the core server.
+
+The watch cannot report that the core server itself is down, so the Worker does. Each good run saves its
+time in `operator_runs` of the main D1 database, and `apps/auth-api/src/server/server-watch-alert.ts` reads
+it. A run that cannot save its time still sends its own alerts. The Worker sends no alert before the first
+saved run.
 
 All Signal homes must run a release with the route and have the same `REMOTE_FLEET_TOKEN` before the watch
 starts. `scripts/pool-operator/setup.sh` installs the units and the checkout. Then run
 `systemctl enable --now openbot-fleet-watch.timer`, and read `journalctl -u openbot-fleet-watch`. To see the
 status without a message, run `bun scripts/hosting/fleet-watch.ts --dry-run` with the production settings.
-`bun run test:fleet-watch` checks the messages, and `bun run test:pool-operator` checks the runner.
+`bun run test:fleet-watch` checks the messages, `bun run test:pool-operator` checks the runner, and
+`bun run test:hosted-operator-pool` checks the alert of the Worker.
 
 #### Leaseweb references
 

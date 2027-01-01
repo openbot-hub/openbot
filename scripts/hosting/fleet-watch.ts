@@ -4,9 +4,10 @@ import { join, resolve } from "node:path";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { z } from "zod";
 import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
+import { serverWatchRunSql } from "../../apps/auth-api/src/server/server-watch-run";
 import { ContaboApi, contaboAddress, contaboCredentials } from "./contabo-api";
 import { leaseweb } from "./leaseweb-client";
-import { d1Stores, LEASEWEB_ACCOUNTS } from "./leaseweb-pool";
+import { d1Statement, d1Stores, LEASEWEB_ACCOUNTS } from "./leaseweb-pool";
 
 const logger = createOpenBotLogger("fleet-watch");
 const WRANGLER_CONFIG = resolve(import.meta.dirname, "../../apps/auth-api/wrangler.jsonc");
@@ -597,6 +598,14 @@ function logRun({ members, problems, neverUp }: Check) {
   );
 }
 
+function saveRun() {
+  try {
+    d1Statement(serverWatchRunSql(Date.now()), "production");
+  } catch (error) {
+    logger.warn("The time of this run was not saved.", toLogValue(error));
+  }
+}
+
 async function watch(environment: NodeJS.ProcessEnv, now: number) {
   const folder = environment.STATE_DIRECTORY;
   const webhook = environment.HOSTED_POOL_ALERT_WEBHOOK_URL?.trim();
@@ -623,6 +632,7 @@ async function watch(environment: NodeJS.ProcessEnv, now: number) {
     state.checked = true;
     writeState(file, state);
   }
+  saveRun();
   logRun(check);
 }
 

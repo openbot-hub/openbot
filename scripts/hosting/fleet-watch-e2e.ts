@@ -1,7 +1,17 @@
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 import { type E2eCheck, makeRecord } from "../e2e-report";
@@ -9,6 +19,7 @@ import { LEASEWEB_ACCOUNTS } from "./leaseweb-pool";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = join(ROOT, ".openbot-build", "fleet-watch-e2e");
+const MIGRATIONS = join(ROOT, "apps/auth-api/migrations");
 const WEBHOOK = "https://discord.example.test/hook-secret";
 const FLEET_TOKEN = "fleet-secret-0123456789abcdef0123456789";
 const HOME_A = "signal1.openbot.run";
@@ -126,12 +137,23 @@ globalThis.fetch = async (input, init = {}) => {
 `;
 
 const wrangler = `import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 const world = JSON.parse(readFileSync(join(process.env.HOME, "world.json"), "utf8"));
 const sql = process.argv.find((argument) => argument.startsWith("--command=")) ?? "";
 if (world.failing.includes("d1")) {
   process.stdout.write(JSON.stringify({ error: { text: "D1 is down" } }));
   process.exitCode = 1;
+} else if (sql.includes("operator_runs")) {
+  if (!process.argv.includes("openbot-auth") || !process.argv.includes("--remote")) throw new Error("Wrong database.");
+  const database = new DatabaseSync(join(process.env.HOME, "main.sqlite"), { timeout: 5000 });
+  try {
+    database.prepare(sql.slice("--command=".length)).run();
+    process.stdout.write(JSON.stringify([{ results: [] }]));
+  } catch (error) {
+    process.stdout.write(JSON.stringify({ error: { text: error.message } }));
+    process.exitCode = 1;
+  }
 } else {
   const results = sql.includes("host_d1_state") ? [{ truth: "host", closed: 0 }] : world.rows;
   process.stdout.write(JSON.stringify([{ results }]));
@@ -257,12 +279,26 @@ async function main() {
       : [];
     return { code, texts: messages.map(messageText), messages, printed: output.slice(outputBefore) };
   };
+  const database = new DatabaseSync(join(work, "main.sqlite"), { timeout: 5_000 });
+  const savedRun = () =>
+    database
+      .prepare("SELECT * FROM operator_runs")
+      .all()
+      .map((saved) => ({ ...saved }));
   const tagged = (text: string) => `<@&${BACKEND_TEAM_ROLE_ID}> ${text}`;
   const expect = (name: string, result: Awaited<ReturnType<typeof run>>, texts: string[], code = 0) =>
     check(name, result.code === code && isDeepStrictEqual(result.texts, texts), result);
 
   try {
-    expect("a healthy fleet before 09:00 is quiet", await run(), []);
+    const early = await run();
+    check(
+      "a healthy fleet before 09:00 is quiet, also before D1 has the table for the time of the run",
+      early.code === 0 && early.texts.length === 0 && early.printed.includes("The time of this run was not saved."),
+      early,
+    );
+    for (const name of readdirSync(MIGRATIONS).toSorted()) {
+      database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+    }
     expect("the first run after 09:00 in Warsaw posts the status", await run(3 * 60), [
       [
         "🟢 Daily server status · all OK",
@@ -558,13 +594,25 @@ async function main() {
       fixed,
     );
 
+    database.exec("UPDATE operator_runs SET alerted_at = 1");
+    await run();
+    check(
+      "a good run saves its time and ends the alert of the Worker",
+      isDeepStrictEqual(savedRun(), [{ job: "server-watch", finished_at: world.now, alerted_at: null }]),
+      savedRun(),
+    );
+
+    const savedBefore = savedRun();
     const before = readFileSync(join(state, "fleet-watch.json"), "utf8");
     world.homesDown = ["all"];
     world.silent = [...world.leaseweb, ...world.contabo].map(({ ip }) => ip);
     const alone = await run();
     check(
-      "a watch machine without a network blames no server",
-      alone.code === 1 && alone.texts.length === 0 && readFileSync(join(state, "fleet-watch.json"), "utf8") === before,
+      "a watch machine without a network blames no server and saves no good run",
+      alone.code === 1 &&
+        alone.texts.length === 0 &&
+        readFileSync(join(state, "fleet-watch.json"), "utf8") === before &&
+        isDeepStrictEqual(savedRun(), savedBefore),
       alone,
     );
     const noKey = await run(2, [], { LEASEWEB_API_KEY_JP: "" });
@@ -580,6 +628,7 @@ async function main() {
       output.slice(-2000),
     );
   } finally {
+    database.close();
     rmSync(work, { recursive: true, force: true });
   }
 

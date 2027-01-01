@@ -70,6 +70,7 @@ import {
 } from "./remote-control-plane";
 import { withRequestContinent } from "./request-continent";
 import { SalesAnalyticsDelivery } from "./sales-analytics-delivery";
+import { checkServerWatch } from "./server-watch-alert";
 import {
   sessionTruth,
   sessionTruthPruneUsers,
@@ -457,6 +458,7 @@ export function createWorkerHandler(
         activityExit,
         deletionExit,
         mailReputationExit,
+        serverWatchExit,
       ] = await Promise.all([
         runTruthTask(() => hostingThenRetention),
         sitesBucket
@@ -483,6 +485,7 @@ export function createWorkerHandler(
         runPlainTask(tickAccountActivity(bindings, now)),
         runTruthTask(() => tickAccountDeletion(bindings, now)),
         runPlainTask(tickMailReputation(bindings, now)),
+        runPlainTask(tickServerWatch(bindings, now)),
       ]);
       const [retention, sites] = await runApiEffect(
         Effect.all([
@@ -498,6 +501,7 @@ export function createWorkerHandler(
           activityExit,
           deletionExit,
           mailReputationExit,
+          serverWatchExit,
         ]),
       );
       if (retention) log(retention);
@@ -1013,6 +1017,16 @@ const tickMailReputation = Effect.fn("MailReputation.tick")(function* (
   const alert = createHostedPoolAlert(bindings.HOSTED_POOL_ALERT_WEBHOOK_URL, (input, init) => fetch(input, init));
   yield* checkMailReputation(bindings.DB, alert, now).pipe(
     Effect.catch(() => Effect.sync(() => console.warn("Mail reputation check failed."))),
+  );
+});
+
+const tickServerWatch = Effect.fn("ServerWatch.tick")(function* (
+  bindings: Pick<WorkerBindings, "DB"> & Partial<Pick<WorkerBindings, "HOSTED_POOL_ALERT_WEBHOOK_URL">>,
+  now: number,
+) {
+  const alert = createHostedPoolAlert(bindings.HOSTED_POOL_ALERT_WEBHOOK_URL, (input, init) => fetch(input, init));
+  yield* checkServerWatch(bindings.DB, alert, now).pipe(
+    Effect.catch(() => Effect.sync(() => console.warn("Server watch check failed."))),
   );
 });
 
