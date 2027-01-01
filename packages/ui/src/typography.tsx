@@ -17,14 +17,13 @@ export interface TextProps extends JSX.HTMLAttributes<HTMLElement> {
 }
 
 export function Text(props: TextProps): JSX.Element {
-  const local = props;
   const others = omit(props, "as", "variant", "tone", "truncate", "class");
   return (
     <Dynamic
-      component={local.as ?? "span"}
-      class={cx("ui-text", local.truncate && "ui-text-truncate", local.class)}
-      data-variant={local.variant ?? "body-sm"}
-      data-tone={local.tone ?? "primary"}
+      component={props.as ?? "span"}
+      class={cx("ui-text", props.truncate && "ui-text-truncate", props.class)}
+      data-variant={props.variant ?? "body-sm"}
+      data-tone={props.tone ?? "primary"}
       {...others}
     />
   );
@@ -35,6 +34,7 @@ const FILE_NAME_LONGEST_EXTENSION = 8;
 const FILE_NAME_END_SHARE = 0.4;
 const FILE_NAME_SHORTEST_START = 3;
 const FILE_NAME_CUT_SAFETY = 0.5;
+const FILE_NAME_FIT_ROUNDING = 0.01;
 const INLINE_FILE_NAME_CUT_SAFETY = 6;
 const TEXT_STYLE_ATTRIBUTES = [
   "data-openbot-text-weight",
@@ -116,7 +116,7 @@ function fitFileName(name: string, fits: (cut: FileNameCut) => boolean): FileNam
 }
 
 function fitFileNameText(name: string, width: number, measure: (text: string) => number): string {
-  if (measure(name) <= width) return name;
+  if (measure(name) <= width + FILE_NAME_FIT_ROUNDING) return name;
   return cutFileNameText(fitFileName(name, (cut) => measure(cutFileNameText(cut)) <= width - FILE_NAME_CUT_SAFETY));
 }
 
@@ -252,18 +252,16 @@ export interface HeadingProps extends JSX.HTMLAttributes<HTMLHeadingElement> {
   as?: HeadingElement;
   size?: HeadingSize;
   tone?: TextTone;
-  truncate?: boolean;
 }
 
 export function Heading(props: HeadingProps): JSX.Element {
-  const local = props;
-  const others = omit(props, "as", "size", "tone", "truncate", "class");
+  const others = omit(props, "as", "size", "tone", "class");
   return (
     <Dynamic
-      component={local.as ?? "h2"}
-      class={cx("ui-heading", local.truncate && "ui-text-truncate", local.class)}
-      data-size={local.size ?? "md"}
-      data-tone={local.tone ?? "primary"}
+      component={props.as ?? "h2"}
+      class={cx("ui-heading", props.class)}
+      data-size={props.size ?? "md"}
+      data-tone={props.tone ?? "primary"}
       {...others}
     />
   );

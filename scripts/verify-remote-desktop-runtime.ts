@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
+import { AUDIO_SAMPLE_QUEUE_SIZE, VIDEO_FRAME_QUEUE_SIZE } from "../src/main/remote-screen-stream";
+import { HOST_STREAM_DEFAULTS } from "../src/main/remote-viewer-page";
 import { bundledLibraryLicense, isPortableLoadPath, readMachOLoadPaths } from "./mac-runtime-dylibs";
 import { createRemoteDesktopInputDigest, loadNativeRuntimeLock } from "./native-runtime-lock";
 import { runtimeTarget } from "./remote-desktop-runtime-release";
@@ -72,7 +74,7 @@ const embeddedStreamSource = await readFile(join(root, "static/stream.js"), "utf
 if (embeddedStreamSource.includes("WebSocketTransport") || embeddedStreamSource.includes("buildAudioPipeline")) {
   throw new Error("The embedded viewer still contains a WebSocket or audio media pipeline.");
 }
-if (!embeddedStreamSource.includes('new URL("./stream/pipeline/worker.js", import.meta.url)')) {
+if (!/new URL\("\.\/stream\/pipeline\/worker\.js", ?import\.meta\.url\)/u.test(embeddedStreamSource)) {
   throw new Error("The embedded viewer does not start its pipeline worker from stream/pipeline/worker.js.");
 }
 for (const [bundle, expectedImports] of [
@@ -86,6 +88,25 @@ for (const [bundle, expectedImports] of [
       `The embedded viewer file ${bundle} is not bundled as expected. Its imports: ${imports || "none"}.`,
     );
   }
+}
+
+if (!embeddedStreamSource.includes("openbotViewerStart")) {
+  throw new Error("The embedded viewer does not take over the control socket that the host page opens.");
+}
+const viewerDefaults = await readFile(join(root, "static/default_settings.js"), "utf8");
+for (const [name, value] of Object.entries({
+  bitrate: HOST_STREAM_DEFAULTS.bitrate,
+  fps: HOST_STREAM_DEFAULTS.fps,
+  width: HOST_STREAM_DEFAULTS.width,
+  height: HOST_STREAM_DEFAULTS.height,
+  videoFrameQueueSize: VIDEO_FRAME_QUEUE_SIZE,
+  audioSampleQueueSize: AUDIO_SAMPLE_QUEUE_SIZE,
+  videoSize: "custom",
+  videoCodec: "h264",
+  hdr: false,
+})) {
+  if (!new RegExp(`"${name}": ${JSON.stringify(value)}(?![0-9])`, "u").test(viewerDefaults))
+    throw new Error(`The host starts the stream with another default than the embedded viewer: ${name}.`);
 }
 
 const checksumEntries = await verifyChecksums(root, "SHA256SUMS.txt");
@@ -195,7 +216,9 @@ async function verifyChecksums(checksumRoot: string, fileName: string) {
 }
 
 function localModuleImports(source: string): string[] {
-  return [...source.matchAll(/^(?:import|export)\b[^;'"]*?["'](\.{1,2}\/[^"']+)["']/gm)].map((match) => match[1] ?? "");
+  return [...source.matchAll(/(?:^|[;}])(?:import|export)\b[^;'"()]*?["'](\.{1,2}\/[^"']+)["']/gm)].map(
+    (match) => match[1] ?? "",
+  );
 }
 
 async function expectMissing(path: string) {

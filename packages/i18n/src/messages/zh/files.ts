@@ -31,6 +31,9 @@ export const messages = {
   "files.count": {
     other: "共 {count} 个文件",
   },
+  "files.countMore": {
+    other: "共 {count}+ 个文件",
+  },
   "files.chatCount": {
     other: "{count} 个聊天",
   },
@@ -68,6 +71,7 @@ export const messages = {
   "files.library.otherFiles": "其他文件",
   "files.library.searchIn": "在 {name} 中搜索",
   "files.library.empty": "这里没有文件",
+  "files.library.leftOut": "部分文件未显示。资料库最多显示 {limit} 个文件。",
   "files.library.recent": "最近",
   "files.library.unsorted": "未归档",
   "files.library.favorites": "收藏",
@@ -124,6 +128,7 @@ export const messages = {
   "files.storage.allFiles": "所有文件",
   "files.storage.allFilesOn": "{host} 上的所有文件",
   "files.storage.allFilesDescription": "所有智能体和聊天的文件",
+  "files.storage.leftOut": "部分文件未显示。此列表最多显示 {limit} 个文件。",
   "files.storage.openBotOn": "位于 {host} 的 OpenBot",
   "files.storage.measuring": "计算占用中…",
   "files.storage.measureAgain": "再次计算",

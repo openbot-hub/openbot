@@ -5,8 +5,15 @@ import {
   chatChartHeading,
   parseChatChart,
 } from "./chat-chart";
-import { isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import {
+  decodeBoundedText,
+  decodeExactRecord,
+  decodeFinite,
+  decodeIdentifier,
+  decodeOneOf,
+  invalid,
+} from "./ipc-decoding";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const DASHBOARD_LIMITS = {
   cards: 60,
@@ -27,6 +34,11 @@ export const DASHBOARD_LIMITS = {
   refreshCommand: 4_000,
   refreshMinSeconds: 10,
   refreshMaxSeconds: 86_400,
+  buttons: 3,
+  buttonLabel: 32,
+  buttonMessage: 1_000,
+  tabs: 40,
+  tabName: 60,
 } as const;
 
 export const DASHBOARD_REFRESH_FAILURES = ["exit", "timeout", "output", "start"] as const;
@@ -98,6 +110,22 @@ export type DashboardCardBody =
   | DashboardNumbersBody
   | { kind: "text"; text: string };
 
+export const DASHBOARD_BUTTON_PLACES = ["top", "side", "bottom"] as const;
+
+export type DashboardButtonPlace = (typeof DASHBOARD_BUTTON_PLACES)[number];
+
+export interface DashboardCardButton {
+  label: string;
+  message: string;
+  place: DashboardButtonPlace;
+  primary?: true;
+}
+
+export interface DashboardCardTab {
+  id: string;
+  name: string;
+}
+
 export interface DashboardCard {
   id: string;
   agentId: string;
@@ -106,13 +134,16 @@ export interface DashboardCard {
   cols: number;
   rows: number;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardCardRefresh;
+  tabId?: string;
   updatedAt: string;
 }
 
 export interface DashboardSnapshot {
   revision: number;
   cards: DashboardCard[];
+  tabs?: DashboardCardTab[];
 }
 
 export interface DashboardWindowTarget {
@@ -128,10 +159,19 @@ export interface DashboardRefreshResult {
   card?: DashboardCard;
 }
 
-export type DashboardAction =
+export type DashboardCardAction =
   | { type: "move"; cardId: string; beforeCardId: string | null }
   | { type: "resize"; cardId: string; cols: number; rows: number }
   | { type: "remove"; cardId: string };
+
+export type DashboardTabAction =
+  | { type: "place"; cardId: string; tabId: string | null }
+  | { type: "add-tab"; tabId: string; name: string }
+  | { type: "rename-tab"; tabId: string; name: string }
+  | { type: "move-tab"; tabId: string; beforeTabId: string | null }
+  | { type: "remove-tab"; tabId: string };
+
+export type DashboardAction = DashboardCardAction | DashboardTabAction;
 
 export interface DashboardCardDraft {
   id: string;
@@ -141,15 +181,19 @@ export interface DashboardCardDraft {
   cols?: number;
   rows?: number;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardRefreshPlan;
   beforeCardId?: string | null;
+  tab?: DashboardCardTab | null;
 }
 
 export interface DashboardCardPatch {
   title?: string;
   body?: DashboardCardBody;
   request?: string;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardRefreshPlan | null;
+  tab?: DashboardCardTab | null;
 }
 
 export type DashboardRefreshChange =
@@ -169,7 +213,9 @@ export type DashboardRefusalReason =
   | "chart"
   | "content"
   | "taken-id"
-  | "refresh";
+  | "refresh"
+  | "tab-limit"
+  | "unknown-tab";
 
 export class DashboardRefusal extends Error {
   readonly reason: DashboardRefusalReason;
@@ -445,6 +491,21 @@ function cleanRequest(request: string | undefined): string | undefined {
   return trimmed.length > DASHBOARD_LIMITS.request ? trimmed.slice(0, DASHBOARD_LIMITS.request) : trimmed;
 }
 
+function cleanButtons(buttons: readonly DashboardCardButton[] | undefined): DashboardCardButton[] | undefined {
+  if (!buttons || buttons.length === 0) return undefined;
+  if (buttons.length > DASHBOARD_LIMITS.buttons) refuse("content");
+  const cleaned = buttons.map(
+    (button): DashboardCardButton => ({
+      label: cleanText(button.label.replace(/\s+/gu, " "), DASHBOARD_LIMITS.buttonLabel),
+      message: cleanText(button.message, DASHBOARD_LIMITS.buttonMessage),
+      place: button.place,
+      ...(button.primary ? { primary: true } : {}),
+    }),
+  );
+  if (new Set(cleaned.map((button) => button.label)).size !== cleaned.length) refuse("content");
+  return cleaned;
+}
+
 function cleanRefresh(plan: DashboardRefreshPlan): DashboardCardRefresh {
   const command = plan.command.trim();
   if (command.length === 0 || command.length > DASHBOARD_LIMITS.refreshCommand) refuse("refresh");
@@ -488,12 +549,97 @@ function withCard(snapshot: DashboardSnapshot, card: DashboardCard): DashboardCa
   return snapshot.cards.map((candidate) => (candidate.id === card.id ? card : candidate));
 }
 
+function withContents(
+  revision: number,
+  cards: DashboardCard[],
+  tabs: DashboardCardTab[] | undefined,
+): DashboardSnapshot {
+  return tabs === undefined ? { revision, cards } : { revision, cards, tabs };
+}
+
+function requireTab(tabs: readonly DashboardCardTab[], tabId: string): DashboardCardTab {
+  return tabs.find((tab) => tab.id === tabId) ?? refuse("unknown-tab");
+}
+
+function namedTab(tabs: readonly DashboardCardTab[], wanted: DashboardCardTab | null | undefined) {
+  if (!wanted) return wanted;
+  const name = wanted.name.trim().toLowerCase();
+  return (
+    tabs.find((tab) => tab.id === wanted.id) ?? tabs.find((tab) => tab.name.trim().toLowerCase() === name) ?? wanted
+  );
+}
+
+function tabsWith(tabs: DashboardCardTab[], wanted: DashboardCardTab): DashboardCardTab[] {
+  if (tabs.some((tab) => tab.id === wanted.id)) return tabs;
+  if (tabs.length >= DASHBOARD_LIMITS.tabs) refuse("tab-limit");
+  return [...tabs, { id: wanted.id, name: cleanText(wanted.name, DASHBOARD_LIMITS.tabName) }];
+}
+
+function inTab(card: DashboardCard, tabId: string | undefined): DashboardCard {
+  const { tabId: _tabId, ...rest } = card;
+  return tabId === undefined ? rest : { ...rest, tabId };
+}
+
+function movedTabs(tabs: DashboardCardTab[], tabId: string, beforeTabId: string | null): DashboardCardTab[] {
+  const tab = requireTab(tabs, tabId);
+  if (beforeTabId !== null) requireTab(tabs, beforeTabId);
+  if (beforeTabId === tabId) return tabs;
+  const rest = tabs.filter((candidate) => candidate.id !== tabId);
+  const at = beforeTabId === null ? rest.length : rest.findIndex((candidate) => candidate.id === beforeTabId);
+  const next = [...rest.slice(0, at), tab, ...rest.slice(at)];
+  return next.every((candidate, index) => candidate.id === tabs[index]?.id) ? tabs : next;
+}
+
+function applyTabAction(current: DashboardSnapshot, action: DashboardTabAction): DashboardSnapshot {
+  const revision = current.revision + 1;
+  const tabs = current.tabs ?? [];
+  switch (action.type) {
+    case "place": {
+      const card = requireCard(current, action.cardId);
+      const tabId = action.tabId === null ? undefined : requireTab(tabs, action.tabId).id;
+      if (card.tabId === tabId) return current;
+      return withContents(revision, placed(current.cards, inTab(card, tabId), null), tabs);
+    }
+    case "add-tab": {
+      if (tabs.some((tab) => tab.id === action.tabId)) refuse("taken-id");
+      return withContents(revision, current.cards, tabsWith(tabs, { id: action.tabId, name: action.name }));
+    }
+    case "rename-tab": {
+      const tab = requireTab(tabs, action.tabId);
+      const name = cleanText(action.name, DASHBOARD_LIMITS.tabName);
+      if (tab.name === name) return current;
+      return withContents(
+        revision,
+        current.cards,
+        tabs.map((candidate) => (candidate === tab ? { id: tab.id, name } : candidate)),
+      );
+    }
+    case "move-tab": {
+      const next = movedTabs(tabs, action.tabId, action.beforeTabId);
+      return next === tabs ? current : withContents(revision, current.cards, next);
+    }
+    case "remove-tab": {
+      requireTab(tabs, action.tabId);
+      return withContents(
+        revision,
+        current.cards.map((card) => (card.tabId === action.tabId ? inTab(card, undefined) : card)),
+        tabs.filter((tab) => tab.id !== action.tabId),
+      );
+    }
+  }
+}
+
+function patchesOnlyTab(patch: DashboardCardPatch): boolean {
+  return patch.tab !== undefined && Object.keys(patch).length === 1;
+}
+
 export function applyDashboardChange(
   current: DashboardSnapshot,
   change: DashboardChange,
   now: string,
 ): DashboardSnapshot {
   const revision = current.revision + 1;
+  const withCards = (cards: DashboardCard[]) => withContents(revision, cards, current.tabs);
   switch (change.type) {
     case "add": {
       if (current.cards.length >= DASHBOARD_LIMITS.cards) refuse("card-limit");
@@ -510,7 +656,9 @@ export function applyDashboardChange(
             ? { cols, rows }
             : refuse("size");
       const request = cleanRequest(change.card.request);
+      const buttons = cleanButtons(change.card.buttons);
       const refresh = change.card.refresh ? cleanRefresh(change.card.refresh) : undefined;
+      const tab = namedTab(current.tabs ?? [], change.card.tab);
       const card: DashboardCard = {
         id: change.card.id,
         agentId: change.card.agentId,
@@ -518,10 +666,16 @@ export function applyDashboardChange(
         body,
         ...size,
         ...(request ? { request } : {}),
+        ...(buttons ? { buttons } : {}),
         ...(refresh ? { refresh } : {}),
+        ...(tab ? { tabId: tab.id } : {}),
         updatedAt: now,
       };
-      return { revision, cards: placed(current.cards, card, change.card.beforeCardId ?? null) };
+      return withContents(
+        revision,
+        placed(current.cards, card, change.card.beforeCardId ?? null),
+        tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
+      );
     }
     case "update": {
       const card = requireCard(current, change.cardId);
@@ -530,7 +684,10 @@ export function applyDashboardChange(
         ? { cols: card.cols, rows: card.rows }
         : (dashboardNearestSize(body, card.cols, card.rows) ?? refuse("size"));
       const request = change.patch.request === undefined ? card.request : cleanRequest(change.patch.request);
+      const buttons = change.patch.buttons === undefined ? card.buttons : cleanButtons(change.patch.buttons);
       const refresh = patchedRefresh(card, change.patch.refresh);
+      const tab = namedTab(current.tabs ?? [], change.patch.tab);
+      const tabId = tab === undefined ? card.tabId : tab?.id;
       const next: DashboardCard = {
         id: card.id,
         agentId: card.agentId,
@@ -538,10 +695,16 @@ export function applyDashboardChange(
         body,
         ...size,
         ...(request ? { request } : {}),
+        ...(buttons ? { buttons } : {}),
         ...(refresh ? { refresh } : {}),
-        updatedAt: now,
+        ...(tabId === undefined ? {} : { tabId }),
+        updatedAt: patchesOnlyTab(change.patch) ? card.updatedAt : now,
       };
-      return { revision, cards: withCard(current, next) };
+      return withContents(
+        revision,
+        tabId === card.tabId ? withCard(current, next) : placed(current.cards, next, null),
+        tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
+      );
     }
     case "refreshed": {
       const card = refreshTarget(current, change);
@@ -553,33 +716,36 @@ export function applyDashboardChange(
         : (dashboardNearestSize(body, card.cols, card.rows) ?? refuse("size"));
       const refresh: DashboardCardRefresh = { ...card.refresh };
       delete refresh.failure;
-      return { revision, cards: withCard(current, { ...card, body, ...size, refresh, updatedAt: now }) };
+      return withCards(withCard(current, { ...card, body, ...size, refresh, updatedAt: now }));
     }
     case "refresh-failed": {
       const card = refreshTarget(current, change);
       if (!card?.refresh || card.refresh.failure === change.failure) return current;
-      return {
-        revision,
-        cards: withCard(current, { ...card, refresh: { ...card.refresh, failure: change.failure } }),
-      };
+      return withCards(withCard(current, { ...card, refresh: { ...card.refresh, failure: change.failure } }));
     }
     case "move": {
       const card = requireCard(current, change.cardId);
       if (change.beforeCardId !== null && change.beforeCardId !== card.id) requireCard(current, change.beforeCardId);
       const cards = placed(current.cards, card, change.beforeCardId === card.id ? null : change.beforeCardId);
       const same = cards.every((candidate, index) => candidate.id === current.cards[index]?.id);
-      return same ? current : { revision, cards };
+      return same ? current : withCards(cards);
     }
     case "resize": {
       const card = requireCard(current, change.cardId);
       if (card.cols === change.cols && card.rows === change.rows) return current;
       if (!dashboardSizeFits(card.body, change.cols, change.rows)) refuse("size");
-      return { revision, cards: withCard(current, { ...card, cols: change.cols, rows: change.rows }) };
+      return withCards(withCard(current, { ...card, cols: change.cols, rows: change.rows }));
     }
     case "remove": {
       requireCard(current, change.cardId);
-      return { revision, cards: current.cards.filter((card) => card.id !== change.cardId) };
+      return withCards(current.cards.filter((card) => card.id !== change.cardId));
     }
+    case "place":
+    case "add-tab":
+    case "rename-tab":
+    case "move-tab":
+    case "remove-tab":
+      return applyTabAction(current, change);
   }
 }
 
@@ -588,7 +754,15 @@ export function withoutDashboardAgents(
   keep: (agentId: string) => boolean,
 ): DashboardSnapshot {
   const cards = snapshot.cards.filter((card) => keep(card.agentId));
-  return cards.length === snapshot.cards.length ? snapshot : { revision: snapshot.revision, cards };
+  if (cards.length === snapshot.cards.length) return snapshot;
+  const used = new Set(snapshot.cards.map((card) => card.tabId));
+  const shown = new Set(cards.map((card) => card.tabId));
+  const tabs = snapshot.tabs?.filter((tab) => shown.has(tab.id) || !used.has(tab.id));
+  return withContents(snapshot.revision, cards, tabs);
+}
+
+export function dashboardCardWithoutTab(card: DashboardCard): DashboardCard {
+  return card.tabId === undefined ? card : inTab(card, undefined);
 }
 
 function shortened(text: string, limit: number): string {
@@ -630,6 +804,12 @@ export function dashboardSnapshotUsesNumberForms(snapshot: DashboardSnapshot): b
   return snapshot.cards.some(({ body }) => plainNumberBody(body) !== body);
 }
 
+export function dashboardCardWithoutButtons(card: DashboardCard): DashboardCard {
+  if (card.buttons === undefined) return card;
+  const { buttons: _buttons, ...rest } = card;
+  return rest;
+}
+
 export function dashboardCardWithoutSparkline(card: DashboardCard): DashboardCard {
   if (card.body.kind !== "stat" || !card.body.sparkline) return card;
   const { sparkline: _sparkline, ...body } = card.body;
@@ -662,21 +842,7 @@ function cardView(card: DashboardCard): DashboardCard {
 }
 
 export function dashboardSnapshotView(snapshot: DashboardSnapshot): DashboardSnapshot {
-  return { revision: snapshot.revision, cards: snapshot.cards.map(cardView) };
-}
-
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
-function boundedText(value: unknown, limit: number, label: string): string {
-  if (!isString(value) || value.length === 0 || value.length > limit) invalid(label);
-  return value;
+  return withContents(snapshot.revision, snapshot.cards.map(cardView), snapshot.tabs ?? []);
 }
 
 function gridCount(value: unknown, limit: number, label: string): number {
@@ -684,51 +850,37 @@ function gridCount(value: unknown, limit: number, label: string): number {
   return value;
 }
 
-function exact(value: unknown, names: readonly string[], label: string): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key))) invalid(label);
-  return value;
-}
-
-function oneOf<const Value extends string>(value: unknown, values: readonly Value[], label: string): Value {
-  return values.find((candidate) => candidate === value) ?? invalid(label);
-}
-
-function finite(value: unknown, label: string): number {
-  if (!isNumber(value) || !Number.isFinite(value)) invalid(label);
-  return value;
-}
-
 function decodeChange(value: unknown): DashboardStatChange {
-  const input = exact(value, ["text", "direction", "tone"], "dashboard number change");
+  const input = decodeExactRecord(value, ["text", "direction", "tone"], "dashboard number change");
   return {
-    text: boundedText(input.text, DASHBOARD_LIMITS.statChange, "dashboard number change"),
-    direction: oneOf(input.direction, DASHBOARD_CHANGE_DIRECTIONS, "dashboard number change direction"),
-    tone: oneOf(input.tone, DASHBOARD_CHANGE_TONES, "dashboard number change tone"),
+    text: decodeBoundedText(input.text, DASHBOARD_LIMITS.statChange, "dashboard number change"),
+    direction: decodeOneOf(input.direction, DASHBOARD_CHANGE_DIRECTIONS, "dashboard number change direction"),
+    tone: decodeOneOf(input.tone, DASHBOARD_CHANGE_TONES, "dashboard number change tone"),
   };
 }
 
 function decodeTrend(value: unknown): number[] {
   if (!Array.isArray(value) || value.length < 2 || value.length > DASHBOARD_LIMITS.trendPoints)
     invalid("dashboard number trend");
-  return value.map((point) => finite(point, "dashboard number trend"));
+  return value.map((point) => decodeFinite(point, "dashboard number trend"));
 }
 
 function decodeSparkline(value: unknown, trend: readonly number[] | undefined): DashboardSparkline {
   const label = "dashboard sparkline";
-  const input = exact(value, ["labels", "variant", "unit", "decimals"], label);
+  const input = decodeExactRecord(value, ["labels", "variant", "unit", "decimals"], label);
   if (!trend) invalid(label);
   const result: DashboardSparkline = {};
   if (input.labels !== undefined) {
     if (!Array.isArray(input.labels) || input.labels.length !== trend.length) invalid(label);
     result.labels = input.labels.map(
-      (text) => boundedText(text, DASHBOARD_LIMITS.numberLabel, label).trim() || invalid(label),
+      (text) => decodeBoundedText(text, DASHBOARD_LIMITS.numberLabel, label).trim() || invalid(label),
     );
   }
-  if (input.variant !== undefined) result.variant = oneOf(input.variant, DASHBOARD_SPARKLINE_VARIANTS, label);
+  if (input.variant !== undefined) result.variant = decodeOneOf(input.variant, DASHBOARD_SPARKLINE_VARIANTS, label);
   if (input.unit !== undefined)
-    result.unit = boundedText(input.unit, DASHBOARD_LIMITS.trendUnit, label).trim() || invalid(label);
+    result.unit = decodeBoundedText(input.unit, DASHBOARD_LIMITS.trendUnit, label).trim() || invalid(label);
   if (input.decimals !== undefined) {
-    const digits = finite(input.decimals, label);
+    const digits = decodeFinite(input.decimals, label);
     if (!Number.isInteger(digits) || digits < 0 || digits > DASHBOARD_LIMITS.trendDecimals) invalid(label);
     result.decimals = digits;
   }
@@ -737,28 +889,28 @@ function decodeSparkline(value: unknown, trend: readonly number[] | undefined): 
 }
 
 function decodeProgress(value: unknown): DashboardStatProgress {
-  const input = exact(value, ["value", "max", "shape"], "dashboard number progress");
+  const input = decodeExactRecord(value, ["value", "max", "shape"], "dashboard number progress");
   const progress = {
-    value: finite(input.value, "dashboard number progress"),
-    max: finite(input.max, "dashboard number progress"),
-    shape: oneOf(input.shape, DASHBOARD_PROGRESS_SHAPES, "dashboard number progress shape"),
+    value: decodeFinite(input.value, "dashboard number progress"),
+    max: decodeFinite(input.max, "dashboard number progress"),
+    shape: decodeOneOf(input.shape, DASHBOARD_PROGRESS_SHAPES, "dashboard number progress shape"),
   };
   if (progress.value < 0 || progress.max <= 0) invalid("dashboard number progress");
   return progress;
 }
 
 function decodeStat(value: unknown): DashboardStatBody {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["kind", "value", "caption", "change", "trend", "sparkline", "progress"],
     "dashboard number",
   );
   const body: DashboardStatBody = {
     kind: "stat",
-    value: boundedText(input.value, DASHBOARD_LIMITS.statValue, "dashboard number"),
+    value: decodeBoundedText(input.value, DASHBOARD_LIMITS.statValue, "dashboard number"),
   };
   if (input.caption !== undefined)
-    body.caption = boundedText(input.caption, DASHBOARD_LIMITS.statCaption, "dashboard number caption");
+    body.caption = decodeBoundedText(input.caption, DASHBOARD_LIMITS.statCaption, "dashboard number caption");
   if (input.change !== undefined) body.change = decodeChange(input.change);
   if (input.trend !== undefined) body.trend = decodeTrend(input.trend);
   if (input.sparkline !== undefined) body.sparkline = decodeSparkline(input.sparkline, body.trend);
@@ -768,17 +920,17 @@ function decodeStat(value: unknown): DashboardStatBody {
 }
 
 function decodeNumbers(value: unknown): DashboardNumbersBody {
-  const input = exact(value, ["kind", "items"], "dashboard numbers");
+  const input = decodeExactRecord(value, ["kind", "items"], "dashboard numbers");
   const items = input.items;
   if (!Array.isArray(items) || items.length < 2 || items.length > DASHBOARD_LIMITS.numberItems)
     invalid("dashboard numbers");
   return {
     kind: "numbers",
     items: items.map((item) => {
-      const entry = exact(item, ["value", "label"], "dashboard numbers");
+      const entry = decodeExactRecord(item, ["value", "label"], "dashboard numbers");
       return {
-        value: boundedText(entry.value, DASHBOARD_LIMITS.statValue, "dashboard numbers"),
-        label: boundedText(entry.label, DASHBOARD_LIMITS.numberLabel, "dashboard numbers"),
+        value: decodeBoundedText(entry.value, DASHBOARD_LIMITS.statValue, "dashboard numbers"),
+        label: decodeBoundedText(entry.label, DASHBOARD_LIMITS.numberLabel, "dashboard numbers"),
       };
     }),
   };
@@ -788,16 +940,19 @@ export function decodeDashboardCardBody(value: unknown): DashboardCardBody {
   if (!isDynamicRecord(value)) invalid("dashboard card content");
   switch (value.kind) {
     case "chart": {
-      const input = exact(value, ["kind", "source"], "dashboard chart");
-      return { kind: "chart", source: boundedText(input.source, DASHBOARD_LIMITS.chartSource, "dashboard chart") };
+      const input = decodeExactRecord(value, ["kind", "source"], "dashboard chart");
+      return {
+        kind: "chart",
+        source: decodeBoundedText(input.source, DASHBOARD_LIMITS.chartSource, "dashboard chart"),
+      };
     }
     case "stat":
       return decodeStat(value);
     case "numbers":
       return decodeNumbers(value);
     case "text": {
-      const input = exact(value, ["kind", "text"], "dashboard text");
-      return { kind: "text", text: boundedText(input.text, DASHBOARD_LIMITS.text, "dashboard text") };
+      const input = decodeExactRecord(value, ["kind", "text"], "dashboard text");
+      return { kind: "text", text: decodeBoundedText(input.text, DASHBOARD_LIMITS.text, "dashboard text") };
     }
     default:
       return invalid("dashboard card content");
@@ -805,7 +960,7 @@ export function decodeDashboardCardBody(value: unknown): DashboardCardBody {
 }
 
 function decodeRefresh(value: unknown): DashboardCardRefresh {
-  const input = exact(value, ["everySeconds", "command", "failure"], "dashboard card update");
+  const input = decodeExactRecord(value, ["everySeconds", "command", "failure"], "dashboard card update");
   const everySeconds = input.everySeconds;
   if (
     !isNumber(everySeconds) ||
@@ -816,7 +971,11 @@ function decodeRefresh(value: unknown): DashboardCardRefresh {
     invalid("dashboard card update interval");
   const refresh: DashboardCardRefresh = { everySeconds };
   if (input.command !== undefined)
-    refresh.command = boundedText(input.command, DASHBOARD_LIMITS.refreshCommand, "dashboard card update command");
+    refresh.command = decodeBoundedText(
+      input.command,
+      DASHBOARD_LIMITS.refreshCommand,
+      "dashboard card update command",
+    );
   if (input.failure !== undefined) {
     const failure = DASHBOARD_REFRESH_FAILURES.find((candidate) => candidate === input.failure);
     if (failure === undefined) invalid("dashboard card update failure");
@@ -825,27 +984,60 @@ function decodeRefresh(value: unknown): DashboardCardRefresh {
   return refresh;
 }
 
+function decodeButtons(value: unknown): DashboardCardButton[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_LIMITS.buttons)
+    invalid("dashboard card buttons");
+  return value.map((entry) => {
+    const input = decodeExactRecord(entry, ["label", "message", "place", "primary"], "dashboard card button");
+    if (input.primary !== undefined && input.primary !== true) invalid("dashboard card button");
+    return {
+      label: decodeBoundedText(input.label, DASHBOARD_LIMITS.buttonLabel, "dashboard card button label"),
+      message: decodeBoundedText(input.message, DASHBOARD_LIMITS.buttonMessage, "dashboard card button message"),
+      place: decodeOneOf(input.place, DASHBOARD_BUTTON_PLACES, "dashboard card button place"),
+      ...(input.primary === true ? { primary: true as const } : {}),
+    };
+  });
+}
+
 function decodeCard(value: unknown): DashboardCard {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
-    ["id", "agentId", "title", "body", "cols", "rows", "request", "refresh", "updatedAt"],
+    ["id", "agentId", "title", "body", "cols", "rows", "request", "buttons", "refresh", "tabId", "updatedAt"],
     "dashboard card",
   );
   if (!isString(input.updatedAt) || input.updatedAt.length > 64 || Number.isNaN(Date.parse(input.updatedAt)))
     invalid("dashboard card time");
   const card: DashboardCard = {
-    id: identifier(input.id, "dashboard card"),
-    agentId: identifier(input.agentId, "dashboard card agent"),
-    title: boundedText(input.title, DASHBOARD_LIMITS.title, "dashboard card title"),
+    id: decodeIdentifier(input.id, "dashboard card"),
+    agentId: decodeIdentifier(input.agentId, "dashboard card agent"),
+    title: decodeBoundedText(input.title, DASHBOARD_LIMITS.title, "dashboard card title"),
     body: decodeDashboardCardBody(input.body),
     cols: gridCount(input.cols, DASHBOARD_LIMITS.columns, "dashboard card width"),
     rows: gridCount(input.rows, DASHBOARD_LIMITS.rows, "dashboard card height"),
     updatedAt: input.updatedAt,
   };
   if (input.request !== undefined)
-    card.request = boundedText(input.request, DASHBOARD_LIMITS.request, "dashboard card request");
+    card.request = decodeBoundedText(input.request, DASHBOARD_LIMITS.request, "dashboard card request");
+  if (input.buttons !== undefined) card.buttons = decodeButtons(input.buttons);
   if (input.refresh !== undefined) card.refresh = decodeRefresh(input.refresh);
+  if (input.tabId !== undefined) card.tabId = decodeIdentifier(input.tabId, "dashboard card tab");
   return card;
+}
+
+function decodeTabName(value: unknown): string {
+  return decodeBoundedText(value, DASHBOARD_LIMITS.tabName, "dashboard tab name");
+}
+
+function decodeTabs(value: unknown): DashboardCardTab[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > DASHBOARD_LIMITS.tabs) invalid("dashboard tabs");
+  const tabs = new Map<string, DashboardCardTab>();
+  for (const entry of value) {
+    const input = decodeExactRecord(entry, ["id", "name"], "dashboard tab");
+    const id = decodeIdentifier(input.id, "dashboard tab");
+    if (!tabs.has(id)) tabs.set(id, { id, name: decodeTabName(input.name) });
+  }
+  return [...tabs.values()];
 }
 
 export function decodeDashboardSnapshot(value: unknown): DashboardSnapshot {
@@ -859,7 +1051,12 @@ export function decodeDashboardSnapshot(value: unknown): DashboardSnapshot {
     seen.add(card.id);
     return true;
   });
-  return { revision: value.revision, cards };
+  const tabs = decodeTabs(value.tabs);
+  const known = new Set(tabs?.map((tab) => tab.id));
+  const placedCards = cards.map((card) =>
+    card.tabId === undefined || known.has(card.tabId) ? card : dashboardCardWithoutTab(card),
+  );
+  return withContents(value.revision, placedCards, tabs);
 }
 
 export function decodeOptionalDashboardSnapshot(value: unknown): DashboardSnapshot | null {
@@ -867,12 +1064,12 @@ export function decodeOptionalDashboardSnapshot(value: unknown): DashboardSnapsh
 }
 
 export function parseDashboardRefreshRequest(value: unknown): DashboardRefreshRequest {
-  const input = exact(value, ["cardId"], "dashboard refresh");
-  return { cardId: identifier(input.cardId, "dashboard card") };
+  const input = decodeExactRecord(value, ["cardId"], "dashboard refresh");
+  return { cardId: decodeIdentifier(input.cardId, "dashboard card") };
 }
 
 export function decodeDashboardRefreshResult(value: unknown): DashboardRefreshResult {
-  const input = exact(value, ["ok", "card"], "dashboard refresh result");
+  const input = decodeExactRecord(value, ["ok", "card"], "dashboard refresh result");
   if (!isBoolean(input.ok)) invalid("dashboard refresh result");
   if (input.card === undefined) return { ok: input.ok };
   const card = decodeCard(input.card);
@@ -884,25 +1081,54 @@ export function parseDashboardAction(value: unknown): DashboardAction {
   if (!isDynamicRecord(value)) invalid("dashboard action");
   switch (value.type) {
     case "move": {
-      const input = exact(value, ["type", "cardId", "beforeCardId"], "dashboard action");
+      const input = decodeExactRecord(value, ["type", "cardId", "beforeCardId"], "dashboard action");
       return {
         type: "move",
-        cardId: identifier(input.cardId, "dashboard card"),
-        beforeCardId: input.beforeCardId === null ? null : identifier(input.beforeCardId, "dashboard card"),
+        cardId: decodeIdentifier(input.cardId, "dashboard card"),
+        beforeCardId: input.beforeCardId === null ? null : decodeIdentifier(input.beforeCardId, "dashboard card"),
       };
     }
     case "resize": {
-      const input = exact(value, ["type", "cardId", "cols", "rows"], "dashboard action");
+      const input = decodeExactRecord(value, ["type", "cardId", "cols", "rows"], "dashboard action");
       return {
         type: "resize",
-        cardId: identifier(input.cardId, "dashboard card"),
+        cardId: decodeIdentifier(input.cardId, "dashboard card"),
         cols: gridCount(input.cols, DASHBOARD_LIMITS.columns, "dashboard card width"),
         rows: gridCount(input.rows, DASHBOARD_LIMITS.rows, "dashboard card height"),
       };
     }
     case "remove": {
-      const input = exact(value, ["type", "cardId"], "dashboard action");
-      return { type: "remove", cardId: identifier(input.cardId, "dashboard card") };
+      const input = decodeExactRecord(value, ["type", "cardId"], "dashboard action");
+      return { type: "remove", cardId: decodeIdentifier(input.cardId, "dashboard card") };
+    }
+    case "place": {
+      const input = decodeExactRecord(value, ["type", "cardId", "tabId"], "dashboard action");
+      return {
+        type: "place",
+        cardId: decodeIdentifier(input.cardId, "dashboard card"),
+        tabId: input.tabId === null ? null : decodeIdentifier(input.tabId, "dashboard tab"),
+      };
+    }
+    case "add-tab":
+    case "rename-tab": {
+      const input = decodeExactRecord(value, ["type", "tabId", "name"], "dashboard action");
+      return {
+        type: value.type,
+        tabId: decodeIdentifier(input.tabId, "dashboard tab"),
+        name: decodeTabName(input.name),
+      };
+    }
+    case "move-tab": {
+      const input = decodeExactRecord(value, ["type", "tabId", "beforeTabId"], "dashboard action");
+      return {
+        type: "move-tab",
+        tabId: decodeIdentifier(input.tabId, "dashboard tab"),
+        beforeTabId: input.beforeTabId === null ? null : decodeIdentifier(input.beforeTabId, "dashboard tab"),
+      };
+    }
+    case "remove-tab": {
+      const input = decodeExactRecord(value, ["type", "tabId"], "dashboard action");
+      return { type: "remove-tab", tabId: decodeIdentifier(input.tabId, "dashboard tab") };
     }
     default:
       return invalid("dashboard action");

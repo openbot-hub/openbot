@@ -13,12 +13,24 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import type { HostFile } from "../attachment-media";
 import { createWorkspace, type Workspace } from "../workspace";
 
 const NOW = "2026-11-20T10:30:00.000Z";
 const EARLIER = "2026-11-19T16:05:00.000Z";
+
+export function storyHost(hostId: string, name: string): RemoteTeamHost {
+  return {
+    hostId,
+    name,
+    logoKey: null,
+    devicePublicKey: "story-key",
+    membershipId: `membership-${hostId}`,
+    role: "owner",
+  };
+}
 
 export function agent(
   fields: Partial<ClientAgentSummary> & Pick<ClientAgentSummary, "id" | "name">,
@@ -368,23 +380,22 @@ export function installStoryChrome(stored: { [key: string]: StoredValue } = {}):
   const listeners = new Set<ChangeListener>();
   const keysOf = (keys: string | string[] | null) =>
     keys === null ? [...items.keys()] : Array.isArray(keys) ? keys : [keys];
+  const area = {
+    get: async (keys: string | string[] | null) =>
+      Object.fromEntries(keysOf(keys).flatMap((key) => (items.has(key) ? [[key, items.get(key)]] : []))),
+    set: async (values: { [key: string]: StoredValue }) => {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+      for (const listener of listeners)
+        listener(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { newValue: value }])), "local");
+    },
+    remove: async (keys: string | string[]) => {
+      for (const key of keysOf(keys)) items.delete(key);
+    },
+  };
   const stub = {
     storage: {
-      local: {
-        get: async (keys: string | string[] | null) =>
-          Object.fromEntries(keysOf(keys).flatMap((key) => (items.has(key) ? [[key, items.get(key)]] : []))),
-        set: async (values: { [key: string]: StoredValue }) => {
-          for (const [key, value] of Object.entries(values)) items.set(key, value);
-          for (const listener of listeners)
-            listener(
-              Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { newValue: value }])),
-              "local",
-            );
-        },
-        remove: async (keys: string | string[]) => {
-          for (const key of keysOf(keys)) items.delete(key);
-        },
-      },
+      local: area,
+      session: area,
       onChanged: {
         addListener: (listener: ChangeListener) => listeners.add(listener),
         removeListener: (listener: ChangeListener) => listeners.delete(listener),

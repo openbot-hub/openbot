@@ -31,6 +31,9 @@ export interface BusyMessageModePreference {
 export const QUEUE_STEER_FALLBACKS = ["provider-unsupported", "steer-failed"] as const;
 export type QueueSteerFallback = (typeof QUEUE_STEER_FALLBACKS)[number];
 
+export const QUEUE_REQUEST_OUTCOMES = ["failed", "interrupted", "cancelled"] as const;
+export type QueueRequestOutcome = (typeof QUEUE_REQUEST_OUTCOMES)[number];
+
 export interface QueueDelivery {
   id: string;
   messageId: string;
@@ -50,6 +53,7 @@ export interface QueueDelivery {
   editing?: boolean;
   expectsReply?: boolean;
   steerFallback?: QueueSteerFallback;
+  requestOutcome?: QueueRequestOutcome;
 }
 
 export function isTeammateRequest(delivery: QueueDelivery): boolean {
@@ -90,7 +94,11 @@ export function isRunningAgentRequest({ sender, recipientAgentId, status, expect
   );
 }
 
-export const QUEUE_WAIT_CAUSES = ["agent", "routine"] as const;
+export function isAgentReport({ sender, expectsReply }: QueueDelivery): boolean {
+  return sender.kind === "agent" && expectsReply === false;
+}
+
+export const QUEUE_WAIT_CAUSES = ["agent", "report", "routine"] as const;
 export type QueueWaitCause = (typeof QUEUE_WAIT_CAUSES)[number];
 
 export interface QueueWait {
@@ -111,7 +119,11 @@ export function runningWaitCause(deliveries: readonly QueueDelivery[]): QueueWai
     ({ sender, status }) => sender.kind === "routine" && (status === "starting" || status === "running"),
   );
   if (routineRuns) return "routine";
-  return deliveries.some(isRunningAgentRequest) ? "agent" : null;
+  if (deliveries.some(isRunningAgentRequest)) return "agent";
+  const reportRuns = deliveries.some(
+    (delivery) => isAgentReport(delivery) && (delivery.status === "starting" || delivery.status === "running"),
+  );
+  return reportRuns ? "report" : null;
 }
 
 export function isQueueWait(value: unknown): value is QueueWait {
@@ -127,7 +139,7 @@ export function isQueueDelivery(value: unknown): value is QueueDelivery {
     isQueueSender(value.sender) &&
     isBoundedString(value.text, INPUT_LIMITS.messageText) &&
     Array.isArray(value.attachments) &&
-    value.attachments.length <= INPUT_LIMITS.attachments &&
+    value.attachments.length <= INPUT_LIMITS.messageAttachments &&
     value.attachments.every(isAttachmentSummary) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     isOneOf(QUEUE_DELIVERY_STATUSES, value.status) &&
@@ -138,7 +150,8 @@ export function isQueueDelivery(value: unknown): value is QueueDelivery {
     isBoundedString(value.createdAt, 160) &&
     (value.editing === undefined || isBoolean(value.editing)) &&
     (value.expectsReply === undefined || isBoolean(value.expectsReply)) &&
-    (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback))
+    (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
+    (value.requestOutcome === undefined || isOneOf(QUEUE_REQUEST_OUTCOMES, value.requestOutcome))
   );
 }
 
@@ -155,7 +168,10 @@ function isQueueSender(value: unknown): value is QueueDelivery["sender"] {
   );
 }
 
-export const QUEUE_HOLD_REASONS = ["channel-task", "provider-restart", "sign-in"] as const;
+export const QUEUE_WORK_HOLDS = ["server-busy", "turn-limit", "agent-busy", "one-turn"] as const;
+export type QueueWorkHold = (typeof QUEUE_WORK_HOLDS)[number];
+
+export const QUEUE_HOLD_REASONS = ["channel-task", "provider-restart", "sign-in", ...QUEUE_WORK_HOLDS] as const;
 
 export type QueueHold =
   | {
@@ -165,10 +181,16 @@ export type QueueHold =
       agentId: string;
     }
   | { reason: "provider-restart"; provider: AgentProviderRef }
-  | { reason: "sign-in"; provider: AgentProviderRef };
+  | { reason: "sign-in"; provider: AgentProviderRef }
+  | { reason: QueueWorkHold };
+
+export function isQueueWorkHold(value: unknown): value is QueueWorkHold {
+  return isOneOf(QUEUE_WORK_HOLDS, value);
+}
 
 export function isQueueHold(value: unknown): value is QueueHold {
   if (!isDynamicRecord(value) || !isOneOf(QUEUE_HOLD_REASONS, value.reason)) return false;
+  if (isQueueWorkHold(value.reason)) return true;
   if (value.reason !== "channel-task") return isAgentProviderRef(value.provider);
   return (
     isIdentifier(value.channelId) &&

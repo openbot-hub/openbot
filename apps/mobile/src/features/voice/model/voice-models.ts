@@ -1,8 +1,8 @@
-import { cloudSpeechModel, SPEECH_LANGUAGES } from "@openbot/contracts/ipc";
+import { cloudSpeechModel, PARAKEET_TDT_LANGUAGES, SPEECH_LANGUAGES, TINYASR_LANGUAGES } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
-import { phoneLanguages } from "@/shared/lib/phone-languages";
+import { phoneLanguageCodes } from "@/shared/lib/phone-languages";
 import type { ModelDownload } from "./model-download";
-import { isLocalRecognition, localModelOf, localRecognitionInBinary } from "./recognition-models";
+import { localModelOf, localRecognitionSupported } from "./recognition-models";
 import { supertonicModel } from "./supertonic-model";
 import {
   ELEVENLABS_SPEECH_MODEL_IDS,
@@ -35,33 +35,6 @@ export interface VoiceModel {
 
 const GRADE_ORDER: readonly LanguageGrade[] = ["A", "A−", "B+", "B", "B−", "C"];
 
-const PARAKEET_V3 = [
-  "bg",
-  "hr",
-  "cs",
-  "da",
-  "nl",
-  "en",
-  "et",
-  "fi",
-  "fr",
-  "de",
-  "el",
-  "hu",
-  "it",
-  "lv",
-  "lt",
-  "mt",
-  "pl",
-  "pt",
-  "ro",
-  "sk",
-  "sl",
-  "es",
-  "sv",
-  "ru",
-  "uk",
-];
 const QWEN3_ASR = [
   "zh",
   "en",
@@ -164,7 +137,7 @@ const ELEVENLABS_FLASH = [...ELEVENLABS_V2, "hu", "nb", "vi"];
 const WIDE = [
   ...new Set([
     ...ELEVENLABS_FLASH,
-    ...PARAKEET_V3,
+    ...PARAKEET_TDT_LANGUAGES,
     ...QWEN3_ASR,
     ...PHONE_RECOGNIZER,
     "af",
@@ -172,37 +145,57 @@ const WIDE = [
     "be",
     "bn",
     "bs",
-    "ca",
     "cy",
-    "et",
     "eu",
-    "fa",
     "ga",
     "gl",
     "gu",
-    "he",
     "hy",
     "is",
     "ka",
     "kk",
     "kn",
-    "lt",
-    "lv",
     "ml",
     "mr",
     "ne",
     "pa",
-    "sl",
     "sq",
     "sr",
     "sw",
     "te",
-    "th",
     "ur",
     "uz",
   ]),
 ];
 const MAJOR = ["en", "es", "fr", "de", "it", "pt", "pl", "nl", "ru", "uk", "ja", "ko", "zh"];
+const WHISPER_TURBO_WEAK = [
+  "af",
+  "am",
+  "be",
+  "bn",
+  "cy",
+  "fa",
+  "gu",
+  "hi",
+  "hy",
+  "ka",
+  "km",
+  "kn",
+  "lo",
+  "ml",
+  "mn",
+  "mr",
+  "mt",
+  "my",
+  "ne",
+  "pa",
+  "sr",
+  "sw",
+  "ta",
+  "te",
+  "uz",
+  "yue",
+];
 
 function tiers(levels: readonly (readonly [LanguageGrade, readonly string[]])[]): (language: string) => GradeValue {
   const grades = new Map<string, LanguageGrade>();
@@ -230,6 +223,26 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     ]),
   },
   {
+    id: "tinyasr",
+    kind: "listen",
+    name: (t) => t("mobile.settings.voice.recognition.tinyAsr"),
+    description: "mobile.settings.voice.models.description.tinyAsr",
+    badge: null,
+    place: "phone",
+    speed: 4,
+    download: localModelOf("tinyasr"),
+    grade: tiers([
+      ["A−", ["en", "ru", "uk", "es", "pt", "it", "ar", "ko", "fa", "id", "pl", "sk", "sr", "mk", "lv", "vi"]],
+      [
+        "B+",
+        ["de", "fr", "hi", "ja", "zh", "cs", "tr", "ms", "th", "fi", "et", "hr", "bs", "bg", "nb", "kk", "km", "my"],
+      ],
+      ["B", ["nl", "bn", "ro", "el", "yue", "hu", "be", "lt", "sl", "uz", "is", "az", "ka", "hy", "ur", "mn", "sq"]],
+      ["B−", ["sv", "da", "ta", "pa", "gu", "am", "lo"]],
+      ["C", TINYASR_LANGUAGES],
+    ]),
+  },
+  {
     id: "parakeet",
     kind: "listen",
     name: (t) => t("mobile.settings.voice.recognition.parakeet"),
@@ -242,7 +255,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
       ["A", ["en"]],
       ["A−", ["de", "es", "fr", "it", "pt", "nl"]],
       ["B+", ["pl", "ru", "uk", "cs", "sv", "da", "fi", "ro", "sk"]],
-      ["B", PARAKEET_V3],
+      ["B", PARAKEET_TDT_LANGUAGES],
     ]),
   },
   {
@@ -284,7 +297,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "de", "es", "fr", "it", "pt", "nl"]],
       ["A−", ["pl", "ru", "uk", "cs", "sv", "da", "fi", "ro", "sk"]],
-      ["B+", PARAKEET_V3],
+      ["B+", PARAKEET_TDT_LANGUAGES],
     ]),
   },
   {
@@ -336,6 +349,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },
@@ -367,6 +381,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },
@@ -480,11 +495,11 @@ const SPEAK_MODELS: readonly VoiceModel[] = [
 
 export function voiceModels(kind: VoiceModelKind): readonly VoiceModel[] {
   if (kind === "speak") return SPEAK_MODELS;
-  return LISTEN_MODELS.filter((model) => !isLocalRecognition(model.id) || localRecognitionInBinary(model.id));
+  return localRecognitionSupported("tinyasr") ? LISTEN_MODELS : LISTEN_MODELS.filter(({ id }) => id !== "tinyasr");
 }
 
 export function voiceModel(kind: VoiceModelKind, id: string): VoiceModel | null {
-  return (kind === "speak" ? SPEAK_MODELS : LISTEN_MODELS).find((model) => model.id === id) ?? null;
+  return voiceModels(kind).find((model) => model.id === id) ?? null;
 }
 
 export function chosenModelId(
@@ -524,20 +539,24 @@ export function languageScore(model: VoiceModel, languages: readonly string[]): 
   return total * 10 + model.speed;
 }
 
-export const PREFERENCE_LANGUAGES: readonly string[] = [...new Set([...WIDE, ...SPEECH_LANGUAGES])];
-
-const NORWEGIAN_ALIASES: readonly string[] = ["nn", "no"];
+export const PREFERENCE_LANGUAGES: readonly string[] = [
+  ...new Set([...WIDE, ...SPEECH_LANGUAGES, ...TINYASR_LANGUAGES.filter((language) => language !== "no")]),
+];
 
 function phoneDefaultLanguages(): string[] {
-  const codes = phoneLanguages()
-    .map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "")
-    .map((code) => (NORWEGIAN_ALIASES.includes(code) ? "nb" : code))
-    .filter((code) => PREFERENCE_LANGUAGES.includes(code));
-  const unique = [...new Set(codes)].slice(0, 3);
-  return unique.length > 0 ? unique : ["en"];
+  const codes = phoneLanguageCodes()
+    .filter((code) => PREFERENCE_LANGUAGES.includes(code))
+    .slice(0, 3);
+  return codes.length > 0 ? codes : ["en"];
 }
 
 let phoneDefault: string[] | null = null;
+
+export function useChosenLanguages(canBeAutomatic: boolean): string[] {
+  const saved = useVoiceSettings((state) => state.preferredLanguages);
+  const shown = usePreferredLanguages();
+  return canBeAutomatic && !saved ? [] : shown;
+}
 
 export function usePreferredLanguages(): string[] {
   const saved = useVoiceSettings((state) => state.preferredLanguages);

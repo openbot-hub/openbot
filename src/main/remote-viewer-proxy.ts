@@ -11,19 +11,20 @@ import { dirname, join } from "node:path";
 import { isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { browserViewStreamSessionId } from "@openbot/contracts/team-protocol/browser-view-v1";
+import {
+  decodeRemoteDesktopSignalBinary,
+  decodeRemoteDesktopSignalControl,
+  encodeRemoteDesktopSignalBinary,
+  encodeRemoteDesktopSignalControl,
+} from "@openbot/contracts/team-protocol/remote-stream-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Semaphore } from "effect";
 import type * as Ws from "ws";
 import { readBodyWithin } from "./http-body";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
-import {
-  decodeRemoteDesktopSignalBinary,
-  decodeRemoteDesktopSignalControl,
-  encodeRemoteDesktopSignalBinary,
-  encodeRemoteDesktopSignalControl,
-} from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
+import { VIEWER_PAGE_POLICY } from "./remote-viewer-page";
 import { refuseViewerRequest } from "./remote-viewer-refusal";
 import { rawDataBytes, rawDataSize, rawDataText, sendableCloseCode } from "./ws-raw-data";
 
@@ -37,8 +38,6 @@ const VIEWER_FILE_PATH = new RegExp(
 );
 const HOST_WRITTEN_VIEWER_FILES = new Set(["/config.js", "/openbot-paste.js"]);
 const MAX_KEPT_VIEWER_BYTES = 32 * 1024 * 1024;
-const VIEWER_PAGE_POLICY =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:";
 
 interface RemoteViewerTransport {
   sendDesktop(serverId: string, data: string | ArrayBuffer): Effect.Effect<void, RemoteWorkflowError>;
@@ -72,7 +71,7 @@ export class RemoteViewerProxy {
   readonly #options: RemoteViewerProxyOptions;
   readonly #operations = new Set<Deferred.Deferred<void>>();
   readonly #tokens = new Map<string, string>();
-  readonly #webSockets = new webSockets.WebSocketServer({ noServer: true });
+  #webSockets: Ws.WebSocketServer | null = null;
   readonly #streams = new Map<string, ViewerStream>();
   readonly #viewerFiles = new Map<string, KeptViewerFiles>();
   readonly #viewerFileEpochs = new Map<string, number>();
@@ -97,6 +96,10 @@ export class RemoteViewerProxy {
     return `http://127.0.0.1:${port}${this.#basePath(serverId)}${upstreamPath}`;
   });
 
+  hasOpenViewer(): boolean {
+    return this.#streams.size > 0;
+  }
+
   stop(): Effect.Effect<void, RemoteWorkflowError> {
     return this.#lifecycle.stop(() => this.#stop());
   }
@@ -105,20 +108,31 @@ export class RemoteViewerProxy {
     this.#options.transport.off("desktopData", this.#onDesktopData);
     this.#options.transport.off("disconnected", this.#onDisconnected);
     this.#options.transport.off("connected", this.#forgetViewerFiles);
-    for (const stream of this.#streams.values()) stream.socket.close(1001, "Remote viewer stopped");
+    for (const stream of this.#streams.values()) {
+      stream.socket.close(1001, "Remote viewer stopped");
+      stream.socket.terminate();
+    }
     this.#streams.clear();
     this.#keepsViewerFiles = false;
     this.#viewerFiles.clear();
-    while (this.#operations.size)
-      yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
-    this.#webSockets.close();
+    const webSocketsServer = this.#webSockets;
+    this.#webSockets = null;
+    if (webSocketsServer) {
+      for (const client of webSocketsServer.clients) client.terminate();
+      webSocketsServer.close();
+    }
     const server = this.#server;
     this.#server = null;
     this.#port = null;
-    if (server)
+    server?.closeAllConnections();
+    while (this.#operations.size)
+      yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
+    if (server) {
+      server.closeAllConnections();
       yield* Effect.callback<void>((resume) => {
         server.close(() => resume(Effect.void));
       });
+    }
   });
 
   #owned<A, E>(operation: Effect.Effect<A, E>): Effect.Effect<A, E> {
@@ -138,11 +152,16 @@ export class RemoteViewerProxy {
     return yield* Effect.callback<number, RemoteWorkflowError>((resume) => {
       const resolve = (value: number) => resume(Effect.succeed(value));
       const reject = (cause: unknown) => resume(Effect.fail(new RemoteWorkflowError({ cause })));
+      const wsServer = new webSockets.WebSocketServer({ noServer: true });
       const server = createServer(
         (request, response) =>
           void Effect.runPromise(this.#owned(this.#handleHttp(request, response))).catch(() => undefined),
       );
       server.on("upgrade", (request, socket, head) => {
+        if (this.#server !== server) {
+          socket.destroy();
+          return;
+        }
         const route = this.#route(request.url ?? "/");
         const tunneled =
           route &&
@@ -153,17 +172,22 @@ export class RemoteViewerProxy {
           socket.destroy();
           return;
         }
-        this.#webSockets.handleUpgrade(request, socket, head, (webSocket) =>
+        wsServer.handleUpgrade(request, socket, head, (webSocket) =>
           this.#openStream(route.serverId, route.upstreamPath, webSocket),
         );
       });
       listenLoopback(server, () => new Error(sourceText("error.remote.viewerProxyNoPort"))).then((port) => {
         this.#server = server;
+        this.#webSockets = wsServer;
         this.#port = port;
         resolve(port);
       }, reject);
       return Effect.sync(() => {
-        if (this.#server !== server) server.close();
+        if (this.#server !== server) {
+          wsServer.close();
+          server.closeAllConnections();
+          server.close();
+        }
       });
     });
   });

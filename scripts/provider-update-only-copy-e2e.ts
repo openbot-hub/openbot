@@ -1,57 +1,34 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { antigravityRuntime, installFakeAgy, killLogged } from "./provider-fakes/antigravity-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-update-only-copy-e2e");
 const NEWER = "1.5.4";
-
-const fakeAgy = (version: string) => `#!/usr/bin/env node
-const fs = require("node:fs");
-const NL = String.fromCharCode(10);
-if (process.argv[2] === "--version") {
-  process.stdout.write("${version}" + NL);
-  process.exit(0);
-}
-if (fs.existsSync(process.env.FAKE_AGY_FAIL)) process.exit(1);
-fs.appendFileSync(process.env.FAKE_AGY_LOG, process.pid + NL);
-const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-function handle(message) {
-  if (message.id === undefined) return;
-  if (message.method === "initialize")
-    return write({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
-  if (message.method === "session/new")
-    return write({ id: message.id, result: {
-      sessionId: "s-" + message.id,
-      models: { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" },
-    } });
-  write({ id: message.id, result: {} });
-}
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let index;
-  while ((index = buffer.indexOf(NL)) >= 0) {
-    const line = buffer.slice(0, index);
-    buffer = buffer.slice(index + 1);
-    if (line.trim()) handle(JSON.parse(line));
-  }
-});
-setInterval(() => {}, 1000);
-`;
+const PI_VERSION = "1.12.0";
 
 interface Report {
   passed: boolean;
   failedUpdate?: { failed: boolean; state: string | undefined };
   laterStart?: { state: string | undefined; version: string | null | undefined };
+  piOffForDeepSeek?: PiInstall;
+  piOffForNothing?: PiInstall;
   error?: string;
+}
+
+interface PiInstall {
+  failure: string | null;
+  installs: number;
+  pi: { off: boolean | undefined; state: string | undefined };
+  deepseek: { state: string | undefined; version: string | null | undefined };
+  running: string[];
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-update-only-copy-e2e-"));
@@ -62,43 +39,44 @@ process.env.FAKE_AGY_LOG = log;
 process.env.FAKE_AGY_FAIL = failFlag;
 process.env.GEMINI_HOME = join(root, "gemini");
 
-const newerExecutable = join(root, "agy", NEWER, "bin", "antigravity");
-await mkdir(join(root, "agy", NEWER, "bin"), { recursive: true });
-await writeFile(newerExecutable, fakeAgy(NEWER));
-await chmod(newerExecutable, 0o755);
+const newerExecutable = await installFakeAgy(root, NEWER);
 
 const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
-const providers = new ProviderRuntime({
-  offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "antigravity"),
-  conversation: new ConversationRuntime(
-    store,
-    () => undefined,
-    () => store.list(),
-  ),
-  hooks: {
-    bindClient: () => undefined,
-    onProvidersReady: () => Effect.void,
-    onProviderLost: () => undefined,
-    onClientStopped: () => Effect.void,
-    isStopping: () => false,
-    isProviderBusy: () => false,
-    isAgentBusy: () => false,
-    isProviderAssigned: () => true,
-    onAgentClientLost: () => Effect.void,
-    sharedRoot: () => join(root, "shared"),
-    onProviderResumed: () => undefined,
-    onProviderActivated: () => Effect.void,
-    captureConfigRevision: () => 0,
-  },
-  emit: () => undefined,
-  emitError: () => undefined,
-  requestTimeoutMs: 5_000,
-  preferredProvider: "antigravity",
-  clientFactory: null,
-  bundledExecutables: { antigravity: join(root, "agy", "1.5.3", "bin", "antigravity") },
-  credentials: { ...NO_PROVIDER_CREDENTIALS, providerTempDirectory: join(root, "temp") },
-  redactMcp: (text) => text,
+const providers = antigravityRuntime(store, root, {
+  executable: join(root, "agy", "1.5.3", "bin", "antigravity"),
 });
+async function installPi(on: readonly AgentProviderId[]): Promise<PiInstall> {
+  const executable = join(root, "pi", PI_VERSION, "bin", "pi");
+  await mkdir(join(root, "pi", PI_VERSION, "bin"), { recursive: true });
+  await writeFile(executable, `#!/bin/sh\necho "${PI_VERSION}"\n`, { mode: 0o755 });
+  const runtime = antigravityRuntime(store, root, { executable: newerExecutable, on });
+  let installs = 0;
+  const update = await runCauseEffect(
+    Effect.result(
+      runtime.updateProviderCli(
+        "pi",
+        () =>
+          Effect.sync(() => {
+            installs += 1;
+            return executable;
+          }),
+        new AbortController().signal,
+        () => undefined,
+      ),
+    ),
+  );
+  const rowOf = (id: AgentProviderId) => runtime.status().providers?.find((candidate) => candidate.id === id);
+  const result: PiInstall = {
+    failure: Result.isFailure(update) ? String(update.failure.cause) : null,
+    installs,
+    pi: { off: rowOf("pi")?.off, state: rowOf("pi")?.state },
+    deepseek: { state: rowOf("deepseek")?.state, version: rowOf("deepseek")?.version },
+    running: runtime.runningClients().map((client) => client.provider),
+  };
+  for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
+  return result;
+}
+
 const row = () => providers.status().providers?.find((candidate) => candidate.id === "antigravity");
 
 try {
@@ -119,6 +97,22 @@ try {
   await runCauseEffect(Effect.result(providers.ensureProvider("antigravity")));
   report.laterStart = { state: row()?.state, version: row()?.version };
 
+  report.piOffForDeepSeek = await installPi(["deepseek"]);
+  assert.deepEqual(
+    report.piOffForDeepSeek,
+    {
+      failure: null,
+      installs: 1,
+      pi: { off: true, state: "not-started" },
+      deepseek: { state: "sign-in-required", version: PI_VERSION },
+      running: [],
+    },
+    "Pi installs for DeepSeek and stays off",
+  );
+  report.piOffForNothing = await installPi(["antigravity"]);
+  assert.equal(report.piOffForNothing.installs, 0, "Pi does not install when nothing that runs on it is on");
+  assert.match(report.piOffForNothing.failure ?? "", new RegExp(sourceText("error.provider.off", { provider: "Pi" })));
+
   report.passed =
     report.failedUpdate.failed &&
     report.failedUpdate.state !== "not-installed" &&
@@ -128,12 +122,7 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
   for (const client of await runCauseEffect(providers.dispose())) await runCauseEffect(client.stop());
-  const pids = (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).map(Number);
-  for (const pid of pids) {
-    try {
-      process.kill(pid);
-    } catch {}
-  }
+  await killLogged(log);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });

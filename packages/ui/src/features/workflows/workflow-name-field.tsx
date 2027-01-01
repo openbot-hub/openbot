@@ -11,9 +11,10 @@ import { Braces, IconButton, Listbox, Popover } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { referenceChipClasses } from "../../reference-chip";
 import { useText } from "../../text";
-import { addItem, KIND_LABEL } from "./WorkflowAddMenu";
+import { addItem } from "./WorkflowAddMenu";
 import { answerProblemText } from "./workflow-answer-parts";
 import { useBoard } from "./workflow-board";
+import { KIND_LABEL } from "./workflow-kinds";
 
 interface NameQuery {
   start: number;
@@ -199,10 +200,9 @@ function pointAt(field: HTMLElement, offset: number): [Node, number] {
   return [field, isEnd(nodes.at(-1)) ? nodes.length - 1 : nodes.length];
 }
 
-function select(field: HTMLElement, start: number, end = start) {
-  const [anchor, anchorOffset] = pointAt(field, start);
-  const [focus, focusOffset] = pointAt(field, end);
-  document.getSelection()?.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
+function select(field: HTMLElement, position: number) {
+  const [node, offset] = pointAt(field, position);
+  document.getSelection()?.setBaseAndExtent(node, offset, node, offset);
 }
 
 function createChip(raw: string, name: string): HTMLSpanElement {

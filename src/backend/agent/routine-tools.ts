@@ -8,10 +8,11 @@ import {
   ROUTINE_RUN_PLACES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
+  type RoutineResultDestination,
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { isRecord } from "../protocol";
@@ -37,6 +38,28 @@ export function routineToolString(value: unknown, field: string, limit: number, 
   return value;
 }
 
+export function routineToolId(args: DynamicRecord): string {
+  return routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required.");
+}
+
+export function routineToolName(args: DynamicRecord): string {
+  return routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+}
+
+export function routineToolInstruction(args: DynamicRecord): string {
+  return routineToolString(
+    args.instruction,
+    "instruction",
+    INPUT_LIMITS.routineInstruction,
+    "A routine instruction is required.",
+  );
+}
+
+export function routineToolActive(value: unknown): boolean {
+  if (!isBoolean(value)) throw new RoutineInputError("active must be a boolean.");
+  return value;
+}
+
 export function routineToolPolicies(args: DynamicRecord): {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
@@ -57,13 +80,47 @@ export function routineToolPolicies(args: DynamicRecord): {
 const ONE_TIME_LIMIT_POLICY_NOTE =
   'limitPolicy "skip" was not saved. A one-time routine always uses "wait", so a usage limit does not skip it. Tell the user.';
 
+const ONE_TIME_END_TIME_NOTE =
+  "endsAt was not saved. A one-time routine runs one time and then pauses, so it has no end time. If it starts late, it can still run after that time. Tell the user.";
+
 export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineSchedule } }>(
   routine: Saved,
   args: DynamicRecord,
-): Saved & { limitPolicyNote?: string } {
-  return routine.trigger.schedule.kind === "once" && args.limitPolicy === "skip"
-    ? { ...routine, limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE }
-    : routine;
+): Saved & { limitPolicyNote?: string; endsAtNote?: string } {
+  if (routine.trigger.schedule.kind !== "once") return routine;
+  return {
+    ...routine,
+    ...(args.limitPolicy === "skip" ? { limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE } : {}),
+    ...(args.endsAt ? { endsAtNote: ONE_TIME_END_TIME_NOTE } : {}),
+  };
+}
+
+const ANSWERS_STAY_NOTE =
+  "answersSentTo null: answers stay in OpenBot, not chat apps. Do not claim otherwise; on create or if expected in a chat app, tell the user they can pick a chat in Send answers to in routine settings (localized; you cannot set it), unless the instruction uses openbot.messaging_post (which would double-post).";
+
+const ANSWERS_PLACE_OFF_NOTE =
+  "answersSentTo with (off): the connection of that chat is off or no longer works, so the answers do not arrive there. They stay in OpenBot until the user turns the connection on, connects it again, or selects another chat in Send answers to. Tell the user.";
+
+export type RoutineAnswerPlace =
+  | (Pick<RoutineResultDestination, "connectionName" | "placeName"> & { app: string; off: boolean })
+  | "openbot";
+
+interface RoutineAnswers {
+  answersSentTo?: string | null;
+}
+
+export function routineAnswersSentTo(place: RoutineAnswerPlace | null): RoutineAnswers {
+  if (!place) return {};
+  if (place === "openbot") return { answersSentTo: null };
+  return { answersSentTo: `${place.app}: ${place.connectionName} · ${place.placeName}${place.off ? " (off)" : ""}` };
+}
+
+export function routineAnswersNote(places: readonly (RoutineAnswerPlace | null)[]): { answersSentToNote?: string } {
+  const notes = [
+    ...(places.includes("openbot") ? [ANSWERS_STAY_NOTE] : []),
+    ...(places.some((place) => place !== null && place !== "openbot" && place.off) ? [ANSWERS_PLACE_OFF_NOTE] : []),
+  ];
+  return notes.length > 0 ? { answersSentToNote: notes.join(" ") } : {};
 }
 
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {
@@ -176,8 +233,7 @@ function hasTimezoneInsideSchedule(parsed: RoutineScheduleParse): boolean {
 
 function routineScheduleProblem(parsed: RoutineScheduleParse, timezonePlace: RoutineToolTimezonePlace): string | null {
   const problems = parsed.success
-    ? // The schema checks the format of these values; `isRoutineSchedule` also checks that they exist.
-      parsed.data.kind === "interval"
+    ? parsed.data.kind === "interval"
       ? ["schedule.anchorAt: Invalid date-time"]
       : parsed.data.kind === "once"
         ? ["schedule.date: Not a calendar date"]
@@ -201,12 +257,7 @@ export function localTimezone(): string {
   }
 }
 
-export interface OpenBotToolResponse {
-  success: boolean;
-  contentItems: Array<{ type: "inputText"; text: string }>;
-}
-
-const ROUTINE_LIST_INSTRUCTION_LIMIT = 1_000;
+const ROUTINE_LIST_INSTRUCTION_LIMIT = 250;
 
 export const ROUTINE_LIST_OMITTED_NOTE =
   "A routine with instructionLength and no instruction has a long instruction. To read or change it, call list_routines with its routineId: instruction in update_routine replaces the full saved text.";
@@ -215,21 +266,4 @@ export function routineListInstruction(instruction: string) {
   return instruction.length <= ROUTINE_LIST_INSTRUCTION_LIMIT
     ? { instruction }
     : { instructionLength: instruction.length };
-}
-
-export function openBotToolResult(value: unknown): OpenBotToolResponse {
-  return {
-    success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
-  };
-}
-
-export function openBotToolFailure(
-  message: string,
-  details?: Readonly<Record<string, number | boolean>>,
-): OpenBotToolResponse {
-  return {
-    success: false,
-    contentItems: [{ type: "inputText", text: JSON.stringify({ ...details, error: message }) }],
-  };
 }

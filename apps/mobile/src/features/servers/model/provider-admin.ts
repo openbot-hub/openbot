@@ -83,6 +83,7 @@ import {
   CUSTOM_PROVIDER_HARNESS_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
 import { CUSTOM_PROVIDER_UNREADABLE_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { LIVE_VOICE_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -134,6 +135,7 @@ import {
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { SIGN_IN_RELAY_PROVIDERS } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   cancelProviderAccountCodeLogin,
   cancelProviderCodeLogin,
@@ -149,6 +151,7 @@ import {
   getHostBackgroundCompaction,
   getHostCacheExpiryCompaction,
   getHostContextCompactionSizes,
+  getHostDefaultModel,
   getHostModelVisibility,
   getHostPromptCacheTtl,
   getHostPromptSuggestions,
@@ -157,6 +160,7 @@ import {
   getProviderApiKeyState,
   getProviderRuntimes,
   getProviderUse,
+  type HostDefaultModel,
   type HostProviderDefault,
   listCustomAgents,
   listCustomProviders,
@@ -195,7 +199,6 @@ import {
   updateCustomProvider,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { currentText } from "@/shared/lib/text";
 
 const V1_RUNTIME_PROVIDERS = ["codex", "claude", "grok", "opencode"] as const;
@@ -409,7 +412,7 @@ export function providerRuntimeBusy(row: ProviderRow): boolean {
   return row.runtime?.phase === "downloading" || row.runtime?.phase === "finishing";
 }
 
-function decodeAgentStatus(value: unknown): AgentStatus {
+export function decodeAgentStatus(value: unknown): AgentStatus {
   if (!isAgentStatus(value)) throw new Error("The host returned an invalid status.");
   return value;
 }
@@ -440,6 +443,17 @@ function compactWindowAdmin(request: TeamApiRequest, has: (capability: string) =
     set: (update: ContextCompactionSizeUpdate): Promise<ContextCompactionSizes> =>
       runTeamRequest(setHostContextCompactionSize(request, update, perProvider)),
   };
+}
+
+const withoutEffort = (saved: HostProviderDefault): HostDefaultModel => ({ ...saved, effort: null });
+
+export function readHostDefaultModel(
+  request: TeamApiRequest,
+  capabilities: readonly string[],
+): Promise<HostDefaultModel> {
+  return capabilities.includes(DEFAULT_MODEL_CAPABILITY)
+    ? runTeamRequest(getHostDefaultModel(request))
+    : runTeamRequest(getHostProviderDefault(request)).then(withoutEffort);
 }
 
 export function createProviderAdmin(request: TeamApiRequest, capabilities: readonly string[]) {
@@ -696,9 +710,9 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       : null,
     defaultProvider: has(PROVIDER_DEFAULT_CAPABILITY)
       ? {
-          read: (): Promise<HostProviderDefault> => runTeamRequest(getHostProviderDefault(request)),
-          set: (provider: AgentProviderId): Promise<HostProviderDefault> =>
-            runTeamRequest(setHostProviderDefault(request, provider, null)),
+          read: () => readHostDefaultModel(request, capabilities),
+          set: (provider: AgentProviderId): Promise<HostDefaultModel> =>
+            runTeamRequest(setHostProviderDefault(request, provider, null)).then(withoutEffort),
         }
       : null,
   };

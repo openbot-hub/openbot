@@ -10,24 +10,26 @@ import {
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   type ChannelMessage,
   type ChannelTask,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationSnapshot,
+  type ConversationSubagent,
+  conversationSubagentsText,
   isChannelHandoff,
   parseChannelCommand,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { channelFailure } from "../src/backend/channel-effects";
-import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
-import { ChannelService } from "../src/backend/channel-service";
-import type { ChannelAssignment } from "../src/backend/channel-store";
+import type { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentSummary, createChannelService, isActiveAssignment, untilDefined } from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-follow-up-budget-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
-const WAIT_MS = 5_000;
 const PARENT_CHANGED = "The parent request changed.";
+const ROUTING_PROMPT_LIMIT = 120_000;
+const CROWD = 240;
 const OPEN_WORK_RULE = "Each entry of tasks lists in accepts";
 
 interface CaseReport {
@@ -57,30 +59,17 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
+  subagentCards?: Record<string, { whileRunning: string[]; atTurnEnd: string[]; readAgain: boolean }>;
+  repairedCards?: { before: string[]; after: string[] };
   agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
+  crowdedRouting?: Record<string, { owner: string | null; error: string | null; prompt: number; listed: number }>;
   memberWork?: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
 }
 const report: Report = { cases: {}, guard: null, replacements: {}, repliesToAnotherAgent: {}, passed: false };
 
-const agent = (id: string, name: string): AgentSummary => ({
-  id,
-  name,
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "medium",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: id,
-  avatarHue: null,
-  avatarUrl: null,
-});
+const agent = (id: string, name: string) => agentSummary({ id, name });
 const lead = agent("agent-lead", "Chief of Staff");
 const writer = agent("agent-writer", "Ana");
 const reviewer = agent("agent-reviewer", "Ben");
@@ -101,23 +90,9 @@ let failingInterruptAgentId: string | null = null;
 const reportedErrors: unknown[] = [];
 let deletedAgentId: string | null = null;
 
-const active = (assignment: ChannelAssignment) =>
-  assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
-
-async function until<T>(read: () => T | undefined, what: string): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
-
 try {
   await Effect.runPromise(database.initialize());
-  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
-  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+  const { service, mailbox } = createChannelService(database, directory, {
     agents: () => [...agents, planner].filter((item) => item.id !== deletedAgentId),
     generate: (_lead, prompt) =>
       Effect.sync(() => {
@@ -126,18 +101,15 @@ try {
         duringRouting();
         return routingAnswer;
       }),
-    schedule: () => {},
     interrupt: (agentId) =>
       agentId === failingInterruptAgentId
         ? Effect.fail(channelFailure(new Error("The provider did not take the interrupt.")))
         : Effect.sync(() => {
             interrupted.push(agentId);
           }),
-    busy: () => false,
     steersWhenBusy: (agentId) => agentId === steeringAgentId,
     usageLimited: (agentId) => agentId === limitedAgentId,
     channelTurnLimit: () => 10,
-    changed: () => {},
     error: (error) => {
       if (failingInterruptAgentId === null) throw error;
       reportedErrors.push(error);
@@ -145,7 +117,12 @@ try {
   });
   channels = service;
 
-  const send = (channelId: string, text: string, replyToMessageId: string | null) =>
+  const send = (
+    channelId: string,
+    text: string,
+    replyToMessageId: string | null,
+    voiceRecordingDraftId?: string | undefined,
+  ) =>
     runCauseEffect(
       service.command(
         {
@@ -156,6 +133,7 @@ try {
           recipientAgentId: null,
           replyToMessageId,
           attachmentDraftIds: [],
+          ...(voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId }),
         },
         PERSON,
       ),
@@ -207,12 +185,12 @@ try {
         PERSON,
       ),
     );
-    const root = await until(
+    const root = await untilDefined(
       () => service.store.tasks(channelId).find((task) => task.parentTaskId === null),
       "the first request",
     );
-    const leadTurn = await until(
-      () => service.store.assignments(channelId).find((item) => item.taskId === root.id && active(item)),
+    const leadTurn = await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.taskId === root.id && isActiveAssignment(item)),
       "the lead's first turn",
     );
     return { channelId, root, leadTurn };
@@ -254,7 +232,7 @@ try {
     service.store.update(service.store.get(channelId), {
       assignments: service.store
         .assignments(channelId)
-        .filter(active)
+        .filter(isActiveAssignment)
         .map((item) => ({ ...item, state: "completed" as const })),
     });
 
@@ -283,7 +261,7 @@ try {
     assignmentCount: CHANNEL_ASSIGNMENT_LIMIT,
   });
   await send(limitStopped.channelId, "continue", null);
-  await until(
+  await untilDefined(
     () =>
       service.store
         .tasks(limitStopped.channelId)
@@ -296,7 +274,7 @@ try {
 
   const replyRoot = await withSubtasks("Reply to the lead", { assignmentCount: 3 });
   await send(replyRoot.channelId, "Please also add the pricing.", replyRoot.rootMessage.id);
-  await until(
+  await untilDefined(
     () =>
       service.store
         .tasks(replyRoot.channelId)
@@ -314,11 +292,11 @@ try {
 
   const replySubtask = await withSubtasks("Reply to a member", { assignmentCount: 5 });
   await send(replySubtask.channelId, "Make the notes shorter.", replySubtask.subtaskMessage.id);
-  await until(
+  await untilDefined(
     () =>
       service.store
         .assignments(replySubtask.channelId)
-        .find((item) => item.taskId === replySubtask.subtasks[0]?.id && active(item)),
+        .find((item) => item.taskId === replySubtask.subtasks[0]?.id && isActiveAssignment(item)),
     "the subtask to take the follow-up",
   );
   report.cases.replyToSubtask = outcome(replySubtask.channelId, replySubtask.root, [
@@ -336,7 +314,7 @@ try {
   routingAnswer = JSON.stringify({ taskId: routed.root.id });
   const routedCalls = routingCalls;
   await send(routed.channelId, "Add a pricing table too.", null);
-  const routedTasks = await until(() => {
+  const routedTasks = await untilDefined(() => {
     const tasks = service.store.tasks(routed.channelId);
     return tasks.find((task) => task.id === routed.root.id)?.state === "queued" ? tasks : undefined;
   }, "the lead to route the follow-up to the open task");
@@ -368,6 +346,7 @@ try {
     ["pause", "pausar a prospecção", "stop", true, false],
     ["correction", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["correctionInQueueMode", "na verdade, só os 5 primeiros leads", "correction", false, false],
+    ["spokenCorrection", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["newRequest", "Crie uma imagem para o Instagram", null, false, true],
   ] as const) {
     const { channelId, root, leadTurn } = await startTask(`Member work: ${name}`);
@@ -379,9 +358,20 @@ try {
     interrupted = [];
     steeringAgentId = steers ? writer.id : null;
     routingAnswer = JSON.stringify(kind ? { taskIds: [root.id], message: kind } : { agentIds: [reviewer.id] });
-    await send(channelId, text, null);
+    const [recording] =
+      name === "spokenCorrection"
+        ? await runCauseEffect(
+            mailbox.prepareImportedAttachments(
+              [],
+              [{ name: "voice-message.wav", mimeType: "audio/wav", bytes: Buffer.from("RIFF") }],
+            ),
+          )
+        : [];
+    await send(channelId, text, null, recording?.id);
     const request = service.store.messages(channelId).find((item) => item.message.text === text);
-    const tasks = await until(() => {
+    assert.equal(request?.message.voiceRecording?.mimeType, recording ? "audio/wav" : undefined);
+    assert.equal(request?.message.attachments, undefined);
+    const tasks = await untilDefined(() => {
       const stored = service.store.tasks(channelId);
       const follower = stored.find((task) => task.requestMessageId === request?.id && task.ownerAgentId !== null);
       return follower && (!joins || interrupted.length > 0) ? stored : undefined;
@@ -432,7 +422,7 @@ try {
     };
     routingAnswer = JSON.stringify(kind ? { taskIds: [part.id], message: kind } : { taskId: part.id });
     await send(refused.channelId, "pausar a prospecção", null);
-    const added = await until(
+    const added = await untilDefined(
       () => service.store.tasks(refused.channelId).find((task) => !known.has(task.id) && task.ownerAgentId !== null),
       `the lead to route the refused ${name}`,
     );
@@ -476,7 +466,7 @@ try {
     failingInterruptAgentId = failing;
     routingAnswer = JSON.stringify({ taskIds: [deletedOwnerId, ...groupWork.map((task) => task.id)], message: "stop" });
     await send(group.channelId, "parem tudo, todos vocês", null);
-    await until(
+    await untilDefined(
       () => (interrupted.length + reportedErrors.length > 1 ? true : undefined),
       "each member to get the interrupt",
     );
@@ -513,7 +503,7 @@ try {
   });
   routingAnswer = JSON.stringify({ taskIds: [runningPart.id, retryingPart.id], message: "stop" });
   await send(parts.channelId, "stop, both of you", null);
-  const stoppedParts = await until(() => {
+  const stoppedParts = await untilDefined(() => {
     const tasks = service.store.tasks(parts.channelId);
     return tasks.find((task) => task.id === parts.root.id)?.sourceMessageIds.length === 2 ? tasks : undefined;
   }, "the parent to get the stop of its two parts");
@@ -536,7 +526,7 @@ try {
   });
   routingAnswer = JSON.stringify({ taskIds: [firstOrphan.id, secondOrphan.id], message: "stop" });
   await send(orphans.channelId, "stop, both of you", null);
-  const stoppedOrphans = await until(() => {
+  const stoppedOrphans = await untilDefined(() => {
     const tasks = service.store.tasks(orphans.channelId);
     return tasks.some((task) => task.state === "paused") ? tasks : undefined;
   }, "the parts with no lead to stop");
@@ -555,24 +545,26 @@ try {
   );
   cancelAll(orphans.channelId);
 
+  const requestFromRoutine = (channelId: string, text: string) =>
+    runCauseEffect(
+      service.command(
+        {
+          type: "request",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: null,
+          requestMessageId: randomUUID(),
+          origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
+        },
+        PERSON,
+      ),
+    );
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });
   routingAnswer = JSON.stringify({ taskId: routine.root.id });
   const routineCalls = routingCalls;
-  await runCauseEffect(
-    service.command(
-      {
-        type: "request",
-        operationId: randomUUID(),
-        channelId: routine.channelId,
-        text: "Check the launch notes again.",
-        recipientAgentId: null,
-        requestMessageId: randomUUID(),
-        origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
-      },
-      PERSON,
-    ),
-  );
-  const routineTasks = await until(() => {
+  await requestFromRoutine(routine.channelId, "Check the launch notes again.");
+  const routineTasks = await untilDefined(() => {
     const tasks = service.store.tasks(routine.channelId);
     return routingCalls > routineCalls && tasks.find((task) => task.id === routine.root.id)?.state === "queued"
       ? tasks
@@ -584,6 +576,66 @@ try {
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);
+
+  const crowdedRouting: NonNullable<Report["crowdedRouting"]> = {};
+  report.crowdedRouting = crowdedRouting;
+  for (const [name, states, fromRoutine] of [
+    ["routineWithStoppedTasks", ["paused", "failed"], true],
+    ["personWithStoppedTasks", ["paused", "failed"], false],
+    ["routineWithActiveTasks", ["waiting"], true],
+    ["personWithActiveTasks", ["waiting"], false],
+  ] as const) {
+    const { channelId, root } = await startTask(`Crowded: ${name}`);
+    cancelAll(channelId);
+    const crowd = Array.from({ length: CROWD }, (_, index): ChannelTask => {
+      const id = randomUUID();
+      return {
+        ...root,
+        id,
+        rootTaskId: id,
+        requestMessageId: randomUUID(),
+        ownerAgentId: writer.id,
+        instruction: `${index} ${"Compare the orders with the stock list. ".repeat(20)}`,
+        state: states[index % states.length] ?? "paused",
+        error: "The provider stopped.",
+      };
+    });
+    service.store.update(service.store.get(channelId), { tasks: crowd });
+    const known = new Set(service.store.tasks(channelId).map((task) => task.id));
+    routingAnswer = JSON.stringify({ agentIds: [reviewer.id] });
+    routingPrompt = "";
+    const text = "Post the daily numbers.";
+    await (fromRoutine ? requestFromRoutine(channelId, text) : send(channelId, text, null));
+    const added = await untilDefined(
+      () =>
+        service.store
+          .tasks(channelId)
+          .find((task) => !known.has(task.id) && (task.ownerAgentId !== null || task.state === "paused")),
+      `the lead to route a request in a crowded channel: ${name}`,
+    );
+    const listed: string[] = routingPrompt ? offeredTasks().map((task: { id: string }) => task.id) : [];
+    crowdedRouting[name] = {
+      owner: added.ownerAgentId,
+      error: added.error,
+      prompt: routingPrompt.length,
+      listed: listed.length,
+    };
+    assert.equal(added.error, null, `Old tasks stopped a new request: ${name}.`);
+    assert.equal(added.ownerAgentId, reviewer.id, `The wrong member got the work: ${name}.`);
+    assert.ok(routingPrompt.length <= ROUTING_PROMPT_LIMIT, `The routing prompt is over its limit: ${name}.`);
+    assert.deepEqual(
+      listed,
+      states[0] === "waiting" ? crowd.slice(-listed.length).map((task) => task.id) : [],
+      `Routing did not get the newest active tasks: ${name}.`,
+    );
+    assert.equal(listed.length > 0, states[0] === "waiting");
+    assert.deepEqual(
+      service.store.tasks(channelId).filter((task) => crowd.some((item) => item.id === task.id)),
+      crowd,
+      `The request changed old tasks: ${name}.`,
+    );
+    cancelAll(channelId);
+  }
 
   const nameAnotherAgent = async (name: string, channelId: string, text: string, replyToMessageId: string) => {
     interrupted = [];
@@ -646,8 +698,11 @@ try {
     "@Ana make the notes shorter.",
     ordered.rootMessage.id,
   );
-  await until(
-    () => service.store.assignments(ordered.channelId).find((item) => item.taskId === dateCheck.id && active(item)),
+  await untilDefined(
+    () =>
+      service.store
+        .assignments(ordered.channelId)
+        .find((item) => item.taskId === dateCheck.id && isActiveAssignment(item)),
     "the first part to start",
   );
   assert.equal(orderedTasks.length, 3);
@@ -673,6 +728,42 @@ try {
   assert.equal(movedTasks.length, 1);
   assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
   settle(stopped.channelId);
+
+  for (const [name, text, state, quote, canWork, owners] of [
+    ["replyToEarlierAnswer", "Why this date?", "completed", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerOfStoppedTask", "Why this date?", "paused", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerWhileAnotherWorks", "Why this date?", "running", "answer", true, [reviewer.id, writer.id]],
+    ["replyToEarlierAnswerNamesOwner", "@Ben why this date?", "completed", "answer", true, [reviewer.id]],
+    ["replyToEarlierAnswerOfDeletedAgent", "Why this date?", "completed", "answer", false, [reviewer.id]],
+    ["replyToEarlierHandoff", "Use the new date.", "completed", "handoff", true, [reviewer.id]],
+  ] as const) {
+    const moved = await startTask(name);
+    const quoted = agentMessage(moved.channelId, moved.root.id, writer, "The launch is on Monday.");
+    if (quote === "answer") quoted.message.author = "assistant";
+    assert.equal(isChannelHandoff(quoted), quote === "handoff");
+    service.store.update(service.store.get(moved.channelId), {
+      tasks: [{ ...moved.root, ownerAgentId: reviewer.id, state }],
+      assignments: [
+        {
+          ...moved.leadTurn,
+          agentId: reviewer.id,
+          state: state === "running" ? "running" : "completed",
+          turnId: randomUUID(),
+        },
+      ],
+      messages: [quoted],
+    });
+    deletedAgentId = canWork ? null : writer.id;
+    const tasks = await nameAnotherAgent(name, moved.channelId, text, quoted.id);
+    deletedAgentId = null;
+    assert.deepEqual(
+      tasks.map((task) => task.ownerAgentId),
+      owners,
+      `The reply went to the wrong agent: ${name}.`,
+    );
+    assert.deepEqual(interrupted, [], `The reply stopped an agent: ${name}.`);
+    settle(moved.channelId);
+  }
 
   for (const [name, waiting, limited] of [
     [
@@ -807,8 +898,8 @@ try {
   const patchTask = (channelId: string, id: string, patch: Partial<ChannelTask>) =>
     service.store.update(service.store.get(channelId), { tasks: [{ ...taskById(channelId, id), ...patch }] });
   const startLead = async (channelId: string, rootId: string, turnId: string = randomUUID()) => {
-    const assignment = await until(
-      () => service.store.assignments(channelId).find((item) => item.taskId === rootId && active(item)),
+    const assignment = await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.taskId === rootId && isActiveAssignment(item)),
       "the lead's turn",
     );
     const root = taskById(channelId, rootId);
@@ -852,15 +943,15 @@ try {
   const endTurn = async (channelId: string, turnId: string, agentId: string) => {
     const { threadId } = service.store.context(channelId, agentId);
     service.event({ type: "turn-completed", agentId, threadId, turnId, status: "completed" });
-    await until(
-      () => service.store.assignments(channelId).find((item) => item.turnId === turnId && !active(item)),
+    await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.turnId === turnId && !isActiveAssignment(item)),
       "the turn to end",
     );
   };
   const finishPart = async (channelId: string, taskId: string, owner: AgentSummary) => {
     const turnId = randomUUID();
-    const assignment = await until(
-      () => service.store.assignments(channelId).find((item) => item.taskId === taskId && active(item)),
+    const assignment = await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.taskId === taskId && isActiveAssignment(item)),
       "the replacement to start",
     );
     patchTask(channelId, taskId, { state: "running" });
@@ -1123,11 +1214,11 @@ try {
   const lateResult = service.store.messages(late.channelId).find((message) => message.message.text === "LATE");
   assert.ok(lateResult);
   await send(late.channelId, "Add the price.", lateResult.id);
-  await until(
+  await untilDefined(
     () =>
       service.store
         .assignments(late.channelId)
-        .find((item) => item.taskId === late.root.id && active(item) && item.turnId === null),
+        .find((item) => item.taskId === late.root.id && isActiveAssignment(item) && item.turnId === null),
     "the follow-up to wait for its turn",
   );
   captureLate();
@@ -1140,8 +1231,11 @@ try {
     ),
   );
   await send(late.channelId, "Add the date.", late.root.requestMessageId);
-  await until(
-    () => service.store.assignments(late.channelId).find((item) => item.taskId === late.root.id && active(item)),
+  await untilDefined(
+    () =>
+      service.store
+        .assignments(late.channelId)
+        .find((item) => item.taskId === late.root.id && isActiveAssignment(item)),
     "the second follow-up to wait for its turn",
   );
   captureLate();
@@ -1240,6 +1334,106 @@ try {
     },
   });
 
+  const subagent = (id: string, status: "running" | "completed"): ConversationSubagent => ({
+    id,
+    title: id,
+    agentType: null,
+    prompt: null,
+    status,
+    startedAt: new Date(0).toISOString(),
+    endedAt: status === "running" ? null : new Date(60_000).toISOString(),
+    steps: [],
+    error: null,
+  });
+  const subagentCards = (channelId: string) =>
+    service.store
+      .messages(channelId)
+      .flatMap(({ message }) =>
+        message.subagents ? [message.subagents.map(({ id, status }) => `${id} ${status}`).join(", ")] : [],
+      );
+  const steerSubagents = async (name: string, followUps: number, later: readonly string[], joins = true) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const { threadId } = service.store.context(channelId, lead.id);
+    const show = (subagents: ConversationSubagent[], running = true) =>
+      service.event({
+        type: "conversation",
+        snapshot: {
+          agentId: lead.id,
+          threadId,
+          activeTurnId: running ? turnId : null,
+          revision: 1,
+          messages: [
+            {
+              id: `${turnId}:subagents`,
+              turnId,
+              author: "assistant",
+              text: conversationSubagentsText(subagents),
+              createdAt: new Date().toISOString(),
+              status: "completed",
+              itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+              subagents,
+            },
+          ],
+        },
+      });
+    show([subagent("first", "running")]);
+    for (let count = 0; count < followUps; count += 1) {
+      await send(channelId, "Keep it short.", root.requestMessageId);
+      if (joins) await startLead(channelId, root.id, turnId);
+      show([{ ...subagent("first", "running"), background: true }]);
+    }
+    const changes = service.store.completedMessageChanges(channelId);
+    const ids = ["first", ...later];
+    show(ids.map((id) => subagent(id, "running")));
+    const whileRunning = subagentCards(channelId);
+    show(
+      ids.map((id) => subagent(id, "completed")),
+      false,
+    );
+    const readAgain = service.store.completedMessageChanges(channelId) !== changes;
+    settle(channelId);
+    return { channelId, cards: { whileRunning, atTurnEnd: subagentCards(channelId), readAgain } };
+  };
+  const oneFollowUp = await steerSubagents("A subagent and a follow-up", 1, []);
+  report.subagentCards = {
+    oneFollowUp: oneFollowUp.cards,
+    twoFollowUps: (await steerSubagents("A subagent and two follow-ups", 2, [])).cards,
+    laterSubagent: (await steerSubagents("A later subagent", 1, ["second"])).cards,
+    followUpWaits: (await steerSubagents("A follow-up that waits for its own turn", 1, [], false)).cards,
+  };
+  const oneCard = { whileRunning: ["first running"], atTurnEnd: ["first completed"], readAgain: false };
+  assert.deepEqual(report.subagentCards, {
+    oneFollowUp: oneCard,
+    twoFollowUps: oneCard,
+    laterSubagent: {
+      whileRunning: ["first running, second running"],
+      atTurnEnd: ["first completed, second completed"],
+      readAgain: false,
+    },
+    followUpWaits: oneCard,
+  });
+
+  const { channelId: stuckChannelId } = oneFollowUp;
+  const shownCard = service.store.messages(stuckChannelId).find(({ message }) => message.subagents);
+  assert.ok(shownCard);
+  const stuckSubagents = [subagent("first", "running")];
+  const stuck = (id: string): ChannelMessage => ({
+    ...shownCard,
+    id,
+    message: { ...shownCard.message, subagents: stuckSubagents },
+  });
+  service.store.update(service.store.get(stuckChannelId), {
+    messages: [stuck(shownCard.id), stuck(`${shownCard.id}-revision-1`)],
+  });
+  const before = subagentCards(stuckChannelId);
+  await runCauseEffect(service.recover());
+  report.repairedCards = { before, after: subagentCards(stuckChannelId) };
+  assert.deepEqual(report.repairedCards, {
+    before: ["first running", "first running"],
+    after: ["first stopped", "first stopped"],
+  });
+
   const returns = new ChannelRequestReturns(service, mailbox, {
     agentExists: (agentId) => agentId !== deletedAgentId,
     taskOpen: () => false,
@@ -1280,7 +1474,7 @@ try {
     const join = async (sender: AgentSummary, text: string) => {
       routingAnswer = JSON.stringify({ taskId });
       const request = await handoff(sender, text, []);
-      await until(
+      await untilDefined(
         () => (taskById(channelId, taskId).requestMessageId === request.id ? true : undefined),
         `the join of ${text}`,
       );

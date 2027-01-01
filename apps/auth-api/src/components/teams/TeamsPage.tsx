@@ -11,6 +11,7 @@ import { SiteHeader } from "../landing/SiteHeader";
 import { useSitePath } from "../landing/SiteText";
 import { ButtonLink } from "../ui/button";
 import type { TeamsPageText } from "./teams-page-text";
+import "./TeamsPage.css";
 
 const AgentAvatar = lazy(() =>
   import("@openbot/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),
@@ -350,7 +351,7 @@ function AudienceMarquee(props: { text: TeamsPageText["audience"] }) {
         <h2 id="teams-audience-title">{props.text.heading}</h2>
       </header>
       <div class="teams-marquee">
-        <ul class="landing-visually-hidden">
+        <ul class="sr-only">
           <For each={props.text.items}>{(item) => <li>{item}</li>}</For>
         </ul>
         <For each={MARQUEE_ROWS}>

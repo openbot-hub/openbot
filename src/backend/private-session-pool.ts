@@ -39,6 +39,7 @@ async function requireNoCookies(target: Session): Promise<void> {
 }
 
 const WIPE_STEPS: ReadonlyArray<(target: Session) => Promise<void>> = [
+  (target) => target.setProxy({ mode: "system" }),
   (target) => target.closeAllConnections(),
   (target) => target.clearData(),
   (target) => target.clearStorageData(),

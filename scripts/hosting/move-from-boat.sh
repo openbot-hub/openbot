@@ -44,7 +44,8 @@ for cache in "${BROWSER_CACHES[@]}"; do
     "--exclude=./home/$SERVICE_USER/.config/OpenBot/Partitions/*/$cache")
 done
 MANAGED_PROVIDERS="codex claude grok opencode antigravity cursor cline kimi devin copilot mistral pi muse"
-EXCLUDED+=("--exclude=./home/$SERVICE_USER/.config/OpenBot/provider-runtimes/.downloads")
+EXCLUDED+=("--exclude=./home/$SERVICE_USER/.config/OpenBot/provider-runtimes/.downloads"
+  "--exclude=./home/$SERVICE_USER/.config/OpenBot/kept-data")
 for provider in $MANAGED_PROVIDERS; do
   EXCLUDED+=("--exclude=./home/$SERVICE_USER/.config/OpenBot/provider-runtimes/$provider")
 done
@@ -1446,12 +1447,12 @@ install_staged_release() {
 
 install_newest_release() {
   [ -x "$UPDATER" ] || fail "This machine has no OpenBot updater. Nothing was restored."
-  "$UPDATER" stage || echo "The newest OpenBot release was not staged. The restore uses OpenBot $(installed_version)." >&2
+  "$UPDATER" stage --requested || echo "The newest OpenBot release was not staged. This machine uses OpenBot $(installed_version)." >&2
   install_staged_release
 }
 
 update() {
-  [ "$#" -eq 0 ] || fail "usage: $0 update"
+  [ "$#" -eq 0 ] || [ "$*" = --requested ] || fail "usage: $0 update [--requested]"
   is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a free pool machine."
   if [ -n "$(live_copy)" ]; then
@@ -1462,7 +1463,7 @@ update() {
   [ ! -e "$USER_HOME/.config/OpenBot" ] && [ ! -e "$KEYRING_HOME/keyrings" ] && [ ! -e "$KEYRING_BACKUP" ] &&
     [ ! -e "$IMPORT_STATE" ] || fail "This machine has the data of a server. Do not update it here."
   flock -n "$UPDATER_LOCK" true || fail "The OpenBot updater runs. Try again later."
-  install_staged_release
+  if [ "${1:-}" = --requested ]; then install_newest_release; else install_staged_release; fi
 }
 
 restore() {
@@ -1513,5 +1514,5 @@ case $command in
   start) start "$@" ;;
   resume) resume "$@" ;;
   discard) discard "$@" ;;
-  *) fail "usage: $0 prepare|upgrade|update|offer|withdraw|packages|install-packages|export|export-live|export-rest|import|import-live|restore|start|resume|discard (the top of this file has the arguments)" ;;
+  *) fail "usage: $0 prepare|upgrade|update|offer|withdraw|packages|install-packages|export|export-live|export-rest|import|import-live|restore|start|resume|discard" ;;
 esac

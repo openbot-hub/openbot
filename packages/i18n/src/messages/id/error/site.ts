@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ Astro harus berupa direktori nyata.",
   "error.site.astroDistOutside": "dist/ Astro harus tetap berada di dalam direktori proyek.",
   "error.site.directoryOutsideRoot": "Direktori situs harus tetap berada di dalam direktori utama sumber.",
-  "error.site.siteTooLarge": "Ukuran situs melebihi batas 10 MB.",
+  "error.site.siteTooLarge": "Ukuran situs melebihi batas 25 MB.",
   "error.site.missingIndex": "Direktori utama situs harus berisi index.html.",
   "error.site.symlink": "Tautan simbolis tidak diizinkan: {name}",
   "error.site.unsupportedEntry": "Entri situs tidak didukung: {name}",
@@ -26,7 +26,7 @@ export const messages = {
   "error.site.secretFile": "Kredensial, kunci pribadi, dan kode sumber server tidak diizinkan: {path}",
   "error.site.fileType": "Jenis file ini tidak diizinkan: {path}",
   "error.site.fileOutsideRoot": "File situs harus tetap berada di dalam direktori utama sumber: {path}",
-  "error.site.fileTooLarge": "Ukuran file melebihi batas 10 MB: {path}",
+  "error.site.fileTooLarge": "Ukuran file melebihi batas 25 MB: {path}",
   "error.site.uploadReleased":
     "OpenBot telah membebaskan slot situs. Saat Anda menerbitkan lagi, unggahan akan dimulai dari awal. {reason}",
   "error.site.uploadUnconfirmed":
@@ -39,8 +39,8 @@ export const messages = {
     other:
       "Server ini telah mencapai batas {count} situs aktif. Untuk memublikasikan situs lain, hapus satu situs atau gunakan server cloud dengan paket yang menyediakan lebih banyak situs.",
   },
-  "error.site.sharedLimit":
-    "Server tanpa paket di akun Anda berbagi kuota situs aktif dan seluruh kuota sudah digunakan. Untuk memublikasikan situs di sini, hapus satu situs di salah satu server tersebut, tambahkan pengguna ke lisensi Anda, atau gunakan server cloud dengan paket yang menyediakan lebih banyak situs.",
+  "error.site.sharedLimitLicensed":
+    "Server tanpa paket di akun Anda berbagi kuota situs aktif dan seluruh kuota sudah digunakan. Untuk memublikasikan situs di sini, hapus satu situs di salah satu server tersebut atau gunakan server cloud dengan paket yang menyediakan lebih banyak situs.",
   "error.site.accountLimit":
     "Akun Anda telah mencapai batas {count} situs aktif di seluruh servernya. Untuk memublikasikan situs lain, hapus satu situs.",
   "error.site.unlinkedLimit": {

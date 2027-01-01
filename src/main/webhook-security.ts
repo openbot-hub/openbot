@@ -32,7 +32,6 @@ export interface WebhookSignatureInput {
   timestamp: string;
   deliveryId: string;
   body: Uint8Array;
-  nowMs?: number;
 }
 
 function fail(code: WebhookSecurityError["code"]): never {
@@ -55,8 +54,7 @@ function verifySenderInput(input: WebhookSignatureInput): void {
 
 function verifyWebhookInput(input: WebhookSignatureInput): void {
   verifySenderInput(input);
-  if (Math.abs(Number(input.timestamp) * 1000 - (input.nowMs ?? Date.now())) > WEBHOOK_MAX_CLOCK_SKEW_MS)
-    fail("stale_timestamp");
+  if (Math.abs(Number(input.timestamp) * 1000 - Date.now()) > WEBHOOK_MAX_CLOCK_SKEW_MS) fail("stale_timestamp");
 }
 
 export function verifyWebhookSignature(secret: string, input: WebhookSignatureInput, signature: string): void {
@@ -67,15 +65,18 @@ export function verifyWebhookSignature(secret: string, input: WebhookSignatureIn
   if (!timingSafeEqual(expected, supplied)) fail("invalid_signature");
 }
 
+function isBase64Of(key: Buffer, encoded: string): boolean {
+  const base64 = key.toString("base64");
+  const base64UrlWithPadding = base64.replaceAll("+", "-").replaceAll("/", "_");
+  return [base64, base64UrlWithPadding].some((text) => encoded === text || encoded === text.replace(/=+$/, ""));
+}
+
 function standardWebhookKeys(secret: string): Buffer[] {
   const keys = [Buffer.from(secret, "utf8")];
   if (secret.startsWith(STANDARD_WEBHOOK_SECRET_PREFIX)) {
     const encoded = secret.slice(STANDARD_WEBHOOK_SECRET_PREFIX.length);
-    for (const encoding of ["base64", "base64url"] as const) {
-      const decoded = Buffer.from(encoded, encoding);
-      if (decoded.byteLength >= STANDARD_WEBHOOK_MINIMUM_KEY_BYTES && decoded.toString(encoding) === encoded)
-        keys.push(decoded);
-    }
+    const decoded = Buffer.from(encoded, "base64");
+    if (decoded.byteLength >= STANDARD_WEBHOOK_MINIMUM_KEY_BYTES && isBase64Of(decoded, encoded)) keys.push(decoded);
   }
   return keys;
 }
@@ -102,4 +103,12 @@ export function verifyWebhookUrlToken(secret: string, input: WebhookSignatureInp
   verifySenderInput(input);
   if (!WEBHOOK_URL_TOKEN_PATTERN.test(token)) fail("invalid_signature");
   if (!timingSafeEqual(Buffer.from(webhookUrlToken(secret)), Buffer.from(token))) fail("invalid_signature");
+}
+
+export function verifyNotionWebhookSignature(secret: string, input: WebhookSignatureInput, signature: string): void {
+  verifySenderInput(input);
+  if (!WEBHOOK_SIGNATURE_PATTERN.test(signature)) fail("invalid_signature");
+  const expected = createHmac("sha256", secret).update(input.body).digest();
+  const supplied = Buffer.from(signature.slice(WEBHOOK_SIGNATURE_PREFIX.length), "hex");
+  if (!timingSafeEqual(expected, supplied)) fail("invalid_signature");
 }

@@ -25,7 +25,7 @@ export interface BrowserProxyChoice {
   profileIds: readonly string[];
 }
 
-function useBrowserComputerName() {
+export function useBrowserComputerName() {
   const { t } = useText();
   return (computer: Pick<BrowserProxyComputer, "mine" | "name">) => {
     if (computer.mine) return t("mobile.server.browserProxies.yourComputer");
@@ -97,7 +97,7 @@ export function useServerBrowserProxies(serverId: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey, exact: true }),
       queryClient.invalidateQueries({ queryKey: queryKeys.serverBrowserProfiles(queryScope, serverId), exact: true }),
-    ]).catch(() => undefined);
+    ]);
   }
 
   return {
