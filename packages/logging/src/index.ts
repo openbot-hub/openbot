@@ -33,6 +33,9 @@ const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/?#@[\]"'<>]{0,256}:)[^
 const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/giu;
 const SECRET_KEY = new RegExp(`^(?:${SECRET_LABEL}|keys?)$`, "iu");
 
+const CODE_MARK_OR_LINE_END = /`+|\n/gu;
+const CLOSING_CODE_MARK = /(?<!`)(`+)[*_~.:!?]*$/u;
+
 const JSON_BARE_KEY = /("keys?"\s*:\s*)(\[redacted\]|"[^"]*"|'[^']*'|[^\s,;)}\]]+)/giu;
 
 const HEADER_KEY = /^headers$/iu;
@@ -669,8 +672,7 @@ function redactKeyFormatsAfterLabels(value: string): string {
 }
 
 function applyTextRules(value: string, emails: boolean): string {
-  const labeled = redactKeyFormatsBeforeLabels(value)
-    .replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue)
+  const labeled = redactAssignments(redactKeyFormatsBeforeLabels(value))
     .replace(JSON_BARE_KEY, redactAssignedValue)
     .replace(QUERY_SECRET, "$1[redacted]");
   const redacted = redactKeyFormatsAfterLabels(labeled);
@@ -850,6 +852,24 @@ function findBalancedEnd(value: string, start: number): number {
     }
   }
   return -1;
+}
+
+function redactAssignments(text: string): string {
+  if (!text.includes("`")) return text.replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue);
+  const marks = text.matchAll(CODE_MARK_OR_LINE_END);
+  let mark = marks.next();
+  let open = "";
+  return text.replace(CREDENTIAL_ASSIGNMENT, (match: string, label: string, value: string, offset: number) => {
+    while (!mark.done && mark.value.index < offset) {
+      const [found] = mark.value;
+      if (found === "\n" || found === open) open = "";
+      else if (open === "") open = found;
+      mark = marks.next();
+    }
+    const closing = open === "" ? null : CLOSING_CODE_MARK.exec(value);
+    if (closing?.[1] !== open) return redactAssignedValue(match, label, value);
+    return closing.index === 0 ? match : `${label}[redacted]${closing[0]}`;
+  });
 }
 
 function redactAssignedValue(_match: string, label: string, value: string): string {

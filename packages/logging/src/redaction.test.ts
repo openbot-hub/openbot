@@ -249,6 +249,42 @@ describe("redactText", () => {
     expect(redactText("Basic authentication unavailable")).toBe("Basic authentication unavailable");
   });
 
+  it.each([
+    ["Send `Authorization: Bearer` with no secret", "Send `Authorization: [redacted]` with no secret"],
+    ["Use **`X-Api-Key: <key>`**, then send", "Use **`X-Api-Key: [redacted]`**, then send"],
+    ["Use ``password: hunter2``.", "Use ``password: [redacted]``."],
+    ["Set `a` and `token: abc`: done", "Set `a` and `token: [redacted]`: done"],
+    ["The `Authorization:` header", "The `Authorization:` header"],
+  ])("keeps the closing mark of inline code in %s", (text, expected) => {
+    for (const mask of [redactText, redactSecrets]) {
+      expect(mask(text)).toBe(expected);
+      expect(mask(expected)).toBe(expected);
+    }
+  });
+
+  it.each([
+    ["a backtick inside a value in inline code", "`password: hun`ter2` now", "`password: [redacted]` now"],
+    ["text after the last backtick", "`password: hun`ter2 now", "`password: [redacted] now"],
+    ["a backtick at the end of a value outside inline code", "password: hunter2` now", "password: [redacted] now"],
+    ["a mark that was opened on another line", "a ` b\npassword: hunter2` now", "a ` b\npassword: [redacted] now"],
+    ["a value between closed marks", "`a` password: hunter2` now", "`a` password: [redacted] now"],
+  ])("still masks %s", (_, text, expected) => {
+    expect(redactText(text)).toBe(expected);
+  });
+
+  it("still masks a saved secret and a known key format in inline code", () => {
+    const key = `ghp_${run64(36)}`;
+    replaceSecretValueGroup("test-inline-code", [{ values: ["Bearer-saved-7431"] }]);
+    try {
+      for (const mask of [redactText, redactSecrets, redactPostText]) {
+        expect(mask("`Authorization: Bearer-saved-7431` now")).toBe("`Authorization: [redacted]` now");
+        expect(mask(`\`X-Api-Key: ${key}\` now`)).toBe("`X-Api-Key: [redacted]` now");
+      }
+    } finally {
+      replaceSecretValueGroup("test-inline-code", []);
+    }
+  });
+
   it("leaves an already redacted line unchanged when it passes through twice", () => {
     const once = redactText('{"password":"hunter2"}');
     expect(redactText(once)).toBe(once);
