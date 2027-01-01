@@ -130,6 +130,7 @@ export const ServerConnection = memo(function ServerConnection({
   const resuming = useRef(false);
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const resumeOnReturn = useRef(false);
+  const signedIn = useRef(false);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const endResume = useCallback(() => {
@@ -203,6 +204,7 @@ export const ServerConnection = memo(function ServerConnection({
   const handleConnectionUpdate = useCallback(
     (update: RemoteTeamConnectionUpdate) => {
       if (update.hostId !== hostId) return;
+      signedIn.current = update.state === "online";
       sync.connection(hostId, update);
       supportLog.add(
         update.state === "offline" ? "warn" : "info",
@@ -234,7 +236,10 @@ export const ServerConnection = memo(function ServerConnection({
     },
     [sync, hostId],
   );
-  const handleNewPage = useCallback(() => sync.transportReset(hostId), [sync, hostId]);
+  const handleNewPage = useCallback(() => {
+    signedIn.current = false;
+    sync.transportReset(hostId);
+  }, [sync, hostId]);
   useEffect(() => sync.setActive(hostId, active), [sync, hostId, active]);
 
   const nativeActive = useRef(false);
@@ -332,6 +337,7 @@ export const ServerConnection = memo(function ServerConnection({
     const previous = shownClient.current;
     shownClient.current = current;
     if (!previous || previous === current) return;
+    signedIn.current = false;
     supportLog.add("info", "connection", `${hostId} transport ${nativeClient ? "native" : "web view"}`);
     sync.transportReset(hostId);
     clearTimeout(resumeTimer.current);
@@ -444,7 +450,8 @@ export const ServerConnection = memo(function ServerConnection({
       generation.current += 1;
       analytics.background();
       inactiveSince.current ??= Date.now();
-      resumeOnReturn.current ||= resuming.current || lastStatus.current?.status.phase === "online";
+      const phase = lastStatus.current?.status.phase;
+      resumeOnReturn.current ||= resuming.current || phase === "online" || (phase === "connecting" && signedIn.current);
       clearTimeout(resumeTimer.current);
       resumeTimer.current = undefined;
       resuming.current = false;
@@ -455,7 +462,10 @@ export const ServerConnection = memo(function ServerConnection({
         const last = lastStatus.current;
         if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, true);
       }
-      if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
+      if (Date.now() - inactiveSince.current >= lostAfterMs.current) {
+        if (resuming.current) controller.current?.resetBackoff();
+        controller.current?.offline();
+      }
       inactiveSince.current = null;
     }
     controller.current?.setActive(active && !reconnectHold.held());

@@ -180,13 +180,13 @@ zero when a connection fails. The phone also keeps the Signal home URL of each s
 its last `ready` (`apps/mobile/src/features/workspace/model/signal-homes.ts`, no token), so the first
 connection after an app start opens its socket early too. When the ticket names a different home,
 the early socket closes. Sign-out, session expiry and server removal delete the URLs. A server that was
-Online when the app left keeps its Online look during the first attempt after the return, for up to
-5 s (`QUIET_RESUME_MS` in `server-connection.tsx`): the server is `resuming`, `showsOnline` is
-true, and no reconnect status, faded avatars or faded chat show. A workspace request to a resuming
+Online when the app left, or that was signed in and still loading its data, keeps its Online look
+during the first attempt after the return, for up to 5 s (`QUIET_RESUME_MS` in
+`server-connection.tsx`): the server is `resuming`, `showsOnline` is true, and no reconnect status, faded avatars or faded chat show. A workspace request to a resuming
 server waits for Online instead of failing; it fails when an attempt fails, when the app leaves, or
 when the server goes. The outbox, the queue, history reloads and the browser view still read the
 live `state`. A failed attempt, a cooldown, a protocol stop or the end of the 5 s shows the normal
-reconnect status. A server that was not Online when the app left shows its status at once. Canceled reads
+reconnect status. Any other server shows its status at once. Canceled reads
 and event resets request data synchronization without showing a reconnect on a healthy connection. Invite selection and manual refresh reuse the same controller. A transient RTC
 disconnected state has a 15-second recovery window, including on resume; failed or closed states
 drive recovery immediately. Signal's `rate_limited`, or a close with code 1008 and no error frame,
