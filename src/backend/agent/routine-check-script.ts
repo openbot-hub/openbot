@@ -14,6 +14,12 @@ import {
   type SpawnTarget,
 } from "../process-confinement";
 import { windowsPowerShellFolder, windowsPowerShellPathEnv } from "../windows-powershell-path";
+import {
+  type DashboardPageCapabilities,
+  type MintedDashboardPageCapability,
+  PAGE_CAPABILITY_SOCKET_ENV,
+  PAGE_CAPABILITY_TOKEN_ENV,
+} from "./dashboard-page-capability";
 import { workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const ROUTINE_CHECK_SCRIPT_FOLDER = "scripts";
@@ -69,6 +75,8 @@ export interface RoutineCheckScriptRun {
   routineId: string;
   scheduledFor: string;
   redact?: (text: string) => string;
+  /** In-host page capability service; when present, a page owner gets one-run credentials. */
+  pageCapabilities?: DashboardPageCapabilities | null | undefined;
 }
 
 export type RoutineCheckScriptResult =
@@ -268,6 +276,7 @@ export function routineCheckScriptEnvironment(
   run: RoutineCheckScriptRun,
   source: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
+  pageCapability?: MintedDashboardPageCapability | null,
 ): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const name of PASSED_ENVIRONMENT) {
@@ -281,6 +290,12 @@ export function routineCheckScriptEnvironment(
     OPENBOT_AGENT_ID: run.agent.id,
     OPENBOT_ROUTINE_ID: run.routineId,
     OPENBOT_ROUTINE_SCHEDULED_FOR: run.scheduledFor,
+    ...(pageCapability === undefined || pageCapability === null
+      ? {}
+      : {
+          [PAGE_CAPABILITY_SOCKET_ENV]: pageCapability.socketPath,
+          [PAGE_CAPABILITY_TOKEN_ENV]: pageCapability.token,
+        }),
   };
 }
 
@@ -353,25 +368,57 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
     return failed;
   }
   yield* restoreRunPermission(run, script).pipe(Effect.ignore);
-  return yield* runTarget(target, run.agent.workspacePath, routineCheckScriptEnvironment(run)).pipe(
-    Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
-    Effect.catch((failure) =>
-      Effect.sync((): RoutineCheckScriptResult => {
-        const reason = describeCheckScriptFailure(failure.error, redact);
-        logger.warn("The routine check script failed. The agent wakes.", {
+  const execute = (pageCapability?: MintedDashboardPageCapability) =>
+    runTarget(
+      target,
+      run.agent.workspacePath,
+      routineCheckScriptEnvironment(run, process.env, process.platform, pageCapability),
+    ).pipe(
+      Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
+      Effect.catch((failure) =>
+        Effect.sync((): RoutineCheckScriptResult => {
+          const reason = describeCheckScriptFailure(failure.error, redact);
+          logger.warn("The routine check script failed. The agent wakes.", {
+            agentId: run.agent.id,
+            routineId: run.routineId,
+            reason,
+          });
+          const rawDetail = failure.stderr.trim().length > 0 ? failure.stderr : failure.stdout;
+          const bounded = boundCheckScriptOutput(rawDetail, ROUTINE_CHECK_SCRIPT_FAILURE_CHARS, redact);
+          return {
+            kind: "failed",
+            scriptName: run.checkScript,
+            reason,
+            ...(bounded ? { output: bounded.output, ...(bounded.truncated ? { truncated: true } : {}) } : {}),
+          };
+        }),
+      ),
+    );
+  const pageCapabilities = run.pageCapabilities ?? null;
+  if (pageCapabilities?.hasPages(run.agent.id)) {
+    const minted = yield* Effect.tryPromise({
+      try: () =>
+        pageCapabilities.mint({
           agentId: run.agent.id,
           routineId: run.routineId,
-          reason,
-        });
-        const rawDetail = failure.stderr.trim().length > 0 ? failure.stderr : failure.stdout;
-        const bounded = boundCheckScriptOutput(rawDetail, ROUTINE_CHECK_SCRIPT_FAILURE_CHARS, redact);
-        return {
-          kind: "failed",
-          scriptName: run.checkScript,
-          reason,
-          ...(bounded ? { output: bounded.output, ...(bounded.truncated ? { truncated: true } : {}) } : {}),
-        };
-      }),
-    ),
-  );
+          scheduledFor: run.scheduledFor,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn("Could not mint the dashboard page capability for the routine check. The agent wakes.", {
+            agentId: run.agent.id,
+            routineId: run.routineId,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+          return null;
+        }),
+      ),
+    );
+    if (minted !== null) {
+      return yield* execute(minted).pipe(Effect.ensuring(Effect.sync(() => pageCapabilities.revoke(minted.token))));
+    }
+  }
+  return yield* execute();
 });

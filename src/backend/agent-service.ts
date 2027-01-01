@@ -368,6 +368,7 @@ import {
 } from "./agent/credit-media-tools";
 import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } from "./agent/custom-endpoints";
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
+import { DashboardPageCapabilityHost } from "./agent/dashboard-page-capability";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
 import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
@@ -1242,6 +1243,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
+  readonly #pageCapabilities: DashboardPageCapabilityHost;
   readonly #customWidgets: AgentCustomWidgets | null;
   readonly #studioShare: StudioShareHost | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
@@ -1465,6 +1467,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#libraryFolders = libraryFolders;
     this.#dashboard = dashboard;
     this.#dashboardPages = dashboardPages;
+    this.#pageCapabilities = new DashboardPageCapabilityHost({
+      pages: dashboardPages,
+      workspaceFor: (agentId) => this.#store.get(agentId)?.workspacePath,
+    });
     this.#customWidgets = customWidgets;
     this.#studioShare = studioShare;
     this.#profileSave = new ProfileSave(store, {
@@ -1903,6 +1909,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             checkScript,
             routineId: run.routineId,
             scheduledFor: run.scheduledFor,
+            pageCapabilities: this.#pageCapabilities,
             redact: (text) => this.#mcp.redactForAgent(text),
           });
         },
@@ -11447,6 +11454,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#geminiLive.dispose();
     this.#layeredVoice.dispose();
     this.#routineTimer.dispose();
+    yield* Effect.promise(() => this.#pageCapabilities.close()).pipe(Effect.ignore);
     yield* this.#memoryHold.dispose();
     this.#hostedSites.dispose();
     this.#compaction.dispose();
