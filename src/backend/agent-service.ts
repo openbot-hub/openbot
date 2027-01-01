@@ -8454,7 +8454,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return (
       account?.state === "checking" &&
       !this.#providers.accountRemoving(choice.provider, account.id) &&
-      !this.#providers.accountPool(choice.provider)?.leftOut.includes(account.id) &&
       !this.#usageLimitHolds(choice, agentId) &&
       !this.#waitsForConnection(choice, agentId)
     );

@@ -1561,8 +1561,8 @@ try {
     JSON.stringify(keptDuringCheck),
   );
   pass(
-    "An account outside the pool does not keep an agent during its check",
-    isDeepStrictEqual(leftOutDuringCheck, { ranOn: "default", account: null, pin: null }),
+    "An agent also keeps its named account during the check when the pool leaves that account out",
+    isDeepStrictEqual(leftOutDuringCheck, { ranOn: "second", account: second.id, pin: second.id }),
     JSON.stringify(leftOutDuringCheck),
   );
   await callTool("give the account to the pool after the checks", coordinator.id, "update_profile", {

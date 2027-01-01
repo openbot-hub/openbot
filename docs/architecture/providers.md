@@ -4251,8 +4251,9 @@ below 100% has room. An agent that keeps its pinned account has room only when t
 An account that an agent names with `update_profile` or `create_agent` is the agent's `pinnedAccountId`, and the
 pool does not move the agent while that account is ready. The account also keeps the agent while its check runs,
 for example after a start, so a message in that time goes to it at once (`AgentService.#accountCheckRuns`, #46954).
-A usage limit, a failed check, a sign-out, or an account outside the pool lets the pool move the agent, and the move
-ends the pin. A choice of a person in the app makes no pin, because the app shows the pool as one choice.
+This is also true for a pinned account that the pool leaves out. A usage limit, a failed check or a sign-out lets the
+pool move the agent, and the move ends the pin. A choice of a person in the app makes no pin, because the app shows
+the pool as one choice.
 
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning
