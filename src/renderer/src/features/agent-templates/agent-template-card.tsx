@@ -7,10 +7,11 @@ import { loadSvg } from "../../avatar-canvas";
 import type { CardArt } from "./card-art";
 import { loadFeltCardArt } from "./felt-card-art";
 import { loadFlatCardArt } from "./flat-card-art";
+import { loadGlowCardArt } from "./glow-card-art";
 
 const { width: WIDTH, height: HEIGHT } = AGENT_TEMPLATE_CARD;
 const BODY = { y: 60, size: 510 };
-const SHADOW = { width: 250, height: 22, opacity: 0.32, blur: 10 };
+const SHADOW = { x: 175, width: 250, height: 22, opacity: 0.32, blur: 10 };
 const COLUMN = { x: 620, width: 520, centre: 300, bottom: 482 };
 const NAME = { size: 72, lineHeight: 76, letterSpacing: -1.4, maxLines: 2, minSize: 52 };
 const ROLE = { size: 27, lineHeight: 36, width: 500, maxLines: 2, gap: 32 };
@@ -46,7 +47,11 @@ export async function renderAgentTemplateCard(preview: AgentTemplatePreview): Pr
 function loadCardArt(preview: AgentTemplatePreview): Promise<CardArt> {
   const avatarColor = preview.avatarColor ?? null;
   const profile = bloubAvatarProfile(preview.avatarSeed, preview.avatarHue, avatarColor);
-  if (avatarStyleForSeed(preview.avatarSeed) === "flat") {
+  const style = avatarStyleForSeed(preview.avatarSeed);
+  if (style === "glow") {
+    return loadGlowCardArt(profile, { avatarSeed: preview.avatarSeed, avatarHue: preview.avatarHue, avatarColor });
+  }
+  if (style === "flat") {
     return loadFlatCardArt(profile, { seed: preview.avatarSeed, hue: preview.avatarHue, color: avatarColor });
   }
   return loadFeltCardArt(profile);
@@ -60,7 +65,6 @@ function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement): 
 }
 
 function drawContactShadow(context: CanvasRenderingContext2D, art: CardArt): void {
-  const { shadowX, shadowY } = art.placement;
   context.save();
   context.globalCompositeOperation = "multiply";
   context.globalAlpha = SHADOW.opacity;
@@ -68,8 +72,8 @@ function drawContactShadow(context: CanvasRenderingContext2D, art: CardArt): voi
   context.fillStyle = art.shadowColor;
   context.beginPath();
   context.ellipse(
-    shadowX + SHADOW.width / 2,
-    shadowY + SHADOW.height / 2,
+    SHADOW.x + SHADOW.width / 2,
+    art.placement.shadowY + SHADOW.height / 2,
     SHADOW.width / 2,
     SHADOW.height / 2,
     0,
@@ -118,8 +122,6 @@ function drawColumn(context: CanvasRenderingContext2D, preview: AgentTemplatePre
   }
   y += BYLINE.gap;
   drawByline(context, x, y, mark);
-  context.textAlign = "start";
-  context.textBaseline = "alphabetic";
 }
 
 function drawByline(context: CanvasRenderingContext2D, x: number, y: number, mark: HTMLImageElement): void {

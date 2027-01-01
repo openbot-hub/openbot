@@ -1,6 +1,10 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { ComposerApp } from "@openbot/ui/data";
-import { connectorNeedsAgent, connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
+import {
+  connectorNeedsAgent,
+  connectorShowsCode,
+  connectorSummary,
+} from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
 import type { MarketplaceSuggestionState } from "@openbot/ui/features/conversation/MarketplaceSuggestionCard";
@@ -35,6 +39,7 @@ export function connectorConnectState(entry: ConnectorEntry, t: TextValue["t"]):
   if (entry.access !== "available") return "unavailable";
   if (entry.controller.busy()) return "busy";
   if (connectorNeedsAgent(entry.controller.detail)) return "agent";
+  if (connectorShowsCode(entry.controller.detail)) return "code";
   const { status } = connectorSummary(entry.controller.detail, t);
   if (status === "connected") return "connected";
   if (status === "connecting") return "busy";

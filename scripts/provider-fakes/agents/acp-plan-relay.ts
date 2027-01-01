@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type AcpParams, type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpParams, type AcpPeer, logEntry, mcpRequest, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write(`${process.env.FAKE_VERSION ?? "1.0.0"}\n`);
@@ -9,41 +9,32 @@ if (process.argv.includes("--version")) {
 type McpServers = NonNullable<AcpParams["mcpServers"]>;
 
 const RELEASE_POLL_MS = 50;
+const COMMAND_MS = 1_000;
 const sessionServers = new Map<string, McpServers>();
-
-async function callMcp({ url, headers = [] }: McpServers[number], method: string, params: unknown): Promise<void> {
-  if (!url) return;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...Object.fromEntries(headers.map(({ name, value }) => [name, value])),
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  await response.text();
-}
 
 async function connectMcpServers(sessionId: string, servers: McpServers = []): Promise<void> {
   sessionServers.set(sessionId, servers);
   for (const server of servers) {
-    await callMcp(server, "initialize", {
+    if (!server.url) continue;
+    await mcpRequest(server, "initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
       clientInfo: { name: "relay", version: "1.0.0" },
     });
-    await callMcp(server, "tools/list", {});
+    await mcpRequest(server, "tools/list", {});
   }
 }
 
 async function askTeammates(sessionId: string, requests: readonly (readonly [string, string])[]): Promise<void> {
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
-  if (!server) return;
+  if (!server?.url) return;
   for (const [recipient, text] of requests)
-    await callMcp(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+    await mcpRequest(server, "tools/call", {
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+      },
     });
 }
 
@@ -54,11 +45,14 @@ async function answerTwice(sessionId: string, text: string, finish: () => void):
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
   const [, sender] = /TWICE (\S+)/u.exec(text) ?? [];
   const [, replyToMessageId] = /replyToMessageId "([^"]+)"/u.exec(text) ?? [];
-  if (!server) return;
+  if (!server?.url) return;
   const answer = (result: string) =>
-    callMcp(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+    mcpRequest(server, "tools/call", {
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+      },
     });
   await answer(FIRST_RESULT);
   whenReleased(() => void answer(SECOND_RESULT).then(finish));
@@ -92,6 +86,36 @@ function updateSteps(peer: AcpPeer, sessionId: string, status: "in_progress" | "
     rawInput: { steps: [{ title: "Read the notes", status }] },
   });
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function workInChannel(peer: AcpPeer, sessionId: string, kind: string) {
+  if (kind === "BLANK" && existsSync(process.env.FAKE_RELEASE ?? "")) return "The notes say hello.";
+  stepLists += 1;
+  const step = (title: string, toolKind: "execute" | "other", status: "completed" | "failed" | "in_progress") =>
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: `channel-${kind}-${title}-${stepLists}`,
+      title,
+      kind: toolKind,
+      status,
+    });
+  updateSteps(peer, sessionId, "in_progress");
+  step("Run tests", "execute", "failed");
+  if (kind === "SUBAGENT") step("start_subagent", "other", "completed");
+  if (kind === "COMMAND") {
+    step("Run build", "execute", "in_progress");
+    const toolCallId = `channel-${kind}-Run build-${stepLists}`;
+    setTimeout(() => {
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+      peer.say(sessionId, "The notes say hello.");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+    }, COMMAND_MS);
+  }
+  if (kind === "REPLY") {
+    peer.say(sessionId, "The notes say hello.");
+    updateSteps(peer, sessionId, "done");
+  }
+  return "\n\n";
 }
 
 function endWithDot(peer: AcpPeer, sessionId: string, text: string): string | null {
@@ -172,12 +196,40 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   return `The user wants the notes. Now I will check part ${reader.part + 1} of the file.`;
 }
 
+const COMMAND_RESULTS: Readonly<Record<string, object | undefined>> = {
+  "no-result": undefined,
+  declined: undefined,
+  "no-output": { exitCode: 0, stdout: "", stderr: "" },
+  "exit-1": { exitCode: 1, stdout: "", stderr: "" },
+  stdin: undefined,
+};
+
+async function runCommands(peer: AcpPeer, sessionId: string): Promise<void> {
+  for (const [toolCallId, rawOutput] of Object.entries(COMMAND_RESULTS)) {
+    const rawInput = toolCallId === "stdin" ? { shellId: 1, chars: "y" } : { command: "git status" };
+    const toolCall = { toolCallId, title: "`git status`", kind: "execute", status: "pending", rawInput } as const;
+    peer.update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+    if (toolCallId === "declined")
+      await peer.ask("session/request_permission", {
+        sessionId,
+        toolCall,
+        options: [
+          { optionId: "allow", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject", name: "Reject", kind: "reject_once" },
+        ],
+      });
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "in_progress" });
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput });
+  }
+  peer.say(sessionId, "Done.");
+}
+
 let sessions = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
-      agentInfo: { name: "relay", version: "1.0.0" },
+      agentInfo: { name: "relay", version: process.env.FAKE_AGENT_VERSION ?? "1.0.0" },
       agentCapabilities: { loadSession: true },
     }),
   "session/new": (request, peer) => {
@@ -209,9 +261,26 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
-    const [, reply, words = ""] = /(SAY|REFUSE):([\s\S]+)/u.exec(text) ?? [];
+    const [, errorType, message = "", followUp] = /COPILOT (\w+):(.+?)(?:THEN:(.+))?$/u.exec(text) ?? [];
+    if (errorType) {
+      peer.notify("github.com/copilot/sessionEvent", {
+        sessionId,
+        type: "session.error",
+        data: { errorType, message },
+      });
+      peer.say(sessionId, `Error: ${message}`);
+      if (followUp) peer.say(sessionId, followUp);
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
+    const [, reply, words = ""] = /(SAY|CHUNK|REFUSE):([\s\S]+)/u.exec(text) ?? [];
     if (reply === "REFUSE") {
       peer.fail(request, { code: -32603, message: "Internal error", data: { message: words } });
+      return;
+    }
+    if (reply === "CHUNK") {
+      peer.say(sessionId, `\n\n${words}`);
+      peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     if (reply === "SAY") {
@@ -235,6 +304,16 @@ serveFakeAcpAgent({
         peer.say(sessionId, "I asked the helper.");
         peer.reply(request, { stopReason: "end_turn" });
       });
+      return;
+    }
+    if (sessionId && text.includes("COMMANDRESULTS")) {
+      void runCommands(peer, sessionId).then(() => peer.reply(request, { stopReason: "end_turn" }));
+      return;
+    }
+    const [, channelKind] = /CHANNELWORK (\w+)/u.exec(text) ?? [];
+    if (sessionId && channelKind) {
+      peer.say(sessionId, workInChannel(peer, sessionId, channelKind));
+      peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     const dot = sessionId ? endWithDot(peer, sessionId, text) : null;

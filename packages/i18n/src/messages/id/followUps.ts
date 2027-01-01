@@ -23,16 +23,21 @@ export const messages = {
   "followUps.waiting": "Balasan",
   "followUps.goal": "Langkah berikutnya",
   "followUps.idea": "Ide",
-  "followUps.commitmentDetail": "“Penawaran Anda harus dikirim pukul 3. Mau saya buatkan drafnya?”",
-  "followUps.waitingDetail": "“Apakah Maya sudah menyetujui anggarannya?”",
+  "followUps.commitmentDetail":
+    "“Penawaran Anda harus dikirim pukul 3. Mau saya buatkan drafnya?” Tanpa tanggal, hanya agen utama yang bisa mengirimi Anda pesan.",
+  "followUps.waitingDetail":
+    "Simpan balasan yang tertunda. Tanpa tanggal, hanya agen utama atau pemeriksaan GitHub yang gagal yang bisa memberi tahu Anda.",
   "followUps.replyApproved": "{person} menyetujui “{subject}”.",
   "followUps.replyReceived": "{person} membalas tentang “{subject}”.",
   "followUps.replyUnconfirmed":
     "Hingga tenggat, saya belum dapat memastikan adanya balasan dari {person} tentang “{subject}”.",
   "followUps.replyRequest": "Halo {person}, ada kabar tentang “{subject}”?",
-  "followUps.goalDetail": "“Mau saya buatkan daftar periksa untuk peluncuran Anda?”",
+  "followUps.goalDetail": "Simpan langkah berikutnya. Tanpa tanggal, hanya agen utama yang bisa mengirimi Anda pesan.",
   "followUps.ideaDetail": "Simpan saran untuk nanti tanpa mengirim peringatan.",
   "followUps.agentChats": "Obrolan agen",
+  "followUps.channels": "Saluran",
+  "followUps.channelsDetail":
+    "Hanya pesan Anda di saluran yang dicentang yang menjadi sumber. Jika centang saluran dihapus, OpenBot tidak menggunakannya.",
   "followUps.checkNow": "Periksa sekarang",
   "followUps.sourceNotice":
     "Penyedia model Anda melihat sebagian pesan dan prioritas Anda. Pemeriksaan dapat menggunakan kuota paket atau kredit Anda. OpenBot tidak pernah mengirim draf.",
@@ -157,6 +162,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Penyedia tidak melaporkan sisa kuota. Atur cadangan ke 0% untuk mengizinkan pemeriksaan.",
   "followUps.modelPause": "Pilih ulang agen dan model untuk melanjutkan pemeriksaan.",
+  "followUps.selectAgain": "Pilih ulang",
   "followUps.reviewFailed": "Model tidak dapat menyelesaikan pemeriksaan ini.",
   "followUps.conflict": "Jadwal bentrok",
   "followUps.conflictTiming": "Rapat Anda dimulai pukul {meeting}. Anda tiba pukul {arrival}.",
@@ -191,8 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Lebih awal",
   "followUps.attentionOffDetail": "Tindak lanjut tetap ada di daftar.",
   "followUps.attentionLowDetail":
-    "Satu ringkasan saat jam peringatan Anda dimulai. Item mendesak tetap bisa datang terpisah.",
-  "followUps.attentionNormalDetail": "Peringatan datang menjelang tenggat.",
+    "Satu ringkasan saat jam peringatan Anda dimulai. Item mendesak tetap bisa datang terpisah. Tenggat tanpa jam biasanya tidak mengirim peringatan.",
+  "followUps.attentionNormalDetail":
+    "Peringatan datang menjelang tenggat. Tenggat tanpa jam biasanya tidak mengirim peringatan.",
   "followUps.attentionHighDetail":
     "Peringatan datang lebih awal, juga untuk item dengan tenggat pada hari tertentu tanpa jam.",
   "followUps.calendar": "Periksa rapat di kalender",

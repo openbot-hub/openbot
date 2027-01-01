@@ -91,14 +91,16 @@ export function AccountUpdateIsland(props: AccountUpdateIslandProps) {
     if (waiting()) return actionLabel();
     if (manualDownload()) return t("account.update.starting");
     if (actionPending() && failed()) return t("account.update.retrying");
-    if (downloading() && progress() !== null) return null;
     if (phase() === "installing" || (actionPending() && ready())) return t("account.update.restarting");
     return t("account.update.starting");
   });
   const accessibleActionLabel = createMemo(() => {
     if (managed()) return t("account.update.managedByHostLabel");
     if (waiting()) return t("account.update.detailsLabel");
-    if (manualDownload()) return t("update.required.download");
+    if (manualDownload()) {
+      const reason = notInstalledMessage();
+      return reason ? t("account.update.manualDownloadLabel", { reason }) : t("update.required.download");
+    }
     if (actionPending() && failed()) return t("account.update.retryingLabel");
     const percent = progress();
     if (downloading() && percent !== null) return t("account.update.downloadingLabel", { percent });
@@ -172,11 +174,7 @@ export function AccountUpdateIsland(props: AccountUpdateIslandProps) {
           <strong data-text="available" aria-hidden={ready() || failed() ? "true" : undefined}>
             {t("account.update.available")}
           </strong>
-          <strong
-            data-text="ready"
-            aria-hidden={ready() && !failed() ? undefined : "true"}
-            title={notInstalledMessage()}
-          >
+          <strong data-text="ready" aria-hidden={ready() ? undefined : "true"} title={notInstalledMessage()}>
             {readyText()}
           </strong>
           <strong data-text="error" aria-hidden={failed() ? undefined : "true"} title={errorMessage()}>

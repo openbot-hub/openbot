@@ -8,16 +8,21 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   AGENT_RUNTIME_TEXT_LIMIT,
+  type AgentEvent,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
+  isQueuedMessageReceipt,
   latestTurnAnswer,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-message-access-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-message-access-"));
@@ -48,32 +53,14 @@ const PERSON = { id: "local", name: "Alex" };
 const listedAgents = z.object({ agents: z.array(z.object({ id: z.string() })) });
 const MEMBER = { id: "member-remote", name: "Sam" };
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const PLAN = ${JSON.stringify(planFile)};
-const RELEASE = ${JSON.stringify(releasePrefix)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId, text = "Done.") => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+threads = process.pid * 1000;
+turns = process.pid * 1000;
+const fs = require("node:fs");
 const whenReleased = (step, run) => {
-  if (existsSync(RELEASE + step)) return run();
+  if (fs.existsSync(${JSON.stringify(releasePrefix)} + step)) return run();
   setTimeout(() => whenReleased(step, run), 10);
 };
 const steerable = new Map();
@@ -90,8 +77,8 @@ const nextBatch = (threadId, turnId, step, batches, index = 0) => {
   };
   batch.forEach((call, position) => requestTool(threadId, turnId, step, call, "-" + index + "-" + position, done));
 };
-const callTool = (threadId, turnId, step) => {
-  const call = step ? JSON.parse(readFileSync(PLAN, "utf8"))[step] : undefined;
+const callStep = (threadId, turnId, step) => {
+  const call = step ? JSON.parse(fs.readFileSync(${JSON.stringify(planFile)}, "utf8"))[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
   if (Array.isArray(call)) return nextBatch(threadId, turnId, step, call);
   return requestTool(threadId, turnId, step, call, "", () => finish(threadId, turnId));
@@ -99,7 +86,7 @@ const callTool = (threadId, turnId, step) => {
 const requestTool = (threadId, turnId, step, call, suffix, done) => {
   const id = "tool-" + turnId + suffix;
   waiting.set(id, { step, done });
-  return write({
+  write({
     id,
     method: "item/tool/call",
     params: {
@@ -112,28 +99,11 @@ const requestTool = (threadId, turnId, step, call, suffix, done) => {
     },
   });
 };
-let limited = false;
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+let limited = false;`,
+  cases: `
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const text = inputText(message);
+      const turnId = startTurn(message);
       const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
       if (step === "mcp-wait") return;
       if (step === "reads-two-parts") {
@@ -143,7 +113,7 @@ const answer = (message) => {
       if (step === "reads-background") {
         finish(params.threadId, turnId, "The build started.");
         return whenReleased(step, () => {
-          const ownTurnId = "turn-" + process.pid + "-" + (++turns);
+          const ownTurnId = "turn-" + (++turns);
           write({ method: "turn/started", params: { threadId: params.threadId, unprompted: true, turn: { id: ownTurnId } } });
           finish(params.threadId, ownTurnId, "The build is complete.");
         });
@@ -166,50 +136,33 @@ const answer = (message) => {
       if (step?.startsWith("studio-")) {
         finish(params.threadId, turnId, "The helpers started.");
         return whenReleased(step, () => {
-          const ownTurnId = "turn-" + process.pid + "-" + (++turns);
+          const ownTurnId = "turn-" + (++turns);
           const continues = step.startsWith("studio-unknown") ? [] : [turnId];
           write({ method: "turn/started", params: { threadId: params.threadId, unprompted: true, continues, turn: { id: ownTurnId } } });
-          callTool(params.threadId, ownTurnId, step);
+          callStep(params.threadId, ownTurnId, step);
         });
       }
-      return callTool(params.threadId, turnId, step);
+      return callStep(params.threadId, turnId, step);
     }
     case "turn/steer": {
       const next = steerable.get(params.expectedTurnId);
       if (!next) return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
       steerable.delete(params.expectedTurnId);
-      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      reply(message, { turnId: params.expectedTurnId });
+      const item = { type: "userMessage", id: params.clientUserMessageId, content: params.input };
+      write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
+      write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
       return next();
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        appendFileSync(LOG, JSON.stringify({ step: turn.step, result: message.result ?? null, error: message.error ?? null }) + "\\n");
-        turn.done();
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `
+    if (!message.method && waiting.has(message.id)) {
+      const { step, done } = waiting.get(message.id);
+      waiting.delete(message.id);
+      log({ step, result: message.result ?? null, error: message.error ?? null });
+      done();
+      continue;
+    }`,
 });
-`;
 
 interface ToolLog {
   step: string;
@@ -217,49 +170,7 @@ interface ToolLog {
   error: unknown;
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
 
 const report: {
   calls: { step: string; success: boolean; text: string }[];
@@ -268,10 +179,7 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 async function stepResult(step: string) {
   const entry = await waitFor(`the ${step} tool result`, () =>
@@ -299,7 +207,7 @@ const agents = new AgentService({
   personCanAdminister: (personId) => personId === PERSON.id,
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
@@ -317,13 +225,7 @@ agents.on("event", (event) => {
   if (event.type === "approval") approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
 });
 
-function idle(agentId: string) {
-  return waitFor("the agent to finish", () =>
-    agents
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
-}
+const idle = (agentId: string) => waitFor("the agent to finish", () => isIdle(agents, agentId));
 
 async function create(name: string) {
   const agent = await runCauseEffect(
@@ -595,14 +497,11 @@ async function checkTeammateThreads() {
   const chat = (agentId: string) => runCauseEffect(agents.readConversation(agentId));
   const thread = (taskId: string) => agents.readTask(worker.id, taskId);
   const resultOf = async (text: string) => {
-    let found: ConversationMessage | undefined;
-    await waitFor(`the ${text} result`, () => {
-      const messageId = mailbox
+    const found = await waitFor(`the ${text} result`, () =>
+      mailbox
         .conversationMessages(lead.id)
-        .find((message) => message.exchange?.direction === "incoming" && message.text.includes(text));
-      found = messageId;
-      return messageId;
-    });
+        .find((message) => message.exchange?.direction === "incoming" && message.text.includes(text)),
+    );
     await idle(lead.id);
     assert.ok(found?.exchange);
     return found.exchange;
@@ -1081,6 +980,196 @@ async function checkRepeatedMessages() {
   );
 }
 
+async function checkReplyReceipt() {
+  const sender = (await create("Answerer")).id;
+  const recipient = (await create("Asker")).id;
+  const call = (target: string, text: string, replyToMessageId?: string) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [target], text, expectsReply: false, replyToMessageId },
+  });
+  const send = async (agentId: string, step: string, calls: ReturnType<typeof call>[]) => {
+    const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), [step]: calls.map((item) => [item]) };
+    writeFileSync(planFile, JSON.stringify(plan));
+    await runCauseEffect(agents.sendMessage({ agentId, text: `STEP:${step}` }, PERSON));
+    const entries = await waitFor(`the ${step} tool results`, () => {
+      const found = toolLogs().filter((item) => item.step === step);
+      return found.length === calls.length ? found : null;
+    });
+    await idle(agentId);
+    return entries.map(({ result }) => {
+      const text = result?.contentItems.map((item) => item.text).join("\n") ?? "";
+      return { success: result?.success === true, text };
+    });
+  };
+  const receiptOf = (result: { success: boolean; text: string } | undefined) => {
+    const receipt = result?.success ? JSON.parse(result.text) : null;
+    return isQueuedMessageReceipt(receipt) ? receipt : null;
+  };
+  const [request] = await send(recipient, "receipt-request", [call(sender, "Check the report.")]);
+  const original = receiptOf(request);
+  assert.ok(original, request?.text);
+  await idle(sender);
+  const replies = () =>
+    agents.listQueue(recipient).deliveries.filter((item) => item.replyToMessageId === original.messageId);
+
+  database.connection.exec(`
+    CREATE TEMP TRIGGER reject_reply BEFORE INSERT ON projection_mailbox_messages
+    WHEN NEW.reply_to_message_id IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'Test mailbox write failure'); END
+  `);
+  try {
+    const [rejected] = await send(sender, "receipt-rejected", [call(recipient, "Rejected.", original.messageId)]);
+    pass(
+      "A failed mailbox write reports failure and saves no reply",
+      !!rejected && !rejected.success && replies().length === 0,
+      rejected?.text,
+    );
+  } finally {
+    database.connection.exec("DROP TRIGGER reject_reply");
+  }
+
+  const shownToSender = new Map<string, string | undefined>();
+  const shownTexts = new Set<string>();
+  const recordShown = (event: AgentEvent) => {
+    const messages =
+      event.type === "conversation" || event.type === "agent-task-conversation"
+        ? event.snapshot.messages
+        : event.type === "conversation-page"
+          ? event.page.messages
+          : [];
+    for (const { exchange, text } of messages) {
+      shownTexts.add(text);
+      if (exchange?.direction === "outgoing") shownToSender.set(exchange.messageId, exchange.deliveries[0]?.status);
+    }
+  };
+  agents.on("event", recordShown);
+  const read = database.deletedConversationMessageIds;
+  let failuresLeft = 0;
+  let failsFor = (_threadId: string) => false;
+  const failRefreshes = (agentId: string, count: number, when: () => boolean) => {
+    const failingThread = store.ensureThreadIdNow(agentId);
+    failsFor = (threadId) => threadId === failingThread && when();
+    failuresLeft = count;
+  };
+  const afterNextReply = () => {
+    const saved = replies().length;
+    return () => replies().length > saved;
+  };
+  database.deletedConversationMessageIds = (threadId) => {
+    if (failuresLeft > 0 && failsFor(threadId)) {
+      failuresLeft -= 1;
+      throw new Error("database disk image is malformed");
+    }
+    return read.call(database, threadId);
+  };
+  try {
+    failRefreshes(sender, 2, afterNextReply());
+    const reply = call(recipient, "Report checked.", original.messageId);
+    const [sent, repeated] = await send(sender, "receipt-refresh", [reply, reply]);
+    const receipt = receiptOf(sent);
+    pass("A failed chat refresh keeps the successful send result", failuresLeft === 0 && !!receipt, sent?.text);
+    await idle(recipient);
+    const [delivery] = replies();
+    pass(
+      "A repeated call returns the same receipt and delivers the reply once",
+      receiptOf(repeated)?.messageId === receipt?.messageId &&
+        replies().length === 1 &&
+        delivery?.id === receipt?.deliveries[0]?.id &&
+        delivery?.status === "completed",
+      repeated?.text,
+    );
+    const chat = await runCauseEffect(agents.readConversation(sender));
+    pass(
+      "The sender sees one copy after the chat refreshes",
+      chat.messages.filter((message) => message.exchange?.messageId === receipt?.messageId).length === 1,
+    );
+
+    failRefreshes(recipient, 1, afterNextReply());
+    const late = call(recipient, "Checked again.", original.messageId);
+    const [saved] = await send(sender, "receipt-recipient", [late]);
+    const savedId = receiptOf(saved)?.messageId;
+    pass(
+      "A failed refresh of the recipient's chat keeps the successful send result",
+      failuresLeft === 0 && !!savedId,
+      saved?.text,
+    );
+    await idle(recipient);
+    pass(
+      "The recipient still gets that reply once",
+      replies()
+        .filter((item) => item.text === late.args.text)
+        .map((item) => item.status)
+        .join() === "completed",
+    );
+
+    const last = call(recipient, "All done.", original.messageId);
+    const lastReply = () => replies().find((item) => item.text === last.args.text);
+    failRefreshes(sender, 1, () => lastReply()?.status === "completed");
+    const [ended] = await send(sender, "receipt-ended", [last]);
+    const endedId = receiptOf(ended)?.messageId;
+    assert.ok(endedId, ended?.text);
+    await idle(recipient);
+    await waitFor("the failed refresh", () => failuresLeft === 0);
+    await waitFor(
+      "the sender's chat to show the finished reply",
+      () => shownToSender.get(endedId) === "completed",
+      3_000,
+    );
+    pass("A failed sender refresh at the end of the recipient's turn is repaired", true);
+
+    const startBusyTurn = async () => {
+      const previous = agents.listQueue(recipient).deliveries.map(({ id }) => id);
+      const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), "receipt-busy": ["steer"] };
+      writeFileSync(planFile, JSON.stringify(plan));
+      await runCauseEffect(agents.sendMessage({ agentId: recipient, text: "STEP:receipt-busy" }, MEMBER));
+      return waitFor("the recipient to start work", () =>
+        agents.listQueue(recipient).deliveries.find((item) => item.status === "running" && !previous.includes(item.id)),
+      );
+    };
+    for (const [chat, agentId] of [
+      ["sender", sender],
+      ["recipient", recipient],
+    ] as const) {
+      const active = await startBusyTurn();
+      failRefreshes(agentId, 1, afterNextReply());
+      const text = `One more for the ${chat}.`;
+      const [steered] = await send(sender, `receipt-steered-${chat}`, [call(recipient, text, original.messageId)]);
+      pass(
+        `A failed ${chat} refresh does not interrupt a reply to a busy recipient`,
+        failuresLeft === 0 && receiptOf(steered)?.deliveries[0]?.status === "running",
+        steered?.text,
+      );
+      await idle(recipient);
+      pass(
+        `The busy recipient gets the reply in the current turn after a failed ${chat} refresh`,
+        replies().some((item) => item.text === text && item.turnId === active.turnId && item.status === "completed"),
+      );
+    }
+
+    const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), "receipt-thread": ["steer", "release"] };
+    writeFileSync(planFile, JSON.stringify(plan));
+    const { id: taskId } = await runCauseEffect(
+      agents.startTask({ agentId: recipient, text: "STEP:receipt-thread" }, PERSON),
+    );
+    const threadTurn = await waitFor("the thread to start work", () => agents.readTask(recipient, taskId).activeTurnId);
+    const addition = "Add the prices to the thread.";
+    failRefreshes(recipient, 1, () =>
+      mailbox
+        .findDeliveriesByTurn(recipient, threadTurn)
+        .some(({ delivery }) => delivery.text === addition && delivery.status === "running"),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: recipient, taskId, text: addition }, PERSON));
+    await waitFor("the message to join the thread", () => failuresLeft === 0);
+    await waitFor("the thread to show the message", () => shownTexts.has(addition), 3_000);
+    pass("A failed main chat refresh does not hide a message that joined a thread", true);
+    await writeFile(`${releasePrefix}receipt-thread-1`, "");
+    await waitFor("the thread to finish", () => agents.readTask(recipient, taskId).activeTurnId === null);
+  } finally {
+    agents.off("event", recordShown);
+    database.deletedConversationMessageIds = read;
+  }
+}
+
 async function checkTeammateReads() {
   const coordinator = await create("Coordinator");
   const worker = await create("Worker");
@@ -1253,6 +1342,7 @@ async function checkStudioToolsAfterHelpers() {
   const teammate = await create("Teammate");
   const playtest = { tool: "playtest_game", args: {} };
   const previousFile = { tool: "previous_game_file", args: {} };
+  const visitorData = { tool: "app_visitor_data", args: { what: "answers" } };
   writeFileSync(
     planFile,
     JSON.stringify({
@@ -1263,6 +1353,13 @@ async function checkStudioToolsAfterHelpers() {
       "studio-unknown-file": previousFile,
       "studio-agent-test": playtest,
       "studio-agent-file": previousFile,
+      "studio-person-data": visitorData,
+      "studio-unknown-data": visitorData,
+      "studio-agent-data": visitorData,
+      "ask-studio-data": {
+        tool: "send_message",
+        args: { recipientAgentIds: [project.id], text: "STEP:studio-agent-data", expectsReply: false },
+      },
       "ask-studio-test": {
         tool: "send_message",
         args: { recipientAgentIds: [project.id], text: "STEP:studio-agent-test", expectsReply: false },
@@ -1282,7 +1379,7 @@ async function checkStudioToolsAfterHelpers() {
     const result = await stepResult(step);
     return result.text.includes("Only a person's request in ");
   };
-  for (const tool of ["test", "file"]) {
+  for (const tool of ["test", "file", "data"]) {
     for (const origin of ["person", "unknown"]) {
       await runCauseEffect(agents.sendMessage({ agentId: project.id, text: `STEP:studio-${origin}-${tool}` }, PERSON));
       pass(
@@ -1523,6 +1620,7 @@ try {
     `${personToHelper.text} ${personChain.text}`,
   );
 
+  await checkReplyReceipt();
   await checkTeammateReads();
 
   await checkTeammateThreads();

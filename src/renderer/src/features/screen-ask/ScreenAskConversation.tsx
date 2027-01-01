@@ -14,7 +14,7 @@ export function ScreenAskConversation(props: {
   replies: ScreenAskReplies;
   agents: AgentDockAgent[];
   pending: readonly { id: string; text: string }[];
-  thumbnail: string;
+  thumbnails: readonly { id: string; src: string }[];
   onOpenChat: (agentId?: string) => void;
 }) {
   const { t } = useText();
@@ -90,8 +90,10 @@ export function ScreenAskConversation(props: {
                     <Show when={message().senderMember?.name}>
                       {(name) => <span class="agent-dock-author">{name()}</span>}
                     </Show>
-                    <Show when={message().id === props.replies.messageId}>
-                      <img class="agent-dock-screen-preview" alt={t("agent.screenAsk.preview")} src={props.thumbnail} />
+                    <Show when={props.thumbnails.find((image) => image.id === message().id)}>
+                      {(image) => (
+                        <img class="agent-dock-screen-preview" alt={t("agent.screenAsk.preview")} src={image().src} />
+                      )}
                     </Show>
                     <div class="agent-dock-markdown message-markdown">
                       <MarkdownMessageText
@@ -113,13 +115,7 @@ export function ScreenAskConversation(props: {
                       </Button>
                     </Show>
                     <Show when={!own() && !streaming() && message().body}>
-                      <CopyButton
-                        iconOnly
-                        size="icon-sm"
-                        variant="ghost"
-                        label={t("common.copy")}
-                        value={message().body}
-                      />
+                      <CopyButton iconOnly size="icon-sm" variant="ghost" value={message().body} />
                     </Show>
                   </BubbleContent>
                 </Bubble>
@@ -129,7 +125,7 @@ export function ScreenAskConversation(props: {
           <Show when={working() && !props.replies.wait && messages().at(-1)?.author !== "agent"}>
             <span class="agent-dock-typing" role="status">
               <TypingDots class="agent-dock-typing-dots" />
-              <span class="agent-dock-sr">{t("agent.dock.working")}</span>
+              <span class="sr-only">{t("agent.dock.working")}</span>
             </span>
           </Show>
         </div>

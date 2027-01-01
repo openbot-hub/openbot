@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { DEFAULT_MEET_MODEL_ID } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
@@ -106,6 +107,10 @@ const report = {
   timestamp: new Date().toISOString(),
   closed: false,
 };
+function sendChat(replies: MeetChatReplies, name: string, message: string, id?: string) {
+  replies.queueChat(name, message, id);
+  return replies.start();
+}
 function phase(stage: string) {
   report.stage = stage;
   process.stdout.write(`${stage}\n`);
@@ -149,6 +154,7 @@ async function transcribe(raw: unknown) {
     speechDetector: join(runtime, "silero_vad_v5.onnx"),
     sessionConfig: "no-arena.cfg",
     leadingSilenceSamples: 0,
+    trailingSilenceSamples: 0,
     language: "",
     numThreads: 2,
     pcm: new Uint8Array(raw),
@@ -215,6 +221,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* Effect.promise(() => guest.executeJavaScript(`openbotListener.thinking(${active})`));
         if (!active) yield* Deferred.succeed(finished, undefined);
       }),
+    answered: () => Effect.promise(() => guest.executeJavaScript("openbotListener.answered()")),
   });
   await guest.executeJavaScript("openbotListener.start()");
   await Effect.runPromise(
@@ -222,7 +229,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
       Effect.gen(function* () {
         for (const line of chat.messages) yield* replies.hear(line, "Alex");
         for (let index = 0; index < 850; index++)
-          yield* replies.chat("Sam", `Agenda item ${index}. We checked the equipment and discussed travel plans.`);
+          yield* sendChat(replies, "Sam", `Agenda item ${index}. We checked the equipment and discussed travel plans.`);
         yield* replies.hear(
           (yield* Effect.promise(() => heard("Hey Open Bot, what day did we agree to launch the project?"))).replace(
             /open ?(?:bot|pot)/iu,
@@ -230,7 +237,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
           ),
           "Alex",
         );
-        yield* replies.chat("Sam", "We chose Lisbon for the retreat.");
+        yield* sendChat(replies, "Sam", "We chose Lisbon for the retreat.");
         yield* replies.hear(yield* Effect.promise(() => heard("Hello Chief, where is the retreat?")), "Alex");
         assert.equal(prompts.length, 1);
         assert(!prompts[0]?.toLowerCase().includes("openpot"));
@@ -282,12 +289,12 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        yield* initial.chat("You", "@Chief skip this", "self");
-        yield* initial.chat("Sam", "That was for @Chief", "ordinary");
-        yield* initial.chat("Sam", "@Chiefly skip this", "other");
-        yield* initial.chat("Sam", "@Chief tell us about the launch", "first");
+        yield* sendChat(initial, "You", "@Chief skip this", "self");
+        yield* sendChat(initial, "Sam", "That was for @Chief", "ordinary");
+        yield* sendChat(initial, "Sam", "@Chiefly skip this", "other");
+        yield* sendChat(initial, "Sam", "Hey Chief, tell us about the launch", "first");
         yield* Deferred.await(started);
-        yield* initial.chat("Sam", "@OpenBot where is the retreat?", "second");
+        yield* sendChat(initial, "Sam", "@OpenBot where is the retreat?", "second");
         assert.equal(discussion.pending.length, 1);
       }),
     ).pipe(Effect.timeout(3000)),
@@ -322,7 +329,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* restored.resume();
         yield* Deferred.await(resumed);
         assert.deepEqual(completed, ["Lisbon", "Ten"]);
-        yield* restored.chat("Sam", "@OpenBot where is the retreat?", "second");
+        yield* sendChat(restored, "Sam", "@OpenBot where is the retreat?", "second");
         yield* restored.retry(id);
         yield* Deferred.await(retried);
         assert(yield* Effect.isFailure(restored.retry(id)));
@@ -333,6 +340,23 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
       }),
     ).pipe(Effect.timeout(5000)),
   );
+  phase("stop two agents that answer each other");
+  const loop: string[] = [];
+  const settled = Deferred.makeUnsafe<void>();
+  const limited: MeetChatReplies = new MeetChatReplies({
+    ...port,
+    generate: () => Effect.succeed({ reply: "OpenBot, do you agree?" }),
+    post: (text) => Effect.sync(() => void loop.push(text)),
+    thinking: (active) => (active ? Effect.void : Deferred.succeed(settled, undefined)).pipe(Effect.asVoid),
+  });
+  for (let index = 0; index < 8; index++) limited.queueChat("Scout", `Chief, what is next? ${index}`);
+  limited.queueChat("Scout", "@Chief what is next?");
+  await Effect.runPromise(
+    Effect.scoped(limited.start().pipe(Effect.andThen(Deferred.await(settled)))).pipe(Effect.timeout(5000)),
+  );
+  const notice = sourceText("status.agent.meetMentionNeeded", { name: chat.name });
+  assert.equal(loop.length, 7);
+  assert.equal(loop.indexOf(notice), 5);
   report.typedRepliesVerified = true;
   report.workRecoveryVerified = true;
 }
@@ -1123,9 +1147,9 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   const beforeFallback = chat.messages.length;
   await playFixture(second, "The build is ready for review.");
   await waitFor(async () => chat.messages.length > beforeFallback);
-  assert.deepEqual(chat.transcribedBy.slice(-2), ["elevenlabs-scribe-v2-realtime", "parakeet-tdt-0.6b-v3"]);
+  assert.deepEqual(chat.transcribedBy.slice(-2), ["elevenlabs-scribe-v2-realtime", DEFAULT_MEET_MODEL_ID]);
   assert(call()?.modelFallback);
-  assert.equal((await chat.models({ callId: next })).modelId, "parakeet-tdt-0.6b-v3");
+  assert.equal((await chat.models({ callId: next })).modelId, DEFAULT_MEET_MODEL_ID);
   report.meetFallbackVerified = true;
   phase("archive the corrected work thread after leaving the call");
   await chat.control("leave", next);
@@ -1193,11 +1217,11 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   const choice = await chat.models({ callId: live });
   assert.equal(choice.defaultModelId, provider);
   assert(!choice.available.includes(provider));
-  assert.equal(choice.modelId, "parakeet-tdt-0.6b-v3");
+  assert.equal(choice.modelId, DEFAULT_MEET_MODEL_ID);
   const start = chat.transcribedBy.length;
   await playFixture(last, "This is the last item.");
   await waitFor(async () => (call()?.lines.length ?? 0) > 0);
-  assert.deepEqual(chat.transcribedBy.slice(start), ["parakeet-tdt-0.6b-v3"]);
+  assert.deepEqual(chat.transcribedBy.slice(start), [DEFAULT_MEET_MODEL_ID]);
   await chat.models({ callId: live, modelId: "whisper-turbo" });
   assert.equal(call()?.modelFallback, false);
   report.missingProviderVerified = true;
@@ -1218,9 +1242,12 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   }
 }
 
+const guestSessions = new Set<Session>();
+
 async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
   const link = `${meet}/abc-defg-hij`;
   const fixture = (session: Session) => {
+    if (session.isPersistent() || session.protocol.isProtocolHandled("https")) return;
     session.protocol.handle("https", (request) => {
       const url = new URL(request.url);
       if (url.origin !== meet) return new Response(null, { status: 404 });
@@ -1250,6 +1277,7 @@ async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
     await waitFor(async () => chat.calls().at(-1)?.phase === "live");
     return guest;
   };
+  for (const session of guestSessions) fixture(session);
   app.on("session-created", fixture);
   try {
     phase("open a work thread in a local meeting");
@@ -1356,6 +1384,8 @@ async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
     phase("restart with pending work, clear the queue, restore the archive and restart again");
   } finally {
     app.off("session-created", fixture);
+    for (const session of guestSessions)
+      if (session.protocol.isProtocolHandled("https")) session.protocol.unhandle("https");
   }
 }
 
@@ -1363,6 +1393,9 @@ async function main() {
   app.setPath("userData", join(root, "profile"));
   app.setPath("sessionData", join(root, "session"));
   app.setActivationPolicy("accessory");
+  app.on("session-created", (session) => {
+    if (!session.isPersistent()) guestSessions.add(session);
+  });
   await app.whenReady();
   app.on("window-all-closed", () => {});
   if (speech) {

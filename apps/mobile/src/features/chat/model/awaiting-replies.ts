@@ -1,9 +1,15 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
-import type { ConversationMessage, QueueChannelRequest, QueueDelivery } from "@openbot/contracts/ipc";
+import {
+  type ConversationMessage,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
+  type QueueChannelRequest,
+  type QueueDelivery,
+} from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 
-export type AwaitingReplyState = "asked" | "working" | "replied" | "failed";
+export type AwaitingReplyState = "asked" | "working" | "replied" | "failed" | "interrupted";
 
 export interface AwaitingReply {
   id: string;
@@ -45,7 +51,7 @@ export function awaitingReplies(
         rows.push({
           id,
           agentId: delivery.recipientAgentId,
-          state: "replied",
+          state: replyState(reply),
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
           wait: null,
@@ -53,11 +59,13 @@ export function awaitingReplies(
         });
         continue;
       }
+      if (delivery.status === "cancelled" && agentName(delivery.recipientAgentId) === undefined) continue;
       const state = deliveryState(delivery.status);
+      const ended = state === "failed" || state === "interrupted";
       const thread = exchange.recipientThread;
       const newestIndex = thread ? lastThreadIndex.get(thread.taskId) : lastRequestIndex.get(delivery.recipientAgentId);
       const superseded = index < lastUserIndex || index < (newestIndex ?? index);
-      if (!state || (state === "failed" && superseded)) continue;
+      if (!state || (ended && superseded)) continue;
       const row: AwaitingReply = {
         id,
         agentId: delivery.recipientAgentId,
@@ -68,7 +76,7 @@ export function awaitingReplies(
         ...(thread ? { threadTitle: thread.title } : {}),
       };
       rows.push(row);
-      if (state !== "failed" && !thread) claimWait(waitHolders, row);
+      if (!ended && !thread) claimWait(waitHolders, row);
     }
   });
   for (const [agentId, row] of waitHolders) row.wait = waits[agentId] ?? null;
@@ -90,7 +98,7 @@ export function awaitingReplies(
     rows.push({
       id: reply.id,
       agentId: reply.sender.agentId,
-      state: "replied",
+      state: replyState(reply),
       preview: replyPreview(reply, agentName),
       deliveryId: reply.id,
       wait: null,
@@ -100,9 +108,8 @@ export function awaitingReplies(
 }
 
 export function awaitingRepliesEnded(rows: readonly AwaitingReply[]): boolean {
-  return (
-    rows.some((row) => row.state === "failed") && rows.every((row) => row.state === "failed" || row.state === "replied")
-  );
+  const failed = (row: AwaitingReply) => row.state === "failed" || row.state === "interrupted";
+  return rows.some(failed) && rows.every((row) => failed(row) || row.state === "replied");
 }
 
 function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): void {
@@ -110,30 +117,16 @@ function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): voi
   if (!held || row.state === "working" || held.state !== "working") holders.set(row.agentId, row);
 }
 
-function lastRequestIndexByRecipient(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
-}
-
-function lastRequestIndexByThread(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach(({ exchange }, index) => {
-    if (exchange?.direction === "outgoing" && exchange.recipientThread)
-      last.set(exchange.recipientThread.taskId, index);
-  });
-  return last;
-}
-
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {
   if (status === "queued") return "asked";
   if (status === "starting" || status === "running") return "working";
-  if (status === "failed" || status === "interrupted" || status === "cancelled") return "failed";
+  if (status === "failed" || status === "cancelled") return "failed";
+  if (status === "interrupted") return "interrupted";
   return null;
+}
+
+function replyState(reply: QueueDelivery): AwaitingReplyState {
+  return (reply.requestOutcome && deliveryState(reply.requestOutcome)) ?? "replied";
 }
 
 function replyPreview(reply: QueueDelivery, agentName: (agentId: string) => string | undefined): string {

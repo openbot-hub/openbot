@@ -4,7 +4,12 @@ import {
 } from "../ipc-agent-notification-levels";
 import { type ClientAgentSummary, isClientAgentSummary } from "../ipc-agents";
 import { isIdentifier } from "../ipc-bounded-values";
-import { type ChannelSummary, decodeChannelSummaries } from "../ipc-chat-channels";
+import {
+  type ChannelSideThread,
+  type ChannelSummary,
+  decodeChannelSideThreads,
+  decodeChannelSummaries,
+} from "../ipc-chat-channels";
 import { type ConversationReadState, isConversationReadState } from "../ipc-conversations";
 import { type CrmCustomer, isCrmCustomer } from "../ipc-crm";
 import { guardedDecoder } from "../ipc-decoding";
@@ -15,14 +20,16 @@ import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "../ipc-side
 import { isSidebarPinsSnapshot, type SidebarPinsSnapshot } from "../ipc-sidebar-pins";
 import { decodeWorkflowSummary, type WorkflowSummary } from "../ipc-workflows";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
-import { toCurrentAgentKeys, toWireAgentKeysObjectForPath } from "./current-agent-keys";
-import type { TeamProtocolV1JsonObject, TeamProtocolV1JsonValue } from "./v1";
+import { toCurrentAgentKeys } from "./current-agent-keys";
+import { mergeMoreAttachments } from "./message-attachments-v1";
+import type { TeamProtocolV1JsonValue } from "./v1";
 
 export interface SyncCollectionSpec<Entity> {
   readonly name: string;
   readonly scoped?: boolean;
   key(entity: Entity): string;
   decode(value: unknown): Entity;
+  decodeBatch?(values: readonly unknown[]): Entity[];
   compare?(left: Entity, right: Entity): number;
 }
 
@@ -30,6 +37,7 @@ export interface SyncLogSpec<Entity> {
   readonly name: string;
   key(entity: Entity): string;
   decode(value: unknown): Entity;
+  decodeBatch?(values: readonly unknown[]): Entity[];
 }
 
 export const CHANNELS_SYNC_COLLECTION: SyncCollectionSpec<ChannelSummary> = {
@@ -42,6 +50,16 @@ export const CHANNELS_SYNC_COLLECTION: SyncCollectionSpec<ChannelSummary> = {
   },
   compare: (left, right) =>
     left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : left.id < right.id ? -1 : 1,
+};
+
+export const CHANNEL_THREADS_SYNC_COLLECTION: SyncCollectionSpec<ChannelSideThread> = {
+  name: "channel-threads.v1",
+  key: (thread) => thread.id,
+  decode: (value) => {
+    const [thread] = decodeChannelSideThreads([value]);
+    if (!thread) throw new Error("Invalid channel threads response.");
+    return thread;
+  },
 };
 
 export const SYNC_SNAPSHOT_KEY = "snapshot";
@@ -58,17 +76,16 @@ function currentKeys(value: unknown, label: string): TeamProtocolV1JsonValue {
   return toCurrentAgentKeys(value);
 }
 
-export function wireSyncBody(path: string, value: unknown): TeamProtocolV1JsonObject {
-  if (!isDynamicRecord(value) || !isWireJson(value)) throw new Error("Invalid sync body.");
-  return toWireAgentKeysObjectForPath(path, value);
-}
-
 export function wireDecoder<Entity>(
   guard: (value: unknown) => value is Entity,
   label: string,
 ): (value: unknown) => Entity {
   const decode = guardedDecoder(guard, label);
-  return (value) => decode(currentKeys(value, label));
+  return (value) => {
+    const current = currentKeys(value, label);
+    mergeMoreAttachments(current, value);
+    return decode(current);
+  };
 }
 
 function snapshotCollection<Entity>(name: string, decode: (value: unknown) => Entity): SyncCollectionSpec<Entity> {

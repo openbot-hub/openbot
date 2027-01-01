@@ -23,16 +23,21 @@ export const messages = {
   "followUps.waiting": "Odpowiedzi",
   "followUps.goal": "Kolejne kroki",
   "followUps.idea": "Pomysły",
-  "followUps.commitmentDetail": "„Masz wysłać wycenę do 15. Przygotować szkic?”",
-  "followUps.waitingDetail": "„Czy Maja zatwierdziła budżet?”",
+  "followUps.commitmentDetail":
+    "„Masz wysłać wycenę do 15. Przygotować szkic?” Bez daty może do Ciebie napisać tylko główny agent.",
+  "followUps.waitingDetail":
+    "Zapisuj zaległe odpowiedzi. Bez daty powiadomi Cię tylko główny agent lub nieudana kontrola GitHub.",
   "followUps.replyApproved": "Mam potwierdzenie od {person} w sprawie „{subject}”.",
   "followUps.replyReceived": "Jest odpowiedź od {person} w sprawie „{subject}”.",
   "followUps.replyUnconfirmed":
     "Do wyznaczonego terminu nie udało mi się potwierdzić odpowiedzi od {person} w sprawie „{subject}”.",
   "followUps.replyRequest": "Cześć {person}, czy są już jakieś wieści w sprawie „{subject}”?",
-  "followUps.goalDetail": "„Przygotować listę zadań na premierę?”",
+  "followUps.goalDetail": "Zapisuj kolejne kroki. Bez daty może do Ciebie napisać tylko główny agent.",
   "followUps.ideaDetail": "Zapisuj pomysły na później bez powiadomień.",
   "followUps.agentChats": "Czaty z agentami",
+  "followUps.channels": "Kanały",
+  "followUps.channelsDetail":
+    "Źródłem są tylko Twoje wiadomości w zaznaczonych kanałach. Jeśli odznaczysz kanał, OpenBot nie będzie go używać.",
   "followUps.checkNow": "Sprawdź teraz",
   "followUps.sourceNotice":
     "Dostawca modelu widzi fragmenty Twoich wiadomości i Twoje priorytety. Sprawdzanie może zużywać Twój plan lub kredyty. OpenBot nigdy nie wysyła wersji roboczych.",
@@ -159,6 +164,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Dostawca nie podaje, ile limitu pozostało. Ustaw rezerwę na 0%, aby włączyć sprawdzanie.",
   "followUps.modelPause": "Wybierz ponownie agenta i model, aby wznowić analizy.",
+  "followUps.selectAgain": "Wybierz ponownie",
   "followUps.reviewFailed": "Model nie ukończył analizy.",
   "followUps.conflict": "Kolizja terminów",
   "followUps.conflictTiming": "Spotkanie zaczyna się o {meeting}. Dotrzesz na miejsce o {arrival}.",
@@ -192,8 +198,9 @@ export const messages = {
   "followUps.attentionHigh": "Wcześnie",
   "followUps.attentionOffDetail": "Sprawy pozostają na liście.",
   "followUps.attentionLowDetail":
-    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno.",
-  "followUps.attentionNormalDetail": "Powiadomienia przychodzą tuż przed terminem.",
+    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno. O terminie bez godziny zwykle nie przychodzi powiadomienie.",
+  "followUps.attentionNormalDetail":
+    "Powiadomienia przychodzą tuż przed terminem. O terminie bez godziny zwykle nie przychodzi powiadomienie.",
   "followUps.attentionHighDetail":
     "Powiadomienia przychodzą wcześniej, także o sprawach z terminem na dany dzień bez godziny.",
   "followUps.calendar": "Sprawdzaj spotkania w kalendarzu",

@@ -130,7 +130,6 @@ try {
   await step("a thread id saves each attachment once, from the account that has it", async () => {
     const result = await save(THREAD);
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.notSaved, []);
     assert.deepEqual(result.saved.map((path) => basename(path)).sort(), ["_.._photo.png", "invoice.pdf", "totals.csv"]);
     for (const path of result.saved) assert.equal(dirname(path), resolve(WORKSPACE, "email-files"));
@@ -145,7 +144,6 @@ try {
   await step("a message id that is not a thread id saves the files of that message", async () => {
     const result = await save(LATER_MESSAGE);
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.saved.map((path) => basename(path)).sort(), ["_.._photo-2.png", "totals-2.csv"]);
     return result.saved.map((path) => basename(path));
   });
@@ -161,7 +159,6 @@ try {
     );
     const result = await save("t-revisions");
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.notSaved, []);
     assert.deepEqual(
       result.saved.map((path) => basename(path)),
@@ -180,7 +177,6 @@ try {
     threads.set("t-repeated", repeated);
     const result = await save("t-repeated");
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.equal(result.saved.length, 1);
     assert.deepEqual(result.notSaved, ["signature.png", "signature.png"]);
     assert.equal(requests.filter((line) => line.endsWith("/attachments/signature")).length, 10);
@@ -194,10 +190,63 @@ try {
     ]);
     const limited = await save("t-bytes");
     assert.equal(limited.kind, "done");
-    if (limited.kind !== "done") return;
     assert.equal(limited.saved.length, 1);
     assert.deepEqual(limited.notSaved, ["large.zip"]);
     assert.ok(!requests.some((line) => line.endsWith("/attachments/a-large")));
+  });
+
+  await step("files are saved before the pictures in the text of the emails", async () => {
+    const part = (messageId: string, id: string, filename: string, mimeType: string, disposition: string) => {
+      const bytes = Buffer.from(`${messageId} ${id}`);
+      attachments.set(`${messageId}/${id}`, bytes);
+      return {
+        mimeType,
+        filename,
+        headers: [
+          { name: "Content-Disposition", value: `${disposition}; filename="${filename}"` },
+          { name: "Content-ID", value: `<${id}>` },
+        ],
+        body: { attachmentId: id, size: bytes.length },
+      };
+    };
+    const message = (id: string, disposition: string, pictures: number, files: ReturnType<typeof part>[]) => ({
+      id,
+      payload: {
+        mimeType: "multipart/mixed",
+        parts: [
+          {
+            mimeType: "multipart/related",
+            parts: Array.from({ length: pictures }, (_, index) =>
+              part(id, `picture-${index}`, "image.png", "image/png", disposition),
+            ),
+          },
+          ...files,
+        ],
+      },
+    });
+    const pdf = (id: string, disposition = "attachment") =>
+      part(id, "pdf", "offer.pdf", "application/pdf", disposition);
+
+    threads.set("t-inline", [message("m-inline", "inline", 10, [pdf("m-inline")])]);
+    threads.set("t-related", [message("m-related", "attachment", 10, [pdf("m-related", "inline")])]);
+    threads.set("t-photo", [
+      message("m-photo", "inline", 10, [part("m-photo", "photo", "photo.jpg", "image/jpeg", "attachment")]),
+    ]);
+    threads.set("t-older", [message("m-older", "inline", 0, [pdf("m-older")]), message("m-newer", "inline", 10, [])]);
+    threads.set("t-few", [message("m-few", "inline", 2, [pdf("m-few")])]);
+
+    const names = async (id: string) => {
+      const result = await save(id);
+      assert.equal(result.kind, "done");
+      const [first = ""] = result.saved;
+      return { first: await readFile(first, "utf8"), saved: result.saved.length, notSaved: result.notSaved };
+    };
+    const full = { saved: 10, notSaved: ["image.png"] };
+    assert.deepEqual(await names("t-inline"), { first: "m-inline pdf", ...full });
+    assert.deepEqual(await names("t-related"), { first: "m-related pdf", ...full });
+    assert.deepEqual(await names("t-photo"), { first: "m-photo photo", ...full });
+    assert.deepEqual(await names("t-older"), { first: "m-older pdf", ...full });
+    assert.deepEqual(await names("t-few"), { first: "m-few pdf", saved: 3, notSaved: [] });
   });
 
   await step("an email without attachments says so", async () => {

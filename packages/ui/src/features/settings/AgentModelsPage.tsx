@@ -28,7 +28,7 @@ import {
 import { createMemo, createSignal, createStore, For, Show } from "solid-js";
 import { ProviderModelPicker, reasoningLabel } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
-import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFace, AgentFaces } from "../agents/AgentFace";
 import {
   type AgentBulkEffort,
   type AgentBulkTarget,
@@ -46,31 +46,10 @@ import {
   supportedEffort,
 } from "./agent-models";
 
-const FACES = 4;
 const NAMES = 2;
 const SEARCH_FROM = 8;
 
 type ChangeScope = { kind: "shown" } | { kind: "model"; group: AgentModelGroup };
-
-function AgentFace(props: { agent: AgentModelsAgent; size: "sm" | "md" }) {
-  return (
-    <span class="integrations-agent-face" data-size={props.size}>
-      <AgentAvatar agent={props.agent} motion="idle" />
-    </span>
-  );
-}
-
-function AgentFaces(props: { agents: readonly AgentModelsAgent[] }) {
-  const { format } = useText();
-  return (
-    <span class="integrations-face-stack" aria-hidden="true">
-      <For each={props.agents.slice(0, FACES)}>{(agent) => <AgentFace agent={agent} size="sm" />}</For>
-      <Show when={props.agents.length > FACES}>
-        <span class="integrations-face-more">{`+${format.number(props.agents.length - FACES)}`}</span>
-      </Show>
-    </span>
-  );
-}
 
 export function AgentModelsHubSection(props: {
   agents: readonly AgentModelsAgent[];
@@ -111,6 +90,7 @@ interface AgentModelsPageProps {
   agents: readonly AgentModelsAgent[];
   catalog: AgentModelsCatalog;
   accountChoice: boolean;
+  bulkAccountChoice: boolean;
   disabled?: boolean | undefined;
   menuMount?: HTMLElement | undefined;
   onAgentChange: (change: AgentModelChange) => void;
@@ -209,6 +189,7 @@ function ChangeDialog(props: {
   agents: readonly AgentModelsAgent[];
   target: AgentBulkTarget;
   catalog: AgentModelsCatalog;
+  accountChoice: boolean;
   onTargetChange: (target: AgentBulkTarget) => void;
   onCancel: () => void;
   onConfirm: (agents: readonly AgentModelsAgent[]) => void;
@@ -231,12 +212,17 @@ function ChangeDialog(props: {
   });
   const effortName = (effort: AgentBulkEffort) =>
     effort === "keep" ? t("settings.agentModels.keepEffort") : reasoningLabel(effort, t);
-  const changeModel = (id: string, provider: AgentBulkTarget["provider"]) => {
+  const changeModel = (id: string, provider: AgentBulkTarget["provider"], providerAccountId?: string | null) => {
     const { reasoningEffort } = props.target;
     const available = effortChoices(modelOptionOf(props.catalog, provider, id)).some(
       (item) => item === reasoningEffort,
     );
-    props.onTargetChange({ provider, model: id, reasoningEffort: available ? reasoningEffort : "keep" });
+    props.onTargetChange({
+      provider,
+      model: id,
+      reasoningEffort: available ? reasoningEffort : "keep",
+      providerAccountId,
+    });
   };
   return (
     <ConfirmDialog
@@ -259,6 +245,9 @@ function ChangeDialog(props: {
           modelOptions={props.catalog.models}
           agentStatus={props.catalog.status}
           customProviders={props.catalog.customProviders}
+          accountChoice={props.accountChoice}
+          providerAccountId={props.target.providerAccountId}
+          forManyAgents
           onChange={changeModel}
         />
         <Show when={efforts().length > 0}>
@@ -431,6 +420,7 @@ export function AgentModelsPage(props: AgentModelsPageProps) {
             agents={dialogAgents()}
             target={change().target}
             catalog={props.catalog}
+            accountChoice={props.bulkAccountChoice}
             onTargetChange={(target) =>
               setDialog((draft) => {
                 if (draft.change) draft.change.target = target;

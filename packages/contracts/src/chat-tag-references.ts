@@ -88,10 +88,44 @@ function chatTagReference(match: RegExpExecArray | RegExpMatchArray): ChatTagRef
 }
 
 export function chatTagReferences(value: string): ChatTagReference[] {
+  if (!value.includes("@[")) return [];
   return [...value.matchAll(CHAT_TAG_REFERENCE_PATTERN)].map(chatTagReference);
 }
 
+export function chatTagText(reference: Pick<ChatTagReference, "kind" | "name">): string {
+  if (reference.kind === "quote") return `“${reference.name}”`;
+  return reference.kind === "tab" || reference.kind === "thread" ? reference.name : `@${reference.name}`;
+}
+
+export function readableQuotes(value: string): string {
+  return readableChatTags(value, ({ kind, name, id }) => kind === "quote" && !`${name}${id}`.includes("@["));
+}
+
+export function readableChatTags(
+  value: string,
+  converts: (reference: ChatTagReference) => boolean = () => true,
+): string {
+  let text = "";
+  let cursor = 0;
+  for (const reference of chatTagReferences(value)) {
+    if (!converts(reference)) continue;
+    text += `${value.slice(cursor, reference.start)}${chatTagText(reference)}${fileQuoteSource(reference)}`;
+    cursor = reference.end;
+  }
+  return text + value.slice(cursor);
+}
+
+function fileQuoteSource(reference: ChatTagReference): string {
+  const file = reference.kind === "quote" ? fileQuoteTarget(reference.id) : null;
+  if (!file) return "";
+  const name = file.source === "attachment" ? file.name : file.path;
+  if (!file.lines) return ` (${name})`;
+  const { start, end } = file.lines;
+  return end > start ? ` (${name}:${start}-${end})` : ` (${name}:${start})`;
+}
+
 export function chatTagReferenceAt(value: string): ChatTagReference | undefined {
+  if (!value.startsWith("@[")) return undefined;
   const match = CHAT_TAG_REFERENCE_AT_START.exec(value);
   return match ? chatTagReference(match) : undefined;
 }
@@ -125,6 +159,7 @@ export function expandChatTagReferences(
   resolveName?: (reference: ChatTagReference) => string | undefined,
   options: { fileHeadings?: boolean } = {},
 ): string {
+  if (!value.includes("@[")) return value;
   const text = { first: value.search(/\S/u), last: value.trimEnd().length, quoteEnd: -1 };
   return value.replace(
     CHAT_TAG_REFERENCE_PATTERN,

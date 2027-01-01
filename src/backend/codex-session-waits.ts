@@ -3,6 +3,7 @@ import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
+import { CODEX_COMMAND_WAIT_MS } from "./codex-command-waits";
 import { isPathInside } from "./path-containment";
 import { getRecord, getString } from "./protocol";
 
@@ -68,12 +69,24 @@ function cellTargets(input: string, { parse, simple }: AcornModules) {
   return { commands, sessions };
 }
 
+const CELL_WAIT = /"wall_time_seconds"\s*:\s*([\d.]+)\s*,\s*"session_id"\s*:\s*(\d+)/gu;
+const DIRECT_WAIT = /^Wall time: ([\d.]+) seconds\r?\nProcess running with session ID (\d+)$/gmu;
+
+function sessionsAtWaitLimit(output: unknown): string[] {
+  const texts = Array.isArray(output) ? output.map((part) => getString(part, "text")) : [output];
+  return texts
+    .filter(isString)
+    .flatMap((text) => [...text.matchAll(CELL_WAIT), ...text.matchAll(DIRECT_WAIT)])
+    .flatMap(([, seconds, session]) => (session && Number(seconds) * 1000 >= CODEX_COMMAND_WAIT_MS ? [session] : []));
+}
+
 async function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {
   const calls = new Map<string, string>();
   const open = new Set<string>();
   const waits = new Map<string, string>();
   const cells = new Map<string, string>();
   const terminals = new Map<string, string>();
+  const atLimit = new Set<string>();
   const entries = lines
     .filter((line) => /task_started|token_usage_record|custom_tool_call|function_call/u.test(line))
     .flatMap((line) => Option.toArray(decodeLine(line)));
@@ -101,6 +114,7 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
       const cell = getString(Option.getOrNull(decodeLine(item.arguments)), "cell_id");
       if (cell) waits.set(id, cell);
     } else if (kind === "custom_tool_call_output" || kind === "function_call_output") {
+      if (reason === "stop") for (const session of sessionsAtWaitLimit(item.output)) atLimit.add(session);
       const output = Array.isArray(item.output) ? getString(item.output[0], "text") : item.output;
       if (reason === "stop" && isString(output) && output.startsWith("aborted by user")) continue;
       terminals.delete(id);
@@ -113,7 +127,7 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
       if (waited && !cell) cells.delete(waited);
     }
   }
-  const selected = new Set(terminals.values());
+  const selected = new Set([...terminals.values(), ...atLimit]);
   const commands = new Set<string>();
   if (reason !== "steer") {
     const waiting = new Set(waits.values());
@@ -139,6 +153,33 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
   return { terminals: selected, commands };
 }
 
+interface SessionLines {
+  lines: string[];
+  cut: boolean;
+}
+
+export async function readSessionLines(home: string, path: string, threadId: string): Promise<SessionLines> {
+  const nothing: SessionLines = { lines: [], cut: false };
+  const folder = await realpath(join(home, "sessions"));
+  const file = await realpath(path);
+  if (!isPathInside(folder, file) || !basename(file).endsWith(`-${threadId}.jsonl`)) return nothing;
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) return nothing;
+    const length = Math.min(info.size, MAX_TURN_BYTES);
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, info.size - length);
+    if (bytesRead !== length) return nothing;
+    const lines = buffer.toString("utf8").split("\n");
+    const cut = length < info.size;
+    if (cut) lines.shift();
+    return { lines, cut };
+  } finally {
+    await handle.close();
+  }
+}
+
 export function sessionWaitTargets(
   home: string,
   path: string,
@@ -149,38 +190,23 @@ export function sessionWaitTargets(
   reason: WaitReason,
 ) {
   return Effect.tryPromise(async () => {
-    const folder = await realpath(join(home, "sessions"));
-    const file = await realpath(path);
-    if (!isPathInside(folder, file) || !basename(file).endsWith(`-${threadId}.jsonl`)) return [];
-    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) return [];
-      const length = Math.min(info.size, MAX_TURN_BYTES);
-      const buffer = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, info.size - length);
-      if (bytesRead !== length) return [];
-      const lines = buffer.toString("utf8").split("\n");
-      if (length < info.size) lines.shift();
-      const pending = await pendingCalls(lines, turnId, reason);
-      if (!pending) return [];
-      const targets: string[] = [];
-      for (const terminal of terminals) {
-        const id = getString(terminal, "itemId");
-        const session = getString(terminal, "processId");
-        if (!id || !session || candidates.get(id) !== session) continue;
-        if (pending.terminals.has(session)) {
-          targets.push(session);
-          continue;
-        }
-        const command = getString(terminal, "command");
-        if (!id.startsWith("exec-") || !command) continue;
-        if (terminals.filter((other) => getString(other, "command") === command).length !== 1) continue;
-        if (pending.commands.has(command)) targets.push(session);
+    const { lines } = await readSessionLines(home, path, threadId);
+    const pending = await pendingCalls(lines, turnId, reason);
+    if (!pending) return [];
+    const targets: string[] = [];
+    for (const terminal of terminals) {
+      const id = getString(terminal, "itemId");
+      const session = getString(terminal, "processId");
+      if (!id || !session || candidates.get(id) !== session) continue;
+      if (pending.terminals.has(session)) {
+        targets.push(session);
+        continue;
       }
-      return targets;
-    } finally {
-      await handle.close();
+      const command = getString(terminal, "command");
+      if (!id.startsWith("exec-") || !command) continue;
+      if (terminals.filter((other) => getString(other, "command") === command).length !== 1) continue;
+      if (pending.commands.has(command)) targets.push(session);
     }
+    return targets;
   }).pipe(Effect.orElseSucceed(() => []));
 }

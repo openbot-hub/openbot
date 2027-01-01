@@ -8,10 +8,13 @@ import {
   healthWidgetRefreshedAt,
   refreshHealthWidget,
 } from "@/features/custom-widgets/model/health-widget-refresh";
-import { useCustomWidgetServers } from "@/features/custom-widgets/model/use-custom-widgets";
+import {
+  useCustomWidgetServers,
+  useServersWithoutCustomWidgets,
+} from "@/features/custom-widgets/model/use-custom-widgets";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/workspace-store";
-import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
@@ -109,33 +112,27 @@ export function resetCustomWidget(kit: WidgetKit): void {
   );
 }
 
-interface ServerWidgets {
-  serverId: string;
-  serverName: string;
-  widgets: readonly CustomWidget[];
-}
-
 export function CustomWidgetSync({
   kit,
   servers,
   serversReady,
-  agents,
 }: {
   kit: WidgetKit;
   servers: readonly MobileServer[];
   serversReady: boolean;
-  agents: readonly MobileAgent[];
 }): null {
   const text = useText();
   const { loadCustomWidgetPicture } = useMobileWorkspaceActions();
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
+  const appLockOn = useAppLock((state) => appLockEnabled(state.config));
   const foreground = useAppForeground();
   useEffect(() => loadSavedCustomWidgets(kit.dir), [kit.dir]);
   const saved = useSavedCustomWidgets();
   const savedLoaded = saved.loadedFrom === kit.dir;
   const groups = useCustomWidgetServers(!locked);
+  const serverOutdated = useServersWithoutCustomWidgets().length > 0;
   const loadedRef = useRef(new Map<string, readonly CustomWidget[]>());
-  const [files, setFiles] = useState(() => customWidgetFiles(kit.dir));
+  const [files, setFiles] = useState<ReadonlySet<string>>(NO_FILES);
   const artRunsInProgress = useRef(0);
   const triedArt = useRef(new Set<string>());
   const loaded = useMemo(() => {
@@ -169,7 +166,7 @@ export function CustomWidgetSync({
     keepCustomWidgetServers(kit.dir, new Set(servers.map((server) => server.id)));
   }, [kit.dir, locked, servers, serversReady, savedLoaded]);
 
-  const shown = useMemo<ServerWidgets[]>(
+  const shown = useMemo<CustomWidgetServerInput[]>(
     () =>
       locked
         ? []
@@ -238,10 +235,6 @@ export function CustomWidgetSync({
     keepCustomWidgetPictures(kit.dir, new Set(shown.flatMap(({ widgets }) => customWidgetPictureNames(widgets))));
   }, [kit.dir, locked, serversReady, savedLoaded, shown]);
 
-  const agentNames = useMemo(
-    () => new Map(agents.map((agent) => [`${agent.serverId}/${agent.id}`, agent.name])),
-    [agents],
-  );
   const built = useMemo(() => {
     const plan: DesignArtPlan = {
       scale: PixelRatio.get(),
@@ -252,19 +245,16 @@ export function CustomWidgetSync({
       used: new Set<string>(),
     };
     const now = Date.now();
-    const inputs: CustomWidgetServerInput[] = shown.map(({ serverId, serverName, widgets }) => ({
-      serverId,
-      serverName,
-      widgets,
-      agentName: (agentId: string) => agentNames.get(`${serverId}/${agentId}`) ?? "",
-    }));
     const props = buildCustomWidgetProps({
       status: locked ? "locked" : "ready",
-      servers: inputs,
+      appLockOn,
+      serverOutdated,
+      servers: shown,
       androidChoice: locked ? "" : saved.androidChoice,
       now,
       text,
       dir: kit.dir,
+      ...(Platform.OS === "android" ? { fontScale: PixelRatio.getFontScale() } : {}),
       design: (serverId, widget) =>
         widget.body.layout !== "design"
           ? null
@@ -279,7 +269,7 @@ export function CustomWidgetSync({
             }),
     });
     return { props, requests: plan.requests, used: plan.used };
-  }, [locked, shown, saved.androidChoice, agentNames, text, kit.dir, files]);
+  }, [locked, appLockOn, serverOutdated, shown, saved.androidChoice, text, kit.dir, files]);
   const { props } = built;
 
   useEffect(() => {

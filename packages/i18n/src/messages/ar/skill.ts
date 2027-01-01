@@ -64,11 +64,10 @@ export const messages = {
   "skill.local.loading": "جارٍ تحميل المهارات المحلية…",
   "skill.local.empty": "لا توجد مهارات محلية بعد.",
   "skill.local.deleteDescription":
-    "يحذف هذا المهارة من مكتبة المهارات ومن كل وكيل يملكها، مع تغييراتها المحلية. لا يمكن التراجع عن ذلك.",
+    "يحذف هذا المهارة من مكتبة المهارات ومن كل وكيل يملكها، مع تغييراتها المحلية. إذا كانت دردشة سير العمل تملكها، فستفقدها أيضًا. لا يمكن التراجع عن ذلك.",
   "skill.local.deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى.",
 
   "skill.preview.label": "معاينة {name}",
-  "skill.preview.creator": "بواسطة {name}",
   "skill.preview.examplePrompt": "ساعدني في استخدام هذه المهارة.",
   "skill.preview.try": "تجربة المهارة",
   "skill.preview.linkFailed": "تعذّر فتح الرابط.",

@@ -1,12 +1,22 @@
+import type { MacPermissionId } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { isMacOs27OrLater } from "../computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "../computer-use-permission-help-window";
 import type { CuaDriverRuntime } from "../cua-driver-runtime";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { parseMacPermission } from "./app-inputs";
 import { authorizedHandler, eventHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { booleanPayload } from "./validation";
 
 const logger = createOpenBotLogger("computer-use");
+
+export interface PermissionResetReport {
+  permission: MacPermissionId;
+  source: "help" | "settings";
+  macos27: boolean;
+  result: "succeeded" | "failed";
+}
 
 export interface ComputerUseIpcDependencies {
   cuaDriver: Pick<CuaDriverRuntime, "state" | "setBrowserProfileAccess">;
@@ -15,8 +25,9 @@ export interface ComputerUseIpcDependencies {
   openExternal: (url: string) => Promise<void>;
   permissionHelp: Pick<
     ComputerUsePermissionHelpWindowController,
-    "show" | "close" | "permissionApp" | "startDrag" | "reveal" | "rendererId" | "setGuideVisible"
+    "show" | "close" | "permissionApp" | "resetPermission" | "startDrag" | "reveal" | "rendererId" | "setGuideVisible"
   >;
+  onPermissionReset?: ((report: PermissionResetReport) => void) | undefined;
 }
 
 export function computerUseIpcHandlers({
@@ -25,6 +36,7 @@ export function computerUseIpcHandlers({
   hasScreenRecordingAccess,
   openExternal,
   permissionHelp,
+  onPermissionReset,
 }: ComputerUseIpcDependencies): Pick<IpcGroupHandlers, "computerUse"> {
   const state = () => runCauseEffect(cuaDriver.state());
   return {
@@ -39,10 +51,7 @@ export function computerUseIpcHandlers({
           )
             throw new Error("Expected the main window.");
         },
-        (value) => {
-          if (typeof value !== "boolean") throw new Error("Expected browser profile access.");
-          return value;
-        },
+        booleanPayload("Expected browser profile access."),
         (_event, enabled) => runCauseEffect(cuaDriver.setBrowserProfileAccess(enabled)),
       ),
       hasScreenRecordingAccess: handler(hasScreenRecordingAccess),
@@ -56,6 +65,32 @@ export function computerUseIpcHandlers({
         });
         return state();
       }),
+      resetPermission: authorizedHandler(
+        (event) => {
+          const trusted =
+            mainRendererIds().has(event.sender.id) ||
+            (permissionHelp.rendererId !== null && event.sender.id === permissionHelp.rendererId);
+          if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || !trusted) {
+            throw new Error("Expected the main or permission help window.");
+          }
+        },
+        parseMacPermission,
+        async (event, permission) => {
+          const source =
+            permissionHelp.rendererId !== null && event.sender.id === permissionHelp.rendererId ? "help" : "settings";
+          const systemVersion = typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "";
+          const macos27 = isMacOs27OrLater(process.platform, systemVersion);
+          try {
+            await runCauseEffect(permissionHelp.resetPermission(permission, event.sender.id));
+            await openExternal(MAC_PERMISSION_URLS[permission]);
+            onPermissionReset?.({ permission, source, macos27, result: "succeeded" });
+            return state();
+          } catch (cause) {
+            onPermissionReset?.({ permission, source, macos27, result: "failed" });
+            throw cause;
+          }
+        },
+      ),
       setPermissionGuideVisible: authorizedHandler(
         (event) => {
           if (
@@ -66,10 +101,7 @@ export function computerUseIpcHandlers({
             throw new Error("Expected the permission help window.");
           }
         },
-        (value) => {
-          if (typeof value !== "boolean") throw new Error("Expected permission guide visibility.");
-          return value;
-        },
+        booleanPayload("Expected permission guide visibility."),
         (_event, visible) => permissionHelp.setGuideVisible(visible),
       ),
       closePermissionHelp: handler(async () => {

@@ -3,18 +3,19 @@ import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket
 import { Duration, Effect, Fiber, Option, Schema } from "effect";
 import type { AccountLive } from "./account-live-object";
 import { sha256 } from "./crypto";
+import { type HostD1ModeBindings, settledHostD1At } from "./host-d1";
 import type { HostState } from "./host-state-object";
 import type { HostTruthValidSession } from "./host-truth";
 import type { HostTruthSessionAnswer, HostTruthStartAnswer } from "./host-truth-object";
 import { clientBookmarkD1 } from "./observed-d1";
 import { SessionCache } from "./session-cache";
 import type { SessionTruthTicketInput, SessionTruthTicketRead } from "./session-truth-store";
-import { countTruthLater, type TruthCounterBindings } from "./truth-counters";
+import { countTruthLater, repairClaims, type TruthCounterBindings } from "./truth-counters";
 import type { TruthAnswerKey, TruthLocalCache } from "./truth-local-cache";
 
 type TicketTruthMode = "compare" | "read";
 
-export interface TicketTruthBindings extends TruthCounterBindings {
+export interface TicketTruthBindings extends TruthCounterBindings, HostD1ModeBindings {
   readonly DB: D1Database;
   readonly ACCOUNT_LIVE?: DurableObjectNamespace<AccountLive> | undefined;
   readonly HOST_STATE?: DurableObjectNamespace<HostState> | undefined;
@@ -112,7 +113,7 @@ const decodeDirectoryEntry = Schema.decodeUnknownOption(
 );
 
 const directory = new Map<string, RemoteSessionDirectoryEntry>();
-const repairs = new Map<string, number>();
+const claimRepair = repairClaims(REPAIR_GAP_MS, REPAIRS_KEPT);
 
 function ticketTruthMode(value: string | undefined): TicketTruthMode | null {
   const mode = value?.trim();
@@ -131,14 +132,6 @@ function countLater(
   kind: string,
 ): Effect.Effect<void> {
   return countTruthLater(bindings, database, "host", now, [kind]);
-}
-
-function claimRepair(key: string, now: number): boolean {
-  const last = repairs.get(key);
-  if (last !== undefined && now - last < REPAIR_GAP_MS) return false;
-  if (repairs.size >= REPAIRS_KEPT) repairs.clear();
-  repairs.set(key, now);
-  return true;
 }
 
 function rememberLocally(sessionId: string, entry: RemoteSessionDirectoryEntry): void {
@@ -251,7 +244,6 @@ export interface TicketTruthOptions {
   readonly schedule: TicketTruthSchedule;
   readonly repairHost: (hostId: string) => void;
   readonly repairUser: (userId: string) => void;
-  readonly random?: () => number;
   readonly localAccount?: LocalTicketAccount | undefined;
   readonly hostSessions?: TicketHostSessions | undefined;
   readonly accountAnswers?: TruthLocalCache | undefined;
@@ -276,7 +268,6 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
   const database = bindings.DB;
   const changes = new SessionCache(database, bindings.SESSION_FEED_SHARED);
   const sample = positive(bindings.TICKET_TRUTH_SAMPLE, DEFAULT_SAMPLE, Number.MAX_SAFE_INTEGER);
-  const random = options.random ?? Math.random;
   const count = (kind: string, now: number) => options.schedule(countLater(bindings, database, now, kind));
   const hostStub = (hostId: string) => hosts.get(hosts.idFromName(hostId));
   const accountStub = (userId: string) => accounts.get(accounts.idFromName(userId));
@@ -298,7 +289,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
       return cached;
     }
     const answer = yield* objectCall<SessionTruthTicketRead>(
-      async () => await accountStub(userId).sessionTruthTicket(input, now),
+      async () => await accountStub(userId).sessionTruthTicket(input, now, settledHostD1At(bindings)),
     );
     if (!accountAnswers) return answer;
     count(`${place}.account.read`, now);
@@ -332,7 +323,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
       return cached;
     }
     const answer = yield* objectCall<HostTruthSessionAnswer>(
-      async () => await hostStub(hostId).readTruthSession(sessionId, now),
+      async () => await hostStub(hostId).readTruthSession(sessionId, now, settledHostD1At(bindings)),
     );
     if (!hostSessions) return answer;
     count("ticket.host.read", now);
@@ -429,7 +420,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
   return {
     mode,
     waitMs: positive(bindings.TICKET_TRUTH_READ_WAIT_MS, DEFAULT_READ_WAIT_MS, MAX_READ_WAIT_MS),
-    sampled: () => random() * sample < 1,
+    sampled: () => Math.random() * sample < 1,
     count,
     remember: (sessionId, entry) => {
       const known = directory.get(sessionId);

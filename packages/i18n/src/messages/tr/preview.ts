@@ -19,12 +19,18 @@ export const messages = {
   "preview.folder.empty": "Bu klasör boş.",
   "preview.folder.truncated": "Yalnızca ilk {limit} öğe gösteriliyor.",
   "preview.truncated": "Önizleme, {limit} karakterde kesildi.",
+  "preview.withoutColors": "Dosya veya satırlarından biri çok uzun olduğu için renksiz gösteriliyor.",
   "preview.unavailable": "Önizleme yok.",
   "preview.unsupported.title": "Önizleme yok",
   "preview.unsupported.description": "Bu tür dosyalar kendi varsayılan uygulamasıyla açılabilir.",
   "preview.unsupported.openExternally": "Dışarıda aç",
+  "preview.blankPage.description":
+    "Bu sayfanın, önizlemede olmayan dosyalara veya tarayıcı özelliklerine ihtiyacı var. Ajandan burada çalışan bir sürüm yapmasını iste.",
   "preview.tooLarge.title": "Dosya önizleme için çok büyük",
   "preview.tooLarge.description": "Önizleme 100 MB'a kadar çalışır. Bu dosyayı varsayılan uygulamasında açabilirsiniz.",
+  "preview.tooLarge.pageDescription":
+    "HTML sayfaları burada en fazla {megabytes} MB gösterilir. Görmek için dosyayı OpenBot dışında açın.",
+  "preview.opening": "{name} açılıyor…",
   "preview.spreadsheet.readFailed": "Bu hesap tablosu okunamadı.",
   "preview.spreadsheet.tooLarge":
     "Bu elektronik tablo önizleme için çok büyük. Tamamını görmek için dosyayı açın veya indirin.",

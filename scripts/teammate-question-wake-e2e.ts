@@ -1,12 +1,14 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type ConversationMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const label = process.argv.find((argument) => argument.startsWith("--label="))?.slice("--label=".length) ?? "report";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/teammate-question-wake-e2e");
@@ -33,7 +35,6 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { mcpTables } = await import("./openbot-mcp-actions-e2e");
 
 const PERSON = { id: "local", name: "Alex" };
-const MEMBER = { id: "member-remote", name: "Sam" };
 const WAIT_MS = 6_000;
 const listedAgents = z.object({
   agents: z.array(
@@ -41,34 +42,23 @@ const listedAgents = z.object({
   ),
 });
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+const { readFileSync } = require("node:fs");
 const PLAN = ${JSON.stringify(planFile)};
 const RELEASED = ${JSON.stringify(releaseFile)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const DIRECT = new Set(["ask_user", "ask_ui"]);
-let buffer = "";
-let threads = 0;
-let turns = 0;
 let calls = 0;
-const waiting = new Map();
 const refused = new Set();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const finish = (threadId, turnId, text = "Done.") => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+const stepOf = (text) => [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
+const whenReleased = (step, run) => {
+  const poll = setInterval(() => {
+    if (!read(RELEASED).includes(step)) return;
+    clearInterval(poll);
+    run();
+  }, 20);
 };
 const reachLimit = (threadId, turnId) => {
   const item = { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 };
@@ -78,9 +68,9 @@ const reachLimit = (threadId, turnId) => {
   write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
 };
-const runStep = (threadId, turnId, input) => {
-  const text = (input || []).map((item) => item.text || "").join("\\n");
-  const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
+const runStep = (message, threadId, turnId) => {
+  const text = inputText(message);
+  const step = stepOf(text);
   log({ kind: "input", threadId, turnId, step: step ?? null, text });
   const call = step ? read(PLAN)[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
@@ -89,11 +79,7 @@ const runStep = (threadId, turnId, input) => {
       ? runTool(threadId, turnId, step, call, [...text.matchAll(/Message ID: (\\S+)/g)].at(-1)?.[1] ?? "none")
       : finish(threadId, turnId, call.text);
   if (!call.hold) return run();
-  const poll = setInterval(() => {
-    if (!read(RELEASED).includes(step)) return;
-    clearInterval(poll);
-    run();
-  }, 20);
+  whenReleased(step, run);
 };
 const runTool = (threadId, turnId, step, call, messageId) => {
   const args = JSON.parse(JSON.stringify(call.args).replaceAll("$MESSAGE_ID", messageId));
@@ -112,87 +98,38 @@ const runTool = (threadId, turnId, step, call, messageId) => {
       arguments: direct ? args : { name: "openbot." + call.tool, arguments: args },
     },
   });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+};`,
+  cases: `
+    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
+      const step = stepOf(inputText(message));
       if (step && read(PLAN)[step]?.refuseStart && !refused.has(step)) {
         refused.add(step);
         log({ kind: "start", step });
-        const poll = setInterval(() => {
-          if (!read(RELEASED).includes(step)) return;
-          clearInterval(poll);
+        return whenReleased(step, () => {
           write({ id: message.id, error: { code: -32603, message: "failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact }" } });
           setTimeout(() => {
             write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: "compact-" + step } } });
             write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: "compact-" + step, status: "completed" } } });
           }, 200);
-        }, 20);
-        return;
+        });
       }
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return runStep(params.threadId, turnId, params.input);
+      return runStep(message, params.threadId, startTurn(message, "turn-" + process.pid + "-" + (++turns)));
     }
     case "turn/steer": {
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
-      const refuse = () => write({ id: message.id, error: { code: -32601, message: "Method not found: turn/steer" } });
-      if (!step || !read(PLAN)[step]?.holdSteer) return refuse();
+      const step = stepOf(inputText(message));
+      if (!step || !read(PLAN)[step]?.holdSteer) return refuse(message);
       log({ kind: "steer", step });
-      const poll = setInterval(() => {
-        if (!read(RELEASED).includes(step)) return;
-        clearInterval(poll);
-        refuse();
-      }, 20);
-      return;
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ kind: "tool", step: turn.step, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      return whenReleased(step, () => refuse(message));
+    }`,
+  onMessage: `if (!message.method && waiting.has(message.id)) {
+      const turn = waiting.get(message.id);
+      waiting.delete(message.id);
+      log({ kind: "tool", step: turn.step, result: message.result ?? null, error: message.error ?? null });
+      finish(turn.threadId, turn.turnId);
+      continue;
+    }`,
 });
-`;
 
 interface InputLog {
   kind: "input";
@@ -211,47 +148,7 @@ interface HeldLog {
   step: string;
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(subject: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${subject}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function logs(): (InputLog | ToolLog | HeldLog)[] {
-  try {
-    return completeLines(readFileSync(fakeLog, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
+const logs = () => readJsonLines<InputLog | ToolLog | HeldLog>(fakeLog);
 
 const toolResult = (step: string) => {
   const entry = logs().find((item): item is ToolLog => item.kind === "tool" && item.step === step);
@@ -310,7 +207,6 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const pages = new DashboardPagesStore(join(userData, "pages.json"));
-const hidden = { agentId: "" };
 
 function createService() {
   return new AgentService({
@@ -319,13 +215,10 @@ function createService() {
     personCanAdminister: (personId) => personId === PERSON.id,
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     timezone: () => "UTC",
-    channelRemotePerson: (personId) => personId === MEMBER.id,
-    channelPersonAgentLevel: (personId, agentId) =>
-      personId === MEMBER.id && agentId === hidden.agentId ? "none" : "chat",
     approvalAutomation: {
       autoApproves: () => true,
       set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
@@ -336,20 +229,21 @@ function createService() {
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 const prompts: PromptEvent[] = [];
 const resolved = new Set<string | number>();
+const endedTaskTurns: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
 let agents = createService();
+const snapshotMarks = new Map<string | number, boolean>();
 const watch = () =>
   agents.on("event", (event) => {
+    if (event.type === "runtime-snapshot")
+      for (const prompt of event.snapshot.pendingPrompts)
+        snapshotMarks.set(prompt.requestId, prompt.teammateAsked === true);
     if (event.type === "prompt") prompts.push(event);
+    if (event.type === "thread-turn-completed") endedTaskTurns.push(event.turn);
     if (event.type === "agent-input-resolved") resolved.add(event.requestId);
   });
 watch();
 
-const idle = (agentId: string) =>
-  waitFor("the agent to finish", () =>
-    mailbox
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
+const idle = (agentId: string) => waitFor("the agent to finish", () => isIdle(mailbox, agentId));
 
 async function create(name: string) {
   const agent = await runCauseEffect(
@@ -365,8 +259,7 @@ async function create(name: string) {
   return agent;
 }
 
-const send = (agentId: string, text: string, person = PERSON) =>
-  runCauseEffect(agents.sendMessage({ agentId, text }, person));
+const send = (agentId: string, text: string) => runCauseEffect(agents.sendMessage({ agentId, text }, PERSON));
 const fromAgent = (recipientId: string, senderId: string) =>
   mailbox
     .listQueue(recipientId)
@@ -409,7 +302,10 @@ async function scenario(name: string, run: (check: Check) => Promise<void>) {
   }
 }
 
-const question = (step: string, extra: { isSecret?: true; options?: undefined } = {}) => ({
+const question = (
+  step: string,
+  extra: { isSecret?: true | "true"; multiSelect?: "true"; options?: undefined } = {},
+) => ({
   tool: "ask_user",
   args: {
     questions: [
@@ -488,6 +384,96 @@ try {
       );
     }),
 
+    scenario("activity for local scripts", async (check) => {
+      const agent = await create("Scripted");
+      const activity = () => agents.agentActivity().get(agent.id);
+      const checkActivity = (name: string, working: boolean, queuedMessages: number) => {
+        const current = activity();
+        check(name, current?.working === working && current.queuedMessages === queuedMessages, JSON.stringify(current));
+      };
+      checkActivity("An idle agent does not work", false, 0);
+      plan["l-hold"] = { hold: true, text: "Done." };
+      plan["l-ask"] = question("l-none", { isSecret: true, options: undefined });
+      savePlan();
+      const before = Date.now();
+      await send(agent.id, "STEP:l-hold");
+      await waitFor("the held turn", () => stepInput("l-hold"));
+      await runCauseEffect(
+        agents.sendQueuedMessage({ agentId: agent.id, text: "STEP:l-ask", clientMessageId: "activity-1" }),
+      );
+      checkActivity("A working agent shows its queued message", true, 1);
+      const startedAt = activity()?.turnStartedAt ?? 0;
+      check("The turn start is the time of this turn", startedAt >= before && startedAt <= Date.now(), `${startedAt}`);
+      release("l-hold");
+      const own = await promptOf(agent.id);
+      check("A question in a person's turn has no teammate mark", own.teammateAsked === undefined);
+      checkActivity("An agent that asks a question still holds its turn", true, 0);
+      check("The next turn has a later start", (activity()?.turnStartedAt ?? 0) > startedAt);
+      const { prompts: open } = agents.getLocalAttention(agent.id);
+      check("The open question waits for the person", open.length === 1 && open.every((prompt) => !prompt.detached));
+      const times = agents.openRequestTimes().filter(({ id }) => id.startsWith(`prompt:${agent.id}:`));
+      check(
+        "The list of open requests can answer a plain question",
+        times.length === 1 && times.every(({ chatOnly }) => !chatOnly),
+        JSON.stringify(times),
+      );
+      await closeCards(agent.id);
+      await stepResult("l-ask");
+      await idle(agent.id);
+      checkActivity("The agent is idle after the answer", false, 0);
+      check("An idle agent has no turn start", activity()?.turnStartedAt === null);
+    }),
+
+    scenario("question flags sent as text", async (check) => {
+      const [chooser, secret] = [await create("Chooser"), await create("Secret")];
+      plan["f-multi"] = question("f-none", { multiSelect: "true" });
+      plan["f-secret"] = question("f-none", { isSecret: "true", options: undefined });
+      savePlan();
+      await send(chooser.id, "STEP:f-multi");
+      await send(secret.id, "STEP:f-secret");
+      const multi = await promptOf(chooser.id);
+      check("The card takes more than one answer", multi.questions[0]?.multiSelect === true);
+      await runCauseEffect(agents.respondToPrompt({ requestId: multi.requestId, answers: { color: ["Blue", "Red"] } }));
+      const { text } = await stepResult("f-multi");
+      check("The agent gets each answer", text.includes("Blue") && text.includes("Red"), text);
+      check("The answer field is private", (await promptOf(secret.id)).questions[0]?.isSecret === true);
+      await closeCards(secret.id);
+      await Promise.all([idle(chooser.id), idle(secret.id)]);
+    }),
+
+    scenario("closed task", async (check) => {
+      const startedTask = z.object({ taskId: z.string() });
+      const closeRunningTask = async (name: string, close: (agentId: string, taskId: string) => Promise<unknown>) => {
+        const agent = await create(name);
+        const key = name.toLowerCase();
+        plan[`${key}-start`] = { tool: "start_task", args: { title: "Paint", brief: `Paint. STEP:${key}-work` } };
+        plan[`${key}-work`] = { hold: true, text: "Done." };
+        savePlan();
+        await send(agent.id, `STEP:${key}-start`);
+        const { taskId } = startedTask.parse(JSON.parse((await stepResult(`${key}-start`)).text));
+        await waitFor("the turn of the task", () => stepInput(`${key}-work`));
+        await close(agent.id, taskId);
+        return waitFor("the task turn to stop", () =>
+          endedTaskTurns.find((event) => event.agentId === agent.id && event.status === "interrupted"),
+        );
+      };
+      const byAgent = await closeRunningTask("Closer1", async (agentId, taskId) => {
+        plan["closer1-close"] = { tool: "close_task", args: { taskId } };
+        savePlan();
+        await send(agentId, "STEP:closer1-close");
+        await stepResult("closer1-close");
+      });
+      check("A task that its agent closed is not a stop by the user", !byAgent.endReason, byAgent.endReason ?? "");
+      const byPerson = await closeRunningTask("Closer2", (agentId, taskId) =>
+        runCauseEffect(agents.closeTask({ agentId, taskId })),
+      );
+      check(
+        "A task that the user closed is a stop by the user",
+        byPerson.endReason === "user_stop",
+        `${byPerson.endReason}`,
+      );
+    }),
+
     scenario("requester answers", async (check) => {
       const [lead, worker] = [await create("Lead2"), await create("Worker2")];
       plan["a-lead"] = ask(worker.id, "a-ask");
@@ -499,6 +485,7 @@ try {
       const prompt = await promptOf(worker.id);
       const wake = await waitFor("the wake", () => stepInput("a-answer"), WAIT_MS).catch(() => null);
       check("The question wakes the requester", wake !== null);
+      check("The question says that the requester can answer it", prompt.teammateAsked === true);
       const result = await stepResult("a-ask", wake ? 20_000 : 100).catch(() => null);
       check("The teammate continues with no person", result?.text.includes("Blue") === true, result?.text);
       check(
@@ -843,6 +830,44 @@ try {
       );
     }),
 
+    scenario("deleted teammate", async (check) => {
+      const [lead, worker, other] = [await create("Lead17"), await create("Worker17"), await create("Other17")];
+      plan["gone-lead"] = ask(worker.id, "gone-work");
+      plan["gone-work"] = { tool: "start_task", args: { title: "Paint", brief: "Paint. STEP:gone-task" } };
+      plan["gone-task"] = ask(other.id, "gone-other");
+      plan["gone-other"] = { hold: true, text: "Done." };
+      savePlan();
+      const requestStatus = (messages: readonly ConversationMessage[]) =>
+        messages
+          .flatMap((message) => (message.exchange?.direction === "outgoing" ? message.exchange.deliveries : []))
+          .find((delivery) => delivery.recipientAgentId === worker.id)?.status;
+      const savedStatus = async () =>
+        requestStatus((await runCauseEffect(agents.readConversationPageFor(lead.id, PERSON.id))).messages);
+      const live: (string | undefined)[] = [];
+      agents.on("event", (event) => {
+        if (event.type === "conversation" && event.snapshot.agentId === lead.id)
+          live.push(requestStatus(event.snapshot.messages));
+      });
+      await send(lead.id, "STEP:gone-lead");
+      await waitFor("the other agent's turn", () => stepInput("gone-other"));
+      for (const agent of [worker, lead]) await idle(agent.id);
+      await waitFor("the thread to wait", async () => (await savedStatus()) === "running");
+      check("A request that a thread holds is open", (await savedStatus()) === "running");
+      await waitFor("the thread turn to end", () =>
+        runCauseEffect(agents.ensureAgentDeletable(worker.id)).then(
+          () => true,
+          () => false,
+        ),
+      );
+      live.length = 0;
+      await runCauseEffect(agents.deleteAgent(worker.id));
+      check("The open chat of the asking agent changes at the delete", live.at(-1) === "cancelled", live.join());
+      const after = await savedStatus();
+      check("The request to a deleted agent ends", after === "cancelled", after);
+      release("gone-other");
+      await idle(other.id);
+    }),
+
     scenario("side thread", async (check) => {
       const [lead, worker] = [await create("Lead7"), await create("Worker7")];
       plan["t-lead"] = { tool: "start_task", args: { title: "Paint", brief: "Use blue. STEP:t-task" } };
@@ -877,15 +902,22 @@ try {
     savePlan();
     await send(lead.id, "STEP:l-lead");
     await send(lead.id, "STEP:l-busy");
-    await promptOf(worker.id);
+    const prompt = await promptOf(worker.id);
     await waitFor("the lead's own turn", () => stepInput("l-busy"));
     const queued = await waitFor(
       "the queued wake",
       () => fromAgent(lead.id, worker.id).find((delivery) => delivery.status === "queued"),
       WAIT_MS,
     ).catch(() => null);
+    const markedBefore = agents
+      .getRuntimeSnapshot()
+      .pendingPrompts.some(({ requestId, teammateAsked }) => requestId === prompt.requestId && teammateAsked);
     endAnswerLimits();
     await stepResult("l-ask");
+    check(
+      "The mark ends with the answer limit, in the event that clients get",
+      markedBefore && prompt.teammateAsked === true && snapshotMarks.get(prompt.requestId) === false,
+    );
     await idle(worker.id);
     release("l-busy");
     await idle(lead.id);
