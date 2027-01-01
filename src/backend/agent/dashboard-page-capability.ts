@@ -8,6 +8,7 @@ import {
   type DashboardPage,
   type DashboardPageChange,
   isDashboardPageRevision,
+  nextDashboardPageRevision,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -21,7 +22,8 @@ export const PAGE_CAPABILITY_SOCKET_ENV = "OPENBOT_PAGE_SOCKET";
 export const PAGE_CAPABILITY_TOKEN_ENV = "OPENBOT_PAGE_CAPABILITY";
 export const DASHBOARD_PAGE_CAPABILITY_TTL_MS = 300_000;
 
-const MAX_REQUEST_BYTES = 4 * DASHBOARD_PAGE_LIMITS.html + 65_536;
+export const DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES = 4 * DASHBOARD_PAGE_LIMITS.html + 65_536;
+const MAX_REQUEST_BYTES = DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES;
 const SOCKET_IDLE_TIMEOUT_MS = 40_000;
 const CAPABILITY_OPS: Readonly<Record<CapabilityOp, true>> = { read: true, compareAndSwap: true };
 const READ_KEYS: Readonly<Record<string, true>> = {
@@ -164,6 +166,7 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
     if (this.#platform === "win32") {
       throw new Error("Dashboard page capability sockets are not supported on Windows yet.");
     }
+    if (!this.hasPages(input.agentId)) throw new Error("The agent does not own a dashboard page.");
     const socketPath = await this.#ensureListening();
     const token = randomBytes(32).toString("base64url");
     this.#capabilities.set(hashToken(token), {
@@ -260,8 +263,7 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
     return page;
   }
 
-  #read(capability: CapabilityRecord, pageId: string): PageCapabilityResponse {
-    const page = this.#ownedPage(capability, pageId);
+  #readReply(page: DashboardPage, html: string, revision: string): PageCapabilityResponse {
     return {
       ok: true,
       atomicCompareAndSwap: true,
@@ -269,11 +271,20 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
         pageId: page.id,
         title: page.title,
         madeByYou: true,
-        html: page.html ?? "",
-        revision: page.revision,
+        html,
+        revision,
         updatedAt: page.updatedAt,
       },
     };
+  }
+
+  #read(capability: CapabilityRecord, pageId: string): PageCapabilityResponse {
+    const page = this.#ownedPage(capability, pageId);
+    const reply = this.#readReply(page, page.html ?? "", page.revision);
+    if (Buffer.byteLength(`${JSON.stringify(reply)}\n`, "utf8") > DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES) {
+      throw new CapabilityRequestError("content-too-large");
+    }
+    return reply;
   }
 
   async #compareAndSwap(
@@ -321,6 +332,10 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
       throw new CapabilityRequestError("digest-mismatch");
     }
     if (existing.revision !== ifRevision) throw new CapabilityRequestError("conflict");
+    const candidateReply = this.#readReply(existing, html, nextDashboardPageRevision(existing.revision));
+    if (Buffer.byteLength(`${JSON.stringify(candidateReply)}\n`, "utf8") > DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES) {
+      throw new CapabilityRequestError("content-too-large");
+    }
     const change: DashboardPageChange = {
       type: "write",
       ifRevision,
@@ -371,6 +386,7 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
         listening.resolve();
       });
       await listening.promise;
+      server.on("error", () => logger.warn("The dashboard page capability socket server reported an error."));
       await chmod(socketPath, 0o600);
     } catch (error) {
       server.close();
@@ -385,14 +401,27 @@ export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
 
   #serveConnection(socket: Socket): void {
     this.#sockets.add(socket);
-    socket.setTimeout(SOCKET_IDLE_TIMEOUT_MS, () => socket.destroy());
-    socket.on("close", () => this.#sockets.delete(socket));
     const chunks: Buffer[] = [];
     let bytes = 0;
     let handled = false;
+    socket.setTimeout(SOCKET_IDLE_TIMEOUT_MS, () => socket.destroy());
+    socket.on("close", () => {
+      handled = true;
+      this.#sockets.delete(socket);
+    });
+    socket.on("error", () => {
+      handled = true;
+      socket.destroy();
+    });
     const reply = (answer: PageCapabilityResponse) => {
       if (socket.destroyed) return;
-      socket.end(`${JSON.stringify(answer)}\n`);
+      const text = `${JSON.stringify(answer)}\n`;
+      if (Buffer.byteLength(text, "utf8") <= DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES) {
+        socket.end(text);
+        return;
+      }
+      const bounded: PageCapabilityResponse = { ok: false, error: "content-too-large" };
+      socket.end(`${JSON.stringify(bounded)}\n`);
     };
     const refuseBadRequest = () => {
       handled = true;

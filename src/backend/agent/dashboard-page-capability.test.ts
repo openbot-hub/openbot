@@ -7,7 +7,11 @@ import { DASHBOARD_PAGE_LIMITS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { DASHBOARD_PAGES_FILE, DashboardPagesStore } from "../dashboard-pages-store";
-import { DashboardPageCapabilityHost, type PageCapabilityResponse } from "./dashboard-page-capability";
+import {
+  DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES,
+  DashboardPageCapabilityHost,
+  type PageCapabilityResponse,
+} from "./dashboard-page-capability";
 
 const BASELINE = "<html><body>baseline</body></html>";
 const ROUTINE_ID = "routine-1";
@@ -68,6 +72,18 @@ describe("dashboard page capability host", () => {
       store.mutate({
         type: "write",
         page: { id: "page-1", agentId: "agent-1", title: "Status", html: BASELINE },
+      }),
+    );
+    await Effect.runPromise(
+      store.mutate({
+        type: "write",
+        page: { id: "page-2", agentId: "agent-2", title: "Other", html: "<html>other</html>" },
+      }),
+    );
+    await Effect.runPromise(
+      store.mutate({
+        type: "write",
+        page: { id: "page-3", agentId: "agent-3", title: "No workspace", html: "<html>no workspace</html>" },
       }),
     );
     let now = 1_000_000;
@@ -367,6 +383,149 @@ describe("dashboard page capability host", () => {
       html: "<html>committed</html>",
       revision: "rev-000002",
     });
-    expect(reloaded.getSnapshot().revision).toBe(2);
+    expect(reloaded.getSnapshot().revision).toBe(env.store.getSnapshot().revision);
+  });
+
+  it("refuses to mint for an agent that owns no page", async () => {
+    const env = await setup();
+    await expect(env.mint("agent-4")).rejects.toThrow("does not own a dashboard page");
+  });
+
+  it("survives a client aborting during a large read reply and keeps serving", async () => {
+    const env = await setup();
+    // 256,000 three-byte characters produce a ~768 KB JSON reply, larger than common socket buffers.
+    const big = "€".repeat(DASHBOARD_PAGE_LIMITS.html);
+    await Effect.runPromise(
+      env.store.mutate({
+        type: "write",
+        page: { id: "page-1", agentId: "agent-1", title: "Status", html: big },
+      }),
+    );
+    const minted = await env.mint();
+    const socket = createConnection(minted.socketPath);
+    const closed = Promise.withResolvers<void>();
+    const firstChunk = Promise.withResolvers<void>();
+    socket.on("error", () => undefined);
+    socket.once("close", () => closed.resolve());
+    socket.once("data", () => {
+      socket.destroy();
+      firstChunk.resolve();
+    });
+    socket.on("connect", () => {
+      socket.write(
+        `${JSON.stringify({
+          action: "read",
+          token: minted.token,
+          routineId: ROUTINE_ID,
+          scheduledFor: SCHEDULED_FOR,
+          pageId: "page-1",
+        })}\n`,
+      );
+    });
+    await firstChunk.promise;
+    await closed.promise;
+    const tick = Promise.withResolvers<void>();
+    setImmediate(() => tick.resolve());
+    await tick.promise;
+
+    expect(
+      await call(minted.socketPath, {
+        action: "read",
+        token: minted.token,
+        routineId: ROUTINE_ID,
+        scheduledFor: SCHEDULED_FOR,
+        pageId: "page-1",
+      }),
+    ).toMatchObject({ ok: true, page: { pageId: "page-1", html: big } });
+    const nextRun = await env.mint("agent-1", "routine-2", "2027-01-01T20:00:01.000Z");
+    expect(
+      await call(nextRun.socketPath, {
+        action: "read",
+        token: nextRun.token,
+        routineId: "routine-2",
+        scheduledFor: "2027-01-01T20:00:01.000Z",
+        pageId: "page-1",
+      }),
+    ).toMatchObject({ ok: true, page: { pageId: "page-1", html: big } });
+  });
+
+  it("refuses capability content or reads whose JSON reply would exceed the owner adapter reply limit", async () => {
+    const env = await setup();
+    const minted = await env.mint();
+    const base = {
+      routineId: ROUTINE_ID,
+      scheduledFor: SCHEDULED_FOR,
+      token: minted.token,
+      pageId: "page-1",
+    };
+    const controls = `${"\u0001".repeat(200_007)}x`;
+    const loneSurrogates = `${"\ud800".repeat(199_999)}x`;
+    for (const html of [controls, loneSurrogates]) {
+      expect(
+        await env.host.handle({
+          action: "compareAndSwap",
+          ...base,
+          ifRevision: env.revision,
+          html,
+        }),
+      ).toEqual({ ok: false, error: "content-too-large" });
+    }
+    expect(await call(minted.socketPath, { action: "read", ...base })).toMatchObject({
+      ok: true,
+      page: { html: BASELINE, revision: env.revision },
+    });
+
+    await Effect.runPromise(
+      env.store.mutate({
+        type: "write",
+        page: { id: "page-controls", agentId: "agent-1", title: "Controls", html: controls },
+      }),
+    );
+    await Effect.runPromise(
+      env.store.mutate({
+        type: "write",
+        page: { id: "page-surrogates", agentId: "agent-1", title: "Surrogates", html: loneSurrogates },
+      }),
+    );
+    for (const pageId of ["page-controls", "page-surrogates"]) {
+      expect(
+        await env.host.handle({
+          action: "read",
+          token: minted.token,
+          routineId: ROUTINE_ID,
+          scheduledFor: SCHEDULED_FOR,
+          pageId,
+        }),
+      ).toEqual({ ok: false, error: "content-too-large" });
+      const raw = await rawLine(
+        minted.socketPath,
+        `${JSON.stringify({
+          action: "read",
+          token: minted.token,
+          routineId: ROUTINE_ID,
+          scheduledFor: SCHEDULED_FOR,
+          pageId,
+        })}\n`,
+      );
+      expect(Buffer.byteLength(raw, "utf8")).toBeLessThanOrEqual(DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES);
+      expect(JSON.parse(raw.split("\n")[0] ?? "null")).toEqual({ ok: false, error: "content-too-large" });
+    }
+
+    const normal = `<p>${"a".repeat(255_993)}</p>`;
+    expect(normal.length).toBe(DASHBOARD_PAGE_LIMITS.html);
+    expect(
+      await call(minted.socketPath, {
+        action: "compareAndSwap",
+        ...base,
+        ifRevision: env.revision,
+        html: normal,
+      }),
+    ).toMatchObject({ ok: true, updated: true, revision: "rev-000002" });
+    const normalRaw = await rawLine(minted.socketPath, `${JSON.stringify({ action: "read", ...base })}\n`);
+    expect(Buffer.byteLength(normalRaw, "utf8")).toBeLessThanOrEqual(DASHBOARD_PAGE_CAPABILITY_MAX_REPLY_BYTES);
+    expect(JSON.parse(normalRaw.split("\n")[0] ?? "null")).toMatchObject({
+      ok: true,
+      page: { html: normal, revision: "rev-000002" },
+    });
   });
 });
