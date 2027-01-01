@@ -356,6 +356,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
   "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
   "error.agent.subagentFailed": "サブエージェントに失敗しました。",
+  "error.agent.subagentReadOnlyUnavailable":
+    "このコンピューターでは、{provider} はツールを使う読み取り専用のタスクを実行できません。サブエージェントに ChatGPT または Claude のモデルを使うか、ツールなしで開始するか、エージェント自身にタスクを任せてください。",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "このコンピューターでは、{provider} はツールを使う読み取り専用のタスクを実行できません。サブエージェントに ChatGPT または Claude のモデルを使うか、エージェント自身にタスクを任せてください。",
   "error.agent.subagentNoAnswer":
     "サブエージェントが回答なしで終了しました。作業の一部はすでに完了している可能性があります。",
 } as const satisfies PartialTranslation<typeof source>;

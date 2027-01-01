@@ -339,5 +339,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Не удалось запустить ветку субагента.",
   "error.agent.subagentDisconnected": "Провайдер субагента отключился.",
   "error.agent.subagentFailed": "Ошибка субагента.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} не может выполнить на этом компьютере задачу только для чтения с инструментами. Используйте для субагента модель ChatGPT или Claude, запустите его без инструментов или поручите задачу самому агенту.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} не может выполнить на этом компьютере задачу только для чтения с инструментами. Используйте для субагента модель ChatGPT или Claude или поручите задачу самому агенту.",
   "error.agent.subagentNoAnswer": "Субагент завершил работу без ответа. Возможно, часть работы уже сделана.",
 } as const satisfies PartialTranslation<typeof source>;

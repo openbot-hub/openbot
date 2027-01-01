@@ -369,6 +369,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "Der Subagent-Thread konnte nicht gestartet werden.",
   "error.agent.subagentDisconnected": "Die Verbindung zum Subagent-Anbieter wurde getrennt.",
   "error.agent.subagentFailed": "Der Subagent ist fehlgeschlagen.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} kann auf diesem Computer keine Nur-Lese-Aufgabe mit Tools ausführen. Verwende für den Subagenten ein ChatGPT- oder Claude-Modell, starte ihn ohne Tools oder lass den Agenten die Aufgabe selbst erledigen.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} kann auf diesem Computer keine Nur-Lese-Aufgabe mit Tools ausführen. Verwende für den Subagenten ein ChatGPT- oder Claude-Modell oder lass den Agenten die Aufgabe selbst erledigen.",
   "error.agent.subagentNoAnswer":
     "Der Subagent hat ohne Antwort aufgehört. Einen Teil der Arbeit hat er vielleicht schon erledigt.",
 } as const satisfies PartialTranslation<typeof source>;

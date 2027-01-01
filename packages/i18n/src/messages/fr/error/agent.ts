@@ -355,6 +355,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "Impossible de démarrer le fil du sous-agent.",
   "error.agent.subagentDisconnected": "Le fournisseur du sous-agent s’est déconnecté.",
   "error.agent.subagentFailed": "Le sous-agent a échoué.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} ne peut pas effectuer une tâche en lecture seule avec des outils sur cet ordinateur. Utilisez un modèle ChatGPT ou Claude pour le sous-agent, lancez-le sans outils ou laissez l’agent faire la tâche lui-même.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} ne peut pas effectuer une tâche en lecture seule avec des outils sur cet ordinateur. Utilisez un modèle ChatGPT ou Claude pour le sous-agent ou laissez l’agent faire la tâche lui-même.",
   "error.agent.subagentNoAnswer":
     "Le sous-agent s’est arrêté sans réponse. Il a peut-être déjà fait une partie du travail.",
 } as const satisfies PartialTranslation<typeof source>;

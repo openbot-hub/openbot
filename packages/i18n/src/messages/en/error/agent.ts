@@ -344,5 +344,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.subagentStartFailed": "Subagent thread failed to start.",
   "error.agent.subagentDisconnected": "Subagent provider disconnected.",
   "error.agent.subagentFailed": "Subagent failed.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} cannot do a read-only task with tools on this computer. Use a ChatGPT or Claude model for the subagent, start it without tools, or let the agent do the task itself.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} cannot do a read-only task with tools on this computer. Use a ChatGPT or Claude model for the subagent, or let the agent do the task itself.",
   "error.agent.subagentNoAnswer": "The subagent ended without an answer. It may have done some of the work already.",
 });

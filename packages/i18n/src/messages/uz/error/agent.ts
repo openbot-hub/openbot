@@ -360,6 +360,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "Yordamchi agent tarmogʻini boshlab boʻlmadi.",
   "error.agent.subagentDisconnected": "Yordamchi agent provayderi uzilib qoldi.",
   "error.agent.subagentFailed": "Yordamchi agent bajarilmadi.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} bu kompyuterda vositalar bilan faqat oʻqish vazifasini bajara olmaydi. Yordamchi agent uchun ChatGPT yoki Claude modelidan foydalaning, uni vositalarsiz ishga tushiring yoki vazifani agentning oʻziga qoldiring.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} bu kompyuterda vositalar bilan faqat oʻqish vazifasini bajara olmaydi. Yordamchi agent uchun ChatGPT yoki Claude modelidan foydalaning yoki vazifani agentning oʻziga qoldiring.",
   "error.agent.subagentNoAnswer":
     "Yordamchi agent javobsiz yakunladi. Ishning bir qismi allaqachon bajarilgan boʻlishi mumkin.",
 } as const satisfies PartialTranslation<typeof source>;

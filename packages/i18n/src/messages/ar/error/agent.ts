@@ -326,5 +326,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
   "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
   "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "لا يستطيع {provider} تنفيذ مهمة للقراءة فقط باستخدام الأدوات على هذا الحاسوب. استخدم نموذج ChatGPT أو Claude للوكيل الفرعي، أو شغّله بدون أدوات، أو دع الوكيل ينفّذ المهمة بنفسه.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "لا يستطيع {provider} تنفيذ مهمة للقراءة فقط باستخدام الأدوات على هذا الحاسوب. استخدم نموذج ChatGPT أو Claude للوكيل الفرعي، أو دع الوكيل ينفّذ المهمة بنفسه.",
   "error.agent.subagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. ربما أنجز جزءًا من العمل بالفعل.",
 } as const satisfies PartialTranslation<typeof source>;

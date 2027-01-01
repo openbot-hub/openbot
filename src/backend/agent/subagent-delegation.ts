@@ -891,7 +891,14 @@ export class DelegatedSubagentRunner {
         workspaceOnlyUnavailable(resolved.provider)
       ) {
         return yield* new DelegatedSubagentFailed({
-          reason: workspaceOnlyRefusedText(resolved.provider),
+          reason: workspaceAccessEnforced(context.agent)
+            ? workspaceOnlyRefusedText(resolved.provider)
+            : sourceText(
+                resolved.provider === "muse"
+                  ? "error.agent.subagentReadOnlyToolsRequired"
+                  : "error.agent.subagentReadOnlyUnavailable",
+                { provider: agentProviderName(resolved.provider) },
+              ),
         });
       }
 

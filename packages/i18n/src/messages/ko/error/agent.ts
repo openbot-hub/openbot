@@ -343,5 +343,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "하위 에이전트 스레드를 시작하지 못했어요.",
   "error.agent.subagentDisconnected": "하위 에이전트 제공자 연결이 끊어졌어요.",
   "error.agent.subagentFailed": "하위 에이전트가 실패했어요.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "이 컴퓨터에서는 {provider}에서 도구를 쓰는 읽기 전용 작업을 할 수 없어요. 하위 에이전트에 ChatGPT나 Claude 모델을 사용하거나, 도구 없이 시작하거나, 에이전트가 직접 작업하게 하세요.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "이 컴퓨터에서는 {provider}에서 도구를 쓰는 읽기 전용 작업을 할 수 없어요. 하위 에이전트에 ChatGPT나 Claude 모델을 사용하거나, 에이전트가 직접 작업하게 하세요.",
   "error.agent.subagentNoAnswer": "하위 에이전트가 답변 없이 끝났어요. 작업 일부는 이미 했을 수 있어요.",
 } as const satisfies PartialTranslation<typeof source>;
