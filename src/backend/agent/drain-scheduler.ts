@@ -38,6 +38,7 @@ import {
   ProviderSettingsConflictError,
   ProviderSignInUnreachableError,
   ProviderStoppedError,
+  ProviderToolWaitEndedError,
   ProviderTurnActiveError,
   RetryableSessionSetupError,
 } from "../agent-client";
@@ -288,6 +289,7 @@ interface ShownTaskMessages {
 interface StartAttempt {
   readonly startedAt: number;
   readonly mcpServerWaitEnded: Deferred.Deferred<void>;
+  endToolWait?: () => void;
   ended: boolean;
 }
 
@@ -1265,7 +1267,10 @@ export class DrainScheduler {
     const lanes = new Set<string>();
     for (const id of deliveryIds) {
       const attempt = this.#startAttempts.get(id);
-      if (attempt) Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
+      if (attempt) {
+        Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
+        attempt.endToolWait?.();
+      }
       const agentId = this.#mailbox.getDelivery(id)?.delivery.recipientAgentId;
       if (agentId) lanes.add(laneKey({ agentId, taskId: this.#mailbox.laneIdForDelivery(id) }));
     }
@@ -1736,6 +1741,7 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
+      attempt.endToolWait = () => client.endToolWait?.(agent.id, execution?.threadId ?? agent.threadId);
       if (taskThreadId) this.#conversation.registerTaskThread(agent.id, taskThreadId);
       const channelId = laneChannelId(laneId);
       if (channelDelivery && channelId !== null && execution)
@@ -2397,6 +2403,11 @@ export class DrainScheduler {
             yield* this.#mailbox.markTerminal(delivery.id, "interrupted").pipe(toDeliveryStartFailed);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (ref) this.#hooks.reminderFailed(ref);
+            return;
+          }
+          if (error instanceof ProviderToolWaitEndedError && Deferred.isDoneUnsafe(attempt.mcpServerWaitEnded)) {
+            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             return;
           }
           const busyBeforeRequest =

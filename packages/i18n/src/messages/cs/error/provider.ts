@@ -35,6 +35,8 @@ export const messages = {
     "Poskytovatel {provider} nenačetl nástroje OpenBot, takže je tento agent nemůže používat ani se spojit s ostatními agenty. Týmové zásady {provider} mohou blokovat lokální MCP servery. Požádejte správce týmu o jejich povolení a zkuste to znovu.",
   "error.provider.acpToolsNotLoaded":
     "Poskytovatel {provider} spustil tuto zprávu bez nástrojů OpenBot, takže se agent nemohl spojit s ostatními agenty, používat prohlížeč ani přikládat soubory. Zkuste to znovu.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "Poskytovatel {provider} nemohl načíst nástroje OpenBot, takže tato zpráva nezačala a nic se neprovedlo. Chvíli počkejte a zkuste to znovu.",
   "error.provider.acpToolsMissingInChat":
     "Poskytovatel {provider} v tomto chatu nenačetl nástroje OpenBot, takže se agent nemůže spojit s ostatními agenty, používat prohlížeč ani zde přikládat soubory. Chcete-li je znovu načíst, začněte nový chat.",
   "error.provider.acpRefusesOpenBotTools":

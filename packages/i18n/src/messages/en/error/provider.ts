@@ -31,6 +31,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not load OpenBot's tools, so this agent cannot use them or reach its teammates. A {provider} team policy can block local MCP servers. Ask your team admin to allow them, then try again.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ran this message without OpenBot's tools, so the agent could not reach its teammates, use the browser or attach files. Try again.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} could not load OpenBot's tools, so this message did not start and no work was done. Wait a moment, then try again.",
   "error.provider.acpToolsMissingInChat":
     "{provider} did not load OpenBot's tools in this chat, so the agent cannot reach its teammates, use the browser or attach files here. Start a new chat to load them again.",
   "error.provider.acpRefusesOpenBotTools":

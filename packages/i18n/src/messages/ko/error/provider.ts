@@ -33,6 +33,8 @@ export const messages = {
     "{provider}가 OpenBot 도구를 불러오지 않아 이 에이전트는 도구를 사용하거나 팀원에게 연락할 수 없습니다. {provider} 팀 정책이 로컬 MCP 서버를 차단할 수 있습니다. 팀 관리자에게 허용을 요청한 다음 다시 시도하세요.",
   "error.provider.acpToolsNotLoaded":
     "{provider}가 OpenBot 도구 없이 이 메시지를 실행해서 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없었습니다. 다시 시도하세요.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider}이(가) OpenBot 도구를 불러오지 못해 이 메시지가 시작되지 않았고 아무 작업도 하지 않았어요. 잠시 기다린 다음 다시 시도하세요.",
   "error.provider.acpToolsMissingInChat":
     "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpRefusesOpenBotTools":

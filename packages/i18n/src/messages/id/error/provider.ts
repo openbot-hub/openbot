@@ -34,6 +34,8 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot sehingga agen ini tidak dapat menggunakannya atau menghubungi rekan timnya. Kebijakan tim {provider} dapat memblokir server MCP lokal. Minta admin tim mengizinkannya, lalu coba lagi.",
   "error.provider.acpToolsNotLoaded":
     "{provider} memproses pesan ini tanpa alat OpenBot sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file. Coba lagi.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} tidak dapat memuat alat OpenBot, jadi pesan ini tidak dimulai dan tidak ada pekerjaan yang dilakukan. Tunggu sebentar, lalu coba lagi.",
   "error.provider.acpToolsMissingInChat":
     "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpRefusesOpenBotTools":

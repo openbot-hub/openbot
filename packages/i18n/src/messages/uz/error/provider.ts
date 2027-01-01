@@ -37,6 +37,8 @@ export const messages = {
     "{provider} OpenBot vositalarini yuklamadi, shuning uchun bu agent ulardan foydalana olmaydi va jamoadoshlariga ulana olmaydi. {provider} jamoa siyosati mahalliy MCP serverlarini bloklashi mumkin. Jamoa maʼmuridan ularga ruxsat berishini soʻrang, soʻng qayta urinib koʻring.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ushbu xabarni OpenBot vositalarisiz bajardi, shuning uchun agent jamoadoshlariga ulana olmadi, brauzerdan foydalana olmadi va fayl biriktira olmadi. Qayta urinib koʻring.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} OpenBot vositalarini yuklay olmadi, shuning uchun bu xabar boshlanmadi va hech qanday ish bajarilmadi. Bir oz kuting, soʻng qayta urinib koʻring.",
   "error.provider.acpToolsMissingInChat":
     "{provider} ushbu chatda OpenBot vositalarini yuklamadi, shuning uchun agent bu yerda jamoadoshlariga ulana olmaydi, brauzerdan foydalana olmaydi va fayl biriktira olmaydi. Ularni qayta yuklash uchun yangi chat boshlang.",
   "error.provider.acpRefusesOpenBotTools":

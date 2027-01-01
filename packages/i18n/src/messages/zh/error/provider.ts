@@ -27,6 +27,8 @@ export const messages = {
     "{provider} 没有加载 OpenBot 的工具，因此此智能体无法使用这些工具，也无法联系队友。{provider} 的团队策略可能会阻止本地 MCP 服务器。请让团队管理员允许它们，然后重试。",
   "error.provider.acpToolsNotLoaded":
     "{provider} 在没有 OpenBot 工具的情况下处理了这条消息，因此智能体无法联系队友、使用浏览器或附加文件。请重试。",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} 无法加载 OpenBot 的工具，因此此消息没有开始，也没有执行任何工作。请稍等片刻，然后重试。",
   "error.provider.acpToolsMissingInChat":
     "{provider} 未在此聊天中加载 OpenBot 工具，因此智能体在这里无法联系队友、使用浏览器或附加文件。开始新的聊天即可重新加载。",
   "error.provider.acpRefusesOpenBotTools":

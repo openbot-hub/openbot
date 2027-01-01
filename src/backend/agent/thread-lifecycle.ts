@@ -1470,6 +1470,7 @@ export class ThreadLifecycle {
     return {
       ...waitingForMcpStartup(params),
       openbotThreadId: undefined,
+      toolWaitThreadId: params.openbotThreadId,
       ...(this.#hooks.shortRoutineCache(agentId) ? { shortPromptCache: true } : {}),
     };
   }

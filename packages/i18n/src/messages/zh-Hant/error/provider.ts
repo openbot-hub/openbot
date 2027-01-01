@@ -28,6 +28,8 @@ export const messages = {
     "{provider} 沒有載入 OpenBot 的工具，因此此智慧體無法使用這些工具，也無法聯絡隊友。{provider} 的團隊策略可能會阻止本機 MCP 伺服器。請讓團隊管理員允許它們，然後重試。",
   "error.provider.acpToolsNotLoaded":
     "{provider} 在沒有 OpenBot 工具的情況下處理了這條訊息，因此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請重試。",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} 無法載入 OpenBot 的工具，因此此訊息沒有開始，也沒有執行任何工作。請稍等片刻，然後重試。",
   "error.provider.acpToolsMissingInChat":
     "{provider} 未在此聊天中載入 OpenBot 工具，因此智慧體在這裡無法聯絡隊友、使用瀏覽器或附加檔案。開始新的聊天即可重新載入。",
   "error.provider.acpRefusesOpenBotTools":

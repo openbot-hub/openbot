@@ -35,6 +35,8 @@ export const messages = {
     "{provider} heeft de tools van OpenBot niet geladen, dus deze agent kan ze niet gebruiken en zijn teamgenoten niet bereiken. Een teambeleid van {provider} kan lokale MCP-servers blokkeren. Vraag je teambeheerder om ze toe te staan en probeer het opnieuw.",
   "error.provider.acpToolsNotLoaded":
     "{provider} heeft dit bericht zonder de tools van OpenBot uitgevoerd, dus de agent kon zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Probeer het opnieuw.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} kon de tools van OpenBot niet laden, dus dit bericht is niet begonnen en er is niets uitgevoerd. Wacht even en probeer het dan opnieuw.",
   "error.provider.acpToolsMissingInChat":
     "{provider} heeft de tools van OpenBot in deze chat niet geladen, dus de agent kan hier zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Start een nieuwe chat om ze opnieuw te laden.",
   "error.provider.acpRefusesOpenBotTools":

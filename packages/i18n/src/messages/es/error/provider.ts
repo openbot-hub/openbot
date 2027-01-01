@@ -33,6 +33,8 @@ export const messages = {
     "{provider} no cargó las herramientas de OpenBot, así que este agente no puede usarlas ni comunicarse con sus compañeros. Una política de equipo de {provider} puede bloquear los servidores MCP locales. Pide al administrador de tu equipo que los permita y vuelve a intentarlo.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ejecutó este mensaje sin las herramientas de OpenBot, así que el agente no pudo comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Vuelve a intentarlo.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} no pudo cargar las herramientas de OpenBot, así que este mensaje no empezó y no se hizo ningún trabajo. Espera un momento y vuelve a intentarlo.",
   "error.provider.acpToolsMissingInChat":
     "{provider} no cargó las herramientas de OpenBot en este chat, así que aquí el agente no puede comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Inicia un chat nuevo para cargarlas otra vez.",
   "error.provider.acpRefusesOpenBotTools":

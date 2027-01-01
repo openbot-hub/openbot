@@ -34,6 +34,8 @@ export const messages = {
     "{provider} nie załadował narzędzi OpenBot, więc ten agent nie może ich używać ani kontaktować się z członkami zespołu. Zasady zespołu {provider} mogą blokować lokalne serwery MCP. Poproś administratora zespołu o ich dopuszczenie, a potem spróbuj ponownie.",
   "error.provider.acpToolsNotLoaded":
     "{provider} wykonał tę wiadomość bez narzędzi OpenBot, więc agent nie mógł skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Spróbuj ponownie.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} nie wczytał narzędzi OpenBot, więc ta wiadomość się nie rozpoczęła i nic nie zostało wykonane. Poczekaj chwilę, a potem spróbuj ponownie.",
   "error.provider.acpToolsMissingInChat":
     "{provider} nie wczytał narzędzi OpenBot w tym czacie, więc agent nie może tu skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Rozpocznij nowy czat, aby wczytać je ponownie.",
   "error.provider.acpRefusesOpenBotTools":

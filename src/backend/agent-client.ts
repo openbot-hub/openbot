@@ -177,6 +177,7 @@ export interface AgentClient {
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
+  endToolWait?(agentId: string, chatThreadId: string | null): void;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
@@ -282,6 +283,8 @@ export class MuseSessionInUseError extends Error {
 export class ProviderSessionOpenTimedOutError extends Error {}
 
 export class ProviderSavedSessionOpenTimedOutError extends Error {}
+
+export class ProviderToolWaitEndedError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
   constructor(

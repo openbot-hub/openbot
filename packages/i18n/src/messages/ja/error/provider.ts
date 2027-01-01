@@ -35,6 +35,8 @@ export const messages = {
     "{provider} が OpenBot のツールを読み込まなかったため、このエージェントはツールを使えず、チームメイトにも連絡できません。{provider} のチームポリシーがローカル MCP サーバーをブロックしている可能性があります。チーム管理者に許可を依頼してから、もう一度お試しください。",
   "error.provider.acpToolsNotLoaded":
     "{provider} が OpenBot のツールなしでこのメッセージを実行したため、エージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができませんでした。もう一度お試しください。",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} が OpenBot のツールを読み込めなかったため、このメッセージは始まらず、作業は何も行われていません。少し待ってから、もう一度お試しください。",
   "error.provider.acpToolsMissingInChat":
     "{provider} がこのチャットで OpenBot のツールを読み込まなかったため、ここではエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。新しいチャットを始めると、もう一度読み込まれます。",
   "error.provider.acpRefusesOpenBotTools":
