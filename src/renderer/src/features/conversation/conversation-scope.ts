@@ -1273,6 +1273,7 @@ export function createConversationViewScope(props: ConversationProps) {
       getStickToLatest: () => stickToLatest,
       setStickToLatest,
       getCurrentUnreadCount: () => currentUnreadCount,
+      unreadOpeningSettled: () => lastLoaded === true && (!unreadOpening.holding || unreadOpening.settled),
       followLatest: (element) => glideConversationBottom(element),
       followReaderScroll: (element) => followReaderScroll(element),
     },
@@ -3117,10 +3118,10 @@ export function createConversationViewScope(props: ConversationProps) {
           if (unreadOpening !== opening || !opening.holding || !scrollElement) return;
           stickToLatest = false;
           scrollToUnreadDivider(scrollElement);
+          if (settle) opening.settled = true;
           updateScrollFade(scrollElement);
           updateUnreadDividerVisibility();
-          if (settle) opening.settled = true;
-          else openAtDivider(true);
+          if (!settle) openAtDivider(true);
         });
       openAtDivider(false);
     },
