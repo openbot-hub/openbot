@@ -170,6 +170,8 @@ export const messages = {
   "error.provider.codexNotStartedHint": "พบ Codex CLI แต่เริ่มทำงานไม่ได้ รัน `codex --version` ในเทอร์มินัลใหม่",
   "error.provider.codexManagedNotStarted": "ดาวน์โหลด ChatGPT แล้วแต่เริ่มทำงานไม่ได้ ดาวน์โหลดอีกครั้งใน OpenBot",
   "error.provider.codexMissing": "ยังไม่ได้ดาวน์โหลด ChatGPT ดาวน์โหลดใน OpenBot เพื่อดำเนินการต่อ",
+  "error.provider.codexToolHostMissing":
+    "Codex ขาดส่วนประกอบที่ต้องใช้ในการรันคำสั่ง ที่ การตั้งค่าเซิร์ฟเวอร์ > ผู้ให้บริการ > ChatGPT ให้ใช้เวอร์ชันของ OpenBot หรือติดตั้ง Codex อีกครั้ง แล้วส่งข้อความอีกครั้ง บนเซิร์ฟเวอร์ เจ้าของหรือผู้ดูแลเป็นผู้ดำเนินการ",
   "error.provider.claudeOutdated": "Claude Code {version} เก่าเกินไป OpenBot ต้องใช้เวอร์ชัน 2.1.232 ขึ้นไป",
   "error.provider.claudeNotStarted": "พบ Claude CLI แต่เริ่มทำงานไม่ได้",
   "error.provider.claudeNotStartedHint": "พบ Claude CLI แต่เริ่มทำงานไม่ได้ รัน `claude --version` ในเทอร์มินัลใหม่",

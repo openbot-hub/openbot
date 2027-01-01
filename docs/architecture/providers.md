@@ -1295,6 +1295,13 @@ idleness. The start after an idle stop reuses the CLI that OpenBot found before,
 file again, and a missing file starts the full search (#36610). The download replaces the CLI as Download in Settings
 does.
 
+Codex itself checks for this file when a session starts, and sends a `warning` when it is missing. For an installed
+Codex on this computer, `noteCodexToolHostMissing` then marks the CLI as incomplete, also when a launcher starts it, and
+the chat says how to repair it (#46965). When the managed copy is on disk and the user did not choose "Use installed
+version", Codex restarts with that copy when it is idle. The mark holds the path and version of the CLI, so a new version
+is checked again. `openbot-provider-use-v1.json` keeps the mark, and a start uses it only while the managed copy is on
+disk. The same warning with "Falling back to direct tools" does nothing, because commands still work then.
+
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
 older copy passes, OpenBot uses it until the update check, which then downloads the failed version
 again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it

@@ -213,6 +213,7 @@ import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
+  isCodexToolHostMissing,
   isGeminiAccountDisabled,
   isGeminiKeyCreditsDepleted,
   isGeminiLocationRefusal,
@@ -5251,6 +5252,17 @@ export class TurnLifecycle {
         const causeCode = usageLimitCause(reportedCause ?? classifyFailure(error ?? message), message);
         if (
           notification.method === "warning" &&
+          isCodexToolHostMissing(message) &&
+          this.#providers.noteCodexToolHostMissing(source)
+        ) {
+          logger.warn("The installed Codex has no code-mode host, so its commands fail.", {
+            message: this.#hooks.redactMcp(message),
+          });
+          this.#emitMissingToolHost(agentId, threadId);
+          return;
+        }
+        if (
+          notification.method === "warning" &&
           (isNonActionableCodexWarning(message) || (source.provider === "codex" && isCodexLiveSearchFallback(message)))
         ) {
           logger.info("A provider warning needs no action.", {
@@ -5858,6 +5870,18 @@ export class TurnLifecycle {
     if (this.#conversationPlace(agentId, threadId) === "mainChat")
       this.#hooks.emitError("agent_warning", message, agentId, context);
     else this.#hooks.emitFailure({ code: "agent_warning", agentId, ...context });
+  }
+
+  #emitMissingToolHost(agentId: string | undefined, threadId: string | null | undefined): void {
+    const context = { provider: "codex", causeCode: "not_found", severity: "warning" } as const;
+    if (agentId && threadId && this.#conversationPlace(agentId, threadId) === "mainChat")
+      this.#hooks.emitError(
+        "codex_tool_host_missing",
+        sourceText("error.provider.codexToolHostMissing"),
+        agentId,
+        context,
+      );
+    else this.#hooks.emitFailure({ code: "codex_tool_host_missing", ...(agentId ? { agentId } : {}), ...context });
   }
 
   #noteReroute(agentId: string, params: unknown): void {

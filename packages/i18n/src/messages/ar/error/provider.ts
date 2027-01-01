@@ -178,6 +178,8 @@ export const messages = {
     "عُثر على Codex CLI لكن تعذّر تشغيله. شغّل `codex --version` في نافذة طرفية جديدة.",
   "error.provider.codexManagedNotStarted": "نُزّل ChatGPT لكن تعذّر تشغيله. نزّله مرة أخرى في OpenBot.",
   "error.provider.codexMissing": "لم يُنزَّل ChatGPT. نزّله في OpenBot للمتابعة.",
+  "error.provider.codexToolHostMissing":
+    "ينقص Codex جزء يحتاج إليه لتشغيل الأوامر. في إعدادات الخادم > المزوّدون > ChatGPT، استخدم إصدار OpenBot، أو ثبّت Codex مرة أخرى. ثم أرسل الرسالة مرة أخرى. على الخادم، يقوم بذلك مالك أو مسؤول.",
   "error.provider.claudeOutdated": "إصدار Claude Code {version} قديم جدًا. يتطلب OpenBot الإصدار 2.1.232 أو أحدث.",
   "error.provider.claudeNotStarted": "عُثر على Claude CLI لكن تعذّر تشغيله.",
   "error.provider.claudeNotStartedHint":

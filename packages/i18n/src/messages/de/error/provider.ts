@@ -198,6 +198,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT wurde heruntergeladen, konnte aber nicht gestartet werden. Lade es in OpenBot erneut herunter.",
   "error.provider.codexMissing": "ChatGPT wurde nicht heruntergeladen. Lade es in OpenBot herunter, um fortzufahren.",
+  "error.provider.codexToolHostMissing":
+    "Codex fehlt ein Teil, den es zum Ausführen von Befehlen braucht. Nutze die OpenBot-Version unter Servereinstellungen > Anbieter > ChatGPT oder installiere Codex neu. Sende die Nachricht dann erneut. Auf einem Server macht das ein Inhaber oder Admin.",
   "error.provider.claudeOutdated": "Claude Code {version} ist zu alt. OpenBot benötigt 2.1.232 oder neuer.",
   "error.provider.claudeNotStarted": "Claude CLI wurde gefunden, konnte aber nicht gestartet werden.",
   "error.provider.claudeNotStartedHint":

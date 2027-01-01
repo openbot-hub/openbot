@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -75,11 +75,14 @@ import {
   chooseInstalledFirst,
   cliPathEnvironment,
   cliSpawnTarget,
+  codexIdentity,
+  configuredCliPath,
   forgetLoginPath,
   forgetWindowsLookups,
   isCompleteCodex,
   isWindowsBlockedCopy,
   loginShellUnread,
+  noteCodexWithoutToolHost,
   noteManagedStartFailure,
   recoverLoginPath,
   refreshCodexProxyExceptions,
@@ -769,6 +772,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     installed: boolean,
   ) => Effect.Effect<void, ProviderOperationFailed>;
+  readonly #saveCodexWithoutToolHost: (identity: string) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #providerAccounts: ProviderAccounts | null;
 
   constructor(options: {
@@ -779,6 +783,8 @@ export class ProviderRuntime implements ProviderPort {
       provider: AgentProvider,
       installed: boolean,
     ) => Effect.Effect<void, ProviderOperationFailed>;
+    codexWithoutToolHost?: string | null;
+    saveCodexWithoutToolHost?: (identity: string) => Effect.Effect<void, ProviderOperationFailed>;
     conversation: ConversationRuntime;
     hooks: ProviderHooks;
     emit: (event: AgentEvent) => void;
@@ -809,6 +815,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#saveProviderUse = options.saveProviderUse ?? (() => Effect.void);
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
+    this.#saveCodexWithoutToolHost = options.saveCodexWithoutToolHost ?? (() => Effect.void);
     this.#conversation = options.conversation;
     this.#reportComputerUseFailure = options.reportComputerUseFailure;
     this.#conversation.onThreadBound((threadId) => {
@@ -829,6 +836,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#preferredReasoningEffort = options.preferredReasoningEffort;
     this.#clientFactory = options.clientFactory;
     this.#bundledExecutables = { ...options.bundledExecutables };
+    if (options.codexWithoutToolHost && this.#codexCopyOnDisk()) noteCodexWithoutToolHost(options.codexWithoutToolHost);
     this.#credentials = options.credentials;
     this.#mcpHandoff = options.mcpHandoff ?? new McpHandoffLog();
     this.#redactMcp = options.redactMcp;
@@ -1292,6 +1300,35 @@ export class ProviderRuntime implements ProviderPort {
       installedChosen: this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
       preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
     };
+  }
+
+  #codexCopyOnDisk(): boolean {
+    const copy = this.#bundledExecutables.codex;
+    return Boolean(copy && existsSync(copy));
+  }
+
+  noteCodexToolHostMissing(client: AgentClient): boolean {
+    const cli = this.#cli.get("codex");
+    if (client.provider !== "codex" || client.onRunner || cli?.source !== "system") return false;
+    if (cli.incomplete || cli.executable === configuredCliPath("codex")) return true;
+    const identity = codexIdentity(cli);
+    noteCodexWithoutToolHost(identity);
+    const incomplete: AgentCliInfo = { ...cli, incomplete: true };
+    this.#cli.set("codex", incomplete);
+    this.#cliSources.set("codex", incomplete);
+    const save = this.#saveCodexWithoutToolHost(identity).pipe(
+      Effect.catch(() => Effect.sync(() => logger.warn("The incomplete Codex was not saved."))),
+    );
+    const copyOnDisk = this.#codexCopyOnDisk();
+    const { installedChosen } = this.#cliChoice("codex", true);
+    const unusedCopy = this.#unusedCopyVersions.get("codex");
+    if (copyOnDisk && installedChosen && unusedCopy)
+      this.#passedOverClis.set("codex", { source: "managed", version: unusedCopy });
+    const useCopy =
+      copyOnDisk && !installedChosen ? this.restartProviderWhenIdle("codex").pipe(Effect.ignore) : Effect.void;
+    Effect.runFork(Effect.forkIn(save.pipe(Effect.andThen(useCopy)), this.#scope));
+    this.#setStatus({});
+    return true;
   }
 
   readonly #readyWakeCli = Effect.fn("ProviderRuntime.readyWakeCli")(function* (

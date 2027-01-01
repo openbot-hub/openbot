@@ -186,6 +186,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexManagedNotStarted":
     "ChatGPT was downloaded but could not be started. Download it again in OpenBot.",
   "error.provider.codexMissing": "ChatGPT is not downloaded. Download it in OpenBot to continue.",
+  "error.provider.codexToolHostMissing":
+    "Codex is missing a part that it needs to run commands. In Server settings > Providers > ChatGPT, use OpenBot's version, or install Codex again. Then send the message again. On a server, an owner or admin does this.",
   "error.provider.claudeOutdated": "Claude Code {version} is too old. OpenBot requires 2.1.232 or newer.",
   "error.provider.claudeNotStarted": "Claude CLI was found but could not be started.",
   "error.provider.claudeNotStartedHint":

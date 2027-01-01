@@ -191,6 +191,8 @@ export const messages = {
     "Codex CLI bulundu ama başlatılamadı. Yeni bir terminalde `codex --version` çalıştırın.",
   "error.provider.codexManagedNotStarted": "ChatGPT indirildi ancak başlatılamadı. OpenBot içinde yeniden indirin.",
   "error.provider.codexMissing": "ChatGPT indirilmemiş. Devam etmek için OpenBot'ta indirin.",
+  "error.provider.codexToolHostMissing":
+    "Codex'te komut çalıştırmak için gereken bir bileşen eksik. Sunucunun ayarları > Model sağlayıcıları > ChatGPT bölümünde OpenBot sürümünü kullanın veya Codex'i yeniden yükleyin. Ardından mesajı yeniden gönderin. Sunucuda bunu sahip veya yönetici yapar.",
   "error.provider.claudeOutdated":
     "Claude Code {version} eski kalmış. OpenBot için 2.1.232 ya da daha yeni bir sürüm gerekir.",
   "error.provider.claudeNotStarted": "Claude CLI bulundu ama başlatılamadı.",

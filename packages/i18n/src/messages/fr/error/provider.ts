@@ -207,6 +207,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT a été téléchargé mais n’a pas pu démarrer. Téléchargez-le à nouveau dans OpenBot.",
   "error.provider.codexMissing": "ChatGPT n’est pas téléchargé. Téléchargez-le dans OpenBot pour continuer.",
+  "error.provider.codexToolHostMissing":
+    "Il manque à Codex un élément nécessaire pour exécuter des commandes. Dans Réglages du serveur > Fournisseurs > ChatGPT, utilisez la version d’OpenBot, ou réinstallez Codex. Puis renvoyez le message. Sur un serveur, un propriétaire ou un admin s’en charge.",
   "error.provider.claudeOutdated":
     "Claude Code {version} est trop ancien. OpenBot nécessite la version 2.1.232 ou plus récente.",
   "error.provider.claudeNotStarted": "La CLI Claude a été trouvée mais n’a pas pu démarrer.",

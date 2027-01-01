@@ -182,6 +182,8 @@ export const messages = {
     "Codex CLI נמצא אך לא ניתן להפעיל אותו. יש להריץ `codex --version` בטרמינל חדש.",
   "error.provider.codexManagedNotStarted": "ChatGPT הורד אך לא ניתן להפעיל אותו. יש להוריד אותו שוב ב-OpenBot.",
   "error.provider.codexMissing": "ChatGPT לא הורד. יש להוריד אותו ב-OpenBot כדי להמשיך.",
+  "error.provider.codexToolHostMissing":
+    "ל-Codex חסר רכיב שנדרש להרצת פקודות. בהגדרות השרת > ספקים > ChatGPT, יש להשתמש בגרסה של OpenBot, או להתקין שוב את Codex. לאחר מכן יש לשלוח שוב את ההודעה. בשרת, בעלים או מנהל עושים זאת.",
   "error.provider.claudeOutdated": "Claude Code {version} ישן מדי. OpenBot דורש גרסה 2.1.232 ומעלה.",
   "error.provider.claudeNotStarted": "Claude CLI נמצא אך לא ניתן להפעיל אותו.",
   "error.provider.claudeNotStartedHint":

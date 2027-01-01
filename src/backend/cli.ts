@@ -265,11 +265,22 @@ const hasCodeModeHost = Effect.fn("Cli.hasCodeModeHost")((executable: string) =>
   }).pipe(Effect.orElseSucceed(() => true)),
 );
 
+let codexWithoutToolHost: string | null = null;
+
+export function noteCodexWithoutToolHost(identity: string): void {
+  codexWithoutToolHost = identity;
+}
+
+export function codexIdentity(cli: Pick<AgentCliInfo, "executable" | "version">): string {
+  return `${cli.executable}\n${cli.version}`;
+}
+
 export const isCompleteCodex = Effect.fn("Cli.isCompleteCodex")(function* (
-  cli: Pick<AgentCliInfo, "executable" | "source">,
+  cli: Pick<AgentCliInfo, "executable" | "source" | "version">,
   configured = configuredCliPath("codex"),
 ) {
-  return cli.source === "managed" || cli.executable === configured || (yield* hasCodeModeHost(cli.executable));
+  if (cli.source === "managed" || cli.executable === configured) return true;
+  return codexIdentity(cli) !== codexWithoutToolHost && (yield* hasCodeModeHost(cli.executable));
 });
 
 export const resolveClaudeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveClaudeCli")(

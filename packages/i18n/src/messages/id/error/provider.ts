@@ -194,6 +194,8 @@ export const messages = {
     "CLI Codex ditemukan tetapi gagal dimulai. Jalankan `codex --version` di terminal baru.",
   "error.provider.codexManagedNotStarted": "ChatGPT sudah diunduh tetapi gagal dimulai. Unduh lagi di OpenBot.",
   "error.provider.codexMissing": "ChatGPT belum diunduh. Unduh di OpenBot untuk melanjutkan.",
+  "error.provider.codexToolHostMissing":
+    "Codex kekurangan satu komponen untuk menjalankan perintah. Di Pengaturan server > Penyedia > ChatGPT, gunakan versi dari OpenBot, atau instal ulang Codex. Lalu kirim lagi pesannya. Di server, pemilik atau admin yang melakukannya.",
   "error.provider.claudeOutdated":
     "Versi Claude Code {version} terlalu lama. OpenBot memerlukan versi 2.1.232 atau yang lebih baru.",
   "error.provider.claudeNotStarted": "CLI Claude ditemukan tetapi gagal dimulai.",

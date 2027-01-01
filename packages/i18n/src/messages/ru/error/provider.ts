@@ -190,6 +190,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT загружен, но запустить его не удалось. Загрузите его заново в OpenBot.",
   "error.provider.codexMissing": "ChatGPT не скачан. Скачайте его в OpenBot, чтобы продолжить.",
+  "error.provider.codexToolHostMissing":
+    "В Codex нет компонента для выполнения команд. Параметры сервера > Провайдеры > ChatGPT: выберите версию OpenBot или переустановите Codex. Затем отправьте сообщение ещё раз. На сервере это делает владелец или администратор.",
   "error.provider.claudeOutdated": "Claude Code {version} устарел. OpenBot требует версию 2.1.232 или новее.",
   "error.provider.claudeNotStarted": "Claude CLI найден, но его не удалось запустить.",
   "error.provider.claudeNotStartedHint":

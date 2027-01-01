@@ -170,6 +170,8 @@ export const messages = {
   "error.provider.codexNotStartedHint": "找到了 Codex CLI，但無法啟動。請在新的終端中執行 `codex --version`。",
   "error.provider.codexManagedNotStarted": "ChatGPT 下載好了，但啟動不了。請在 OpenBot 裡重新下載。",
   "error.provider.codexMissing": "尚未下載 ChatGPT。請在 OpenBot 中下載後繼續。",
+  "error.provider.codexToolHostMissing":
+    "Codex 缺少執行命令所需的元件。請在「伺服器選項 > 供應商 > ChatGPT」中使用 OpenBot 的版本，或重新安裝 Codex，然後重新發送訊息。在伺服器上，由所有者或管理員操作。",
   "error.provider.claudeOutdated": "Claude Code {version} 太舊。OpenBot 需要 2.1.232 或更新的版本。",
   "error.provider.claudeNotStarted": "已找到 Claude CLI，但無法啟動。",
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但無法啟動。請在新的終端中執行 `claude --version`。",
