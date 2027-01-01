@@ -6,21 +6,13 @@
   max-width: min(560px, 100%);
 }
 
-:where(.setting-link-card) > .ui-block-content {
-  border-radius: var(--openbot-radius-card);
-}
-
 .ui-block-card.setting-link-card > .ui-block-content {
   gap: var(--openbot-space-1);
-  border: 1px solid var(--openbot-border-grouped);
-  padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-2);
-  transition:
-    background-color var(--openbot-duration-fast) var(--openbot-ease-out),
-    border-color var(--openbot-duration-fast) var(--openbot-ease-out);
+  padding: var(--ui-card-bleed);
+  transition: background-color var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
 .ui-block-card.setting-link-card:has(.ui-block-open:hover) > .ui-block-content {
-  border-color: color-mix(in srgb, var(--openbot-text-primary) 16%, var(--openbot-border-grouped));
   background: var(--openbot-bg-control-hover);
 }
 
@@ -50,17 +42,10 @@
 .setting-link-card .ui-block-heading {
   flex-direction: column;
   flex-wrap: nowrap;
-  gap: 1px;
-}
-
-.setting-link-card .ui-block-title {
-  line-height: var(--openbot-leading-sm);
 }
 
 .setting-link-card .ui-block-subtitle {
   flex-basis: auto;
-  font-size: var(--openbot-text-xs);
-  line-height: var(--openbot-leading-xs);
 }
 
 .setting-link-card .ui-block-open.ui-button {
@@ -70,8 +55,7 @@
 }
 
 .setting-link-card .ui-block-open.ui-button::before {
-  inset: calc(-1 * var(--openbot-space-2)) calc(-1 * var(--openbot-space-3)) calc(-1 * var(--openbot-space-2))
-    calc(-1 * var(--openbot-space-2));
+  inset: calc(-1 * var(--ui-card-bleed));
 }
 
 .setting-link-card .ui-block-open.ui-button:is(:hover, :focus-visible)::before {
@@ -110,8 +94,8 @@
 .setting-link-card .setting-link-note {
   margin: 0;
   color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xs);
-  line-height: var(--openbot-leading-xs);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

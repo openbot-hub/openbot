@@ -541,7 +541,6 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
     <UiBlockCard
       class="usage-limit-ask-card"
       status="pending"
-      icon={<Gauge />}
       title={
         props.model
           ? t("chat.usageLimit.modelTitle", { model: props.model })

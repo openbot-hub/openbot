@@ -159,6 +159,7 @@
     "./features/conversation/AgentSteps": "./src/features/conversation/AgentSteps.tsx",
     "./features/conversation/AgentTasks": "./src/features/conversation/AgentTasks.tsx",
     "./features/conversation/BrowserSecretCard": "./src/features/conversation/BrowserSecretCard.tsx",
+    "./features/conversation/browser-preview-capture": "./src/features/conversation/browser-preview-capture.ts",
     "./features/conversation/BrowserTakeoverPreview": "./src/features/conversation/BrowserTakeoverPreview.tsx",
     "./features/conversation/ArchiveThreadsCard": "./src/features/conversation/ArchiveThreadsCard.tsx",
     "./features/conversation/AttachmentCards": "./src/features/conversation/AttachmentCards.tsx",

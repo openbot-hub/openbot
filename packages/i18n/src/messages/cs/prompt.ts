@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "Trvalé schválení se nepodařilo uložit. Zkuste to znovu.",
   "prompt.approval.files": "Soubory",
   "prompt.approval.agentWorkspace": "Pracovní prostor agenta",
+  "prompt.approval.outsideWorkspace": "Toto je mimo pracovní prostor agenta, sdílenou složku a dočasné složky.",
   "prompt.approval.allow": "Povolit",
   "prompt.approval.alwaysAllow": "Vždy povolit",
+  "prompt.approval.alwaysAllowScope": "{name} získá Plný přístup a už se nebude ptát.",
   "prompt.approval.allowForRequest": "Povolit pro tento požadavek",
   "prompt.approval.deny": "Zamítnout",
   "prompt.approval.cut":
@@ -66,7 +68,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Upravit soubory",
   "prompt.approval.title.permissions": "Udělit oprávnění",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} chce použít tento nástroj aplikace.",
+  "prompt.approval.ask.command": "Může {name} spustit příkaz?",
+  "prompt.approval.ask.fileChange": "Může {name} změnit soubory?",
+  "prompt.approval.ask.permissions": "Dát agentovi {name} větší přístup?",
   "prompt.approval.appTool.asks": "Agent chce použít tento nástroj aplikace.",
   "prompt.approval.appTool.input": "Vstup nástroje",
   "prompt.approval.permissions": "Požadovaná oprávnění",
@@ -90,7 +94,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Stránka prohlížeče",
   "prompt.browser.hostFallback": "prohlížeči",
   "prompt.browser.signInBlocked.title": "{host} zablokoval přihlášení ze serveru {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Přihlášení k {host} zrušeno",
   "prompt.browser.signInBlocked.body":
     "Přihlaste se na tomto počítači. OpenBot odešle na server {server} pouze přihlášení pro {host} a {name} bude pokračovat.",
   "prompt.browser.signInBlocked.desktopBody":

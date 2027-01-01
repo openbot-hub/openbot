@@ -294,7 +294,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Odpojit kryptopeněženku?",
   "vault.near.disconnectDescription":
     "Agenti už nebudou moci platit z této peněženky a OpenBot ji zapomene. Prostředky zůstanou v peněžence na NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Zaplatit {amount} {symbol}",
   "vault.near.overLimit": "Nad denním limitem",
   "vault.near.approve": "Schválit",
   "vault.near.reject": "Odmítnout",
