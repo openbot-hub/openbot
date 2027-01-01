@@ -238,17 +238,20 @@ const ROUTINE_DIGEST_MARKER = "\n\n--- routine run in its own session (also in t
 
 export type RoutineDigestSource =
   | { kind: "routine"; runId: string; name: string }
-  | { kind: "routine" | "workflow"; deliveryId: string; name: string };
+  | { kind: "routine" | "workflow"; messageId: string; name: string };
 
 export function appendRoutineDigest(existing: string | undefined, source: RoutineDigestSource, answer: string): string {
   const result = redactSecrets(
     historyExcerpt(`[${source.kind}: ${source.name}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
   );
-  const id = "runId" in source ? `runId: ${source.runId}` : `deliveryId: ${source.deliveryId}`;
+  const id = "runId" in source ? `runId: ${source.runId}` : `messageId: ${source.messageId}`;
   const digest = `[${id}] ${result}`;
   const { history, digests } = handoffParts(existing);
   if (!digests.includes(digest)) digests.push(digest);
-  while (digests.length > 1 && digests.join(ROUTINE_DIGEST_MARKER).length > ROUTINE_DIGESTS_CHARACTERS) digests.shift();
+  while (digests.length > 1 && digests.join(ROUTINE_DIGEST_MARKER).length > ROUTINE_DIGESTS_CHARACTERS) {
+    const olderStep = digests.slice(0, -1).findIndex((earlier) => earlier.startsWith("[messageId: "));
+    digests.splice(Math.max(0, olderStep), 1);
+  }
   return handoffPacket(history, digests);
 }
 

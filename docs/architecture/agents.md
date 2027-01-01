@@ -1424,8 +1424,10 @@ a total limit of 6,000. A permit orders writes and cleanup. If a digest arrives 
 turn, `unsentHandoff` keeps it for the next turn.
 
 A workflow step or a routine handoff that works in the main chat also runs in its own session and has no
-routine run. `AgentService.#handoffAnswered` adds the same digest for its answer, with the delivery ID and the
-name of the workflow or routine (#47225). A step in its own thread adds no digest to the main chat.
+routine run. `AgentService.#handoffAnswered` adds the same digest for its answer, with the message ID of the
+answer and the name of the workflow or routine (#47225). Above the total limit, the digests of older steps go
+first, so a long workflow does not remove a waiting routine report. A step in its own thread adds no digest to
+the main chat.
 
 For a chat report, the host copies files to the destination and stores the report under a
 stable message ID. If messages arrived after the run started, the report links to its card.

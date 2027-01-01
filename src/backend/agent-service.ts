@@ -14466,10 +14466,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     if (sender?.kind !== "routine" || this.#mailbox.taskIdForDelivery(deliveryId) !== null) return Effect.succeed(null);
     const kind = this.#routines.workflowRunSource(deliveryId) === null ? "routine" : "workflow";
-    return this.#threads.addRoutineDigest(agent, { kind, deliveryId, name: sender.routineName }, answer.text).pipe(
-      Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agent.id))),
-      Effect.as(null),
-    );
+    return this.#threads
+      .addRoutineDigest(agent, { kind, messageId: answer.id, name: sender.routineName }, answer.text)
+      .pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agent.id))),
+        Effect.as(null),
+      );
   }
 
   #postRoutineReport(
