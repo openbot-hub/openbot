@@ -893,7 +893,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         deps.setComposerError(refusal, target);
         return false;
       }
-      if (deps.submitting() || !promptAnswer.answer(readableChatTags(text))) return false;
+      if (deps.submitting() || !promptAnswer.answer(readableChatTags(text, "quote"))) return false;
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
         discardDraft(conversationRuntime(deps.props).agent, voice.recordingDraftId, target.serverId);

@@ -1,3 +1,4 @@
+import { readableChatTags } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentPromptQuestion,
   type AgentPromptResolution,
@@ -66,7 +67,7 @@ export function promptAnswerLabel(
   const response = resolution.responses[question.id];
   if (!response || response.status === "skipped") return t("mobile.chat.question.answerSkipped");
   if (question.isSecret || !response.answers) return t("mobile.chat.question.privateAnswer");
-  return response.answers.join(", ") || t("mobile.chat.question.answerSkipped");
+  return readableChatTags(response.answers.join(", ")) || t("mobile.chat.question.answerSkipped");
 }
 
 export function promptOptionText(

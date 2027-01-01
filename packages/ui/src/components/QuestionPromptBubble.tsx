@@ -1,3 +1,4 @@
+import { readableChatTags } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentPromptQuestion,
@@ -865,7 +866,7 @@ function QuestionPromptCard(props: QuestionPromptBubbleProps) {
     if (!response || response.status === "skipped") return null;
     if (question.isSecret || !response.answers) return t("prompt.question.privateAnswer");
     if (response.answers.length === 0) return null;
-    return format.list(response.answers.map((answer) => optionText(question, answer)));
+    return format.list(response.answers.map((answer) => readableChatTags(optionText(question, answer))));
   }
 
   function unsentAnswer(question: AgentPromptQuestion): string {
