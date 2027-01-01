@@ -4073,6 +4073,12 @@ export class TurnLifecycle {
     return found.every((requests) => requests.length > 0) ? found.flat() : [];
   }
 
+  requestsBehindBackgroundWork(agentId: string, turnId: string): DeliveryContext[] | null {
+    if (!this.selfStartedTurn(turnId)) return null;
+    const known = this.#runningTurns.get(turnId)?.continues.length;
+    return known ? this.requestsBehindSelfStartedTurn(agentId, turnId) : [];
+  }
+
   #requestsBehindTurn(agentId: string, turnId: string): { requests: DeliveryContext[]; turns: string[] } {
     const requests: DeliveryContext[] = [];
     const turns = new Set<string>();

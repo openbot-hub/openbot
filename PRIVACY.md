@@ -2228,7 +2228,10 @@ An agent sees and uses the tabs that you opened only for a message that you send
 For a message that you send in your chat with the agent in the OpenBot app, the web app or the phone
 app, an agent uses its own browser. When you ask for your own Chrome in such a message, the agent can
 open a new tab there, with your sign-ins, and use only the tabs that it opened; OpenBot does not show it
-the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
+the titles or addresses of your other tabs. When work that an agent started in the background for your message
+ends, the agent can continue by itself, also while you are away. It can then open tabs in your Chrome and use the
+tabs that it opened there, but not the tabs that you opened. This applies to a message from the side panel and to
+a message in your chat, and only while the extension shares tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
 look at first), through the same encrypted connection, when they change and every 30 seconds. A tab

@@ -70,6 +70,7 @@ export interface ChromeTurn {
   chrome: string | null;
   fromApp: boolean;
   answersOthers: boolean;
+  selfStarted: boolean;
 }
 
 function memberKey(memberId: string): string {
@@ -98,19 +99,23 @@ const NOTE =
 
 const APP_NOTE = `The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: "chrome" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site on a card in the OpenBot side panel only, so tell them to ${OPEN_CHROME_PANEL}. When a click opens another tab, you cannot see it: call open with the address of the link. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.`;
 
+const SELF_STARTED_NOTE =
+  'This turn started by itself after your background work, so here you can use only the Chrome tabs that you opened. To continue on a page that the person opened, call open with browser: "chrome" and the address of that page.';
+
 export function withOpenedTabs(
   result: DynamicToolResult,
   browser: ClientBrowser | null,
   memberId: string,
   agentId: string,
   opened: OpenedChromeTabs,
+  selfStarted = false,
 ): DynamicToolResult {
   const chromes = browser?.tabs(memberId);
   if (!chromes) return result;
   const chromeTabs = chromes
     .flatMap(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab)))
     .filter((tab) => opened.has(agentId, tab.id));
-  const text = JSON.stringify({ chromeTabs, note: APP_NOTE });
+  const text = JSON.stringify({ chromeTabs, note: selfStarted ? `${SELF_STARTED_NOTE} ${APP_NOTE}` : APP_NOTE });
   return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
@@ -138,6 +143,8 @@ const PERSON_TYPES_SECRETS =
   "On a Chrome tab, the person types passwords and other secrets. Ask the person to type it in that tab, then go on.";
 const NOT_SHARED =
   "No Chrome tabs are shared in this turn. Use the OpenBot browser: call open without browser. Do not ask the person to install or set up anything for Chrome.";
+const SELF_STARTED =
+  "The person's Chrome is not available in this turn, because the turn started by itself and OpenBot cannot connect it to a request of one person in this chat. If the work needs their Chrome, end your turn and ask the person to send a message to continue. For other web work, use the OpenBot browser: call open without browser. Do not ask the person to install or set up anything for Chrome.";
 const SHARING_STOPPED =
   'The person sent this message from their own Chrome, but its tabs are not shared now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Do not try Chrome again in this turn, and do not move the work to the OpenBot browser without asking. Tell the person to open the OpenBot side panel in Chrome, check that "Share browser tabs" is on in its settings, and send the message again.';
 const MANY_REQUESTERS =
@@ -455,6 +462,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   opened = new OpenedChromeTabs(),
   fromApp = false,
   sender: string | null = null,
+  selfStarted = false,
 ) {
   const calledTab = tool !== "open" && isRecord(args) && isString(args.tabId) ? args.tabId : null;
   const openedHere = calledTab !== null && opened.has(agent.id, calledTab);
@@ -472,9 +480,12 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
     tabId = rest.join(":");
   }
   if (fromApp && calledTab !== null && !openedHere && sharing.length) return failure(NOT_OPENED_HERE);
+  if (selfStarted && !requesters.length) return failure(SELF_STARTED);
   if (!browser || !memberId)
     return failure(
-      fromApp ? appRefusal(browser, requesters, openedHere ? calledTab : null) : notSharedText(browser, requesters),
+      fromApp
+        ? appRefusal(browser, requesters, openedHere || (selfStarted && sender) ? calledTab : null)
+        : notSharedText(browser, requesters),
     );
   const member = memberId;
   const call: ChromeCall = (next) =>

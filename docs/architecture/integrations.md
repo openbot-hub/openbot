@@ -1390,6 +1390,14 @@ The extension is a remote client, so no new data channel is necessary:
   tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
   for each kind of turn. There is no protocol change, so a released extension works with it. A person
   with no connected extension gets the text of #16239, which does not name an extension.
+- **Turns after background work.** When background work ends, the provider can start a turn with no message (#47089).
+  `#chromeTurn` then uses the requests that started the work (`requestsBehindBackgroundWork`), with the same checks as
+  a turn from the app: one person, a person chat, and an answer that goes only to that person. Such a turn uses only
+  the tabs that the agent opened, also when the request came from the side panel, because the person can be away.
+  `open` prefers the Chrome that sent the request. The provider must name the turn that started the work
+  (`continues`). Today only Claude does this at the start of a turn in a chat, and OpenBot keeps it in memory. With no
+  known request, for example with another provider or after a restart of the host, Chrome is refused, and the text
+  says that the turn started by itself.
 - **Local addresses.** `localhost`, `127.0.0.1` and `::1` mean the computer that the person's Chrome runs on, which can
   be a different computer than the host. When `open`, `navigate` or a script ends on a local address and the snapshot
   shows Chrome's error page (`URL: chrome-error://…`) with a code that says that no server answered, such as

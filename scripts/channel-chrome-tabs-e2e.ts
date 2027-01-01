@@ -4,11 +4,13 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
 import type { ClientBrowserCommand, ClientTab } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
@@ -20,16 +22,23 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const commandFile = join(root, "commands.jsonl");
+const fakeClaude = join(root, "claude");
+const claudeLog = join(root, "claude.jsonl");
+const claudeCommands = join(root, "claude-commands.jsonl");
+const CLAUDE_MODEL = defaultProviderModel("claude");
 const TITLE = "Tangerine Page";
 const ANSWER_LEAVES = "its answer can go to a routine, another person or a chat app";
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_CLAUDE_PATH = fakeClaude;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { CodexAppServerClient } = await import("../src/backend/app-server-client");
+const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -90,6 +99,73 @@ setInterval(() => {
     if (answers.has(message.id)) log({ event: "tool", id: answers.get(message.id), text: JSON.stringify(message.result ?? message.error) });`,
 });
 
+const FAKE_CLAUDE = claudeProgram({
+  version: "2.1.330",
+  body: `const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
+const log = (entry) => fs.appendFileSync(${JSON.stringify(claudeLog)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
+const frame = (message) => write({ ...message, session_id: sessionId, uuid: randomUUID() });
+const say = (text) => frame({ type: "assistant", parent_tool_use_id: null, message: { id: "msg_" + randomUUID(), type: "message",
+  role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null,
+  usage: { input_tokens: 1, output_tokens: 1 } } });
+const finish = () => {
+  say("Done.");
+  frame({ type: "result", subtype: "success", is_error: false, result: "Done.", duration_ms: 1, duration_api_ms: 1, num_turns: 1,
+    total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] });
+};
+const tasks = (ids) => frame({ type: "system", subtype: "background_tasks_changed",
+  tasks: ids.map((id) => ({ task_id: id, task_type: "local_bash" })) });
+const run = (command) => {
+  if (command.start) {
+    frame({ type: "system", subtype: "task_started", task_id: command.start, task_type: "local_bash" });
+    tasks([command.start]);
+  } else if (command.wake) {
+    frame({ type: "system", subtype: "task_notification", task_id: command.wake, status: "completed", summary: "Done.", output_file: "" });
+    tasks([]);
+    say("Reading the result.");
+  } else if (command.finish) finish();
+  else write({ type: "control_request", request_id: command.id, request: { subtype: "mcp_message", server_name: "openbot",
+    message: { jsonrpc: "2.0", id: command.id, method: "tools/call", params: { name: "tool_call", arguments: command.call } } } });
+  log({ event: "ran", id: command.id });
+};
+let read = 0;
+setInterval(() => {
+  const lines = fs.existsSync(${JSON.stringify(claudeCommands)})
+    ? fs.readFileSync(${JSON.stringify(claudeCommands)}, "utf8").split("\\n").slice(0, -1) : [];
+  for (const line of lines.slice(read)) {
+    const command = JSON.parse(line);
+    if (command.pid === process.pid) run(command);
+  }
+  read = lines.length;
+}, 25).unref();
+const turn = (message) => {
+  const text = JSON.stringify(message.message);
+  log({ event: "user", text });
+  if (!text.includes("HOLD-")) finish();
+};`,
+  onMessage: `if (message.type === "control_response" && message.response?.request_id)
+      log({ event: "answer", id: message.response.request_id, text: JSON.stringify(message.response) });`,
+});
+
+interface ClaudeBrowserArguments {
+  url?: string;
+  browser?: "chrome";
+  tabId?: string;
+}
+
+interface ClaudeOrder {
+  start?: string;
+  wake?: string;
+  finish?: true;
+  call?: { name: string; arguments: ClaudeBrowserArguments };
+}
+
+interface ClaudeEvent {
+  pid: number;
+  event: "user" | "ran" | "answer";
+  id?: string;
+  text?: string;
+}
+
 interface FakeEvent {
   event: "turn-start" | "turn-end" | "steer" | "interrupt" | "tool";
   turnId?: string;
@@ -114,6 +190,7 @@ const report: { checks: { name: string; passed: boolean; detail: unknown }[]; pa
 };
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await writeFile(fakeClaude, FAKE_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -156,10 +233,14 @@ const agents = new AgentService({
   clientBrowser,
   busyMessageMode: () => "queue",
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "claude"),
+  clientFactory: (provider, cli) =>
+    provider === "claude"
+      ? new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL)
+      : new CodexAppServerClient(cli.executable),
 });
 
-async function createAgent(name: string) {
+async function createAgent(name: string, provider: "codex" | "claude" = "codex") {
   const agent = await runCauseEffect(
     agents.createAgent({
       name,
@@ -167,6 +248,7 @@ async function createAgent(name: string) {
       avatarSeed: name.toLowerCase(),
       avatarHue: null,
       initialMessage: "Hello.",
+      ...(provider === "claude" ? { provider, model: CLAUDE_MODEL } : {}),
     }),
   );
   await waitFor(`${name}'s first turn`, () => {
@@ -857,6 +939,136 @@ try {
   );
   await finishTurn(resultTurn);
   await finishTurn(messagingTurn);
+
+  const waker = await createAgent("Waker", "claude");
+  const claudeEvents = () => readJsonLines<ClaudeEvent>(claudeLog);
+  const tellClaude = async (pid: number, order: ClaudeOrder, event: "ran" | "answer" = "ran") => {
+    const id = randomUUID();
+    appendFileSync(claudeCommands, `${JSON.stringify({ id, pid, ...order })}\n`);
+    const done = await waitFor(`Claude's ${event}`, () =>
+      claudeEvents().find((entry) => entry.id === id && entry.event === event),
+    );
+    return done.text ?? "";
+  };
+  const claudeBrowser = (pid: number, tool: string, args: ClaudeBrowserArguments) =>
+    tellClaude(pid, { call: { name: `openbot_browser.${tool}`, arguments: args } }, "answer");
+  const claudeHeld = async (name: string) =>
+    (
+      await waitFor(`Claude's turn of ${name}`, () =>
+        claudeEvents().find((entry) => entry.event === "user" && entry.text?.includes(`HOLD-${name}`)),
+      )
+    ).pid;
+  const wakerRests = () =>
+    waitFor("Claude's turn to end", () =>
+      agents.listQueue(waker.id).deliveries.every((item) => !["queued", "starting", "running"].includes(item.status)),
+    );
+  const askClaude = async (name: string, session = "") => {
+    await runCauseEffect(
+      agents.sendMessage({ agentId: waker.id, text: `HOLD-${name} read the page` }, ANN, undefined, chromeOf(session)),
+    );
+    return claudeHeld(name);
+  };
+  const endWithWork = async (pid: number, task: string) => {
+    await tellClaude(pid, { start: task });
+    await tellClaude(pid, { finish: true });
+    await wakerRests();
+  };
+  const refusedInWake = async (pid: number, tabId: string, reason: string) => {
+    const before = chromeCommands.length;
+    const answers = [
+      await claudeBrowser(pid, "list_tabs", {}),
+      await claudeBrowser(pid, "open", { url: "https://example.org/", browser: "chrome" }),
+      await claudeBrowser(pid, "snapshot", { tabId }),
+    ];
+    const [listed = "", , read = ""] = answers;
+    return {
+      passed: saysNothing(listed) && read.includes(reason) && chromeCommands.length === before,
+      answers,
+    };
+  };
+
+  annShares([ANN_TAB]);
+  annShares([OTHER_TAB], "session-other");
+  const claudePid = await askClaude("wake-panel", "session-ann");
+  await endWithWork(claudePid, "panel-work");
+  await tellClaude(claudePid, { wake: "panel-work" });
+  const wakeList = await claudeBrowser(claudePid, "list_tabs", {});
+  const beforeWakeRead = chromeCommands.length;
+  const wakeRead = await claudeBrowser(claudePid, "snapshot", { tabId: personTabId });
+  check(
+    "a turn after background work of a side panel message gives no tab that the person opened",
+    wakeList.includes("started by itself") &&
+      !seesTabs(wakeList) &&
+      !wakeList.includes(ANN_TAB.url) &&
+      wakeRead.includes("only the Chrome tabs that you opened") &&
+      chromeCommands.length === beforeWakeRead,
+    [wakeList, wakeRead],
+  );
+  const wakeOpened = await claudeBrowser(claudePid, "open", { url: "https://example.org/", browser: "chrome" });
+  const wakeTabId = chromeTabId(wakeOpened);
+  check(
+    "a turn after background work opens a page in the Chrome that sent the request",
+    wakeTabId.endsWith(":8") && openedIn.at(-1) === "session-ann",
+    [wakeOpened, openedIn],
+  );
+  annShares([], "session-other");
+  annShares([AGENT_TAB, ANN_TAB]);
+  await endWithWork(claudePid, "chained-work");
+  await tellClaude(claudePid, { wake: "chained-work" });
+  const chainedList = await claudeBrowser(claudePid, "list_tabs", {});
+  const chainedRead = await claudeBrowser(claudePid, "snapshot", { tabId: wakeTabId });
+  check(
+    "work that such a turn starts continues in the tab that the agent opened",
+    chainedList.includes(wakeTabId) && !seesTabs(chainedList) && chainedRead.includes("Ran snapshot."),
+    [chainedList, chainedRead],
+  );
+  await tellClaude(claudePid, { finish: true });
+
+  await askClaude("wake-app");
+  await endWithWork(claudePid, "app-work");
+  await tellClaude(claudePid, { wake: "app-work" });
+  const appWakeRead = await claudeBrowser(claudePid, "snapshot", { tabId: wakeTabId });
+  check(
+    "a turn after background work of an app message continues in the tab that the agent opened",
+    appWakeRead.includes("Ran snapshot."),
+    appWakeRead,
+  );
+  await tellClaude(claudePid, { finish: true });
+
+  await askClaude("wake-stopped", "session-ann");
+  await endWithWork(claudePid, "stopped-work");
+  annShares([]);
+  await tellClaude(claudePid, { wake: "stopped-work" });
+  const stoppedWake = await refusedInWake(claudePid, personTabId, "Share browser tabs");
+  check("when sharing stops during background work, the next turn reaches no Chrome", stoppedWake.passed, stoppedWake);
+  await tellClaude(claudePid, { finish: true });
+
+  annShares([AGENT_TAB, ANN_TAB]);
+  await askClaude("wake-unknown", "session-ann");
+  await tellClaude(claudePid, { finish: true });
+  await wakerRests();
+  await tellClaude(claudePid, { wake: "work-of-nobody" });
+  const unknownWake = await refusedInWake(claudePid, wakeTabId, "the turn started by itself");
+  check("a turn after background work with no known request reaches no Chrome", unknownWake.passed, unknownWake);
+  await tellClaude(claudePid, { finish: true });
+
+  const wakeRoutine = agents.createRoutine({
+    agentId: waker.id,
+    name: "Wake",
+    instruction: "HOLD-wake-routine read the page",
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: waker.id, routineId: wakeRoutine.id }));
+  const routinePid = await claudeHeld("wake-routine");
+  await tellClaude(routinePid, { start: "routine-work" });
+  await tellClaude(routinePid, { finish: true });
+  await wakerRests();
+  await tellClaude(routinePid, { wake: "routine-work" });
+  const routineWake = await refusedInWake(routinePid, wakeTabId, "the turn started by itself");
+  check("a turn after background work of a routine run reaches no Chrome", routineWake.passed, routineWake);
+  await tellClaude(routinePid, { finish: true });
 
   report.passed = report.checks.every((entry) => entry.passed);
 } catch (error) {

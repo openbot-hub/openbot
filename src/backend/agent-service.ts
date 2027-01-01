@@ -4350,6 +4350,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStoppedByAgent: (turnId) => this.#turn.isStoppedByAgent(turnId),
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
         requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
+        requestsBehindBackgroundWork: (agentId, turnId) => this.#turn.requestsBehindBackgroundWork(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
         channelResultMustWait: (turnId) => this.#turn.channelResultMustWait(turnId),
         showWaitLine: (agentId, threadId, turnId, callId, text) =>

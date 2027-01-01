@@ -889,6 +889,7 @@ export interface OpenBotToolRouterHooks {
   turnStoppedByAgent(turnId: string): boolean;
   turnUnfinished(turnId: string): boolean;
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
+  requestsBehindBackgroundWork(agentId: string, turnId: string): readonly DeliveryContext[] | null;
   startedTask(turnId: string): void;
   channelResultMustWait(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
@@ -1617,6 +1618,7 @@ export class OpenBotToolRouter {
                 this.#openedChromeTabs,
                 turn.fromApp,
                 turn.chrome,
+                turn.selfStarted,
               ).pipe(
                 Effect.flatMap((chromeResult) =>
                   toolRequest.params.tool === "screenshot"
@@ -5715,17 +5717,27 @@ export class OpenBotToolRouter {
   }
 
   #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
-    return this.#chromeTurnOf(agentId, threadId, this.#mailbox.findDeliveriesByTurn(agentId, turnId));
+    const requests = this.#hooks.requestsBehindBackgroundWork(agentId, turnId);
+    return requests
+      ? this.#chromeTurnOf(agentId, threadId, requests, true)
+      : this.#chromeTurnOf(agentId, threadId, this.#mailbox.findDeliveriesByTurn(agentId, turnId));
   }
 
-  #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
-    const chrome = deliveries.map(({ delivery }) => this.#fromChrome(delivery.id)).findLast((key) => key !== null);
-    if (chrome)
+  #chromeTurnOf(
+    agentId: string,
+    threadId: string,
+    deliveries: readonly DeliveryContext[],
+    selfStarted = false,
+  ): ChromeTurn {
+    const chrome =
+      deliveries.map(({ delivery }) => this.#fromChrome(delivery.id)).findLast((key) => key !== null) ?? null;
+    if (chrome && !selfStarted)
       return {
         requesters: this.#requestersOf(deliveries, this.#channelPeople),
         chrome,
         fromApp: false,
         answersOthers: false,
+        selfStarted,
       };
     const work = deliveries.filter(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id));
     const requesters = this.#isPersonChat(agentId, threadId) ? this.#requestersOf(work) : [];
@@ -5734,16 +5746,16 @@ export class OpenBotToolRouter {
       requester !== undefined &&
       !others.length &&
       !work.every(({ delivery }) => this.#mailbox.answersOnlyPerson(delivery.id, requester));
-    return { requesters, chrome: null, fromApp: true, answersOthers };
+    return { requesters, chrome, fromApp: true, answersOthers, selfStarted };
   }
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
-    const { requesters, chrome, fromApp, answersOthers } = this.#chromeTurn(agentId, turnId, threadId);
+    const { requesters, chrome, fromApp, answersOthers, selfStarted } = this.#chromeTurn(agentId, turnId, threadId);
     if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters, chrome);
     const [requester, ...others] = requesters;
     return requester === undefined || others.length || answersOthers
       ? result
-      : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
+      : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs, selfStarted);
   }
 
   #turnRequestContext(agentId: string, turnId: string, threadId: string) {
