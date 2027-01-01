@@ -42,6 +42,7 @@ export type ClientBrowserPresence = {
   sharing: boolean;
   tabs: ClientTab[];
   commands?: ClientBrowserAddedCommand[];
+  sidePanelMs?: number;
 };
 
 export type ClientBrowserTarget = { ref: string } | { css: string } | { text: string } | { x: number; y: number };
@@ -129,6 +130,10 @@ function addedCommands(value: unknown): Pick<ClientBrowserPresence, "commands"> 
   return { commands: CLIENT_BROWSER_ADDED_COMMANDS.filter((command) => value.includes(command)) };
 }
 
+function openSidePanel(value: unknown): Pick<ClientBrowserPresence, "sidePanelMs"> {
+  return value === undefined ? {} : { sidePanelMs: finite(value, Number.MAX_SAFE_INTEGER, 0) };
+}
+
 function selectValues(value: unknown): string[] {
   if (!Array.isArray(value) || !value.length || value.length > CLIENT_BROWSER_LIMITS.selectValues) return invalid();
   return value.map((entry) => text(entry, CLIENT_BROWSER_LIMITS.selectValue));
@@ -137,7 +142,12 @@ function selectValues(value: unknown): string[] {
 export function decodeClientBrowserPresence(value: unknown): ClientBrowserPresence {
   if (!isDynamicRecord(value) || !isBoolean(value.sharing) || !Array.isArray(value.tabs)) return invalid();
   if (value.tabs.length > CLIENT_BROWSER_LIMITS.tabs) return invalid();
-  return { sharing: value.sharing, tabs: value.tabs.map(clientTab), ...addedCommands(value.commands) };
+  return {
+    sharing: value.sharing,
+    tabs: value.tabs.map(clientTab),
+    ...addedCommands(value.commands),
+    ...openSidePanel(value.sidePanelMs),
+  };
 }
 
 export function decodeClientBrowserResult(value: unknown): ClientBrowserResult {

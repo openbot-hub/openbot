@@ -201,8 +201,12 @@ const clientBrowser = new ClientBrowserHub();
 const ANN_TAB = { id: "7", url: "https://example.com/", title: TITLE, active: true };
 const AGENT_TAB = { id: "8", url: "https://example.org/", title: "Papaya Page", active: true };
 const OTHER_TAB = { id: "9", url: "https://example.net/", title: "Mango Page", active: true };
-const annShares = (tabs: ClientTab[], session = "session-ann") =>
-  clientBrowser.setPresence(ANN.id, session, { sharing: tabs.length > 0, tabs });
+const annShares = (tabs: ClientTab[], session = "session-ann", sidePanelMs?: number) =>
+  clientBrowser.setPresence(ANN.id, session, {
+    sharing: tabs.length > 0,
+    tabs,
+    ...(sidePanelMs === undefined ? {} : { sidePanelMs }),
+  });
 const chromeOf = (session: string) => clientBrowser.sentFromChrome(session);
 annShares([ANN_TAB]);
 const chromeCommands: ClientBrowserCommand[] = [];
@@ -554,7 +558,56 @@ try {
     openedIn.at(-1) === "session-other",
     openedIn,
   );
+  const opensIn = async (turnId: string) => {
+    await openInChrome(turnId);
+    return openedIn.at(-1);
+  };
+  annShares([ANN_TAB], "session-ann", 60_000);
+  const firstPanel = await opensIn(twoAppTurn);
+  annShares([OTHER_TAB], "session-other");
+  clientBrowser.connectionLost("session-ann");
+  annShares([ANN_TAB], "session-ann", 60_000);
+  clientBrowser.connectionBack(ANN.id, "session-ann");
+  const afterReconnect = await opensIn(twoAppTurn);
+  check(
+    "a message from the app opens the page in the Chrome whose side panel is open, also after a short connection drop",
+    firstPanel === "session-ann" && afterReconnect === "session-ann",
+    [firstPanel, afterReconnect],
+  );
+  annShares([OTHER_TAB], "session-other", 30_000);
+  annShares([ANN_TAB], "session-ann", 60_000);
+  const newestPanel = await opensIn(twoAppTurn);
+  clientBrowser.sessionEnded("session-ann");
+  annShares([ANN_TAB], "session-ann", 60_000);
+  const afterReturn = await opensIn(twoAppTurn);
+  annShares([ANN_TAB], "session-ann", 0);
+  const afterReopen = await opensIn(twoAppTurn);
+  annShares([ANN_TAB]);
+  annShares([ANN_TAB], "session-ann", 60_000);
+  clientBrowser.sessionEnded("session-other");
+  annShares([OTHER_TAB], "session-other");
+  const afterNewestClosed = await opensIn(twoAppTurn);
+  annShares([ANN_TAB]);
+  const noPanel = await opensIn(twoAppTurn);
+  check(
+    "with two open side panels the one opened last gets the page, also when the other one connects again, and a closed side panel does not count",
+    newestPanel === "session-other" &&
+      afterReturn === "session-other" &&
+      afterReopen === "session-ann" &&
+      afterNewestClosed === "session-ann" &&
+      noPanel === "session-other",
+    [newestPanel, afterReturn, afterReopen, afterNewestClosed, noPanel],
+  );
   await finishTurn(twoAppTurn);
+  annShares([OTHER_TAB], "session-other", 30_000);
+  const senderTurn = await startChat("direct-two-sender", ANN, "session-ann");
+  check(
+    "a side panel message opens the page in its own Chrome, also when a side panel is open in the other Chrome",
+    (await opensIn(senderTurn)) === "session-ann",
+    openedIn,
+  );
+  await finishTurn(senderTurn);
+  annShares([OTHER_TAB], "session-other");
   const goneTurn = await startChat("direct-gone", ANN, "session-ann");
   annShares([]);
   await openInChrome(goneTurn);

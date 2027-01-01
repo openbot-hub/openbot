@@ -37,6 +37,7 @@ export function createClientBrowserLink(options: {
   hostId: string;
   userId: string;
   capabilities: readonly string[];
+  sidePanelOpenedAt?: number;
   onPresence?: (presence: ClientBrowserPresence) => void;
 }): ClientBrowserLink {
   const supported = options.capabilities.includes(CLIENT_BROWSER_CAPABILITY);
@@ -92,7 +93,12 @@ export function createClientBrowserLink(options: {
       trailing = setTimeout(sync, PRESENCE_GAP_MS - since);
       return;
     }
-    await options.request("POST", CLIENT_BROWSER_ROUTES.presence, () => undefined, body);
+    await options.request("POST", CLIENT_BROWSER_ROUTES.presence, () => undefined, {
+      ...body,
+      ...(options.sidePanelOpenedAt === undefined
+        ? {}
+        : { sidePanelMs: Math.max(0, Date.now() - options.sidePanelOpenedAt) }),
+    });
     lastPosted = text;
     lastPostedAt = Date.now();
     shared = presence.sharing;

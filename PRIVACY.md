@@ -2236,7 +2236,8 @@ tabs that it opened there, but not the tabs that you opened. This applies to a m
 a message in your chat, and only while the extension shares tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+look at first), and how long its side panel is open, through the same encrypted connection, when they
+change and every 30 seconds. A tab
 that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension

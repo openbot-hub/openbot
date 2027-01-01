@@ -32,6 +32,7 @@ interface Presence {
   tabs: ClientTab[];
   commands: readonly ClientBrowserAddedCommand[];
   order: number;
+  panelOpenedAt: number;
   expiry: ReturnType<typeof setTimeout>;
   reconnecting: ReturnType<typeof setTimeout> | null;
 }
@@ -88,6 +89,8 @@ export class ClientBrowserHub implements ClientBrowser {
       tabs: presence.tabs,
       commands: presence.commands ?? [],
       order: kept?.order ?? ++this.#order,
+      panelOpenedAt:
+        presence.sidePanelMs === undefined ? 0 : Math.max(kept?.panelOpenedAt ?? 0, Date.now() - presence.sidePanelMs),
       expiry,
       reconnecting: null,
     });
@@ -269,7 +272,7 @@ export class ClientBrowserHub implements ClientBrowser {
   #sessions(memberId: string): { sessionId: string; presence: Presence }[] {
     return [...this.#presence]
       .filter(([, presence]) => presence.memberId === memberId)
-      .sort(([, left], [, right]) => right.order - left.order)
+      .sort(([, left], [, right]) => right.panelOpenedAt - left.panelOpenedAt || right.order - left.order)
       .map(([sessionId, presence]) => ({ sessionId, presence }));
   }
 }
