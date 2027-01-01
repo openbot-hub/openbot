@@ -1,5 +1,6 @@
 :is(.ui-block-card, .question-prompt-bubble) {
-  --ui-card-width: 440px;
+  --ui-card-min-width: 440px;
+  --ui-card-max-width: 640px;
   --ui-card-edge: var(--openbot-space-4);
   --ui-card-inset: var(--openbot-space-1-5);
   --ui-card-bleed: calc(var(--ui-card-edge) - var(--ui-card-inset));
@@ -106,21 +107,22 @@
 }
 
 .ui-block-card.ui-bubble {
-  width: min(var(--ui-card-width), 100%);
-  max-width: 100%;
+  width: fit-content;
+  min-width: min(var(--ui-card-min-width), 100%);
+  max-width: min(var(--ui-card-max-width), 100%);
 }
 
 .ui-block-card.ui-bubble[data-record]:not([data-expanded]) {
-  width: fit-content;
-  max-width: min(var(--ui-card-width), 100%);
+  min-width: 0;
+}
+
+.ui-block-card:has(.browser-takeover-preview) {
+  --ui-card-max-width: var(--ui-card-min-width);
 }
 
 .ui-block-card.ui-bubble:has(.ui-block-preview :is(.message-markdown-table-scroll, .message-code-block)) {
   width: var(--message-wide-bubble-width);
-}
-
-.question-prompt-history-entry:has(.ui-block-preview :is(.message-markdown-table-scroll, .message-code-block)) {
-  width: 100%;
+  max-width: 100%;
 }
 
 .ui-block-card > .ui-block-content {
@@ -155,6 +157,10 @@
   flex-wrap: wrap;
   column-gap: var(--openbot-space-2);
   overflow-wrap: anywhere;
+}
+
+.ui-block-heading:has(> .ui-block-subtitle):not(:has(> .ui-block-outcome)) {
+  flex-flow: column nowrap;
 }
 
 .ui-block-heading > *,
@@ -409,8 +415,9 @@
   color: color-mix(in srgb, var(--openbot-text-muted) 70%, var(--openbot-text-secondary));
 }
 
-[data-hints-below] .ui-block-option-meta {
-  flex-basis: 100%;
+[data-hints-below] .ui-block-option-text:has(> .ui-block-option-meta) {
+  flex-flow: column nowrap;
+  align-items: stretch;
 }
 
 .ui-block-letter {

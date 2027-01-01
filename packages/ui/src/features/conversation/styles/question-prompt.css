@@ -1,12 +1,12 @@
 .question-prompt-bubble.ui-bubble {
-  width: min(var(--ui-card-width), 100%);
-  max-width: 100%;
+  width: fit-content;
+  min-width: min(var(--ui-card-min-width), 100%);
+  max-width: min(var(--ui-card-max-width), 100%);
   scroll-margin-top: var(--openbot-space-2);
 }
 
 .question-prompt-bubble.ui-bubble[data-state="done"]:has(> .ui-bubble-content .question-prompt-summary) {
-  width: fit-content;
-  max-width: min(var(--ui-card-width), 100%);
+  min-width: 0;
 }
 
 .question-prompt-with-author {
@@ -80,6 +80,10 @@
   opacity: 0;
   filter: blur(var(--page-blur));
   visibility: hidden;
+}
+
+.question-prompt-bubble:not([data-state="done"]) .question-prompt-page:not(.question-prompt-summary) {
+  position: relative;
 }
 
 .question-prompt-page[data-pos="prev"] {
@@ -349,7 +353,7 @@ p.question-prompt-detail {
 }
 
 .question-prompt-history-entry {
-  width: min(440px, 100%);
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
