@@ -1291,6 +1291,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #providerLost = false;
   readonly #configuration: AcpConfiguration;
   readonly #requestTimeoutMs: number;
+  #startPreparation: { stopped: boolean } | null = null;
   readonly #cli: AgentCliInfo;
   #probing = false;
   #promptAnswered = false;
@@ -1706,11 +1707,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   prepareStart(): Effect.Effect<void> {
-    return this.options.prepareStart?.() ?? Effect.void;
+    return Effect.suspend(() => {
+      this.#startPreparation = { stopped: false };
+      return this.options.prepareStart?.() ?? Effect.void;
+    });
   }
 
   start(): void {
     if (this.running) return;
+    const stopped = this.#startPreparation?.stopped === true;
+    this.#startPreparation = null;
+    if (stopped) throw this.#stoppedBeforeStart();
     this.#scope = Scope.makeUnsafe();
     this.#takeMcpAddresses();
     if (this.#flavor.toolLoopRefusal)
@@ -1733,6 +1740,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly stop = Effect.fn("AcpAgentClient.stop")(function* (
     this: AcpAgentClient,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    if (this.#startPreparation) this.#startPreparation.stopped = true;
     yield* this.#deleteThrowawaySessions();
     const leftoverSessions = this.#leftoverSessions();
     const leftovers = leftoverSessions.flatMap((id) => this.#flavor.sessionFiles?.(this.options.argv, id) ?? []);
@@ -2986,7 +2994,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       Math.max(this.#startTimeoutMs ?? this.#requestTimeoutMs, ACP_SESSION_PROCESS_START_TIMEOUT_MS),
     );
     yield* Effect.gen({ self: this }, function* () {
-      yield* this.prepareStart();
+      yield* this.options.prepareStart?.() ?? Effect.void;
       yield* providerSync(() => {
         if (!this.running) throw this.#notRunning();
         transport.start();
