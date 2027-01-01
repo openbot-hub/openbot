@@ -2905,6 +2905,15 @@ export function createConversationViewScope(props: ConversationProps) {
       return () => cancelAnimationFrame(frame);
     },
   );
+  function enterConversation(identity: string): void {
+    if (identity === lastConversationIdentity) return;
+    if (lastConversationIdentity !== undefined) closeChatSearch(false);
+    lastConversationIdentity = identity;
+    pendingMarginSync = true;
+    lengthHold?.reset();
+    setStickToLatest(true);
+    holdChatGlides();
+  }
   createEffect(
     () => {
       const lastMessage = props.messages[props.messages.length - 1];
@@ -2925,15 +2934,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
     ({ agentId, serverId, unreadCount, loaded }) => {
       currentUnreadCount = unreadCount;
-      const conversationIdentity = `${serverId}:${agentId ?? ""}`;
-      if (conversationIdentity !== lastConversationIdentity) {
-        if (lastConversationIdentity !== undefined) closeChatSearch(false);
-        lastConversationIdentity = conversationIdentity;
-        pendingMarginSync = true;
-        lengthHold?.reset();
-        setStickToLatest(true);
-        holdChatGlides();
-      }
+      enterConversation(`${serverId}:${agentId ?? ""}`);
       if (loaded !== lastLoaded) {
         lastLoaded = loaded;
         pendingMarginSync = true;
@@ -3093,6 +3094,7 @@ export function createConversationViewScope(props: ConversationProps) {
       };
     },
     ({ identity, loaded, boundaryId, boundaryIndex }) => {
+      enterConversation(identity);
       if (identity !== unreadOpening.identity) {
         unreadOpening = { identity, pending: true, boundaryId: undefined, holding: false, settled: false };
       }
