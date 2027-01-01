@@ -368,23 +368,27 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
     return failed;
   }
   yield* restoreRunPermission(run, script).pipe(Effect.ignore);
-  const execute = (pageCapability?: MintedDashboardPageCapability) =>
-    runTarget(
+  const execute = (pageCapability?: MintedDashboardPageCapability) => {
+    const redactOutput =
+      pageCapability === undefined
+        ? redact
+        : (text: string) => redact(text.replaceAll(pageCapability.token, "[redacted]"));
+    return runTarget(
       target,
       run.agent.workspacePath,
       routineCheckScriptEnvironment(run, process.env, process.platform, pageCapability),
     ).pipe(
-      Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
+      Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redactOutput)),
       Effect.catch((failure) =>
         Effect.sync((): RoutineCheckScriptResult => {
-          const reason = describeCheckScriptFailure(failure.error, redact);
+          const reason = describeCheckScriptFailure(failure.error, redactOutput);
           logger.warn("The routine check script failed. The agent wakes.", {
             agentId: run.agent.id,
             routineId: run.routineId,
             reason,
           });
           const rawDetail = failure.stderr.trim().length > 0 ? failure.stderr : failure.stdout;
-          const bounded = boundCheckScriptOutput(rawDetail, ROUTINE_CHECK_SCRIPT_FAILURE_CHARS, redact);
+          const bounded = boundCheckScriptOutput(rawDetail, ROUTINE_CHECK_SCRIPT_FAILURE_CHARS, redactOutput);
           return {
             kind: "failed",
             scriptName: run.checkScript,
@@ -394,6 +398,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
         }),
       ),
     );
+  };
   const pageCapabilities = run.pageCapabilities ?? null;
   if (pageCapabilities?.hasPages(run.agent.id)) {
     const minted = yield* Effect.tryPromise({

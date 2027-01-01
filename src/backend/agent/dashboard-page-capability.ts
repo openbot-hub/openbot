@@ -122,6 +122,9 @@ function hashToken(token: string): string {
  * (for example /proc/<pid>/environ on Linux) and connect to the socket. Node's net module does not
  * expose SO_PEERCRED, so this service relies on the private directory/mode, the one-run lifetime and
  * revocation; a native helper could additionally bind connections to the expected peer credentials.
+ *
+ * HTML is stored as rendered content: the service checks size, encoding and the [redacted] marker but
+ * does not sanitize markup. The existing Dashboard preview sandbox rules still apply.
  */
 export class DashboardPageCapabilityHost implements DashboardPageCapabilities {
   readonly #pages: Pick<AgentDashboardPages, "getSnapshot" | "mutate"> | null;

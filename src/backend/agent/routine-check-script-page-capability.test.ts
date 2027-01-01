@@ -183,7 +183,7 @@ describe("routine check page capability flow", () => {
     const env = await setup();
     await writeFile(
       join(env.workspace, "scripts", "fail.mjs"),
-      `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync("failed-token.txt", process.env.OPENBOT_PAGE_CAPABILITY ?? "");\nprocess.stderr.write("boom\\n");\nprocess.exit(1);\n`,
+      `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nconst token = process.env.OPENBOT_PAGE_CAPABILITY ?? "";\nwriteFileSync("failed-token.txt", token);\nprocess.stderr.write("boom " + token + "\\n");\nprocess.exit(1);\n`,
       { mode: 0o755 },
     );
     const result = await Effect.runPromise(
@@ -199,6 +199,8 @@ describe("routine check page capability flow", () => {
     expect(result.kind).toBe("failed");
     const token = await readFile(join(env.workspace, "failed-token.txt"), "utf8");
     expect(token.length).toBeGreaterThan(20);
+    expect(JSON.stringify(result)).not.toContain(token);
+    expect(result.kind === "failed" && result.output).toContain("[redacted]");
     expect(
       await env.host.handle({
         action: "read",
