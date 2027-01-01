@@ -2199,7 +2199,7 @@ export class ScreenAssistant {
           if (shown) yield* this.#front(false);
           checkWindow = false;
           const menuHint =
-            process.platform !== "darwin" || outside.kind !== "click" || !target
+            process.platform !== "darwin" || outside.kind !== "click" || !target || desktop.isProtected?.(target)
               ? ""
               : ` If you wanted a menu bar command of ${target.appName}, do not click it: ${shown ? "focus that app in one step, then " : ""}use the menu action with its exact names.`;
           this.#result = `${

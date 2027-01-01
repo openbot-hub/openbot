@@ -47,6 +47,7 @@ let switched = false;
 let otherAppInFront = false;
 let otherDisplayInFront = true;
 let besideFront = false;
+let besideRaised: boolean | null = null;
 let tiled: "beside" | "front" | null = null;
 const tile = { x: -1600, y: 0, width: 92, height: 1024 };
 let popoverInFront = false;
@@ -143,7 +144,16 @@ const daemon = createServer((socket) => {
               ...(popoverInFront ? [{ ...front, window_id: 77, z_index: 12, title: "", bounds: popover }] : []),
               front,
               ...(besideFront
-                ? [{ ...front, pid: 4600, window_id: 103, z_index: 5, app_name: "Browser", bounds: display }]
+                ? [
+                    {
+                      ...front,
+                      pid: 4600,
+                      window_id: 103,
+                      z_index: besideRaised ? 11 : 5,
+                      app_name: "Browser",
+                      bounds: display,
+                    },
+                  ]
                 : []),
               ...(tiled
                 ? [
@@ -186,6 +196,7 @@ const daemon = createServer((socket) => {
           }
           if (name === "launch_app") state = { pid: target.pid, name: target.app_name };
           received.push({ name, args });
+          if (besideRaised !== null && name === "bring_to_front") besideRaised = args.window_id === 103;
           if (tiled && name === "bring_to_front") tiled = args.window_id === 104 ? "front" : "beside";
           events.emit("action");
         }
@@ -1239,6 +1250,7 @@ async function checkTiledWindow() {
 async function checkMacMenuBar() {
   const platform = process.platform;
   const save = { kind: "menu", path: ["File", "Save"] };
+  const focus = { ...actions("Go back to Sketch", { kind: "focus", app: "Sketch" }), mode: "continue" };
   const onMenuBar = actions("Open the File menu", { kind: "click", x: 124, y: 12 });
   const hint = /If you wanted a menu bar command of Sketch, do not click it: (focus that app in one step, then )?use/u;
   try {
@@ -1249,13 +1261,27 @@ async function checkMacMenuBar() {
     ] as const) {
       Object.defineProperty(process, "platform", { value: system });
       besideFront = below;
+      besideRaised = below ? false : null;
       const start = received.length;
       const asked = requests.length;
-      const saved = await turn("Save the sketch from the File menu.", onMenuBar, actions("Save the sketch", save));
+      const saved = await turn(
+        "Save the sketch from the File menu.",
+        onMenuBar,
+        ...(below ? [focus] : []),
+        actions("Save the sketch", save),
+      );
       assert.equal(saved.error, null);
       assert.deepEqual(
         received.slice(start).map(({ name, args }) => [name, args.window_id, args.path]),
-        [...(below ? [["bring_to_front", 103, undefined]] : []), ["invoke_menu", 42, ["File", "Save"]]],
+        [
+          ...(below
+            ? [
+                ["bring_to_front", 103, undefined],
+                ["bring_to_front", 42, undefined],
+              ]
+            : []),
+          ["invoke_menu", 42, ["File", "Save"]],
+        ],
       );
       const [first, second] = requests.slice(asked);
       assert.equal(first?.includes("A click on the menu bar does not work."), system === "darwin");
@@ -1265,6 +1291,7 @@ async function checkMacMenuBar() {
     }
     Object.defineProperty(process, "platform", { value: "darwin" });
     besideFront = false;
+    besideRaised = null;
     const start = received.length;
     const shutDown = { kind: "menu", path: ["Apple", "Shut Down…"] };
     const held = await turn("Shut down my Mac.", actions("Choose the command in the Apple menu", shutDown));
@@ -1276,6 +1303,7 @@ async function checkMacMenuBar() {
   } finally {
     Object.defineProperty(process, "platform", { value: platform });
     besideFront = false;
+    besideRaised = null;
   }
   checked(
     "On Mac, a click on the menu bar sends no input. Glide names the menu action, which then runs the command. A command of the Apple menu needs approval.",
