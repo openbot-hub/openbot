@@ -251,6 +251,7 @@ import {
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
   type CredentialRefusal,
+  calledToolArguments,
   calledToolName,
   type DynamicToolCallParams,
   decodeRequestedTurnId,
@@ -5934,7 +5935,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!turn || isShowMessageCall(name)) return;
     const bridged =
       name === "mcp__openbot__tool_call" && isRecord(input) && calledToolName(input) === "openbot.send_message";
-    const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
+    const message = name === "mcp__openbot__send_message" ? input : bridged ? calledToolArguments(input) : undefined;
     const recipients =
       isRecord(message) && Array.isArray(message.recipientAgentIds)
         ? { recipientAgentIds: message.recipientAgentIds }

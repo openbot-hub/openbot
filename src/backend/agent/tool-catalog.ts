@@ -7,7 +7,13 @@ import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import type { ListedMcpTool } from "../mcp-probe";
 import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
-import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
+import {
+  callArgumentAliasKey,
+  calledToolName,
+  type DynamicToolCallParams,
+  isRecord,
+  qualifiedToolName,
+} from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { DOWNLOAD_FILE_TOOL } from "./sound-files";
@@ -783,20 +789,9 @@ function withoutRepeatedEnvelope(envelope: DynamicRecord, sent: DynamicRecord | 
   return repeated && keys.length === 2 && keys.includes("arguments") ? callArguments(sent.arguments) : sent;
 }
 
-const CALL_ARGUMENT_ALIAS_KEYS = ["args", "params", "input"] as const;
-
 function normalizeCallEnvelope(envelope: DynamicRecord): { envelope: DynamicRecord; rawArguments: unknown } {
-  if (envelope.arguments !== undefined) return { envelope, rawArguments: envelope.arguments };
-  const keys = Object.keys(envelope);
-  const aliases = CALL_ARGUMENT_ALIAS_KEYS.filter((key) => Object.hasOwn(envelope, key));
-  const alias = aliases.length === 1 ? aliases[0] : undefined;
-  if (
-    !alias ||
-    !keys.some((key) => key === "name" || key === "tool") ||
-    !keys.every((key) => key === "name" || key === "tool" || key === alias)
-  ) {
-    return { envelope, rawArguments: envelope.arguments };
-  }
+  const alias = callArgumentAliasKey(envelope);
+  if (!alias) return { envelope, rawArguments: envelope.arguments };
   const { [alias]: rawArguments, ...rest } = envelope;
   return { envelope: rest, rawArguments };
 }

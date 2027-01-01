@@ -32,10 +32,12 @@ import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
 import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
+import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
 import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
@@ -2224,13 +2226,33 @@ const CASES: readonly CheckCase[] = [
         id: `C${String(i).padStart(5, "0")}`,
         name: `channel-name-number-${i}-with-extra-description`,
         kind: "channel" as const,
-        ...(i === 599 ? { readOnly: true as const } : {}),
+        ...(i === 350 ? { readOnly: true as const } : {}),
       }));
       const boundedPlaces = boundPlacesResult({ places: manyPlaces });
       assert.equal(boundedPlaces.truncated, true);
+      assert.ok(Buffer.byteLength(JSON.stringify(boundedPlaces)) <= 32_000);
       assert.ok(boundedPlaces.places.length > 0 && boundedPlaces.places.length < 600);
-      assert.equal(boundedPlaces.places.length + (boundedPlaces.omittedPlaces?.length ?? 0), 600);
-      assert.equal(boundedPlaces.omittedPlaces?.at(-1)?.readOnly, true);
+      assert.equal(boundedPlaces.omitted, 600 - boundedPlaces.places.length);
+      assert.equal(
+        boundedPlaces.omittedPlaces?.some((place) => place.id === "C00350" && place.readOnly === true),
+        true,
+      );
+
+      const aliasedSend = {
+        id: "t-send",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.send_message", args: { recipientAgentIds: ["agent-2"], text: "hi" } },
+      };
+      assert.deepEqual(toolTraceDetail(aliasedSend, (value) => value).recipientAgentIds, ["agent-2"]);
+      assert.ok(toolInputText(aliasedSend, (value) => value)?.includes("agent-2"));
+      const aliasedWithdraw = {
+        id: "t-withdraw",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.routine_report_failure", params: { withdraw: true } },
+      };
+      assert.equal(withdrawsFailureReport(aliasedWithdraw), true);
     },
   },
 ];

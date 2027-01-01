@@ -824,65 +824,56 @@ function fitJsonItems<Item>(items: readonly Item[], baseBytes: number, maxBytes:
   return kept;
 }
 
+type BoundedReadAgentPayload = ReadAgentPayloadBase & { routinesNotShown?: number; mcpServersNotShown?: number };
+
+function trimReadAgentList<Key extends "skills" | "routines" | "mcpServers">(
+  current: BoundedReadAgentPayload,
+  listKey: Key,
+  notShownKey: "skillsNotShown" | "routinesNotShown" | "mcpServersNotShown",
+  existingOmitted: number,
+): { payload: BoundedReadAgentPayload; text: string } {
+  const allItems = current[listKey];
+  if (!allItems || allItems.length === 0) return { payload: current, text: readAgentText(current) };
+  const withoutItems = { ...current, [listKey]: [], [notShownKey]: existingOmitted + allItems.length };
+  const baseBytes = Buffer.byteLength(readAgentText(withoutItems));
+  const kept = fitJsonItems(allItems, baseBytes, READ_AGENT_MAX_BYTES);
+  const build = () => {
+    const omitted = existingOmitted + (allItems.length - kept.length);
+    const candidate: BoundedReadAgentPayload = {
+      ...current,
+      [listKey]: kept,
+      ...(omitted > 0 ? { [notShownKey]: omitted } : {}),
+    };
+    return { payload: candidate, text: readAgentText(candidate) };
+  };
+  let next = build();
+  while (kept.length > 0 && Buffer.byteLength(next.text) > READ_AGENT_MAX_BYTES) {
+    kept.pop();
+    next = build();
+  }
+  return next;
+}
+
 function boundedReadAgentText<Payload extends ReadAgentPayloadBase>(payload: Payload): string {
   const fullText = readAgentText(payload);
   if (Buffer.byteLength(fullText) <= READ_AGENT_MAX_BYTES) return fullText;
   const compactSkills = payload.skills?.map(({ description: _description, ...rest }) => rest);
-  let current: ReadAgentPayloadBase & { routinesNotShown?: number; mcpServersNotShown?: number } =
+  let current: BoundedReadAgentPayload =
     compactSkills && payload.skills?.some((skill) => skill.description !== undefined)
       ? { ...payload, skills: compactSkills }
       : payload;
   let text = current === payload ? fullText : readAgentText(current);
   if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
-  if (current.skills && current.skills.length > 0) {
-    const existingOmitted = payload.skillsNotShown ?? 0;
-    const allSkills = current.skills;
-    const withoutSkills = { ...current, skills: [], skillsNotShown: existingOmitted + allSkills.length };
-    const baseBytes = Buffer.byteLength(readAgentText(withoutSkills));
-    const kept = fitJsonItems(allSkills, baseBytes, READ_AGENT_MAX_BYTES);
-    let omitted = existingOmitted + (allSkills.length - kept.length);
-    let candidate = { ...current, skills: kept, ...(omitted > 0 ? { skillsNotShown: omitted } : {}) };
-    text = readAgentText(candidate);
-    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
-      kept.pop();
-      omitted = existingOmitted + (allSkills.length - kept.length);
-      candidate = { ...current, skills: kept, ...(omitted > 0 ? { skillsNotShown: omitted } : {}) };
-      text = readAgentText(candidate);
-    }
-    current = candidate;
+  const steps = [
+    ["skills", "skillsNotShown", payload.skillsNotShown ?? 0],
+    ["routines", "routinesNotShown", 0],
+    ["mcpServers", "mcpServersNotShown", 0],
+  ] as const;
+  for (const [listKey, notShownKey, existingOmitted] of steps) {
+    const trimmed = trimReadAgentList(current, listKey, notShownKey, existingOmitted);
+    current = trimmed.payload;
+    text = trimmed.text;
     if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
-  }
-  if (current.routines.length > 0) {
-    const allRoutines = current.routines;
-    const withoutRoutines = { ...current, routines: [], routinesNotShown: allRoutines.length };
-    const baseBytes = Buffer.byteLength(readAgentText(withoutRoutines));
-    const kept = fitJsonItems(allRoutines, baseBytes, READ_AGENT_MAX_BYTES);
-    let omitted = allRoutines.length - kept.length;
-    let candidate = { ...current, routines: kept, ...(omitted > 0 ? { routinesNotShown: omitted } : {}) };
-    text = readAgentText(candidate);
-    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
-      kept.pop();
-      omitted = allRoutines.length - kept.length;
-      candidate = { ...current, routines: kept, ...(omitted > 0 ? { routinesNotShown: omitted } : {}) };
-      text = readAgentText(candidate);
-    }
-    current = candidate;
-    if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
-  }
-  if (current.mcpServers.length > 0) {
-    const allServers = current.mcpServers;
-    const withoutServers = { ...current, mcpServers: [], mcpServersNotShown: allServers.length };
-    const baseBytes = Buffer.byteLength(readAgentText(withoutServers));
-    const kept = fitJsonItems(allServers, baseBytes, READ_AGENT_MAX_BYTES);
-    let omitted = allServers.length - kept.length;
-    let candidate = { ...current, mcpServers: kept, ...(omitted > 0 ? { mcpServersNotShown: omitted } : {}) };
-    text = readAgentText(candidate);
-    while (kept.length > 0 && Buffer.byteLength(text) > READ_AGENT_MAX_BYTES) {
-      kept.pop();
-      omitted = allServers.length - kept.length;
-      candidate = { ...current, mcpServers: kept, ...(omitted > 0 ? { mcpServersNotShown: omitted } : {}) };
-      text = readAgentText(candidate);
-    }
   }
   return text;
 }

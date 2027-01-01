@@ -1504,25 +1504,36 @@ export function boundPlacesResult(list: MessagingPlaces): MessagingPlaces & {
 } {
   if (Buffer.byteLength(JSON.stringify(list)) <= PLACES_LIST_MAX_BYTES) return list;
   const total = list.places.length;
+  const fullBudget = Math.floor(PLACES_LIST_MAX_BYTES * 0.6);
   let used = Buffer.byteLength(
     JSON.stringify({ ...list, places: [], truncated: true as const, omitted: total, omittedPlaces: [] }),
   );
   let count = 0;
   for (const place of list.places) {
     const placeBytes = Buffer.byteLength(JSON.stringify(place)) + (count === 0 ? 0 : 1);
-    if (used + placeBytes > PLACES_LIST_MAX_BYTES) break;
+    if (used + placeBytes > fullBudget) break;
     used += placeBytes;
     count += 1;
   }
-  const omittedPlaces = list.places
-    .slice(count)
-    .map(({ id, name, readOnly }) => ({ id, name, ...(readOnly ? { readOnly } : {}) }));
+  const omitted = total - count;
+  const keptPlaces = list.places.slice(0, count);
+  const omittedPlaces: Array<{ id: string; name: string; readOnly?: true }> = [];
+  let totalBytes = Buffer.byteLength(
+    JSON.stringify({ ...list, places: keptPlaces, truncated: true as const, omitted, omittedPlaces }),
+  );
+  for (const { id, name, readOnly } of list.places.slice(count)) {
+    const entry = { id, name, ...(readOnly ? { readOnly } : {}) };
+    const entryBytes = Buffer.byteLength(JSON.stringify(entry)) + (omittedPlaces.length === 0 ? 0 : 1);
+    if (totalBytes + entryBytes > PLACES_LIST_MAX_BYTES) break;
+    totalBytes += entryBytes;
+    omittedPlaces.push(entry);
+  }
   return {
     ...list,
-    places: list.places.slice(0, count),
+    places: keptPlaces,
     truncated: true as const,
-    omitted: omittedPlaces.length,
-    omittedPlaces,
+    omitted,
+    ...(omittedPlaces.length > 0 ? { omittedPlaces } : {}),
   };
 }
 
