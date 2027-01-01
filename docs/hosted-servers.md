@@ -1607,7 +1607,7 @@ that it had.
 | 🚚 Moved | The server runs on the new machine, and the old machine is erased. It gives the offline time. |
 | ⚠️ Move failed | The move stopped. It tells whether the server runs again on the old machine, stays there, or can be offline. |
 | ⚠️ Move check | The server is on the new machine, but a person must examine something, such as an old machine that is not erased. |
-| ⏳ Move waits | A move that the customer requested cannot start: no ready machine, or data that the move does not copy. |
+| ⏳ Move waits | A move that the customer requested cannot start: no ready machine, ready machines that the move cannot use (with the reason for each one), or data that the move does not copy. |
 | 🔴 Move crashed | A signal stopped the pool operator during its run. |
 | 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request, or at the limit of the move (`move_due_at`, at the earliest 60 minutes after the start). `Move not finished` tells how long after the limit it is and whether the server still runs. It covers a computer that died. |
 
@@ -2570,7 +2570,10 @@ computer that runs the move stops during a move, the next run tries the move aga
 so examine the server by hand before that. Then,
 before the downtime, it takes the first ready VPS of the plan (`#moveCandidates`) and withdraws its
 offer, so the Worker gives it to no other server. It copies the operator's `scripts/hosting` to that VPS.
-When the VPS has an older OpenBot than the old VPS, it runs `move-from-boat.sh update` there. It checks
+When the VPS has an older OpenBot than the old VPS, it runs `move-from-boat.sh update --requested` there.
+This installs the newest release also when the [staged rollout](RELEASING.md#staged-rollout) does not
+include the VPS, but not a paused release. Without it, a server that has the release of a 10% stage found
+no usable VPS on 2027-01-01 and its move did not start. It checks
 that the new VPS has no data, OpenBot disabled, the same user IDs, an ed25519 host key, and free space
 for two times the data and 4 GB. The old VPS makes a one-time key in `/root/openbot-move-direct` with
 the pinned host key of the new VPS. The new VPS accepts that key only for

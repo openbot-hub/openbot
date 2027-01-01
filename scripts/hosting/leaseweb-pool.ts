@@ -128,6 +128,7 @@ const MACHINE_ARCHIVE = "/root/openbot-move.tar";
 const EXPORT_WAIT_MS = 3 * 60 * 60_000;
 const DIRECT_MOVE_LEASE_MS = 6 * 60 * 60_000;
 const MOVE_ALERT_REPEAT_MS = 6 * 60 * 60_000;
+const MOVE_ALERT_REFUSALS = 5;
 const MOVE_ALERTS_FILE = "move-alerts.json";
 const moveAlertsSchema = z.record(z.string(), z.number());
 const RESTORE_WAIT_MS = 30 * 60_000;
@@ -1713,9 +1714,9 @@ exit "$started"`,
     return { place: "unknown", state: `the server can be offline · examine ${planned.operator_host} now` };
   }
 
-  async #alertMoveWaits(row: PlanMoveRow, reason: string) {
+  async #alertMoveWaits(row: PlanMoveRow, reason: string, facts: string[] = [reason]) {
     if (row.move_requested_at === null) return;
-    await this.#alertMoveOnce(row, `waits ${reason}`, ["⏳ **Move waits**", reason]);
+    await this.#alertMoveOnce(row, `waits ${reason}`, ["⏳ **Move waits**", ...facts]);
   }
 
   async #alertMoveOnce(row: PlanMoveRow, kind: string, [title, ...facts]: [string, ...string[]]) {
@@ -1941,14 +1942,21 @@ exit "$started"`,
            updated_at = ${literal(Date.now())}
          WHERE server_id = ${server} AND operator_host = ${host} AND move_started_at = ${claim}`,
       );
-    const prepared = await this.#prepareDirectMove(row, machine, product, candidates).catch((error: unknown) => {
-      release();
-      throw error;
-    });
+    const refusals: string[] = [];
+    const prepared = await this.#prepareDirectMove(row, machine, product, candidates, refusals).catch(
+      (error: unknown) => {
+        release();
+        throw error;
+      },
+    );
     if (!prepared) {
       release();
       logger.warn(`No ready ${product} can take server ${row.server_id} now. It moves at a later run.`);
-      await this.#alertMoveWaits(row, `no ready ${product} can take the server`);
+      await this.#alertMoveWaits(row, `no ready ${product} can take the server`, [
+        `${candidates.length} ready ${product}, but the move can use none of them`,
+        ...refusals.slice(0, MOVE_ALERT_REFUSALS),
+        ...(refusals.length > MOVE_ALERT_REFUSALS ? [`${refusals.length - MOVE_ALERT_REFUSALS} more`] : []),
+      ]);
       return;
     }
     const { target, eraseKeys, serverBytes } = prepared;
@@ -2198,7 +2206,13 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
     );
   }
 
-  async #prepareDirectMove(row: PlanMoveRow, machine: Vps, product: string, candidates: readonly string[]) {
+  async #prepareDirectMove(
+    row: PlanMoveRow,
+    machine: Vps,
+    product: string,
+    candidates: readonly string[],
+    refusals: string[],
+  ) {
     const eraseKeys = await this.#eraseKeys(machine);
     const source = this.#machineState(machine);
     if (source?.user !== "user" || !source.data || !VERSION_PATTERN.test(source.version)) {
@@ -2206,7 +2220,7 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
     }
     const serverBytes = Number(this.#remote(machine, SERVER_BYTES, { capture: true }).trim());
     if (!Number.isSafeInteger(serverBytes) || serverBytes <= 0) throw new Error(`${machine.host} has no server data.`);
-    const reserved = await this.#reserveTarget(candidates, product, source, serverBytes, row.server_id);
+    const reserved = await this.#reserveTarget(candidates, product, source, serverBytes, row.server_id, refusals);
     if (!reserved) return null;
     try {
       this.#directKey(machine, reserved.target, reserved.hostKey);
@@ -2224,6 +2238,7 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
     source: MachineState,
     bytes: number,
     serverId: string,
+    refusals: string[],
   ) {
     for (const id of candidates) {
       let target: Vps;
@@ -2234,6 +2249,7 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
         this.#forgetHostKeys(target);
       } catch (error) {
         logger.warn(`${id} is not usable for the move.`, toLogValue(error));
+        refusals.push(`${id}: ${alertReason(error)}`);
         continue;
       }
       try {
@@ -2242,7 +2258,7 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
         });
         let state = this.#machineState(target);
         if (state?.user === "user" && !state.data && isOlder(state.version, source.version)) {
-          this.#remote(target, `bash ${MACHINE_HOSTING}/move-from-boat.sh update`);
+          this.#remote(target, `bash ${MACHINE_HOSTING}/move-from-boat.sh update --requested`);
           state = this.#machineState(target);
         }
         if (state?.user !== "user" || state.data || state.enabled === "enabled") {
@@ -2265,6 +2281,7 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
         return { target, hostKey: state.hostKey };
       } catch (error) {
         logger.warn(`${id} cannot take the server. It is offered again.`, toLogValue(error));
+        refusals.push(`${id}: ${alertReason(error)}`);
         await this.#offerAgain(target);
       }
     }

@@ -103,14 +103,15 @@ if (step) {
 }
 const updated = source ? fails("server-updates") && fails("copied-live") : fails("target-updated");
 if (command.includes("X-AppImage-Version")) {
-  answer(["version=" + (source && fails("state-fails") ? "" : updated ? "0.91.0" : "0.90.0"), "user=user", "ids=1000:1000",
+  answer(["version=" + (source && fails("state-fails") ? "" : updated ? "0.91.0" : !source && fails("target-is-old") ? "0.89.0" : "0.90.0"), "user=user", "ids=1000:1000",
     "enabled=disabled", "data=" + (source ? "yes" : "no"), "hostkey=ssh-ed25519 AAAAhost"].join("\\n"));
 } else if (step?.startsWith("export-live")) {
   if (fails("live-copy-fails")) process.exit(1);
   if (fails("customer-changes-plan")) update("UPDATE hosted_servers SET plan = 'pro'");
   mark("copied-live");
 } else if (step === "update") {
-  if (!fails("update-fails")) mark("target-updated");
+  const inRollout = !fails("target-is-old") || command.includes("update --requested");
+  if (!fails("update-fails") && inRollout) mark("target-updated");
 } else if (command.startsWith("date +%s >/var/lib/openbot-move-failed")) {
   mark("failed-before");
 } else if (command.includes("export -") || step === "export-rest") {
@@ -221,6 +222,30 @@ const scenarios: Scenario[] = [
     host: OLD,
     alerts: [["⚠️ **Move failed**", `stayed online on ${OLD}`]],
     steps: [...LIVE_STEPS, "update running 230", "discard running 230"],
+  },
+  {
+    name: "a new machine with an older release that the staged rollout does not include",
+    faults: ["target-is-old"],
+    exit: 0,
+    host: NEW,
+    alerts: [["🚚 **Moved**", NEW, `${OLD} free`]],
+    steps: ["update running none", "export - stopping 30", "import stopping 30"],
+  },
+  {
+    name: "a new machine with an older release that does not update",
+    faults: ["target-is-old", "update-fails"],
+    runs: 2,
+    exit: 0,
+    host: OLD,
+    alerts: [
+      [
+        "⏳ **Move waits**",
+        "1 ready VPS02, but the move can use none of them",
+        `${NEW} has OpenBot 0.89.0, older than 0.90.0 of the server`,
+      ],
+    ],
+    steps: ["update running none", "update running none"],
+    requested: true,
   },
   {
     name: "a last copy that fails after the live copy",

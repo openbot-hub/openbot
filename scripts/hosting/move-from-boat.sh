@@ -1447,12 +1447,12 @@ install_staged_release() {
 
 install_newest_release() {
   [ -x "$UPDATER" ] || fail "This machine has no OpenBot updater. Nothing was restored."
-  "$UPDATER" stage --requested || echo "The newest OpenBot release was not staged. The restore uses OpenBot $(installed_version)." >&2
+  "$UPDATER" stage --requested || echo "The newest OpenBot release was not staged. This machine uses OpenBot $(installed_version)." >&2
   install_staged_release
 }
 
 update() {
-  [ "$#" -eq 0 ] || fail "usage: $0 update"
+  [ "$#" -eq 0 ] || [ "$*" = --requested ] || fail "usage: $0 update [--requested]"
   is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a free pool machine."
   if [ -n "$(live_copy)" ]; then
@@ -1463,7 +1463,7 @@ update() {
   [ ! -e "$USER_HOME/.config/OpenBot" ] && [ ! -e "$KEYRING_HOME/keyrings" ] && [ ! -e "$KEYRING_BACKUP" ] &&
     [ ! -e "$IMPORT_STATE" ] || fail "This machine has the data of a server. Do not update it here."
   flock -n "$UPDATER_LOCK" true || fail "The OpenBot updater runs. Try again later."
-  install_staged_release
+  if [ "${1:-}" = --requested ]; then install_newest_release; else install_staged_release; fi
 }
 
 restore() {
