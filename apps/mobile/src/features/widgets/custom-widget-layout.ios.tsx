@@ -207,8 +207,10 @@ function customWidgetLayout(
       node.children.some((child) => child.type === "spacer" && growsAlong(child, node.axis))
         ? node.axis
         : null;
-    const draw = (node: DesignNode, shared: DesignAxis | null, whole: boolean): ReactElement => {
-      const first = shared && !stretches(node, shared) ? [layoutPriority(1)] : [];
+    const draw = (node: DesignNode, shared: DesignAxis | null, whole: boolean, snug: boolean): ReactElement => {
+      const fixed = shared !== null && !stretches(node, shared);
+      const first = fixed ? [layoutPriority(1)] : [];
+      const ownWidth = snug || (fixed && shared === "h");
       switch (node.type) {
         case "stack": {
           const modifiers = [
@@ -221,7 +223,7 @@ function customWidgetLayout(
           ];
           const childAxis = sharedAxis(node);
           const wholeText = whole || (shared === "v" && stretches(node, "v"));
-          const children = node.children.map((child) => draw(child, childAxis, wholeText));
+          const children = node.children.map((child) => draw(child, childAxis, wholeText, ownWidth));
           if (node.axis === "v")
             return (
               <VStack
@@ -270,7 +272,7 @@ function customWidgetLayout(
                       ),
                     ]
                   : []),
-                ...(node.align && shared !== "h"
+                ...(node.align && !ownWidth
                   ? [
                       frame({
                         maxWidth: huge,
@@ -550,7 +552,7 @@ function customWidgetLayout(
         {photo && design.dim > 0 ? (
           <Rectangle key="shade" modifiers={[foregroundStyle("#000000"), opacity(design.dim), padding(edge)]} />
         ) : null}
-        {draw(tree.root, null, false)}
+        {draw(tree.root, null, false, false)}
       </ZStack>
     );
   }
