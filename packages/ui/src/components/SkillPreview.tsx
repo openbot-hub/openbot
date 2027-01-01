@@ -1,37 +1,19 @@
 import type { MarketplaceSkillDetail } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
 import { ArrowRight, ErrorReference, IconButton, Puzzle } from "@openbot/ui";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { SkillGradient } from "@openbot/ui/skill-gradient";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
-import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
-import { currentText, useText } from "../text";
-
-export function skillExamplePrompt(
-  skill: Pick<MarketplaceSkillDetail, "examplePrompt">,
-  t: AppTranslate = currentText().t,
-): string {
-  return skill.examplePrompt?.trim() || t("skill.preview.examplePrompt");
-}
-
-export function skillInstructions(
-  skill: Pick<MarketplaceSkillDetail, "name" | "description" | "instructions">,
-): string {
-  const instructions = skill.instructions || skill.description;
-  const [first, ...rest] = instructions.split(/\r?\n/u);
-  return first?.replace(/^#\s+/u, "").trim() === skill.name ? rest.join("\n").trim() : instructions;
-}
+import { useText } from "../text";
+import { skillExamplePrompt, skillInstructions } from "./skill-preview-text";
 
 export function SkillPreview(props: {
   onOpenUrl: (url: string) => Promise<void>;
   skill: Pick<MarketplaceSkillDetail, "name" | "description" | "iconUrl" | "instructions" | "examplePrompt">;
   onTry?: (() => void) | undefined;
   unavailableReason?: string;
-  creatorName?: string;
-  action?: JSX.Element;
 }) {
   const { t } = useText();
   const [linkError, setLinkError] = createSignal<UserErrorDetails | null>(null);
@@ -93,11 +75,7 @@ export function SkillPreview(props: {
         </span>
         <div class="skill-preview-name">
           <h2>{props.skill.name}</h2>
-          <Show when={props.creatorName}>
-            {(name) => <p class="skill-preview-creator">{t("skill.preview.creator", { name: name() })}</p>}
-          </Show>
         </div>
-        <Show when={props.action}>{(action) => <div class="skill-preview-action">{action()}</div>}</Show>
         <p class="skill-preview-summary">{props.skill.description}</p>
       </header>
       <div class="skill-preview-card t-stagger-line t-stagger-line--2">

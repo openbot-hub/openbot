@@ -7,7 +7,7 @@ import { STORY_SERVERS } from "./fixtures";
 const args: Parameters<typeof ServerRail>[0] = {
   servers: STORY_SERVERS,
   onSelect: fn(),
-  onSetMuted: fn(),
+  onChangeNotifications: fn(),
   onOpenNotificationSettings: fn(),
   onReorder: fn(),
   onAdd: fn(),
@@ -61,7 +61,7 @@ function InteractiveServerRail(props: Parameters<typeof ServerRail>[0]) {
         ]);
         props.onReorder(serverIds);
       }}
-      onSetMuted={props.onSetMuted}
+      onChangeNotifications={props.onChangeNotifications}
       onOpenNotificationSettings={props.onOpenNotificationSettings}
       onAdd={props.onAdd}
       onOpenSettings={props.onOpenSettings}
@@ -105,10 +105,6 @@ export const RemoteOnly: Story = {
 
 export const ManyServers: Story = {
   args: { servers: MANY_SERVERS },
-};
-
-export const SortableServers: Story = {
-  args: { servers: MANY_SERVERS.slice(0, 4) },
 };
 
 export const RemoteSelected: Story = {

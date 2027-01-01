@@ -1,11 +1,13 @@
 import { createHash, createHmac } from "node:crypto";
 import {
+  NOTION_SIGNATURE_HEADER,
   STANDARD_WEBHOOK_HEADER_SETS,
   WEBHOOK_DELIVERY_ID_HEADER,
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
 } from "@openbot/contracts/signal-protocol/webhook-route";
 import { Effect, Option } from "effect";
+import { readBoundedStream } from "./bounded-stream";
 import type { IngressHome } from "./ingress-queue";
 import { sameSecret } from "./same-secret";
 
@@ -37,6 +39,7 @@ const FORWARDED_HEADERS: readonly string[] = [
   WEBHOOK_TIMESTAMP_HEADER,
   WEBHOOK_SIGNATURE_HEADER,
   ...STANDARD_WEBHOOK_HEADER_SETS.flatMap((names) => [names.deliveryId, names.timestamp, names.signature]),
+  NOTION_SIGNATURE_HEADER,
   "authorization",
   "x-slack-signature",
   "x-slack-request-timestamp",
@@ -65,12 +68,10 @@ export class IngressForward {
   readonly metrics: IngressForwardMetrics = { forwarded: 0, failed: 0, refused: 0, received: 0 };
   readonly #key: Buffer;
   readonly #allowLoopback: boolean;
-  readonly #now: () => number;
 
-  constructor(sessionSecret: string, allowLoopback: boolean, now: () => number = Date.now) {
+  constructor(sessionSecret: string, allowLoopback: boolean) {
     this.#key = createHmac("sha256", sessionSecret).update(KEY_DOMAIN).digest();
     this.#allowLoopback = allowLoopback;
-    this.#now = now;
   }
 
   check(request: Request, body: Uint8Array): ForwardCheck {
@@ -113,7 +114,7 @@ export class IngressForward {
     limits: ForwardLimits,
   ): Effect.fn.Return<Response | null> {
     const path = pathOf(request);
-    const time = String(Math.floor(this.#now() / 1_000));
+    const time = String(Math.floor(Date.now() / 1_000));
     const target = home.id ?? ENTRY_HOME;
     const headers = new Headers();
     for (const name of FORWARDED_HEADERS) {
@@ -148,7 +149,7 @@ export class IngressForward {
     if (!time || !address || !home || !signature) return false;
     if (!TIME_PATTERN.test(time) || !ADDRESS_PATTERN.test(address) || !SIGNATURE_PATTERN.test(signature)) return false;
     if (!HOME_PATTERN.test(home)) return false;
-    if (Math.abs(Math.floor(this.#now() / 1_000) - Number(time)) > MAXIMUM_SKEW_SECONDS) return false;
+    if (Math.abs(Math.floor(Date.now() / 1_000) - Number(time)) > MAXIMUM_SKEW_SECONDS) return false;
     return sameSecret(signature, this.#sign(time, pathOf(request), address, home, body));
   }
 
@@ -207,27 +208,4 @@ async function relay(
     status: response.status,
     headers: relayedHeaders,
   });
-}
-
-async function readBoundedStream(
-  stream: ReadableStream<Uint8Array> | null,
-  limit: number,
-): Promise<Uint8Array<ArrayBuffer> | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of stream ?? []) {
-    size += chunk.byteLength;
-    if (size > limit) {
-      await stream?.cancel();
-      return null;
-    }
-    chunks.push(chunk);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }

@@ -24,6 +24,7 @@ export const messages = {
   "mobile.emailCompose.previewShow": "Tampilkan pratinjau",
   "mobile.emailCompose.previewHide": "Sembunyikan pratinjau",
   "mobile.emailCompose.replyAll": "Balas semua",
+  "mobile.emailCompose.replyOnly": "Balas hanya {name}",
   "mobile.emailCompose.subject": "Subjek",
   "mobile.emailCompose.subjectPlaceholder": "Rapat hari Jumat",
   "mobile.emailCompose.message": "Pesan",
@@ -34,6 +35,16 @@ export const messages = {
   "mobile.emailCompose.send": "Kirim",
   "mobile.emailCompose.envelopeTo": "Kepada {name}",
   "mobile.emailCompose.envelopeNoSubject": "Tanpa subjek",
+  "mobile.emailCompose.senderReplaced": "Dikirim dari {address}",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
+  "mobile.emailCompose.notInSent": "Tidak tersimpan di Terkirim",
+  "mobile.emailCompose.notInSentHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Salinannya ada di Arsip.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Draf terakhir yang tersimpan ada di Arsip.",
   "mobile.emailCompose.failed": "Gagal mengirim email.",
   "mobile.emailCompose.saving": "Menyimpan…",
   "mobile.emailCompose.saved": "Draf disimpan",
@@ -60,10 +71,6 @@ export const messages = {
   "mobile.emailCompose.templateMine": "Templat saya",
   "mobile.emailCompose.templateDesigns": "Desain",
   "mobile.emailCompose.templateManage": "Kelola templat…",
-  "mobile.emailCompose.design.banner": "Spanduk",
-  "mobile.emailCompose.design.card": "Kartu",
-  "mobile.emailCompose.design.letter": "Surat",
-  "mobile.emailCompose.design.editorial": "Editorial",
   "mobile.emailCompose.signature": "Tanda tangan",
   "mobile.emailCompose.signatureNone": "Tanpa tanda tangan",
   "mobile.emailCompose.signatureMine": "Tanda tangan saya",
@@ -108,5 +115,5 @@ export const messages = {
   "mobile.emailCompose.unavailable": "Hubungkan ke server ini untuk menulis email.",
   "mobile.emailCompose.noAccount": "Hubungkan akun email di server ini untuk menulis email.",
   "mobile.emailCompose.notEditable":
-    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki lampiran atau terlalu panjang.",
+    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki format atau lampiran, atau terlalu panjang. Ubah di aplikasi email tempat Anda menulisnya.",
 } as const satisfies PartialTranslation<typeof source>;

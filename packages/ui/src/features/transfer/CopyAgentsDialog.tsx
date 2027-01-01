@@ -21,14 +21,9 @@ import { createEffect, createMemo, createSignal, createUniqueId, For, onCleanup,
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentTint } from "../agents/agent-tint";
+import { ImportNotes, toggled } from "../import/import-parts";
 import { ServerLogo } from "../servers/ServerLogo";
-import {
-  NotMoved,
-  TransferAlert,
-  TransferNotes,
-  TransferUploadProgress,
-  type TransferUploadState,
-} from "./InstanceTransferView";
+import { NotMoved, TransferAlert, TransferUploadProgress, type TransferUploadState } from "./InstanceTransferView";
 
 export type CopyAgentsAgent = Pick<InstanceTransferAgent, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
 
@@ -37,6 +32,7 @@ export interface CopyAgentsServer {
   name: string;
   logoUrl: string | null;
   appearance?: ServerAppearance | null | undefined;
+  chatHistory?: boolean | undefined;
 }
 
 export type CopyAgentsPhase = "idle" | "copying" | "done";
@@ -61,6 +57,9 @@ export interface CopyAgentsDialogProps {
   error: string | null;
   includeFiles: boolean;
   onIncludeFilesChange: (includeFiles: boolean) => void;
+  historyAvailable: boolean;
+  includeHistory: boolean;
+  onIncludeHistoryChange: (includeHistory: boolean) => void;
   onCopy: (agentIds: string[]) => void;
   onOpenServer?: (() => void) | undefined;
   onClose: () => void;
@@ -98,15 +97,16 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
   const done = () => props.phase === "done";
   const from = () => props.servers.find((server) => server.id === props.fromId) ?? null;
   const to = () => props.servers.find((server) => server.id === props.toId) ?? null;
-  const toggle = (agentId: string, include: boolean) => {
-    const next = new Set(excluded());
-    if (include) next.delete(agentId);
-    else next.add(agentId);
-    setExcluded(next);
-  };
   const allChecked = () => agents().length > 0 && selected().length === agents().length;
   const someChecked = () => !allChecked() && selected().length > 0;
   const doneResult = () => (done() ? props.result : null);
+  const notCopiedText = () => {
+    if (props.historyAvailable && props.includeHistory)
+      return props.includeFiles
+        ? "settings.transfer.copy.notCopiedWithHistory"
+        : "settings.transfer.copy.notCopiedNoFilesWithHistory";
+    return props.includeFiles ? "settings.transfer.copy.notCopied" : "settings.transfer.copy.notCopiedNoFiles";
+  };
   const doneVariant = () => (props.onOpenServer ? "ghost" : "default");
 
   const dialog = (
@@ -183,7 +183,9 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                                   checked={!excluded().has(agent.id)}
                                   tint={agentTint(agent)}
                                   disabled={busy()}
-                                  onChange={(event) => toggle(agent.id, event.currentTarget.checked)}
+                                  onChange={(event) =>
+                                    setExcluded(toggled(excluded(), agent.id, !event.currentTarget.checked))
+                                  }
                                 />
                                 <AgentName agent={agent} />
                               </label>
@@ -255,6 +257,16 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                     label={t("settings.transfer.part.files")}
                     description={t("settings.transfer.part.filesDescription")}
                   />
+                  <Show when={props.historyAvailable}>
+                    <SwitchField
+                      class="settings-modal-row"
+                      checked={props.includeHistory}
+                      disabled={busy()}
+                      onChange={(on: boolean) => props.onIncludeHistoryChange(on)}
+                      label={t("settings.transfer.part.chats")}
+                      description={t("settings.transfer.copy.historyDescription")}
+                    />
+                  </Show>
                 </ItemGroup>
               </Show>
               <Show when={loadError()}>
@@ -266,18 +278,7 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
               <Show when={copyProgress()}>
                 {(progress) => <CopyProgress progress={progress()} from={from()?.name ?? ""} to={to()?.name ?? ""} />}
               </Show>
-              <Show
-                when={doneResult()}
-                fallback={
-                  <NotMoved
-                    text={
-                      props.includeFiles
-                        ? "settings.transfer.copy.notCopied"
-                        : "settings.transfer.copy.notCopiedNoFiles"
-                    }
-                  />
-                }
-              >
+              <Show when={doneResult()} fallback={<NotMoved text={notCopiedText()} />}>
                 {(result) => <CopyResult result={result()} server={to()?.name ?? ""} />}
               </Show>
             </div>
@@ -433,19 +434,19 @@ function CopyResult(props: { result: InstanceTransferResult; server: string }) {
         {t("settings.transfer.copy.done", { count: props.result.agents.length, server: props.server })}
       </p>
       <Show when={props.result.signIn.length > 0}>
-        <TransferNotes
+        <ImportNotes
           title={t("settings.transfer.result.signIn")}
           notes={props.result.signIn.map((provider) => agentProviderName(provider))}
         />
       </Show>
       <Show when={props.result.skipped.length > 0}>
-        <TransferNotes
+        <ImportNotes
           title={t("settings.transfer.result.notImported")}
           notes={props.result.skipped.map((entry) => `${entry.name}: ${entry.reason}`)}
         />
       </Show>
       <Show when={props.result.warnings.length > 0}>
-        <TransferNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
+        <ImportNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
       </Show>
     </>
   );

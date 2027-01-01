@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,10 +11,11 @@ import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { userErrorMessage } from "@openbot/user-errors";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-capacity-retry-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-capacity-retry-"));
@@ -32,11 +34,14 @@ const TIMEOUT = sourceText("error.backend.providerRetryingTimeout", { attempts: 
 const RATE_LIMITED = sourceText("error.backend.providerRetryingRateLimited", { attempts: "3" });
 const SERVER_ERROR = sourceText("error.backend.providerRetryingServerError", { attempts: "3" });
 const SIGN_IN = sourceText("error.backend.providerRetryingSignIn", { attempts: "3" });
+const PERSON = { id: "member-e2e", name: "Owner" };
 const SECRET = `sk-proj-${"a1B2c3D4".repeat(5)}`;
 const PROVIDER = agentProviderName("codex");
 const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVIDER });
 const COMMAND_RUNS = sourceText("status.agent.commandRunning", { program: "npm" });
 const REVIEWING = sourceText("status.agent.toolResultReviewing");
+const TIMED_WAIT = sourceText("status.agent.nextStepWaiting");
+const THINKING_AGAIN = sourceText("status.agent.thinkingAgain");
 const UNREACHABLE_AGAIN = sourceText("status.provider.retryUnreachableAgain", { provider: PROVIDER });
 const CYBER_WARNING =
   "Your account was flagged for potentially high-risk cyber activity and this request was routed to gpt-5.2 as a fallback. To regain access to gpt-5.3-codex, apply for trusted access: https://chatgpt.com/cyber or learn more: https://developers.openai.com/codex/concepts/cyber-safety";
@@ -66,7 +71,7 @@ const failed = (details: string | null, status?: number): Retry => ({
 const thrice = (retry: Retry): Retry[] => [retry, retry, retry];
 const capacity: Retry = { info: "disconnected", details: AT_CAPACITY };
 const reset: Retry = { info: "disconnected", details: DISCONNECTED };
-type Work = "output" | "image" | "command" | "commandOutput" | "commandEnds" | "poll";
+type Work = "output" | "image" | "command" | "commandOutput" | "commandEnds" | "poll" | "timedWait" | "timedWaitEnds";
 type Step = Retry | "waiting" | Work;
 const WORK: ReadonlySet<unknown> = new Set<Work>([
   "output",
@@ -75,6 +80,8 @@ const WORK: ReadonlySet<unknown> = new Set<Work>([
   "commandOutput",
   "commandEnds",
   "poll",
+  "timedWait",
+  "timedWaitEnds",
 ]);
 const isRetry = (step: Step): step is Retry | "waiting" => !WORK.has(step);
 
@@ -101,7 +108,6 @@ function expectedProgress(retries: Step[], retryLogLines: string[]): string[] {
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -111,48 +117,17 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.167.2\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
-const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start":
-    case "thread/resume": {
-      const threadId = message.method === "thread/start" ? "thread-" + (++threads) : params.threadId;
-      return write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
-    }
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.167.2",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
+const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));`,
+  cases: `    case "turn/start": {
       const { retries, reroute } = control();
       const turnId = "turn-" + (++turns);
       const threadId = params.threadId;
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       if (reroute) {
         write({ method: "model/rerouted", params: { threadId, turnId, ...reroute } });
         write({ method: "warning", params: { threadId, message: ${JSON.stringify(CYBER_WARNING)} } });
@@ -179,6 +154,11 @@ const answer = (message) => {
           write({ method: "item/completed", params: { threadId, turnId, item: { ...commandItem, status: "completed", aggregatedOutput: "built", exitCode: 0 } } });
           continue;
         }
+        if (retry === "timedWait" || retry === "timedWaitEnds") {
+          const method = retry === "timedWait" ? "item/started" : "item/completed";
+          write({ method, params: { threadId, turnId, item: { type: "sleep", id: "sleep-" + turnId, durationMs: 60000 } } });
+          continue;
+        }
         if (retry === "poll") {
           write({ method: "item/commandExecution/terminalInteraction", params: { threadId, turnId, itemId: commandItem.id, processId: "7", stdin: "" } });
           write({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { totalTokens: 2, inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0 }, last: { totalTokens: 2, inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0 }, modelContextWindow: 200000 } } });
@@ -199,36 +179,12 @@ const answer = (message) => {
       const wait = setInterval(() => {
         if (control().release !== true) return;
         clearInterval(wait);
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+        finish(threadId, turnId);
       }, 20);
       return;
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });`,
 });
-`;
 
 interface CaseReport {
   name: string;
@@ -253,62 +209,38 @@ interface RerouteReport {
   passed: boolean;
 }
 
+interface BackgroundReport {
+  name: string;
+  threadProgress: (string | null)[];
+  noticesInBackground: string[];
+  failuresInBackground: number;
+  noticesWithMainChat: string[];
+  passed: boolean;
+}
+
 const report: {
   notice: string;
   cases: CaseReport[];
+  background: BackgroundReport[];
   reroutes: RerouteReport[];
   passed: boolean;
   error?: string;
 } = {
   notice: NOTICE,
   cases: [],
+  background: [],
   reroutes: [],
   passed: false,
 };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function turnStarts(threadId: string): number {
-  return completeLines(readFileSync(logPath, "utf8"))
-    .filter(Boolean)
-    .map((line): unknown => JSON.parse(line))
-    .filter(
-      (entry) =>
-        isRecord(entry) &&
-        getString(entry, "method") === "turn/start" &&
-        isRecord(entry.params) &&
-        getString(entry.params, "threadId") === threadId,
-    ).length;
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
+  return readJsonLines<unknown>(logPath).filter(
+    (entry) =>
+      isRecord(entry) &&
+      getString(entry, "method") === "turn/start" &&
+      isRecord(entry.params) &&
+      getString(entry.params, "threadId") === threadId,
+  ).length;
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -321,6 +253,7 @@ const agents = new AgentService({
   browser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  turnSilenceNoticeMs: 1_000,
 });
 const errorEvents: { agentId: string | null; code: string; message: string; link: string | null }[] = [];
 const outputAndNotices: { agentId: string; entry: string }[] = [];
@@ -519,6 +452,20 @@ try {
       causes: [],
       activity: [COMMAND_RUNS, UNREACHABLE_AGAIN, REVIEWING, UNREACHABLE_AGAIN, "recovered"],
     },
+    {
+      name: "a timed wait has its own status",
+      retries: ["timedWait", "timedWaitEnds"],
+      notices: [],
+      causes: [],
+      activity: [TIMED_WAIT, THINKING_AGAIN],
+    },
+    {
+      name: "a timed wait that ends keeps the retry status",
+      retries: ["timedWait", reset, "timedWaitEnds", "output"],
+      notices: [],
+      causes: [],
+      activity: [TIMED_WAIT, "retry 3/5 unreachable", "recovered"],
+    },
     { name: "waiting for the network, with no count", retries: ["waiting", "output"], notices: [], causes: [] },
     {
       name: "different causes, the last one shows",
@@ -527,6 +474,114 @@ try {
       causes: ["timeout"],
     },
   ];
+
+  for (const entry of [
+    { name: "connection resets", retries: thrice(reset), notice: NETWORK, status: "network" },
+    { name: "model at capacity", retries: thrice(capacity), notice: NOTICE, status: "capacity" },
+  ] as const) {
+    const quiet = JSON.stringify({ retries: [], release: true });
+    await writeFile(controlPath, quiet);
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: `Background ${entry.name}`,
+        description: "Retries in several places at once.",
+        avatarSeed: `background-${entry.status}`,
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const mainEnded = (count: number) =>
+      agents.listQueue(agent.id).deliveries.filter((item) => item.status === "completed").length === count;
+    await waitFor("the first message to end", () => mainEnded(1));
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: `background-${entry.status}`,
+            title: `Background ${entry.status}`,
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        PERSON,
+      ),
+    );
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "Check",
+      instruction: "Check the page.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    const firstLogLine = logLines.length;
+    const retryLines = () =>
+      logLines.slice(firstLogLine).filter((line) => line.includes("A provider retries a request.")).length;
+    const notices = () => errorEvents.filter((event) => event.agentId === agent.id).map(({ message }) => message);
+    const failures = () => warningCauses.filter((item) => item.agentId === agent.id).length;
+    await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: null }));
+
+    await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Read the page." }));
+    await waitFor("the side thread to retry", () => retryLines() === 3);
+    await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor("the routine to retry", () => retryLines() === 6);
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: "Read the page.",
+          recipientAgentId: agent.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        PERSON,
+      ),
+    );
+    await waitFor("the channel to retry", () => retryLines() === 9);
+    const channelWaits = () =>
+      agents.channels.taskWaits(channelId, agents.channels.store.tasks(channelId)).map(({ reason }) => reason);
+    if (entry.status === "capacity")
+      await waitFor("the channel to say that the provider is silent", () => channelWaits().includes("service-silent"));
+    const background: BackgroundReport = {
+      name: entry.name,
+      threadProgress: agents.listTasks(agent.id).tasks.map(({ progress }) => progress),
+      noticesInBackground: notices(),
+      failuresInBackground: failures(),
+      noticesWithMainChat: [],
+      passed: false,
+    };
+    report.background.push(background);
+    assert.deepEqual(
+      background.noticesInBackground,
+      [],
+      `${entry.name}: background work put a notice in the main chat`,
+    );
+    assert.equal(background.failuresInBackground, 3, `${entry.name}: the diagnostics lost a background retry`);
+    const counts = { provider: PROVIDER, attempt: 4, maxAttempts: 5 };
+    const shown = sourceText(
+      entry.status === "network" ? "status.provider.retryUnreachable" : "status.provider.retryServerError",
+      counts,
+    );
+    assert.deepEqual(background.threadProgress, [shown, shown], `${entry.name}: a thread does not show the retry`);
+
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
+    await waitFor("the main chat to retry", () => retryLines() === 12);
+    background.noticesWithMainChat = notices();
+    assert.deepEqual(background.noticesWithMainChat, [entry.notice], `${entry.name}: the main chat lost its notice`);
+    await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: true }));
+    await waitFor("the second message to end", () => mainEnded(2));
+    await waitFor("the threads to end", () =>
+      agents.listTasks(agent.id).tasks.every(({ activeTurnId, outcome }) => activeTurnId === null && outcome !== null),
+    );
+    background.passed = true;
+  }
 
   for (const [index, entry] of cases.entries()) {
     await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: null }));

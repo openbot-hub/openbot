@@ -18,6 +18,7 @@ import {
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { isAndroid } from "@/shared/lib/platform";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
@@ -30,6 +31,7 @@ export function NotificationsSettingsScreen() {
   const preference = usePushNotificationPreference();
   const liveActivities = useLiveActivitiesPreference();
   const pushFailure = useSaveFailure();
+  const detailFailure = useSaveFailure();
   const liveActivitiesFailure = useSaveFailure();
   const awaitingPermission = useRef(false);
   const dark = theme === "dark";
@@ -57,7 +59,8 @@ export function NotificationsSettingsScreen() {
   }, [preference.enabled, preference.permission]);
 
   function save(change: Parameters<typeof savePushNotificationPreference>[0]) {
-    pushFailure.clear();
+    const failure = change.enabled === undefined ? detailFailure : pushFailure;
+    failure.clear();
     if (change.enabled) {
       if (preference.permission === "denied") showPermissionSheet("notifications");
       else awaitingPermission.current = preference.permission !== "granted";
@@ -79,7 +82,7 @@ export function NotificationsSettingsScreen() {
     }
     void savePushNotificationPreference(change).catch((cause: unknown) => {
       awaitingPermission.current = false;
-      pushFailure.fail(cause);
+      failure.fail(cause);
     });
   }
 
@@ -93,21 +96,6 @@ export function NotificationsSettingsScreen() {
 
   return (
     <SettingsContent>
-      {ruleServers.length > 0 ? (
-        <>
-          <NotificationRulesSettings servers={ruleServers} />
-          {legacyServerIds.length > 0 ? (
-            <NotificationMatrix
-              initialServerId={serverId}
-              highlightAgentId={agentId}
-              serverIds={legacyServerIds}
-              title={t("mobile.settings.notificationRules.legacyTitle")}
-            />
-          ) : null}
-        </>
-      ) : (
-        <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
-      )}
       <SettingsSection
         title={t("mobile.settings.notifications.thisPhone")}
         failure={pushFailure.failure}
@@ -137,6 +125,23 @@ export function NotificationsSettingsScreen() {
             </Typography.Paragraph>
           </SettingsRow>
         ) : null}
+      </SettingsSection>
+      {ruleServers.length > 0 ? (
+        <>
+          <NotificationRulesSettings servers={ruleServers} />
+          {legacyServerIds.length > 0 ? (
+            <NotificationMatrix
+              initialServerId={serverId}
+              highlightAgentId={agentId}
+              serverIds={legacyServerIds}
+              title={t("mobile.settings.notificationRules.legacyTitle")}
+            />
+          ) : null}
+        </>
+      ) : (
+        <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
+      )}
+      <SettingsSection title={t("mobile.settings.notifications.soundAndPreview")} failure={detailFailure.failure}>
         <SettingsRow>
           <SettingsSwitch
             value={preference.preview}
@@ -169,11 +174,10 @@ export function NotificationsSettingsScreen() {
           <Typography.Paragraph>{t("mobile.settings.notifications.sound")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {isAndroid && !agentLiveActivity() ? null : (
+      {isAndroid && !agentLiveActivity() && !layoutPreview ? null : (
         <SettingsSection
           title={t(isAndroid ? "mobile.settings.liveUpdates.title" : "mobile.settings.liveActivities.title")}
           failure={liveActivitiesFailure.failure}
-          footer={t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer")}
         >
           <SettingsRow>
             <SettingsSwitch

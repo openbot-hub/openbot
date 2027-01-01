@@ -25,8 +25,10 @@ export const messages = {
   "mcp.local.docs": "Инструкция по настройке",
   "mcp.signIn.description":
     "Войдите в свой аккаунт {name}. OpenBot получит инструменты, доступные этому аккаунту, но не пароль.",
+  "mcp.signIn.preparing": "Готовим вход…",
   "mcp.signIn.waiting": "Ждём браузер…",
   "mcp.signIn.continue": "Продолжить в {name}",
+  "mcp.signIn.connectAgain": "Подключить снова",
   "mcp.signIn.pageDescription": "Эта страница открыта в браузере на {host}. Войдите здесь.",
   "mcp.signIn.copyHint": "Если страница не загружается, скопируйте ссылку и откройте её в другом браузере.",
   "mcp.signIn.copyLink": "Копировать ссылку",
@@ -131,12 +133,6 @@ export const messages = {
     many: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минут.",
     other: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минуты.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
-    few: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    many: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    other: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
-  },
   "mcp.panel.addSignInApp": "Добавить приложение входа",
   "mcp.panel.appTitle": "Приложение входа",
   "mcp.panel.appDescription":
@@ -171,6 +167,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Если браузер не вернулся в OpenBot, скопируйте показанный адрес и вставьте его сюда.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot не может сам получить вход из браузера. Когда закончите, скопируйте показанный адрес и вставьте его сюда.",
+  "mcp.signIn.relayStepAllow": "Войдите и разрешите доступ.",
+  "mcp.signIn.relayStepNotLoaded": "Последняя страница не загрузится. Так и должно быть.",
+  "mcp.signIn.relayStepCopy": "Нажмите на адресную строку и скопируйте весь адрес.",
+  "mcp.signIn.relayStepPaste": "Вернитесь в OpenBot и вставьте адрес ниже.",
   "mcp.signIn.relayAddress": "Адрес в браузере",
   "mcp.signIn.relaySend": "Отправить",
   "mcp.panel.callbackUrlRelayed":

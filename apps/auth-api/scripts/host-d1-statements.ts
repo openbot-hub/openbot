@@ -1,18 +1,13 @@
 export interface HostD1KeptStatement {
   readonly key: string;
   readonly reason: string;
-  readonly writeModeTest?: string;
-}
-
-export interface HostD1PendingStatement {
-  readonly key: string;
-  readonly area: string;
+  readonly writeModeTest: string;
 }
 
 const AUTH_EVENTS =
-  "Writes a host row and its remote_auth_events row together. Before write mode, a host outbox row replaces the main event row.";
+  "Writes a host row and its remote_auth_events row together. In write mode, a host_auth_events row in the host batch replaces the main event row.";
 const MAIN_GUARD =
-  "Writes a host row on a guard over a main row (auth_sessions or billing_subscriptions). Before write mode, read the main row first, then write with the read values.";
+  "Writes a host row on a guard over a main row (auth_sessions or billing_subscriptions). In write mode, read the main row first, then write with the read values.";
 const MOBILE_READ_FIRST =
   "Reads a host row and writes main rows, or reads a main row and writes host rows. In write mode, read first, then write one batch on the other database.";
 const MOBILE_REVOKE =
@@ -36,7 +31,7 @@ const ACCOUNT_REVOKE =
   "Revokes the account session and ends its remote sessions together. In write mode, revoke on the main D1 first, then end the remote sessions on the host with host outbox rows; the cron sweep ends what a failed host step left open.";
 const ACCOUNT_REVOKE_SWEEP_TEST = "host-d1-account-revoke-sweep";
 const APPS_ROWS =
-  "Writes Apps D1 rows from host rows. Before write mode, read the host rows first, then write the ids to Apps D1.";
+  "Writes Apps D1 rows from host rows. In write mode, the host batch writes host_apps_changes rows, and the drain moves them to the main D1.";
 
 export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
   {
@@ -217,7 +212,22 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
   {
-    key: "src/server/remote-control-plane.ts#batch:4d4f5ebbe36a",
+    key: "src/server/remote-control-plane.ts#batch:0cf65cbc6adb",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:1b793e45c3b4",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:67dc6c1f4bb8",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:ed38620dc567",
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
@@ -241,16 +251,7 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
-  {
-    key: "src/server/remote-control-plane.ts#batch:8cbc16daf1c8",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
-  {
-    key: "src/server/remote-control-plane.ts#batch:90f99e0bd04f",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
+
   {
     key: "src/server/remote-control-plane.ts#batch:a983f407a799",
     reason: ACCOUNT_REVOKE,
@@ -276,11 +277,7 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
-  {
-    key: "src/server/remote-control-plane.ts#batch:dfabe89c3465",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
+
   {
     key: "src/server/remote-control-plane.ts#batch:e2e624c9c516",
     reason: AUTH_EVENTS,
@@ -332,6 +329,11 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
   {
+    key: "src/server/remote-control-plane.ts#statement:e0a7eac775e6",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
     key: "src/server/remote-control-plane.ts#statement:e5c43f5c49e4",
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
@@ -342,5 +344,3 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
 ];
-
-export const HOST_D1_PENDING_STATEMENTS: readonly HostD1PendingStatement[] = [];

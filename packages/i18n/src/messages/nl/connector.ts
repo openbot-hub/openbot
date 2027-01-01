@@ -79,6 +79,10 @@ export const messages = {
   "connector.dangerZone": "Gevarenzone",
   "connector.statusUnknown": "Onbekend",
   "connector.readFailed": "OpenBot kan de status van deze verbinding niet lezen.",
+  "connector.statusReconnecting": "Verbindt opnieuw",
+  "connector.summaryReconnecting": "OpenBot maakt opnieuw verbinding met {app}",
+  "connector.helpReconnecting":
+    "OpenBot maakt zelf opnieuw verbinding met {app}. Tot die tijd beantwoordt het daar geen berichten.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -369,7 +373,6 @@ export const messages = {
     "Koppel een WhatsApp-nummer aan deze server. De WhatsApp Orchestrator vraagt de juiste agent en antwoordt.",
   "connector.whatsapp.statusConnected": "Verbonden",
   "connector.whatsapp.statusAttention": "Aandacht nodig",
-  "connector.whatsapp.statusReconnecting": "Verbindt opnieuw",
   "connector.whatsapp.summaryConnected": {
     one: "{count} nummer · WhatsApp Orchestrator antwoordt",
     other: "{count} nummers · WhatsApp Orchestrator antwoordt",
@@ -378,7 +381,6 @@ export const messages = {
     one: "{count} nummer · Nog geen agent antwoordt",
     other: "{count} nummers · Nog geen agent antwoordt",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot maakt opnieuw verbinding met WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} nummer heeft aandacht nodig",
     other: "{count} nummers hebben aandacht nodig",
@@ -425,7 +427,7 @@ export const messages = {
     "Alleen je chat “Bericht aan jezelf” en de mensen die je toestaat kunnen schrijven. Andere mensen krijgen geen antwoord. Als dit uit staat, antwoordt OpenBot onbekende mensen met een code.",
   "connector.whatsapp.workingMessage": "Bericht “Mee bezig…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Zet dit uit om alleen het antwoord te sturen.",
+    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Als “Persoonlijk nummer” uit staat, krijgt een directe chat nog wel je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt. Zet dit uit om alleen het antwoord te sturen.",
   "connector.whatsapp.statusReactions": "Statusreacties",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reageert met 👀 als er een bericht binnenkomt en met ✅ als het antwoord klaar is. Zet dit uit om geen reacties te sturen.",
@@ -511,6 +513,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Deze contacten en groepen kunnen werk geven aan je agents.",
   "connector.whatsapp.sendersEmpty": "Alleen jij kunt schrijven. Voeg een contact of een groep toe.",
   "connector.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "connector.whatsapp.sendersPaused": "Dit nummer is gepauzeerd. Klik eerst op ‘{action}’ om een groep toe te voegen.",
   "connector.whatsapp.senderGroup": "Groep",
   "connector.whatsapp.removeSender": "Verwijderen",
   "connector.whatsapp.senderAccess": "Toegang voor {name}",
@@ -518,6 +521,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Alleen lezen",
   "connector.whatsapp.senderMentions": "Alleen vermeldingen",
   "connector.whatsapp.senderEveryMessage": "Elk bericht",
+  "connector.whatsapp.everyMessageDetail":
+    "De agent leest elk bericht en beantwoordt verzoeken. Begroetingen, bedankjes en gesprekken tussen mensen krijgen geen antwoord. Vermeld het nummer om altijd antwoord te krijgen.",
   "connector.whatsapp.addContact": "Contact toevoegen",
   "connector.whatsapp.addGroup": "Groep toevoegen",
   "connector.whatsapp.contactTitle": "Voeg een contact toe",

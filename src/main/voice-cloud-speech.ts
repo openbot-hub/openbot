@@ -2,13 +2,13 @@ import {
   type CloudSpeechModelId,
   type CloudSpeechModelInfo,
   type ElevenLabsSpeechVoice,
+  type LocalSpeechLanguage,
   type SpeechAudio,
-  type SpeechLanguage,
   VOICE_KEY_PROVIDER_NAMES,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Option, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import { VoiceOperationError } from "./voice-model-service";
@@ -29,7 +29,17 @@ const ELEVENLABS_MODELS: Partial<Record<CloudSpeechModelId, { modelId: string; l
   "elevenlabs-v4": { modelId: "eleven_v4", languageCode: true },
 };
 
-const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<SpeechLanguage> = new Set(["et", "lt", "lv", "sl"]);
+const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<LocalSpeechLanguage> = new Set([
+  "bn",
+  "et",
+  "fa",
+  "lt",
+  "lv",
+  "sl",
+  "th",
+  "ur",
+  "yue",
+]);
 
 const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
   alice: "Xb7hH8MSUJpSbSDYk0k2",
@@ -40,7 +50,7 @@ const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
   sarah: "EXAVITQu4vr4xnSDxMaL",
 };
 
-const XAI_LANGUAGES: Partial<Record<SpeechLanguage, string>> = {
+const XAI_LANGUAGES: Partial<Record<LocalSpeechLanguage, string>> = {
   ar: "ar-SA",
   de: "de",
   en: "en",
@@ -55,6 +65,7 @@ const XAI_LANGUAGES: Partial<Record<SpeechLanguage, string>> = {
   ru: "ru",
   tr: "tr",
   vi: "vi",
+  zh: "zh",
 };
 
 interface XaiSpeechBody {
@@ -67,18 +78,15 @@ interface XaiSpeechBody {
 interface ElevenLabsSpeechBody {
   text: string;
   model_id: string;
-  language_code?: SpeechLanguage;
+  language_code?: LocalSpeechLanguage;
 }
 
+const ErrorDetail = Schema.Union([
+  Schema.String,
+  Schema.Struct({ status: Schema.optionalKey(Schema.String), message: Schema.optionalKey(Schema.String) }),
+]);
 const decodeErrorDetail = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      detail: Schema.Union([
-        Schema.String,
-        Schema.Struct({ status: Schema.optionalKey(Schema.String), message: Schema.optionalKey(Schema.String) }),
-      ]),
-    }),
-  ),
+  Schema.fromJsonString(Schema.Union([Schema.Struct({ detail: ErrorDetail }), Schema.Struct({ error: ErrorDetail })])),
 );
 const decodeJsonAudio = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ audio: Schema.String })));
 
@@ -88,7 +96,7 @@ export interface CloudSpeechRequest {
   model: CloudSpeechModelInfo;
   key: string;
   text: string;
-  language: SpeechLanguage | null;
+  language: LocalSpeechLanguage | null;
   elevenLabsVoice: ElevenLabsSpeechVoice;
   xaiVoice: XaiSpeechVoice;
 }
@@ -194,7 +202,10 @@ function errorAnswer(
         `${request.model.provider} refused speech with HTTP ${response.status}${status ? ` (${status})` : ""}.`,
       );
       if (status === "quota_exceeded") return Effect.fail(fail("error.voice.cloud.quotaExceeded"));
-      if (response.status === 401 || response.status === 403) return Effect.fail(fail("error.voice.cloud.keyRejected"));
+      if (response.status === 401) return Effect.fail(fail("error.voice.cloud.keyRejected"));
+      if (response.status === 403 && !(request.model.provider === "xai" && reason)) {
+        return Effect.fail(fail("error.voice.cloud.keyRejected"));
+      }
       if (response.status === 429) return Effect.fail(fail("error.voice.cloud.rateLimited"));
       if (reason) return Effect.fail(refused(request, reason));
       return Effect.fail(fail("error.voice.speech.providerFailed"));
@@ -212,9 +223,12 @@ function refused(request: CloudSpeechRequest, reason: string): VoiceOperationErr
 function errorDetail(body: Buffer, key: string): { status: string | null; reason: string | null } {
   return Option.match(decodeErrorDetail(body.toString("utf8")), {
     onNone: () => ({ status: null, reason: null }),
-    onSome: ({ detail }) => {
+    onSome: (answer) => {
+      const detail = "detail" in answer ? answer.detail : answer.error;
       const message = typeof detail === "string" ? detail : (detail.message ?? "");
-      const reason = (key ? message.replaceAll(key, "…") : message).trim().slice(0, REASON_MAX_LENGTH);
+      const reason = redactText(key ? message.replaceAll(key, "…") : message)
+        .trim()
+        .slice(0, REASON_MAX_LENGTH);
       return { status: typeof detail === "string" ? null : (detail.status ?? null), reason: reason || null };
     },
   });

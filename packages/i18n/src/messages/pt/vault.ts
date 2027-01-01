@@ -110,7 +110,7 @@ export const messages = {
     "O OpenBot criptografa o Vault com o armazenamento seguro do sistema. Configure um chaveiro e depois abra esta página de novo.",
   "vault.unreadableTitle": "O OpenBot não consegue ler o Vault",
   "vault.unreadableDescription":
-    "O arquivo do Vault está neste computador, mas o OpenBot não consegue descriptografá-lo. Isso pode acontecer quando o chaveiro do sistema muda. Redefina o Vault para começar de novo sem itens.",
+    "O arquivo do Vault ainda existe, mas o OpenBot não consegue descriptografá-lo. Isso pode acontecer quando o chaveiro do sistema está bloqueado ou mudou. No computador que guarda este Vault, desbloqueie o chaveiro, depois encerre o OpenBot e abra-o de novo. Redefina o Vault só se isso não ajudar.",
   "vault.link.group": "Contas de pagamento",
   "vault.link.name": "Link",
   "vault.link.connect": "Conectar",
@@ -124,7 +124,8 @@ export const messages = {
     "Os agentes não poderão mais pedir para pagar com o Link. Sua conta do Link e os cartões dela continuam como estão.",
   "vault.reset": "Redefinir Vault",
   "vault.resetTitle": "Redefinir o Vault?",
-  "vault.resetDescription": "O OpenBot exclui o arquivo do Vault e todos os itens nele. Não é possível desfazer.",
+  "vault.resetDescription":
+    "Antes de redefinir, desbloqueie o chaveiro do sistema, depois encerre o OpenBot e abra-o de novo. A redefinição exclui o arquivo do Vault e todos os itens nele. Não é possível desfazer.",
   "vault.request.private": "Vai para o seu Vault. {agent} nunca vê isso.",
   "vault.request.privateUnnamed": "Vai para o seu Vault. O agente nunca vê isso.",
   "vault.request.addLogin": "Adicionar login",
@@ -273,7 +274,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Desconectar a carteira cripto?",
   "vault.near.disconnectDescription":
     "Os agentes não poderão mais pagar por esta carteira, e o OpenBot vai esquecê-la. Os fundos continuam na carteira no NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Pagar {amount} {symbol}",
   "vault.near.overLimit": "Acima do limite diário",
   "vault.near.approve": "Aprovar",
   "vault.near.reject": "Rejeitar",

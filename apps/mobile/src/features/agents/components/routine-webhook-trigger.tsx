@@ -4,11 +4,15 @@ import {
   eventFilterPointerValid,
   MASKED_WEBHOOK_SECRET,
 } from "@openbot/contracts/event-filter-value";
-import type { EventFilter } from "@openbot/contracts/ipc-events";
+import type {
+  EventFilter,
+  NotionWebhookVerificationState,
+  VerifyNotionWebhookAction,
+} from "@openbot/contracts/ipc-events";
 import { webhookUrlWithToken } from "@openbot/contracts/signal-protocol/webhook-route";
 import * as Clipboard from "expo-clipboard";
 import { Button, Typography } from "heroui-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
@@ -18,7 +22,9 @@ import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { Bot, Check, ChevronDown, ChevronRight, Copy, RefreshCw } from "@/shared/ui/icons";
+import { Bot, Check, ChevronDown, ChevronRight, Copy, RefreshCw, Webhook } from "@/shared/ui/icons";
+
+const NOTION_POLL_MS = 2_000;
 
 const POINTER_PLACEHOLDER = "/action";
 const VALUE_PLACEHOLDER = "opened";
@@ -38,7 +44,7 @@ export function filterDrafts(filters: readonly EventFilter[]): FilterDraft[] {
   return filters.map((filter, index) => ({ id: `saved-${index}`, ...eventFilterDraft(filter) }));
 }
 
-type CopyKind = "url" | "secret" | "secretUrl";
+type CopyKind = "url" | "secret" | "secretUrl" | "notionToken";
 
 function useCopy() {
   const { t } = useText();
@@ -93,6 +99,26 @@ function IconAction({
   );
 }
 
+function SecretAction({
+  label,
+  icon,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  icon: ReactNode;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <SettingsRow disclosure={false} disabled={disabled} leading={icon} onPress={onPress}>
+      <Typography.Paragraph type="body-sm" className="text-accent">
+        {label}
+      </Typography.Paragraph>
+    </SettingsRow>
+  );
+}
+
 export function RoutineWebhookTrigger({
   header,
   url,
@@ -106,7 +132,9 @@ export function RoutineWebhookTrigger({
   onFiltersChange,
   onSecretDismiss,
   onRotate,
+  onVerifyNotionWebhook,
   agentSecret,
+  secretUnreadable,
 }: {
   header: ReactNode;
   url: string | null | undefined;
@@ -120,12 +148,63 @@ export function RoutineWebhookTrigger({
   onFiltersChange: (filters: FilterDraft[]) => void;
   onSecretDismiss: () => void;
   onRotate?: () => void;
+  onVerifyNotionWebhook?: (action: VerifyNotionWebhookAction) => Promise<NotionWebhookVerificationState>;
   agentSecret?: { agentName: string; pending: boolean; give: () => void } | undefined;
+  secretUnreadable?: boolean;
 }) {
   const { t } = useText();
   const { copied, copy } = useCopy();
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--openbot-accent"));
+  const secretBusy = disabled || rotatePending || agentSecret?.pending === true;
   const [eventsOpen, setEventsOpen] = useState(false);
+  const [notion, setNotion] = useState<NotionWebhookVerificationState | { state: "expired" }>({ state: "idle" });
+  const [notionStarting, setNotionStarting] = useState(false);
+  const verifyNotionRef = useRef(onVerifyNotionWebhook);
+  verifyNotionRef.current = onVerifyNotionWebhook;
+  const notionRunRef = useRef(0);
+  const canVerifyNotion = Boolean(onVerifyNotionWebhook);
+  useEffect(() => {
+    if (notion.state !== "waiting" || !canVerifyNotion) return;
+    let active = true;
+    const run = notionRunRef.current;
+    const timer = setInterval(() => {
+      if (!active || !verifyNotionRef.current) return;
+      void verifyNotionRef.current("poll").then(
+        (next) => {
+          if (active && notionRunRef.current === run) setNotion(next.state === "idle" ? { state: "expired" } : next);
+        },
+        () => undefined,
+      );
+    }, NOTION_POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [notion.state, canVerifyNotion]);
+  function startNotionVerify() {
+    if (!verifyNotionRef.current || notionStarting) return;
+    notionRunRef.current += 1;
+    const run = notionRunRef.current;
+    setNotionStarting(true);
+    void verifyNotionRef
+      .current("start")
+      .then((next) => {
+        if (notionRunRef.current === run) setNotion(next);
+      })
+      .catch((error: unknown) => {
+        if (notionRunRef.current === run) showFailureAlert(error, "agent", t("mobile.agent.webhook.notionFailed"));
+      })
+      .finally(() => {
+        if (notionRunRef.current === run) setNotionStarting(false);
+      });
+  }
+  function stopNotionVerify() {
+    notionRunRef.current += 1;
+    setNotionStarting(false);
+    setNotion({ state: "idle" });
+    if (verifyNotionRef.current) void verifyNotionRef.current("cancel").catch(() => undefined);
+  }
   const update = (id: string, change: Partial<FilterDraft>) =>
     onFiltersChange(filters.map((item) => (item.id === id ? { ...item, ...change } : item)));
   const eventsSummary = [eventType.trim() || t("mobile.agent.webhook.eventsAll")];
@@ -175,51 +254,14 @@ export function RoutineWebhookTrigger({
           label={t("mobile.agent.webhook.secret")}
           action={
             secret ? (
-              <IconAction
-                label={t(copied === "secret" ? "common.copied" : "mobile.agent.webhook.copySecret")}
+              <Button
+                variant="secondary"
+                size="sm"
+                accessibilityLabel={t(copied === "secret" ? "common.copied" : "mobile.agent.webhook.copySecret")}
                 onPress={() => copy("secret", secret)}
               >
-                {copyIcon("secret")}
-              </IconAction>
-            ) : onRotate || agentSecret ? (
-              <View className="flex-row">
-                {agentSecret ? (
-                  <IconAction
-                    label={t("mobile.agent.webhook.giveToAgent", { name: agentSecret.agentName })}
-                    disabled={disabled || rotatePending || agentSecret.pending}
-                    onPress={() =>
-                      showConfirmSheet(
-                        t("mobile.agent.webhook.giveTitle", { name: agentSecret.agentName }),
-                        t("mobile.agent.webhook.giveBody", { name: agentSecret.agentName }),
-                        [
-                          { text: t("common.cancel"), style: "cancel" },
-                          {
-                            text: t("mobile.agent.webhook.giveConfirm"),
-                            style: "destructive",
-                            onPress: agentSecret.give,
-                          },
-                        ],
-                      )
-                    }
-                  >
-                    <Bot size={18} color={muted} />
-                  </IconAction>
-                ) : null}
-                {onRotate ? (
-                  <IconAction
-                    label={t("mobile.agent.webhook.rotate")}
-                    disabled={disabled || rotatePending || agentSecret?.pending === true}
-                    onPress={() =>
-                      showConfirmSheet(t("mobile.agent.webhook.rotateTitle"), t("mobile.agent.webhook.rotateBody"), [
-                        { text: t("common.cancel"), style: "cancel" },
-                        { text: t("mobile.agent.webhook.rotateConfirm"), style: "destructive", onPress: onRotate },
-                      ])
-                    }
-                  >
-                    <RefreshCw size={18} color={muted} />
-                  </IconAction>
-                ) : null}
-              </View>
+                <Button.Label>{t(copied === "secret" ? "common.copied" : "common.copy")}</Button.Label>
+              </Button>
             ) : null
           }
         >
@@ -237,6 +279,100 @@ export function RoutineWebhookTrigger({
             </Typography.Paragraph>
           )}
         </ValueRow>
+      ) : null}
+      {saved && secretUnreadable && !secret ? (
+        <View className="px-4 pb-3">
+          <CardNote className="text-warning-text">{t("mobile.agent.webhook.secretUnreadable")}</CardNote>
+        </View>
+      ) : null}
+      {saved && !secret && onRotate ? (
+        <SecretAction
+          label={t("mobile.agent.webhook.newSecret")}
+          icon={<RefreshCw size={18} color={accent} />}
+          disabled={secretBusy}
+          onPress={() =>
+            showConfirmSheet(t("mobile.agent.webhook.rotateTitle"), t("mobile.agent.webhook.rotateBody"), [
+              { text: t("common.cancel"), style: "cancel" },
+              { text: t("mobile.agent.webhook.rotateConfirm"), style: "destructive", onPress: onRotate },
+            ])
+          }
+        />
+      ) : null}
+      {saved && !secret && agentSecret ? (
+        <SecretAction
+          label={t("mobile.agent.webhook.giveToAgent", { name: agentSecret.agentName })}
+          icon={<Bot size={18} color={accent} />}
+          disabled={secretBusy}
+          onPress={() =>
+            showConfirmSheet(
+              t("mobile.agent.webhook.giveTitle", { name: agentSecret.agentName }),
+              t("mobile.agent.webhook.giveBody", { name: agentSecret.agentName }),
+              [
+                { text: t("common.cancel"), style: "cancel" },
+                { text: t("mobile.agent.webhook.giveConfirm"), style: "destructive", onPress: agentSecret.give },
+              ],
+            )
+          }
+        />
+      ) : null}
+      {saved && !secret && onVerifyNotionWebhook && notion.state === "idle" ? (
+        <SecretAction
+          label={t("mobile.agent.webhook.verifyNotion")}
+          icon={<Webhook size={18} color={accent} />}
+          disabled={secretBusy || notionStarting}
+          onPress={startNotionVerify}
+        />
+      ) : null}
+      {saved && notion.state === "waiting" ? (
+        <View className="flex-row items-center gap-3 py-2 pl-4 pr-2">
+          <View className="min-w-0 flex-1">
+            <CardNote>{t("mobile.agent.webhook.notionWaiting")}</CardNote>
+          </View>
+          <Button variant="ghost" size="sm" onPress={stopNotionVerify}>
+            <Button.Label>{t("mobile.agent.webhook.notionCancel")}</Button.Label>
+          </Button>
+        </View>
+      ) : null}
+      {saved && notion.state === "expired" ? (
+        <View className="flex-row items-center gap-3 py-2 pl-4 pr-2">
+          <View className="min-w-0 flex-1">
+            <CardNote className="text-warning-text">{t("mobile.agent.webhook.notionExpired")}</CardNote>
+          </View>
+          <Button variant="secondary" size="sm" isDisabled={secretBusy || notionStarting} onPress={startNotionVerify}>
+            <Button.Label>{t("common.tryAgain")}</Button.Label>
+          </Button>
+        </View>
+      ) : null}
+      {saved && notion.state === "ready" ? (
+        <>
+          <ValueRow
+            label={t("mobile.agent.webhook.notionToken")}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                accessibilityLabel={t(
+                  copied === "notionToken" ? "common.copied" : "mobile.agent.webhook.copyNotionToken",
+                )}
+                onPress={() => copy("notionToken", notion.token)}
+              >
+                <Button.Label>{t(copied === "notionToken" ? "common.copied" : "common.copy")}</Button.Label>
+              </Button>
+            }
+          >
+            <Typography.Paragraph type="body-sm" className="font-mono" selectable>
+              {notion.token}
+            </Typography.Paragraph>
+          </ValueRow>
+          <View className="flex-row items-center gap-3 py-2 pl-4 pr-2">
+            <View className="min-w-0 flex-1">
+              <CardNote>{t("mobile.agent.webhook.notionReady")}</CardNote>
+            </View>
+            <Button variant="ghost" size="sm" onPress={stopNotionVerify}>
+              <Button.Label>{t("common.done")}</Button.Label>
+            </Button>
+          </View>
+        </>
       ) : null}
       {secretUrl ? (
         <>

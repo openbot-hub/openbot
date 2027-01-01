@@ -1,15 +1,16 @@
-import type {
-  CrmActivity,
-  CrmBuiltinStatusId,
-  CrmCustomer,
-  CrmEvery,
-  CrmMethod,
-  CrmPayment,
-  CrmPlan,
-  CrmSourceError,
-  CrmSourceKind,
-  CrmStatus,
-  CrmTextField,
+import {
+  type CrmActivity,
+  type CrmBuiltinStatusId,
+  type CrmCustomer,
+  type CrmEvery,
+  type CrmMethod,
+  type CrmPayment,
+  type CrmPlan,
+  type CrmSourceError,
+  type CrmSourceKind,
+  type CrmStatus,
+  type CrmTextField,
+  crmFractionDigits,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
@@ -343,36 +344,27 @@ export function inPayView(payment: CrmPayment, view: CrmPayView, today: string):
   return payState(payment, today) === view;
 }
 
-const fractionCache = new Map<string, number>();
-
-export function fractionDigits(currency: string): number {
-  const cached = fractionCache.get(currency);
-  if (cached !== undefined) return cached;
-  let digits = 2;
-  try {
-    digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    digits = 2;
-  }
-  fractionCache.set(currency, digits);
-  return digits;
-}
-
 export function majorUnits(minor: number, currency: string): number {
-  return minor / 10 ** fractionDigits(currency);
+  return minor / 10 ** crmFractionDigits(currency);
 }
 
 export function formatMoney(format: AppFormat, minor: number, currency: string): string {
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
+  const shownDigits = minor % 10 ** digits === 0 ? 0 : digits;
   try {
-    return format.number(minor / 10 ** digits, { style: "currency", currency });
+    return format.number(minor / 10 ** digits, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: shownDigits,
+      maximumFractionDigits: shownDigits,
+    });
   } catch {
     return `${format.number(minor / 10 ** digits)} ${currency}`;
   }
 }
 
 export function moneyInput(minor: number, currency: string): string {
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
   return (minor / 10 ** digits).toFixed(digits);
 }
 
@@ -381,7 +373,7 @@ const AMOUNT_MAX = 1_000_000_000_000;
 export function parseMoney(text: string, currency: string): number | null {
   const clean = text.trim().replace(/\s/gu, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/u.test(clean)) return null;
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
   const [whole = "0", fraction = ""] = clean.split(".");
   if (fraction.length > digits) return null;
   const minor = Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, "0") || "0");
@@ -411,15 +403,23 @@ export function formatTotals(format: AppFormat, totals: readonly CurrencyTotal[]
   return totals.map((total) => formatMoney(format, total.minor, total.currency));
 }
 
-export const CRM_CURRENCIES = ["EUR", "USD", "GBP", "PLN", "CHF", "BRL", "CAD", "AUD", "JPY"] as const;
+export function websiteUrl(domain: string): string | null {
+  const text = domain.trim();
+  if (text === "" || /\s/u.test(text)) return null;
+  const address = /^[a-z][a-z\d+.-]*:\/\//iu.test(text) ? text : `https://${text}`;
+  if (!URL.canParse(address)) return null;
+  const url = new URL(address);
+  const web = url.protocol === "https:" || url.protocol === "http:";
+  return web && url.hostname.includes(".") && url.username === "" && url.password === "" ? url.href : null;
+}
+
+export const CRM_CURRENCIES = ["EUR", "USD", "GBP", "PLN", "CHF", "BRL", "CAD", "AUD", "JPY", "TRY"] as const;
 
 export interface CustomerSummary {
   late: CrmPayment[];
   upcoming: CrmPayment[];
   paid: CrmPayment[];
   next: CrmPayment | undefined;
-  last: CrmPayment | undefined;
-  paidLate: number;
 }
 
 export function customerSummary(payments: readonly CrmPayment[], today: string): CustomerSummary {
@@ -437,8 +437,6 @@ export function customerSummary(payments: readonly CrmPayment[], today: string):
     upcoming,
     paid,
     next: upcoming[0] ?? late[0],
-    last: paid[0],
-    paidLate: paid.filter((item) => daysLate(item, today) > 0).length,
   };
 }
 

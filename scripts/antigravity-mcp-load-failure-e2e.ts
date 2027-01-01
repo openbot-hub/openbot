@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { isCauseCode } from "@openbot/telemetry";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
@@ -16,9 +16,11 @@ import { GITHUB_TOOL_SERVER_NETWORK_FAILURE } from "../src/backend/mcp-probe";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { type AppServerRequest, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-mcp-load-failure-e2e");
+const CHATS_THAT_STAY_OPEN = 4;
 
 interface LogEntry {
   method: string;
@@ -62,21 +64,7 @@ const report: Report = { passed: false, turns: {} };
 const clients: AgentClient[] = [];
 process.env.GEMINI_HOME = join(root, "gemini");
 
-function httpServer(id: string, name: string, url: string): McpServerConfig {
-  return {
-    id,
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
+const httpServer = (id: string, name: string, url: string) => mcpServerConfig({ id, name, url });
 
 try {
   const executable = join(root, "agy", "bin", "antigravity");
@@ -168,6 +156,16 @@ try {
     ["higgsfield", null, "higgsfield", null, "cloudflare"],
     "The failed prompt is sent once more, and only once.",
   );
+
+  const update = { answerOptional: true, taskUpdate: true };
+  const empty = { text: "empty task response" };
+  report.turns.emptyRequest = await runTurn(client, second, empty);
+  assert.equal(report.turns.emptyRequest.status, "failed");
+  report.turns.failedUpdate = await runTurn(client, second, { ...update, text: "fail cloudflare" });
+  assert.equal(report.turns.failedUpdate.status, "failed");
+  assert.match(report.turns.failedUpdate.error ?? "", /cloudflare/u);
+  report.turns.emptyUpdate = await runTurn(client, second, { ...update, ...empty });
+  assert.deepEqual(report.turns.emptyUpdate, { status: "completed", reply: "", error: null });
 
   const stdoutFirst = join(root, "agy-stdout-first", "bin", "antigravity");
   await installFakeAgent(stdoutFirst, "antigravity-mcp-load-failure", {
@@ -344,22 +342,26 @@ try {
   const googleLog = join(root, "google.jsonl");
   const googleExecutable = join(root, "agy-google", "bin", "antigravity");
   await installFakeAgent(googleExecutable, "antigravity-refused-tool", { FAKE_LOG: googleLog });
+  const googleRefusalClient = (server: string, drops: McpServerDrop[]) => {
+    const client = requireProviderDriver("antigravity").createClient(
+      { executable: googleExecutable, version: "1.5.6", source: "managed" },
+      20_000,
+      {
+        apiKey: () => null,
+        customProviders: () => [],
+        mcpServers: () => [
+          httpServer("atlas", "atlas", "https://atlas.example/mcp"),
+          httpServer(server, server, `https://${server}.example/mcp`),
+        ],
+        reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
+      },
+    );
+    clients.push(client);
+    client.start();
+    return client;
+  };
   const googleDrops: McpServerDrop[] = [];
-  const googleClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("ticktick", "ticktick", "https://ticktick.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => googleDrops.push(...dropped),
-    },
-  );
-  clients.push(googleClient);
-  googleClient.start();
+  const googleClient = googleRefusalClient("ticktick", googleDrops);
   const googleWorkspace = join(root, "google-workspace");
   await mkdir(googleWorkspace, { recursive: true });
   const googleThread = await startThread(googleClient, { cwd: googleWorkspace });
@@ -395,21 +397,7 @@ try {
   );
 
   const blingDrops: McpServerDrop[] = [];
-  const blingClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("bling", "bling", "https://bling.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => blingDrops.push(...dropped),
-    },
-  );
-  clients.push(blingClient);
-  blingClient.start();
+  const blingClient = googleRefusalClient("bling", blingDrops);
   const blingWorkspace = join(root, "bling-workspace");
   await mkdir(blingWorkspace, { recursive: true });
   const blingThread = await startThread(blingClient, { cwd: blingWorkspace });
@@ -434,21 +422,7 @@ try {
   );
 
   const aaveDrops: McpServerDrop[] = [];
-  const aaveClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("aave", "aave", "https://aave.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => aaveDrops.push(...dropped),
-    },
-  );
-  clients.push(aaveClient);
-  aaveClient.start();
+  const aaveClient = googleRefusalClient("aave", aaveDrops);
   const aaveWorkspace = join(root, "aave-workspace");
   await mkdir(aaveWorkspace, { recursive: true });
   const aaveThread = await startThread(aaveClient, { cwd: aaveWorkspace });
@@ -465,21 +439,7 @@ try {
   assert.match(aaveDrops[0]?.detail ?? "", /get_reserve_holders/u, "The report names the tool.");
 
   const openmotionDrops: McpServerDrop[] = [];
-  const openmotionClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("openmotion", "openmotion", "https://openmotion.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => openmotionDrops.push(...dropped),
-    },
-  );
-  clients.push(openmotionClient);
-  openmotionClient.start();
+  const openmotionClient = googleRefusalClient("openmotion", openmotionDrops);
   const openmotionWorkspace = join(root, "openmotion-workspace");
   await mkdir(openmotionWorkspace, { recursive: true });
   report.openmotionDrops = openmotionDrops;
@@ -509,30 +469,12 @@ try {
     );
   }
 
-  const coordinateClient = (server: string, drops: McpServerDrop[]) => {
-    const client = requireProviderDriver("antigravity").createClient(
-      { executable: googleExecutable, version: "1.5.6", source: "managed" },
-      20_000,
-      {
-        apiKey: () => null,
-        customProviders: () => [],
-        mcpServers: () => [
-          httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-          httpServer(server, server, `https://${server}.example/mcp`),
-        ],
-        reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
-      },
-    );
-    clients.push(client);
-    client.start();
-    return client;
-  };
   for (const [name, server, text, tool] of [
     ["googleRefusedTupleItems", "desktop", "CODE_400 Reply with OK only.", /computer/u],
     ["googleRefusedUnionItems", "pointer", "Reply with OK only.", /move_pointer/u],
   ] as const) {
     const drops: McpServerDrop[] = [];
-    const client = coordinateClient(server, drops);
+    const client = googleRefusalClient(server, drops);
     const workspace = join(root, `${server}-workspace`);
     await mkdir(workspace, { recursive: true });
     const thread = await startThread(client, { cwd: workspace });
@@ -548,7 +490,7 @@ try {
     assert.match(drops[0]?.detail ?? "", tool, "The report names the tool.");
   }
   const blankDrops: McpServerDrop[] = [];
-  const blankClient = coordinateClient("blank", blankDrops);
+  const blankClient = googleRefusalClient("blank", blankDrops);
   const blankDiagnostics: string[] = [];
   blankClient.on("diagnostic", (message: string) => blankDiagnostics.push(message));
   const blankWorkspace = join(root, "blank-workspace");
@@ -575,7 +517,7 @@ try {
   assert.deepEqual(blankDrops, [], "No server is left out when OpenBot cannot find the refused tool.");
 
   const listCauses = new Map<string, string | null>();
-  const listAgent = async (name: string, env: Record<string, string>) => {
+  const listAgent = async (name: string, env: Record<string, string>, apps: ReturnType<typeof httpServer>[] = []) => {
     const executable = join(root, `agy-list-${name}`, "bin", "antigravity");
     const workspace = join(root, `list-${name}`);
     await mkdir(workspace, { recursive: true });
@@ -583,7 +525,7 @@ try {
     const listClient = requireProviderDriver("antigravity").createClient(
       { executable, version: env.FAKE_VERSION ?? "1.5.12", source: "managed" },
       20_000,
-      { apiKey: () => null, customProviders: () => [], mcpServers: () => [] },
+      { apiKey: () => null, customProviders: () => [], mcpServers: () => apps },
     );
     clients.push(listClient);
     listClient.on("request", (request: AppServerRequest) => {
@@ -657,6 +599,74 @@ try {
   report.turns.toolsKept = keptTurn;
   assert.equal(keptTurn.status, "completed", "The next prompt has the tools of the late list.");
   assert.equal(await resumes(), resumesBefore + 1, "A session with a late list stays open.");
+
+  const confirming = { FAKE_OPEN_LIST: "now", FAKE_VERSION: "1.5.31" };
+  const [lostAll, lostOne, lateReceipt, lostEach, lostOneEach, onePage, confirmed] = await Promise.all([
+    listAgent("lost-all", { ...confirming, FAKE_LOSES_LIST: "all" }),
+    listAgent("lost-one", { ...confirming, FAKE_LOSES_LIST: "openbot_browser" }),
+    listAgent("late-receipt", { ...confirming, FAKE_LOSES_LIST: "all", FAKE_LATE_RECEIPT: "1" }),
+    listAgent("lost-each", { ...confirming, FAKE_LOSES_LIST: "all", FAKE_LOSES_EACH: "1" }),
+    listAgent("lost-one-each", { ...confirming, FAKE_LOSES_LIST: "openbot_browser", FAKE_LOSES_EACH: "1" }),
+    listAgent("one-page", { ...confirming, FAKE_ONE_PAGE: "1" }),
+    listAgent("confirmed", confirming),
+  ]);
+  for (const [name, agent, count] of [
+    ["listSentNotReceived", lostAll, 2],
+    ["oneListNotReceived", lostOne, 2],
+    ["listReceivedTooLate", lateReceipt, 2],
+    ["browserListNeverReceived", lostOneEach, 2],
+    ["listsOnePageInTime", onePage, 1],
+    ["listReceived", confirmed, 1],
+  ] as const) {
+    assert.equal(await opens(agent.log), count, `${name}: the session opens ${count} time(s) before the first prompt.`);
+    const turn = await runTurn(agent.listClient, agent.threadId, plain);
+    report.turns[name] = turn;
+    assert.equal(turn.status, "completed", `${name}: the turn completes.`);
+    assert.equal(turn.error, null, `${name}: the turn has no error.`);
+  }
+  assert.equal(await opens(lostEach.log), 4, "A session that loses its lists each time opens again three times.");
+  await assert.rejects(
+    runTurn(lostEach.listClient, lostEach.threadId, plain),
+    (error: Error) =>
+      error.message.includes(sourceText("error.provider.acpToolsNotLoadedBeforeStart", { provider: "Gemini" })),
+    "A message whose tool lists did not arrive does not start.",
+  );
+  assert.ok(
+    (await readJsonl<{ method: string }>(lostEach.log)).every((entry) => entry.method !== "session/prompt"),
+    "The agent does not get a message that it cannot do with OpenBot's tools.",
+  );
+  const recovered = await runTurn(lostEach.listClient, lostEach.threadId, plain);
+  report.turns.listReceivedAfterFailure = recovered;
+  assert.equal(recovered.status, "completed", "The next message opens the session again and has the tools.");
+
+  const silentApp = createServer((request) => {
+    request.resume();
+    request.socket.once("close", () => silentApp.emit("tested"));
+  });
+  await new Promise<void>((ready) => silentApp.listen(0, "127.0.0.1", ready));
+  try {
+    const address = silentApp.address();
+    assert.ok(address && typeof address === "object");
+    const appTested = once(silentApp, "tested", { signal: AbortSignal.timeout(40_000) });
+    const moved = await listAgent(
+      "moved",
+      { ...confirming, FAKE_SLOW_OPEN: "1", FAKE_LOSES_RESUME: "1", FAKE_LATE_RECEIPT: "1" },
+      [httpServer("silent", "silent", `http://127.0.0.1:${address.port}/mcp`)],
+    );
+    const beforeMove = await runTurn(moved.listClient, moved.threadId, plain);
+    assert.equal(beforeMove.status, "completed", "A slow start whose lists arrived in time has the tools.");
+    await appTested;
+    const movedTurn = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listLostInNewProcess = movedTurn;
+    assert.equal(movedTurn.status, "completed", "A chat that loses its lists in a new process opens again.");
+    assert.equal(movedTurn.error, null, "The turn of the moved chat has no error.");
+    const afterMove = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listReceivedAfterMove = afterMove;
+    assert.equal(afterMove.status, "completed", "The next message of the moved chat has the tools.");
+  } finally {
+    silentApp.closeAllConnections();
+    silentApp.close();
+  }
 
   const called = await listAgent("called", { FAKE_OPEN_LIST: "never" });
   const calledTurn = await runTurn(called.listClient, called.threadId, { ...plain, text: "call the tool" });
@@ -764,7 +774,7 @@ try {
       }
     }
   };
-  const checkTwoChats = async () => {
+  const checkSwitchedChats = async () => {
     const waiting = new Set<ServerResponse>();
     const server = createServer((request, response) => {
       request.resume();
@@ -785,9 +795,9 @@ try {
     const address = server.address();
     assert.ok(address && typeof address === "object");
     try {
-      const executable = join(root, "agy-silent-two", "bin", "antigravity");
-      const workspace = join(root, "silent-two");
-      const log = join(root, "silent-two.jsonl");
+      const executable = join(root, "agy-silent-switched", "bin", "antigravity");
+      const workspace = join(root, "silent-switched");
+      const log = join(root, "silent-switched.jsonl");
       await mkdir(workspace, { recursive: true });
       await installFakeAgent(executable, "antigravity-mcp-load-failure", { FAKE_LOG: log, FAKE_VERSION: "1.5.31" });
       const drops: McpServerDrop[] = [];
@@ -808,25 +818,30 @@ try {
         const turn = await runTurn(client, thread, { text: "Reply with OK only.", timeoutMs: 30_000 });
         assert.equal(turn.reply, "OK", "Each chat answers.");
       };
-      const chats = [await startThread(client, { cwd: workspace }), await startThread(client, { cwd: workspace })];
+      const chats: string[] = [];
+      while (chats.length <= CHATS_THAT_STAY_OPEN) chats.push(await startThread(client, { cwd: workspace }));
       for (const chat of chats) await say(chat);
       await tested;
       for (const chat of [...chats, ...chats]) await say(chat);
       repair();
       await answered;
-      for (const chat of chats) await say(chat);
+      for (const chat of chats.slice(0, 2)) await say(chat);
       const requests = await readJsonl<SilentEntry>(log);
-      report.silent = { ...report.silent, "two-chats": { requests, drops } };
-      return { drops, opens: requests.filter((entry) => chats.includes(entry.sessionId) && entry.names) };
+      report.silent = { ...report.silent, "switched-chats": { requests, drops } };
+      return {
+        drops,
+        chats: chats.length,
+        opens: requests.filter((entry) => chats.includes(entry.sessionId) && entry.names),
+      };
     } finally {
       server.closeAllConnections();
       server.close();
     }
   };
-  const [leftOut, working, twoChats] = await Promise.all([
+  const [leftOut, working, switched] = await Promise.all([
     checkSilentServer("left-out", "Reply with OK only."),
     checkSilentServer("working", "start the dev server"),
-    checkTwoChats(),
+    checkSwitchedChats(),
   ]);
   assert.deepEqual(
     leftOut.prompts.map((entry) => entry.waits),
@@ -859,16 +874,23 @@ try {
     "A process that still runs a command of the agent stays.",
   );
   assert.deepEqual(working.drops, [], "No server is left out while a command of the agent runs.");
-  const givenAgain = twoChats.opens.map((entry) => entry.names?.includes("silent"));
-  assert.ok(givenAgain.length >= 6, "A switch between two chats opens a session again.");
-  assert.deepEqual(givenAgain.slice(0, 2), [true, true], "The first start of each chat gets the server.");
+  const givenAgain = switched.opens.map((entry) => entry.names?.includes("silent"));
+  assert.ok(
+    givenAgain.length >= switched.chats * 3,
+    "A switch between more chats than stay open opens a session again.",
+  );
   assert.deepEqual(
-    givenAgain.slice(2, -1).filter(Boolean),
+    givenAgain.slice(0, switched.chats).filter((given) => !given),
+    [],
+    "The first start of each chat gets the server.",
+  );
+  assert.deepEqual(
+    givenAgain.slice(switched.chats, -1).filter(Boolean),
     [],
     "No switch between chats gets the server again while it does not answer.",
   );
   assert.equal(givenAgain.at(-1), true, "The server comes back after it answers.");
-  assert.deepEqual([...new Set(twoChats.drops.map((drop) => drop.name))], ["silent"], "The report names the server.");
+  assert.deepEqual([...new Set(switched.drops.map((drop) => drop.name))], ["silent"], "The report names the server.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

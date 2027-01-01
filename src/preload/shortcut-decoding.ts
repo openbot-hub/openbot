@@ -1,18 +1,18 @@
 import {
   GLOBAL_SHORTCUT_STATUS,
   type GlobalShortcutStatus,
+  isLocalSpeechLanguage,
   isSelectionSpeechId,
-  isSpeechLanguage,
   isSpeechLevel,
   parseSelectionSpeechControls,
   SELECTION_POPUP_GROWTH,
   SELECTION_SPEECH_LIMIT,
   type SelectionPopupState,
   type SelectionSpeechChange,
-  type SelectionSpeechControls,
   type SelectionSpeechKeys,
   type SelectionSpeechRequest,
 } from "@openbot/contracts/ipc";
+import { parsedDecoder } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 
 export function decodeGlobalShortcutStatus(value: unknown): GlobalShortcutStatus {
@@ -20,11 +20,7 @@ export function decodeGlobalShortcutStatus(value: unknown): GlobalShortcutStatus
   throw new Error("Invalid global shortcut status.");
 }
 
-function controls(value: unknown): SelectionSpeechControls {
-  const parsed = parseSelectionSpeechControls(value);
-  if (!parsed) throw new Error("Invalid selection speech controls.");
-  return parsed;
-}
+const controls = parsedDecoder(parseSelectionSpeechControls, "selection speech controls");
 
 export function decodeSelectionSpeechKeys(value: unknown): SelectionSpeechKeys {
   if (!isDynamicRecord(value) || typeof value.elevenlabs !== "boolean" || typeof value.xai !== "boolean")
@@ -73,7 +69,7 @@ export function decodeSelectionSpeech(value: unknown): SelectionSpeechRequest | 
   if (
     !isDynamicRecord(value) ||
     !isSelectionSpeechId(value.id) ||
-    (value.language !== null && !isSpeechLanguage(value.language)) ||
+    (value.language !== null && !isLocalSpeechLanguage(value.language)) ||
     typeof value.text !== "string" ||
     value.text.length > SELECTION_SPEECH_LIMIT ||
     !value.text.trim()

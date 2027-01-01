@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, screen, type WebContents, webContents } from "electron";
@@ -11,10 +10,13 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
   argument,
+  browserToolParams,
   fixturePaths,
+  fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  writeFixtureReport,
 } from "./browser-electron-fixture";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -23,7 +25,7 @@ const pagePreload = argument("page-preload");
 const armPagePreload = argument("arm-page-preload");
 const ARM_SOFTWARE_GPU: [string, string] = ["Google Inc. (Broadcom)", "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)"];
 
-const cases: string[] = [];
+const { cases, currentPhase, phase, recordCases } = fixtureProgress(runId);
 const timings: Record<string, number> = {};
 const sizeSchema = z.object({ outer: z.array(z.number()), inner: z.array(z.number()), visibility: z.string() });
 const chromeSchema = z.object({
@@ -31,6 +33,19 @@ const chromeSchema = z.object({
   types: z.array(z.string()),
   native: z.string(),
   constructs: z.boolean(),
+});
+const userAgentDataSchema = z.object({
+  brands: z.array(z.object({ brand: z.string(), version: z.string() })),
+  mobile: z.boolean(),
+  platform: z.string(),
+  getter: z.string(),
+  method: z.string(),
+  fullBrands: z.array(z.object({ brand: z.string(), version: z.string() })),
+  fullVersion: z.string(),
+  architecture: z.string(),
+  bitness: z.string(),
+  platformVersion: z.string(),
+  formFactors: z.array(z.string()),
 });
 const framesSchema = z.object({ sync: z.string(), syncLoadTimes: z.string(), loaded: z.string(), openbot: z.string() });
 const pageEventSchema = z.object({
@@ -52,11 +67,13 @@ interface ClickValues {
 const values: {
   hiddenTab?: z.infer<typeof sizeSchema>;
   chrome?: z.infer<typeof chromeSchema>;
+  userAgentData?: z.infer<typeof userAgentDataSchema>;
   frames?: z.infer<typeof framesSchema>;
   crossFrame?: string[];
   keys?: Array<Pick<z.infer<typeof pageEventSchema>, "key" | "code" | "keyCode" | "shift">>;
   hiddenClick?: ClickValues;
   shownClick?: ClickValues;
+  passkeys?: Record<string, string>;
   webgl?: {
     real: Array<[string, string] | null>;
     tab: Array<[string, string] | null>;
@@ -68,7 +85,6 @@ if (process.platform === "linux") {
   app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 }
 const THREAD_ID = "fixture-thread";
-const TURN_ID = "fixture-turn";
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>fingerprint</title>
 <input id="field" autocomplete="off"><input id="long" autocomplete="off"><input id="other" autocomplete="off">
@@ -97,6 +113,36 @@ const PRINT_PAGE = `<!doctype html><meta charset="utf-8"><title>print</title>
   view.addEventListener("beforeprint", () => { window.__printEvents += 1; });
   window.__printResults.push(String(view.print()));
 </script>`;
+
+const PASSKEY_REQUESTS = `(async () => {
+  const credential = (transports) => ({ type: "public-key", id: new Uint8Array(16).fill(1), transports });
+  const ask = async (publicKey, { mediation, cancelledFirst = false } = {}) => {
+    const cancel = new AbortController();
+    if (cancelledFirst) cancel.abort();
+    const answer = navigator.credentials
+      .get({ publicKey: { challenge: new Uint8Array(32), ...publicKey }, mediation, signal: cancel.signal })
+      .then(() => "signed in", (error) => error.name);
+    cancel.abort();
+    return answer;
+  };
+  const allow = (...lists) => ({ allowCredentials: lists.map(credential) });
+  return {
+    noList: await ask({}),
+    emptyList: await ask({ allowCredentials: [] }),
+    thisDeviceOrPhone: await ask(allow(["internal", "hybrid"])),
+    missingTransports: await ask(allow(undefined)),
+    emptyTransports: await ask(allow([])),
+    mixedTransports: await ask(allow(["usb", "internal", "hybrid"])),
+    mixedCredentials: await ask(allow(["usb"], ["internal"])),
+    keyAndUnlabelledCredential: await ask(allow(["usb"], undefined)),
+    mixedHints: await ask({ hints: ["security-key", "hybrid"] }),
+    deviceHintFirst: await ask({ hints: ["client-device", "security-key"] }),
+    securityKeys: await ask(allow(["usb"], ["nfc", "ble"])),
+    securityKeyHint: await ask({ hints: ["security-key"] }),
+    autofill: await ask({}, { mediation: "conditional" }),
+    cancelledFirst: await ask({}, { cancelledFirst: true }),
+  };
+})()`;
 
 const LOCATION_PAGE = `<!doctype html><meta charset="utf-8"><title>location</title><button id="locate">Use my location</button>
 <script>
@@ -129,7 +175,7 @@ const server = createServer((request, response) => {
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 let sequence = 0;
-let currentPhase = "entry";
+const toolParams = browserToolParams("fingerprint");
 
 void launchFixture(fixtureRoot, main);
 
@@ -146,18 +192,10 @@ async function main(): Promise<void> {
     });
     const host = browser;
 
+    const request = (tool: string, args: DynamicToolCallParams["arguments"]) =>
+      Effect.runPromise(host.handleDynamicTool(toolParams(tool, args)));
     const call = async (tool: string, args: DynamicToolCallParams["arguments"]): Promise<DynamicToolResult> => {
-      const result = await Effect.runPromise(
-        host.handleDynamicTool({
-          namespace: "openbot_browser",
-          tool,
-          arguments: args,
-          ownerAgentId: "fixture-agent",
-          threadId: THREAD_ID,
-          turnId: TURN_ID,
-          callId: `fingerprint-${++sequence}`,
-        } satisfies DynamicToolCallParams),
-      );
+      const result = await request(tool, args);
       const text = result.contentItems.find((content) => content.type === "inputText");
       assert.equal(result.success, true, text?.type === "inputText" ? text.text : `${tool} failed.`);
       return result;
@@ -191,13 +229,13 @@ async function main(): Promise<void> {
       const [innerWidth = 0, innerHeight = 0] = size.inner;
       assert(outerWidth >= innerWidth, `A hidden tab's outer width ${outerWidth} is below its viewport.`);
       assert(outerHeight > innerHeight, `A hidden tab's outer height ${outerHeight} is not above its viewport.`);
-      recordCase("hidden-tab-outer-size-holds-viewport");
+      recordCases("hidden-tab-outer-size-holds-viewport");
       const display = screen.getPrimaryDisplay().workAreaSize;
       assert.notDeepEqual(size.inner, [1200, 800], "A hidden tab still has the fixed 1200x800 viewport.");
       assert.equal(innerWidth, Math.max(800, display.width), "A hidden tab's width is not the display's width.");
-      recordCase("hidden-tab-viewport-follows-display");
+      recordCases("hidden-tab-viewport-follows-display");
       assert.equal(size.visibility, "visible", "A hidden agent tab tells the page that it is hidden.");
-      recordCase("hidden-tab-is-visible-to-page");
+      recordCases("hidden-tab-is-visible-to-page");
     }
 
     {
@@ -216,7 +254,59 @@ async function main(): Promise<void> {
       assert.deepEqual(chrome.types, ["function", "function", "object", "number"]);
       assert.equal(chrome.native, "function loadTimes() { [native code] }");
       assert.equal(chrome.constructs, false, "chrome.csi can be called with new.");
-      recordCase("window-chrome-matches-chrome");
+      recordCases("window-chrome-matches-chrome");
+
+      const userAgentData = await page(
+        contents,
+        `navigator.userAgentData.getHighEntropyValues([
+          "architecture", "bitness", "platformVersion", "uaFullVersion", "fullVersionList", "formFactors",
+        ]).then((full) => ({
+          brands: navigator.userAgentData.brands,
+          mobile: navigator.userAgentData.mobile,
+          platform: navigator.userAgentData.platform,
+          getter: Object.getOwnPropertyDescriptor(Navigator.prototype, "userAgentData").get.toString(),
+          method: navigator.userAgentData.getHighEntropyValues.toString(),
+          fullBrands: full.fullVersionList,
+          fullVersion: full.uaFullVersion,
+          architecture: full.architecture,
+          bitness: full.bitness,
+          platformVersion: full.platformVersion,
+          formFactors: full.formFactors,
+        }))`,
+        userAgentDataSchema,
+      );
+      values.userAgentData = userAgentData;
+      const platform = process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : "Linux";
+      const architecture = process.arch === "arm64" ? "arm" : process.arch === "x64" ? "x86" : "";
+      assert.equal(userAgentData.mobile, false);
+      assert.equal(userAgentData.platform, platform);
+      assert.equal(
+        userAgentData.brands.some(({ brand }) => brand === "Chromium"),
+        true,
+      );
+      assert.deepEqual(
+        userAgentData.fullBrands.map(({ brand }) => brand),
+        userAgentData.brands.map(({ brand }) => brand),
+      );
+      assert.equal(userAgentData.fullVersion, process.versions.chrome);
+      assert.equal(userAgentData.architecture, architecture);
+      assert.equal(userAgentData.bitness, architecture === "" ? "" : "64");
+      assert.equal(userAgentData.formFactors[0], "Desktop");
+      assert.equal(userAgentData.getter, "function get userAgentData() { [native code] }");
+      assert.equal(userAgentData.method, "function getHighEntropyValues() { [native code] }");
+      recordCases("navigator-user-agent-data-matches-client-hints");
+
+      const insecureUrl = `http://${INSECURE_HOST}:${fixturePort}/plain`;
+      const insecureTab = await runCauseEffect(host.open(insecureUrl, THREAD_ID, "fixture-agent"));
+      const insecureContents = webContents.getAllWebContents().find((item) => item.getURL() === insecureUrl);
+      assert(insecureContents, "Missing insecure fixture contents.");
+      try {
+        assert.equal(await page(insecureContents, "isSecureContext", z.boolean()), false);
+        assert.equal(await page(insecureContents, "typeof navigator.userAgentData", z.string()), "undefined");
+      } finally {
+        await runCauseEffect(host.close(insecureTab.id));
+      }
+      recordCases("insecure-page-has-no-user-agent-data");
 
       const getter = await page(
         contents,
@@ -226,7 +316,7 @@ async function main(): Promise<void> {
       assert.equal(getter, "function get outerWidth() { [native code] }");
       const maskedToString = await page(contents, "Function.prototype.toString.toString()", z.string());
       assert.equal(maskedToString, "function toString() { [native code] }");
-      recordCase("replaced-functions-read-as-native");
+      recordCases("replaced-functions-read-as-native");
 
       const stacks = await page(
         contents,
@@ -240,7 +330,7 @@ async function main(): Promise<void> {
         stacks.every((stack) => stack !== "no error" && !/at Object\.apply \(<anonymous>:\d+/.test(stack)),
         `A replaced function shows its trap in the stack: ${stacks.join(" | ")}`,
       );
-      recordCase("replaced-function-errors-have-native-stacks");
+      recordCases("replaced-function-errors-have-native-stacks");
 
       const cyclic = await page(
         contents,
@@ -265,7 +355,7 @@ async function main(): Promise<void> {
         z.array(z.string()),
       );
       assert.deepEqual(cyclic, Array(4).fill("Cyclic __proto__ value"));
-      recordCase("replaced-functions-refuse-cyclic-prototypes");
+      recordCases("replaced-functions-refuse-cyclic-prototypes");
 
       const readGpu = `(() => ['webgl', 'webgl2'].map((kind) => {
         const gl = document.createElement('canvas').getContext(kind);
@@ -305,7 +395,7 @@ async function main(): Promise<void> {
           assert.deepEqual(tab[index], names, "An agent tab changed the name of a real GPU.");
         }
       });
-      recordCase("software-webgl-names-a-gpu");
+      recordCases("software-webgl-names-a-gpu");
 
       const arm64 = new BrowserWindow({
         show: false,
@@ -326,7 +416,7 @@ async function main(): Promise<void> {
           "An ARM64 tab does not name an ARM GPU for SwiftShader, or changed a real GPU.",
         );
       });
-      recordCase("arm64-software-webgl-names-an-arm-gpu");
+      recordCases("arm64-software-webgl-names-an-arm-gpu");
     }
 
     {
@@ -372,7 +462,7 @@ async function main(): Promise<void> {
       const blocked = await openLocation(`${origin}/location`);
       const unanswered = { first: "prompt", now: "prompt", disabled: false, answers: [] };
       assert.deepEqual(await page(blocked.contents, readLocation, locationSchema), unanswered);
-      recordCase("unanswered-location-reads-prompt");
+      recordCases("unanswered-location-reads-prompt");
       const requestId = await askLocation(blocked);
       assert.deepEqual(await page(blocked.contents, readLocation, locationSchema), unanswered);
       assert.equal(
@@ -386,11 +476,11 @@ async function main(): Promise<void> {
         3,
       );
       assert.equal((await page(blocked.contents, readLocation, locationSchema)).now, "prompt");
-      recordCase("location-timeout-keeps-prompt");
+      recordCases("location-timeout-keeps-prompt");
       await runCauseEffect(host.answerPermission({ tabId: blocked.tabId, requestId, allow: false }));
       assert.equal(await nextAnswer(blocked.contents), "error 1");
       assert.equal((await page(blocked.contents, readLocation, locationSchema)).now, "denied");
-      recordCase("blocked-location-reads-denied");
+      recordCases("blocked-location-reads-denied");
 
       const reloaded = new Promise<void>((resolve) => blocked.contents.once("did-finish-load", () => resolve()));
       blocked.contents.reload();
@@ -400,7 +490,7 @@ async function main(): Promise<void> {
       assert.equal(await nextAnswer(blocked.contents), "error 1");
       assert.equal(question(blocked.tabId), undefined, "A blocked site asked the person again.");
       assert.equal((await page(blocked.contents, readLocation, locationSchema)).now, "denied");
-      recordCase("blocked-location-is-refused-again-after-reload");
+      recordCases("blocked-location-is-refused-again-after-reload");
 
       const allowed = await openLocation(`http://localhost:${fixturePort}/location`);
       const location = { latitude: 52.5, longitude: 13.4, accuracyMeters: 50 };
@@ -414,7 +504,7 @@ async function main(): Promise<void> {
       );
       assert.equal(await nextAnswer(allowed.contents), "latitude 52.5");
       assert.equal((await page(allowed.contents, readLocation, locationSchema)).now, "granted");
-      recordCase("allowed-location-reads-granted");
+      recordCases("allowed-location-reads-granted");
 
       const framed = await openLocation(`${origin}/location-frames`);
       const states: Record<string, string> = {};
@@ -426,12 +516,12 @@ async function main(): Promise<void> {
           );
       }
       assert.deepEqual(states, { permitted: "prompt", refused: "denied" });
-      recordCase("frame-with-no-location-permission-reads-denied");
+      recordCases("frame-with-no-location-permission-reads-denied");
 
       const insecure = await openLocation(`http://${INSECURE_HOST}:${fixturePort}/location`);
       assert.equal(await page(insecure.contents, "isSecureContext", z.boolean()), false);
       assert.equal((await page(insecure.contents, readLocation, locationSchema)).now, "denied");
-      recordCase("insecure-page-location-reads-denied");
+      recordCases("insecure-page-location-reads-denied");
 
       assert.deepEqual(
         await page(
@@ -453,7 +543,7 @@ async function main(): Promise<void> {
         ),
         "denied",
       );
-      recordCase("location-functions-read-native-and-camera-stays-denied");
+      recordCases("location-functions-read-native-and-camera-stays-denied");
       for (const tab of [blocked, allowed, framed, insecure]) await runCauseEffect(host.close(tab.tabId));
     }
 
@@ -551,21 +641,21 @@ async function main(): Promise<void> {
           "function create() { [native code] }",
         );
       }
-      recordCase("background-passkey-creation-is-refused-at-once-and-a-normal-one-works");
+      recordCases("background-passkey-creation-is-refused-at-once-and-a-normal-one-works");
 
       await loadAs(windowsUserAgent);
       assert.deepEqual(await autofillThenSelect("window"), held);
-      recordCase("windows-passkey-autofill-waits-and-a-selected-passkey-signs-in");
+      recordCases("windows-passkey-autofill-waits-and-a-selected-passkey-signs-in");
       assert.deepEqual(
         await autofillThenSelect("document.body.appendChild(document.createElement('iframe')).contentWindow"),
         held,
       );
-      recordCase("windows-passkey-autofill-in-a-blank-frame-waits");
+      recordCases("windows-passkey-autofill-in-a-blank-frame-waits");
       assert.equal(
         await answer('{ mediation: "conditional", signal: AbortSignal.abort(new DOMException("", "DataError")) }'),
         "DataError",
       );
-      recordCase("windows-stopped-passkey-autofill-fails-with-the-reason-of-the-page");
+      recordCases("windows-stopped-passkey-autofill-fails-with-the-reason-of-the-page");
       assert.equal(
         await page(passkeys, "navigator.credentials.get.toString()", z.string()),
         "function get() { [native code] }",
@@ -573,8 +663,79 @@ async function main(): Promise<void> {
 
       await loadAs(macUserAgent);
       assert.equal(await answer("{}"), "NotAllowedError");
-      recordCase("mac-passkey-request-is-refused-at-once");
+      recordCases("mac-passkey-request-is-refused-at-once");
       passkeys.debugger.detach();
+      await runCauseEffect(host.close(tab.id));
+    }
+
+    if (process.platform !== "win32") {
+      const url = `http://localhost:${fixturePort}/passkey-wait`;
+      const tab = await runCauseEffect(host.open(url, THREAD_ID, "fixture-agent"));
+      const waiting = webContents.getAllWebContents().find((item) => item.getURL() === url);
+      assert(waiting, "Missing the passkey wait page.");
+      const waitSchema = z.object({ answer: z.string(), waitedMs: z.number() });
+      const waits = await page(
+        waiting,
+        `(async () => {
+          const frame = document.body.appendChild(document.createElement("iframe")).contentWindow;
+          const wait = async (request) => {
+            const started = performance.now();
+            const answer = await request.then((credential) => credential.type, (error) => error.name);
+            return { answer, waitedMs: performance.now() - started };
+          };
+          const key = { type: "public-key", id: new Uint8Array(16).fill(1), transports: ["usb"] };
+          const [signIn, creation] = await Promise.all([
+            wait(navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [key] } })),
+            wait(frame.navigator.credentials.create({ publicKey: {
+              challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+              user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            } })),
+          ]);
+          return { signIn, creation };
+        })()`,
+        z.object({ signIn: waitSchema, creation: waitSchema }),
+      );
+      for (const { answer, waitedMs } of Object.values(waits)) {
+        assert.equal(answer, "NotAllowedError");
+        assert(waitedMs > 29_000 && waitedMs < 45_000, `The passkey request ended after ${waitedMs} ms.`);
+      }
+      recordCases("unanswered-passkey-requests-end-after-30-seconds");
+
+      waiting.debugger.attach("1.3");
+      await waiting.debugger.sendCommand("WebAuthn.enable");
+      await waiting.debugger.sendCommand("WebAuthn.addVirtualAuthenticator", {
+        options: { protocol: "ctap2", transport: "usb", automaticPresenceSimulation: true },
+      });
+      const keyAnswers = await page(
+        waiting,
+        `(async () => {
+          const created = await navigator.credentials.create(Object.freeze({ publicKey: {
+            challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+            user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          }, signal: new AbortController().signal }));
+          const key = { type: "public-key", id: created.rawId, transports: ["usb"] };
+          const ask = (options) => navigator.credentials
+            .get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [key] }, ...options })
+            .then((credential) => credential.type, (error) => error.name);
+          return {
+            created: created.type,
+            signedIn: await ask({}),
+            stoppedByPage: await ask({ signal: AbortSignal.abort(new DOMException("", "DataError")) }),
+            wrongSignal: await ask({ signal: null }),
+          };
+        })()`,
+        z.record(z.string(), z.string()),
+      );
+      assert.deepEqual(keyAnswers, {
+        created: "public-key",
+        signedIn: "public-key",
+        stoppedByPage: "DataError",
+        wrongSignal: "TypeError",
+      });
+      recordCases("security-key-answers-before-the-passkey-limit");
+      waiting.debugger.detach();
       await runCauseEffect(host.close(tab.id));
     }
 
@@ -599,26 +760,44 @@ async function main(): Promise<void> {
         0,
         "The agent's evaluate lets DevTools read the page's console arguments.",
       );
-      recordCase("agent-evaluate-leaves-console-unread");
+      recordCases("agent-evaluate-leaves-console-unread");
 
-      const failed = await Effect.runPromise(
-        host.handleDynamicTool({
-          namespace: "openbot_browser",
-          tool: "evaluate",
-          arguments: { tabId, expression: "(() => { throw new Error('page failure') })()" },
-          ownerAgentId: "fixture-agent",
-          threadId: THREAD_ID,
-          turnId: TURN_ID,
-          callId: `fingerprint-${++sequence}`,
-        } satisfies DynamicToolCallParams),
-      );
+      const failed = await request("evaluate", { tabId, expression: "(() => { throw new Error('page failure') })()" });
       const failure = failed.contentItems.find((content) => content.type === "inputText");
       assert.equal(failed.success, false, "A page error in evaluate was reported as a success.");
       assert(
         failure?.type === "inputText" && failure.text.includes("page failure"),
         "The evaluate error does not hold the page's message.",
       );
-      recordCase("agent-evaluate-reports-page-errors");
+      recordCases("agent-evaluate-reports-page-errors");
+    }
+
+    {
+      const passkeyTab = await runCauseEffect(
+        host.open(`http://localhost:${fixturePort}/passkey`, THREAD_ID, "fixture-agent"),
+      );
+      const passkeyContents = webContents.getAllWebContents().find((item) => item.getURL() === passkeyTab.url);
+      assert(passkeyContents, "Missing passkey contents.");
+      const answers = await page(passkeyContents, PASSKEY_REQUESTS, z.record(z.string(), z.string()));
+      values.passkeys = answers;
+      const refused = process.platform === "win32" ? "AbortError" : "NotAllowedError";
+      assert.deepEqual(answers, {
+        noList: refused,
+        emptyList: refused,
+        thisDeviceOrPhone: refused,
+        missingTransports: refused,
+        emptyTransports: refused,
+        mixedTransports: refused,
+        mixedCredentials: refused,
+        keyAndUnlabelledCredential: refused,
+        mixedHints: refused,
+        deviceHintFirst: refused,
+        securityKeys: "AbortError",
+        securityKeyHint: "AbortError",
+        autofill: "AbortError",
+        cancelledFirst: "AbortError",
+      });
+      recordCases("passkey-requests-wait-only-for-a-security-key");
     }
 
     {
@@ -633,7 +812,7 @@ async function main(): Promise<void> {
       assert.equal(printed.events, 0, "A page in an agent tab started to print.");
       assert.deepEqual(printed.results, Array(3).fill("undefined"));
       assert.equal(printed.native, "function print() { [native code] }");
-      recordCase("agent-tab-refuses-page-print");
+      recordCases("agent-tab-refuses-page-print");
       await runCauseEffect(host.close(printTab.id));
     }
 
@@ -664,9 +843,9 @@ async function main(): Promise<void> {
       assert.equal(frames.sync, "object", "A new srcdoc frame has no window.chrome.");
       assert.equal(frames.syncLoadTimes, "function");
       assert.equal(frames.loaded, "function", "The preload did not run in a loaded frame.");
-      recordCase("frame-window-chrome-matches-chrome");
+      recordCases("frame-window-chrome-matches-chrome");
       assert.equal(frames.openbot, "undefinedundefined", "The tab page can reach window.openbot or require.");
-      recordCase("page-has-no-openbot-bridge");
+      recordCases("page-has-no-openbot-bridge");
 
       const crossFrame = await page(
         contents,
@@ -697,7 +876,7 @@ async function main(): Promise<void> {
         "function get outerWidth() { [native code] }",
         "function toString() { [native code] }",
       ]);
-      recordCase("frames-read-each-others-functions-as-native");
+      recordCases("frames-read-each-others-functions-as-native");
     }
 
     {
@@ -717,7 +896,7 @@ async function main(): Promise<void> {
       assert.equal(keys[0]?.shift, true, "An upper-case letter was typed without Shift.");
       assert.equal(keys[0]?.code, "KeyH");
       assert.equal(keys.at(-1)?.code, "Digit1");
-      recordCase("short-text-types-key-events");
+      recordCases("short-text-types-key-events");
 
       const long = "a".repeat(200);
       const longStarted = performance.now();
@@ -729,12 +908,12 @@ async function main(): Promise<void> {
         0,
         "Long text was typed key by key.",
       );
-      recordCase("long-text-is-inserted");
+      recordCases("long-text-is-inserted");
 
       const mixed = "zażółć ok";
       await call("type", { tabId, target: { kind: "css", selector: "#other" }, text: mixed });
       assert.equal(await page(contents, "document.getElementById('other').value", z.string()), mixed);
-      recordCase("text-with-no-us-key-is-inserted");
+      recordCases("text-with-no-us-key-is-inserted");
 
       await takeEvents(contents);
       const code = "if (x) {";
@@ -745,7 +924,7 @@ async function main(): Promise<void> {
         0,
         "Text with an opening bracket was typed key by key.",
       );
-      recordCase("text-that-editors-complete-is-inserted");
+      recordCases("text-that-editors-complete-is-inserted");
     }
 
     const click = async () => {
@@ -769,7 +948,7 @@ async function main(): Promise<void> {
       const hidden = await click();
       timings.hiddenClickMs = hidden.elapsed;
       values.hiddenClick = { moves: hidden.moves.length, holdMs: hidden.holdMs };
-      recordCase("hidden-tab-click-lands-and-holds");
+      recordCases("hidden-tab-click-lands-and-holds");
     }
 
     {
@@ -782,7 +961,7 @@ async function main(): Promise<void> {
       values.shownClick = { moves: shown.moves.length, holdMs: shown.holdMs };
       assert(shown.moves.length >= 3, `The pointer moved in ${shown.moves.length} events, not along a path.`);
       assert(new Set(shown.moves.map((move) => `${move.x},${move.y}`)).size >= 3, "The pointer path has no length.");
-      recordCase("shown-tab-click-moves-along-path");
+      recordCases("shown-tab-click-moves-along-path");
     }
 
     await writeReport("passed");
@@ -796,35 +975,19 @@ async function main(): Promise<void> {
   }
 }
 
-function phase(name: string): void {
-  currentPhase = name;
-}
-
-function recordCase(name: string): void {
-  cases.push(name);
-}
-
 async function writeReport(status: "passed" | "failed", reason?: string): Promise<void> {
-  await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(
-    reportPath,
-    `${JSON.stringify(
-      {
-        status,
-        runId,
-        sourceSha: argument("source-sha"),
-        harnessRuntime: argument("harness-runtime"),
-        bunVersion: argument("bun-version"),
-        electron: process.versions.electron,
-        platform: process.platform,
-        phase: currentPhase,
-        cases,
-        timings,
-        values,
-        ...(reason === undefined ? {} : { reason: redactText(reason) }),
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  await writeFixtureReport(reportPath, {
+    status,
+    runId,
+    sourceSha: argument("source-sha"),
+    harnessRuntime: argument("harness-runtime"),
+    bunVersion: argument("bun-version"),
+    electron: process.versions.electron,
+    platform: process.platform,
+    phase: currentPhase(),
+    cases,
+    timings,
+    values,
+    ...(reason === undefined ? {} : { reason: redactText(reason) }),
+  });
 }

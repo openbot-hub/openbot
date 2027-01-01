@@ -64,20 +64,23 @@ export function isIncomingAgentMessage(message: AgentMessage): boolean {
 export function latestIncomingConversationMessage<
   Message extends { author: ConversationMessageAuthor; itemType?: string | undefined },
 >(messages: readonly Message[]): Message | undefined {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message && isIncomingConversationMessage(message)) return message;
-  }
-  return undefined;
+  return messages.findLast(isIncomingConversationMessage);
 }
 
 export function latestVisibleAgentMessageId(messages: readonly AgentMessage[] | undefined): string | null {
-  if (!messages) return null;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message && isIncomingAgentMessage(message)) return message.id;
-  }
-  return null;
+  return messages?.findLast(isIncomingAgentMessage)?.id ?? null;
+}
+
+export function onlyUnreadReplyIsInProgress(
+  unreadCount: number,
+  firstUnreadMessageId: string | null | undefined,
+  messages: readonly AgentMessage[],
+): boolean {
+  if (unreadCount !== 1 || !firstUnreadMessageId) return false;
+  const message = messages.findLast(
+    ({ id, itemIds }) => id === firstUnreadMessageId || itemIds?.includes(firstUnreadMessageId),
+  );
+  return message !== undefined && (message.streaming === true || message.itemType === "commentary");
 }
 
 export function readStateForMessages(
@@ -92,6 +95,16 @@ export function readStateForMessages(
     ...state,
     unreadCount: unread.length,
     firstUnreadMessageId: unread[0]?.id ?? null,
+  };
+}
+
+export function withUnreadMessages(state: ConversationReadState, messageIds: readonly string[]): ConversationReadState {
+  const [first] = messageIds;
+  if (first === undefined) return state;
+  return {
+    ...state,
+    unreadCount: state.unreadCount + messageIds.length,
+    firstUnreadMessageId: state.firstUnreadMessageId ?? first,
   };
 }
 
@@ -167,8 +180,7 @@ export function markedUnreadState<Message extends { id: string }>(
   };
 }
 
-export function retainedAutoReadState(entry: AgentAutoReadEntry | undefined): ConversationReadState | null {
-  if (!entry) return null;
+export function retainedAutoReadState(entry: AgentAutoReadEntry): ConversationReadState | null {
   return entry.status === "succeeded" ? entry.state : entry.optimisticState;
 }
 

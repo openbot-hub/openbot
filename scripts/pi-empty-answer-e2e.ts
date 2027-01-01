@@ -1,5 +1,4 @@
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,13 +6,11 @@ import { AGENT_PROVIDERS, agentProviderDescriptor, TURN_FAILURE_NOTICE_ITEM_TYPE
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { AgentCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import { completeLines } from "./complete-lines";
-import { installFakeAgent } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { createPiCases, type PiCaseResult } from "./pi-case-runner";
+import { AgentStandIn } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser, installFakeAgent, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-empty-answer-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-empty-answer-"));
@@ -46,117 +43,8 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class OpenRouterStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = PROVIDER;
-  readonly contextCompaction = "request";
-  readonly #real: AgentClient;
-
-  constructor(cli: AgentCliInfo) {
-    super();
-    this.#real = requireProviderDriver(PROVIDER).createClient(cli, 10_000, {
-      apiKey: () => "fake-key",
-      customProviders: () => [],
-      mcpServers: () => [],
-    });
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: PROVIDER, email: null } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() =>
-          decoder({
-            data: [
-              { model: MODEL, displayName: "Fake empty" },
-              { model: BACKUP_MODEL, displayName: "Fake backup" },
-            ],
-          }),
-        );
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(method: string, params?: unknown): void {
-    this.#real.notify(method, params);
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-interface CaseResult {
-  status: string | null;
-  runs: number;
-  errors: string[];
-  lastAnswer: string | null;
-  steps: (string | undefined)[];
-}
-
 const report: {
-  cases: Record<string, CaseResult>;
+  cases: Record<string, PiCaseResult>;
   failureNotices: { stored: string[]; history: string[]; afterRestart: string[] };
   storedNoUpdateCalls: Record<string, boolean>;
   guardrail: Record<string, { status: string; error: string | null }>;
@@ -174,17 +62,12 @@ const report: {
   failures: [],
 };
 
-const promptEntries = (): { text: string; sessionFile: string; model: string }[] =>
-  existsSync(logPath)
-    ? completeLines(readFileSync(logPath, "utf8"))
-        .filter(Boolean)
-        .flatMap((line) => {
-          const entry = JSON.parse(line);
-          return entry.event === "prompt" && typeof entry.text === "string"
-            ? [{ text: entry.text, sessionFile: String(entry.sessionFile), model: String(entry.model) }]
-            : [];
-        })
-    : [];
+const promptEntries = () =>
+  readJsonLines<{ event: string; text?: string; sessionFile?: string; model?: string }>(logPath).flatMap((entry) =>
+    entry.event === "prompt" && typeof entry.text === "string"
+      ? [{ text: entry.text, sessionFile: String(entry.sessionFile), model: String(entry.model) }]
+      : [],
+  );
 const prompts = (): string[] => promptEntries().map((entry) => entry.text);
 
 const database = new OpenBotDatabase(userData);
@@ -193,18 +76,23 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: PROVIDER,
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== PROVIDER),
-  clientFactory: (_provider, cli) => new OpenRouterStandIn(cli),
+  clientFactory: (_provider, cli) =>
+    new AgentStandIn(
+      requireProviderDriver(PROVIDER).createClient(cli, 10_000, {
+        apiKey: () => "fake-key",
+        customProviders: () => [],
+        mcpServers: () => [],
+      }),
+      [
+        { model: MODEL, displayName: "Fake empty" },
+        { model: BACKUP_MODEL, displayName: "Fake backup" },
+      ],
+    ),
   cacheExpiryCompaction: () => false,
 });
-const errors: { agentId: string | null; message: string }[] = [];
-agents.on("event", (event) => {
-  if (event.type === "error") errors.push({ agentId: event.agentId ?? null, message: event.message });
-});
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
 try {
   await runCauseEffect(agents.initialize());
@@ -219,84 +107,60 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", () => prompts().length > 0 && idle(agent.id));
+  await waitForProvider("the first turn to end", () => prompts().length > 0 && isIdle(agents, agent.id));
   const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
   if (!threadId) throw new Error("The agent has no chat thread.");
 
   const saveReaction = async (text: string) => {
-    const running = await waitFor(`the message "${text}" to run`, () =>
+    const running = await waitForProvider(`the message "${text}" to run`, () =>
       agents.listQueue(agent.id).deliveries.find((item) => item.text === text && item.status === "running"),
     );
     await runCauseEffect(mailbox.setReaction(agent.id, running.id, { kind: "agent", agentId: agent.id }, "👍"));
     writeFileSync(join(root, "reaction-saved"), "");
   };
-  const runCase = async (text: string): Promise<CaseResult> => {
-    const errorsBefore = errors.length;
-    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
-    if (text.startsWith("REACT-WITH")) await saveReaction(text);
-    const delivery = await waitFor(`the message "${text}" to settle`, () => {
-      const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
-      return found && ["completed", "failed", "interrupted", "cancelled"].includes(found.status) && idle(agent.id)
-        ? found
-        : null;
-    });
-    const shown = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
-    const turnStart = shown.findLastIndex((message) => message.author === "user" && message.text === text);
-    const turnId = shown.slice(turnStart + 1).find((message) => message.turnId)?.turnId;
-    const answer = shown
-      .slice(turnStart + 1)
-      .findLast(
-        (message) => message.author === "assistant" && message.itemType !== "commentary" && message.text.trim() !== "",
-      );
-    const result: CaseResult = {
-      status: delivery.status,
-      runs: prompts().filter((prompt) => prompt.includes(text)).length,
-      errors: errors
-        .slice(errorsBefore)
-        .filter((error) => error.agentId === agent.id)
-        .map((error) => error.message),
-      lastAnswer: answer?.text ?? null,
-      steps: (turnId ? database.readTurnTrace(threadId, turnId)?.steps : undefined)?.map((step) => step.text) ?? [],
-    };
-    report.cases[text] = result;
-    return result;
-  };
-  const expect = (
-    label: string,
-    result: CaseResult,
-    status: string,
-    expectedErrors: string[],
-    lastAnswer: string | null = null,
-  ) => {
-    if (result.status !== status)
-      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
-    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
-      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
-    if (result.lastAnswer !== lastAnswer)
-      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
-  };
+  const { runCase, expectAnswer } = createPiCases({
+    agents,
+    database,
+    agentId: agent.id,
+    threadId,
+    prompts,
+    report,
+    afterSend: async (text) => {
+      if (text.startsWith("REACT-WITH")) await saveReaction(text);
+    },
+  });
 
-  expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
+  expectAnswer("an answer", await runCase("PLAIN"), "completed", [], "Done.");
   const piOpenBot = `mcp__${piMcpServerName("local", "openbot")}`;
   const userServer = `mcp__${piMcpServerName("external", "chat")}`;
   const reactionTool = "react_to_user_message";
-  expect("only a reaction", await runCase(`REACT-WITH ${piOpenBot}__${reactionTool}`), "completed", []);
-  expect("only a reaction through tool_call", await runCase(`REACT-WITH ${piOpenBot}__tool_call`), "completed", []);
-  expect(
+  expectAnswer("only a reaction", await runCase(`REACT-WITH ${piOpenBot}__${reactionTool}`), "completed", []);
+  expectAnswer(
+    "only a reaction through tool_call",
+    await runCase(`REACT-WITH ${piOpenBot}__tool_call`),
+    "completed",
+    [],
+  );
+  expectAnswer(
     "a note and then a reaction",
     await runCase(`REACT-WITH ${piOpenBot}__${reactionTool} NOTE-FIRST`),
     "completed",
     [],
     "Enjoy your day.",
   );
-  expect("a tool of a user's server", await runCase(`REACT-WITH ${userServer}__${reactionTool}`), "completed", [
+  expectAnswer("a tool of a user's server", await runCase(`REACT-WITH ${userServer}__${reactionTool}`), "completed", [
     NO_ANSWER_AFTER_STEPS,
   ]);
   const memorySearch = await runCase(`ANSWER-AFTER ${piOpenBot}__search_memories`);
-  expect("an answer after a memory search", memorySearch, "completed", [], "Done.");
+  expectAnswer("an answer after a memory search", memorySearch, "completed", [], "Done.");
   if (!memorySearch.steps.includes(sourceText("status.agent.memoriesSearching")))
     report.failures.push(`a memory search: the steps are ${JSON.stringify(memorySearch.steps)}.`);
+  expectAnswer(
+    "only a reaction in a full session",
+    await runCase(`REACT-WITH ${piOpenBot}__${reactionTool} IN-FULL-CHAT`),
+    "completed",
+    [],
+  );
   for (const [tool, recognized] of [
     [`${piOpenBot}__routine_no_update`, true],
     [`${userServer}__routine_no_update`, false],
@@ -305,34 +169,26 @@ try {
     report.storedNoUpdateCalls[tool] = stored;
     if (stored !== recognized) report.failures.push(`a stored ${tool} call: recognized is ${stored}.`);
   }
-  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
-  expect("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER]);
-  expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
-  expect("a command that Pi handles", await runCase("/reload"), "completed", []);
-  const unreadBody = await runCase("UNREAD-BODY");
+  expectAnswer("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expectAnswer("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER], null, 2);
+  expectAnswer("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
+  expectAnswer("a command that Pi handles", await runCase("/reload"), "completed", []);
+  expectAnswer("an unread request body", await runCase("UNREAD-BODY"), "completed", [], "Done.", 2);
   const unreadBodySessions = promptEntries()
     .filter((entry) => entry.text.includes("UNREAD-BODY"))
     .map((entry) => entry.sessionFile);
-  if (unreadBody.status !== "completed")
-    report.failures.push(`an unread request body: the message ended as ${unreadBody.status}, not completed.`);
-  if (unreadBody.runs !== 2)
-    report.failures.push(`an unread request body: the message ran ${unreadBody.runs} times, not twice.`);
   if (new Set(unreadBodySessions).size !== 2)
     report.failures.push(`an unread request body: the retry used sessions ${JSON.stringify(unreadBodySessions)}.`);
-  if (unreadBody.errors.length > 0)
-    report.failures.push(`an unread request body: errors ${JSON.stringify(unreadBody.errors)}.`);
-  if (unreadBody.lastAnswer !== "Done.")
-    report.failures.push(`an unread request body: the last answer is ${JSON.stringify(unreadBody.lastAnswer)}.`);
 
   const keyLimit = sourceText("error.provider.openrouterKeyLimit");
   const temporaryLimit = sourceText("error.provider.openrouterInFlightBudget");
   const creditLimit = sourceText("error.provider.openrouterCreditLimit");
-  expect("a key limit", await runCase("KEY-CAP"), "failed", [keyLimit]);
-  expect("a key limit with a token count", await runCase("KEY-METADATA"), "failed", [keyLimit]);
-  expect("a temporary limit", await runCase("TEMPORARY-BUDGET"), "failed", [temporaryLimit]);
-  expect("an unspecified limit", await runCase("UNKNOWN-BUDGET"), "failed", [creditLimit]);
-  expect("a reply that costs too much", await runCase("REPLY-COST"), "failed", [creditLimit]);
-  expect("an answer after a refusal", await runCase("RECOVERED"), "completed", [], "Done.");
+  expectAnswer("a key limit", await runCase("KEY-CAP"), "failed", [keyLimit]);
+  expectAnswer("a key limit with a token count", await runCase("KEY-METADATA"), "failed", [keyLimit]);
+  expectAnswer("a temporary limit", await runCase("TEMPORARY-BUDGET"), "failed", [temporaryLimit]);
+  expectAnswer("an unspecified limit", await runCase("UNKNOWN-BUDGET"), "failed", [creditLimit]);
+  expectAnswer("a reply that costs too much", await runCase("REPLY-COST"), "failed", [creditLimit]);
+  expectAnswer("an answer after a refusal", await runCase("RECOVERED"), "completed", [], "Done.");
 
   const failureNotices = (messages: readonly { itemType?: string | undefined; text: string }[]) =>
     messages.filter((message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE).map((message) => message.text);
@@ -362,6 +218,16 @@ try {
         : [],
     );
 
+  for (const text of ["LARGE-BODY-400", "LARGE-BODY-413"]) {
+    const label = `a request body over the size limit (${text})`;
+    expectAnswer(label, await runCase(text), "completed", [], "Done.", 2);
+    const sessions = promptEntries()
+      .filter((entry) => entry.text.includes(text))
+      .map((entry) => entry.sessionFile);
+    if (new Set(sessions).size !== 2)
+      report.failures.push(`${label}: the retry used sessions ${JSON.stringify(sessions)}.`);
+  }
+
   const tooLarge = sourceText("error.provider.requestTooLarge", { provider: DISPLAY_NAME });
   for (const [text, status, expectedErrors, lastAnswer] of [
     ["TOO-LONG-AFTER-STEP", "completed", [], "Done."],
@@ -369,16 +235,10 @@ try {
     ["TOO-LONG-NO-ROOM", "completed", [], "Done."],
   ] as const) {
     const label = `a refusal after a step (${text})`;
-    const result = await runCase(text);
+    expectAnswer(label, await runCase(text), status, expectedErrors, lastAnswer, 2);
     const runs = promptEntries().filter((entry) => entry.text.includes(text));
     const continued = runs[1]?.text ?? "";
-    if (result.status !== status)
-      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
-      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}.`);
-    if (result.lastAnswer !== lastAnswer)
-      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
-    if (runs.length !== 2 || new Set(runs.map((entry) => entry.sessionFile)).size !== 2)
+    if (new Set(runs.map((entry) => entry.sessionFile)).size !== 2)
       report.failures.push(`${label}: it ran in ${JSON.stringify(runs.map((entry) => entry.sessionFile))}.`);
     if (!continued.includes("Continue the unfinished task below.") || !/\(completed\)/u.test(continued))
       report.failures.push(`${label}: the new session did not get the completed step.`);
@@ -390,24 +250,55 @@ try {
     ["STOPPED", "completed", [], "Done.", 2],
     ["RETRIED", "completed", [], "Done.", 2],
     ["AGAIN", "failed", [NO_ANSWER], null, 2],
-    ["BUSY", "failed", [NO_ANSWER], null, 1],
+    ["BUSY", "completed", [], "Done.", 2],
     ["ANSWERED", "completed", [], "Done.", 1],
     ["STEPSTOPPED", "completed", [NO_ANSWER_AFTER_STEPS], null, 1],
+    ["STEPOVERFLOWSTOPPED", "completed", [], "Done.", 2],
+    ["STEPTRUNCATED", "completed", [], "Done.", 2],
   ] as const) {
     const text = `FULL-SESSION-${name}`;
     const label = `a full session with no model error (${name})`;
-    const result = await runCase(text);
+    expectAnswer(label, await runCase(text), status, expectedErrors, lastAnswer, runs);
     const sent = promptEntries().filter((entry) => entry.text.includes(text));
-    if (result.status !== status)
-      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
-      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}.`);
-    if (result.lastAnswer !== lastAnswer)
-      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
-    if (sent.length !== runs || new Set(sent.map((entry) => entry.sessionFile)).size !== runs)
+    if (new Set(sent.map((entry) => entry.sessionFile)).size !== (name === "BUSY" ? 1 : runs))
       report.failures.push(`${label}: it ran in ${JSON.stringify(sent.map((entry) => entry.sessionFile))}.`);
-    if (name === "STEP" && !/\(completed\)/u.test(sent[1]?.text ?? ""))
+    if (name.startsWith("STEP") && runs === 2 && !/\(completed\)/u.test(sent[1]?.text ?? ""))
       report.failures.push(`${label}: the new session did not get the completed step.`);
+  }
+
+  const thread = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "PLAIN thread" }));
+  await waitForProvider("the thread to end", () => isIdle(agents, agent.id));
+  for (const [name, status, runs] of [
+    ["UPDATEONCE", "completed", 2],
+    ["UPDATEBUSY", "failed", 1],
+  ] as const) {
+    const text = `FULL-SESSION-${name}`;
+    const label = `an informational update in a full session (${name})`;
+    const { messageId } = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        taskId: thread.id,
+        recipientAgentIds: [agent.id],
+        text,
+        expectsReply: false,
+        replyToMessageId: null,
+        idempotencyKey: `message-task:${name}`,
+      }),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "PLAIN" }));
+    const deliveryId = mailbox.deliveryForKey(`message-task:${name}`)?.delivery.id;
+    if (!deliveryId) throw new Error(`${label}: ${messageId} has no delivery.`);
+    const delivery = await waitForProvider(`${label} to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && isIdle(agents, agent.id) ? found : null;
+    });
+    const sessions = promptEntries()
+      .filter((entry) => entry.text.includes(text))
+      .map((entry) => entry.sessionFile);
+    if (delivery.status !== status || sessions.length !== runs || new Set(sessions).size !== runs)
+      report.failures.push(`${label}: ${delivery.status} with ${delivery.error} after ${sessions.length} runs.`);
+    if (status === "failed" && !delivery.error?.includes(NO_ANSWER))
+      report.failures.push(`${label}: the reason is ${delivery.error}.`);
   }
 
   const guarded = await runCauseEffect(
@@ -421,16 +312,16 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first guarded turn to end", () => idle(guarded.id));
+  await waitForProvider("the first guarded turn to end", () => isIdle(agents, guarded.id));
   const guardedCase = async (label: string, text: string, status: string, error: string | null, taskId?: string) => {
     const receipt = await runCauseEffect(
       agents.sendMessage({ agentId: guarded.id, text, ...(taskId ? { taskId } : {}) }),
     );
     const deliveryId = receipt.deliveries[0]?.id;
     if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
-    const delivery = await waitFor(`the message "${text}" to settle`, () => {
+    const delivery = await waitForProvider(`the message "${text}" to settle`, () => {
       const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return found && ["completed", "failed"].includes(found.status) && idle(guarded.id) ? found : null;
+      return found && ["completed", "failed"].includes(found.status) && isIdle(agents, guarded.id) ? found : null;
     });
     report.guardrail[label] = { status: delivery.status, error: delivery.error };
     if (delivery.status !== status || delivery.error !== error)
@@ -460,6 +351,26 @@ try {
       `REFUSAL-400 ${Buffer.from(refusal).toString("base64url")}`,
       "failed",
       refusedText,
+    );
+  const serviceText = sourceText("error.provider.modelServiceFailure", { provider: DISPLAY_NAME });
+  for (const failure of ["550 status code (no body)", '503: {"message":"Model overloaded"}'])
+    await guardedCase(
+      `a service failure: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      serviceText,
+    );
+  const contextFull = '{"code":500,"message":"Context size has been exceeded.","type":"server_error"}';
+  for (const failure of [
+    "Context size has been exceeded.",
+    `500: ${contextFull}`,
+    `Engine protocol predict stream returned an error: ${contextFull}`,
+  ])
+    await guardedCase(
+      `a full context on the model server: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      sourceText("error.provider.modelServerContextFull"),
     );
   for (const reason of [
     "Your organization must be verified to use this model. Click on Verify Organization.",
@@ -494,14 +405,14 @@ try {
       refusal,
     );
   const side = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "First side message." }));
-  await waitFor("the side thread to answer", () =>
+  await waitForProvider("the side thread to answer", () =>
     agents.readTask(guarded.id, side.id).messages.some((message) => message.text === "Done."),
   );
   await guardedCase("a block in a side thread", "GUARDRAIL-TRIGGER side", "failed", blocked, side.id);
   await guardedCase("a later message in the blocked side thread", "side again", "failed", blocked, side.id);
   await guardedCase("the main chat beside a blocked side thread", "main message", "completed", null);
   const nextSide = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "Next side message." }));
-  await waitFor("the new side thread to answer", () =>
+  await waitForProvider("the new side thread to answer", () =>
     agents.readTask(guarded.id, nextSide.id).messages.some((message) => message.text === "Done."),
   );
   await guardedCase(
@@ -532,7 +443,7 @@ try {
         model: MODEL,
       }),
     );
-    await waitFor(`the first turn of ${name} to end`, () => idle(refused.id));
+    await waitForProvider(`the first turn of ${name} to end`, () => isIdle(agents, refused.id));
     await runCauseEffect(
       agents.updateAgent({
         agentId: refused.id,
@@ -542,9 +453,9 @@ try {
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: refused.id, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
-    const delivery = await waitFor(`the message "${text}" to settle`, () => {
+    const delivery = await waitForProvider(`the message "${text}" to settle`, () => {
       const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return found && ["completed", "failed"].includes(found.status) && idle(refused.id) ? found : null;
+      return found && ["completed", "failed"].includes(found.status) && isIdle(agents, refused.id) ? found : null;
     });
     const result = {
       status: delivery.status,
@@ -567,7 +478,7 @@ try {
   );
   reopened.close();
   for (const [label, notices] of Object.entries(report.failureNotices)) {
-    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER, NO_ANSWER] : expectedNotices;
+    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER] : expectedNotices;
     if (JSON.stringify(notices) !== JSON.stringify(expected))
       report.failures.push(`failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expected)}.`);
   }

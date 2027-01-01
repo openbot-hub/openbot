@@ -17,6 +17,8 @@ import {
   FOLLOW_UP_TOPICS,
   type FOLLOW_UPS_CAPABILITY,
   type FollowUpChange,
+  type FollowUpChannel,
+  type FollowUpChannelChoice,
   type FollowUpInclusion,
   type FollowUpItem,
   type FollowUpServerStatus,
@@ -78,7 +80,9 @@ export function requestFollowUpServer(
 
 export function requestFollowUps(request: TeamApiRequest, change?: FollowUpChange): Promise<FollowUpSnapshot> {
   const route = change ? FOLLOW_UP_ROUTES.change : FOLLOW_UP_ROUTES.list;
-  return request("POST", route, decodeFollowUpsResponse, decodeTeamProtocolV2Json(change ?? {}));
+  const body = { ...change };
+  if ("channels" in body && !body.channels) delete body.channels;
+  return request("POST", route, decodeFollowUpsResponse, decodeTeamProtocolV2Json(body));
 }
 
 export function requestAssistance(request: TeamApiRequest, change?: AssistanceChange): Promise<AssistanceSnapshot> {
@@ -328,6 +332,53 @@ export const viewLabel = {
 export const snoozeChoices = ["hour", "tomorrow", "week"] as const;
 export const snoozeLabel = { hour: "followUps.hour", tomorrow: "followUps.tomorrow", week: "followUps.week" } as const;
 
+export interface FollowUpMessage {
+  agentId: string;
+  messageId: string;
+  channelId?: string | undefined;
+}
+
+export function followUpMessage({ agentId, messageId, channel }: FollowUpItem): FollowUpMessage | null {
+  if (channel) return { agentId, messageId: channel.messageId, channelId: channel.id };
+  return messageId ? { agentId, messageId } : null;
+}
+
+export function earlierFollowUpMessage(
+  item: FollowUpItem,
+): { message: FollowUpMessage; evidence: string; sourceAt: string } | null {
+  const earlier = item.previous ?? item.channel?.previous;
+  if (!earlier) return null;
+  const { messageId, evidence, sourceAt } = earlier;
+  return { message: { agentId: item.agentId, messageId, channelId: item.channel?.id }, evidence, sourceAt };
+}
+
+export function followUpOrigin(
+  { agentId, channel }: FollowUpItem,
+  agents: readonly { id: string; name: string }[],
+): string | undefined {
+  return channel?.name ?? agents.find((agent) => agent.id === agentId)?.name;
+}
+
+export type FollowUpChannelDraft = Readonly<Record<string, boolean>>;
+
+export function followUpChannels(snapshot: FollowUpSnapshot, draft: FollowUpChannelDraft): FollowUpChannel[] {
+  return (snapshot.channels ?? [])
+    .map((channel) => ({ ...channel, included: draft[channel.id] ?? channel.included }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+export function channelsToSave(
+  { channels = [] }: FollowUpSnapshot,
+  draft: FollowUpChannelDraft,
+): FollowUpChannelChoice | undefined {
+  const changed = channels.filter(({ id, included }) => (draft[id] ?? included) !== included);
+  if (!changed.length) return undefined;
+  return {
+    include: changed.filter(({ included }) => !included).map(({ id }) => id),
+    exclude: changed.filter(({ included }) => included).map(({ id }) => id),
+  };
+}
+
 export function toggleChoice<T>(choices: readonly T[], choice: T): T[] {
   return choices.includes(choice) ? choices.filter((value) => value !== choice) : [...choices, choice];
 }
@@ -437,11 +488,16 @@ export interface FollowUpClearBatch {
   ids: string[];
 }
 
-function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
+export function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
   if (item.pinned || item.snoozedUntil) return false;
   if (!item.dueAt) return now - Date.parse(item.updatedAt) > 7 * 86_400_000;
   const end = followUpOrderAt(item, timezone) + (item.dueAt.length === 10 ? 86_400_000 : 0);
   return now - end > 86_400_000;
+}
+
+export function followUpListFull({ snapshot, controls }: FollowUpGroup): boolean {
+  const saved = [...(snapshot?.items ?? []), ...(controls?.events ?? [])];
+  return saved.filter(({ state }) => state === "open").length >= FOLLOW_UP_LIMITS.items;
 }
 
 function upcomingEvents({ snapshot, controls }: FollowUpGroup, now: number) {
@@ -630,6 +686,15 @@ export function primaryAgentChoice(snapshot: AssistanceSnapshot, agentId: string
   };
 }
 
+export function proposedPrimarySelection(
+  snapshot: AssistanceSnapshot,
+  agentId: string,
+): Partial<AssistanceSettings> | null {
+  const choice = snapshot.choices.find((entry) => entry.agentId === agentId);
+  if (!choice || choice.priced || snapshot.settings.agentId === agentId) return null;
+  return { ...primarySelection(snapshot, choice.selection), contact: snapshot.settings.contact };
+}
+
 export function primaryAgentUndo(
   before: AssistanceSnapshot,
   latest: AssistanceSnapshot,
@@ -808,13 +873,6 @@ export function followUpSourceStatus(group: FollowUpGroup, t: FollowUpTranslate,
     : `${last} · ${t("followUps.clear")}`;
 }
 
-export function followUpHours(preferences: FollowUpPreferences, format: AppFormat) {
-  if (!preferences.enabled || !preferences.alerts) return null;
-  const digits = (value: number) => format.number(value, { minimumIntegerDigits: 2 });
-  const hour = (value: number) => `${digits(value)}:${digits(0)}`;
-  return `${hour(preferences.startHour)} – ${hour(preferences.endHour)}`;
-}
-
 export function followUpOverview(groups: readonly FollowUpGroup[], view: FollowUpView, now = Date.now()) {
   const current = followUpRows(groups, view, now);
   const snapshots = connectedSnapshots(groups);
@@ -874,6 +932,12 @@ export function followUpSummary(groups: readonly FollowUpGroup[], view: FollowUp
     last,
     next,
   };
+}
+
+export function needsPrimaryAgent({ assistance }: Pick<FollowUpGroup, "assistance">) {
+  return (
+    !!assistance && !assistance.settings.agentId && (assistance.issue === "access" || assistance.issue === "model")
+  );
 }
 
 export const assistanceIssueLabel = {

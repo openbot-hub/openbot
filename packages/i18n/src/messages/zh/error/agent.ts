@@ -51,6 +51,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "无法读取指令文件。",
   "error.agent.instructionsSaveFailed": "无法保存指令文件。",
   "error.agent.profileGenerationBusy": "资料生成正忙，请稍后再试。",
+  "error.agent.routineHiddenText":
+    "这个自动化任务包含脚本看不到的内容，例如邮箱地址或密钥，此次更改会将其抹掉。请发送包含真实值的文本，或在 OpenBot 中更改该任务。",
   "error.agent.instructionsChanged": "智能体已更改指令文件。你的最后一次更改未保存。请重新更改。",
   "error.agent.initialMessageRequired": "需要初始消息。",
   "error.agent.initialMessageTooLong": "初始消息太长。",
@@ -71,6 +73,8 @@ export const messages = {
     "所选的助手模型“{model}”不可用：{provider} 未列出该模型。请使用 {provider} 为该模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所选模型不属于该提供商。",
   "error.agent.modelNotListed": "模型“{model}”不可用。可用的模型：{models}。",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} 可以运行该模型的已连接账户：{accounts}。要使用其中一个，请用它的 provider 和 providerAccountId 再次调用 start_task。",
   "error.agent.modelEndpointLoading": "模型“{model}”暂时不可用。{reason}之后请重试。",
   "error.agent.endpointLoading": "{runner} 会在当前任务结束后读取该端点的最新更改。",
   "error.agent.endpointWaitsForAgents":
@@ -96,9 +100,14 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "请等当前轮次和队列完成后，再开始新对话。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再开始新对话。",
+  "error.agent.compactWhileWorking": "助手正在工作。要压缩上下文，请等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或压缩上下文，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再压缩上下文。",
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
+  "error.agent.endpointReloadWaits": "{provider} 将在运行中的任务结束后重启。请在那之后重试。",
+  "error.agent.compactProviderUnavailable": "该助手的提供方目前无法使用。请刷新服务商，然后再次压缩上下文。",
   "error.agent.unknown": "未知智能体：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有用户可以给助手“完全访问”权限或开启 Computer Use。请让用户在助手设置中更改。",
@@ -132,6 +141,7 @@ export const messages = {
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，然后发送消息以继续。",
   "error.agent.compactionConnectionLostAddress":
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，并确认 {provider} 设置中“变量”下的 {variable} 是模型服务的 API 地址（通常以 /v1 结尾）。然后发送一条消息。",
+  "error.agent.offlineRunsAgain": "这台电脑没有网络连接，因此 {provider} 无法回复。连接恢复后，该消息会再次运行。",
   "error.agent.compactionLoopStopped":
     "{provider} 反复压缩上下文，但每次压缩后仍然太满，无法继续，因此 OpenBot 停止了这一轮。请选择上下文窗口更大的模型。如果你或智能体更改过 {provider} 的压缩时机，请撤销该更改。",
   "error.agent.compactionLoopFreshSession":
@@ -162,7 +172,11 @@ export const messages = {
     "另一个程序（例如助手启动的程序）仍在使用此助手的文件夹。请关闭该程序或重启运行此助手的电脑，然后再次删除此助手。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot 没有权限删除此助手文件夹中的部分文件。请让运行此助手的电脑的管理员删除这些文件，然后再次删除此助手。",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot 没有权限删除此助手文件夹中的部分文件。此助手未被删除，但它的部分文件可能已被删除。请让运行此助手的电脑的管理员删除其余文件，然后再次删除此助手。",
   "error.agent.deletedFolderHeld": "另一个程序仍在使用已删除助手的文件夹。请关闭该程序，OpenBot 会自动删除该文件夹。",
+  "error.agent.deletedFolderRefused":
+    "Windows 拒绝删除已删除助手的部分文件。请关闭该助手启动的程序，或重启运行过它的电脑，OpenBot 会自动删除这些文件。如果 OpenBot 的 Agents 文件夹中仍有文件，请让管理员删除它们。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的文件夹。该工作结束后，OpenBot 会删除此助手。如果 OpenBot 在此之前关闭或重启，请再次删除此助手。",
   "error.agent.duplicationBusy": "该智能体正在复制中。",
@@ -196,13 +210,27 @@ export const messages = {
     "现在没有备用模型可以接手：在 Windows 和 Linux 上，此智能体的备用模型不支持“仅工作区”。要现在继续，请在智能体设置中将权限改为“完全访问”，添加来自 Claude 或 ChatGPT 的备用模型，或等待上限重置。",
   "error.agent.backupModelsProviderPaused":
     "现在没有备用模型可以接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。启动后，请重新发送你的消息。如果仍无法启动，请刷新服务商或等待重置。",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n没有备用模型接手：每个备用模型都已到上限，或刚刚失败。请在智能体设置中添加其他服务商的备用模型。",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n没有备用模型接手：一个备用模型在此处不支持“仅工作区”。请在智能体设置中添加来自 Claude 或 ChatGPT 的备用模型。",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n没有备用模型接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。",
+  "error.agent.backupNoteStarting": "{detail}\n\n没有备用模型接手：一个备用模型的服务商仍在启动。请稍后再试。",
+  "error.agent.backupNoteSignIn": "{detail}\n\n没有备用模型接手：需要登录一个备用模型的服务商。请先登录，然后再试。",
+  "error.agent.backupNoteShort": "{detail}\n\n没有备用模型处于就绪状态。",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n没有备用模型接手：目前没有可用的备用模型。请在智能体设置中查看“备用模型”。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
+  "error.agent.localScriptsViewOnly": "该助手仅允许本地脚本查看名称、头像和状态。",
   "error.agent.localScriptsRateLimited":
     "过去一小时内，本地脚本已向该助手发送 {limit} 条消息或自动化任务请求。请稍后再试。",
   "error.agent.automationOff": "该智能体不允许本地脚本运行它的自动化任务。",
   "error.agent.automationPayloadTooLong": "载荷超过了 {limit} 个字符。",
   "error.agent.automationRateLimited": "过去一小时内，本地脚本已运行该助手的自动化任务 {limit} 次。请稍后再试。",
+  "error.agent.workspaceOnlyNeedsMac":
+    "使用此服务商时，“仅限工作区”只在 macOS 上可用。请在助手设置中选择“先询问”或“完全访问”。",
   "error.agent.workspaceOnlyMacOnly": "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择“完全访问”。",
   "error.agent.lowMemory": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。更大的套餐会给服务器更多内存。",
   "error.agent.lowMemoryServer": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。",
@@ -255,6 +283,7 @@ export const messages = {
     "该区域不在同一块显示器内。请使用 list_capture_sources 返回的某一块显示器范围内的桌面坐标点。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot 没有“屏幕录制”权限。请让用户打开“系统设置 > 隐私与安全性 > 屏幕与系统音频录制”，开启 OpenBot，然后退出并重新打开 OpenBot。",
+  "error.agent.screenPermissionForUser": "请在“系统设置”中允许 OpenBot 录制屏幕，然后退出并重新打开 OpenBot。",
   "error.agent.screenCaptureListPermission":
     "OpenBot 还没有屏幕录制权限，因此无法列出窗口。要截取显示器，请以 target screen 调用 capture_screen。用户先批准截取，然后 macOS 可能会向用户请求该权限。",
   "error.agent.screenCaptureEmptyWindows":
@@ -265,6 +294,17 @@ export const messages = {
   "error.agent.terminalNoAgent": "此助手的文件夹不在这台电脑上。",
   "error.agent.terminalFailed": "无法启动终端。",
   "error.agent.retryUnavailable": "现在无法重试此轮。",
+  "error.agent.retryAfterWork": "代理在此轮中已经完成了部分工作。请先停止，然后重新发送消息。",
+  "error.agent.retryWorksAgain": "代理已恢复工作。消息没有重新发送。",
   "error.agent.retryModelUnavailable": "此代理现在无法使用该模型。",
   "error.agent.memorySourceAccount": "请先为此助手登录记忆应用。",
+  "error.agent.subagentTimedOut": "子助手已超时。",
+  "error.agent.subagentStartFailed": "子助手线程启动失败。",
+  "error.agent.subagentDisconnected": "子助手提供方已断开连接。",
+  "error.agent.subagentFailed": "子助手执行失败。",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} 无法在这台电脑上使用工具执行只读任务。请为子助手使用 ChatGPT 或 Claude 模型，不带工具启动它，或让助手自己完成任务。",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} 无法在这台电脑上使用工具执行只读任务。请为子助手使用 ChatGPT 或 Claude 模型，或让助手自己完成任务。",
+  "error.agent.subagentNoAnswer": "子助手结束时没有给出回答。它可能已经完成了部分工作。",
 } as const satisfies PartialTranslation<typeof source>;

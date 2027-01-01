@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { composedCustomModelId, isAgentModel } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
@@ -14,15 +13,21 @@ import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { CustomProviderConfig } from "../src/backend/opencode-config";
-import { getArray, getString, isRecord } from "../src/backend/protocol";
+import { type CustomProviderConfig, OPENCODE_PROFILE_CONFIG, openCodeConfigEnv } from "../src/backend/opencode-config";
+import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
+import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
 const ENDPOINT = "spark";
 const DEFAULT_MODEL = "default-model";
+const LINUX_VARIABLE_BYTES = 131_072;
+const LARGE_ENDPOINTS = 7;
+const LARGE_ENDPOINT_MODELS = 64;
 const AGENT_MODEL = "agent-model";
 const KEYED_ENDPOINT = "vault";
 const KEYED_PATH = "/keyed/v1";
@@ -35,6 +40,82 @@ const IFM_ENDPOINT = "ifm";
 const IFM_PATH = "/ifm/v1";
 const IFM_MODEL = "IFM/K2-Horizon-375B-A23B";
 const IFM_REFUSAL = "Add a supported thinking field to each assistant message in the multi-turn conversation history";
+const THINKING_ENDPOINT = "thinking";
+const OWN_THINKING_ENDPOINT = "own-thinking";
+const THINKING_PATH = "/thinking/v1";
+const MAX_TOKENS_ENDPOINT = "thinking-max-tokens";
+const MAX_TOKENS_PATH = `${THINKING_PATH}/gateway.ai.cloudflare.com`;
+const REPEATED_REFUSAL_MODEL = "repeated-refusal";
+const THINKING_TOKENS = 32_768;
+const ALWAYS_REFUSED_MODEL = "always-refused";
+const OTHER_REFUSAL_MODEL = "other-refusal";
+const OTHER_SECOND_REFUSAL_MODEL = "other-second-refusal";
+const COMPACTED_MODEL = "compacted";
+const OTHER_REFUSAL = "The parameter top_k is not valid.";
+const thinkingRefusal = (limit: number | null) =>
+  `max_completion_tokens [${limit}] must be greater than thinking_budget [${THINKING_TOKENS}]`;
+const needsSetting = sourceText("error.provider.customEndpointThinkingLimit", {
+  provider: "Thinking",
+  tokens: String(THINKING_TOKENS),
+});
+const thinkingCases: readonly {
+  endpoint: string;
+  model: { id: string; contextWindow?: number; maxOutput?: number };
+  error: string | null;
+  limits: readonly (number | null)[];
+}[] = [
+  { endpoint: THINKING_ENDPOINT, model: { id: "no-limits" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "window-only", contextWindow: 1_000_000 },
+    error: null,
+    limits: [16_384, null, null],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "saved-small", contextWindow: 1_000_000, maxOutput: 16_384 },
+    error: needsSetting,
+    limits: [16_384, 16_384],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: "saved-large", contextWindow: 1_000_000, maxOutput: 65_536 },
+    error: null,
+    limits: [65_536, 65_536],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: ALWAYS_REFUSED_MODEL },
+    error: needsSetting,
+    limits: [32_000, null, 32_000, null],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: REPEATED_REFUSAL_MODEL },
+    error: needsSetting,
+    limits: [32_000, null, 32_000, null],
+  },
+  { endpoint: MAX_TOKENS_ENDPOINT, model: { id: "max-tokens" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: OTHER_REFUSAL_MODEL },
+    error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
+    limits: [32_000, 32_000],
+  },
+  {
+    endpoint: THINKING_ENDPOINT,
+    model: { id: OTHER_SECOND_REFUSAL_MODEL },
+    error: `RequestError: Internal error: ${OTHER_REFUSAL}`,
+    limits: [32_000, null, null],
+  },
+  { endpoint: OWN_THINKING_ENDPOINT, model: { id: "own-no-limits" }, error: null, limits: [32_000, null, null] },
+  {
+    endpoint: OWN_THINKING_ENDPOINT,
+    model: { id: "own-saved", contextWindow: 1_000_000, maxOutput: 16_384 },
+    error: sourceText("error.provider.opencodeThinkingLimit", { tokens: String(THINKING_TOKENS) }),
+    limits: [16_384, 16_384],
+  },
+];
 const LONGEST_PROVIDER_NAME = "V".repeat(80);
 const CHAT_ERROR_LIMIT = 300;
 
@@ -204,6 +285,28 @@ const limitRefusals: readonly {
     shown: null,
   },
 ];
+const ANSWERED_PATH = "/answered/";
+const UPSTREAM_DNS_FAILURE = "fetch failed (cause: ENOTFOUND: getaddrinfo ENOTFOUND upstream.example)";
+const answeredFailures = [
+  { id: "dns-502", status: 502, message: UPSTREAM_DNS_FAILURE },
+  {
+    id: "refused-502",
+    status: 502,
+    message: "fetch failed (cause: ECONNREFUSED: connect ECONNREFUSED 203.0.113.5:443)",
+  },
+  { id: "dns-400", status: 400, message: UPSTREAM_DNS_FAILURE },
+] as const;
+const OVERFLOW_PATH = "/overflow/v1";
+const OVERFLOW_REFUSAL = {
+  error: {
+    code: 400,
+    message: "request (17943 tokens) exceeds the available context size (16384 tokens), try increasing it",
+    type: "exceed_context_size_error",
+    n_prompt_tokens: 17_943,
+    n_ctx: 16_384,
+  },
+};
+const CLOSED_ENDPOINT = { id: "closed", host: "127.0.0.1:9" } as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -220,6 +323,70 @@ const NONE_FIRST_MODEL = "none-first-model";
 const UNLISTED_MODEL = "unlisted-model";
 const CHOSEN_MODEL = "chosen-model";
 const LISTED_EFFORTS: readonly string[] = ["low", "high", "max"];
+const WORDED_ENDPOINT = "worded";
+const WORDED_PATH = "/worded/v1";
+const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | null }[] = [
+  {
+    id: "should-be-one-of",
+    message: "reasoning_effort should be one of ['low', 'high', 'max'], got medium",
+    levels: "low, high, max",
+  },
+  {
+    id: "supported-levels",
+    message: 'reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh',
+    levels: "low, high, xhigh",
+  },
+  {
+    id: "must-be-one-of",
+    message: "reasoning_effort must be one of off (or none), low, high, or max.",
+    levels: "none, low, high, max",
+  },
+  {
+    id: "allowed-values",
+    message: "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,high ,max",
+    levels: "none, high, max",
+  },
+  {
+    id: "supported-types",
+    message: "Unexpected reasoning effort high. Supported types are xhigh (default), medium, and low.",
+    levels: "low, medium, xhigh",
+  },
+  { id: "no-list", message: EFFORT_REFUSAL, levels: null },
+  { id: "unknown-name", message: "reasoning_effort must be one of low, x-high, max", levels: null },
+  {
+    id: "refused-value-listed",
+    message: "reasoning_effort 'medium' is not supported with tools. Supported values are: low, medium, high",
+    levels: null,
+  },
+  { id: "only-none", message: "reasoning_effort is invalid. Allowed values are: none", levels: null },
+  {
+    id: "verbosity",
+    message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
+    levels: null,
+  },
+  {
+    id: "chinese",
+    message: "该模型始终思考，不支持关闭思考；请使用 low、high 或 max。",
+    levels: "low, high, max",
+  },
+  {
+    id: "chinese-names-refused",
+    message: "推理强度 medium 不受支持，仅支持：low、high、max",
+    levels: "low, high, max",
+  },
+  { id: "chinese-traditional", message: "此模型不支援關閉思考；請使用 low 或 high。", levels: "low, high" },
+  {
+    id: "chinese-refused-value-listed",
+    message: "思考强度 medium 暂不可用；请使用 low、medium 或 high。",
+    levels: null,
+  },
+];
+const OTHER_SETTING_REFUSAL = {
+  id: "chinese-other-setting",
+  message: "该推理模型不支持此 service_tier；请使用 low 或 max。",
+};
+const SAVED_HIGH_MODEL = "saved-high-model";
+const NOT_THINKING = new Set([PLAIN_MODEL, SAVED_HIGH_MODEL]);
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -259,18 +426,33 @@ interface Report {
   efforts?: Record<string, string[]>;
   effortsBeforeList?: Record<string, ModelEfforts>;
   effortsAfterList?: Record<string, ModelEfforts>;
+  largeConfig?: { bytes: number; largestVariable: number; listedModels: number };
   requests: Request[];
   ollamaRequests: string[];
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  contextOverflows?: Record<string, string | null>;
+  longestContextOverflow?: Record<string, number>;
+  effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
+  thinkingLimits: { model: string; limits: (number | null)[]; errors: (string | null)[] }[];
+  answeredFailures?: { endpoint: string; error: string | null; refusedRequest: boolean }[];
+  closedEndpoint?: { endpoint: string; error: string | null };
   error?: string;
 }
 
-const report: Report = { passed: false, requests: [], ollamaRequests: [], turns: [], refusals: [] };
+const report: Report = {
+  passed: false,
+  requests: [],
+  ollamaRequests: [],
+  turns: [],
+  refusals: [],
+  thinkingLimits: [],
+};
 let endpointRefusal = jsonRefusal(401, "The API key is invalid");
+let refusesCompaction = false;
 const originalDirectory = process.cwd();
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-model-e2e-"));
 const clients: AgentClient[] = [];
@@ -284,7 +466,7 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
   const text = Buffer.concat(chunks).toString("utf8");
   const value = text ? JSON.parse(text) : null;
   const payload = isRecord(value) ? value : {};
-  const { max_completion_tokens: limit, stream } = payload;
+  const { max_tokens: maxTokens, max_completion_tokens: limit = maxTokens, stream } = payload;
   return {
     stream: stream === true,
     model: getString(payload, "model"),
@@ -336,11 +518,23 @@ function chunk(model: string, content: string | null): string {
   return `data: ${JSON.stringify(value)}\n\n`;
 }
 
+const KOBOLDCPP_SHOW = {
+  license: "Ollama Emulation. Running on KoboldCpp",
+  modelfile: "KoboldCpp",
+  capabilities: ["completion", "tools"],
+  details: {},
+  model_info: {},
+};
+let atOllamaAddress: "ollama" | "koboldcpp" | "other" = "ollama";
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   void (async () => {
     const read = await readRequest(request);
     const { model, stream } = read;
     const path = request.url ?? "";
+    if (path.startsWith("/api/") && atOllamaAddress === "other") {
+      response.writeHead(404).end();
+      return;
+    }
     if (path.startsWith("/api/")) {
       report.ollamaRequests.push(path);
       response.writeHead(200, { "content-type": "application/json" });
@@ -348,7 +542,14 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         JSON.stringify(
           path === "/api/version"
             ? { version: "0.0.0-e2e" }
-            : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
+            : atOllamaAddress === "koboldcpp"
+              ? KOBOLDCPP_SHOW
+              : {
+                  modelfile: `# Modelfile generated by "ollama show"\nFROM ${model}\n`,
+                  capabilities: NOT_THINKING.has(model ?? "")
+                    ? ["completion", "tools"]
+                    : ["completion", "tools", "thinking"],
+                },
         ),
       );
       return;
@@ -381,6 +582,14 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
+    const worded =
+      path.startsWith(WORDED_PATH) && [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].find(({ id }) => id === model);
+    if (worded) {
+      const refused = jsonRefusal(400, worded.message);
+      response.writeHead(refused.status, { "content-type": refused.type });
+      response.end(refused.body);
+      return;
+    }
     const refusal = paymentRefusals.find(({ id }) => path.startsWith(`${PAYMENT_PATH}${id}`));
     if (refusal) {
       response.writeHead(402, { "content-type": "application/json" });
@@ -394,6 +603,17 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
+      return;
+    }
+    if (path.startsWith(OVERFLOW_PATH)) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify(OVERFLOW_REFUSAL));
+      return;
+    }
+    const failure = answeredFailures.find(({ id }) => path.startsWith(`${ANSWERED_PATH}${id}/`));
+    if (failure) {
+      response.writeHead(failure.status, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: failure.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -411,6 +631,27 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       response.writeHead(400, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: EFFORT_REFUSAL, type: "invalid_request_error" } }));
       return;
+    }
+    if (path.startsWith(THINKING_PATH)) {
+      const { maxCompletionTokens: limit } = read;
+      const refused =
+        model === OTHER_REFUSAL_MODEL
+          ? OTHER_REFUSAL
+          : model === REPEATED_REFUSAL_MODEL
+            ? thinkingRefusal(32_000)
+            : model === ALWAYS_REFUSED_MODEL && limit === null
+              ? "max_tokens is required."
+              : model === OTHER_SECOND_REFUSAL_MODEL && limit === null
+                ? OTHER_REFUSAL
+                : limit !== null && limit <= THINKING_TOKENS && (model !== COMPACTED_MODEL || refusesCompaction)
+                  ? thinkingRefusal(limit)
+                  : null;
+      if (refused) {
+        const answer = jsonRefusal(400, refused);
+        response.writeHead(answer.status, { "content-type": answer.type });
+        response.end(answer.body);
+        return;
+      }
     }
     if (path.startsWith(IFM_PATH) && read.earlierThinking.some((text) => (text === null) === (model === IFM_MODEL))) {
       response.writeHead(400, { "content-type": "application/json" });
@@ -447,15 +688,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -464,16 +696,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -484,6 +707,21 @@ try {
         agent: { build: { prompt: "Answer in one sentence." } },
         permission: { skill: "deny" },
         small_model: `${ENDPOINT}/${DEFAULT_MODEL}`,
+        provider: {
+          [OWN_THINKING_ENDPOINT]: {
+            npm: "@ai-sdk/openai-compatible",
+            name: "Own thinking",
+            options: { baseURL: `${origin}${THINKING_PATH}`, apiKey: KEY },
+            models: Object.fromEntries(
+              thinkingCases
+                .filter((item) => item.endpoint === OWN_THINKING_ENDPOINT)
+                .map(({ model: { id, contextWindow: context, maxOutput: output } }) => [
+                  id,
+                  { name: id, ...(context && output ? { limit: { context, output } } : {}) },
+                ]),
+            ),
+          },
+        },
       },
       null,
       2,
@@ -509,28 +747,84 @@ try {
       { id: TEXT_MODEL, name: "Text model", inputs: [] },
       { id: PLAIN_MODEL, name: "Plain model" },
       ...VENDOR_MODELS.map((id) => ({ id, name: id })),
+      { id: SAVED_HIGH_MODEL, name: "Saved high model", reasoningEfforts: ["high"] },
     ],
   };
   const reasoning = createModelReasoningSupport(() => [endpoint]);
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: true, unreachable: false },
+    { changed: ["opencode"], unreachable: false },
     "The first answer must count as a change.",
   );
-  assert.deepEqual([...(reasoning.configs()[0]?.endpointEfforts ?? [])], [[PLAIN_MODEL, []]]);
+  const answered = reasoning.configs()[0];
+  assert.deepEqual([...(answered?.endpointEfforts ?? [])].sort(), [
+    [PLAIN_MODEL, []],
+    [SAVED_HIGH_MODEL, []],
+  ]);
+  assert.deepEqual(
+    answered?.models.filter((model) => model.reasoningEfforts).map((model) => [model.id, model.reasoningEfforts]),
+    [
+      [EFFORT_MODEL, [...SAVED_EFFORTS]],
+      [NO_EFFORT_MODEL, []],
+      [SAVED_HIGH_MODEL, []],
+    ],
+    "Only a model that cannot think must lose its saved efforts.",
+  );
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: false, unreachable: false },
+    { changed: [], unreachable: false },
     "The same answer must not count as a change.",
   );
   const down = createModelReasoningSupport(() => [{ ...endpoint, baseUrl: "http://127.0.0.1:9/v1" }]);
-  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: false, unreachable: true });
+  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: [], unreachable: true });
   assert.equal(down.configs()[0]?.endpointEfforts, undefined);
   assert.equal(
     report.ollamaRequests.filter((path) => path === "/api/show").length,
-    2 * endpoint.models.filter((model) => model.reasoningEfforts === undefined).length,
-    "The probe must ask only about the models with no saved efforts.",
+    2 * endpoint.models.filter((model) => model.reasoningEfforts?.length !== 0).length,
+    "The probe must skip only the models saved with No reasoning.",
   );
+  const piReasoning = createModelReasoningSupport(() => [{ ...endpoint, harness: "pi" }]);
+  assert.deepEqual(await Effect.runPromise(piReasoning.refresh()), { changed: ["pi"], unreachable: false });
+  const piExtension = await runCauseEffect(
+    createPiCustomEndpointExtension(piReasoning.configs(), join(root, "pi-extension")),
+  );
+  assert.ok(piExtension, "Pi must get the custom endpoint.");
+  const piModels = getArray(
+    JSON.parse(await readFile(join(dirname(piExtension.path), "endpoints.json"), "utf8"))[0],
+    "models",
+  );
+  const piLevels = (id: string) =>
+    getRecord(
+      piModels.find((model) => getString(model, "id") === id),
+      "thinkingLevelMap",
+    );
+  assert.ok(piLevels(EFFORT_MODEL), "Pi must keep the saved efforts of a model that can think.");
+  assert.ok(
+    piModels.some((model) => getString(model, "id") === SAVED_HIGH_MODEL),
+    "Pi must list the saved model.",
+  );
+  assert.equal(
+    piLevels(SAVED_HIGH_MODEL),
+    null,
+    "Pi must not mark a model that cannot think as a thinking model, also when it has saved efforts.",
+  );
+  await runCauseEffect(piExtension.close());
+  for (const server of ["koboldcpp", "other"] as const) {
+    for (const [harness, support] of [
+      ["pi", piReasoning],
+      ["opencode", reasoning],
+    ] as const) {
+      atOllamaAddress = server;
+      assert.deepEqual(await Effect.runPromise(support.refresh()), { changed: [harness], unreachable: false });
+      assert.deepEqual(
+        support.configs()[0]?.models,
+        endpoint.models,
+        `The saved efforts must come back when the server at the address of Ollama is now: ${server}.`,
+      );
+      atOllamaAddress = "ollama";
+      assert.deepEqual(await Effect.runPromise(support.refresh()), { changed: [harness], unreachable: false });
+    }
+  }
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
@@ -585,6 +879,52 @@ try {
     assert.equal(turn.error, null, `The turn failed: ${turn.error}`);
   }
 
+  const largeEndpoints: CustomProviderConfig[] = Array.from({ length: LARGE_ENDPOINTS }, (_, index) => ({
+    ...endpoint,
+    id: `large-${index}`,
+    name: `Large ${index}`,
+    models: Array.from({ length: LARGE_ENDPOINT_MODELS }, (_, model) => ({
+      id: model === 0 ? AGENT_MODEL : `vendor/large-model-${model}`,
+      name: `Modèle “${model}” 😀`,
+      contextWindow: 200_000,
+      maxOutput: 32_000,
+      reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh"],
+    })),
+  }));
+  const largeVariables = Object.entries(openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, () => largeEndpoints, null)).map(
+    ([name, value]) => Buffer.byteLength(`${name}=${value}\0`),
+  );
+  const large = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => largeEndpoints,
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(large);
+  large.start();
+  const largeModels = getArray(await runCauseEffect(large.request("model/list", {}, (value) => value)), "data").filter(
+    (model) => getString(model, "model")?.startsWith("large-"),
+  );
+  report.largeConfig = {
+    bytes: largeVariables.reduce((total, bytes) => total + bytes, 0),
+    largestVariable: Math.max(...largeVariables),
+    listedModels: largeModels.length,
+  };
+  assert.ok(report.largeConfig.bytes > LINUX_VARIABLE_BYTES, "The large config must not fit in one Linux variable.");
+  assert.ok(report.largeConfig.largestVariable <= LINUX_VARIABLE_BYTES, "Linux must accept each variable.");
+  assert.equal(largeModels.length, LARGE_ENDPOINTS * LARGE_ENDPOINT_MODELS, "OpenCode must list each model.");
+  assert.ok(
+    largeModels.some((model) => getString(model, "displayName")?.includes(`Modèle “${LARGE_ENDPOINT_MODELS - 1}” 😀`)),
+    "A model must keep its name.",
+  );
+  const largeThread = await startThread(large, {
+    cwd: workspace,
+    model: `large-${LARGE_ENDPOINTS - 1}/${AGENT_MODEL}`,
+  });
+  const largeTurn = await runTurn(large, largeThread, { text: "Say one word.", timeoutMs: 120_000 });
+  report.turns.push(largeTurn);
+  assert.equal(largeTurn.error, null, `The turn with a large config failed: ${largeTurn.error}`);
+
   for (const vendorId of VENDOR_MODELS) {
     const vendorModel = composedCustomModelId(ENDPOINT, vendorId);
     const vendorStart = report.requests.length;
@@ -619,6 +959,27 @@ try {
   assert.ok(plainRequests.length > 0, `The endpoint got no request for ${PLAIN_MODEL}.`);
   for (const request of plainRequests) {
     assert.equal(request.reasoningEffort, null, `${PLAIN_MODEL} must get no reasoning effort.`);
+  }
+  const savedHigh = getArray(listed, "data").find(
+    (model) => getString(model, "model") === `${ENDPOINT}/${SAVED_HIGH_MODEL}`,
+  );
+  assert.equal(
+    isRecord(savedHigh) && savedHigh.reasoningEffortConfigurable,
+    false,
+    "A model that cannot reason must offer no effort choice, also when it has saved efforts.",
+  );
+  const savedHighThread = await startThread(client, { cwd: workspace, model: `${ENDPOINT}/${SAVED_HIGH_MODEL}` });
+  const savedHighTurn = await runTurn(client, savedHighThread, {
+    effort: "high",
+    text: "Say one word.",
+    timeoutMs: 120_000,
+  });
+  report.turns.push(savedHighTurn);
+  assert.equal(savedHighTurn.error, null, `The turn on ${SAVED_HIGH_MODEL} failed: ${savedHighTurn.error}`);
+  const savedHighRequests = report.requests.filter((request) => request.model === SAVED_HIGH_MODEL);
+  assert.ok(savedHighRequests.length > 0, `The endpoint got no request for ${SAVED_HIGH_MODEL}.`);
+  for (const request of savedHighRequests) {
+    assert.equal(request.reasoningEffort, null, `${SAVED_HIGH_MODEL} must get no reasoning effort.`);
   }
   const effortRequests = report.requests.filter((request) => request.model === EFFORT_MODEL);
   assert.ok(effortRequests.length > 0, `The endpoint got no request for ${EFFORT_MODEL}.`);
@@ -696,12 +1057,12 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
     NO_EFFORT_MODEL,
     PLAIN_MODEL,
+    SAVED_HIGH_MODEL,
     VISION_MODEL,
     TEXT_MODEL,
     ...VENDOR_MODELS,
@@ -821,15 +1182,15 @@ try {
   report.turns.push(refusedTurn);
   assert.equal(
     refusedTurn.error,
-    sourceText("error.provider.customEndpointEffortRefused", { provider: gateway.name }),
-    "A refusal that names thinking_effort must show the effort message.",
+    sourceText("error.provider.customEndpointEffortNeeded", { levels: "low, high, max", provider: gateway.name }),
+    "A refusal that names thinking_effort must show the accepted efforts.",
   );
   await stopClients([beforeList]);
 
   const brokenKey = createModelReasoningSupport(() => [{ ...gateway, apiKey: "sk-\u2026" }]);
-  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: false, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: true, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: false, unreachable: false });
+  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: [], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: ["opencode"], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: [], unreachable: false });
   const afterList = startGateway();
   report.effortsAfterList = await gatewayEfforts(afterList);
   assert.deepEqual(report.effortsAfterList, {
@@ -857,6 +1218,141 @@ try {
     assert.ok(sentEfforts.length > 0, "The endpoint got no request for the resumed chat.");
     for (const request of sentEfforts) assert.equal(request.reasoningEffort, sent);
   }
+
+  const wordedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: WORDED_ENDPOINT,
+        name: "Worded",
+        baseUrl: `${origin}${WORDED_PATH}`,
+        models: [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].map(({ id }) => ({ id, name: id })),
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "worded-state"),
+  });
+  clients.push(wordedClient);
+  wordedClient.start();
+  const shownRefusal = async ({ id, message }: { id: string; message: string }) => {
+    const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+    const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+    return { message, error };
+  };
+  report.effortRefusals = await Promise.all(WORDED_REFUSALS.map(shownRefusal));
+  assert.deepEqual(
+    report.effortRefusals.map(({ error }) => error),
+    WORDED_REFUSALS.map(({ levels }) =>
+      levels === null
+        ? sourceText("error.provider.customEndpointEffortRefused", { provider: "Worded" })
+        : sourceText("error.provider.customEndpointEffortNeeded", { levels, provider: "Worded" }),
+    ),
+    "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
+  );
+  const otherSetting = await shownRefusal(OTHER_SETTING_REFUSAL);
+  report.effortRefusals.push(otherSetting);
+  assert.ok(
+    otherSetting.error?.includes(OTHER_SETTING_REFUSAL.message),
+    `A refusal of another setting must keep its own text: ${otherSetting.error}`,
+  );
+  await stopClients([wordedClient]);
+
+  const overflowEndpoints = [
+    { id: "llama", name: "My llama server", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "long-name", name: LONGEST_PROVIDER_NAME, baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "path-name", name: "/home/ana/models", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "hosted", name: "Hosted", baseUrl: `http://localhost.:${address.port}${OVERFLOW_PATH}` },
+  ];
+  const overflowing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => overflowEndpoints.map((item) => ({ ...endpoint, ...item })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "overflow-state"),
+  });
+  clients.push(overflowing);
+  overflowing.start();
+  report.contextOverflows = Object.fromEntries(
+    await Promise.all(
+      overflowEndpoints.map(async ({ id }) => {
+        const session = await startThread(overflowing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+        const { error } = await runTurn(overflowing, session, { text: "Hi", timeoutMs: 60_000 });
+        return [id, error] as const;
+      }),
+    ),
+  );
+  assert.deepEqual(
+    report.contextOverflows,
+    {
+      llama: sourceText("error.provider.customEndpointContextOverflow", { provider: "My llama server" }),
+      "long-name": sourceText("error.provider.customEndpointContextOverflow", { provider: LONGEST_PROVIDER_NAME }),
+      "path-name": sourceText("error.provider.contextOverflow"),
+      hosted: sourceText("error.provider.customEndpointContextTooSmall"),
+    },
+    "A chat that does not fit must name the user's own provider and no other app (#44258).",
+  );
+  report.longestContextOverflow = Object.fromEntries(
+    TRANSLATED_LOCALES.map((locale) => [
+      locale,
+      Math.max(
+        ...Object.values(report.contextOverflows ?? {}).map((error) => userErrorMessage(error, "", locale).length),
+      ),
+    ]),
+  );
+  for (const [locale, length] of Object.entries(report.longestContextOverflow))
+    assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts the context advice in ${locale}: ${length}.`);
+  await stopClients([overflowing]);
+
+  const failing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      ...answeredFailures.map(({ id }) => ({
+        ...endpoint,
+        id,
+        name: id,
+        baseUrl: `${origin}${ANSWERED_PATH}${id}/v1`,
+      })),
+      { ...endpoint, id: CLOSED_ENDPOINT.id, name: CLOSED_ENDPOINT.id, baseUrl: `http://${CLOSED_ENDPOINT.host}/v1` },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(failing);
+  const refusedThreads = new Set<string>();
+  failing.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId && isRecord(params) && params.refusedRequest === true)
+      refusedThreads.add(threadId);
+  });
+  failing.start();
+  const failingTurn = async (id: string) => {
+    const failingThread = await startThread(failing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+    const { error } = await runTurn(failing, failingThread, { text: "Say one word.", timeoutMs: 180_000 });
+    return { endpoint: id, error, refusedRequest: refusedThreads.has(failingThread) };
+  };
+  [report.closedEndpoint, ...report.answeredFailures] = await Promise.all([
+    failingTurn(CLOSED_ENDPOINT.id),
+    ...answeredFailures.map(({ id }) => failingTurn(id)),
+  ]);
+  assert.deepEqual(
+    report.answeredFailures,
+    answeredFailures.map(({ id, message }) => ({
+      endpoint: id,
+      error: sourceText("error.provider.opencodeProviderFailed", { detail: message }),
+      refusedRequest: false,
+    })),
+    "An endpoint that answers with a network error of its upstream is not unreachable and does not refuse the chat (#35775).",
+  );
+  assert.ok(
+    report.closedEndpoint.error?.startsWith(
+      sourceText("error.provider.customEndpointRefused", {
+        provider: CLOSED_ENDPOINT.id,
+        host: CLOSED_ENDPOINT.host,
+        detail: "",
+      }),
+    ),
+    `A closed endpoint must keep its own text: ${report.closedEndpoint.error}`,
+  );
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,
@@ -1025,6 +1521,66 @@ try {
       `Check the thinking field of the earlier reply for ${model}.`,
     );
   }
+
+  const thinking = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () =>
+      [
+        { id: THINKING_ENDPOINT, path: THINKING_PATH, others: [{ id: COMPACTED_MODEL, name: COMPACTED_MODEL }] },
+        { id: MAX_TOKENS_ENDPOINT, path: MAX_TOKENS_PATH, others: [] },
+      ].map(({ id, path, others }) => ({
+        ...endpoint,
+        id,
+        name: "Thinking",
+        baseUrl: `${origin}${path}`,
+        models: thinkingCases
+          .filter((item) => item.endpoint === id)
+          .map(({ model }) => ({ ...model, name: model.id }))
+          .concat(others),
+      })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(thinking);
+  const progress: string[] = [];
+  thinking.on("notification", (notification) => progress.push(JSON.stringify(notification)));
+  thinking.start();
+  for (const { endpoint: id, model, error, limits } of thinkingCases) {
+    const start = report.requests.length;
+    const thinkingThread = await startThread(thinking, { cwd: workspace, model: `${id}/${model.id}` });
+    const turns = [];
+    for (const text of ["Say one word.", "Say another word."])
+      turns.push(await runTurn(thinking, thinkingThread, { effort: "medium", text, timeoutMs: 60_000 }));
+    report.turns.push(...turns);
+    const sentLimits = report.requests.slice(start).map((request) => request.maxCompletionTokens);
+    report.thinkingLimits.push({
+      model: `${id}/${model.id}`,
+      limits: sentLimits,
+      errors: turns.map((turn) => turn.error),
+    });
+    assert.deepEqual(sentLimits, limits, `Check the output limits of the requests for ${model.id}.`);
+    for (const turn of turns) assert.equal(turn.error, error, `Check the chat error for ${model.id}.`);
+  }
+  const compactedThread = await startThread(thinking, {
+    cwd: workspace,
+    model: `${THINKING_ENDPOINT}/${COMPACTED_MODEL}`,
+  });
+  assert.equal((await runTurn(thinking, compactedThread, { text: "Say one word.", timeoutMs: 60_000 })).error, null);
+  refusesCompaction = true;
+  const compactionStart = report.requests.length;
+  const compaction = await runTurn(thinking, compactedThread, { text: "/compact", timeoutMs: 60_000 });
+  const compactionLimits = report.requests.slice(compactionStart).map((request) => request.maxCompletionTokens);
+  report.thinkingLimits.push({ model: COMPACTED_MODEL, limits: [...compactionLimits], errors: [compaction.error] });
+  assert.notEqual(compactionLimits.shift(), null, "The first request of the compaction must have a limit.");
+  assert.ok(
+    compactionLimits.length > 0 && compactionLimits.every((limit) => limit === null),
+    "A compaction must go on without the limit after the refusal.",
+  );
+  const recovered = sourceText("status.provider.modelRetryRecovered");
+  assert.ok(
+    !progress.some((notification) => notification.includes(recovered)),
+    "The chat must not show the request that OpenBot sends again.",
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

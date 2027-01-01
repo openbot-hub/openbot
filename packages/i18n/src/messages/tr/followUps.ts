@@ -23,16 +23,21 @@ export const messages = {
   "followUps.waiting": "Yanıtlar",
   "followUps.goal": "Sonraki adımlar",
   "followUps.idea": "Fikirler",
-  "followUps.commitmentDetail": "“Teklifi saat üçe kadar göndermen gerekiyor. Taslak hazırlayayım mı?”",
-  "followUps.waitingDetail": "“Maya bütçeyi onayladı mı?”",
+  "followUps.commitmentDetail":
+    "“Teklifi saat üçe kadar göndermen gerekiyor. Taslak hazırlayayım mı?” Tarih yoksa sana yalnızca birincil ajan yazabilir.",
+  "followUps.waitingDetail":
+    "Bekleyen yanıtları kaydet. Tarih yoksa seni yalnızca birincil ajan veya başarısız bir GitHub kontrolü uyarabilir.",
   "followUps.replyApproved": "{person}, “{subject}” konusunu onayladı.",
   "followUps.replyReceived": "{person}, “{subject}” hakkında yanıt verdi.",
   "followUps.replyUnconfirmed":
     "Son tarihe kadar {person} adlı kişiden “{subject}” hakkında yanıt geldiğini doğrulayamadım.",
   "followUps.replyRequest": "Merhaba {person}, “{subject}” hakkında bir gelişme var mı?",
-  "followUps.goalDetail": "“Lansman için bir kontrol listesi ister misin?”",
+  "followUps.goalDetail": "Sonraki adımları kaydet. Tarih yoksa sana yalnızca birincil ajan yazabilir.",
   "followUps.ideaDetail": "Önerileri bildirim göndermeden daha sonra bakmak üzere kaydet.",
   "followUps.agentChats": "Ajan sohbetleri",
+  "followUps.channels": "Kanallar",
+  "followUps.channelsDetail":
+    "Yalnızca işaretli kanallardaki kendi mesajlarınız kaynak olarak kullanılır. Bir kanalın işaretini kaldırırsanız OpenBot onu kullanmaz.",
   "followUps.checkNow": "Şimdi kontrol et",
   "followUps.sourceNotice":
     "Model sağlayıcınız mesajlarınızın bazı bölümlerini ve önceliklerinizi görür. Kontroller planınızı veya kredilerinizi kullanabilir. OpenBot taslakları asla göndermez.",
@@ -160,6 +165,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Sağlayıcı kalan kotayı bildirmiyor. Kontrollere izin vermek için rezervi %0 olarak ayarlayın.",
   "followUps.modelPause": "Kontrollere devam etmek için ajanı ve modeli tekrar seç.",
+  "followUps.selectAgain": "Tekrar seç",
   "followUps.reviewFailed": "Model bu kontrolü tamamlayamadı.",
   "followUps.conflict": "Zaman çakışması",
   "followUps.conflictTiming": "Görüşmen saat {meeting} itibarıyla başlıyor. Varış saatin {arrival}.",
@@ -193,8 +199,9 @@ export const messages = {
   "followUps.attentionHigh": "Erken",
   "followUps.attentionOffDetail": "Kayıtlar takip listesinde kalır.",
   "followUps.attentionLowDetail":
-    "Uyarı saatleriniz başladığında tek bir özet gelir. Acil bir kayıt yine de ayrı gelebilir.",
-  "followUps.attentionNormalDetail": "Uyarılar son tarihe yakın gelir.",
+    "Uyarı saatleriniz başladığında tek bir özet gelir. Acil bir kayıt yine de ayrı gelebilir. Saati olmayan son tarih için genellikle uyarı gelmez.",
+  "followUps.attentionNormalDetail":
+    "Uyarılar son tarihe yakın gelir. Saati olmayan son tarih için genellikle uyarı gelmez.",
   "followUps.attentionHighDetail": "Uyarılar daha erken gelir; saati olmayan, yalnızca günü belli kayıtlar için de.",
   "followUps.calendar": "Takvimdeki toplantıları denetle",
   "followUps.calendars": "Takvim",

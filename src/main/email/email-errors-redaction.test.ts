@@ -60,6 +60,28 @@ describe("email server reply log", () => {
     expect(lines[0]).not.toContain("person@example.com");
   });
 
+  it("names a lost connection one time and removes a saved password from its reason", () => {
+    const password = `pw-${randomBytes(8).toString("hex")}`;
+    registerSecretValue(password, { allowShort: true });
+    const lines = emailLogLines();
+    const context = { auth: "password", microsoft: false, accountId: "mailbox-1" } as const;
+    const lost = () =>
+      Object.assign(new Error(`Connection not available for person@example.com ${password}`), {
+        code: "NoConnection",
+        reason: `Session ended for person@example.com ${password}`,
+      });
+
+    mailFailure(lost(), context);
+    mailFailure(lost(), context);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("mailbox-1");
+    expect(lines[0]).toContain("NoConnection");
+    expect(lines[0]).toContain("Session ended");
+    expect(lines[0]).not.toContain(password);
+    expect(lines[0]).not.toContain("person@example.com");
+  });
+
   it("removes a saved password from the logged command and code", () => {
     const password = `pw-${randomBytes(8).toString("hex")}`;
     registerSecretValue(password, { allowShort: true });

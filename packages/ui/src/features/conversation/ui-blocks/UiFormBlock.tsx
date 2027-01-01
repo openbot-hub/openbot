@@ -8,7 +8,7 @@ import {
   type UiFormBlock as UiFormSpec,
 } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n";
-import { Button, Field, Input, KeyRound, ListChecks, Lock, Textarea } from "@openbot/ui";
+import { Button, Field, Input, Lock, Textarea } from "@openbot/ui";
 import { createEffect, createSignal, createStore, createUniqueId, For, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
@@ -62,14 +62,6 @@ function FormAnswerRows(props: { rows: AnswerRow[] }) {
         )}
       </For>
     </dl>
-  );
-}
-
-function FormIcon(props: { secret: boolean }) {
-  return (
-    <Show when={props.secret} fallback={<ListChecks />}>
-      <KeyRound />
-    </Show>
   );
 }
 
@@ -272,7 +264,6 @@ export function UiFormBlock(props: FormProps) {
   return (
     <UiBlockCard
       {...card}
-      icon={<FormIcon secret={asksSecret()} />}
       class={cx("ui-block-form", props.class)}
       error={cardError()}
       outcome={outcome()}

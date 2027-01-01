@@ -18,7 +18,7 @@ import { ConversationThread } from "./ConversationThread";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationViewScopeContext, createConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
-import { splitDroppedItems } from "./dropped-files";
+import { dropFocusesComposer, splitDroppedItems } from "./dropped-files";
 import { lowerSplitShare, sideSplitShare } from "./side-split-layout";
 import { conversationOwnerId } from "./stores/composer-store";
 
@@ -51,6 +51,9 @@ export function ConversationView(props: ConversationProps) {
     fastModeConfirmationOpen,
     confirmFastMode,
     cancelFastModeConfirmation,
+    editDiscardOpen,
+    confirmEditDiscard,
+    keepEditing,
     unsavedKeyDialogOpen,
     saveKeyAndSend,
     sendWithoutKey,
@@ -134,6 +137,8 @@ export function ConversationView(props: ConversationProps) {
           const { files, folderNames } = splitDroppedItems(event.dataTransfer);
           if (folderNames.length > 0)
             actionToast.warning(t("composer.error.folderNotAttached", { name: folderNames.join(", ") }));
+          const filesAccepted = files.length > 0 && (!sideThreadOpen() || props.threads?.acceptsFiles);
+          if (filesAccepted && !props.globalOverlayOpen && dropFocusesComposer(event.currentTarget)) focusComposer();
           if (props.runtime?.importFiles) void props.runtime.importFiles(files);
         }}
       >
@@ -190,6 +195,16 @@ export function ConversationView(props: ConversationProps) {
           confirmLabel={t("composer.fastMode.confirm")}
           onConfirm={confirmFastMode}
           onCancel={cancelFastModeConfirmation}
+        />
+        <ConfirmDialog
+          open={editDiscardOpen()}
+          title={t("routine.settings.discardTitle")}
+          description={t("composer.queueEdit.discardBody")}
+          confirmLabel={t("routine.settings.discardConfirm")}
+          cancelLabel={t("routine.settings.keepEditing")}
+          onConfirm={confirmEditDiscard}
+          onCancel={keepEditing}
+          initialFocus="cancel"
         />
         <ConfirmDialog
           open={unsavedKeyDialogOpen()}

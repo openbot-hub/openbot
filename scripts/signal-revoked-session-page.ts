@@ -18,7 +18,6 @@ interface BridgeEvent {
 
 interface ScriptedClient {
   name: string;
-  sessionId: string;
   socket: WebSocket | null;
   connectionId: string | null;
   resumeToken: string | null;
@@ -236,6 +235,9 @@ const e2e = {
   advancePastReconfirm(): number {
     return advanceClock(CLIENT_RECONFIRM_MS + 1_000);
   },
+  advanceClockBy(milliseconds: number): number {
+    return advanceClock(milliseconds);
+  },
   mark(): number {
     return events.length;
   },
@@ -265,10 +267,9 @@ const e2e = {
       .filter((event) => event.type !== "data" && event.type !== "command-complete")
       .map(({ type, peerId, code }) => ({ type, peerId, code }));
   },
-  async connectClient(name: string, sessionId: string, signalUrl: string, token: string): Promise<string> {
+  async connectClient(name: string, signalUrl: string, token: string): Promise<string> {
     const client: ScriptedClient = {
       name,
-      sessionId,
       socket: null,
       connectionId: null,
       resumeToken: null,

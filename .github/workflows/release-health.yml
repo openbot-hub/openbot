@@ -31,7 +31,7 @@ jobs:
           published="${release#* }"
           echo "tag=${release% *}" >> "$GITHUB_OUTPUT"
           age=$(( $(date -u +%s) - $(date -u -d "$published" +%s) ))
-          if [ "$age" -le $((24 * 3600)) ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$age" -le $((48 * 3600)) ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Check out repository
         if: steps.age.outputs.fresh == 'true'
@@ -86,7 +86,7 @@ jobs:
           STATE_FILE: ${{ runner.temp }}/release-health-state/sent
         run: |
           set +e
-          bun scripts/release-health.ts latest --max-age 24 --quiet --discord --state "$STATE_FILE"
+          bun scripts/release-health.ts latest --max-age 48 --quiet --discord --state "$STATE_FILE"
           code=$?
           if [ "$code" -eq 3 ]; then exit 0; fi
           if [ "$code" -ne 0 ]; then : > "$RUNNER_TEMP/release-health-notified"; fi

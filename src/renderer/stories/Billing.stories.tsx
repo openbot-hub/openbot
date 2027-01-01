@@ -3,6 +3,7 @@ import { BillingDialog } from "@openbot/ui/features/billing/BillingDialog";
 import { BillingPanel } from "@openbot/ui/features/billing/BillingPanel";
 import { BillingStorageDialog } from "@openbot/ui/features/billing/BillingStorageDialog";
 import { type BillingCalls, createBillingStore } from "@openbot/ui/features/billing/billing-store";
+import { PaymentDueNotice } from "@openbot/ui/features/billing/PaymentDueNotice";
 import { PlanChangeDialog, type PlanMoveProgress } from "@openbot/ui/features/billing/PlanChangeDialog";
 import { createSignal, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -107,7 +108,6 @@ function BillingDialogStory(props: { calls: BillingCalls }) {
 const meta = {
   title: "Account/Billing",
   component: BillingStory,
-  args: { calls: createMockBilling() },
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
 } satisfies Meta<typeof BillingStory>;
 
@@ -183,3 +183,11 @@ export const MoveDone: Story = {
 };
 
 export const WebDialog: Story = { render: () => <BillingDialogStory calls={createMockBilling()} /> };
+
+export const PaymentDue: Story = {
+  render: () => <PaymentDueNotice products={["server"]} busy={false} onUpdatePayment={() => {}} />,
+};
+
+export const PaymentDueServerAndLicense: Story = {
+  render: () => <PaymentDueNotice products={["license", "server"]} busy={false} onUpdatePayment={() => {}} />,
+};

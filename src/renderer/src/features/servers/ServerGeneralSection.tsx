@@ -24,6 +24,7 @@ import { ServerAppearancePicker } from "@openbot/ui/features/servers/ServerAppea
 import { ServerLogo } from "@openbot/ui/features/servers/ServerLogo";
 import { ServerPlushLogo } from "@openbot/ui/server-plush-logo";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -70,7 +71,7 @@ interface ServerGeneralSection {
 
 export function createServerGeneralSection(host: ServerSettingsSectionHost): ServerGeneralSection {
   const { t, errorMessage, format } = useText();
-  const { props, local, configured, published, actionsAvailable, busy, run, menuMount } = host;
+  const { props, local, configured, published, actionsAvailable, busy, run, saveSetting, menuMount } = host;
   const [panels, setPanels] = createStore<GeneralPanels>({
     confirmLeave: false,
     confirmRotateKey: false,
@@ -103,8 +104,9 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const queuedAppearances = new Map<string, ServerAppearance | null>();
   let savingAppearance = false;
   const trimmedName = () => panels.identity.name.trim();
+  const staysUnnamed = () => local() && configured() && !panels.identity.savedName && !trimmedName();
   const nameError = () => {
-    if (!canEditIdentity()) return null;
+    if (!canEditIdentity() || staysUnnamed()) return null;
     if (trimmedName().length < INPUT_LIMITS.serverNameMin)
       return t("server.settings.nameTooShort", { limit: INPUT_LIMITS.serverNameMin });
     if (trimmedName().length > INPUT_LIMITS.serverName)
@@ -117,7 +119,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const canRemove = () => Boolean(props.onRemoveServer) && (local() || props.server.role === "owner");
   const removalTitle = () => (deleteLocal() ? t("server.rail.delete") : t("server.settings.removeTitle"));
   const removalDescription = () => {
-    if (local()) return t("server.local.deleteDefaultDescription");
+    if (local())
+      return props.server.sharedWithAnotherAccount
+        ? t("server.local.deleteSharedDescription")
+        : t("server.local.deleteDefaultDescription");
     return props.server.thisComputer
       ? t("server.local.deleteConfirmDescription")
       : t("server.settings.removeDescription");
@@ -131,11 +136,12 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     serverCanAdminister(props.server, "host-signal-home-v1") && (local() ? published() : actionsAvailable())
       ? props.hostSignalHome
       : undefined;
-  const identityDirty = () =>
-    canEditIdentity() &&
-    (trimmedName() !== panels.identity.savedName ||
-      panels.identity.logo !== undefined ||
-      panels.identity.logoUrl !== panels.identity.savedLogoUrl);
+  const identityEdited = () =>
+    trimmedName() !== panels.identity.savedName ||
+    panels.identity.logo !== undefined ||
+    panels.identity.logoUrl !== panels.identity.savedLogoUrl;
+  const identityDirty = () => canEditIdentity() && identityEdited();
+  useUnsavedEdits(identityEdited);
 
   async function chooseLogo(file: File | undefined): Promise<void> {
     if (!file) return;
@@ -212,7 +218,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     const serverId = props.server.id;
     const saved = await run("identity", () =>
       props.onSaveIdentity({
-        serverName,
+        ...(serverName ? { serverName } : {}),
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
     );
@@ -332,6 +338,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
                         : "settings-identity-name-input"
                     }
                     id="server-settings-name"
+                    data-own-save={identityDirty() ? "pending" : "done"}
                     size="md"
                     maxlength={INPUT_LIMITS.serverName}
                     placeholder={t("server.settings.namePlaceholder")}
@@ -472,7 +479,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
           )}
         </Show>
         <Show when={canSetRemoteChatContent()}>
-          <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={run} />
+          <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={saveSetting} />
         </Show>
         {panel.features}
         <Show when={props.computerAccess}>
@@ -482,7 +489,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
               serverId={props.server.id}
               disabled={Boolean(busy())}
               menuMount={menuMount()}
-              run={run}
+              run={saveSetting}
             />
           )}
         </Show>
