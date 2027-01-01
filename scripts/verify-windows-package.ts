@@ -130,6 +130,14 @@ const databaseHost = await readFile(databaseHostPath, "utf8");
 if (/from "(?!node:|effect["/])/.test(databaseHost)) {
   throw new Error("The database host must import nothing but node: builtins and effect.");
 }
+for (const [path, name] of [
+  [voiceHostPath, "voice transcription"],
+  [speechHostPath, "speech"],
+] as const) {
+  if (/from "(?!node:)/.test(await readFile(path, "utf8"))) {
+    throw new Error(`The ${name} host must import nothing but node: builtins.`);
+  }
+}
 
 const executable = await readFile(executablePath);
 if (executable.toString("ascii", 0, 2) !== "MZ") throw new Error("The executable has no MZ header.");

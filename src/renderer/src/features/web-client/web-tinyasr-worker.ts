@@ -1,3 +1,4 @@
+import { setsConversationLanguage } from "@openbot/contracts/conversation-language";
 import type { VoiceTranscriptionContext } from "@openbot/contracts/ipc";
 import type { SpeechModelFile } from "@openbot/contracts/speech-models";
 import {
@@ -15,11 +16,7 @@ import {
   tinyAsrPackForLanguage,
   tinyAsrPacksForLanguages,
 } from "@openbot/contracts/tinyasr-models";
-import {
-  type DetectedSpeechLanguage,
-  readInConversationLanguage,
-  setsConversationLanguage,
-} from "@openbot/contracts/tinyasr-reading";
+import { type DetectedSpeechLanguage, readInConversationLanguage } from "@openbot/contracts/tinyasr-reading";
 
 const CACHE_NAME = "openbot-tinyasr-v1";
 const TINYASR_BEAM_WIDTH = 4;

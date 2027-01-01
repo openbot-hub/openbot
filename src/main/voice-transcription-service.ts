@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setsConversationLanguage } from "@openbot/contracts/conversation-language";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
@@ -39,7 +40,6 @@ import {
   tinyAsrLibraryName,
   tinyAsrPackForLanguage,
 } from "@openbot/contracts/tinyasr-models";
-import { setsConversationLanguage } from "@openbot/contracts/tinyasr-reading";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";

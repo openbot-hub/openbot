@@ -1,6 +1,5 @@
 const CERTAIN_SWITCH_RATIO = 100;
 const UNEXPECTED_LANGUAGE_MINIMUM_WORDS = 2;
-const CONVERSATION_LANGUAGE_MINIMUM_WORDS = 2;
 
 export interface DetectedSpeechLanguage<Candidate> {
   candidate: Candidate;
@@ -63,13 +62,4 @@ export function readInConversationLanguage<Candidate extends { code: string }, W
     if (otherWords.length >= UNEXPECTED_LANGUAGE_MINIMUM_WORDS) return { candidate: other, words: otherWords };
   }
   return { candidate: first, words: [] };
-}
-
-export function setsConversationLanguage(text: string): boolean {
-  let words = 0;
-  for (const { isWordLike } of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) {
-    if (isWordLike) words += 1;
-    if (words >= CONVERSATION_LANGUAGE_MINIMUM_WORDS) return true;
-  }
-  return false;
 }
