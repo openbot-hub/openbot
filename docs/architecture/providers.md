@@ -2027,8 +2027,11 @@ newest `session_message` row of the failed turn (`{"error":{"type":"provider.aut
 OpenCode Go answers a bad key with 401, and refuses a valid key with 403, for example when the Go
 plan is not active or the network is blocked. The client's `providerRefusal` option reads that
 row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
-`error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
-status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
+`error.provider.opencodeGoRefusalReason` with the reason of OpenCode Go (#46954), or
+`error.provider.opencodeGoRequestRefused` when there is no readable reason (#12281). No row, another
+status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`. A chat app never
+posts the reason: `chatFailureReason` gives it `error.provider.opencodeGoRequestRefused`, or the general
+failure text when the reason names an invalid, expired or missing key.
 
 With no saved key and an `opencode-go/` model, a stored 401 or 403 shows
 `error.provider.opencodeGoRefusalReason`: OpenCode Go refused the request, and its reason (#39897). The
@@ -4244,6 +4247,12 @@ normal rule of `openbot.generate_image`.
 The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
 below 100% has room. An agent that keeps its pinned account has room only when that account has room.
+
+An account that an agent names with `update_profile` or `create_agent` is the agent's `pinnedAccountId`, and the
+pool does not move the agent while that account is ready. The account also keeps the agent while its check runs,
+for example after a start, so a message in that time goes to it at once (`AgentService.#accountCheckRuns`, #46954).
+A usage limit, a failed check, a sign-out, or an account outside the pool lets the pool move the agent, and the move
+ends the pin. A choice of a person in the app makes no pin, because the app shows the pool as one choice.
 
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning
