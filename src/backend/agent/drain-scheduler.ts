@@ -2660,7 +2660,10 @@ export class DrainScheduler {
             leavesMoveUp && (messagingDelivery || isPoolSignInText(message) || !isPlanLimitDiagnostic(message));
           const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
           const leavesCheckedAccount =
-            startsDuringAccountCheck && this.#hooks.poolHasOtherAccount(delivery.recipientAgentId);
+            startsDuringAccountCheck &&
+            (providerStartFailed || error instanceof ProviderSignInError) &&
+            !isPlanLimitDiagnostic(message) &&
+            this.#hooks.poolHasOtherAccount(delivery.recipientAgentId);
           if (
             (leavesCheckedAccount || ((startTimedOut || startFailedAfterMoveUp) && mayFailOver)) &&
             (yield* staysInQueue())
