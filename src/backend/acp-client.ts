@@ -7618,6 +7618,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(holdsPicture(update.content) ? { returnedPicture: true } : {}),
         ...(reported === "failed" && update.content ? { error: update.content } : {}),
         ...(withoutResult ? { error: withoutResult } : {}),
+        ...(commandFailed ? { commandRan: true } : {}),
       };
       if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
         turn.toolStartedAt.set(update.toolCallId, Date.now());
