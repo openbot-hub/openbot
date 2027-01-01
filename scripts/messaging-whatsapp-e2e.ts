@@ -5991,6 +5991,27 @@ async function run() {
       return { text };
     });
 
+    await step("a linked number whose version WhatsApp declines connects again with the current version", async () => {
+      await until(() => connection(messaging)?.state === "connected", "connected before the decline");
+      const declined = phone.current().config.version;
+      assert.ok(declined, "The linked number connected without a version.");
+      const current: WAVersion = [declined[0], declined[1], declined[2] + 1];
+      phone.declinedVersion = declined.join(".");
+      phone.liveVersions.push(null, current);
+      const before = phone.sockets.length;
+      try {
+        phone.current().close(405);
+        await until(() => connection(messaging)?.state === "reconnecting", "reconnecting after the decline");
+        await until(() => connection(messaging)?.state === "connected", "connected with the current version", 20_000);
+        const versions = phone.sockets.slice(before).map((socket) => socket.config.version?.join("."));
+        assert.deepEqual(versions, [declined.join("."), current.join(".")]);
+        return { versions };
+      } finally {
+        phone.declinedVersion = null;
+        phone.liveVersions.length = 0;
+      }
+    });
+
     await step(
       "close codes: 440 stops with an error, Reconnect connects, 428 reconnects by itself, 401 needs a new link",
       async () => {

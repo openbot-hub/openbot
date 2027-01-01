@@ -565,6 +565,7 @@ export class WhatsAppSession {
       this.#connectOrRetry();
       return;
     }
+    if (code === CLIENT_DECLINED_CODE) this.#version = null;
     this.#retryLater();
   }
 
