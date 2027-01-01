@@ -1219,7 +1219,9 @@ GH_TOKEN="$(gh auth token)" ./node_modules/.bin/dotenvx run -q -f apps/auth-api/
 the computers that updated to each of the last 5 releases in its first 2 hours, together. Each computer is
 followed for 4 hours at the first step and for 2 hours at a later step, the same in both groups. A step
 starts when the release is published or when `latest.yml` gets a new percentage. New installs do not
-count. A computer
+count. A server also counts when its first start of the release has the start kind `unknown` and an
+earlier start in the last 7 days had another version, because servers from 0.96.9 to 0.98.1 send
+`unknown` after most updates. A computer
 whose first start crashed before it could report counts from its crash report. The group of a step
 is fixed, so a later run gives the same answer. A
 release that a newer one replaced in less than 6 hours is not in the comparison.

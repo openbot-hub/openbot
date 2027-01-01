@@ -133,6 +133,7 @@ export function lowestPlanLimitsFirst<Row extends PlanLimitRow>(rows: readonly R
 }
 
 export function planLimitUnavailableText(row: PlanLimitRow, t: Translate): string {
+  if (row.readFailedReason === "accountVerification") return t("mobile.server.planLimits.verifyAccount");
   if (row.readFailedCause)
     return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
   return row.unavailable === "readFailed"

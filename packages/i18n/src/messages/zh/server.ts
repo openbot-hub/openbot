@@ -942,8 +942,12 @@ export const messages = {
   "server.settings.computerAccess": "与助手共享这台电脑",
   "server.settings.computerAccessDescription":
     "这样，该服务器上的助手就能在你要求时，在这台电脑上运行命令、读写文件、打开页面和截图。只有你自己的消息可以使用它，并且仅在 OpenBot 在这里打开时可用。",
+  "server.settings.computerAccessUnattendedDescription":
+    "这样，该服务器上的助手就能在你要求时，在这台电脑上运行命令、读写文件、打开页面和截图。你在下方允许的助手无需你的消息也可以使用它。仅在 OpenBot 在这里打开时可用。",
   "server.settings.computerAccessComputerUseDescription":
     "当你提出请求时，此服务器上的代理可以在这台电脑上运行命令、读写文件、打开页面、截图，并通过 Computer Use 用鼠标和键盘操作你的应用。只有你自己的消息可以使用它，并且仅在 OpenBot 在此处打开时。",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "当你提出请求时，此服务器上的助手可以在这台电脑上运行命令、读写文件、打开页面、截图，并通过 Computer Use 用鼠标和键盘操作你的应用。你在下方允许的助手无需你的消息也可以使用它。仅在 OpenBot 在这里打开时可用。",
   "server.settings.computerAccessMode": "审批",
   "server.settings.computerAccessAsk": "每次询问",
   "server.settings.computerAccessFull": "完全访问",
@@ -951,9 +955,19 @@ export const messages = {
     "OpenBot 会在每次操作前询问你。你可以始终允许某个助手，直到你关闭共享或退出 OpenBot。",
   "server.settings.computerAccessFullDescription":
     "助手无需询问即可执行操作。仅在你信任的服务器上使用：控制该服务器的人随后也能控制这台电脑。",
+  "server.settings.computerUnattended": "无需我的消息即可使用",
+  "server.settings.computerUnattendedNone": "不允许任何助手",
+  "server.settings.computerUnattendedChosen": "选定的助手",
+  "server.settings.computerUnattendedNoneDescription": "只有当你亲自给助手发消息时，它们才会使用这台电脑。",
+  "server.settings.computerUnattendedOnDescription":
+    "这些助手还可以在例行任务、频道中以及其他助手请求时使用这台电脑。任何能给它们分配工作的人都可以通过它们使用这台电脑，频道成员可以阅读结果。由电子邮件、Webhook 或外部聊天发起的工作仍会被阻止。",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot 仍会在每次操作前询问你。若要让助手在你离开时工作，请将审批设为“完全访问”。",
   "server.settings.computerAccessLoadFailed": "无法加载电脑共享设置。",
   "server.computer.approve.title": "助手想要使用这台电脑",
   "server.computer.approve.message": "{server} 上的 {agent} 想在你的电脑上执行以下操作：",
+  "server.computer.approve.messageUnattended":
+    "{server} 上的 {agent} 想在你的电脑上执行以下操作。这项工作不是由你的消息发起的：",
   "server.computer.approve.run": "在 {folder} 中运行命令：\n\n{command}",
   "server.computer.approve.readFile": "读取文件 {path}",
   "server.computer.approve.writeFile": "写入文件 {path}：\n\n{text}",

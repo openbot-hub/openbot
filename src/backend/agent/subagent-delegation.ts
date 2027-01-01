@@ -470,6 +470,14 @@ function buildSubagentConfinement(
   };
 }
 
+function asksToReadFile(req: AppServerRequest): boolean {
+  return (
+    getRecord(req.params, "permissions")?.read === true &&
+    getString(req.params, "threadId") !== null &&
+    !getString(req.params, "appTool")
+  );
+}
+
 function allowSubagentApproval(
   req: AppServerRequest,
   parent: DelegatedSubagentParent,
@@ -482,7 +490,8 @@ function allowSubagentApproval(
   if (apps && req.method === "item/permissions/requestApproval" && getString(req.params, "appTool"))
     return autoApproves && !workspaceAccessEnforced(parent);
   if (!useTools || readOnly) return false;
-  if (!workspaceAccessEnforced(parent)) return autoApproves && req.method !== "item/permissions/requestApproval";
+  if (!workspaceAccessEnforced(parent))
+    return autoApproves && (req.method !== "item/permissions/requestApproval" || asksToReadFile(req));
   if (req.method === "item/fileChange/requestApproval") {
     const params = req.params;
     const paths =
@@ -882,7 +891,14 @@ export class DelegatedSubagentRunner {
         workspaceOnlyUnavailable(resolved.provider)
       ) {
         return yield* new DelegatedSubagentFailed({
-          reason: workspaceOnlyRefusedText(resolved.provider),
+          reason: workspaceAccessEnforced(context.agent)
+            ? workspaceOnlyRefusedText(resolved.provider)
+            : sourceText(
+                resolved.provider === "muse"
+                  ? "error.agent.subagentReadOnlyToolsRequired"
+                  : "error.agent.subagentReadOnlyUnavailable",
+                { provider: agentProviderName(resolved.provider) },
+              ),
         });
       }
 
@@ -990,6 +1006,10 @@ export class DelegatedSubagentRunner {
             },
           ).pipe(
             Effect.raceFirst(failAtTaskLimit(active)),
+            Effect.filterOrFail(
+              (answer) => answer.trim() !== "",
+              () => new DelegatedSubagentFailed({ reason: sourceText("error.agent.subagentNoAnswer") }),
+            ),
             Effect.tap(() =>
               Effect.sync(() => {
                 executionSucceeded = true;

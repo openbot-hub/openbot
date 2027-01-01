@@ -141,6 +141,8 @@ export const messages = {
     "Tento server nepodporuje živý hlas Codex. Aktualizujte OpenBot na počítači, na kterém běží.",
   "error.team.geminiLiveVoiceUnsupported":
     "Tento server nepodporuje živý hlas Gemini. Aktualizujte OpenBot na počítači, na kterém běží.",
+  "error.team.layeredVoiceUnsupported":
+    "Tento server nepodporuje rychlý hlas. Aktualizujte OpenBot na počítači, na kterém běží.",
   "error.team.voiceTranscriptionUnsupported":
     "Tento server nepodporuje diktování. Aktualizujte OpenBot na počítači, na kterém běží.",
   "error.team.clientBrowserUnsupported":

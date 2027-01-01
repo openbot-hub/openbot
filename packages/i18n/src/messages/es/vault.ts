@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Todos los agentes",
+  "vault.agents.some": "{chosen} de {total}",
+  "vault.agents.choose": "Elegir agentes para {name}: {agents}",
+  "vault.agents.list": "Agentes que pueden usar {name}",
   "vault.unreadableTitle": "OpenBot no puede leer el Vault",
   "vault.unreadableDescription":
     "El archivo del Vault sigue ahí, pero OpenBot no puede descifrarlo. Esto puede ocurrir cuando el llavero del sistema está bloqueado o ha cambiado. En el equipo que guarda este Vault, desbloquea el llavero, luego sal de OpenBot y ábrelo de nuevo. Restablece el Vault solo si eso no ayuda.",

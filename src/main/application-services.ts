@@ -471,6 +471,7 @@ import { InterfaceSizeService } from "./interface-size-service";
 import { uploadRemoteImports } from "./ipc/attachment-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
+import { layeredVoiceHost } from "./layered-voice-host";
 import { LibraryFoldersService } from "./library-folders-service";
 import { LicenseDesktopService } from "./license-service";
 import { LinkAccountService } from "./link-account-service";
@@ -779,7 +780,7 @@ import {
   removeLegacyWhisperCache,
   VoiceOperationError,
 } from "./voice-model-service";
-import { LocalVoiceNoteReader } from "./voice-note-reader";
+import { LocalVoiceNoteReader, voiceWaveformReader } from "./voice-note-reader";
 import { VoicePreferenceStore } from "./voice-preference-store";
 import { createVoiceServerPreferenceStore, VoiceServerService } from "./voice-server-service";
 import { VoiceSpeechService } from "./voice-speech-service";
@@ -1315,6 +1316,7 @@ async function createMessagingServices({
   const developmentSlackCallbackPort = app.isPackaged ? 0 : Number(process.env.OPENBOT_DEV_SLACK_CALLBACK_PORT ?? 0);
   const whatsappAgent = new WhatsAppAgentRuntime();
   const telegramFiles = new SavedMessagingFiles(join(workspaceData, "telegram", "files"));
+  const waveform = voiceWaveformReader();
   const messaging = new MessagingService({
     locale: () => language.locale,
     threads: service.messaging,
@@ -1344,7 +1346,7 @@ async function createMessagingServices({
     ingress: signalIngress,
     whatsappLoader: async () => {
       const { createWhatsAppBundle } = await import("../backend/messaging/whatsapp/whatsapp-lazy");
-      return createWhatsAppBundle(join(workspaceData, "whatsapp"));
+      return createWhatsAppBundle(join(workspaceData, "whatsapp"), waveform);
     },
     whatsappAgent,
     telegramFiles,
@@ -2496,7 +2498,7 @@ export async function createApplicationServices({
     Promise.all([vaultLoad, agentApiKeysRegisterLoad]).then(() =>
       Effect.runPromise(
         agentApiKeys
-          .syncVault()
+          .syncVault(store.agentIds())
           .pipe(
             Effect.catch((failure) =>
               Effect.sync(() =>
@@ -3410,6 +3412,7 @@ export async function createApplicationServices({
     platform: process.platform,
     drawsCursor: cuaDriverDrawsCursor,
     foregroundInput: computerUseForegroundInput,
+    extraServer: localServerChild !== null,
     onDiagnostic: (message) => {
       Effect.runFork(appendRemoteDiagnosticLog(join(app.getPath("userData"), "logs", "remote"), "cua-driver", message));
     },
@@ -3833,7 +3836,8 @@ export async function createApplicationServices({
     computerUseInputRefused: () => agentsShareDisplay && cuaDriver.waylandInputRefused(),
     computerUseForegroundInput,
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
-    computerUseProblem: () => cuaDriver.lastState.message,
+    computerUseProblem: () => cuaDriver.problemForAgent(),
+    computerUseNeedsRestart: () => cuaDriver.needsRestart(),
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
     providerAccounts,
@@ -3853,6 +3857,15 @@ export async function createApplicationServices({
               ),
             )
         : Effect.void,
+    codexWithoutToolHost: providerUse.codexWithoutToolHost(),
+    saveCodexWithoutToolHost: (identities) =>
+      providerUse
+        .setCodexWithoutToolHost(identities)
+        .pipe(
+          Effect.mapError(
+            (error) => new AgentLifecycleFailed({ operation: "saveCodexWithoutToolHost", cause: error.cause }),
+          ),
+        ),
     preferredProvider: setupState.preferredProvider ?? "codex",
     bundledExecutables: providerRuntimes.bundledExecutables(),
     prepareAgentWorkspace: (agent) =>
@@ -4271,8 +4284,8 @@ export async function createApplicationServices({
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
-    createRoutine: (input) => service.createRoutine(input),
-    updateRoutine: (input) => service.updateRoutine(input),
+    createRoutine: (input) => service.createRoutine(input, { outsideWork: true }),
+    updateRoutine: (input) => service.updateRoutine(input, { outsideWork: true }),
     deleteRoutine: (input) => service.deleteRoutine(input),
     readInstructions: (agentId) => agentInstructions.read(agentId),
     saveInstructions: (input) => agentInstructions.save(input),
@@ -4430,7 +4443,7 @@ export async function createApplicationServices({
     sentNearStatus = next;
     service.notifyNearWalletChanged();
   });
-  vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
+  vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault(store.agentIds()).pipe(Effect.ignore)));
   const mentionUnreached = (message: string) => (failure: { readonly cause: unknown }) =>
     Effect.sync(() => {
       logger.warn(message, { cause: String(failure.cause) });
@@ -5523,6 +5536,7 @@ export async function createApplicationServices({
       },
     },
     geminiLive,
+    layeredVoice: layeredVoiceHost(service),
     spokenReplies: {
       subscribe: (listener) => {
         service.on("spokenReply", listener);
@@ -5532,23 +5546,32 @@ export async function createApplicationServices({
     clientBrowser,
     clientComputer,
     voiceTranscription: {
-      transcribe: (audio) => {
+      transcribe: (audio, spokenLanguages) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
         return voice.getModelStatus().pipe(
           Effect.flatMap((status) => {
-            if (status.phase === "ready" && (isLocalVoiceModelId(status.modelId) || isGroqVoiceModelId(status.modelId)))
-              return voice.transcribe(audio);
+            const languagesReady = voice.addSpokenLanguages(spokenLanguages);
             const local = isLocalVoiceModelId(status.modelId);
             const download =
               local && (status.phase === "missing" || (status.phase === "error" && voice.hasLocalRuntime()));
-            const preparing = download || (local && status.phase === "downloading");
+            const preparing = download || (local && (status.phase === "downloading" || status.phase === "ready"));
             const refusal = Effect.fail(
               new VoiceOperationError({
                 cause: new Error(sourceText(preparing ? "error.voice.host.preparing" : "error.voice.host.notSetUp")),
               }),
             );
+            if (status.phase === "ready" && (local || isGroqVoiceModelId(status.modelId)))
+              return languagesReady.pipe(
+                Effect.flatMap((ready) =>
+                  voice
+                    .transcribe(audio, undefined, undefined, undefined, spokenLanguages)
+                    .pipe(Effect.flatMap((heard) => (heard.text || ready ? Effect.succeed(heard) : refusal))),
+                ),
+              );
             return download
-              ? Effect.forkDetach(Effect.ignore(voice.prepareModel())).pipe(Effect.andThen(refusal))
+              ? Effect.forkDetach(Effect.ignore(voice.prepareModel()).pipe(Effect.andThen(languagesReady))).pipe(
+                  Effect.andThen(refusal),
+                )
               : refusal;
           }),
         );
@@ -6368,6 +6391,7 @@ export async function createApplicationServices({
         sharedServerIds: () => remoteServers.sharedComputerServerIds(),
         computerUseHost: (serverId) => remoteServers.supportsCapability(serverId, CLIENT_COMPUTER_USE_CAPABILITY),
         access: (serverId) => remoteServers.computerSharingAccess(serverId),
+        unattended: (serverId) => remoteServers.computerSharingUnattended(serverId),
         serverName: (serverId) => remoteServers.list().find((server) => server.id === serverId)?.name ?? serverId,
         post: (serverId, route, body) => remoteServers.postClientComputer(serverId, route, body),
       },
@@ -6837,6 +6861,7 @@ export async function createApplicationServices({
         watchKeyDown,
         watchModifierChordState,
         isGlideActive: () => screenAsk?.glideRendererId !== undefined,
+        isPasteKeyHeld: desktop.isPasteKeyHeld,
         getMainWindow: windows.getMainWindow,
         createWindow: (bounds) => createWisperWindow(bounds, language.translate),
         loadWindow: loadWisperRenderer,

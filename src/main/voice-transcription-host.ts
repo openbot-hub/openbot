@@ -480,20 +480,26 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTran
     const libraryPath = request.tinyAsrLibraryPath;
     if (!libraryPath) throw new HostFailure("runtime-unavailable", "Missing TinyASR shared library path.");
     try {
-      const text = transcribeWithTinyAsr({
+      const heard = transcribeWithTinyAsr({
         libraryPath,
         modelDirectory: request.modelDirectory,
         speechDetector: request.speechDetector,
         candidates: request.tinyAsrCandidates ?? [],
+        expectedLanguage: request.tinyAsrExpectedLanguage,
         lidFile: request.tinyAsrLidFile,
         paraFile: request.tinyAsrParaFile,
         numThreads: request.numThreads,
         context: request.context,
         samples: request.pcm.byteLength < 2 ? new Float32Array(0) : recording,
+        speechToRecover: (samples) => {
+          raiseToSpeechLevel(samples);
+          return detectSpeech(request.addonPath, request.speechDetector, samples) ? samples : null;
+        },
       });
-      if (!text) return { text: "" };
-      if (isDenseRepeatLoop(text, recording.length / SAMPLE_RATE)) throw new HostFailure("not-understood");
-      return { text };
+      if (!heard.text) return { text: "" };
+      if (isDenseRepeatLoop(heard.text, request.pcm.byteLength / 2 / SAMPLE_RATE))
+        throw new HostFailure("not-understood");
+      return heard;
     } catch (error) {
       if (error instanceof HostFailure) throw error;
       if (error instanceof TinyAsrFailure) throw new HostFailure(error.category, error.detail);

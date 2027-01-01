@@ -1930,6 +1930,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Żaden dostawca nie podał jeszcze swoich limitów.",
   "mobile.server.planLimits.notReported": "Brak odczytu użycia",
   "mobile.server.planLimits.readFailed": "Nie można odczytać użycia",
+  "mobile.server.planLimits.verifyAccount": "Google musi zweryfikować to konto. Zweryfikuj je w przeglądarce.",
   "mobile.server.planLimits.sameAccount": "To samo konto co {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Inne osoby mogą otworzyć ten czat, dlatego niektóre konta nie są tu widoczne. „Limity planu” nad listą agentów pokazują wszystkie konta, które możesz zobaczyć.",

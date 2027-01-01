@@ -477,6 +477,18 @@ export class AgentRemoval {
             ),
           ),
         ),
+        Effect.tapError(() =>
+          this.#apiKeys && this.#store.has(agent.id)
+            ? this.#apiKeys.keepAgent(agent.id).pipe(
+                toAgentRemovalFailed,
+                Effect.catch((failure) =>
+                  Effect.sync(() =>
+                    this.#logger.warn("Could not restore the key files of an agent.", removalErrorCode(failure)),
+                  ),
+                ),
+              )
+            : Effect.void,
+        ),
         Effect.mapError((failure) => {
           const code = removalErrorCode(failure);
           this.#logger.warn("Agent deletion failed.", { stage, ...code });

@@ -35,6 +35,8 @@ export const messages = {
     "Poskytovatel {provider} nenačetl nástroje OpenBot, takže je tento agent nemůže používat ani se spojit s ostatními agenty. Týmové zásady {provider} mohou blokovat lokální MCP servery. Požádejte správce týmu o jejich povolení a zkuste to znovu.",
   "error.provider.acpToolsNotLoaded":
     "Poskytovatel {provider} spustil tuto zprávu bez nástrojů OpenBot, takže se agent nemohl spojit s ostatními agenty, používat prohlížeč ani přikládat soubory. Zkuste to znovu.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "Poskytovatel {provider} nemohl načíst nástroje OpenBot, takže tato zpráva nezačala a nic se neprovedlo. Chvíli počkejte a zkuste to znovu.",
   "error.provider.acpToolsMissingInChat":
     "Poskytovatel {provider} v tomto chatu nenačetl nástroje OpenBot, takže se agent nemůže spojit s ostatními agenty, používat prohlížeč ani zde přikládat soubory. Chcete-li je znovu načíst, začněte nový chat.",
   "error.provider.acpRefusesOpenBotTools":
@@ -190,6 +192,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT bylo staženo, ale nepodařilo se ho spustit. Stáhněte ho v OpenBot znovu.",
   "error.provider.codexMissing": "ChatGPT není staženo. Pro pokračování ho stáhněte v OpenBot.",
+  "error.provider.codexToolHostMissing":
+    "V Codexu chybí část, kterou potřebuje ke spouštění příkazů. V Nastavení serveru > Poskytovatelé > ChatGPT použijte verzi od OpenBotu, nebo Codex nainstalujte znovu. Potom zprávu pošlete znovu. Na serveru to udělá vlastník nebo správce.",
   "error.provider.claudeOutdated":
     "Claude Code {version} je příliš staré. OpenBot vyžaduje verzi 2.1.232 nebo novější.",
   "error.provider.claudeNotStarted": "Claude CLI bylo nalezeno, ale nepodařilo se ho spustit.",
@@ -237,6 +241,8 @@ export const messages = {
     "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu a obnovte poskytovatele.",
   "error.provider.serviceUnreachableTryAgain":
     "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu a zkuste to znovu.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu v počítači, na kterém tento agent běží, a případně jeho VPN, proxy nebo firewall. Pak to zkuste znovu.\n{detail}",
   "error.provider.acpStartTimedOut":
     "Poskytovatel {provider} se nespustil do {seconds} s. Počítač může být zaneprázdněný.",
   "error.provider.acpModelsTimedOut":

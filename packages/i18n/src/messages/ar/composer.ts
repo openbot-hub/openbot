@@ -176,6 +176,7 @@ export const messages = {
   "composer.voice.prepareFailed": "تعذّر تجهيز النموذج الصوتي. حاول مرة أخرى.",
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
+  "composer.voice.notUnderstood": "عذرًا، لم أفهم ما قلته. من فضلك قله مرة أخرى.",
   "composer.voice.otherLanguageOffer":
     "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",

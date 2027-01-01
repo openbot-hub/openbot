@@ -20,6 +20,8 @@ export const messages = {
   "error.computerUse.changed": "Cílové okno se změnilo. Řekněte, co dělat dál.",
   "error.computerUse.promptInTheWay": "Toto místo zakrývá zpráva macOS. Odpovězte na ni a požádejte mě znovu.",
   "error.computerUse.backgroundDrag": "V tomto okně nelze táhnout bez přesunu ukazatele myši. Zastavil jsem se.",
+  "error.computerUse.protectedApp":
+    "Nemohu ovládat OpenBot, správce hesel, terminály ani systémová nastavení a nástroje. Proveďte prosím tento krok sami.",
   "error.computerUse.limit": "Tuto úlohu jsem pozastavil. Požádejte mě o pokračování.",
   "error.computerUse.noDriver": "Tento počítač nemá ovladač pro Ovládání počítače.",
   "error.computerUse.socketPathTooLong":

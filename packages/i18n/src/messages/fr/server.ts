@@ -971,8 +971,12 @@ export const messages = {
   "server.settings.computerAccess": "Partager cet ordinateur avec les agents",
   "server.settings.computerAccessDescription":
     "Les agents de ce serveur peuvent alors exécuter des commandes, lire et écrire des fichiers, ouvrir des pages et faire des captures d’écran sur cet ordinateur quand vous le leur demandez. Seuls vos propres messages peuvent l’utiliser, et seulement tant qu’OpenBot est ouvert ici.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Les agents de ce serveur peuvent alors exécuter des commandes, lire et écrire des fichiers, ouvrir des pages et faire des captures d’écran sur cet ordinateur quand vous le leur demandez. Les agents que vous autorisez ci-dessous peuvent aussi l’utiliser sans message de votre part. Cela fonctionne seulement tant qu’OpenBot est ouvert ici.",
   "server.settings.computerAccessComputerUseDescription":
     "Les agents de ce serveur peuvent alors exécuter des commandes, lire et écrire des fichiers, ouvrir des pages, prendre des captures d'écran et utiliser vos apps à la souris et au clavier avec Computer Use sur cet ordinateur quand vous le leur demandez. Seuls vos propres messages peuvent l'utiliser, et seulement tant qu'OpenBot est ouvert ici.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Les agents de ce serveur peuvent alors exécuter des commandes, lire et écrire des fichiers, ouvrir des pages, prendre des captures d'écran et utiliser vos apps à la souris et au clavier avec Computer Use sur cet ordinateur quand vous le leur demandez. Les agents que vous autorisez ci-dessous peuvent aussi l’utiliser sans message de votre part. Cela fonctionne seulement tant qu’OpenBot est ouvert ici.",
   "server.settings.computerAccessMode": "Approbation",
   "server.settings.computerAccessAsk": "Demander à chaque fois",
   "server.settings.computerAccessFull": "Accès complet",
@@ -980,9 +984,20 @@ export const messages = {
     "OpenBot vous demande avant chaque action. Vous pouvez toujours autoriser un agent jusqu’à ce que vous désactiviez le partage ou quittiez OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Les agents effectuent les actions sans poser de question. Utilisez ce mode uniquement sur un serveur de confiance : les personnes qui le contrôlent peuvent alors contrôler cet ordinateur.",
+  "server.settings.computerUnattended": "Utiliser sans message de ma part",
+  "server.settings.computerUnattendedNone": "Aucun agent",
+  "server.settings.computerUnattendedChosen": "Agents choisis",
+  "server.settings.computerUnattendedNoneDescription":
+    "Les agents utilisent cet ordinateur seulement quand vous leur écrivez vous-même.",
+  "server.settings.computerUnattendedOnDescription":
+    "Ces agents peuvent aussi utiliser cet ordinateur dans les routines, dans les canaux et à la demande d’un autre agent. Toute personne qui peut leur confier du travail peut utiliser cet ordinateur par leur intermédiaire, et les membres du canal peuvent lire les résultats. Le travail lancé par un e-mail, un webhook ou une discussion externe reste bloqué.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot vous demande toujours avant chaque action. Pour le travail en votre absence, réglez l’approbation sur Accès complet.",
   "server.settings.computerAccessLoadFailed": "Impossible de charger le réglage de partage de l’ordinateur.",
   "server.computer.approve.title": "Un agent veut utiliser cet ordinateur",
   "server.computer.approve.message": "{agent} sur {server} veut faire ceci sur votre ordinateur :",
+  "server.computer.approve.messageUnattended":
+    "{agent} sur {server} veut faire ceci sur votre ordinateur. Ce travail n’a pas été lancé par un message de votre part :",
   "server.computer.approve.run": "Exécuter une commande dans {folder} :\n\n{command}",
   "server.computer.approve.readFile": "Lire le fichier {path}",
   "server.computer.approve.writeFile": "Écrire le fichier {path} :\n\n{text}",

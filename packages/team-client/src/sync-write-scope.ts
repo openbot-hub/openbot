@@ -106,6 +106,7 @@ import { HOST_UPDATE_STATUS_V2_ROUTES } from "@openbot/contracts/team-protocol/h
 import { HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
 import { HOST_VOICE_MODEL_ROUTES } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_ROUTES } from "@openbot/contracts/team-protocol/hosted-sites-v1";
+import { LAYERED_VOICE_ROUTES } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
 import { ANDROID_LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
 import { LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-v1";
@@ -518,6 +519,7 @@ const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/channel-threads/", "/v
 const MESSAGE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(TEAM_API_ROUTES.respond),
   GEMINI_LIVE_VOICE_ROUTES.ask,
+  LAYERED_VOICE_ROUTES.ask,
   SKILL_LEARNING_ROUTES.save,
   VOICE_MESSAGE_AUDIO_ROUTES.send,
   SPOKEN_MESSAGE_ROUTES.send,

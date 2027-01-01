@@ -5,7 +5,6 @@ import {
   type LocalVoiceModelId,
   localVoiceModelBytes,
   type OpenBotDesktopApi,
-  PARAKEET_TDT_LANGUAGES,
   VOICE_MODELS,
   type VoiceModelId,
   type VoiceModelStatus,
@@ -13,7 +12,6 @@ import {
   voiceAutoUpdateEnabled,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
-import { isOneOf } from "@openbot/contracts/runtime-values";
 import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -23,20 +21,12 @@ import { announceVoiceSettings } from "./voice-settings-channel";
 
 const BANNER_DISMISSED_KEY = "openbot:voice-model-banner-dismissed";
 const TOAST_SHOWN_KEY = "openbot:voice-model-toast-shown";
-const LEGACY_BANNER_DISMISSED_KEY = "openbot:parakeet-ultra-banner-dismissed";
-const LEGACY_TOAST_SHOWN_KEY = "openbot:parakeet-ultra-toast-shown";
-const LEGACY_PAIR = "tinyasr->parakeet-ultra";
 const TOAST_ID = "voice-model-upgrade";
 const PROGRESS_TOAST_ID = "voice-model-upgrade-progress";
 const TOAST_DURATION_MS = 10_000;
 const READY_TOAST_DURATION_MS = 5_000;
 
-type VoiceModelUpgradeReason =
-  | "retired"
-  | "unsupportedLanguage"
-  | "newerVersion"
-  | "betterForLanguage"
-  | "higherAccuracy";
+type VoiceModelUpgradeReason = "retired" | "unsupportedLanguage" | "newerVersion" | "betterForLanguage";
 
 export interface VoiceModelUpgrade {
   fromModelId: LocalVoiceModelId;
@@ -51,7 +41,7 @@ function upgradePairKey(fromModelId: VoiceModelId, toModelId: VoiceModelId): str
   return `${fromModelId}->${toModelId}`;
 }
 
-function readPairSet(key: string, legacyKey: string): ReadonlySet<string> {
+function readPairSet(key: string): ReadonlySet<string> {
   const result = new Set<string>();
   try {
     const raw = window.localStorage.getItem(key);
@@ -59,13 +49,12 @@ function readPairSet(key: string, legacyKey: string): ReadonlySet<string> {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) for (const item of parsed) if (typeof item === "string") result.add(item);
     }
-    if (window.localStorage.getItem(legacyKey) !== null) result.add(LEGACY_PAIR);
   } catch {}
   return result;
 }
 
-function addPair(key: string, pair: string, legacyKey: string): ReadonlySet<string> {
-  const next = new Set(readPairSet(key, legacyKey));
+function addPair(key: string, pair: string): ReadonlySet<string> {
+  const next = new Set(readPairSet(key));
   next.add(pair);
   try {
     window.localStorage.setItem(key, JSON.stringify([...next]));
@@ -73,9 +62,7 @@ function addPair(key: string, pair: string, legacyKey: string): ReadonlySet<stri
   return next;
 }
 
-const [dismissedBanners, setDismissedBanners] = createSignal<ReadonlySet<string>>(
-  readPairSet(BANNER_DISMISSED_KEY, LEGACY_BANNER_DISMISSED_KEY),
-);
+const [dismissedBanners, setDismissedBanners] = createSignal<ReadonlySet<string>>(readPairSet(BANNER_DISMISSED_KEY));
 
 export function isVoiceModelBannerDismissed(fromModelId: VoiceModelId, toModelId: VoiceModelId): boolean {
   return dismissedBanners().has(upgradePairKey(fromModelId, toModelId));
@@ -83,12 +70,12 @@ export function isVoiceModelBannerDismissed(fromModelId: VoiceModelId, toModelId
 
 export function dismissVoiceModelBanner(fromModelId: VoiceModelId, toModelId: VoiceModelId): void {
   const pair = upgradePairKey(fromModelId, toModelId);
-  setDismissedBanners(addPair(BANNER_DISMISSED_KEY, pair, LEGACY_BANNER_DISMISSED_KEY));
-  addPair(TOAST_SHOWN_KEY, pair, LEGACY_TOAST_SHOWN_KEY);
+  setDismissedBanners(addPair(BANNER_DISMISSED_KEY, pair));
+  addPair(TOAST_SHOWN_KEY, pair);
 }
 
 export function markVoiceModelToastShown(fromModelId: VoiceModelId, toModelId: VoiceModelId): void {
-  addPair(TOAST_SHOWN_KEY, upgradePairKey(fromModelId, toModelId), LEGACY_TOAST_SHOWN_KEY);
+  addPair(TOAST_SHOWN_KEY, upgradePairKey(fromModelId, toModelId));
 }
 
 function effectiveLanguagesFor(
@@ -176,13 +163,6 @@ export function resolveVoiceModelUpgrade(
       : null;
   }
 
-  if (
-    settings.modelId === "tinyasr" &&
-    languages.length > 0 &&
-    languages.every((language) => isOneOf(PARAKEET_TDT_LANGUAGES, language))
-  )
-    return makeUpgrade(settings.modelId, "parakeet-ultra", "higherAccuracy", languages, settings.language);
-
   return null;
 }
 
@@ -195,13 +175,6 @@ export function voiceModelUpgradeText(
   const name = upgrade.toName;
   const size = format.fileSize(upgrade.bytes);
   switch (upgrade.reason) {
-    case "higherAccuracy":
-      return {
-        title: t("settings.voice.model.parakeetUltraNudge.title"),
-        description: ready
-          ? t("settings.voice.model.parakeetUltraNudge.readyDescription")
-          : t("settings.voice.model.parakeetUltraNudge.description", { size }),
-      };
     case "newerVersion":
       return {
         title: t("settings.voice.model.upgrade.newerTitle", { name }),
@@ -366,10 +339,10 @@ export async function maybeShowVoiceModelUpgradeToast(voice: ToastVoicePort): Pr
     const upgrade = resolveVoiceModelUpgrade(settings, preferred);
     if (!upgrade) return;
     const pair = upgradePairKey(upgrade.fromModelId, upgrade.toModelId);
-    if (dismissedBanners().has(pair) || readPairSet(TOAST_SHOWN_KEY, LEGACY_TOAST_SHOWN_KEY).has(pair)) return;
+    if (dismissedBanners().has(pair) || readPairSet(TOAST_SHOWN_KEY).has(pair)) return;
     const targetStatus = statuses.find((status) => status.modelId === upgrade.toModelId);
     if (targetStatus?.phase === "downloading") return;
-    addPair(TOAST_SHOWN_KEY, pair, LEGACY_TOAST_SHOWN_KEY);
+    addPair(TOAST_SHOWN_KEY, pair);
     const ready = targetStatus?.phase === "ready";
     const copy = voiceModelUpgradeText(upgrade, ready, { t, format });
     toast.info(copy.title, {

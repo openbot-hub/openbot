@@ -1008,8 +1008,12 @@ export const messages = {
   "server.settings.computerAccess": "Deze computer delen met agents",
   "server.settings.computerAccessDescription":
     "Agents op deze server kunnen dan opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen en screenshots maken op deze computer als je dat vraagt. Alleen je eigen berichten kunnen dit gebruiken, en alleen zolang OpenBot hier open is.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Agents op deze server kunnen dan opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen en screenshots maken op deze computer als je dat vraagt. De agents die je hieronder toestaat, kunnen hem ook zonder jouw bericht gebruiken. Dit werkt alleen zolang OpenBot hier open is.",
   "server.settings.computerAccessComputerUseDescription":
     "Agents op deze server kunnen dan op deze computer opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen, schermafbeeldingen maken en je apps met muis en toetsenbord bedienen via Computer Use, als je dat vraagt. Alleen je eigen berichten kunnen dit gebruiken, en alleen zolang OpenBot hier open is.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Agents op deze server kunnen dan op deze computer opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen, schermafbeeldingen maken en je apps met muis en toetsenbord bedienen via Computer Use, als je dat vraagt. De agents die je hieronder toestaat, kunnen hem ook zonder jouw bericht gebruiken. Dit werkt alleen zolang OpenBot hier open is.",
   "server.settings.computerAccessMode": "Goedkeuring",
   "server.settings.computerAccessAsk": "Elke keer vragen",
   "server.settings.computerAccessFull": "Volledige toegang",
@@ -1017,9 +1021,19 @@ export const messages = {
     "OpenBot vraagt het je voor elke actie. Je kunt een agent altijd toestaan tot je het delen uitzet of OpenBot afsluit.",
   "server.settings.computerAccessFullDescription":
     "Agents voeren acties uit zonder te vragen. Gebruik dit alleen op een server die je vertrouwt: wie die server beheert, kan dan ook deze computer besturen.",
+  "server.settings.computerUnattended": "Gebruiken zonder mijn bericht",
+  "server.settings.computerUnattendedNone": "Geen agents",
+  "server.settings.computerUnattendedChosen": "Gekozen agents",
+  "server.settings.computerUnattendedNoneDescription": "Agents gebruiken deze computer alleen als je ze zelf schrijft.",
+  "server.settings.computerUnattendedOnDescription":
+    "Deze agents kunnen deze computer ook gebruiken in routines, in kanalen en als een andere agent erom vraagt. Iedereen die ze werk kan geven, kan deze computer via hen gebruiken, en kanaalleden kunnen de resultaten lezen. Werk dat begint met een e-mail, een webhook of een externe chat blijft geblokkeerd.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot vraagt het je nog steeds voor elke actie. Zet Goedkeuring op Volledige toegang voor werk terwijl je weg bent.",
   "server.settings.computerAccessLoadFailed": "Kan de instelling voor het delen van de computer niet laden.",
   "server.computer.approve.title": "Agent wil deze computer gebruiken",
   "server.computer.approve.message": "{agent} op {server} wil dit doen op je computer:",
+  "server.computer.approve.messageUnattended":
+    "{agent} op {server} wil dit doen op je computer. Dit werk is niet begonnen met een bericht van jou:",
   "server.computer.approve.run": "Voer een opdracht uit in {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Lees het bestand {path}",
   "server.computer.approve.writeFile": "Schrijf het bestand {path}:\n\n{text}",

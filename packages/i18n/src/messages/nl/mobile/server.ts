@@ -1717,6 +1717,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nog geen aanbieder heeft zijn limieten gemeld.",
   "mobile.server.planLimits.notReported": "Geen gebruiksgegevens",
   "mobile.server.planLimits.readFailed": "Gebruik niet leesbaar",
+  "mobile.server.planLimits.verifyAccount": "Google moet dit account verifiëren. Verifieer het in een browser.",
   "mobile.server.planLimits.sameAccount": "Zelfde account als {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Andere mensen kunnen deze chat openen, dus sommige accounts staan hier niet. ‘Abonnementslimieten’ boven de agentenlijst toont alle accounts die je kunt zien.",

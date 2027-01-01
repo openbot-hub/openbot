@@ -53,9 +53,11 @@ import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
 import {
   asksForToolsList,
   boundedAnswerRewriter,
+  CLAUDE_RESULT_FILES_HEADER,
   chainRewriters,
   firstToolsListIds,
   hasFirstToolsListId,
+  MAX_CLAUDE_RESULT_FILE_BYTES,
   MAX_PENDING_MCP_RESULT_BYTES,
   McpResultPages,
   pageReadRequest,
@@ -419,6 +421,7 @@ export class McpOAuthProxy {
       return refuseRequests(response, method, held.body, message);
     }
     const scope = agentKey ? `${route}/${agentKey}` : null;
+    const claudeFiles = request.headers[CLAUDE_RESULT_FILES_HEADER] === "1";
     if (scope !== null && method === "POST") {
       const pageRead = pageReadRequest(held.body);
       if (pageRead) {
@@ -538,9 +541,10 @@ export class McpOAuthProxy {
               const listed = listsTools
                 ? withBoundedTools(message, firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages))
                 : message;
-              return callsTool ? this.#pages.boundMessage(listed, scope) : listed;
+              return callsTool ? this.#pages.boundMessage(listed, scope, true, claudeFiles) : listed;
             },
             overflow,
+            claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_PENDING_MCP_RESULT_BYTES,
           )
         : null;
     const rewriter = chainRewriters(refusalRewriter, resultRewriter);
@@ -563,7 +567,14 @@ export class McpOAuthProxy {
     }
     const stream = upstream.body;
     if (approval && upstream.ok)
-      return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval, scope);
+      return yield* this.#relayToolCall(
+        stream,
+        upstream.headers.get("content-type"),
+        response,
+        approval,
+        scope,
+        claudeFiles,
+      );
     yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : resultRewriter));
   });
 
@@ -683,7 +694,10 @@ export class McpOAuthProxy {
     response: ServerResponse,
     approval: ApprovalContext,
     scope: string | null,
+    claudeFiles: boolean,
   ): Effect.fn.Return<void, McpOperationError> {
+    const jsonLimit = claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_ANSWER_BYTES;
+    const eventLimit = claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_PENDING_MCP_RESULT_BYTES;
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     const events = contentType?.toLowerCase().includes("text/event-stream") === true;
@@ -700,7 +714,7 @@ export class McpOAuthProxy {
             chunks.push(value);
             bytes += value.byteLength;
           }
-          if (bytes > MAX_ANSWER_BYTES) {
+          if (bytes > jsonLimit) {
             if (scope !== null && approval.call.id !== null) {
               yield* write(JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() }));
               response.end();
@@ -715,13 +729,13 @@ export class McpOAuthProxy {
           const answer = answerFor(body.toString("utf8"), contentType, approval.call.id);
           const resolved = answer ? yield* this.#approved(approval, answer) : null;
           const final = resolved ?? answer;
-          const bounded = final && scope !== null ? this.#pages.boundMessage(final, scope) : final;
+          const bounded = final && scope !== null ? this.#pages.boundMessage(final, scope, true, claudeFiles) : final;
           yield* write(bounded ? JSON.stringify(bounded) : body);
           response.end();
           return;
         }
         pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
-        if (scope !== null && Buffer.byteLength(pending) > MAX_PENDING_MCP_RESULT_BYTES && !EVENT_END.test(pending)) {
+        if (scope !== null && Buffer.byteLength(pending) > eventLimit && !EVENT_END.test(pending)) {
           yield* write(
             `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() })}\n\n`,
           );
@@ -734,13 +748,13 @@ export class McpOAuthProxy {
             const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
             const resolved = answer ? yield* this.#approved(approval, answer) : null;
             if (resolved) {
-              const bounded = scope !== null ? this.#pages.boundMessage(resolved, scope) : resolved;
+              const bounded = scope !== null ? this.#pages.boundMessage(resolved, scope, true, claudeFiles) : resolved;
               yield* write(`event: message\ndata: ${JSON.stringify(bounded)}\n\n`);
               response.end();
               return true;
             }
             if (answer && scope !== null) {
-              const bounded = this.#pages.boundMessage(answer, scope);
+              const bounded = this.#pages.boundMessage(answer, scope, true, claudeFiles);
               if (bounded !== answer) {
                 yield* write(`event: message\ndata: ${JSON.stringify(bounded)}${separator || "\n\n"}`);
                 return false;

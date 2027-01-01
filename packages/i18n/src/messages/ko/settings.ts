@@ -1003,6 +1003,9 @@ export const messages = {
     "모든 에이전트와의 음성 대화는 Gemini API 키로 Gemini 4 Live를 사용해요. 음성, 요청, 에이전트의 답변은 Google로 전송돼요.",
   "settings.voice.geminiLive.serverDescription":
     "모든 에이전트와의 음성 대화는 서버의 Gemini API 키로 Gemini 4 Live를 사용해요. 음성, 요청, 에이전트의 답변은 Google로 전송돼요.",
+  "settings.voice.layered.title": "빠른 음성",
+  "settings.voice.layered.description":
+    "에이전트가 일하는 동안 빠른 Claude, GPT 또는 Gemini 모델이 대화해요. 내 말과 에이전트의 결과는 그 모델의 제공업체로 전송돼요. Claude, GPT, Gemini 에이전트에서 작동해요.",
   "settings.voice.speech.speed.title": "속도",
   "settings.voice.speech.voice.title": "음성",
   "settings.voice.speech.voice.description":
@@ -1119,10 +1122,6 @@ export const messages = {
     "가장 빠릅니다. 65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 자동으로 감지하거나 직접 지정할 수 있습니다.",
   "settings.voice.model.parakeetUltra.description":
     "같은 25개 유럽 언어에서 Parakeet TDT보다 오류가 적어요. 말하는 언어를 스스로 찾아내요.",
-  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra로 더 높은 정확도",
-  "settings.voice.model.parakeetUltraNudge.description": "영어와 24개 유럽 언어에서 받아쓰기 오류를 줄여요({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "이미 이 컴퓨터에 있어요. 영어와 24개 유럽 언어에서 받아쓰기 오류를 줄여요.",
   "settings.voice.model.upgrade.newerTitle": "{name}(으)로 업데이트",
   "settings.voice.model.upgrade.newerDescription": "같은 25개 유럽 언어에서 오류를 줄여요({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Все агенты",
+  "vault.agents.some": "{chosen} из {total}",
+  "vault.agents.choose": "Выбрать агентов для {name}: {agents}",
+  "vault.agents.list": "Агенты, которые могут использовать {name}",
   "vault.unreadableTitle": "OpenBot не может прочитать Vault",
   "vault.unreadableDescription":
     "Файл Vault на месте, но OpenBot не может его расшифровать. Так бывает, когда связка ключей системы заблокирована или изменилась. На компьютере, где хранится этот Vault, разблокируйте связку ключей, затем выйдите из OpenBot и откройте его снова. Сбрасывайте Vault, только если это не помогло.",

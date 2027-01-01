@@ -1022,6 +1022,9 @@ export const messages = {
     "どのエージェントとの音声会話も、Gemini API キーで Gemini 4 Live を使います。音声、依頼、エージェントの返信は Google に送られます。",
   "settings.voice.geminiLive.serverDescription":
     "どのエージェントとの音声会話も、サーバーの Gemini API キーで Gemini 4 Live を使います。音声、依頼、エージェントの返信は Google に送られます。",
+  "settings.voice.layered.title": "高速音声",
+  "settings.voice.layered.description":
+    "エージェントの作業中に、高速な Claude、GPT、Gemini のいずれかのモデルが会話します。あなたの言葉とエージェントの結果は、そのモデルのプロバイダーに送られます。Claude、GPT、Gemini エージェントで使えます。",
   "settings.voice.speech.speed.title": "速度",
   "settings.voice.speech.voice.title": "声",
   "settings.voice.speech.voice.description":
@@ -1139,11 +1142,6 @@ export const messages = {
     "最速です。65言語に対応し、言語ごとのダウンロードも軽量です。話された言語を自動で判別でき、指定もできます。",
   "settings.voice.model.parakeetUltra.description":
     "同じヨーロッパの 25 言語で、Parakeet TDT より誤りが少ないです。話している言語を自動で判別します。",
-  "settings.voice.model.parakeetUltraNudge.title": "Parakeet Ultra でさらに高精度に",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "英語と 24 のヨーロッパ言語で音声入力の誤認識を減らします（{size}）。",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "このコンピューターに保存済みです。英語と 24 のヨーロッパ言語で音声入力の誤認識を減らします。",
   "settings.voice.model.upgrade.newerTitle": "{name} にアップデート",
   "settings.voice.model.upgrade.newerDescription": "同じ 25 のヨーロッパ言語で誤認識を減らします（{size}）。",
   "settings.voice.model.upgrade.newerReadyDescription":

@@ -2399,6 +2399,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Žádný poskytovatel zatím nenahlásil své limity.",
   "mobile.server.planLimits.notReported": "Využití není hlášeno",
   "mobile.server.planLimits.readFailed": "Využití se nepodařilo načíst",
+  "mobile.server.planLimits.verifyAccount": "Google musí tento účet ověřit. Ověřte jej v prohlížeči.",
   "mobile.server.planLimits.sameAccount": "Stejný účet jako {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Tento chat mohou otevřít i další lidé, takže některé účty se zde nezobrazují. Limity tarifů nad seznamem agentů zobrazují každý účet, který vidíte.",

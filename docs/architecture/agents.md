@@ -417,7 +417,9 @@ as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_R
 `cmd.exe` (`cliSpawnTarget`) and a `.ps1` file through the Windows PowerShell of `SystemRoot`
 (`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`); an execution policy that Group Policy
 sets still applies. Windows cannot start other files that are not programs, such as `.py`, so they
-wake the agent. A workspace-only agent's script runs in the same macOS sandbox as its
+wake the agent. On macOS and Linux, OpenBot adds the owner run permission to the file before the start when
+it is missing (`restoreRunPermission`); when it cannot, the start fails and wakes the agent. A
+workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
@@ -1601,7 +1603,10 @@ a paused workflow.
   (`email-matching.ts`): folder, sender (addresses or `@domain`), a word of the subject, and only
   mail with files. The watcher finds the mail on its own connection, and a second connection reads it.
   When that read finds nothing or has a temporary error, `email-arrivals.ts` opens the folder again and
-  reads again, up to 7 times in 9 minutes. The watcher gives only mail of the last 24 hours and skips mail
+  reads again, up to 7 times in 9 minutes. When the watcher's own connection does not return a new email, the
+  watcher asks again at each check for about 10 minutes, and later emails do not wait.
+  Some mail servers (Coremail) do not send `UIDNEXT`. Then the watcher starts after the UID of the last email.
+  The watcher gives only mail of the last 24 hours and skips mail
   from the mailbox's own addresses. It also skips automatic replies (`Auto-Submitted: auto-replied`,
   `Precedence: auto_reply`) and other automatic mail from a mailbox of the same server, so two
   workflows cannot answer each other without end. The folder choice shows only the inbox and the
@@ -2532,7 +2537,9 @@ The check gets the last answer and the tool steps, but not the progress messages
 with `show_message` is a progress message with no step, so the check gets it as a `<shown-message>` and gets the rule
 that the user already read it. Without it, the check told the agent to explain again after a card that the user had
 answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
-got the full text.
+got the full text. The exception is a turn with two or more Fast voice requests (`tellsNotes`): the agent gives the
+result of one request in a progress note and the voice tells it, so the check gets the notes as one `<shown-message>`.
+Without them, the check sent the agent back to work for a result that the user had heard.
 The text of a card or a question is a `<shown-message>` too (`shownCardText`), because the tool step gives only its
 result. Without it, the check asked again for a draft that the user had read on an approval card (#45249). The check
 gets the card as the user left it, so a draft that the user edited has the edited text, but no other typed answer. The
@@ -3805,7 +3812,14 @@ key formats in the title and description, and keeps the other words, also after 
 `tokens:`. `update_profile` refuses a title or description that would save such a mask over the real
 value (#7919). When Computer Use is on but not
 ready, `computerUseProblem` gives the message of the driver state that Settings > Computer Use shows,
-and `computerUseMissingPermissions` names the missing macOS permissions. When Computer Use becomes ready
+and `computerUseMissingPermissions` names the missing macOS permissions. When macOS refuses an action
+although both are granted, that state has no message, because Settings has its own text for it, and
+`computerUseProblem` names what to restart: the extra server or OpenBot (#46841).
+Only a person can do these steps, so three places have the exact text: the instructions of a session that
+starts in this state, `computerUseNext` of `read_agent` for the caller itself, and the finish check. A part of the
+request that needs a desktop app then counts as blocked, and the check asks the agent for the first step when no
+answer gives it. They find that step by the words "In OpenBot on this Mac", so both texts keep them.
+When Computer Use becomes ready
 during a turn, the session of that thread keeps its tools and instructions until the refresh after the
 turn. Then `read_agent` for the caller itself adds `computerUseNext`: the tools arrive with the next
 turn, or after the background work of a Claude chat ends (#37386). `install_local_skill`,

@@ -660,6 +660,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
             </Show>
           </Show>
           <SwitchField
+            data-settings-row="settings.voice.layered.title"
+            checked={speech().settings?.layeredVoice ?? false}
+            disabled={!speech().settings}
+            onChange={(checked) => props.store.setLayeredVoice(checked)}
+            label={t("settings.voice.layered.title")}
+            description={t("settings.voice.layered.description")}
+          />
+          <SwitchField
             data-settings-row="settings.voice.geminiLive.title"
             checked={speech().settings?.geminiLive ?? false}
             disabled={!speech().settings}

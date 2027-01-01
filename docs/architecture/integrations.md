@@ -1618,6 +1618,30 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   computer, and the setting says so. The desktop keeps the choice in `computerSharing` of the stored
   server (`remote-server-store.ts`); the IPC endpoints are `agent.getComputerAccess` and
   `agent.setComputerAccess`. The setting shows only for a joined server with the capability.
+- **Use without my message** (`client-computer-unattended-v1`). Off by default. The member chooses "No
+  agents", "Chosen agents" or "All agents" for each joined server, and the desktop keeps the choice in
+  `computerSharing.unattended`. A chosen agent can use the computer in a turn that no direct message of
+  the member started: a routine, a channel, a request from another agent or a message of another member.
+  Each person who can give work to that agent can thus use the computer through it, and the setting says
+  so. The presence sends the choice in `unattended` (`"all"` or a list of agent ids) only to a host with
+  the capability, and the command event then has `unattended: true`. The hub and the desktop each check
+  the choice. A presence with a bad `unattended` is refused with 400.
+  - *Work from outside stays blocked, and no setting changes that.* `src/backend/agent/work-origin.ts`
+    follows the messages of the turn back to their start, also through other agents. When one of them is
+    an email, a webhook, an outside chat, a script or an MCP task, or the start is not known, the tool
+    refuses. When that turn, an MCP client or an automation script creates, changes or connects a
+    routine, a channel routine or a workflow, it keeps a permanent mark in the event log
+    (`src/backend/agent/outside-work-marks.ts`), and none of its runs can use a shared computer. A copy
+    of a routine keeps the mark, and a later change by a person does not remove it: the person makes the
+    routine or the workflow again. A run that such work starts marks only that run, and a retry of a
+    workflow step keeps the mark. To pause does not mark. The check follows messages: text that an agent reads itself, such
+    as a mail that a scheduled routine opens, is not work from outside.
+  - *Approval stays as it is.* With "Ask each time", the question opens on the shared computer and says
+    that no message of the member started the work. Its "always" answer is separate from the one for the
+    member's own messages. Work with nobody at the computer needs "Full access", and the timeout text
+    says so.
+  - *Taking it away works at once.* A removed agent loses its "always" answer, its open question closes
+    and its running command stops. The member's own messages still work. Sharing off deletes the choice.
 - **Computer id and name.** The desktop makes one random computer id (`computerId`, a UUID) and keeps
   it with an optional name (`computerName`) in the stored servers file; all joined servers see the same
   id and name. The default name is the first label of the host name (on macOS, hyphens become spaces).
@@ -1639,8 +1663,8 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   the command's time: `timeoutMs` (1 s to 10 min, default 2 min) for `run`, else 60 s.
 - **Tool** (`src/backend/agent/client-computer-tools.ts`). `user_computer` is an `openbot` tool
   (`openbot.tool_call`) with the actions `run`, `read_file`, `write_file`, `list_directory`, `open`,
-  `screenshot`, `list_machines`, `rename_machine`, `computer_tools` and `computer_use`. Only a turn whose messages all come from one human
-  member who shares a computer can use it; that turn gets a note in its prompt with the name, platform,
+  `screenshot`, `list_machines`, `rename_machine`, `computer_tools` and `computer_use`. A turn whose messages all come from one human
+  member who shares a computer can use it, and so can a turn of an agent that the member chose in "Use without my message"; that turn gets a note in its prompt with the name, platform,
   home folder, shell and approval mode of each shared computer. `machine` (a name or an id) chooses the
   computer; it is necessary when the member shares more than one, and an unknown or shared name gives a
   text with the names. When the server lost the named computer and another one is still shared, the text
@@ -1655,9 +1679,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   correct after a restart. When no computer is available, the text says which computers of that member the server lost and how long ago, or
   that it has seen none since it started. The hub keeps this in memory for the newest 200 computers. It
   does not say that sharing is off, because a desktop sends the same message when sharing goes off and when
-  OpenBot closes. A turn of many people, a routine run or a message from another agent reaches no
-  computer. A channel turn reaches no computer either, because all members read the channel: the
-  tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
+  OpenBot closes. With no "Use without my message", a turn of many people, a routine run or a message
+  from another agent reaches no computer. A channel turn reaches no computer either, because all
+  members read the channel: the tool names that setting and tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
 - **Wait line.** The question opens only on the shared computer. When an action on a computer in "Ask each
   time" mode has no answer after 3 s, the host sends a `turn-progress` event, so the activity line of the
@@ -1724,7 +1748,8 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   shows a sharing description that mentions the mouse and keyboard only when the host has
   `client-computer-use-v1`.
 
-The web client and the phone app cannot run commands on their device, so they do not share a computer.
+The web client and the phone app cannot run commands on their device, so they do not share a computer
+and do not have these settings.
 A message that the member sends from them can still use a computer that the same member shares
 from the desktop app. When no computer is shared, the agent tells the person to turn on the setting in
 the desktop app.
@@ -1734,7 +1759,12 @@ foreign and late answers, denial, a missing file, a timeout, refusals and the en
 the Team API. `scripts/client-computer-e2e.ts` (`bun run test:client-computer`) connects a real hub to a
 real client with the real shell and disk in a temporary folder, and checks the approval answers, file
 actions, the end of a process group at its deadline, full access, and the end of sharing during an
-open question. It writes `.openbot-build/client-computer-e2e/report.json`.
+open question. It also checks the desktop side of "Use without my message". It writes
+`.openbot-build/client-computer-e2e/report.json`.
+`scripts/client-computer-unattended-e2e.ts` (`bun run test:client-computer-unattended`) runs the real
+`AgentService` with a fake Codex and checks which work reaches the computer: routines, channels, requests
+from other agents and other members do; an outside chat, a script and an MCP client do not, also through
+another agent or through a routine, a channel routine or a workflow that they created, changed or started.
 `scripts/client-computer-use-e2e.ts` connects a real hub and client to the real `cua-driver` daemon
 and tap, and checks the presence flag, the tool list, a call through the agent tap session, the tray
 name and Stop, and the approval after a Stop. It writes

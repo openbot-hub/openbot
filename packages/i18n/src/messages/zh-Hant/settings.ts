@@ -969,6 +969,9 @@ export const messages = {
     "與任何助手的語音對話都會透過你的 Gemini API 金鑰使用 Gemini 4 Live。你的語音、你的請求和助手的回覆會發送給 Google。",
   "settings.voice.geminiLive.serverDescription":
     "與任何助手的語音對話都會透過伺服器的 Gemini API 金鑰使用 Gemini 4 Live。你的語音、你的請求和助手的回覆會發送給 Google。",
+  "settings.voice.layered.title": "快速語音",
+  "settings.voice.layered.description":
+    "智慧體工作時，由快速的 Claude、GPT 或 Gemini 模型與你對話。你說的話和智慧體的結果會發送給該模型的供應商。適用於 Claude、GPT 和 Gemini 智慧體。",
   "settings.voice.speech.speed.title": "語速",
   "settings.voice.speech.voice.title": "播報音色",
   "settings.voice.speech.voice.description": "從下一次語音對話開始生效。有自己聲音的智慧體保留其聲音。",
@@ -1081,9 +1084,6 @@ export const messages = {
     "最快。支援 65 種語言，每種語言下載體積小。可自動識別所說語言，也可以手動指定。",
   "settings.voice.model.parakeetUltra.description":
     "在同樣的 25 種歐洲語言中，錯誤比 Parakeet TDT 更少。可自動識別語言。",
-  "settings.voice.model.parakeetUltraNudge.title": "使用 Parakeet Ultra 獲得更高準確率",
-  "settings.voice.model.parakeetUltraNudge.description": "在英語和 24 種歐洲語言中減少聽寫錯誤（{size}）。",
-  "settings.voice.model.parakeetUltraNudge.readyDescription": "已在此電腦上。在英語和 24 種歐洲語言中減少聽寫錯誤。",
   "settings.voice.model.upgrade.newerTitle": "更新到 {name}",
   "settings.voice.model.upgrade.newerDescription": "在同樣的 25 種歐洲語言中錯誤更少（{size}）。",
   "settings.voice.model.upgrade.newerReadyDescription": "已在此電腦上。在同樣的 25 種歐洲語言中錯誤更少。",

@@ -2057,6 +2057,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "אף ספק עדיין לא דיווח על המגבלות שלו.",
   "mobile.server.planLimits.notReported": "אין נתוני שימוש",
   "mobile.server.planLimits.readFailed": "לא ניתן לקרוא את השימוש",
+  "mobile.server.planLimits.verifyAccount": "נדרש אימות של החשבון הזה ב-Google. יש לאמת אותו בדפדפן.",
   "mobile.server.planLimits.sameAccount": "אותו חשבון כמו {name}",
   "mobile.server.planLimits.accountsLeftOut":
     'אנשים אחרים יכולים לפתוח את הצ\'אט הזה, ולכן חלק מהחשבונות לא מוצגים כאן. "מגבלות המסלול" מעל רשימת הסוכנים מציג את כל החשבונות שאפשר לך לראות.',

@@ -1732,6 +1732,8 @@ export const messages = {
   "mobile.server.planLimits.empty": "Henüz hiçbir sağlayıcı limitlerini bildirmedi.",
   "mobile.server.planLimits.notReported": "Kullanım verisi yok",
   "mobile.server.planLimits.readFailed": "Kullanım okunamadı",
+  "mobile.server.planLimits.verifyAccount":
+    "Google'ın bu hesabı doğrulaması gerekiyor. Hesabı bir tarayıcıda doğrulayın.",
   "mobile.server.planLimits.sameAccount": "{name} ile aynı hesap",
   "mobile.server.planLimits.accountsLeftOut":
     "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ajan listesinin üstündeki “Plan limitleri” görebildiğin tüm hesapları gösterir.",

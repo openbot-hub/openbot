@@ -176,6 +176,7 @@ export const messages = {
   "composer.voice.prepareFailed": "לא ניתן להכין את מודל הקול. יש לנסות שוב.",
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
+  "composer.voice.notUnderstood": "סליחה, לא הבנתי. אפשר לומר את זה שוב?",
   "composer.voice.otherLanguageOffer":
     "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",

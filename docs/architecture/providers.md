@@ -854,8 +854,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   pool move (#42179) and a waiting change of the user do not wait.
 - Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
-  new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final
-  answer. In that case, in a channel and in a routine thread, the next turn gets the list
+  new message. The messages of a person that the agent already answered stay in the chat: all of one chat or thread
+  continue together in one turn, before new messages (`answered` in `MailboxStore`, #46771). Until that turn starts, the
+  queue lists them as queued with no position, so a usage limit still shows its card, but their chat rows stay
+  completed, and the queue panel leaves out a queued message with no position. A stop or a new chat ends that wait. At a usage limit with no move,
+  the request waits in the queue as before. A teammate's request with a final answer does not run again; an automatic
+  interim reply is not a final answer. In that case, in a channel and in a routine thread, the next turn gets the list
   (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
   so does each agent while no account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
@@ -1291,6 +1295,14 @@ idleness. The start after an idle stop reuses the CLI that OpenBot found before,
 file again, and a missing file starts the full search (#36610). The download replaces the CLI as Download in Settings
 does.
 
+Codex itself checks for this file when a session starts, and sends a `warning` when it is missing. For an installed
+Codex on this computer, `noteCodexToolHostMissing` then marks the CLI as incomplete, also when a launcher starts it, and
+the chat says how to repair it (#46965). When the managed copy is on disk and the user did not choose "Use installed
+version", Codex restarts with that copy when it is idle. The mark holds the real path and version of the CLI, so a new version
+is checked again. Each incomplete Codex on the computer gets its own mark, at most 20. "Use installed version" clears it, and so does Restart in Settings when no managed copy is
+on disk, so a repaired Codex of the same version can run again.
+`openbot-provider-use-v1.json` keeps the mark, and a start uses it only while the managed copy is on disk. The same warning with "Falling back to direct tools" does nothing, because commands still work then.
+
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
 older copy passes, OpenBot uses it until the update check, which then downloads the failed version
 again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it
@@ -1610,8 +1622,11 @@ Antigravity waits 5 s for the servers of a session, then opens it without them a
 sent tool list is thus no proof that the CLI has it. From 1.5.31, the bridge adds one empty page to each
 list, and the request for that page shows that the list arrived (`mcpListLimit.confirmsSince`). A session
 that opened after more than 5 s, and in which a server did not ask for that page within 5 s of the first
-request of the CLI, opens again once in a new process. When the `openbot` server is still missing, the
-message fails with a notice (#45872). `scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
+request of the CLI, opens again in a new process (#45872). While the `openbot` server is still missing,
+the session opens again after 5 s and after 15 s. Then the message fails before OpenBot sends it, so the
+agent does no work without the tools (#46984). After such a failure, a chat opens again only once, with no
+wait, until a session has the tools. A read of the history also does not wait.
+`scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
 
 OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
 Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
@@ -2023,8 +2038,11 @@ newest `session_message` row of the failed turn (`{"error":{"type":"provider.aut
 OpenCode Go answers a bad key with 401, and refuses a valid key with 403, for example when the Go
 plan is not active or the network is blocked. The client's `providerRefusal` option reads that
 row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
-`error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
-status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
+`error.provider.opencodeGoRefusalReason` with the reason of OpenCode Go (#46954), or
+`error.provider.opencodeGoRequestRefused` when there is no readable reason (#12281). No row, another
+status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`. A chat app never
+posts the reason: `chatFailureReason` gives it `error.provider.opencodeGoRequestRefused`, or the general
+failure text when the reason names an invalid, expired or missing key.
 
 With no saved key and an `opencode-go/` model, a stored 401 or 403 shows
 `error.provider.opencodeGoRefusalReason`: OpenCode Go refused the request, and its reason (#39897). The
@@ -2823,9 +2841,12 @@ signed-out CLI prints a sign-in link and opens no browser, and none of the `AGY_
 once. A sign-in prompt, a timeout or an answer with no usage is a failed read, so the usage gate keeps
 the last reading and waits before the next read. The log line names only the failure (`sign-in`,
 `verify-account` or `other`) and the exit code, never the output: a verification answer holds a link
-with a one-time token. When Google must verify the account ("Eligibility check failed", "Verify your
-account"), the account's usage is `readFailed` with `readFailedReason: "accountVerification"`, in
-place of the last reading, and the ring and the usage details say that Google must verify the account.
+with a one-time token. When Google must verify the account ("Verify your account", "Verification
+required", `VALIDATION_REQUIRED`), the account's usage is `readFailed` with
+`readFailedReason: "accountVerification"`, in place of the last reading. The ring, the usage details
+and the phone say that Google must verify the account, and `read_usage` gives it as `reason`. Another
+"Eligibility check failed" answer (a lost connection, an account or a location that is not supported)
+also stops the run after its line, but it is an `other` failure.
 Another failed read that is not a sign-in prompt or a timeout shows `readFailed` only when the account
 has no reading. A good reading, a sign-out and the removal of the account clear the failure. The
 reason reaches joined clients with `usage-read-failed-reason-v1`; a peer without it gets only
@@ -2929,7 +2950,10 @@ entries in its `dist-package` folder; staging renames that folder to `bin`. The 
 is not usable on Windows, where the launcher is a `.cmd` file, so staging writes
 `cursor-package.json` and `verifyInstalledRuntime` reads the version from it. A lock install also
 checks the SHA-256 of each file in `files`. `resolveCursorCli` looks for `cursor-agent` on `PATH`,
-never `cursor`, which starts the Cursor editor.
+never `cursor`, which starts the Cursor editor. That is the first time that OpenBot starts a new copy. When
+the managed copy does not start on Windows, or prints no Cursor version, the error names a security program
+as a possible cause and gives the next step (`error.provider.windowsBlockedStart`, #46969). The log keeps
+the exit code only.
 
 Sign in is an ACP `authenticate` call with `cursor_login`, in a separate process, as for Gemini.
 `CURSOR_API_KEY` in the environment also signs the CLI in. A confined Cursor process gets
@@ -4089,9 +4113,11 @@ account after the first also counts as a read.
 
 An account after the first whose check failed for a reason other than its sign-in, for example because the
 provider could not be reached at the start of OpenBot, also stays in the usage with `readFailed`
-(`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. **Refresh usage** checks it
-again, at most once a minute for each account, and waits for the check. A wake of the computer also
-checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
+(`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. OpenBot checks it again by
+itself after 1, 2 and 4 minutes, then each 5 minutes (`#retryFailedCheck`), until the provider answers or refuses
+the sign-in. The account keeps its failed state during such a check, so the server settings do not flicker (#46940).
+**Refresh usage** checks it again, at most once a minute for each account, and waits for the check. A wake of the
+computer also checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
 plan usage, does not get this row.
 
 A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
@@ -4238,6 +4264,15 @@ normal rule of `openbot.generate_image`.
 The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
 below 100% has room. An agent that keeps its pinned account has room only when that account has room.
+
+An account that an agent names with `update_profile` or `create_agent` is the agent's `pinnedAccountId`, and the
+pool does not move the agent while that account is ready. The account also keeps the agent while its check runs,
+for example after a start, so a message in that time goes to it at once (`AgentService.#accountCheckRuns`, #46954).
+This is also true for a pinned account that the pool leaves out. When the agent's process cannot start on that
+account, for example because the account is signed out, the message goes back in the queue and runs on another ready
+account of the pool (`startsDuringAccountCheck` in `DrainScheduler`). A usage limit, a failed check or a sign-out lets
+the pool move the agent, and the move ends the pin. A choice of a person in the app makes no pin, because the app shows
+the pool as one choice.
 
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning

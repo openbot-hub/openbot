@@ -2127,6 +2127,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.empty": "No provider has reported its limits yet.",
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
+  "mobile.server.planLimits.verifyAccount": "Google must verify this account. Verify it in a browser.",
   "mobile.server.planLimits.sameAccount": "Same account as {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Other people can open this chat, so some accounts are not shown here. Plan limits above the agent list shows each account you can see.",

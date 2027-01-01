@@ -138,8 +138,10 @@ import { CHAT_COLORS_CAPABILITY, CHAT_COLORS_ROUTES } from "@openbot/contracts/t
 import {
   CLIENT_COMPUTER_CAPABILITY,
   CLIENT_COMPUTER_LIMITS,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   type ClientComputerAccess,
   type ClientComputerEvent,
+  type ClientComputerUnattended,
   clientComputerName,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
@@ -161,6 +163,7 @@ import type { HostAppearanceEvent, ServerAppearance } from "@openbot/contracts/t
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
+import type { LayeredVoiceWireEvent } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import {
@@ -175,6 +178,7 @@ import {
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import type { ScreenAssistantPreviewEvent } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { TEAM_SIDE_ROUTE_WRITE_OPTIONS, teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
@@ -319,6 +323,8 @@ interface RemoteServerEvents {
   machineAlert: [serverId: string, event: MachineAlertEvent];
   liveVoice: [serverId: string, event: LiveVoiceEvent];
   geminiLive: [serverId: string, event: GeminiLiveVoiceEvent];
+  layeredVoice: [serverId: string, event: LayeredVoiceWireEvent];
+  spokenReply: [serverId: string, event: SpokenReplyEvent];
   screenInk: [serverId: string, event: ScreenAssistantPreviewEvent];
   clientComputerCommand: [serverId: string, event: ClientComputerEvent];
   syncChanged: [serverId: string, name: string];
@@ -665,6 +671,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onMachineAlert: (serverId, event) => this.emit("machineAlert", serverId, event),
       onLiveVoice: (serverId, event) => this.emit("liveVoice", serverId, event),
       onGeminiLive: (serverId, event) => this.emit("geminiLive", serverId, event),
+      onLayeredVoice: (serverId, event) => this.emit("layeredVoice", serverId, event),
+      onSpokenReply: (serverId, event) => this.emit("spokenReply", serverId, event),
       onScreenInk: (serverId, event) => this.emit("screenInk", serverId, event),
       onClientComputerCommand: (serverId, event) => this.emit("clientComputerCommand", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
@@ -1560,7 +1568,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     if (serverId === LOCAL_SERVER_ID || !this.#store.find(serverId)) return null;
     if (!this.supportsCapability(serverId, CLIENT_COMPUTER_CAPABILITY)) return null;
     const access = this.#store.computerSharing(serverId);
-    return { sharing: access !== null, access: access ?? "ask", name: this.computerName() };
+    return {
+      sharing: access !== null,
+      access: access ?? "ask",
+      name: this.computerName(),
+      unattended: this.#store.computerUnattended(serverId),
+    };
   }
 
   computerId(): string {
@@ -1594,6 +1607,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.computerAccess(serverId)?.sharing ? this.#store.computerSharing(serverId) : null;
   }
 
+  computerSharingUnattended(serverId: string): ClientComputerUnattended | null {
+    if (this.computerSharingAccess(serverId) === null) return null;
+    if (!this.supportsCapability(serverId, CLIENT_COMPUTER_UNATTENDED_CAPABILITY)) return null;
+    const unattended = this.#store.computerUnattended(serverId);
+    return unattended.length > 0 ? unattended : null;
+  }
+
   readonly setComputerAccess = Effect.fn("RemoteManager.setComputerAccess")(
     function* (
       this: RemoteServerManager,
@@ -1602,7 +1622,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.computerAccess(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.clientComputerUnsupported")) });
-      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null);
+      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null, setting.unattended);
       if (setting.name !== this.computerName()) yield* this.renameComputer(setting.name);
       this.#emitChanged();
     },
@@ -3827,9 +3847,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
+    else if (event.type === "layered-voice") this.emit("layeredVoice", serverId, event);
     else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply")
       this.emit("screenInk", serverId, event);
-    else if (event.type === "client-browser-command" || event.type === "spoken-reply") return;
+    else if (event.type === "spoken-reply") this.emit("spokenReply", serverId, event);
+    else if (event.type === "client-browser-command") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));
   }

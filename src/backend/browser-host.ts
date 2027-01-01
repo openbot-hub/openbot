@@ -57,6 +57,7 @@ import {
   Menu,
   type NativeImage,
   nativeImage,
+  type OnCompletedListenerDetails,
   type OnHeadersReceivedListenerDetails,
   type Rectangle,
   type Session,
@@ -249,7 +250,7 @@ import {
   parseBrowserToolArguments,
   parseBrowserToolCall,
 } from "./browser-tools";
-import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
+import { pageHoldsUnsentText, releaseSentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
@@ -753,6 +754,20 @@ function tabStorageOrigins(tab: BrowserHostTab): Set<string> {
   return new Set(
     frameOrigins(contents).filter((origin) => webPageOrigin(origin) !== null && originSite(origin) === site),
   );
+}
+
+function confirmsSave({ method, statusCode, responseHeaders }: OnCompletedListenerDetails): boolean {
+  const names = new Set(Object.keys(responseHeaders ?? {}).map((name) => name.toLowerCase()));
+  if (names.has("precognition") || names.has("precognition-success")) return false;
+  if (statusCode === 201) return names.has("location");
+  return (statusCode === 204 || statusCode === 205) && (method === "PUT" || method === "PATCH");
+}
+
+function ownSiteRequest(tab: BrowserHostTab, url: string): boolean {
+  if (tab.contents.isDestroyed()) return false;
+  const page = webPageOrigin(tab.contents.getURL());
+  const target = webPageOrigin(url);
+  return page !== null && target !== null && originSite(page) === originSite(target);
 }
 
 function originSite(origin: string): string {
@@ -6165,7 +6180,11 @@ export class BrowserHost {
     target.setUserAgent(sessionBrowserUserAgent(target.getUserAgent()), preferredBrowserLanguageCodes());
     const hintRequests = new BrowserHintRequests();
     target.webRequest.onBeforeSendHeaders((details, callback) => {
-      this.#pageRequests.started(details);
+      const sender = [...this.#tabs.values()].find((tab) => tab.contents.id === details.webContentsId);
+      const agentSends = Boolean(
+        sender?.activeToolTurns?.size && this.#agentRunsTab(sender) && ownSiteRequest(sender, details.url),
+      );
+      this.#pageRequests.started(details, agentSends);
       const contents = details.webContents;
       const pageUrl =
         details.resourceType === "mainFrame"
@@ -6187,8 +6206,11 @@ export class BrowserHost {
       this.#answerWhenSiteCleared(target, details, () => callback(responseHeaders ? { responseHeaders } : {}));
     });
     target.webRequest.onCompleted((details) => {
+      const sent = this.#pageRequests.body(details);
       this.#pageRequestEnded(details);
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
+      if (tab && sent && confirmsSave(details) && this.#agentRunsTab(tab) && ownSiteRequest(tab, details.url))
+        releaseSentText(tab.contents, sent);
       if (tab && details.resourceType === "mainFrame")
         this.#noteProxyLoad(tab, details.statusCode === 407 ? "signIn" : null);
       if (!tab || tab.secret || tab.keptSecrets) return;

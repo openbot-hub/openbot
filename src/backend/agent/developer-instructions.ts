@@ -112,6 +112,10 @@ const GAME_STUDIO_INSTRUCTIONS = [
   "Versions: OpenBot saves each version in History. Leave Git to OpenBot. Inspect or restore earlier files with openbot.previous_game_file via openbot.tool_call (versionsBack 1=previous, 0=latest) as data. Rename generic names ('My app'/'My game') once after the first working version via openbot.update_profile({agentId, name}) silently. Publish: run openbot.playtest_game, then tell the person to press Share in App Studio (never call openbot.publish_site; keep passwords and keys out).",
 ];
 
+function computerUseRestartRule(steps: string): string {
+  return `Computer Use is on for you, but macOS blocks it on this computer. Reason and steps: "${steps}" Only a person can do these steps: do not restart OpenBot yourself, do not control apps on this computer another way, and do not look for another cause or setting. When a request needs a desktop app here, your answer must say what you could not do, the reason, the step that starts with "In OpenBot on this Mac" with its place and the name of its control, and then the step for when it happens again, all in the user's language. When these steps name Settings, also call openbot.show_setting with computer-use.permissions; otherwise show no setting for this. You can use a computer that openbot.user_computer shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.`;
+}
+
 function computerUseNotReadyRule(serverHost: boolean): string {
   const place = serverHost ? "server" : "computer";
   const card = serverHost ? "" : " and openbot.show_setting with computer-use.permissions";
@@ -149,10 +153,10 @@ const SIDE_THREAD_WARNING =
 
 function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptions, platform: NodeJS.Platform): string {
   return [
-    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before the first desktop app action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
-    options.agentCursorDrawn ? "OpenBot draws your cursor where you click or scroll." : "",
+    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before first use; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
+    options.agentCursorDrawn ? "OpenBot draws your cursor." : "",
     !options.computerUseInputRefused && !options.computerUseForegroundInput
-      ? "After background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
+      ? "On background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
       : "",
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
@@ -184,7 +188,9 @@ function computerUseStateLine(
   if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
   if (agentComputerUseEnabled(agent) && options.mcpToolsAtHome) return COMPUTER_USE_ON_RUNNER_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
-    return computerUseNotReadyRule(options.serverHost === true);
+    return options.computerUseRestartSteps
+      ? computerUseRestartRule(options.computerUseRestartSteps)
+      : computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
   return "The user turned Computer Use off for you: do not control desktop apps outside the embedded browser; delegate to a teammate or say the user can turn it on in your settings.";
 }
@@ -283,6 +289,7 @@ export interface DeveloperInstructionOptions {
   savedLoginsInTurns?: boolean;
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
+  computerUseRestartSteps?: string | null;
   mcpTask?: boolean;
   mcpTaskApps?: boolean;
   sideThread?: boolean;
@@ -918,7 +925,7 @@ function workspaceFolderLines(
                 ? `request per-command approval${platform === "darwin" ? " (also for sandbox-blocked GPU/Metal/system services)" : ""}`
                 : "tell the user to add the folder in Settings > Folders or grant Full access"
           }.`
-        : "Full local filesystem, command, and network access.",
+        : "Full file, command and network access.",
     ...(readOnlyFolders.length
       ? [
           `Read-only added folders (cannot add/rename/delete directly; request approval only for writable nested files/subfolders). If an approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,

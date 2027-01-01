@@ -626,6 +626,8 @@ const {
   forwardVoiceStreamTranscript,
   forwardVoiceLiveEvent,
   forwardGeminiLiveEvent,
+  forwardLayeredVoiceEvent,
+  forwardSpokenReply,
   forwardSpeechModelStatus,
   forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
@@ -1275,6 +1277,7 @@ async function registerIpcHandlers(
       forwardLiveEvent: forwardVoiceLiveEvent,
       geminiLive,
       forwardGeminiLiveEvent,
+      forwardLayeredVoiceEvent,
     }),
     ...accountIpcHandlers({
       centralAuth,
@@ -2295,6 +2298,10 @@ if (!hasSingleInstanceLock) {
       if (!runsAsServer) {
         service.on("liveVoice", forwardVoiceLiveEvent);
         service.on("geminiLive", forwardGeminiLiveEvent);
+        service.on("layeredVoice", forwardLayeredVoiceEvent);
+        service.on("spokenReply", (event, memberId) => {
+          if (memberId === null) forwardSpokenReply(LOCAL_SERVER_ID, event);
+        });
         sidebarLayout.on("changed", (layout) => forwardAgentEvent("local", { type: "sidebar-layout-changed", layout }));
         built.sidebarPins.subscribe((key) => {
           if (key === OWNER_PIN_KEY)
@@ -2349,6 +2356,7 @@ if (!hasSingleInstanceLock) {
           remoteServers.on("changed", forwardRemoteChatContentOfOlderServers);
           forwardOwnerTransferReloads(remoteServers, built.centralAuth, forwardOwnerTransfersChanged);
           remoteServers.on("agent", forwardAgentEvent);
+          remoteServers.on("spokenReply", forwardSpokenReply);
           remoteServers.on("receivedRuntimeSnapshot", withdrawSettledNotifications);
           remoteServers.on("presence", forwardTeamPresence);
           remoteServers.on("syncChanged", forwardSyncChanged);

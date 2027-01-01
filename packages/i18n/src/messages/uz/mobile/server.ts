@@ -2222,6 +2222,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Hali hech bir provayder oʻz limitlarini yubormadi.",
   "mobile.server.planLimits.notReported": "Foydalanish maʼlumoti yoʻq",
   "mobile.server.planLimits.readFailed": "Foydalanishni oʻqib boʻlmadi",
+  "mobile.server.planLimits.verifyAccount": "Google ushbu hisobni tasdiqlashi kerak. Uni brauzerda tasdiqlang.",
   "mobile.server.planLimits.sameAccount": "{name} bilan bir xil hisob",
   "mobile.server.planLimits.accountsLeftOut":
     "Boshqa odamlar ham ushbu chatni ocha oladi, shuning uchun baʼzi hisoblar bu yerda koʻrsatilmaydi. Agentlar roʻyxati ustidagi Tarif limitlari siz koʻra oladigan har bir hisobni koʻrsatadi.",

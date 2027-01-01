@@ -887,7 +887,10 @@ The service skips mail from the account's own addresses, automatic replies, and 
 from a mailbox of the same server. A workflow with an email output also skips all other automatic
 mail (`emailTriggerAccepts`), so workflows on two servers cannot send mail to each other without
 end. The first pass of an inbox only records its last UID; after that, each new UID is an arrival, also
-the first mail in an empty inbox. The watcher keeps the last seen UID of each account across restarts in
+the first mail in an empty inbox. After the first pass, the last seen UID moves only to a UID that the
+search returned. When the fetch does not return a UID that the search returned, the watcher keeps that
+UID in `missing` and asks again at each later check, for about 10 minutes; later mail does not wait.
+The watcher keeps the last seen UID of each account across restarts in
 one process, and a failed sender-rule move reports the mail in the inbox. `application-services.ts` reads only an
 arrival that a trigger matches (`readArrival`) and gives it to `Workflows.receiveEmail`.
 `sendFromWorkflow` sends through SMTP and saves to Sent as the composer does, adds "Re: " to a reply

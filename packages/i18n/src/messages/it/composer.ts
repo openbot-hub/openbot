@@ -189,6 +189,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Il modello vocale non è stato preparato. Riprova.",
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
+  "composer.voice.notUnderstood": "Scusa, non ho capito. Ripeti, per favore.",
   "composer.voice.otherLanguageOffer":
     "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Se hai parlato un’altra lingua, selezionala per installare il suo pacchetto ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",

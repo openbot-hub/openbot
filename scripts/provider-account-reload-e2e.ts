@@ -155,7 +155,7 @@ export async function checkProviderAccountReload(): Promise<void> {
     );
   };
 
-  function createRuntime(accounts: ProviderAccountStore) {
+  function createRuntime(accounts: ProviderAccountStore, unreachableRetryMs?: number) {
     const noop = () => undefined;
     const complete = () => Effect.void;
     const inactive = () => false;
@@ -167,6 +167,7 @@ export async function checkProviderAccountReload(): Promise<void> {
       accounts,
       offProviders,
       requestTimeoutMs: 5000,
+      ...(unreachableRetryMs === undefined ? {} : { unreachableRetryMs }),
       credentials: NO_PROVIDER_CREDENTIALS,
       preferredProvider: "codex",
       bundledExecutables: {},
@@ -570,6 +571,29 @@ export async function checkProviderAccountReload(): Promise<void> {
     await stop(woken.failed);
     runtime = undefined;
     results.push({ name: "a wake checks an account whose start check failed again", passed: true });
+
+    for (const answer of ["connected", "signed-out"] as const) {
+      const accounts = await loadAccounts();
+      for (const record of accounts.list())
+        await writeFile(join(accounts.home(record), fixtureName), "invalid fixture");
+      const retrying = createRuntime(accounts, 200);
+      runtime = retrying;
+      await runCauseEffect(retrying.start());
+      await waitForAccounts(retrying, "error");
+      const shownStates = new Set<ProviderAccountState | undefined>();
+      const noteStates = () => {
+        for (const id of providersToCheck) shownStates.add(accountRows(retrying, id)?.[1]?.state);
+      };
+      changes.on("status", noteStates);
+      const email = answer === "connected" ? "recovered@example.invalid" : null;
+      for (const record of accounts.list()) await saveAccount(accounts.home(record), email);
+      await waitForAccounts(retrying, answer);
+      changes.off("status", noteStates);
+      assert.deepEqual([...shownStates].sort(), ["error", answer].sort(), "A retry does not show a new check.");
+      await stop(retrying);
+      runtime = undefined;
+      results.push({ name: `a failed start check is repeated by itself until the account is ${answer}`, passed: true });
+    }
 
     for (const [expected, name] of [
       ["signed-out", "signed-out secondary accounts finish checking and stay saved"],

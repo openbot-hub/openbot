@@ -1760,6 +1760,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ningún proveedor ha informado aún de sus límites.",
   "mobile.server.planLimits.notReported": "Sin datos de uso",
   "mobile.server.planLimits.readFailed": "No se pudo leer el uso",
+  "mobile.server.planLimits.verifyAccount": "Google debe verificar esta cuenta. Verifícala en un navegador.",
   "mobile.server.planLimits.sameAccount": "Misma cuenta que {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Otras personas pueden abrir este chat, por eso aquí no se muestran algunas cuentas. «Límites del plan», encima de la lista de agentes, muestra todas las cuentas que puedes ver.",

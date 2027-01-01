@@ -1885,6 +1885,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "ยังไม่มีผู้ให้บริการรายใดรายงานขีดจำกัด",
   "mobile.server.planLimits.notReported": "ไม่มีข้อมูลการใช้งาน",
   "mobile.server.planLimits.readFailed": "อ่านการใช้งานไม่สำเร็จ",
+  "mobile.server.planLimits.verifyAccount": "Google ต้องยืนยันบัญชีนี้ ยืนยันบัญชีในเบราว์เซอร์",
   "mobile.server.planLimits.sameAccount": "บัญชีเดียวกับ {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "คนอื่นเปิดแชทนี้ได้ จึงไม่แสดงบางบัญชีที่นี่ “ขีดจำกัดแพ็กเกจ” เหนือรายการเอเจนต์แสดงทุกบัญชีที่คุณดูได้",

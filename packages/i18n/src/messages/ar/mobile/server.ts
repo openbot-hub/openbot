@@ -2302,6 +2302,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "لم يُبلغ أي مزوّد عن حدوده بعد.",
   "mobile.server.planLimits.notReported": "لا توجد قراءة للاستخدام",
   "mobile.server.planLimits.readFailed": "تعذّرت قراءة الاستخدام",
+  "mobile.server.planLimits.verifyAccount": "يجب أن تتحقق Google من هذا الحساب. تحقق منه في متصفح.",
   "mobile.server.planLimits.sameAccount": "الحساب نفسه مثل {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "يمكن لأشخاص آخرين فتح هذه الدردشة، لذلك لا تظهر بعض الحسابات هنا. تعرض «حدود الخطة» فوق قائمة الوكلاء كل الحسابات التي يمكنك رؤيتها.",

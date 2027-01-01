@@ -471,6 +471,11 @@ import {
   CHANNEL_THREADS_CAPABILITY,
   CHANNEL_THREADS_ROUTES,
 } from "@openbot/contracts/team-protocol/channel-threads-v1";
+import {
+  LAYERED_VOICE_CAPABILITY,
+  LAYERED_VOICE_ROUTES,
+  layeredVoiceWireEvent,
+} from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_CAPABILITY, CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@openbot/contracts/team-protocol/chat-history-v1";
@@ -492,6 +497,7 @@ import {
 import {
   CLIENT_COMPUTER_CAPABILITY,
   CLIENT_COMPUTER_ROUTES,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   CLIENT_COMPUTER_USE_CAPABILITY,
   clientComputerEvent,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -1078,6 +1084,7 @@ import {
 import {
   VOICE_TRANSCRIPTION_CAPABILITY,
   VOICE_TRANSCRIPTION_ROUTES,
+  voiceTranscriptionPath,
 } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import {
   WEBHOOK_AGENT_SECRET_CAPABILITY,
@@ -1166,6 +1173,7 @@ import {
 } from "../src/backend/agent/dashboard-page-tools";
 import { handleExternalMemoryTool } from "../src/backend/agent/external-memory";
 import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
+import { LayeredVoice } from "../src/backend/agent/layered-voice";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import type { LiveVoiceRelayed, LiveVoiceReply } from "../src/backend/agent/live-voice";
 import { SteerUnsupportedError } from "../src/backend/agent/queue-controls";
@@ -1324,6 +1332,7 @@ import { hiddenAgentView, isPeerHiddenProvider } from "../src/main/team-api/prov
 import { WEBRTC_FRAME_BODY_BUDGET } from "../src/main/team-api/request-helpers";
 import { visiblePeerChannelsByIds } from "../src/main/team-api/route-channels";
 import type { TeamApiGeminiLiveVoice } from "../src/main/team-api/route-gemini-live-voice";
+import type { TeamApiLayeredVoice } from "../src/main/team-api/route-layered-voice";
 import { ProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { peerSidebarPins } from "../src/main/team-api/route-sidebar-pins";
 import { TeamApiServer } from "../src/main/team-api-server";
@@ -4291,8 +4300,8 @@ const machineMetrics = {
 };
 const machineAlertStore = new MachineAlertPreferenceStore(join(root, "machine-alerts.json"));
 const voiceTranscription: TeamApiVoiceTranscription = {
-  transcribe: (audio) => {
-    record("transcribe", audio.byteLength);
+  transcribe: (audio, spokenLanguages) => {
+    record("transcribe", audio.byteLength, spokenLanguages);
     if (audio.byteLength === 44)
       return Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.host.preparing")) }));
     if (audio.byteLength === 46)
@@ -4414,6 +4423,15 @@ const geminiApi = createServer((request, response) => {
       );
       return;
     }
+    if (key === "no-speech-language-key" && JSON.stringify(body).includes("speechConfig")) {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({
+          error: { code: 400, message: "Unsupported language code for speech_config.", status: "INVALID_ARGUMENT" },
+        }),
+      );
+      return;
+    }
     if (key === "rejected-key") {
       response.statusCode = 400;
       response.end(
@@ -4488,6 +4506,97 @@ const geminiVoice = new GeminiLiveVoice({
   redact: (text) => text.replaceAll("secret-in-answer", "REDACTED"),
   apiUrl: `http://127.0.0.1:${geminiApiAddress.port}`,
 });
+const layeredListeners = new Set<Parameters<TeamApiLayeredVoice["subscribe"]>[0]>();
+const layeredPrompts: string[] = [];
+const layeredReplies = new Map<string, LiveVoiceReply>();
+let layeredSends = 0;
+let layeredStopped: (() => void) | null = null;
+let layeredGate: Promise<void> | null = null;
+const layeredLines: Record<string, string> = {
+  "What is the key?": "ANSWER It is secret-in-answer.",
+  "Read the report with secret-in-words.": "DELEGATE I am reading the report.",
+  "Read the long list.": "DELEGATE I am reading the list.",
+  "Check the disk before I go.": "DELEGATE I am checking the disk.",
+  "Check the mail after I leave.": "DELEGATE I am checking the mail.",
+  "Stop the work in this thread.": "STOP I stopped it.",
+};
+const layeredVoice = new LayeredVoice({
+  agent: (agentId) => {
+    const found = agents.find((candidate) => candidate.id === agentId);
+    if (!found) throw new Error(sourceText("error.agent.selectedGone"));
+    return found;
+  },
+  requireThread: (_agentId, taskId) => {
+    if (taskId !== "task-side") throw new Error(sourceText("error.backend.threadNotFound"));
+  },
+  prepare: () => Effect.void,
+  generate: (_agentId, prompt, onText) =>
+    Effect.gen(function* () {
+      layeredPrompts.push(prompt);
+      if (layeredGate) yield* Effect.promise(() => layeredGate ?? Promise.resolve());
+      if (prompt.includes("The agent finished a request."))
+        return yield* Effect.fail({ cause: new Error("The light model is not available.") });
+      const said = Object.entries(layeredLines).find(([words]) =>
+        prompt.includes(`The user now says: ${JSON.stringify(words.replaceAll("secret-in-words", "REDACTED"))}`),
+      );
+      const line = said?.[1] ?? "IGNORE";
+      onText(line);
+      return line;
+    }),
+  send: (agentId, relayed, owner, taskId) =>
+    Effect.sync(() => {
+      layeredSends += 1;
+      record(
+        "sendLayeredVoice",
+        agentId,
+        relayed.request,
+        owner?.sender?.id ?? null,
+        owner?.privileged ?? null,
+        taskId,
+      );
+      return `layered-delivery-${layeredSends}`;
+    }),
+  cancel: () => Effect.void,
+  interrupt: (agentId, turnId, taskId) =>
+    Effect.sync(() => {
+      record("interruptLayeredVoice", agentId, turnId, taskId);
+    }),
+  provider: () => "claude",
+  thread: (_agentId, taskId) => (taskId === null ? null : `thread-of-${taskId}`),
+  answer: () => null,
+  sentAt: () => null,
+  runsInBackground: () => false,
+  reply: (_agentId, deliveryId) => layeredReplies.get(deliveryId) ?? null,
+  inFinishCheck: () => false,
+  turn: (deliveryId) => `turn-of-${deliveryId}`,
+  written: () => null,
+  unfinished: () => false,
+  questions: () => null,
+  waitsForApproval: () => false,
+  busy: () => false,
+  showsNotes: () => true,
+  show: () => Effect.void,
+  joinRecordings: () => Effect.succeed(null),
+  discardRecordings: () => Effect.void,
+  emit: (event, memberId) => {
+    for (const listener of layeredListeners) listener(event, memberId);
+  },
+  redact: (text) => text.replaceAll("secret-in-answer", "REDACTED").replaceAll("secret-in-words", "REDACTED"),
+  redactForAgent: (text) => text.replaceAll("secret-in-words", "REDACTED"),
+});
+const layeredVoiceApi: TeamApiLayeredVoice = {
+  start: (input, owner) => layeredVoice.start(input, owner),
+  ask: (input, memberId) => layeredVoice.ask(input, memberId),
+  stop: (sessionId, memberId, finishesRequest) =>
+    Effect.sync(() => {
+      record("stopLayeredVoice", sessionId, memberId);
+      layeredStopped?.();
+    }).pipe(Effect.andThen(layeredVoice.stop(sessionId, memberId, finishesRequest))),
+  subscribe: (listener) => {
+    layeredListeners.add(listener);
+    return () => layeredListeners.delete(listener);
+  },
+};
 const geminiLive: TeamApiGeminiLiveVoice = {
   available: () => geminiVoice.available(),
   setKey: (key) =>
@@ -6143,9 +6252,13 @@ try {
   const openDecodedSocket = async <T>(
     scope: readonly string[] | null,
     decode: (value: Json) => T | null,
-    { token = bobToken, includeConversations = false }: { token?: string; includeConversations?: boolean } = {},
+    {
+      token = bobToken,
+      includeConversations = false,
+      hostPort = port,
+    }: { token?: string; includeConversations?: boolean; hostPort?: number } = {},
   ) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+    const socket = new WebSocket(`ws://127.0.0.1:${hostPort}${TEAM_API_ROUTES.events}`, [
       TEAM_PROTOCOL_V1_WEBSOCKET,
       `openbot-token.${token}`,
     ]);
@@ -6501,6 +6614,7 @@ try {
     token: string,
     capabilities: readonly string[],
     decode: (value: Json) => T | null,
+    hostPort = port,
   ) => {
     let declared = false;
     const opened = await openDecodedSocket(
@@ -6509,7 +6623,7 @@ try {
         if (field(value, "type") === "chat-colors-changed") declared = true;
         return decode(value);
       },
-      { token },
+      { token, hostPort },
     );
     return { ...opened, ready: await opened.until(() => declared) };
   };
@@ -19682,6 +19796,7 @@ try {
       mailbox,
       browser,
       channels: pictures,
+      layeredVoice: layeredVoiceApi,
       now: () => clock,
       logger: createOpenBotLogger("team-api-e2e-channels", (line) => logged.push(line)),
     });
@@ -20195,6 +20310,98 @@ try {
       threadsHidden.length === 0 && threadHiddenPage.status === 404 && threadHiddenRename.status === 404,
       [threadsHidden, summary(threadHiddenPage), summary(threadHiddenRename)],
     );
+    {
+      accessLevels = { revision: 15, everyone: {}, roles: [] };
+      const spokenChannel = pictures.store.create("channel-spoken", {
+        name: "spoken",
+        title: "",
+        instructions: "",
+        members: [{ agentId: "agent-ada" }],
+        leadAgentId: "agent-ada",
+      });
+      pictures.store.update(spokenChannel);
+      const recordingDraft = async (name: string) => {
+        const [prepared] = await Effect.runPromise(
+          pictures.mailbox.prepareImportedAttachments([], [{ name, mimeType: "audio/wav", bytes: Buffer.from(name) }]),
+        );
+        return prepared?.id ?? "";
+      };
+      const capable = (capabilities: readonly string[]) => ({
+        base: at,
+        token: bobToken,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [...capabilities]),
+      });
+      const older = capabilitiesWithout(LAYERED_VOICE_CAPABILITY);
+      const speak = (text: string, voiceRecordingDraftId: unknown, capabilities: readonly string[]) =>
+        call("POST", CHANNEL_ROUTES.command, {
+          ...capable(capabilities),
+          json: {
+            type: "send",
+            operationId: `spoken-${text}`,
+            channelId: spokenChannel.id,
+            text,
+            recipientAgentId: null,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+            voiceRecordingDraftId,
+          },
+        });
+      const keptDraft = await recordingDraft("kept.wav");
+      const kept = await speak("TEST-spoken-kept", keptDraft, CLIENT_CAPABILITIES);
+      const dropped = await speak("TEST-spoken-dropped", await recordingDraft("dropped.wav"), older);
+      const reused = await speak("TEST-spoken-reused", keptDraft, CLIENT_CAPABILITIES);
+      const malformed = await speak("TEST-spoken-malformed", 7, CLIENT_CAPABILITIES);
+      const pageFor = async (token: typeof bobToken, capabilities: readonly string[]) =>
+        list(
+          field(
+            (
+              await call("POST", CHANNEL_ROUTES.read, {
+                ...capable(capabilities),
+                token,
+                json: { channelId: spokenChannel.id },
+              })
+            ).body,
+            "messages",
+          ),
+        ).map((entry) => {
+          const message = field(entry, "message");
+          return { text: field(message, "text"), recording: field(message, "voiceRecording") };
+        });
+      const adminPage = await pageFor(adaToken, CLIENT_CAPABILITIES);
+      const withoutAudio = await pageFor(adaToken, capabilitiesWithout(VOICE_MESSAGE_AUDIO_CAPABILITY));
+      const recording = adminPage.find((entry) => entry.text === "TEST-spoken-kept")?.recording;
+      const stored = await Effect.runPromise(pictures.mailbox.resolveAttachment(String(field(recording, "id"))));
+      const [hostHas, protocol9Has, mainHostHas] = [
+        await call("GET", TEAM_API_ROUTES.compatibility, { base: at, protocol: TEAM_PROTOCOL_V10 }),
+        advertised,
+        await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 }),
+      ].map((reply) => list(field(reply.body, "capabilities")).includes(LAYERED_VOICE_CAPABILITY));
+      check(
+        "only a host with channels and Fast voice advertises layered-voice-v1, to protocol 10",
+        hostHas === true && protocol9Has === false && mainHostHas === false,
+        { hostHas, protocol9Has, mainHostHas },
+      );
+      check(
+        "a member keeps the recording of a spoken channel message, and another person in the channel gets it",
+        kept.status === 200 &&
+          field(recording, "mimeType") === "audio/wav" &&
+          stored !== null &&
+          readFileSync(stored.path, "utf8") === "kept.wav",
+        { kept: summary(kept), adminPage },
+      );
+      check(
+        "a client without layered-voice-v1 sends the text only, a client without voice-message-audio-v1 reads no recording, and a used or malformed draft sends nothing",
+        dropped.status === 200 &&
+          adminPage.length === 2 &&
+          adminPage.find((entry) => entry.text === "TEST-spoken-dropped")?.recording === undefined &&
+          withoutAudio.length === 2 &&
+          withoutAudio.every((entry) => entry.recording === undefined) &&
+          reused.status >= 400 &&
+          malformed.status === 400,
+        { dropped: summary(dropped), withoutAudio, reused: summary(reused), malformed: summary(malformed) },
+      );
+    }
     const historyUse = { ...use, capabilities: [...pictured, CHAT_HISTORY_CAPABILITY] };
     type WorkCommand<T = ChannelCommand> = T extends ChannelCommand ? Omit<T, "operationId" | "channelId"> : never;
     const workCommand = (token: typeof bobToken, json: WorkCommand & { operationId?: string }) =>
@@ -27370,6 +27577,7 @@ try {
       const setup: Json = JSON.parse(String(field(response.body, "setup") ?? "null"));
       return {
         transcription: field(setup, "setup", "inputAudioTranscription"),
+        generation: field(setup, "setup", "generationConfig"),
         instructions: String(field(setup, "setup", "systemInstruction", "parts", 0, "text")),
       };
     };
@@ -27389,7 +27597,46 @@ try {
     geminiKey = "no-languages-key";
     const refused = await startWith(["ru"]);
     const requestsAfterRefused = geminiTokenRequests.length;
+    geminiKey = "no-speech-language-key";
+    const speechRefused = await startWith(["it", "en"]);
+    const requestsAfterSpeechRefused = geminiTokenRequests.length;
     geminiKey = "gemini-test-key";
+    const spoken: Record<string, Json> = {};
+    for (const list of ["it en", "es", "pt en", "zh", "no", "zh-Hant en", "yue zh-Hant", "en it", "cy en", "it cy"])
+      spoken[list] = setupOf(await startWith(list.split(" "))).generation ?? null;
+    const italianRequest = await startWith(["it", "en"]).then(() => geminiTokenRequests.at(-1));
+    const audioOnly = { responseModalities: ["AUDIO"] };
+    const speaks = (languageCode: string) => ({ ...audioOnly, speechConfig: { languageCode } });
+    check(
+      "the Gemini voice speaks with the first language of the member, and as before for English, no list and a language that Google does not list (#46758)",
+      isDeepStrictEqual(spoken, {
+        "it en": speaks("it"),
+        es: speaks("es"),
+        "pt en": speaks("pt-BR"),
+        zh: speaks("zh-Hans"),
+        no: speaks("nb"),
+        "zh-Hant en": speaks("zh-Hant"),
+        "yue zh-Hant": audioOnly,
+        "en it": audioOnly,
+        "cy en": audioOnly,
+        "it cy": audioOnly,
+      }) &&
+        isDeepStrictEqual(setupOf(started).generation, audioOnly) &&
+        isDeepStrictEqual(setupOf(empty).generation, audioOnly) &&
+        isDeepStrictEqual(
+          field(italianRequest?.body, "bidiGenerateContentSetup", "generationConfig"),
+          spoken["it en"],
+        ),
+      [spoken, setupOf(started).generation],
+    );
+    check(
+      "a call starts without the speech language when Google refuses it, and keeps the languages of the transcript (#46758)",
+      speechRefused.status === 200 &&
+        requestsAfterSpeechRefused === requestsAfterRefused + 2 &&
+        isDeepStrictEqual(setupOf(speechRefused).generation, audioOnly) &&
+        isDeepStrictEqual(setupOf(speechRefused).transcription, { languageCodes: ["it-IT", "en-US"] }),
+      [summary(speechRefused), requestsAfterSpeechRefused - requestsAfterRefused, setupOf(speechRefused)],
+    );
     check(
       "Gemini gets the languages of the member in its instructions and as the tags that Google lists, only the instructions when one is not listed, and nothing for a client that sends none (#40031)",
       isDeepStrictEqual(setupOf(started).transcription, {}) &&
@@ -27421,8 +27668,9 @@ try {
       wrong.every((response) => response.status === 400) &&
         requestsAfterWrong === requestsBeforeWrong &&
         refused.status === 200 &&
-        requestsAfterRefused === requestsAfterWrong + 2 &&
+        requestsAfterRefused === requestsAfterWrong + 3 &&
         isDeepStrictEqual(setupOf(refused).transcription, {}) &&
+        isDeepStrictEqual(setupOf(refused).generation, audioOnly) &&
         setupOf(refused).instructions.includes("most used first: Russian."),
       [wrong.map(summary), summary(refused), requestsAfterRefused - requestsAfterWrong],
     );
@@ -28028,6 +28276,269 @@ try {
       [summary(second), summary(removed), callsOf("stopGeminiLive")],
     );
     geminiApi.close();
+  }
+
+  {
+    assert.ok(channelHost?.port, "The channel host of the Fast voice check does not run.");
+    const host = channelHost;
+    const hostPort = channelHost.port;
+    const v10 = {
+      base: `http://127.0.0.1:${hostPort}`,
+      capabilities: [LAYERED_VOICE_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const route = LAYERED_VOICE_ROUTES;
+    const start = { agentId: "agent-ada" };
+    const disconnected = sourceText("error.voice.live.disconnected");
+    const post = (path: string, token: string, json: Record<string, unknown>) =>
+      call("POST", path, { ...v10, token, json });
+    const listen = (token: string) =>
+      openDeclaredSocket(token, [LAYERED_VOICE_CAPABILITY], layeredVoiceWireEvent, hostPort);
+    const stopsOf = (sessionId: string) => callsOf("stopLayeredVoice").filter(([stopped]) => stopped === sessionId);
+    const untilStopped = (act: () => void) =>
+      new Promise<boolean>((resolveStop) => {
+        const timer = setTimeout(() => resolveStop(false), 5_000);
+        layeredStopped = () => {
+          clearTimeout(timer);
+          layeredStopped = null;
+          resolveStop(true);
+        };
+        act();
+      });
+
+    const unsupported = await call("POST", route.start, { ...v10, capabilities: [], token: bobToken, json: start });
+    const noVoiceHost = await call("POST", route.start, {
+      capabilities: v10.capabilities,
+      protocol: v10.protocol,
+      token: bobToken,
+      json: start,
+    });
+    const noToken = await call("POST", route.start, { ...v10, json: start });
+    const noEvents = await post(route.start, bobToken, start);
+    const bobSocket = await listen(bobToken);
+    const adaSocket = await listen(adaToken);
+    const missing = await post(route.start, bobToken, { agentId: "agent-gone" });
+    const foreignThread = await post(route.start, bobToken, { ...start, taskId: "task-gone" });
+    const malformed = await post(route.start, bobToken, { ...start, languages: ["Klingon"] });
+    accessLevels = { revision: 18, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewer = await post(route.start, bobToken, start);
+    accessLevels = { revision: 19, everyone: {}, roles: [] };
+    check(
+      "a Fast voice start needs the capability, a host with the feature, a sign-in, an open event connection, a known agent and thread, and the chat level",
+      bobSocket.ready &&
+        adaSocket.ready &&
+        errorIs(unsupported, 400, sourceText("error.team.layeredVoiceUnsupported")) &&
+        errorIs(noVoiceHost, 400, sourceText("error.team.layeredVoiceUnsupported")) &&
+        noToken.status === 401 &&
+        errorIs(noEvents, 409, disconnected) &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(foreignThread, 409, sourceText("error.backend.threadNotFound")) &&
+        malformed.status === 400 &&
+        errorIs(viewer, 403, sourceText("error.team.agentViewOnly")) &&
+        host.activeVoiceCallCount() === 0,
+      [unsupported, noVoiceHost, noToken, noEvents, missing, foreignThread, malformed, viewer].map(summary),
+    );
+
+    const bobStart = await post(route.start, bobToken, start);
+    const adaStart = await post(route.start, adaToken, start);
+    const bobSession = String(field(bobStart.body, "sessionId"));
+    const adaSession = String(field(adaStart.body, "sessionId"));
+    const spokenOf = (socket: typeof bobSocket, callId: string) =>
+      socket.events
+        .flatMap((event) => (event.kind === "say" && event.callId === callId ? [event.text] : []))
+        .join("")
+        .trim();
+    const finished = (socket: typeof bobSocket, callId: string) =>
+      socket.until(() => socket.events.some((event) => event.kind === "say" && event.callId === callId && event.last));
+    const answered = await post(route.ask, bobToken, {
+      sessionId: bobSession,
+      callId: "layered-1",
+      text: "What is the key?",
+    });
+    const answerCame = await finished(bobSocket, "layered-1");
+    const foreignAsk = await post(route.ask, adaToken, {
+      sessionId: bobSession,
+      callId: "layered-foreign",
+      text: "What is the key?",
+    });
+    const foreignStop = await post(route.stop, adaToken, { sessionId: bobSession });
+    const promptsBefore = layeredPrompts.length;
+    const delegated = await post(route.ask, bobToken, {
+      sessionId: bobSession,
+      callId: "layered-2",
+      text: "Read the report with secret-in-words.",
+    });
+    const delegationCame = await finished(bobSocket, "layered-2");
+    check(
+      "two members have a call at the same time, and only the member who started a call can ask in it or stop it",
+      bobStart.status === 200 &&
+        adaStart.status === 200 &&
+        bobSession !== adaSession &&
+        host.activeVoiceCallCount() === 2 &&
+        answered.status === 200 &&
+        answerCame &&
+        errorIs(foreignAsk, 409, disconnected) &&
+        foreignStop.status === 200 &&
+        delegated.status === 200 &&
+        delegationCame &&
+        adaSocket.events.length === 0,
+      [bobStart, adaStart, answered, foreignAsk, foreignStop, delegated].map(summary),
+    );
+    const sent = callsOf("sendLayeredVoice").at(-1);
+    check(
+      "the spoken words, the prompt of the light model and the request to the agent have no saved secret, and the agent gets the member as the sender",
+      spokenOf(bobSocket, "layered-1") === "It is REDACTED." &&
+        spokenOf(bobSocket, "layered-2") === "I am reading the report." &&
+        layeredPrompts.length > promptsBefore &&
+        !layeredPrompts.join("\n").includes("secret-in-") &&
+        sent?.[0] === "agent-ada" &&
+        sent[1] === "Read the report with REDACTED." &&
+        sent[2] === bobId &&
+        sent[3] === false,
+      [spokenOf(bobSocket, "layered-1"), spokenOf(bobSocket, "layered-2"), sent],
+    );
+    layeredReplies.set("layered-delivery-1", {
+      success: true,
+      text: "The report has secret-in-answer in it.",
+      turnId: "t",
+    });
+    layeredVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const isResult = (event: (typeof bobSocket.events)[number]) =>
+      event.kind === "say" && event.callId.startsWith("news:") && event.text.includes("report has");
+    const resultCame = await bobSocket.arrived(isResult, 5_000);
+    check(
+      "the result of the agent is spoken only to the member who asked, with no saved secret",
+      resultCame &&
+        bobSocket.events.some((event) => isResult(event) && event.kind === "say" && event.text.includes("REDACTED")) &&
+        !JSON.stringify(bobSocket.events).includes("secret-in-") &&
+        adaSocket.events.length === 0,
+      [bobSocket.events, adaSocket.events],
+    );
+
+    const askAsBob = (sessionId: string, callId: string, text: string) =>
+      post(route.ask, bobToken, { sessionId, callId, text });
+    const listAsked = await askAsBob(bobSession, "layered-list", "Read the long list.");
+    const listCame = await finished(bobSocket, "layered-list");
+    const listDelivery = `layered-delivery-${layeredSends}`;
+    await askAsBob(bobSession, "layered-newer", "Read the report with secret-in-words.");
+    const newerCame = await finished(bobSocket, "layered-newer");
+    layeredReplies.set(listDelivery, { success: true, text: "The list has 42 names.", turnId: "t-list" });
+    layeredVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+    const listTold = await bobSocket.arrived(
+      (event) => event.kind === "say" && event.callId.startsWith("news:") && event.text.includes("42 names"),
+      5_000,
+    );
+    check(
+      "a result that comes after a newer request is still spoken when the light model fails",
+      listAsked.status === 200 && listCame && newerCame && listTold,
+      [summary(listAsked), listCame, newerCame, bobSocket.events],
+    );
+
+    let openGate = () => {};
+    const closeGate = () => {
+      layeredGate = new Promise((resolveGate) => {
+        openGate = () => {
+          layeredGate = null;
+          resolveGate();
+        };
+      });
+    };
+    const requestsOf = (text: string) => callsOf("sendLayeredVoice").filter(([, request]) => request === text);
+    const lastWords = "Check the disk before I go.";
+    const lostWords = "Check the mail after I leave.";
+    closeGate();
+    const lastAsk = await askAsBob(bobSession, "layered-last", lastWords);
+    const hungUp = await post(route.stop, bobToken, { sessionId: bobSession });
+    const endedAtOnce = await bobSocket.arrived(
+      (event) => event.kind === "ended" && event.sessionId === bobSession,
+      5_000,
+    );
+    const beforeDecision = requestsOf(lastWords).length;
+    openGate();
+    const lostStart = await post(route.start, bobToken, start);
+    const lostSession = String(field(lostStart.body, "sessionId"));
+    check(
+      "a request from just before the end of the call still reaches the agent once, and the call ends at once",
+      lastAsk.status === 200 &&
+        hungUp.status === 200 &&
+        endedAtOnce &&
+        beforeDecision === 0 &&
+        requestsOf(lastWords).length === 1 &&
+        !bobSocket.events.some((event) => event.kind === "say" && event.callId === "layered-last"),
+      [summary(lastAsk), summary(hungUp), beforeDecision, callsOf("sendLayeredVoice")],
+    );
+
+    closeGate();
+    const lostAsk = await askAsBob(lostSession, "layered-lost", lostWords);
+    accessLevels = { revision: 20, everyone: { "agent-ada": "view" }, roles: [] };
+    host.agentAccessChanged();
+    const endedByAccess = await bobSocket.arrived(
+      (event) => event.kind === "ended" && event.sessionId === lostSession,
+      5_000,
+    );
+    openGate();
+    const afterAccess = await post(route.ask, bobToken, { sessionId: lostSession, callId: "layered-3", text: "Hello" });
+    const adminCalls = host.activeVoiceCallCount();
+    accessLevels = { revision: 21, everyone: {}, roles: [] };
+    host.agentAccessChanged();
+    check(
+      "a member who can only view from now on loses the call and the request that was not decided, and the call of an administrator goes on",
+      endedByAccess &&
+        lostAsk.status === 200 &&
+        requestsOf(lostWords).length === 0 &&
+        errorIs(afterAccess, 409, disconnected) &&
+        stopsOf(lostSession).some(([, memberId]) => memberId === bobId) &&
+        adminCalls === 1,
+      [summary(afterAccess), callsOf("stopLayeredVoice"), adminCalls],
+    );
+
+    const sideStart = await post(route.start, bobToken, { ...start, taskId: "task-side" });
+    const sideSession = String(field(sideStart.body, "sessionId"));
+    layeredVoice.observe({
+      type: "conversation",
+      snapshot: {
+        agentId: "agent-ada",
+        threadId: "thread-of-task-side",
+        activeTurnId: "turn-side",
+        revision: 1,
+        messages: [],
+      },
+    });
+    const sideAsk = await askAsBob(sideSession, "layered-side", "Stop the work in this thread.");
+    const sideCame = await finished(bobSocket, "layered-side");
+    check(
+      "a spoken stop in a side thread stops the turn of this thread, not a turn of the main chat",
+      sideAsk.status === 200 &&
+        sideCame &&
+        isDeepStrictEqual(callsOf("interruptLayeredVoice"), [["agent-ada", "turn-side", "task-side"]]),
+      [summary(sideStart), summary(sideAsk), callsOf("interruptLayeredVoice")],
+    );
+
+    const again = await post(route.start, bobToken, start);
+    const againSession = String(field(again.body, "sessionId"));
+    const replaced = await post(route.start, bobToken, start);
+    const replacedSession = String(field(replaced.body, "sessionId"));
+    const replacedEnded = await bobSocket.arrived(
+      (event) => event.kind === "ended" && event.sessionId === againSession,
+      5_000,
+    );
+    const stoppedOnClose = await untilStopped(() => bobSocket.socket.close());
+    const activeAfterClose = host.activeVoiceCallCount();
+    const adaStop = await post(route.stop, adaToken, { sessionId: adaSession });
+    const adaEnded = await adaSocket.arrived((event) => event.kind === "ended", 5_000);
+    check(
+      "a new call of a member replaces only the earlier call of this member, a closed event connection ends the call, and a stop ends it with no error",
+      replacedEnded &&
+        stoppedOnClose &&
+        isDeepStrictEqual(callsOf("stopLayeredVoice").at(-2), [replacedSession, bobId]) &&
+        activeAfterClose === 1 &&
+        adaStop.status === 200 &&
+        adaEnded &&
+        adaSocket.events.every((event) => event.kind === "ended" && event.error === null) &&
+        host.activeVoiceCallCount() === 0,
+      [summary(adaStop), adaSocket.events, activeAfterClose, callsOf("stopLayeredVoice")],
+    );
+    adaSocket.socket.close();
   }
 
   {
@@ -31660,6 +32171,29 @@ try {
         ),
       [summary(heard), summary(preparing), summary(notSetUp), callsOf("transcribe")],
     );
+    const recording = { ...options, bytes: wav(1_600) };
+    const browserPath = voiceTranscriptionPath(["pt-BR", "pt", "en-US", "en"]);
+    const languageAnswers = [
+      await call("POST", browserPath, recording),
+      await call("POST", route, recording),
+      await call("POST", `${route}?languages=xx,../etc,de,de-AT,en,fr,it,pl`, recording),
+      await call("POST", `${route}?languages=${"pt,".repeat(200)}`, recording),
+    ];
+    check(
+      "the languages of the browser reach the speech model without English, unknown and extra ones, and a client that sends none gets text as before",
+      browserPath === `${route}?languages=pt` &&
+        voiceTranscriptionPath(["en-US", "en"]) === route &&
+        languageAnswers.every(
+          (answer) => answer.status === 200 && isDeepStrictEqual(answer.body, { text: "heard 3200 bytes" }),
+        ) &&
+        isDeepStrictEqual(
+          callsOf("transcribe")
+            .slice(-languageAnswers.length)
+            .map((args) => args[1]),
+          [["pt"], [], ["de", "fr", "it"], []],
+        ),
+      [browserPath, languageAnswers.map(summary), callsOf("transcribe")],
+    );
   }
 
   {
@@ -32737,6 +33271,75 @@ try {
         toolText(listed).startsWith('"Work Mac" (macOS, home folder /Users/bob') &&
         bobSocket.events.length === renameFrom + 1,
       [renameEvent, renameResult, listed],
+    );
+
+    const announce = (unattended: unknown) =>
+      call("POST", CLIENT_COMPUTER_ROUTES.presence, {
+        token: bobToken,
+        ...v10,
+        json: { sharing: true, computer: { ...computer, name: "Work Mac", unattended } },
+      });
+    const runWork = (origin: "inside" | "outside") =>
+      Effect.runPromise(
+        runUserComputerTool(
+          clientComputer,
+          "unknown",
+          agent,
+          { action: "screenshot" },
+          "chat",
+          false,
+          undefined,
+          undefined,
+          () => origin,
+        ),
+      );
+    const workFrom = bobSocket.events.length;
+    const withoutChoice = await runWork("inside");
+    const badChoices = await Promise.all(["some", 1, null, [1], [""], { all: true }].map(announce));
+    const afterBadChoices = await runWork("inside");
+    check(
+      "the host advertises client-computer-unattended-v1 to a protocol 10 peer only, and a bad list of agents is refused and gives nothing",
+      decodeTeamProtocolSupportExpanded(compatibility.body).capabilities.includes(
+        CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
+      ) &&
+        !list(field(older.body, "capabilities")).includes(CLIENT_COMPUTER_UNATTENDED_CAPABILITY) &&
+        !withoutChoice.success &&
+        badChoices.every((response) => response.status === 400) &&
+        !afterBadChoices.success &&
+        bobSocket.events.length === workFrom,
+      [withoutChoice, badChoices.map(summary), afterBadChoices],
+    );
+    const chosen = await announce([agent.id]);
+    const chosenOnHost = sharedComputer(bobId)?.unattended;
+    const outsideWork = await runWork("outside");
+    const insideWork = runWork("inside");
+    await bobSocket.until(() => bobSocket.events.length === workFrom + 1);
+    const workEvent = bobSocket.events[workFrom];
+    await call("POST", CLIENT_COMPUTER_ROUTES.result, {
+      token: bobToken,
+      ...v10,
+      json: { id: workEvent?.id, ok: true, result: { text: "Done.", image: null } },
+    });
+    const insideResult = await insideWork;
+    const pendingWork = runWork("inside");
+    await bobSocket.until(() => bobSocket.events.length === workFrom + 2);
+    const takenAway = await announce([]);
+    const endedWork = await pendingWork;
+    const afterTakenAway = await runWork("inside");
+    check(
+      "a chosen agent reaches the member's session with no message from the member, the command says so, work from outside does not, and taking the choice away ends a waiting command",
+      chosen.status === 200 &&
+        isDeepStrictEqual(chosenOnHost, [agent.id]) &&
+        !outsideWork.success &&
+        workEvent?.unattended === true &&
+        insideResult.success &&
+        takenAway.status === 200 &&
+        !endedWork.success &&
+        !afterTakenAway.success &&
+        bobSocket.events.length === workFrom + 2 &&
+        bobOld.events.length === 0 &&
+        adaSocket.events.length === 0,
+      [chosenOnHost, outsideWork, workEvent, insideResult, endedWork, afterTakenAway],
     );
 
     const computerUseFrom = bobSocket.events.length;

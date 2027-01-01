@@ -709,6 +709,7 @@
     "test:session-truth-shadow": "bun apps/auth-api/scripts/session-truth-shadow-e2e.ts --no-build",
     "test:analytics-region-default": "bun scripts/analytics-region-default-e2e.ts",
     "test:client-computer": "bun scripts/client-computer-e2e.ts",
+    "test:client-computer-unattended": "bun scripts/client-computer-unattended-e2e.ts",
     "test:runner": "bun scripts/runner-e2e.ts && bun scripts/runner-runs-e2e.ts && bun scripts/runner-agents-e2e.ts && bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/runner-ssh-e2e.ts",
     "test:client-computer-use": "bun scripts/client-computer-use-e2e.ts",
     "test:smtp-stall": "bun apps/auth-api/scripts/smtp-stall-e2e.ts",

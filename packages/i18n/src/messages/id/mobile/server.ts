@@ -2145,6 +2145,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Belum ada penyedia yang melaporkan batasnya.",
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
+  "mobile.server.planLimits.verifyAccount": "Google harus memverifikasi akun ini. Lakukan verifikasi di browser.",
   "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. “Batas paket” di atas daftar agen menampilkan semua akun yang dapat Anda lihat.",

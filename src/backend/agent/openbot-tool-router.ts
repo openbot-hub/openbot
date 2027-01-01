@@ -522,6 +522,7 @@ import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } 
 import { visualPageText } from "./visual-page-text";
 import type { WebhookRoutineRequester } from "./webhook-routine-tool";
 import { handleWhatsAppReadOnlyTool, isWhatsAppReadOnlyRequest } from "./whatsapp-read-only-tool";
+import type { WorkOrigin } from "./work-origin";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -806,6 +807,9 @@ const MAC_PERMISSION_NAMES: Record<MacPermissionId, string> = {
 
 type ComputerUseArrival = "next-turn" | "after-background-work";
 
+export const COMPUTER_USE_RESTART_NEXT =
+  "When the request does not need a desktop app on this computer, go on with your work and do not mention this. Otherwise: only a person can do the steps in computerUseProblem. Give the person the reason and every step, with the names of the menu items, in your answer. Do not restart OpenBot or its server yourself. Do not control apps on this computer another way. You can use a computer that openbot.user_computer already shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.";
+
 function computerUseNext(arrival: ComputerUseArrival): string {
   const [arrives, ask] =
     arrival === "after-background-work"
@@ -852,6 +856,7 @@ export interface OpenBotToolRouterHooks {
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions(): readonly MacPermissionId[];
   computerUseProblem(): string | null;
+  computerUseNeedsRestart(): boolean;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -993,6 +998,7 @@ export interface OpenBotToolRouterOptions {
   clientComputer?: ClientComputer | null | undefined;
   fromChrome: (deliveryId: string) => string | null;
   sentHere: (deliveryId: string) => boolean;
+  workOrigin: (agentId: string, turnId: string) => WorkOrigin;
   channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   hooks: OpenBotToolRouterHooks;
 }
@@ -1072,6 +1078,7 @@ export class OpenBotToolRouter {
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => string | null;
   readonly #sentHere: (deliveryId: string) => boolean;
+  readonly #workOrigin: (agentId: string, turnId: string) => WorkOrigin;
   readonly #channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
@@ -1189,6 +1196,7 @@ export class OpenBotToolRouter {
     this.#clientComputer = options.clientComputer ?? null;
     this.#fromChrome = options.fromChrome;
     this.#sentHere = options.sentHere;
+    this.#workOrigin = options.workOrigin;
     this.#channelPeople = options.channelPeople;
     this.#attachments = options.attachments;
     this.#channels = options.channels;
@@ -1766,6 +1774,7 @@ export class OpenBotToolRouter {
                     sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
                   ),
                 this.#longestToolWaitMs(client, toolRequest.params.threadId),
+                () => this.#workOrigin(agentId, toolRequest.params.turnId),
               ).pipe(
                 Effect.raceFirst(requestAborted(signal)),
                 Effect.ensuring(
@@ -3267,6 +3276,7 @@ export class OpenBotToolRouter {
     senderAgentId: string,
     executionThreadId: string,
     externalThreadId: string,
+    usesThisDesktop: boolean,
   ) {
     const agent = yield* toolStep(() => this.#requireAgent(agentId, senderAgentId));
     const computerUse = agentComputerUseEnabled(agent);
@@ -3347,6 +3357,9 @@ export class OpenBotToolRouter {
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
       ...(computerUseProblem ? { computerUseProblem } : {}),
+      ...(computerUseProblem && agentId === senderAgentId && usesThisDesktop && this.#hooks.computerUseNeedsRestart()
+        ? { computerUseNext: COMPUTER_USE_RESTART_NEXT }
+        : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
       ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),
@@ -4004,20 +4017,22 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
+      const readAgentId = args.agentId === undefined || args.agentId === "self" ? senderAgentId : args.agentId;
       if (args.path !== undefined) {
         const reader = this.#store.get(senderAgentId);
         return yield* handleGetAgentFiles(
-          { agentId: args.agentId ?? senderAgentId, path: args.path },
+          { agentId: readAgentId, path: args.path },
           reader && this.#hooks.threadAgent(reader, params.threadId),
           this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
           this.#hooks.agentFiles ?? null,
         );
       }
       const payload = yield* this.#readAgent(
-        args.agentId ?? senderAgentId,
+        readAgentId,
         senderAgentId,
         executionThreadId,
         params.threadId,
+        !client.onRunner && !this.#inMcpTask(params.threadId),
       );
       return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
@@ -4197,6 +4212,7 @@ export class OpenBotToolRouter {
     );
     if (sidebarResult) return sidebarResult;
 
+    const outsideWork = () => this.#workOrigin(senderAgentId, params.turnId) !== "inside";
     const runPause = this.#runRoutinePause(params, senderAgentId);
     const runTurn = this.#routineRunTurns.get(params.turnId);
     if (runPause !== null && runTurn?.ended)
@@ -4210,6 +4226,7 @@ export class OpenBotToolRouter {
       senderAgentId,
       () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
       () => this.#chatRequester(senderAgentId, params.turnId, executionThreadId),
+      outsideWork,
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -4233,6 +4250,10 @@ export class OpenBotToolRouter {
       new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
       (routineId) => this.#routines.answerPlace(routineId),
     );
+    if (flowResult?.success && params.tool === "connect_routine_agents") {
+      const routineId = isRecord(params.arguments) ? params.arguments.routineId : undefined;
+      if (isString(routineId) && outsideWork()) this.#routines.noteOutsideWork(routineId);
+    }
     if (flowResult) return flowResult;
 
     if (CRM_TOOL_NAMES.has(params.tool)) {
@@ -4358,6 +4379,7 @@ export class OpenBotToolRouter {
                 ),
             }
           : null,
+        outsideWork,
       );
       if (workflowResult) return workflowResult;
     }

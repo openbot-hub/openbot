@@ -1088,6 +1088,9 @@ export const messages = {
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec votre clé d’API Gemini. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",
   "settings.voice.geminiLive.serverDescription":
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec la clé d’API Gemini du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",
+  "settings.voice.layered.title": "Voix rapide",
+  "settings.voice.layered.description":
+    "Un modèle Claude, GPT ou Gemini rapide vous parle pendant que l'agent travaille. Vos paroles et les résultats de l'agent sont envoyés au fournisseur de ce modèle. Fonctionne avec les agents Claude, GPT et Gemini.",
   "settings.voice.speech.speed.title": "Vitesse",
   "settings.voice.speech.voice.title": "Voix",
   "settings.voice.speech.voice.description":
@@ -1206,11 +1209,6 @@ export const messages = {
     "Le plus rapide. Téléchargement léger par langue, pour 65 langues. Détecte la langue parlée automatiquement, ou vous pouvez en choisir une.",
   "settings.voice.model.parakeetUltra.description":
     "Moins d’erreurs que Parakeet TDT, dans les mêmes 25 langues européennes. Détecte seul la langue parlée.",
-  "settings.voice.model.parakeetUltraNudge.title": "Meilleure précision avec Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "Moins d’erreurs de dictée en anglais et dans 24 langues européennes ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Déjà sur cet ordinateur. Moins d’erreurs de dictée en anglais et dans 24 langues européennes.",
   "settings.voice.model.upgrade.newerTitle": "Passer à {name}",
   "settings.voice.model.upgrade.newerDescription": "Moins d’erreurs dans les mêmes 25 langues européennes ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

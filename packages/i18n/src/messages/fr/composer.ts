@@ -192,6 +192,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.notUnderstood": "Pardon, je n’ai pas compris. Répétez, s’il vous plaît.",
   "composer.voice.otherLanguageOffer":
     "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",

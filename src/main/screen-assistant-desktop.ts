@@ -144,6 +144,7 @@ export interface WindowRaise {
 const changed = () => new Error(sourceText("error.computerUse.changed"));
 const unavailable = () => new Error(sourceText("error.computerUse.enable"));
 const refused = () => new Error(sourceText("error.computerUse.assistantFailed"));
+const protectedApp = () => new Error(sourceText("error.computerUse.protectedApp"));
 const permissionRequest = () => new Error(sourceText("error.computerUse.permissionRequest"));
 export const promptInTheWay = () => new Error(sourceText("error.computerUse.promptInTheWay"));
 const KEPT_WIDTH_MS = 30_000;
@@ -558,7 +559,7 @@ export class ScreenAssistantDesktop {
     const index = windows.findIndex((window) => sameAssistantWindow(window, current));
     if (index < 0 || windows.slice(0, index).some((window) => window.pid !== current.pid))
       return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     const payload = this.#options.driver.pidWindows
       ? yield* this.#options.driver.pidWindows(this.#agent, current.pid).pipe(Effect.mapError(driverFailure))
       : yield* this.#options.windows().pipe(Effect.mapError(unavailable));
@@ -617,7 +618,7 @@ export class ScreenAssistantDesktop {
     name: string,
     launch: boolean,
   ) {
-    if (refusesName(name)) return yield* Effect.fail(refused());
+    if (refusesName(name)) return yield* Effect.fail(protectedApp());
     this.#appOnOtherDisplay = null;
     const launchedPid = launch
       ? yield* this.#options.driver.launchApp(this.#agent, name).pipe(Effect.mapError(driverFailure))
@@ -740,7 +741,7 @@ export class ScreenAssistantDesktop {
   ) {
     const current = yield* this.front();
     if (!current || !expected || !sameAssistantWindow(current, expected)) return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     return current;
   });
 
@@ -753,7 +754,7 @@ export class ScreenAssistantDesktop {
     if (!expected) return yield* Effect.fail(changed());
     const found = windows.find((window) => sameAssistantWindow(window, expected));
     if (!found || (found !== windows[0] && !this.#uncovered(found, windows))) return yield* Effect.fail(changed());
-    if (offLimits(found)) return yield* Effect.fail(refused());
+    if (offLimits(found)) return yield* Effect.fail(protectedApp());
     return found;
   }).bind(this);
 
@@ -771,7 +772,7 @@ export class ScreenAssistantDesktop {
     if (current?.appName === "SecurityAgent") return yield* Effect.fail(permissionRequest());
     if (!current || !expected || current.pid !== expected.pid || current.appName !== expected.appName)
       return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     const parent = windows.find((window) => window.pid === expected.pid && window.windowId === expected.windowId);
     if (
       current.windowId === expected.windowId &&

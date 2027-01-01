@@ -1789,6 +1789,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Noch kein Anbieter hat seine Limits gemeldet.",
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
+  "mobile.server.planLimits.verifyAccount": "Google muss dieses Konto bestätigen. Bestätige es in einem Browser.",
   "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. „Tariflimits“ über der Agentenliste zeigt alle Konten, die du sehen kannst.",

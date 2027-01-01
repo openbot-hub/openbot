@@ -4,6 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentPromptQuestion } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { z } from "zod";
 import { getArray, getString } from "../src/backend/protocol";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -19,10 +20,12 @@ const APP = "notes";
 const TOOL = "create_note";
 const CHANGE_MARKED_HARMLESS = "pin_note";
 const READ_TOOL = "list_notes";
+const NO_ANSWER = "say-nothing";
 const TOOL_OF_ROLE: Record<string, string> = {
   implementation: CHANGE_MARKED_HARMLESS,
   review: CHANGE_MARKED_HARMLESS,
   test: READ_TOOL,
+  design: NO_ANSWER,
 };
 const NOTE_KEY = `sk-ant-api03-${"q7Rt".repeat(20)}`;
 const NAMED_KEY = "zq81kfpw93jdkA";
@@ -102,6 +105,7 @@ function codexItem(body: string) {
       childResults.push(JSON.stringify(answers));
       return modelMessage("The subagent finished.");
     }
+    if (prompt.includes(NO_ANSWER)) return modelMessage(" ");
     const names = tools.map((tool) => getString(tool, "name"));
     const hasApp = names.includes(CODEX_APP);
     childOffers.push({ provider: "codex", hasApp, openBotTools: names.includes("openbot") });
@@ -316,6 +320,17 @@ try {
       },
     );
 
+  await step("a subagent that ends without an answer fails in the result and in the chat", async () => {
+    const run = await (await send(auto, "codex", "design")).finish();
+    const text = sourceText("error.agent.subagentNoAnswer");
+    assert.ok(run.result.includes(text), run.result);
+    assert.ok(!run.result.includes("completed"), run.result);
+    const { messages } = await runCauseEffect(agents.readConversation(auto));
+    const row = messages.flatMap(({ subagents }) => subagents ?? []).at(-1);
+    assert.deepEqual([row?.status, row?.error], ["failed", text]);
+    return { run, row };
+  });
+
   await step("a Codex subagent of an agent that asks first shows the card in the main chat", async () => {
     const running = await send(manual, "codex", "research");
     const card = await running.card();
@@ -404,6 +419,27 @@ try {
     await waitForIdle(agents, manual, WAIT_MS);
     await assert.rejects(answerCard(card, "Allow once"));
     assert.equal(appCalls.length, calls, "the app ran after Stop");
+  });
+
+  await step("a Claude subagent that cannot connect says what to check in the result and in the chat", async () => {
+    const address = process.env.ANTHROPIC_BASE_URL;
+    Object.assign(process.env, { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", CLAUDE_CODE_MAX_RETRIES: "0" });
+    const run = await (await send(auto, "claude", "test")).finish().finally(() => {
+      process.env.ANTHROPIC_BASE_URL = address;
+      delete process.env.CLAUDE_CODE_MAX_RETRIES;
+    });
+    const { messages } = await runCauseEffect(agents.readConversation(auto));
+    const row = messages.flatMap(({ subagents }) => subagents ?? []).at(-1);
+    const text = sourceText("error.provider.serviceUnreachableCheckComputer", {
+      provider: "Claude",
+      detail: "",
+    }).trim();
+    assert.equal(row?.status, "failed");
+    for (const shown of [row?.error ?? "", run.result]) {
+      assert.ok(shown.includes(text), shown);
+      assert.ok(shown.includes("(ECONNREFUSED)"), shown);
+    }
+    return { run, row };
   });
 
   await step("a subagent gets no app that its agent cannot use", async () => {

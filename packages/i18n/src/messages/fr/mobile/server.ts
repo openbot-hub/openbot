@@ -1762,6 +1762,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Aucun fournisseur n’a encore indiqué ses limites.",
   "mobile.server.planLimits.notReported": "Aucune donnée d’utilisation",
   "mobile.server.planLimits.readFailed": "Impossible de lire l’utilisation",
+  "mobile.server.planLimits.verifyAccount": "Google doit vérifier ce compte. Vérifiez-le dans un navigateur.",
   "mobile.server.planLimits.sameAccount": "Même compte que {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "D’autres personnes peuvent ouvrir cette discussion, certains comptes ne sont donc pas affichés ici. « Limites du forfait », au-dessus de la liste des agents, montre tous les comptes que vous pouvez voir.",

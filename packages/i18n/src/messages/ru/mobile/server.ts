@@ -1921,6 +1921,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ни один провайдер ещё не сообщил свои лимиты.",
   "mobile.server.planLimits.notReported": "Нет данных об использовании",
   "mobile.server.planLimits.readFailed": "Не удалось прочитать данные",
+  "mobile.server.planLimits.verifyAccount": "Google нужно подтвердить этот аккаунт. Подтвердите его в браузере.",
   "mobile.server.planLimits.sameAccount": "Тот же аккаунт, что и {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Этот чат могут открыть другие люди, поэтому некоторые аккаунты здесь не показаны. «Лимиты тарифа» над списком агентов показывают все аккаунты, которые вам видны.",

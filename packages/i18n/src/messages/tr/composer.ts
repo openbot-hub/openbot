@@ -187,6 +187,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Ses modeli hazır hale getirilemedi. Yeniden deneyin.",
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
+  "composer.voice.notUnderstood": "Üzgünüm, anlayamadım. Lütfen tekrar söyleyin.",
   "composer.voice.otherLanguageOffer":
     "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",

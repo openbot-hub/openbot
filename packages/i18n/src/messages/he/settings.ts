@@ -1047,6 +1047,9 @@ export const messages = {
     "שיחות קוליות עם כל סוכן משתמשות ב-Gemini 4 Live עם מפתח Gemini API שלך. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-Google.",
   "settings.voice.geminiLive.serverDescription":
     "שיחות קוליות עם כל סוכן משתמשות ב-Gemini 4 Live עם מפתח Gemini API של השרת. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-Google.",
+  "settings.voice.layered.title": "קול מהיר",
+  "settings.voice.layered.description":
+    "מודל מהיר של Claude, GPT או Gemini מדבר איתך בזמן שהסוכן עובד. המילים שלך ותוצאות הסוכן נשלחות לספק של המודל הזה. פועל עם סוכני Claude, GPT ו-Gemini.",
   "settings.voice.speech.speed.title": "מהירות",
   "settings.voice.speech.voice.title": "קול",
   "settings.voice.speech.voice.description": "חל מהשיחה הקולית הבאה שלכם. סוכן עם קול משלו שומר עליו.",
@@ -1186,10 +1189,6 @@ export const messages = {
     "המהיר ביותר. הורדה קטנה לכל שפה, ב-65 שפות. מזהה את השפה המדוברת בעצמו, או שאפשר לבחור שפה.",
   "settings.voice.model.parakeetUltra.description":
     "פחות שגיאות מ-Parakeet TDT, באותן 25 שפות אירופיות. מזהה בעצמו את השפה המדוברת.",
-  "settings.voice.model.parakeetUltraNudge.title": "דיוק גבוה יותר עם Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description": "פחות שגיאות הכתבה באנגלית וב-24 שפות אירופיות ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "כבר נמצא במחשב הזה. פחות שגיאות הכתבה באנגלית וב-24 שפות אירופיות.",
   "settings.voice.model.upgrade.newerTitle": "עדכון אל {name}",
   "settings.voice.model.upgrade.newerDescription": "פחות שגיאות באותן 25 שפות אירופיות ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription": "כבר נמצא במחשב הזה. פחות שגיאות באותן 25 שפות אירופיות.",

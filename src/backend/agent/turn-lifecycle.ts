@@ -213,6 +213,7 @@ import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
+  isCodexToolHostMissing,
   isGeminiAccountDisabled,
   isGeminiKeyCreditsDepleted,
   isGeminiLocationRefusal,
@@ -770,6 +771,8 @@ export interface TurnHooks {
   ): Effect.Effect<RoutineReportCheckResult | null, unknown>;
   skipsFinishCheck?(agentId: string, taskId: string | null): boolean;
   repeatsSpokenPart?(deliveryId: string): boolean;
+  answerHeard?(deliveryId: string): boolean;
+  tellsNotes?(deliveryId: string): boolean;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   activeRoutines?(agentId: string): readonly ActiveRoutine[];
   checkRoutineRest?(
@@ -2562,9 +2565,26 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const shownMessageIds = new Set([...requestTurnIds].flatMap((id) => this.#shownMessages.get(id) ?? []));
-    const shownMessages = snapshot.messages
-      .filter((message) => shownMessageIds.has(message.id))
-      .map((message) => redactAnswer(message.text));
+    const toldNotes =
+      deliveries.filter(({ delivery }) => this.#hooks.tellsNotes?.(delivery.id)).length > 1
+        ? snapshot.messages
+            .filter(
+              (message) =>
+                message.turnId === turnId &&
+                message.author === "assistant" &&
+                message.itemType === "commentary" &&
+                message.status === "completed" &&
+                isNarrationItemId(message.id, provider),
+            )
+            .map((message) => redactAnswer(message.text))
+            .join("\n")
+        : "";
+    const shownMessages = [
+      ...(toldNotes.trim().length > 0 ? [toldNotes] : []),
+      ...snapshot.messages
+        .filter((message) => shownMessageIds.has(message.id))
+        .map((message) => redactAnswer(message.text)),
+    ];
     const turnModel = this.#hooks.turnModel(agentId, turnId);
     const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
@@ -2574,6 +2594,9 @@ export class TurnLifecycle {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
       ...(requestFromUser ? { requestFromUser } : {}),
+      ...(requestDeliveries.some(({ delivery }) => this.#hooks.answerHeard?.(delivery.id))
+        ? { answerHeard: true }
+        : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(reports.length > 0 ? { reports } : {}),
       ...(later.length > 0 ? { later } : {}),
@@ -4014,7 +4037,7 @@ export class TurnLifecycle {
         continue;
       }
       for (const { deliveryId, continuation } of unanswered) {
-        yield* this.#mailbox.requeueRefused(deliveryId, continuation, true).pipe(toTurnOperationFailed);
+        yield* this.#mailbox.requeueRefused(deliveryId, continuation, true, true, true).pipe(toTurnOperationFailed);
         this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
         continues = true;
       }
@@ -4023,6 +4046,24 @@ export class TurnLifecycle {
     this.#emitQueueOrRetry(agentId);
     return continues;
   }, Effect.uninterruptible).bind(this);
+
+  readonly keepAnsweredInChat = Effect.fn("TurnLifecycle.keepAnsweredInChat")(
+    function* (this: TurnLifecycle, agentId: string, threadId: string, taskId: string | null) {
+      const kept = yield* this.#mailbox.keepAnsweredInChat(agentId, taskId).pipe(toTurnOperationFailed);
+      if (kept.length === 0) return;
+      const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+      for (const deliveryId of kept) this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+      this.#conversation.emitConversation(snapshot);
+      this.#emitQueueOrRetry(agentId);
+    },
+    (keep, agentId) =>
+      keep.pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() => logger.warn("Could not keep an answered message in its chat.", { agentId, error: cause })),
+        ),
+      ),
+    Effect.uninterruptible,
+  ).bind(this);
 
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): DeliveryContext[] {
     const running = this.#runningTurns.get(turnId);
@@ -5211,6 +5252,17 @@ export class TurnLifecycle {
         const causeCode = usageLimitCause(reportedCause ?? classifyFailure(error ?? message), message);
         if (
           notification.method === "warning" &&
+          isCodexToolHostMissing(message) &&
+          this.#providers.noteCodexToolHostMissing(source)
+        ) {
+          logger.warn("The installed Codex has no code-mode host, so its commands fail.", {
+            message: this.#hooks.redactMcp(message),
+          });
+          this.#emitMissingToolHost(agentId, threadId);
+          return;
+        }
+        if (
+          notification.method === "warning" &&
           (isNonActionableCodexWarning(message) || (source.provider === "codex" && isCodexLiveSearchFallback(message)))
         ) {
           logger.info("A provider warning needs no action.", {
@@ -5714,14 +5766,25 @@ export class TurnLifecycle {
     const retried = this.#retriedAnswers.get(turnId);
     if (!retried || (retried.size === 1 && retried.has(replacementId))) return;
     this.#retriedAnswers.delete(turnId);
-    const threadId = snapshot.threadId;
     const replaced = this.#turnAnswers(snapshot, turnId)
       .filter(
         (answer) =>
           answer.id !== replacementId && retried.has(answer.id) && (isReplyAnswer(answer) || isCutAnswer(answer)),
       )
       .map((answer) => answer.id);
-    if (!threadId || replaced.length === 0) return;
+    if (replaced.length === 0) return;
+    this.#deleteReplacedTexts(agentId, snapshot, turnId, replaced, replacementId);
+  }
+
+  #deleteReplacedTexts(
+    agentId: string,
+    snapshot: ConversationSnapshot,
+    turnId: string,
+    replaced: readonly string[],
+    replacementId: string | null,
+  ): void {
+    const threadId = snapshot.threadId;
+    if (!threadId) return;
     this.#deltas.flushTurn(turnId);
     const held = this.#heldQuietAnswers.get(turnId);
     for (const id of replaced) held?.delete(id);
@@ -5807,6 +5870,18 @@ export class TurnLifecycle {
     if (this.#conversationPlace(agentId, threadId) === "mainChat")
       this.#hooks.emitError("agent_warning", message, agentId, context);
     else this.#hooks.emitFailure({ code: "agent_warning", agentId, ...context });
+  }
+
+  #emitMissingToolHost(agentId: string | undefined, threadId: string | null | undefined): void {
+    const context = { provider: "codex", causeCode: "not_found", severity: "warning" } as const;
+    if (agentId && threadId && this.#conversationPlace(agentId, threadId) === "mainChat")
+      this.#hooks.emitError(
+        "codex_tool_host_missing",
+        sourceText("error.provider.codexToolHostMissing"),
+        agentId,
+        context,
+      );
+    else this.#hooks.emitFailure({ code: "codex_tool_host_missing", ...(agentId ? { agentId } : {}), ...context });
   }
 
   #noteReroute(agentId: string, params: unknown): void {
@@ -9141,6 +9216,11 @@ export class TurnLifecycle {
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    if (item.replacedAttempt === true) {
+      this.#deleteReplacedTexts(agentId, snapshot, turnId, [item.id], null);
+      this.#conversation.emitConversation(snapshot);
+      return;
+    }
     const heldEntry = this.#heldQuietAnswers.get(turnId)?.get(item.id);
     const index = heldEntry ? -1 : snapshot.messages.findIndex((candidate) => candidate.id === item.id);
     let message = heldEntry?.message ?? (index === -1 ? undefined : snapshot.messages[index]);

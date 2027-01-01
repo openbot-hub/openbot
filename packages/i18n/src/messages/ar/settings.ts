@@ -1136,6 +1136,9 @@ export const messages = {
     "تستخدم المحادثات الصوتية مع أي وكيل Gemini 4 Live بمفتاح Gemini API الخاص بك. يُرسَل صوتك وطلباتك وردود الوكيل إلى Google.",
   "settings.voice.geminiLive.serverDescription":
     "تستخدم المحادثات الصوتية مع أي وكيل Gemini 4 Live بمفتاح Gemini API الخاص بالخادم. يُرسَل صوتك وطلباتك وردود الوكيل إلى Google.",
+  "settings.voice.layered.title": "صوت سريع",
+  "settings.voice.layered.description":
+    "يتحدث معك نموذج سريع من Claude أو GPT أو Gemini بينما يعمل الوكيل. تذهب كلماتك ونتائج الوكيل إلى مزوّد هذا النموذج. يعمل مع وكلاء Claude وGPT وGemini.",
   "settings.voice.speech.speed.title": "السرعة",
   "settings.voice.speech.voice.title": "الصوت",
   "settings.voice.speech.voice.description": "يُطبَّق في محادثتك الصوتية التالية. الوكيل الذي له صوت خاص يحتفظ به.",
@@ -1276,10 +1279,6 @@ export const messages = {
     "الأسرع. تنزيل صغير لكل لغة، عبر 65 لغة. يكتشف اللغة المنطوقة تلقائيًا، أو يمكنك تحديد لغة.",
   "settings.voice.model.parakeetUltra.description":
     "أخطاء أقل من Parakeet TDT، في اللغات الأوروبية الـ25 نفسها. يتعرّف على اللغة المنطوقة بنفسه.",
-  "settings.voice.model.parakeetUltraNudge.title": "دقّة أعلى مع Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description": "أخطاء إملاء أقل في الإنجليزية و24 لغة أوروبية ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "موجود بالفعل على هذا الحاسوب. أخطاء إملاء أقل في الإنجليزية و24 لغة أوروبية.",
   "settings.voice.model.upgrade.newerTitle": "التحديث إلى {name}",
   "settings.voice.model.upgrade.newerDescription": "أخطاء أقل في اللغات الأوروبية الـ25 نفسها ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

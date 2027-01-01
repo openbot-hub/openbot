@@ -140,6 +140,7 @@ import type { VoiceOperationError } from "../voice-model-service";
 import type { WorkflowFileExporter } from "../workflow-file-export";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
+import type { TeamApiLayeredVoice } from "./route-layered-voice";
 import type { RunnerDoors } from "./route-runner";
 import type { TeamApiRunnerChoices } from "./route-runner-choices";
 
@@ -839,7 +840,10 @@ export type TeamApiLiveVoice = Pick<AgentService, "prepareVoiceAgent" | "startLi
 };
 
 export interface TeamApiVoiceTranscription {
-  transcribe(audio: Uint8Array): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
+  transcribe(
+    audio: Uint8Array,
+    spokenLanguages: readonly string[],
+  ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError>;
 }
 
 export type TeamApiClientBrowser = Pick<
@@ -904,6 +908,7 @@ export interface TeamApiOptions {
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   geminiLive?: TeamApiGeminiLiveVoice;
+  layeredVoice?: TeamApiLayeredVoice;
   spokenReplies?: TeamApiSpokenReplies;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;

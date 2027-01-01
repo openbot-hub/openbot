@@ -5,6 +5,8 @@ import {
   CLIENT_COMPUTER_ACCESS,
   CLIENT_COMPUTER_LIMITS,
   type ClientComputerAccess,
+  type ClientComputerUnattended,
+  decodeClientComputerUnattended,
 } from "./team-protocol/client-computer-v1";
 
 export const BROWSER_PROXY_LIMIT = 50;
@@ -369,6 +371,7 @@ export interface ComputerAccessSetting {
   sharing: boolean;
   access: ClientComputerAccess;
   name: string;
+  unattended: ClientComputerUnattended;
 }
 
 export function decodeComputerAccessSetting(value: unknown): ComputerAccessSetting {
@@ -380,7 +383,12 @@ export function decodeComputerAccessSetting(value: unknown): ComputerAccessSetti
     value.name.length > CLIENT_COMPUTER_LIMITS.name * 2
   )
     throw new Error("Invalid computer access.");
-  return { sharing: value.sharing, access: value.access, name: value.name };
+  return {
+    sharing: value.sharing,
+    access: value.access,
+    name: value.name,
+    unattended: decodeClientComputerUnattended(value.unattended),
+  };
 }
 
 export function decodeOptionalComputerAccessSetting(value: unknown): ComputerAccessSetting | null {

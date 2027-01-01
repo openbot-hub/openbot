@@ -1129,8 +1129,12 @@ export const messages = {
   "server.settings.computerAccess": "مشاركة هذا الحاسوب مع الوكلاء",
   "server.settings.computerAccessDescription":
     "عندها يمكن للوكلاء في هذا الخادم تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة على هذا الحاسوب عندما تطلب منهم ذلك. لا تستخدم هذه الميزة إلا رسائلك أنت، وفقط ما دام OpenBot مفتوحًا هنا.",
+  "server.settings.computerAccessUnattendedDescription":
+    "عندها يمكن للوكلاء في هذا الخادم تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة على هذا الحاسوب عندما تطلب منهم ذلك. ويمكن للوكلاء الذين تسمح لهم أدناه استخدامه أيضًا دون رسالة منك. يعمل ذلك فقط ما دام OpenBot مفتوحًا هنا.",
   "server.settings.computerAccessComputerUseDescription":
     "يمكن لوكلاء هذا الخادم عندها تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة واستخدام تطبيقاتك بالفأرة ولوحة المفاتيح عبر Computer Use على هذا الكمبيوتر عندما تطلب منهم ذلك. رسائلك أنت فقط يمكنها استخدام ذلك، وفقط أثناء فتح OpenBot هنا.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "يمكن لوكلاء هذا الخادم عندها تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة واستخدام تطبيقاتك بالفأرة ولوحة المفاتيح عبر Computer Use على هذا الكمبيوتر عندما تطلب منهم ذلك. ويمكن للوكلاء الذين تسمح لهم أدناه استخدامه أيضًا دون رسالة منك. يعمل ذلك فقط ما دام OpenBot مفتوحًا هنا.",
   "server.settings.computerAccessMode": "الموافقة",
   "server.settings.computerAccessAsk": "السؤال في كل مرة",
   "server.settings.computerAccessFull": "وصول كامل",
@@ -1138,9 +1142,19 @@ export const messages = {
     "يسألك OpenBot قبل كل إجراء. يمكنك السماح دائمًا لوكيل حتى توقف المشاركة أو تُغلق OpenBot.",
   "server.settings.computerAccessFullDescription":
     "ينفّذ الوكلاء الإجراءات دون سؤال. لا تستخدم هذا الخيار إلا على خادم تثق به: فمن يتحكم فيه يمكنه عندها التحكم في هذا الحاسوب.",
+  "server.settings.computerUnattended": "الاستخدام دون رسالة مني",
+  "server.settings.computerUnattendedNone": "لا أحد من الوكلاء",
+  "server.settings.computerUnattendedChosen": "وكلاء مختارون",
+  "server.settings.computerUnattendedNoneDescription": "لا يستخدم الوكلاء هذا الحاسوب إلا عندما تكتب إليهم بنفسك.",
+  "server.settings.computerUnattendedOnDescription":
+    "يمكن لهؤلاء الوكلاء أيضًا استخدام هذا الحاسوب في المهام الدورية وفي القنوات وعندما يطلب منهم وكيل آخر ذلك. كل شخص يمكنه تكليفهم بعمل يمكنه استخدام هذا الحاسوب من خلالهم، ويمكن لأعضاء القناة قراءة النتائج. يبقى العمل الذي يبدأ من بريد إلكتروني أو Webhook أو محادثة خارجية محظورًا.",
+  "server.settings.computerUnattendedAskNote":
+    "يستمر OpenBot في سؤالك قبل كل إجراء. للعمل أثناء غيابك، اضبط الموافقة على «وصول كامل».",
   "server.settings.computerAccessLoadFailed": "تعذّر تحميل إعداد مشاركة الحاسوب.",
   "server.computer.approve.title": "وكيل يريد استخدام هذا الحاسوب",
   "server.computer.approve.message": "يريد {agent} على {server} تنفيذ ما يلي على حاسوبك:",
+  "server.computer.approve.messageUnattended":
+    "يريد {agent} على {server} تنفيذ ما يلي على حاسوبك. لم يبدأ هذا العمل برسالة منك:",
   "server.computer.approve.run": "تشغيل أمر في {folder}:\n\n{command}",
   "server.computer.approve.readFile": "قراءة الملف {path}",
   "server.computer.approve.writeFile": "كتابة الملف {path}:\n\n{text}",

@@ -1029,8 +1029,12 @@ export const messages = {
   "server.settings.computerAccess": "שיתוף המחשב הזה עם סוכנים",
   "server.settings.computerAccessDescription":
     "כך סוכנים בשרת הזה יוכלו להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים ולצלם את המסך במחשב הזה כשמבקשים מהם. רק ההודעות שלך יכולות להשתמש בזה, ורק כל עוד OpenBot פתוח כאן.",
+  "server.settings.computerAccessUnattendedDescription":
+    "כך סוכנים בשרת הזה יוכלו להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים ולצלם את המסך במחשב הזה כשמבקשים מהם. סוכנים שמאשרים למטה יכולים להשתמש בו גם בלי הודעה ממך. זה עובד רק כל עוד OpenBot פתוח כאן.",
   "server.settings.computerAccessComputerUseDescription":
     "סוכנים בשרת הזה יוכלו אז להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים, לצלם מסך ולהשתמש באפליקציות שלך עם העכבר והמקלדת דרך Computer Use במחשב הזה כשתבקש מהם. רק ההודעות שלך יכולות להשתמש בזה, ורק כל עוד OpenBot פתוח כאן.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "סוכנים בשרת הזה יוכלו אז להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים, לצלם מסך ולהשתמש באפליקציות שלך עם העכבר והמקלדת דרך Computer Use במחשב הזה כשתבקש מהם. סוכנים שמאשרים למטה יכולים להשתמש בו גם בלי הודעה ממך. זה עובד רק כל עוד OpenBot פתוח כאן.",
   "server.settings.computerAccessMode": "אישור פעולות",
   "server.settings.computerAccessAsk": "לשאול בכל פעם",
   "server.settings.computerAccessFull": "גישה מלאה",
@@ -1038,9 +1042,19 @@ export const messages = {
     "OpenBot שואל לפני כל פעולה. אפשר לאשר סוכן תמיד עד לכיבוי השיתוף או ליציאה מ-OpenBot.",
   "server.settings.computerAccessFullDescription":
     "סוכנים מבצעים פעולות בלי לשאול. יש להשתמש בזה רק בשרת מהימן: מי ששולט בו יוכל לשלוט גם במחשב הזה.",
+  "server.settings.computerUnattended": "שימוש בלי הודעה ממני",
+  "server.settings.computerUnattendedNone": "אף סוכן",
+  "server.settings.computerUnattendedChosen": "סוכנים נבחרים",
+  "server.settings.computerUnattendedNoneDescription": "סוכנים משתמשים במחשב הזה רק כשכותבים להם ישירות מהחשבון שלך.",
+  "server.settings.computerUnattendedOnDescription":
+    "הסוכנים האלה יכולים להשתמש במחשב הזה גם בשגרות, בערוצים וכשסוכן אחר מבקש מהם. כל מי שיכול לתת להם עבודה יכול להשתמש דרכם במחשב הזה, וחברי הערוץ יכולים לקרוא את התוצאות. עבודה שמתחילה מאימייל, מ-webhook או מצ'אט חיצוני נשארת חסומה.",
+  "server.settings.computerUnattendedAskNote":
+    'OpenBot עדיין שואל לפני כל פעולה. כדי שסוכנים יעבדו גם בהיעדרך, יש להגדיר את «אישור פעולות» ל"גישה מלאה".',
   "server.settings.computerAccessLoadFailed": "לא ניתן לטעון את הגדרת שיתוף המחשב.",
   "server.computer.approve.title": "סוכן רוצה להשתמש במחשב הזה",
   "server.computer.approve.message": "{agent} בשרת {server} רוצה לבצע את הפעולה הזו במחשב שלך:",
+  "server.computer.approve.messageUnattended":
+    "{agent} בשרת {server} רוצה לבצע את הפעולה הזו במחשב שלך. העבודה הזו לא התחילה מהודעה שלך:",
   "server.computer.approve.run": "הרצת פקודה בתיקייה {folder}:\n\n{command}",
   "server.computer.approve.readFile": "קריאת הקובץ {path}",
   "server.computer.approve.writeFile": "כתיבת הקובץ {path}:\n\n{text}",

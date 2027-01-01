@@ -946,8 +946,12 @@ export const messages = {
   "server.settings.computerAccess": "このコンピューターをエージェントと共有",
   "server.settings.computerAccessDescription":
     "このサーバーのエージェントが、依頼に応じてこのコンピューターでコマンドの実行、ファイルの読み書き、ページを開く操作、スクリーンショットの撮影を行えるようになります。使えるのはあなた自身のメッセージだけで、このコンピューターで OpenBot が開いている間だけです。",
+  "server.settings.computerAccessUnattendedDescription":
+    "このサーバーのエージェントが、依頼に応じてこのコンピューターでコマンドの実行、ファイルの読み書き、ページを開く操作、スクリーンショットの撮影を行えるようになります。下で許可したエージェントは、あなたのメッセージなしでも使えます。このコンピューターで OpenBot が開いている間だけ動作します。",
   "server.settings.computerAccessComputerUseDescription":
     "このサーバーのエージェントは、あなたが頼んだときに、このコンピューターでコマンドの実行、ファイルの読み書き、ページを開く、スクリーンショットの撮影、そして Computer Use でマウスとキーボードによるアプリ操作ができます。使えるのはあなた自身のメッセージだけで、OpenBot がここで開いている間だけです。",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "このサーバーのエージェントは、あなたが頼んだときに、このコンピューターでコマンドの実行、ファイルの読み書き、ページを開く、スクリーンショットの撮影、そして Computer Use でマウスとキーボードによるアプリ操作ができます。下で許可したエージェントは、あなたのメッセージなしでも使えます。このコンピューターで OpenBot が開いている間だけ動作します。",
   "server.settings.computerAccessMode": "承認",
   "server.settings.computerAccessAsk": "毎回確認",
   "server.settings.computerAccessFull": "フルアクセス",
@@ -955,9 +959,20 @@ export const messages = {
     "OpenBot は操作のたびに確認します。共有をオフにするか OpenBot を終了するまで、エージェントを常に許可することもできます。",
   "server.settings.computerAccessFullDescription":
     "エージェントは確認なしで操作を行います。信頼できるサーバーでのみ使ってください。そのサーバーを管理する人が、このコンピューターも操作できるようになります。",
+  "server.settings.computerUnattended": "自分のメッセージなしで使用",
+  "server.settings.computerUnattendedNone": "エージェントなし",
+  "server.settings.computerUnattendedChosen": "選択したエージェント",
+  "server.settings.computerUnattendedNoneDescription":
+    "エージェントは、あなた自身がメッセージを送ったときだけこのコンピューターを使います。",
+  "server.settings.computerUnattendedOnDescription":
+    "これらのエージェントは、ルーティン、チャンネル、ほかのエージェントからの依頼でもこのコンピューターを使えます。これらのエージェントに作業を頼める人は誰でも、エージェントを通じてこのコンピューターを使えます。チャンネルのメンバーは結果を読めます。メール、Webhook、外部チャットから始まる作業は引き続きブロックされます。",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot は引き続き操作のたびに確認します。不在中も作業させるには、承認を「フルアクセス」にしてください。",
   "server.settings.computerAccessLoadFailed": "コンピューター共有の設定を読み込めませんでした。",
   "server.computer.approve.title": "エージェントがこのコンピューターを使おうとしています",
   "server.computer.approve.message": "{server} の {agent} が、このコンピューターで次の操作を求めています:",
+  "server.computer.approve.messageUnattended":
+    "{server} の {agent} が、このコンピューターで次の操作を求めています。この作業はあなたのメッセージから始まったものではありません:",
   "server.computer.approve.run": "{folder} でコマンドを実行する:\n\n{command}",
   "server.computer.approve.readFile": "ファイル {path} を読み取る",
   "server.computer.approve.writeFile": "ファイル {path} に書き込む:\n\n{text}",

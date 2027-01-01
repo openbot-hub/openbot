@@ -1052,6 +1052,9 @@ export const messages = {
     "Spraakgesprekken met elke agent gebruiken Gemini 4 Live met je Gemini API-sleutel. Je stem, je verzoeken en de antwoorden van de agent gaan naar Google.",
   "settings.voice.geminiLive.serverDescription":
     "Spraakgesprekken met elke agent gebruiken Gemini 4 Live met de Gemini API-sleutel van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar Google.",
+  "settings.voice.layered.title": "Snelle spraak",
+  "settings.voice.layered.description":
+    "Een snel Claude-, GPT- of Gemini-model praat met je terwijl de agent werkt. Je woorden en de resultaten van de agent gaan naar de aanbieder van dat model. Werkt met Claude-, GPT- en Gemini-agents.",
   "settings.voice.speech.speed.title": "Snelheid",
   "settings.voice.speech.voice.title": "Stem",
   "settings.voice.speech.voice.description":
@@ -1169,11 +1172,6 @@ export const messages = {
     "Het snelst. Kleine download per taal, voor 65 talen. Herkent de gesproken taal zelf, of je kunt er een kiezen.",
   "settings.voice.model.parakeetUltra.description":
     "Minder fouten dan Parakeet TDT, in dezelfde 25 Europese talen. Herkent zelf de gesproken taal.",
-  "settings.voice.model.parakeetUltraNudge.title": "Hogere nauwkeurigheid met Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "Minder dicteerfouten in het Engels en 24 Europese talen ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Staat al op deze computer. Minder dicteerfouten in het Engels en 24 Europese talen.",
   "settings.voice.model.upgrade.newerTitle": "Bijwerken naar {name}",
   "settings.voice.model.upgrade.newerDescription": "Minder fouten in dezelfde 25 Europese talen ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

@@ -970,8 +970,12 @@ export const messages = {
   "server.settings.computerAccess": "แชร์คอมพิวเตอร์เครื่องนี้กับเอเจนต์",
   "server.settings.computerAccessDescription":
     "จากนั้นเอเจนต์บนเซิร์ฟเวอร์นี้จะเรียกใช้คำสั่ง อ่านและเขียนไฟล์ เปิดหน้าเว็บ และจับภาพหน้าจอบนคอมพิวเตอร์เครื่องนี้ได้เมื่อคุณขอ ใช้ได้เฉพาะข้อความของคุณเอง และเฉพาะขณะที่ OpenBot เปิดอยู่ที่นี่",
+  "server.settings.computerAccessUnattendedDescription":
+    "จากนั้นเอเจนต์บนเซิร์ฟเวอร์นี้จะเรียกใช้คำสั่ง อ่านและเขียนไฟล์ เปิดหน้าเว็บ และจับภาพหน้าจอบนคอมพิวเตอร์เครื่องนี้ได้เมื่อคุณขอ เอเจนต์ที่คุณอนุญาตด้านล่างใช้ได้โดยไม่ต้องมีข้อความจากคุณ ใช้ได้เฉพาะขณะที่ OpenBot เปิดอยู่ที่นี่",
   "server.settings.computerAccessComputerUseDescription":
     "เอเจนต์บนเซิร์ฟเวอร์นี้จะสามารถรันคำสั่ง อ่านและเขียนไฟล์ เปิดหน้าเว็บ ถ่ายภาพหน้าจอ และใช้แอปของคุณด้วยเมาส์และคีย์บอร์ดผ่าน Computer Use บนคอมพิวเตอร์เครื่องนี้เมื่อคุณขอ เฉพาะข้อความของคุณเองเท่านั้นที่ใช้ได้ และเฉพาะตอนที่ OpenBot เปิดอยู่ที่นี่",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "เอเจนต์บนเซิร์ฟเวอร์นี้จะสามารถรันคำสั่ง อ่านและเขียนไฟล์ เปิดหน้าเว็บ ถ่ายภาพหน้าจอ และใช้แอปของคุณด้วยเมาส์และคีย์บอร์ดผ่าน Computer Use บนคอมพิวเตอร์เครื่องนี้เมื่อคุณขอ เอเจนต์ที่คุณอนุญาตด้านล่างใช้ได้โดยไม่ต้องมีข้อความจากคุณ ใช้ได้เฉพาะขณะที่ OpenBot เปิดอยู่ที่นี่",
   "server.settings.computerAccessMode": "การอนุมัติ",
   "server.settings.computerAccessAsk": "ถามทุกครั้ง",
   "server.settings.computerAccessFull": "เข้าถึงเต็มรูปแบบ",
@@ -979,9 +983,19 @@ export const messages = {
     "OpenBot จะถามคุณก่อนทุกการกระทำ คุณอนุญาตเอเจนต์เสมอได้จนกว่าจะปิดการแชร์หรือออกจาก OpenBot",
   "server.settings.computerAccessFullDescription":
     "เอเจนต์จะทำการกระทำโดยไม่ถาม ใช้ตัวเลือกนี้เฉพาะบนเซิร์ฟเวอร์ที่คุณไว้ใจ เพราะผู้ที่ควบคุมเซิร์ฟเวอร์จะควบคุมคอมพิวเตอร์เครื่องนี้ได้ด้วย",
+  "server.settings.computerUnattended": "ใช้โดยไม่ต้องมีข้อความจากฉัน",
+  "server.settings.computerUnattendedNone": "ไม่มีเอเจนต์",
+  "server.settings.computerUnattendedChosen": "เอเจนต์ที่เลือก",
+  "server.settings.computerUnattendedNoneDescription": "เอเจนต์จะใช้คอมพิวเตอร์เครื่องนี้เฉพาะเมื่อคุณเขียนถึงเอเจนต์ด้วยตัวเอง",
+  "server.settings.computerUnattendedOnDescription":
+    "เอเจนต์เหล่านี้ยังใช้คอมพิวเตอร์เครื่องนี้ได้ในรูทีน ในช่อง และเมื่อเอเจนต์อื่นขอ ทุกคนที่มอบหมายงานให้เอเจนต์เหล่านี้ได้จะใช้คอมพิวเตอร์เครื่องนี้ผ่านเอเจนต์ได้ และสมาชิกช่องอ่านผลลัพธ์ได้ งานที่เริ่มจากอีเมล เว็บฮุก หรือแชตภายนอกยังคงถูกบล็อก",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot ยังคงถามคุณก่อนทุกการกระทำ หากต้องการให้ทำงานขณะที่คุณไม่อยู่ ให้ตั้งการอนุมัติเป็นเข้าถึงเต็มรูปแบบ",
   "server.settings.computerAccessLoadFailed": "โหลดการตั้งค่าการแชร์คอมพิวเตอร์ไม่ได้",
   "server.computer.approve.title": "เอเจนต์ต้องการใช้คอมพิวเตอร์เครื่องนี้",
   "server.computer.approve.message": "{agent} บน {server} ต้องการทำสิ่งนี้บนคอมพิวเตอร์ของคุณ:",
+  "server.computer.approve.messageUnattended":
+    "{agent} บน {server} ต้องการทำสิ่งนี้บนคอมพิวเตอร์ของคุณ งานนี้ไม่ได้เริ่มจากข้อความของคุณ:",
   "server.computer.approve.run": "เรียกใช้คำสั่งใน {folder}:\n\n{command}",
   "server.computer.approve.readFile": "อ่านไฟล์ {path}",
   "server.computer.approve.writeFile": "เขียนไฟล์ {path}:\n\n{text}",

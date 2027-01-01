@@ -118,7 +118,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { isPeerMcpServer } from "./mcp-task-access";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import type { MissingChatTools } from "./missing-chat-tools";
-import { codexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
+import { codexMcpFailureKind, codexMcpStartReason } from "./provider-diagnostics";
 import { isProviderTimeout } from "./provider-status";
 import { newestFiles, REFUSED_SOUND_NOTE, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
@@ -432,6 +432,7 @@ export interface ThreadLifecycleOptions {
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
   computerUseInputRefused?: () => boolean;
+  computerUseRestartSteps?: () => string | null;
   computerUseForegroundInput?: boolean;
   responseStyle?: () => ResponseStyle;
   sharedInstructions?: () => HostSharedInstructions;
@@ -473,6 +474,7 @@ export class ThreadLifecycle {
   readonly #agentCursorDrawn: boolean;
   readonly #computerUseOnWayland: boolean;
   readonly #computerUseInputRefused: () => boolean;
+  readonly #computerUseRestartSteps: () => string | null;
   readonly #computerUseForegroundInput: boolean;
   readonly #responseStyle: () => ResponseStyle;
   readonly #sharedInstructions: () => HostSharedInstructions;
@@ -541,6 +543,7 @@ export class ThreadLifecycle {
     this.#agentCursorDrawn = options.agentCursorDrawn ?? false;
     this.#computerUseOnWayland = options.computerUseOnWayland ?? false;
     this.#computerUseInputRefused = options.computerUseInputRefused ?? (() => false);
+    this.#computerUseRestartSteps = options.computerUseRestartSteps ?? (() => null);
     this.#computerUseForegroundInput = options.computerUseForegroundInput ?? false;
     this.#responseStyle = options.responseStyle ?? (() => DEFAULT_RESPONSE_STYLE);
     this.#sharedInstructions = options.sharedInstructions ?? (() => EMPTY_HOST_SHARED_INSTRUCTIONS);
@@ -939,7 +942,7 @@ export class ThreadLifecycle {
     if (chat === "starting" || (chat === "retrying" && !inVain)) return { state: "starting", tools, allTools };
     if (refreshPending && !inVain) return { state: "next_message", tools, allTools };
     const error = isMcpStart(chat) ? (client.mcpStartError?.(externalThreadId, found.serverKey) ?? null) : null;
-    const startReason = error === null ? undefined : codexMcpFailureText(codexMcpFailureKind(error), config.name);
+    const startReason = error === null ? undefined : codexMcpStartReason(codexMcpFailureKind(error), config.name);
     return { state: "missing", tools, allTools, ...(startReason ? { startReason } : {}) };
   }).bind(this);
 
@@ -1467,6 +1470,7 @@ export class ThreadLifecycle {
     return {
       ...waitingForMcpStartup(params),
       openbotThreadId: undefined,
+      toolWaitThreadId: params.openbotThreadId,
       ...(this.#hooks.shortRoutineCache(agentId) ? { shortPromptCache: true } : {}),
     };
   }
@@ -2169,6 +2173,7 @@ export class ThreadLifecycle {
           this.#memoryReview(),
           this.#skillRevision(),
           this.#computerUseInputRefused(),
+          this.#computerUseRestartSteps(),
           mcpServers.map((config) => [config.id, config.name, config.transport]),
           yield* this.#homeSkills(agent, client),
           yield* this.#workspaceSkills(agent, client),
@@ -2472,6 +2477,7 @@ export class ThreadLifecycle {
       agentCursorDrawn: this.#agentCursorDrawn,
       computerUseOnWayland: this.#computerUseOnWayland,
       computerUseInputRefused: this.#computerUseInputRefused(),
+      computerUseRestartSteps: this.#computerUseRestartSteps(),
       computerUseForegroundInput: this.#computerUseForegroundInput,
       responseStyle: isGameStudioProfile(agent.description) ? ("natural" as const) : this.#responseStyle(),
       sharedInstructions: this.#sharedInstructions(),

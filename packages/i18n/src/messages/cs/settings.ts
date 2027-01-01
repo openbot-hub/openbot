@@ -1141,6 +1141,9 @@ export const messages = {
     "Hlasové konverzace s jakýmkoli agentem používají Gemini 4 Live s vaším klíčem API Gemini. Váš hlas, požadavky a odpovědi agenta odcházejí do Google.",
   "settings.voice.geminiLive.serverDescription":
     "Hlasové konverzace s jakýmkoli agentem používají Gemini 4 Live s klíčem API Gemini na serveru. Váš hlas, požadavky a odpovědi agenta odcházejí do Google.",
+  "settings.voice.layered.title": "Rychlý hlas",
+  "settings.voice.layered.description":
+    "Rychlý model Claude, GPT nebo Gemini s vámi mluví, zatímco agent pracuje. Vaše slova a výsledky agenta odcházejí k poskytovateli tohoto modelu. Funguje s agenty Claude, GPT a Gemini.",
   "settings.voice.speech.speed.title": "Rychlost",
   "settings.voice.speech.voice.title": "Hlas",
   "settings.voice.speech.voice.description":
@@ -1283,11 +1286,6 @@ export const messages = {
     "Nejrychlejší. Malý balíček pro každý jazyk napříč 65 jazyky. Sám rozpozná mluvený jazyk, nebo jej můžete nastavit.",
   "settings.voice.model.parakeetUltra.description":
     "Méně chyb než Parakeet TDT ve stejných 25 evropských jazycích. Sám rozpozná mluvený jazyk.",
-  "settings.voice.model.parakeetUltraNudge.title": "Vyšší přesnost s Parakeet Ultra",
-  "settings.voice.model.parakeetUltraNudge.description":
-    "Méně chyb při diktování v angličtině a 24 evropských jazycích ({size}).",
-  "settings.voice.model.parakeetUltraNudge.readyDescription":
-    "Již v tomto počítači. Méně chyb při diktování v angličtině a 24 evropských jazycích.",
   "settings.voice.model.upgrade.newerTitle": "Aktualizovat na {name}",
   "settings.voice.model.upgrade.newerDescription": "Méně chyb ve stejných 25 evropských jazycích ({size}).",
   "settings.voice.model.upgrade.newerReadyDescription":

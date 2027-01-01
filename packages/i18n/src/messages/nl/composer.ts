@@ -188,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Kan het spraakmodel niet voorbereiden. Probeer het opnieuw.",
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
+  "composer.voice.notUnderstood": "Sorry, ik verstond dat niet. Zeg het nog eens.",
   "composer.voice.otherLanguageOffer":
     "Dicteren installeert standaard Engels en je gekozen taal. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",

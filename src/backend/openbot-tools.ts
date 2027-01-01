@@ -500,7 +500,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: USER_COMPUTER_TOOL,
     description:
-      "Act on the requester's shared computer (run commands, files, open URLs, screenshots, list/rename machines; user may approve).",
+      "Act on a computer a person shares with you (commands, files, open URLs, screenshots, list/rename machines; user may approve).",
     shape: userComputerToolShape,
   },
   {

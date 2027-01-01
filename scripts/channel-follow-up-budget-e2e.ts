@@ -112,7 +112,12 @@ try {
   });
   channels = service;
 
-  const send = (channelId: string, text: string, replyToMessageId: string | null) =>
+  const send = (
+    channelId: string,
+    text: string,
+    replyToMessageId: string | null,
+    voiceRecordingDraftId?: string | undefined,
+  ) =>
     runCauseEffect(
       service.command(
         {
@@ -123,6 +128,7 @@ try {
           recipientAgentId: null,
           replyToMessageId,
           attachmentDraftIds: [],
+          ...(voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId }),
         },
         PERSON,
       ),
@@ -335,6 +341,7 @@ try {
     ["pause", "pausar a prospecção", "stop", true, false],
     ["correction", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["correctionInQueueMode", "na verdade, só os 5 primeiros leads", "correction", false, false],
+    ["spokenCorrection", "na verdade, só os 5 primeiros leads", "correction", true, true],
     ["newRequest", "Crie uma imagem para o Instagram", null, false, true],
   ] as const) {
     const { channelId, root, leadTurn } = await startTask(`Member work: ${name}`);
@@ -346,8 +353,19 @@ try {
     interrupted = [];
     steeringAgentId = steers ? writer.id : null;
     routingAnswer = JSON.stringify(kind ? { taskIds: [root.id], message: kind } : { agentIds: [reviewer.id] });
-    await send(channelId, text, null);
+    const [recording] =
+      name === "spokenCorrection"
+        ? await runCauseEffect(
+            mailbox.prepareImportedAttachments(
+              [],
+              [{ name: "voice-message.wav", mimeType: "audio/wav", bytes: Buffer.from("RIFF") }],
+            ),
+          )
+        : [];
+    await send(channelId, text, null, recording?.id);
     const request = service.store.messages(channelId).find((item) => item.message.text === text);
+    assert.equal(request?.message.voiceRecording?.mimeType, recording ? "audio/wav" : undefined);
+    assert.equal(request?.message.attachments, undefined);
     const tasks = await untilDefined(() => {
       const stored = service.store.tasks(channelId);
       const follower = stored.find((task) => task.requestMessageId === request?.id && task.ownerAgentId !== null);

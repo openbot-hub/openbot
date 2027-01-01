@@ -10,6 +10,16 @@ const CLAUDE_ASIDE_ITEM_ID = /:narration:\d+:aside$/u;
 
 const CLAUDE_ENDED_REPLY_ITEM_ID = /:narration:reply:narration:\d+$/u;
 
+const VOICE_LINE_ITEM_ID = /:voice:[0-9a-f-]+$/u;
+
+export function voiceLineItemId(turnId: string, lineId: string): string {
+  return `${turnId}:voice:${lineId}`;
+}
+
+export function isVoiceLineItemId(id: string): boolean {
+  return VOICE_LINE_ITEM_ID.test(id);
+}
+
 export const CLAUDE_JOINED_REPLY_SEPARATOR = "\n\n";
 
 export function claudeEndedReplyItemId(turnId: string, index: number): string {
@@ -210,13 +220,13 @@ function visualBlocks(text: string): string[] {
 }
 
 export function mayLiftVisualItem(id: string | undefined, text: string): boolean {
-  if (id !== undefined && CLAUDE_ENDED_REPLY_ITEM_ID.test(id)) return true;
+  if (id !== undefined && (CLAUDE_ENDED_REPLY_ITEM_ID.test(id) || isVoiceLineItemId(id))) return true;
   return text.includes("```");
 }
 
 export function liftsVisualBlock(item: NarrationItem, shown: ReadonlySet<string>): boolean {
   if (item.streaming) return false;
-  if (CLAUDE_ENDED_REPLY_ITEM_ID.test(item.id)) return true;
+  if (CLAUDE_ENDED_REPLY_ITEM_ID.test(item.id) || isVoiceLineItemId(item.id)) return true;
   if (!item.text.includes("```")) return false;
   if (![NARRATION_ITEM_ID, CODEX_MESSAGE_ITEM_ID, CLAUDE_ASIDE_ITEM_ID].some((pattern) => pattern.test(item.id)))
     return false;

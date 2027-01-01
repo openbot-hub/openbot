@@ -565,11 +565,15 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   }
 
   function setCodexLive(codexLive: boolean): void {
-    void saveSpeech(codexLive ? { codexLive, geminiLive: false } : { codexLive });
+    void saveSpeech(codexLive ? { codexLive, geminiLive: false, layeredVoice: false } : { codexLive });
   }
 
   function setGeminiLive(geminiLive: boolean): void {
-    void saveSpeech(geminiLive ? { geminiLive, codexLive: false } : { geminiLive });
+    void saveSpeech(geminiLive ? { geminiLive, codexLive: false, layeredVoice: false } : { geminiLive });
+  }
+
+  function setLayeredVoice(layeredVoice: boolean): void {
+    void saveSpeech(layeredVoice ? { layeredVoice, codexLive: false, geminiLive: false } : { layeredVoice });
   }
 
   function saveApiKey<Status>(
@@ -710,6 +714,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setCodexLiveVoice,
     setCodexLiveModel,
     setGeminiLive,
+    setLayeredVoice,
     saveGeminiLiveKey: (key: string) => setGeminiLiveKey(key),
     removeGeminiLiveKey: () => setGeminiLiveKey(null),
     setSmartTurn: (smartTurn: boolean) => void saveSpeech({ smartTurn }),

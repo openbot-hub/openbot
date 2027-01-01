@@ -152,6 +152,13 @@ export class CustomEndpoints {
     return (configRevision ?? this.#committedRevision) >= releasedAt;
   }
 
+  clientAwaitsReload(modelId: string, provider: AgentProvider, configRevision: number): boolean {
+    return (
+      !this.servesClient(modelId, provider, configRevision) &&
+      this.#hooks.endpointHarness(modelId.slice(0, modelId.indexOf("/"))) !== null
+    );
+  }
+
   #releasedAt(modelId: string, provider: AgentProvider): number | null {
     if (!isCustomProviderHarness(provider)) return null;
     const separator = modelId.indexOf("/");

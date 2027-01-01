@@ -1611,6 +1611,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "目前沒有供應商上報額度。",
   "mobile.server.planLimits.notReported": "無用量資料",
   "mobile.server.planLimits.readFailed": "無法讀取用量",
+  "mobile.server.planLimits.verifyAccount": "Google 需要驗證此帳號。請在瀏覽器中驗證。",
   "mobile.server.planLimits.sameAccount": "與 {name} 是同一帳戶",
   "mobile.server.planLimits.accountsLeftOut":
     "其他人也可以開啟此聊天，因此這裡沒有顯示部分帳戶。智慧體清單上方的「方案用量上限」會顯示你可以檢視的所有帳戶。",

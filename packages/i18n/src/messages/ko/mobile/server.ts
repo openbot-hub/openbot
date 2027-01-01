@@ -1671,6 +1671,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "한도를 보고한 제공자가 아직 없어요.",
   "mobile.server.planLimits.notReported": "사용량 정보 없음",
   "mobile.server.planLimits.readFailed": "사용량을 읽지 못함",
+  "mobile.server.planLimits.verifyAccount": "Google에서 이 계정을 인증해야 합니다. 브라우저에서 인증하세요.",
   "mobile.server.planLimits.sameAccount": "{name}과(와) 같은 계정",
   "mobile.server.planLimits.accountsLeftOut":
     "다른 사람도 이 채팅을 열 수 있어서 일부 계정은 여기에 표시되지 않습니다. 에이전트 목록 위의 ‘요금제 한도’에는 내가 볼 수 있는 모든 계정이 표시됩니다.",

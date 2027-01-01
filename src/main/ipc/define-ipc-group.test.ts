@@ -19,6 +19,9 @@ import {
   parseGeminiLiveKey,
   parseGeminiLiveStart,
   parseGeminiLiveStop,
+  parseLayeredVoiceAsk,
+  parseLayeredVoiceStart,
+  parseLayeredVoiceStop,
   parseOptionalSpeechModelRequest,
   parseSpeechApiKey,
   parseSpeechInput,
@@ -126,6 +129,9 @@ function registerVoice(
     })),
     askGeminiLive: payloadHandler(parseGeminiLiveAsk, () => undefined),
     stopGeminiLive: payloadHandler(parseGeminiLiveStop, () => undefined),
+    startLayeredVoice: payloadHandler(agentRequest(parseLayeredVoiceStart), () => ({ sessionId: "layered-1" })),
+    askLayeredVoice: payloadHandler(parseLayeredVoiceAsk, () => undefined),
+    stopLayeredVoice: payloadHandler(parseLayeredVoiceStop, () => undefined),
   });
 }
 

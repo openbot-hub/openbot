@@ -179,6 +179,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.prepareFailed": "Could not prepare the voice model. Try again.",
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
+  "composer.voice.notUnderstood": "Sorry, I did not catch that. Please say it again.",
   "composer.voice.otherLanguageOffer":
     "Dictation installs English and your chosen language by default. If you spoke another language, select it to install its pack ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",

@@ -3985,7 +3985,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       listRoutineRuns: async (input) => clone((routineRuns.get(input.routineId) ?? []).slice(0, input.limit)),
       automationRunCommand: async (input) =>
-        `curl -sS -X POST "$(cat '/mock/automation/url')/v1/agents/${input.agentId}/routines/${input.routineId}/run" -H @'/mock/automation/headers' -H 'Content-Type: application/json' -d '{"payload":""}'`,
+        `curl -sS -X POST "$(cat '/mock/automation/url')/v1/agents/${input.agentId}/routines/${input.routineId}/run" -H @- -H 'Content-Type: application/json' -d '{"payload":""}' < '/mock/automation/headers'`,
       routineCalendar: async (input) => mockRoutineCalendar(input, routines, routineRuns),
       routineCalendarWorkflows: async () => [],
       readConversation: async (agentId) => ({

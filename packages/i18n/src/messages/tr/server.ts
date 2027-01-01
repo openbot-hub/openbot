@@ -962,8 +962,12 @@ export const messages = {
   "server.settings.computerAccess": "Bu bilgisayarı ajanlarla paylaş",
   "server.settings.computerAccessDescription":
     "Böylece bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir ve ekran görüntüsü alabilir. Bunu yalnızca kendi mesajlarınız kullanabilir ve yalnızca OpenBot burada açıkken.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Böylece bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir ve ekran görüntüsü alabilir. Aşağıda izin verdiğiniz ajanlar onu mesajınız olmadan da kullanabilir. Bu yalnızca OpenBot burada açıkken çalışır.",
   "server.settings.computerAccessComputerUseDescription":
     "Bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir, ekran görüntüsü alabilir ve Computer Use ile uygulamalarınızı fare ve klavyeyle kullanabilir. Bunu yalnızca kendi mesajlarınız kullanabilir ve yalnızca OpenBot burada açıkken.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir, ekran görüntüsü alabilir ve Computer Use ile uygulamalarınızı fare ve klavyeyle kullanabilir. Aşağıda izin verdiğiniz ajanlar onu mesajınız olmadan da kullanabilir. Bu yalnızca OpenBot burada açıkken çalışır.",
   "server.settings.computerAccessMode": "Onay",
   "server.settings.computerAccessAsk": "Her seferinde sor",
   "server.settings.computerAccessFull": "Tam erişim",
@@ -971,9 +975,20 @@ export const messages = {
     "OpenBot her işlemden önce size sorar. Paylaşımı kapatana veya OpenBot'tan çıkana kadar bir ajana her zaman izin verebilirsiniz.",
   "server.settings.computerAccessFullDescription":
     "Ajanlar işlemleri soru sormadan yapar. Bunu yalnızca güvendiğiniz bir sunucuda kullanın: sunucuyu kontrol eden kişiler bu bilgisayarı da kontrol edebilir.",
+  "server.settings.computerUnattended": "Mesajım olmadan kullan",
+  "server.settings.computerUnattendedNone": "Hiçbir ajan",
+  "server.settings.computerUnattendedChosen": "Seçilen ajanlar",
+  "server.settings.computerUnattendedNoneDescription":
+    "Ajanlar bu bilgisayarı yalnızca onlara kendiniz yazdığınızda kullanır.",
+  "server.settings.computerUnattendedOnDescription":
+    "Bu ajanlar bu bilgisayarı rutinlerde, kanallarda ve başka bir ajan istediğinde de kullanabilir. Onlara iş verebilen herkes bu bilgisayarı onlar aracılığıyla kullanabilir ve kanal üyeleri sonuçları okuyabilir. E-posta, webhook veya dış sohbetle başlayan işler engelli kalır.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot yine her işlemden önce size sorar. Siz yokken çalışmaları için onayı Tam erişim olarak ayarlayın.",
   "server.settings.computerAccessLoadFailed": "Bilgisayar paylaşım ayarı yüklenemedi.",
   "server.computer.approve.title": "Ajan bu bilgisayarı kullanmak istiyor",
   "server.computer.approve.message": "{server} üzerindeki {agent}, bilgisayarınızda şunu yapmak istiyor:",
+  "server.computer.approve.messageUnattended":
+    "{server} üzerindeki {agent}, bilgisayarınızda şunu yapmak istiyor. Bu işi sizin bir mesajınız başlatmadı:",
   "server.computer.approve.run": "{folder} içinde bir komut çalıştır:\n\n{command}",
   "server.computer.approve.readFile": "{path} dosyasını oku",
   "server.computer.approve.writeFile": "{path} dosyasını yaz:\n\n{text}",
