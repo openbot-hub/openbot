@@ -5,7 +5,9 @@ import {
   type EmailMessageRef,
   type EmailOverview,
   emailReplyAllAddresses,
+  emailReplyCopies,
   emailReplyFrom,
+  isEmailMessageRef,
 } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -37,22 +39,8 @@ export type ComposeSourceState =
   | { kind: "noAccount" }
   | { kind: "ready"; key: string; source: ComposeSource };
 
-function isRef(value: unknown): value is EmailMessageRef {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "folderPath" in value &&
-    typeof value.folderPath === "string" &&
-    value.folderPath.length > 0 &&
-    "uid" in value &&
-    typeof value.uid === "number" &&
-    Number.isInteger(value.uid) &&
-    value.uid > 0
-  );
-}
-
 function refsFrom(value: unknown): EmailMessageRef[] {
-  return Array.isArray(value) ? value.filter(isRef).map(plainRef).slice(-EMAIL_LIMITS.threadMessages) : [];
+  return Array.isArray(value) ? value.filter(isEmailMessageRef).map(plainRef).slice(-EMAIL_LIMITS.threadMessages) : [];
 }
 
 function parseRefs(text: string | undefined): EmailMessageRef[] {
@@ -79,6 +67,8 @@ function newSource(params: ComposeParams, account: EmailAccount): ComposeSource 
     replyTo: null,
     threadRefs: [],
     replyAll: [],
+    replyName: "",
+    inheritedBcc: [],
     savedDraft: null,
     editable: true,
     initial: { ...blankSnapshot(account.id, account.address, to), subject: params.subject ?? "" },
@@ -92,9 +82,15 @@ function replySource(params: ComposeParams, account: EmailAccount, messages: rea
   const picked = existing?.from.address;
   const from = picked && sendableFrom(account, picked) === picked ? picked : emailReplyFrom(account, sent);
   const replyAll = emailReplyAllAddresses(account, sent, [target.to, from]);
-  const savedCc = validAddresses(existing?.cc.map((person) => person.address) ?? []);
-  const cc = params.mode === "replyAll" ? withRecipients(savedCc, replyAll) : savedCc;
-  const bcc = validAddresses(existing?.bcc?.map((person) => person.address) ?? []);
+  const inherited = emailReplyCopies(account, sent, [target.to, from]);
+  const copies = existing
+    ? {
+        cc: validAddresses(existing.cc.map((person) => person.address)),
+        bcc: validAddresses(existing.bcc?.map((person) => person.address) ?? []),
+      }
+    : inherited;
+  const cc = params.mode === "replyAll" ? withRecipients(copies.cc, replyAll) : copies.cc;
+  const bcc = copies.bcc;
   return {
     serverId: params.serverId,
     mode: params.mode,
@@ -102,6 +98,8 @@ function replySource(params: ComposeParams, account: EmailAccount, messages: rea
     replyTo: target.replyTo,
     threadRefs: suggestRefs(messages),
     replyAll,
+    replyName: target.name,
+    inheritedBcc: inherited.bcc,
     savedDraft: existing ? Promise.resolve({ accountId: account.id, ref: plainRef(existing.ref) }) : null,
     editable: true,
     initial: {
@@ -127,6 +125,8 @@ function draftSource(params: ComposeParams, account: EmailAccount, messages: rea
     replyTo: null,
     threadRefs: suggestRefs(messages),
     replyAll: [],
+    replyName: "",
+    inheritedBcc: [],
     savedDraft: message ? Promise.resolve({ accountId: account.id, ref: plainRef(message.ref) }) : null,
     editable: editableDraft(message) !== undefined,
     initial: {

@@ -1,4 +1,5 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type FilePreview,
   filePreviewKindForFile,
@@ -26,7 +27,12 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { SETTINGS_PANEL_DEFAULT } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
-import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
+import {
+  type CodeToken,
+  fileCodeLanguage,
+  fileTooLongForColors,
+  highlightedCodeLines,
+} from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
 import {
@@ -94,6 +100,14 @@ interface FilePreviewPanelProps {
   onClose: () => void;
 }
 
+function isNotSharedBuffer(bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> {
+  return typeof SharedArrayBuffer === "undefined" || !(bytes.buffer instanceof SharedArrayBuffer);
+}
+
+function previewBlobBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return isNotSharedBuffer(bytes) ? bytes : new Uint8Array(bytes);
+}
+
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const { t, format } = useText();
   const [panelWidth, setPanelWidth] = createSignal(props.readWidth());
@@ -141,10 +155,26 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     void pending.then(settle, settle);
   };
   const file = () => (props.directory ? null : props.preview);
-  const previewKind = () => file()?.previewKind;
+  const pageTooLarge = () => {
+    const preview = file();
+    return (
+      !!preview &&
+      !props.pageUrl &&
+      !props.pageHtml &&
+      isChatVisualMimeType(preview.mimeType) &&
+      preview.size > PAGE_FILE_LIMIT &&
+      preview.size <= ATTACHMENT_LIMITS.fileBytes
+    );
+  };
+  const previewKind = () => (pageTooLarge() ? "none" : file()?.previewKind);
+  const [failedImage, setFailedImage] = createSignal<FilePreview | null>(null);
+  const imageUnavailable = () => failedImage() !== null && failedImage() === file();
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
   const pageHtml = () => (previewKind() === "text" ? props.pageHtml : null) ?? null;
   const hasPage = () => pageHtml() !== null || pageUrl() !== null;
+  const pageKey = () => pageUrl() ?? pageHtml();
+  const [blankPage, setBlankPage] = createSignal<string | null>(null);
+  const pageBlank = () => hasPage() && !rawSource() && blankPage() === pageKey();
   const tooLarge = () => {
     const preview = file();
     return (
@@ -158,12 +188,20 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const title = () => props.directory?.name ?? props.preview?.name ?? "";
   const source = createMemo(() => {
     const preview = file();
-    if (!preview?.bytes || (preview.previewKind !== "text" && preview.previewKind !== "markdown")) return "";
+    const kind = previewKind();
+    if (!preview?.bytes || (kind !== "text" && kind !== "markdown")) return "";
     return new TextDecoder().decode(preview.bytes);
   });
   const text = createMemo(() => ({ value: source().slice(0, TEXT_LIMIT), truncated: source().length > TEXT_LIMIT }));
-  const truncatedNoticeShown = () => {
+  const colorsNoticeShown = createMemo(
+    () =>
+      showsSourceText() &&
+      !(previewKind() === "text" && text().truncated) &&
+      fileTooLongForColors(text().value, fileCodeLanguage(title())),
+  );
+  const bottomNoticeShown = () => {
     if (props.directory) return props.directory.entries.length > 0 && props.directory.truncated;
+    if (colorsNoticeShown()) return true;
     if (!text().truncated) return false;
     return previewKind() === "markdown" ? !rawSource() : previewKind() === "text" && showsSourceText();
   };
@@ -186,7 +224,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   };
   const contentFades = () => ({
     ...fades.classes(),
-    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !truncatedNoticeShown(),
+    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !bottomNoticeShown(),
   });
   onSettled(() => () => {
     contentChildren?.disconnect();
@@ -214,7 +252,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     () => {
       const preview = file();
       if (!preview || !BLOB_PREVIEW_KINDS.has(preview.previewKind)) return null;
-      const directUrl = props.sourceUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
+      const directUrl = props.sourceUrl || preview.mediaUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
       return { directUrl, kind: preview.previewKind, bytes: preview.bytes, mimeType: preview.mimeType };
     },
     (preview) => {
@@ -226,7 +264,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         setPreviewUrl(preview.directUrl || null);
         return;
       }
-      const blob = new Blob([new Uint8Array(preview.bytes).buffer], { type: preview.mimeType });
+      const blob = new Blob([previewBlobBytes(preview.bytes)], { type: preview.mimeType });
       if (preview.kind === "image") {
         let current = true;
         setPreviewUrl(null);
@@ -237,7 +275,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         reader.readAsDataURL(blob);
         return () => {
           current = false;
+          reader.onload = null;
           reader.abort();
+          setPreviewUrl(null);
         };
       }
       const url = URL.createObjectURL(blob);
@@ -268,6 +308,17 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const resizeDefaultPanel = () => {
     setPanelWidth(Math.round(Math.min(props.maxWidth(), Math.max(PANEL_MIN, props.readWidth()))));
   };
+
+  const openExternallyButton = () => (
+    <Button
+      variant="outline"
+      type="button"
+      loading={busy("open")}
+      onClick={() => runToolbarAction("open", props.onOpenExternally)}
+    >
+      {t("preview.unsupported.openExternally")}
+    </Button>
+  );
 
   return (
     <aside
@@ -433,14 +484,10 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         </Show>
         <Show when={previewKind() === "markdown" && !rawSource()}>
           <MarkdownFilePreview
-            class="file-preview-markdown"
-            renderedClass="message-markdown"
-            truncatedClass="file-preview-truncated"
             selectionQuoteId={props.selectionQuoteId}
             body={text().value}
             truncated={text().truncated}
             agents={props.agents}
-            onSelectAgent={() => undefined}
             onOpenLink={props.onOpenLink}
             onOpenSharedFile={props.onOpenSharedFile}
             onOpenWorkspaceFile={props.onOpenWorkspaceFile}
@@ -459,11 +506,20 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             onContext={props.onPageContext}
             onMessage={props.onPageMessage}
             onCopyText={props.onPageCopyText}
+            onBlank={(blank) => setBlankPage(blank ? pageKey() : null)}
             isAppShortcut={props.isPageAppShortcut}
             quoteShortcut={props.quoteShortcut}
             macWindowControls={props.macWindowControls}
             remoteContent={props.remoteContent}
           />
+        </Show>
+        <Show when={pageBlank()}>
+          <div class="file-preview-unsupported file-preview-blank-page" role="status">
+            <File />
+            <strong>{t("preview.unsupported.title")}</strong>
+            <span>{t("preview.blankPage.description")}</span>
+            <Show when={props.allowExternalOpen !== false}>{openExternallyButton()}</Show>
+          </div>
         </Show>
         <Show when={showsSourceText()}>
           <FileSourceText
@@ -477,9 +533,26 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           </Show>
         </Show>
         <Show when={previewKind() === "image" && previewUrl()}>
-          <div class="file-preview-image-wrap">
-            <img class="file-preview-image" src={previewUrl() ?? ""} alt={title()} />
-          </div>
+          <Show
+            when={!imageUnavailable()}
+            fallback={
+              <div class="file-preview-unsupported">
+                <File />
+                <strong>{t("chat.image.unavailable")}</strong>
+              </div>
+            }
+          >
+            <div class="file-preview-image-wrap">
+              <img
+                class="file-preview-image"
+                src={previewUrl() ?? ""}
+                alt={title()}
+                onError={(event) => {
+                  if (event.currentTarget.isConnected) setFailedImage(file());
+                }}
+              />
+            </div>
+          </Show>
         </Show>
         <Show when={previewKind() === "pdf" && previewUrl()}>
           <iframe class="file-preview-pdf" title={title()} src={previewUrl() ?? ""} />
@@ -490,6 +563,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             src={previewUrl() ?? undefined}
             name={title()}
             class={previewKind() === "audio" ? "file-preview-audio" : "file-preview-video"}
+            onOpenFile={
+              props.allowExternalOpen === false ? undefined : () => runToolbarAction("open", props.onOpenExternally)
+            }
           />
         </Show>
         <Show when={previewKind() === "spreadsheet"}>
@@ -508,21 +584,27 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         <Show when={previewKind() === "none"}>
           <div class="file-preview-unsupported">
             <File />
-            <strong>{tooLarge() ? t("preview.tooLarge.title") : t("preview.unsupported.title")}</strong>
+            <strong>
+              {tooLarge() || pageTooLarge() ? t("preview.tooLarge.title") : t("preview.unsupported.title")}
+            </strong>
             <Show when={props.allowExternalOpen !== false}>
-              <span>{tooLarge() ? t("preview.tooLarge.description") : t("preview.unsupported.description")}</span>
-              <Button
-                variant="outline"
-                type="button"
-                loading={busy("open")}
-                onClick={() => runToolbarAction("open", props.onOpenExternally)}
-              >
-                {t("preview.unsupported.openExternally")}
-              </Button>
+              <span>
+                {pageTooLarge()
+                  ? t("preview.tooLarge.pageDescription", {
+                      megabytes: format.number(PAGE_FILE_LIMIT / (1_024 * 1_024)),
+                    })
+                  : tooLarge()
+                    ? t("preview.tooLarge.description")
+                    : t("preview.unsupported.description")}
+              </span>
+              {openExternallyButton()}
             </Show>
           </div>
         </Show>
       </div>
+      <Show when={colorsNoticeShown()}>
+        <p class="file-preview-truncated">{t("preview.withoutColors")}</p>
+      </Show>
     </aside>
   );
 }

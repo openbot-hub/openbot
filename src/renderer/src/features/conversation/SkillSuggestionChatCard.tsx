@@ -23,9 +23,15 @@ export function skillSuggestionOutcome(
 ): SkillSuggestionOutcome {
   const index = messages.findIndex((message) => message.id === messageId);
   if (index < 0) return "open";
+  const answersOtherSuggestion = ({ replyToMessageId }: AgentMessage) =>
+    Boolean(replyToMessageId) &&
+    messages.some(({ id, actionMarker }) => id === replyToMessageId && actionMarker?.kind === "skill-suggestion");
   let answers = 0;
   for (const message of messages.slice(index + 1)) {
-    if (message.author === "you") answers += 1;
+    if (message.author === "you") {
+      if (message.replyToMessageId === messageId) answers = 1;
+      else answers += answersOtherSuggestion(message) ? 2 : 1;
+    }
     const marker = message.actionMarker;
     if (marker?.kind !== "skill-lifecycle") continue;
     if (
@@ -40,7 +46,7 @@ export function skillSuggestionOutcome(
   return turnActive ? "working" : "answered";
 }
 
-export type SkillSuggestionSaveResult = "saved" | "sent" | null;
+export type SkillSuggestionSaveResult = "saved" | "sent" | "unconfirmed" | null;
 
 export interface SkillSuggestionChatCardProps {
   messageId: string;
@@ -52,14 +58,14 @@ export interface SkillSuggestionChatCardProps {
 }
 
 export function SkillSuggestionChatCard(props: SkillSuggestionChatCardProps) {
-  const { t } = useText();
+  const { t, errorMessage } = useText();
   const press = () => skillSuggestionPress(props.pressKey);
   const state = () => {
     if (props.outcome === "saved" || press() === "saved") return "connected";
     if (press() === "pending" || (press() === "sent" && props.outcome === "working")) return "busy";
     return "available";
   };
-  const handedToChat = () => press() === "sent" && state() !== "busy";
+  const handedToChat = () => press() === "unconfirmed" || (press() === "sent" && state() !== "busy");
   const save = async () => {
     if (state() !== "available" || handedToChat()) return;
     const key = props.pressKey;
@@ -67,11 +73,15 @@ export function SkillSuggestionChatCard(props: SkillSuggestionChatCardProps) {
     setSkillSuggestionPress(key, "pending");
     const reply =
       props.suggestion.action === "create" ? t("chat.suggestion.saveReply") : t("chat.suggestion.updateReply");
-    const result = await props.onSave?.(reply).catch(() => null);
-    if (result === "saved" || result === "sent") setSkillSuggestionPress(key, result);
+    let failure = t("chat.suggestion.saveFailed");
+    const result = await props.onSave?.(reply).catch((error: unknown) => {
+      failure = errorMessage(error, failure);
+      return null;
+    });
+    if (result) setSkillSuggestionPress(key, result);
     else {
       setSkillSuggestionPress(key, null);
-      toast.error(t("chat.suggestion.saveFailed"), {
+      toast.error(failure, {
         id: `skill-suggestion-save:${messageId}`,
         report: { operation: "memory", source: "action", cause_code: "unknown" },
       });

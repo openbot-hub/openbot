@@ -1,9 +1,10 @@
 import {
+  isWorkflowGitHubPullRequestAction,
+  sameWorkflowGitHubItem,
   WORKFLOW_GITHUB_ACTIONS,
   WORKFLOW_GITHUB_CLOSE_REASONS,
   WORKFLOW_GITHUB_EVENTS,
   WORKFLOW_GITHUB_FILTERS,
-  WORKFLOW_GITHUB_PULL_REQUEST_ACTIONS,
   type WorkflowGitHubAction,
   type WorkflowGitHubCloseReason,
   type WorkflowGitHubDelivery,
@@ -12,6 +13,7 @@ import {
   type WorkflowGitHubItem,
   type WorkflowGitHubRepository,
   type WorkflowGitHubSkipReason,
+  withChosenValues,
   workflowGitHubEventItemKind,
   workflowGitHubTriggerRepositories,
   workflowGitHubTriggerRepositoryFields,
@@ -41,7 +43,7 @@ import {
   MessageSquare,
   MessageSquareReply,
   OctagonX,
-  Repeat2,
+  Repeat,
   RotateCcw,
   Stop,
   Tag,
@@ -144,9 +146,6 @@ const eventGroups = (t: AppTranslate) =>
     ),
   }));
 
-const isPullRequestAction = (action: WorkflowGitHubAction) =>
-  WORKFLOW_GITHUB_PULL_REQUEST_ACTIONS.some((value) => value === action);
-
 const labelTone = (color: string | undefined) => (color ? `#${color}` : undefined);
 
 const itemIcon = (item: WorkflowGitHubItem) => () =>
@@ -186,7 +185,9 @@ function OpenGitHubButton(props: { github: WorkflowGitHubCanvas; label: string }
   );
 }
 
-type AccessProblem = "missing" | "readOnly" | "eventsOff" | "notReceiving";
+type AccessProblem = "missing" | "readOnly" | "eventsOff" | "hostRemoved" | "reconnecting" | "notReceiving";
+
+const CONNECTION_PROBLEMS: ReadonlySet<AccessProblem> = new Set(["hostRemoved", "reconnecting", "notReceiving"]);
 
 function accessProblem(
   github: WorkflowGitHubCanvas | undefined,
@@ -199,7 +200,10 @@ function accessProblem(
   if (!entry) return "missing";
   if (need.write && !entry.canWrite) return "readOnly";
   if (need.events && !entry.events) return "eventsOff";
-  if (need.events && entry.receiving === false) return "notReceiving";
+  if (need.events && entry.receiving === false) {
+    if (catalog.hostRemoved) return "hostRemoved";
+    return catalog.reconnecting ? "reconnecting" : "notReceiving";
+  }
   return undefined;
 }
 
@@ -207,8 +211,9 @@ const ACCESS_ALERT = {
   missing: "workflow.github.alert.missing",
   readOnly: "workflow.github.alert.readOnly",
   eventsOff: "workflow.github.alert.eventsOff",
+  reconnecting: "workflow.github.alert.reconnecting",
   notReceiving: "workflow.github.alert.notReceiving",
-} as const satisfies Record<AccessProblem, string>;
+} as const satisfies Record<Exclude<AccessProblem, "hostRemoved">, string>;
 
 function AccessAlerts(props: {
   github: WorkflowGitHubCanvas;
@@ -226,13 +231,36 @@ function AccessAlerts(props: {
     problems().some((entry) => entry.problem === "missing")
       ? t("connector.github.chooseRepositories")
       : t("connector.github.openGitHub");
+  const hostRemoved = () => problems().some((entry) => entry.problem === "hostRemoved");
+  const hostRefused = () =>
+    props.github.catalog()?.hostRefused === true && problems().some((entry) => entry.problem === "notReceiving");
+  const repositoryAlerts = () =>
+    problems().flatMap(({ repository, problem }) =>
+      problem === "hostRemoved" ? [] : [t(ACCESS_ALERT[problem], { repository })],
+    );
   return (
     <Show when={problems().length > 0}>
-      <For each={problems()}>
-        {(entry) => <Warning>{t(ACCESS_ALERT[entry.problem], { repository: entry.repository })}</Warning>}
-      </For>
-      <Show when={problems().some((entry) => entry.problem !== "notReceiving")}>
+      <For each={repositoryAlerts()}>{(alert) => <Warning>{alert}</Warning>}</For>
+      <Show when={problems().some((entry) => !CONNECTION_PROBLEMS.has(entry.problem))}>
         <OpenGitHubButton github={props.github} label={buttonLabel()} />
+      </Show>
+      <Show when={hostRemoved()}>
+        <Warning>{t("workflow.github.alert.hostRemoved")}</Warning>
+      </Show>
+      <Show when={hostRemoved() || hostRefused()}>
+        <Show when={props.github.connectAgain()}>
+          {(connect) => (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={props.github.connectingAgain()}
+              loadingLabel={t("common.connecting")}
+              onClick={() => connect()()}
+            >
+              {t("routine.webhook.connectAgain")}
+            </Button>
+          )}
+        </Show>
       </Show>
     </Show>
   );
@@ -309,11 +337,6 @@ function useRepositoryOptions(repositories: () => readonly string[]) {
     loading: () => all().some((options) => options === undefined),
   };
 }
-
-const withValues = (options: readonly string[], values: readonly string[]) => [
-  ...values.filter((value) => !options.includes(value)),
-  ...options,
-];
 
 const sameNames = (before: readonly string[], after: readonly string[]) =>
   before.length === after.length && before.every((name, index) => name === after[index]);
@@ -501,7 +524,7 @@ export function GitHubTriggerRows(props: { id: string; locked: boolean }) {
       <SettingListRow
         name={labelsName()}
         empty={t("workflow.github.trigger.anyLabel")}
-        options={withValues(options.labels(), fields.labels())}
+        options={withChosenValues(options.labels(), fields.labels())}
         tone={options.tone}
         values={fields.labels()}
         loading={options.loading()}
@@ -565,7 +588,7 @@ export function useGitHubTriggerReady(id: () => string) {
 
 const SKIP_ICONS: Record<WorkflowGitHubSkipReason, () => JSX.Element> = {
   filter: () => <Filter aria-hidden="true" />,
-  self: () => <Repeat2 aria-hidden="true" />,
+  self: () => <Repeat aria-hidden="true" />,
   chain: () => <OctagonX aria-hidden="true" />,
   offline: () => <WifiOff aria-hidden="true" />,
   refused: () => <OctagonX aria-hidden="true" />,
@@ -583,9 +606,6 @@ function deliveryIcon(delivery: WorkflowGitHubDelivery) {
   return delivery.item ? itemIcon(delivery.item) : () => <WifiOff aria-hidden="true" />;
 }
 
-const sameItem = (left: WorkflowGitHubItem, right: WorkflowGitHubItem) =>
-  left.number === right.number && left.repository.toLowerCase() === right.repository.toLowerCase();
-
 function useGitHubHistory(github: () => WorkflowGitHubCanvas | undefined) {
   const { t, format } = useText();
   const runName = (number: number) => t("workflow.canvas.run.number", { number });
@@ -596,7 +616,8 @@ function useGitHubHistory(github: () => WorkflowGitHubCanvas | undefined) {
     if (!item || !host) return undefined;
     for (const entry of host.history().runs) {
       const run = host.run(entry.runId);
-      if (run && sameItem(entry.item, item) && ["running", "approval", "stopping"].includes(run.status)) return run;
+      if (run && sameWorkflowGitHubItem(entry.item, item) && ["running", "approval", "stopping"].includes(run.status))
+        return run;
     }
     return undefined;
   };
@@ -650,7 +671,7 @@ function useGitHubHistory(github: () => WorkflowGitHubCanvas | undefined) {
     if (!item) return t("workflow.github.history.offline");
     return `${withRepository ? repositoryName(item.repository) : ""}#${item.number} ${item.title}`;
   };
-  return { runName, clock, waitsFor, outcomeChip, label };
+  return { clock, waitsFor, outcomeChip, label };
 }
 
 function EventsRow(props: { id: string; github: WorkflowGitHubCanvas; withRepository: boolean }) {
@@ -776,7 +797,7 @@ function useGitHubOutput(id: () => string) {
     !fromEvent() && (repository() === "trigger" || !repository() || (!creates() && item() === "event"));
   const issuesOnly = () =>
     fromEvent() && !creates() && item() === "event" && workflowGitHubEventItemKind(trigger.event()) === "issue";
-  const pullRequestOnly = () => isPullRequestAction(action()) && issuesOnly();
+  const pullRequestOnly = () => isWorkflowGitHubPullRequestAction(action()) && issuesOnly();
   const chooseRepository = (value: string) => board.setFields(id(), { repository: value, labels: "", person: "" });
   return {
     fromEvent,
@@ -850,17 +871,23 @@ export function GitHubOutputRows(props: { id: string; locked: boolean }) {
   };
   const items = (): Choice<OutputItem>[] => [
     ...(fields.fromEvent() || fields.item() === "event"
-      ? [{ value: "event" as const, label: t("workflow.github.output.sameItem"), icon: () => <GitHubIcon /> }]
+      ? [
+          {
+            value: "event" as const,
+            label: t("workflow.github.output.sameItem"),
+            icon: () => <GitHubIcon />,
+          },
+        ]
       : []),
     { value: "input", label: t("workflow.github.output.numberInInput"), icon: () => <Hash aria-hidden="true" /> },
   ];
   const actions = (): Choice<WorkflowGitHubAction>[] =>
     WORKFLOW_GITHUB_ACTIONS.filter(
-      (action) => action === fields.action() || !(fields.issuesOnly() && isPullRequestAction(action)),
+      (action) => action === fields.action() || !(fields.issuesOnly() && isWorkflowGitHubPullRequestAction(action)),
     ).map((action) => ({ value: action, label: actionLabel(action), icon: ACTION_ICONS[action] }));
   const people = (): Choice<string>[] => [
     { value: "agent", label: t("workflow.row.agentChooses"), icon: () => <Bot aria-hidden="true" /> },
-    ...withValues(options.people(), fields.person() && fields.person() !== "agent" ? [fields.person()] : []).map(
+    ...withChosenValues(options.people(), fields.person() && fields.person() !== "agent" ? [fields.person()] : []).map(
       (login) => ({
         value: login,
         label: login.includes("{{") ? login : `@${login}`,
@@ -924,7 +951,7 @@ export function GitHubOutputRows(props: { id: string; locked: boolean }) {
         <SettingListRow
           name={t("workflow.github.output.labels")}
           empty={t("workflow.github.output.none")}
-          options={withValues(options.labels(), fields.labels())}
+          options={withChosenValues(options.labels(), fields.labels())}
           tone={options.tone}
           values={fields.labels()}
           loading={options.loading()}

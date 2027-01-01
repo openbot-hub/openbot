@@ -1,5 +1,5 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import { routineOnceInstant, sameZoneClock } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, sameZoneClock } from "@openbot/team-client/routine-schedule";
 import {
   ROUTINE_EVERY_DAY,
   routineScheduleToDraft,
@@ -13,13 +13,17 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
 import { isWebhookRoutine, type RoutineRecord, saveRoutineActive } from "./agent-record-editor";
 import { RoutineActiveSwitch } from "./routine-active-switch";
-import { routineEndText, routineEndTimePassed } from "./routine-end-time";
+import { routineEndText, routineEndTimePassed, routineFailureHoldText } from "./routine-end-time";
 import { routineDaysText } from "./routine-schedule-fields";
 import { TRIGGER_TEXT } from "./routine-trigger-picker";
 
@@ -35,6 +39,7 @@ export function AgentRoutines({
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
+  const webhooksHidden = useMobileWorkspaceSelector((current) => current.webhookRoutinesHidden(agent.serverId));
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   function setActive(routine: RoutineRecord, active: boolean) {
@@ -80,7 +85,7 @@ export function AgentRoutines({
           }
         />
       ))}
-      <SettingsSection>
+      <SettingsSection footer={webhooksHidden ? t("mobile.agent.info.webhooksForAdmins") : undefined}>
         {!routines.length ? (
           <SettingsRow>
             <Typography.Paragraph className="text-grouped-secondary">
@@ -120,6 +125,7 @@ function RoutineCard({
   const [success, muted] = useCSSVariable(["--openbot-success-text", "--openbot-text-grouped-secondary"]);
   const completed = routineCompleted(routine);
   const endPassed = routineEndTimePassed(routine);
+  const holdText = routineFailureHoldText(routine, text);
   const Icon = completed ? CircleCheck : isWebhookRoutine(routine) ? Webhook : AlarmClock;
   const summary = [routineSummary(routine, completed, text), routineEndText(routine, text)]
     .filter((part) => part !== null)
@@ -129,7 +135,7 @@ function RoutineCard({
       <View className="flex-row items-center gap-3 pr-4">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${routine.name}, ${summary}`}
+          accessibilityLabel={[routine.name, summary, holdText].filter(Boolean).join(", ")}
           className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-4"
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           onPress={() => {
@@ -143,6 +149,11 @@ function RoutineCard({
             <Typography.Paragraph type="body-xs" numberOfLines={3} className="text-grouped-secondary">
               {summary}
             </Typography.Paragraph>
+            {holdText ? (
+              <Typography.Paragraph type="body-xs" className="text-warning-text">
+                {holdText}
+              </Typography.Paragraph>
+            ) : null}
             {endPassed ? (
               <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
                 {text.t("mobile.agent.record.endTime.resumeHint")}
@@ -167,22 +178,27 @@ function routineSchedule(routine: RoutineRecord): RoutineSchedule | null {
 
 function routineCompleted(routine: RoutineRecord): boolean {
   const schedule = routineSchedule(routine);
-  if (routine.active || schedule?.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(schedule, routine.timezone).getTime();
+  return schedule !== null && routineOnceCompleted({ ...routine, schedule });
 }
 
 function routineSummary(routine: RoutineRecord, completed: boolean, text: MobileText): string {
-  const { t, format } = text;
+  const { t } = text;
   const schedule = routineSchedule(routine);
   if (!schedule) return t(TRIGGER_TEXT.webhook.title);
-  const city = otherZoneCity(routine.timezone);
+  const parts = routineScheduleParts(schedule, text, otherZoneCity(routine.timezone));
+  if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
+  return parts.join(" · ");
+}
+
+export function routineClockText(time: string, { format }: Pick<MobileText, "format">): string {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+}
+
+export function routineScheduleParts(schedule: RoutineSchedule, text: MobileText, city?: string): string[] {
+  const { t, format } = text;
   const clock = (time: string) => {
-    const [hour = 0, minute = 0] = time.split(":").map(Number);
-    const shown = format.date(Date.UTC(2000, 0, 1, hour, minute), {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    });
+    const shown = routineClockText(time, text);
     return city ? `${shown} · ${t("mobile.server.routines.zoneTime", { city })}` : shown;
   };
   const draft = routineScheduleToDraft(schedule);
@@ -201,8 +217,7 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   } else if (draft.kind === "daily" || draft.kind === "monthly") {
     parts.push(clock(draft.time));
   }
-  if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
-  return parts.join(" · ");
+  return parts;
 }
 
 function otherZoneCity(timeZone: string): string | undefined {

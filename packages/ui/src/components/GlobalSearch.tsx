@@ -25,7 +25,7 @@ import {
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
-import { Dynamic, type JSX } from "@solidjs/web";
+import { Dynamic } from "@solidjs/web";
 import { matchesKeyboardEvent } from "@tanstack/hotkeys";
 import {
   type Accessor,
@@ -40,8 +40,8 @@ import {
 } from "solid-js";
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
-import { playDialogExit, trackDialogInput, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
-import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
+import { normalizedSearchText, snippetAround, typedSearchText } from "./global-search-text";
+import { createOpenerFocus, DialogMotion, Highlighted, ResultHighlight, ResultsBody } from "./SearchDialogParts";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
 const SEARCH_TABS = ["all", "agents", "channels", "messages", "files", "routines"] as const;
@@ -74,7 +74,6 @@ export interface GlobalSearchAction {
   group: "actions" | "settings";
   icon: typeof Settings;
   detail?: string | undefined;
-  keywords?: string;
   run: () => void;
 }
 
@@ -107,7 +106,6 @@ type PagedSearch<T> = (query: string, cursor?: string) => Promise<GlobalSearchPa
 type MessageHit = { agentId: string; message: AgentMessage };
 
 interface GlobalSearchProps {
-  open: boolean;
   openedByKeyboard?: boolean;
   isToggleShortcut?: (event: KeyboardEvent) => boolean;
   agents: AgentProfile[];
@@ -214,9 +212,7 @@ function resultSearchText(result: ResultData): string {
     case "routine":
       return normalizedSearchText(`${result.routine.name} ${result.routine.detail}`);
     case "action":
-      return normalizedSearchText(
-        `${result.action.label} ${result.action.detail ?? ""} ${result.action.keywords ?? ""}`,
-      );
+      return normalizedSearchText(`${result.action.label} ${result.action.detail ?? ""}`);
   }
 }
 
@@ -389,56 +385,6 @@ function createRemoteSearch<T>(
   };
 }
 
-function Highlighted(props: { text: string; query: string }) {
-  return (
-    <For each={matchParts(props.text, props.query)} keyed={false}>
-      {(part) => (
-        <Show when={part().match} fallback={part().text}>
-          <mark class="global-search-match">{part().text}</mark>
-        </Show>
-      )}
-    </For>
-  );
-}
-
-function ResultHighlight(props: { onActiveRow: (row: HTMLElement | undefined) => void }) {
-  let element: HTMLDivElement | undefined;
-  let stop: (() => void) | undefined;
-  onSettled(() => {
-    const results = element?.parentElement;
-    if (element && results) stop = trackResultHighlight(results, element, props.onActiveRow);
-  });
-  onCleanup(() => stop?.());
-  return <div ref={element} class="global-search-highlight" aria-hidden="true" hidden />;
-}
-
-function ResultsBody(props: { children: JSX.Element; onResize: () => void }) {
-  let element: HTMLDivElement | undefined;
-  let stop: (() => void) | undefined;
-  onSettled(() => {
-    const results = element?.parentElement;
-    if (element && results) stop = trackResultsHeight(results, element, props.onResize);
-  });
-  onCleanup(() => stop?.());
-  return (
-    <div ref={element} class="global-search-results-body">
-      {props.children}
-    </div>
-  );
-}
-
-function DialogMotion(props: { dialog: () => HTMLElement | undefined; keyboard: boolean }) {
-  onSettled(() => {
-    const dialog = props.dialog();
-    if (dialog) return trackDialogInput(dialog, props.keyboard);
-  });
-  onCleanup(() => {
-    const dialog = props.dialog();
-    if (dialog) playDialogExit(dialog);
-  });
-  return undefined;
-}
-
 function FilterPill() {
   let element: HTMLDivElement | undefined;
   let frame: number | undefined;
@@ -573,16 +519,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   let dialog: HTMLDivElement | undefined;
   let results: HTMLElement | undefined;
   let scrollToKey: ((key: string) => void) | undefined;
-  const focused = document.activeElement;
-  const opener = focused instanceof HTMLElement && focused !== document.body ? focused : undefined;
-  let resultOpened = false;
-  onCleanup(() => {
-    if (resultOpened || !opener) return;
-    requestAnimationFrame(() => {
-      const current = document.activeElement;
-      if (opener.isConnected && (!current || current === document.body)) opener.focus({ preventScroll: true });
-    });
-  });
+  const opener = createOpenerFocus();
   const scrollFades = createScrollFades();
   onCleanup(scrollFades.stop);
 
@@ -596,14 +533,15 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
   const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
+  const typedQuery = createMemo(() => typedSearchText(query()));
   const normalizedQuery = createMemo(() => normalizedSearchText(query()));
 
   const messageSearch = createRemoteSearch(
     () => {
       const search = props.onSearchMessages;
-      const value = normalizedQuery();
+      const value = typedQuery();
       const category = tab();
-      if (!props.open || !search || !value || (category !== "all" && category !== "messages")) return null;
+      if (!search || !value || (category !== "all" && category !== "messages")) return null;
       return { search, query: value };
     },
     (hit) => `${hit.agentId}:${hit.message.id}`,
@@ -611,9 +549,9 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const fileSearch = createRemoteSearch(
     () => {
       const search = props.onSearchFiles;
-      const value = normalizedQuery();
+      const value = typedQuery();
       const category = tab();
-      if (!props.open || !search || (category === "all" ? !value : category !== "files")) return null;
+      if (!search || (category === "all" ? !value : category !== "files")) return null;
       return { search, query: value };
     },
     (file) => `${file.agentId}:${file.messageId}:${file.id}`,
@@ -718,15 +656,9 @@ export function GlobalSearch(props: GlobalSearchProps) {
     );
   };
 
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) return;
-      setTab("all");
-      setQuery("");
-      requestAnimationFrame(() => input?.focus());
-    },
-  );
+  onSettled(() => {
+    requestAnimationFrame(() => input?.focus());
+  });
   createEffect(
     () => `${tab()} ${normalizedQuery()}`,
     () => {
@@ -736,7 +668,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
 
   function activate(result: GlobalSearchResult | null | undefined): void {
     if (!result) return;
-    resultOpened = true;
+    opener.leave();
     props.onOpenChange(false);
     switch (result.kind) {
       case "agent":
@@ -800,7 +732,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   }
 
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog.Root open onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="global-search-overlay" data-instant={openedByKeyboard ? "" : undefined} />
         <Dialog.Content

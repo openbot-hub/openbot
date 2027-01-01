@@ -7,7 +7,7 @@ import {
   parseAgentImportSkillSource,
   parseApplyAgentImportInput,
   parseApplyHermesImportInput,
-  resolveRemoteAgentImportResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -29,7 +29,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentImportService } from "../agent-import-service";
 import { downloadsSaveDialogPath } from "../downloads-folder";
 import { showOpenDialog, showSaveDialog } from "../file-dialog";
-import { hermesRoot, profileRoot } from "../hermes-import-reader";
+import { hermesImportRoot, profileRoot } from "../hermes-import-reader";
 import type { HermesImportService } from "../hermes-import-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "../remote-server-manager";
@@ -72,7 +72,7 @@ export function agentImportIpcHandlers({
     const mainWindow = getMainWindow();
     const options: OpenDialogOptions = {
       title: translate("dialog.chooseHermesFolder"),
-      defaultPath: hermesRoot(),
+      defaultPath: await Effect.runPromise(hermesImportRoot()),
       properties: ["openDirectory", "showHiddenFiles"],
     };
     const result = await showOpenDialog(mainWindow, options);
@@ -110,7 +110,7 @@ export function agentImportIpcHandlers({
         timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
       }),
     );
-    return resolveRemoteAgentImportResult(
+    return resolveImportedAgents(
       result,
       await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
     );
@@ -157,7 +157,7 @@ export function agentImportIpcHandlers({
         return { saved: true };
       }),
       readHermes: scopedQueryHandler({
-        local: () => runCauseEffect(hermesImport.stage(hermesRoot())),
+        local: () => runCauseEffect(hermesImportRoot().pipe(Effect.flatMap((root) => hermesImport.stage(root)))),
         remote: async (serverId) => {
           requireRemoteHermes(serverId);
           return runCauseEffect(
@@ -186,7 +186,7 @@ export function agentImportIpcHandlers({
               timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
             }),
           );
-          return resolveRemoteAgentImportResult(
+          return resolveImportedAgents(
             result,
             await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
           );

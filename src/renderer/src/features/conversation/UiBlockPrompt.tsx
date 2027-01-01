@@ -1,4 +1,4 @@
-import { type VaultItemKind, type VaultSaveInput, vaultExpiryText } from "@openbot/contracts/ipc";
+import { type VaultItemKind, type VaultSaveInput, vaultFormValues } from "@openbot/contracts/ipc";
 import {
   type ConversationUiBlock,
   isSecretFormField,
@@ -21,8 +21,9 @@ import { ignoreEarlyPointerAnswers } from "@openbot/ui/features/conversation/ui-
 import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { ConversationProps, ConversationThreads, PromptAnswer } from "./conversation-types";
+import type { PromptSubmission } from "./prompt-submissions";
 
 export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   block: ConversationUiBlock;
@@ -31,6 +32,7 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onAnswer?: PromptAnswer | undefined;
+  sent?: { submission: PromptSubmission; follow: () => Promise<boolean> } | undefined;
   canEditPreview?: boolean | undefined;
   answersAsMember?: boolean | undefined;
   onUnsentPreviewChange?: ((text: string | undefined) => void) | undefined;
@@ -39,27 +41,6 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
-}
-
-function vaultFormValues(input: VaultSaveInput): Record<string, string> {
-  switch (input.kind) {
-    case "login":
-      return { website: input.website, username: input.username, password: input.password ?? "" };
-    case "card":
-      return {
-        label: input.label,
-        nameOnCard: input.nameOnCard,
-        number: input.number ?? "",
-        expiry: vaultExpiryText(input.expMonth, input.expYear),
-        securityCode: input.securityCode ?? "",
-      };
-    case "contact": {
-      const { kind: _kind, id: _id, agents: _agents, ...fields } = input;
-      return fields;
-    }
-    case "apiKey":
-      return {};
-  }
 }
 
 interface ApiKeyRequest {
@@ -91,7 +72,8 @@ type Submission = { phase: "sending" } | { phase: "failed"; message: string } | 
 
 function createSubmission(props: UiBlockPromptProps) {
   const { t, errorMessage } = useText();
-  const [submission, change] = createSignal<Submission>();
+  const sent = untrack(() => props.sent);
+  const [submission, change] = createSignal<Submission | undefined>(sent && { phase: "sending" });
   const current = () => {
     const host = props.block.state;
     const local = submission();
@@ -102,7 +84,7 @@ function createSubmission(props: UiBlockPromptProps) {
     return result?.phase === "failed" ? result.message : undefined;
   };
   const busy = () => submission()?.phase === "sending";
-  let sending = false;
+  let sending = sent !== undefined;
   async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false, skipped = false) {
     if (sending || !props.onAnswer || current().status !== "pending") return;
     sending = true;
@@ -112,6 +94,7 @@ function createSubmission(props: UiBlockPromptProps) {
     try {
       accepted = await props.onAnswer(answers, {
         skipped,
+        state,
         onError(cause) {
           failure = cause;
         },
@@ -121,18 +104,35 @@ function createSubmission(props: UiBlockPromptProps) {
     } finally {
       sending = false;
     }
-    if (accepted) {
-      change({ phase: "sent", state });
-      props.onAnswered?.();
-      return;
-    }
-    const fallback = t("uiBlock.error.answerFailed");
+    if (accepted) return showSent(state);
     if (vault) {
       change(undefined);
-      throw failure ?? new Error(fallback);
+      throw failure ?? new Error(t("uiBlock.error.answerFailed"));
     }
+    showFailure(failure);
+  }
+  function showSent(state: UiBlockState) {
+    change({ phase: "sent", state });
+    props.onAnswered?.();
+  }
+  function showFailure(failure: unknown) {
+    const fallback = t("uiBlock.error.answerFailed");
     change({ phase: "failed", message: failure === undefined ? fallback : errorMessage(failure, fallback) });
   }
+  async function followSent({ submission, follow }: NonNullable<UiBlockPromptProps["sent"]>) {
+    let failure: unknown;
+    const accepted = await follow().catch((cause) => {
+      failure = cause;
+      return false;
+    });
+    sending = false;
+    if (!accepted) showFailure(submission.failure ?? failure);
+    else if (submission.state) showSent(submission.state);
+    else props.onAnswered?.();
+  }
+  onSettled(() => {
+    if (sent) void followSent(sent);
+  });
   return { current, busy, error, send };
 }
 
@@ -171,7 +171,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     const answers = uiConfirmAnswersWithPreview(props.block.spec, response, preview);
     props.onUnsentPreviewChange?.(undefined);
     await send(answers, { response, status: "answered" });
-    if (current().status === "pending") props.onUnsentPreviewChange?.(unsentPreview());
+    if (busy() || error() !== undefined) props.onUnsentPreviewChange?.(unsentPreview());
   }
 
   function skip() {

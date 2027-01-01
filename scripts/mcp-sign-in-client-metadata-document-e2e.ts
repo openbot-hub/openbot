@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { setImmediate } from "node:timers/promises";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -18,17 +19,14 @@ import {
 } from "../src/backend/agent/mcp-tools";
 import { isMcpSignInDiagnostic } from "../src/backend/agent/provider-diagnostics";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  McpOAuth,
-  type McpOAuthRecord,
-  type McpOAuthStorage,
-  mcpOAuthRecordSchema,
-} from "../src/backend/mcp-oauth-provider";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { McpOAuth, type McpOAuthRecord, type McpOAuthStorage } from "../src/backend/mcp-oauth-provider";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { McpOAuthStore } from "../src/main/mcp-oauth-store";
+import { listenOnLoopback } from "./electron-fixture";
+import { answerMcp, json, mcpServerConfig, parsedOAuthStorage, rpcRequest } from "./mcp-e2e-support";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/mcp-sign-in-client-metadata-document-e2e");
 const CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
@@ -39,8 +37,6 @@ const ACCEPTED_GRANT = "e2e-grant";
 const REFUSED_GRANT = "e2e-refused-grant";
 const REGISTERED_CLIENT = "e2e-registered-client";
 
-const rpcRequest = z.object({ id: z.union([z.number(), z.string()]).optional(), method: z.string() });
-
 interface FakeServer {
   url: string;
   pageClientIds: (string | null)[];
@@ -48,7 +44,6 @@ interface FakeServer {
   tokenClientIds: (string | null)[];
   tokenRequestsWithSecret: boolean[];
   registrations: number;
-  toolLists: number;
   offersSignIn: boolean;
   offline: boolean;
   refusal: 401 | 403 | null;
@@ -63,7 +58,6 @@ interface Case {
   tokenClientIds: (string | null)[];
   tokenRequestsWithSecret: boolean[];
   registrations: number;
-  toolLists: number;
   storedClient: { clientId: string; redirectUris: string[] } | null;
   signedIn: boolean;
   afterRestart: { toolCount: number; error: string | null } | null;
@@ -75,7 +69,7 @@ interface TestConnectionCase {
   tests: { place: "here" | "host"; error: string | null }[];
   signInError: string | null;
   agentTest: { status: unknown; error: unknown; lastSignInError: unknown; toolCount: unknown; signInCards: number };
-  search: { statuses: unknown[]; signInCards: number };
+  search: { statuses: unknown[] };
   appStatus: unknown;
   pagesOpened: number;
   registrations: number;
@@ -92,21 +86,12 @@ const report: {
   failures: [],
 };
 
-async function body(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-function json(response: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): void {
-  response.writeHead(status, { "content-type": "application/json", ...headers });
-  response.end(JSON.stringify(value));
-}
-
 type Refusal = false | "access" | "redirect" | "refresh-grant";
 
+type Registration = boolean | "null-fields";
+
 async function fakeServer(
-  registration: boolean,
+  registration: Registration,
   refused: Refusal = false,
   document = true,
   publicTools = false,
@@ -118,7 +103,6 @@ async function fakeServer(
     tokenClientIds: [],
     tokenRequestsWithSecret: [],
     registrations: 0,
-    toolLists: 0,
     offersSignIn: true,
     offline: false,
     refusal: publicTools ? null : 401,
@@ -133,7 +117,8 @@ async function fakeServer(
       if (request.method === "GET" && path === "/.well-known/oauth-protected-resource/mcp")
         return json(response, 200, { resource: `${base}/mcp`, authorization_servers: [signInServer?.issuer ?? base] });
       if (signInServer && path !== "/mcp")
-        return path === "/.well-known/oauth-authorization-server"
+        return path ===
+          `/.well-known/oauth-authorization-server${new URL(signInServer.issuer).pathname.replace(/\/$/u, "")}`
           ? json(response, signInServer.hostStatus, signInServer.hostMetadata)
           : json(response, 404, { error: "not found" });
       if (request.method === "GET" && path === "/.well-known/oauth-authorization-server")
@@ -141,7 +126,8 @@ async function fakeServer(
           issuer: base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
-          ...(registration ? { registration_endpoint: `${base}/register` } : {}),
+          ...(registration === true ? { registration_endpoint: `${base}/register` } : {}),
+          ...(registration === "null-fields" ? { registration_endpoint: null, introspection_endpoint: null } : {}),
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported:
@@ -163,7 +149,7 @@ async function fakeServer(
           });
         const asked = z
           .object({ redirect_uris: z.array(z.string()), grant_types: z.array(z.string()).optional() })
-          .parse(JSON.parse(await body(request)));
+          .parse(JSON.parse(await text(request)));
         if (refused === "refresh-grant" && asked.grant_types?.join() !== "authorization_code")
           return json(response, 400, { error: "invalid_client_metadata" });
         return json(response, 201, {
@@ -173,7 +159,7 @@ async function fakeServer(
         });
       }
       if (request.method === "POST" && path === "/token") {
-        const form = new URLSearchParams(await body(request));
+        const form = new URLSearchParams(await text(request));
         state.tokenClientIds.push(form.get("client_id"));
         state.tokenRequestsWithSecret.push(request.headers.authorization !== undefined || form.has("client_secret"));
         if (form.get("code") !== ACCEPTED_GRANT) return json(response, 400, { error: "invalid_grant" });
@@ -196,68 +182,22 @@ async function fakeServer(
             ? { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` }
             : {},
         );
-      const message = rpcRequest.parse(JSON.parse(await body(request)));
-      if (message.id === undefined) {
-        response.writeHead(202).end();
-        return;
-      }
-      if (message.method === "initialize")
-        return json(response, 200, {
-          jsonrpc: "2.0",
-          id: message.id,
-          result: {
-            protocolVersion: "2025-06-18",
-            capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: "client-metadata-document", version: "1" },
-          },
-        });
-      if (message.method === "tools/list") {
-        state.toolLists++;
-        return json(response, 200, {
-          jsonrpc: "2.0",
-          id: message.id,
-          result: { tools: [{ name: "text_to_speech", description: "speak", inputSchema: { type: "object" } }] },
-        });
-      }
-      return json(response, 200, { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "unknown" } });
+      return answerMcp(response, rpcRequest.parse(JSON.parse(await text(request))), "client-metadata-document", [
+        { name: "text_to_speech", description: "speak", inputSchema: { type: "object" } },
+      ]);
     })().catch((error: unknown) => {
       response.writeHead(500).end(String(error));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
-  base = `http://127.0.0.1:${address.port}`;
+  base = `http://127.0.0.1:${await listenOnLoopback(server)}`;
   return Object.assign(state, {
     url: `${base}/mcp`,
     close: () => new Promise<void>((done) => server.close(() => done())),
   });
 }
 
-function httpConfig(url: string): McpServerConfig {
-  return {
-    id: "client-metadata-document",
-    name: "client_metadata_document",
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
-
-function mapStorage(records: Map<string, McpOAuthRecord>): McpOAuthStorage {
-  return {
-    read: (resource) => records.get(resource) ?? null,
-    write: (resource, record) =>
-      Effect.sync(() => void records.set(resource, mcpOAuthRecordSchema.parse(JSON.parse(JSON.stringify(record))))),
-    clear: (resource) => Effect.sync(() => void records.delete(resource)),
-  };
-}
+const httpConfig = (url: string) =>
+  mcpServerConfig({ id: "client-metadata-document", name: "client_metadata_document", url });
 
 function oauthOn(
   records: Map<string, McpOAuthRecord> | McpOAuthStorage,
@@ -266,7 +206,7 @@ function oauthOn(
   grant = () => ACCEPTED_GRANT,
 ): McpOAuth {
   const oauth: McpOAuth = new McpOAuth({
-    storage: records instanceof Map ? mapStorage(records) : records,
+    storage: records instanceof Map ? parsedOAuthStorage(records) : records,
     openExternal: async (page) => {
       const url = new URL(page);
       server.pageClientIds.push(url.searchParams.get("client_id"));
@@ -290,12 +230,12 @@ function probe(
     accessToken: (resource: string) => oauth.accessToken(resource),
     signIn: (resource: string) => oauth.signIn(resource),
   };
-  return runCauseEffect(testMcpServer({ ...httpConfig(url), headers }, 10_000, undefined, authority, "here"));
+  return runCauseEffect(inspectMcpServer({ ...httpConfig(url), headers }, 10_000, undefined, authority, "here"));
 }
 
 async function runCase(
   name: string,
-  registration: boolean,
+  registration: Registration,
   refused: Refusal = false,
   document = true,
   storedDocument = false,
@@ -328,7 +268,6 @@ async function runCase(
       tokenClientIds: [...server.tokenClientIds],
       tokenRequestsWithSecret: [...server.tokenRequestsWithSecret],
       registrations: server.registrations,
-      toolLists: server.toolLists,
       storedClient: client ? { clientId: client.client_id, redirectUris: client.redirect_uris } : null,
       signedIn: restarted.signedIn(server.url),
       afterRestart,
@@ -439,6 +378,8 @@ async function runTestConnection(
         keysFromPerson: () => Effect.succeed(true),
         requestSignIn: (row) => Effect.sync(() => void agentCards.push(row.id)),
         inAgentTask: setup.inAgentTask ?? false,
+        personReads: true,
+        toolsChecked: () => undefined,
         added: () => Effect.void,
         removed: () => Effect.void,
       }),
@@ -452,13 +393,7 @@ async function runTestConnection(
         toolCount: z.unknown().optional(),
       })
       .parse(JSON.parse(text));
-    const searchCards: string[] = [];
-    const found = await runCauseEffect(
-      searchSignIns(tools, [config], {
-        requestSignIn: (row) => Effect.sync(() => void searchCards.push(row.id)),
-        inAgentTask: false,
-      }),
-    );
+    const found = await runCauseEffect(searchSignIns(tools, [config]));
     const app = await runCauseEffect(
       marketplaceAppStatus(
         tools,
@@ -479,7 +414,7 @@ async function runTestConnection(
         toolCount: agentResult.toolCount,
         signInCards: agentCards.length,
       },
-      search: { statuses: found.map((entry) => entry.status), signInCards: searchCards.length },
+      search: { statuses: found.map((entry) => entry.status) },
       appStatus: z.object({ status: z.unknown() }).parse(JSON.parse(appText)).status,
       pagesOpened: server.pageClientIds.length,
       registrations: server.registrations,
@@ -513,6 +448,7 @@ interface RecordingServer {
 }
 
 const RENEWED_TOKEN = "e2e-renewed-token";
+const ISSUER_PATH = "/ads";
 const ISSUER_PATHS = { page: "/oauth/authorize", token: "/api/token", revoke: "/api/revoke" };
 
 async function recordingServer(registers: boolean): Promise<RecordingServer> {
@@ -521,20 +457,20 @@ async function recordingServer(registers: boolean): Promise<RecordingServer> {
   const server = createServer((request, response) => {
     void (async () => {
       const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-      const text = await body(request);
+      const sent = await text(request);
       const isToken = path === ISSUER_PATHS.token || path === "/token";
       if (request.method !== "POST") return json(response, 404, { error: "not found" });
       if (path === "/register") {
         requests.push("register");
         if (!registers) return json(response, 404, { error: "not found" });
-        const asked = z.object({ redirect_uris: z.array(z.string()) }).parse(JSON.parse(text));
+        const asked = z.object({ redirect_uris: z.array(z.string()) }).parse(JSON.parse(sent));
         return json(response, 201, {
           client_id: REGISTERED_CLIENT,
           token_endpoint_auth_method: "none",
           redirect_uris: asked.redirect_uris,
         });
       }
-      const form = new URLSearchParams(text);
+      const form = new URLSearchParams(sent);
       requests.push(
         [path, form.get("grant_type") ?? form.get("token_type_hint"), form.get("client_secret")]
           .filter((part) => part !== null)
@@ -556,11 +492,8 @@ async function recordingServer(registers: boolean): Promise<RecordingServer> {
       response.writeHead(500).end(String(error));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
   return {
-    origin: `http://127.0.0.1:${address.port}`,
+    origin: `http://127.0.0.1:${await listenOnLoopback(server)}`,
     requests,
     revoked: revoked.promise,
     close: () => new Promise<void>((done) => server.close(() => done())),
@@ -579,17 +512,19 @@ interface HostMetadataSetup {
   signInApp?: boolean;
   registers?: boolean;
   hostStatus?: number;
+  issuerPath?: string;
   metadata?: (issuer: string, other: string) => HostMetadataChange;
 }
 
 async function runHostMetadata(name: string, setup: HostMetadataSetup): Promise<HostMetadataCase> {
   const issuer = await recordingServer(setup.registers ?? false);
   const other = await recordingServer(false);
+  const issuerUrl = `${issuer.origin}${setup.issuerPath ?? ""}`;
   const server = await fakeServer(false, false, false, false, {
-    issuer: issuer.origin,
+    issuer: issuerUrl,
     hostStatus: setup.hostStatus ?? 200,
     hostMetadata: {
-      issuer: issuer.origin,
+      issuer: issuerUrl,
       authorization_endpoint: `${issuer.origin}${ISSUER_PATHS.page}`,
       token_endpoint: `${issuer.origin}${ISSUER_PATHS.token}`,
       revocation_endpoint: `${issuer.origin}${ISSUER_PATHS.revoke}`,
@@ -597,13 +532,13 @@ async function runHostMetadata(name: string, setup: HostMetadataSetup): Promise<
       grant_types_supported: ["authorization_code", "refresh_token"],
       token_endpoint_auth_methods_supported: ["client_secret_post"],
       code_challenge_methods_supported: ["S256"],
-      ...setup.metadata?.(issuer.origin, other.origin),
+      ...setup.metadata?.(issuerUrl, other.origin),
     },
   });
   const records = new Map<string, McpOAuthRecord>();
   const pages: string[] = [];
   const oauth: McpOAuth = new McpOAuth({
-    storage: mapStorage(records),
+    storage: parsedOAuthStorage(records),
     openExternal: async (page) => {
       const url = new URL(page);
       pages.push(`${url.origin === issuer.origin ? "issuer" : url.origin}${url.pathname}`);
@@ -659,24 +594,36 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
   check(appNeeded, appNeeded.offer === "refused", `the offer was ${appNeeded.offer}`);
   check(appNeeded, appNeeded.issuerRequests.length === 0, `the issuer got ${appNeeded.issuerRequests.join()}`);
 
-  const app = await runHostMetadata("host-metadata-saved-sign-in-app", { signInApp: true });
-  check(app, app.attempt.error === null && app.attempt.toolCount === 1, `the sign-in said: ${app.attempt.error}`);
-  check(app, app.pages.join() === `issuer${ISSUER_PATHS.page}`, `the pages were ${app.pages.join()}`);
   const expected = [
     `${ISSUER_PATHS.token} authorization_code e2e-app-secret`,
     `${ISSUER_PATHS.token} refresh_token e2e-app-secret`,
     `${ISSUER_PATHS.revoke} refresh_token e2e-app-secret`,
     `${ISSUER_PATHS.revoke} access_token e2e-app-secret`,
   ];
-  check(app, app.issuerRequests.join() === expected.join(), `the issuer got ${app.issuerRequests.join()}`);
-  check(app, app.renewed === true, "the token was not renewed");
+  const used: HostMetadataCase[] = [];
+  for (const [name, issuerPath] of [
+    ["host-metadata-saved-sign-in-app", ""],
+    ["host-metadata-issuer-with-path", ISSUER_PATH],
+  ] as const) {
+    const app = await runHostMetadata(name, { signInApp: true, issuerPath });
+    check(app, app.attempt.error === null && app.attempt.toolCount === 1, `the sign-in said: ${app.attempt.error}`);
+    check(app, app.pages.join() === `issuer${ISSUER_PATHS.page}`, `the pages were ${app.pages.join()}`);
+    check(app, app.issuerRequests.join() === expected.join(), `the issuer got ${app.issuerRequests.join()}`);
+    check(app, app.renewed === true, "the token was not renewed");
+    used.push(app);
+  }
 
   const ignored: HostMetadataCase[] = [];
-  for (const [name, metadata] of [
+  for (const [name, metadata, issuerPath = ""] of [
     ["host-metadata-other-issuer", (_issuer: string, other: string) => ({ issuer: other })],
     [
       "host-metadata-other-token-address",
       (_issuer: string, other: string) => ({ token_endpoint: `${other}${ISSUER_PATHS.token}` }),
+    ],
+    [
+      "host-metadata-issuer-with-path-other-token-address",
+      (_issuer: string, other: string) => ({ token_endpoint: `${other}${ISSUER_PATHS.token}` }),
+      ISSUER_PATH,
     ],
     [
       "host-metadata-other-sign-in-page",
@@ -691,7 +638,7 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
       (_issuer: string, other: string) => ({ registration_endpoint: `${other}/register` }),
     ],
   ] as const) {
-    const entry = await runHostMetadata(name, { signInApp: true, metadata });
+    const entry = await runHostMetadata(name, { signInApp: true, metadata, issuerPath });
     check(entry, entry.pages.join() === "issuer/authorize", `the pages were ${entry.pages.join()}`);
     check(entry, entry.otherRequests.length === 0, `another server got ${entry.otherRequests.join()}`);
     ignored.push(entry);
@@ -709,7 +656,7 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
     check(entry, entry.renewed === true, "the token was not renewed");
     registered.push(entry);
   }
-  return [appNeeded, app, ...ignored, ...registered];
+  return [appNeeded, ...used, ...ignored, ...registered];
 }
 
 interface UnusableAnswerCase {
@@ -741,18 +688,16 @@ async function runUnusableAnswer(
     if (path === "/mcp" && request.method === "POST") return json(response, initialize.status, initialize.answer);
     return json(response, 404, { message: "No URL available" });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
+  const port = await listenOnLoopback(server);
   let pagesOpened = 0;
   const oauth = new McpOAuth({
-    storage: mapStorage(new Map()),
+    storage: parsedOAuthStorage(new Map()),
     openExternal: async () => void pagesOpened++,
     redirectUrl: REDIRECT_URL,
     signInTimeoutMs: 2_000,
   });
   try {
-    const { error } = await probe(oauth, `http://127.0.0.1:${address.port}/mcp`, headers);
+    const { error } = await probe(oauth, `http://127.0.0.1:${port}/mcp`, headers);
     const entry: UnusableAnswerCase = { name, error, pagesOpened, requests, failures: [] };
     check(entry, error === expected, `the sign-in said: ${error}`);
     check(entry, pagesOpened === 0, `the sign-in opened ${pagesOpened} pages`);
@@ -790,10 +735,10 @@ function checkTestConnection(entry: TestConnectionCase, expected: { here: string
   check(entry, here?.error === expected.here, `Test connection said: ${here?.error}`);
   check(entry, host?.error === expected.host, `Test connection on the host said: ${host?.error}`);
   check(entry, entry.agentTest.status === expected.status, `test_mcp_server said ${entry.agentTest.status}`);
-  check(entry, entry.search.statuses.join() === expected.status, `the tool search said ${entry.search.statuses}`);
+  const searched = expected.status === "needs_sign_in" ? "check_service" : expected.status;
+  check(entry, entry.search.statuses.join() === searched, `the tool search said ${entry.search.statuses}`);
   const cards = expected.status === "needs_sign_in" ? 1 : 0;
   check(entry, entry.agentTest.signInCards === cards, `test_mcp_server posted ${entry.agentTest.signInCards} cards`);
-  check(entry, entry.search.signInCards === cards, `the tool search posted ${entry.search.signInCards} cards`);
   check(entry, entry.pagesOpened === 0, "a test opened a sign-in page");
   check(entry, entry.registrations === 0, `a test registered ${entry.registrations} times`);
 }
@@ -1076,6 +1021,18 @@ async function main(): Promise<void> {
     );
     report.cases.push(port);
 
+    const nullFields = await runCase("null-metadata-fields", "null-fields");
+    check(nullFields, nullFields.attempts[0]?.error === null, `the sign-in failed: ${nullFields.attempts[0]?.error}`);
+    check(nullFields, nullFields.attempts[0]?.toolCount === 1, "the tools were not listed after the sign-in");
+    check(
+      nullFields,
+      nullFields.pageClientIds.join() === CLIENT_METADATA_URL,
+      `the pages named ${nullFields.pageClientIds.join()}`,
+    );
+    check(nullFields, nullFields.afterRestart?.error === null, `after a restart: ${nullFields.afterRestart?.error}`);
+    check(nullFields, nullFields.signedIn, "no token is stored after the sign-in");
+    report.cases.push(nullFields);
+
     const both = await runCase("registration-preferred", true);
     check(both, both.attempts[0]?.error === null, `the sign-in failed: ${both.attempts[0]?.error}`);
     check(both, both.registrations === 1, `the sign-in registered ${both.registrations} times`);
@@ -1236,8 +1193,7 @@ async function main(): Promise<void> {
     );
     check(failed, failed.agentTest.toolCount === 1, `test_mcp_server listed ${failed.agentTest.toolCount} tools`);
     check(failed, failed.agentTest.signInCards === 1, `test_mcp_server posted ${failed.agentTest.signInCards} cards`);
-    check(failed, failed.search.statuses.join() === "needs_sign_in", `the tool search said ${failed.search.statuses}`);
-    check(failed, failed.search.signInCards === 1, `the tool search posted ${failed.search.signInCards} cards`);
+    check(failed, failed.search.statuses.join() === "check_service", `the tool search said ${failed.search.statuses}`);
     check(failed, failed.appStatus === "needs_sign_in", `the Marketplace app status said ${failed.appStatus}`);
     report.cases.push(failed);
 

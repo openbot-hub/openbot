@@ -13,6 +13,7 @@ import { useThreadWaits } from "@/features/workspace/components/use-live-workspa
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { loadNewestTaskConversation } from "@/features/workspace/model/task-cache";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { InlineAction } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 import {
@@ -22,8 +23,7 @@ import {
   CalendarX2,
   CirclePause,
   CircleX,
-  Clock3,
-  LoaderCircle,
+  Clock,
   type OpenBotIcon,
   TriangleAlert,
 } from "@/shared/ui/icons";
@@ -34,16 +34,15 @@ import {
   ExpandChevron,
   useActivityColors,
 } from "./chat-activity-line";
-import { ChatFoldItem, ChatFoldPanel, useChatFold } from "./chat-fold";
+import { ChatFoldPanel, useChatFold } from "./chat-fold";
 import { ChatMarkdown } from "./chat-markdown";
 import { Spinner } from "./chat-subagents";
 
-const ROUTINE_MARKER_ICONS: Record<RoutineMarkerEvent, OpenBotIcon> = {
+const ROUTINE_MARKER_ICONS: Record<Exclude<RoutineMarkerEvent, "running">, OpenBotIcon> = {
   created: CalendarPlus,
   updated: CalendarClock,
   deleted: CalendarX2,
-  queued: Clock3,
-  running: LoaderCircle,
+  queued: Clock,
   "needs-attention": TriangleAlert,
   succeeded: CalendarCheck,
   failed: CircleX,
@@ -67,8 +66,7 @@ export function routineGroupKind(state: RoutineGroupsState, group: RoutineRunGro
   return routineGroupOpen(state, group.id) ? `routine-run-group:${group.runs.length}` : "routine-run-group";
 }
 
-function markerColor(event: RoutineMarkerEvent, colors: ActivityColors) {
-  if (event === "running") return colors.running;
+function markerColor(event: Exclude<RoutineMarkerEvent, "running">, colors: ActivityColors) {
   if (event === "failed" || event === "needs-attention") return colors.danger;
   return colors.muted;
 }
@@ -124,9 +122,9 @@ export function RoutineMarkerRow({ message }: { message: RoutineMarker }) {
       {line}
       <ChatFoldPanel open={open} className="gap-2 ps-5 pe-1 pt-1">
         {answers.map((answer) => (
-          <ChatFoldItem key={answer.id}>
+          <DisclosureItem key={answer.id}>
             <ChatMarkdown body={answer.body} color={colors.name} compact finished agentReply />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>
@@ -285,7 +283,7 @@ function RoutineRunRow({
         className={keepsActions ? "gap-1 ps-6 pe-1 pb-1" : "gap-1 ps-6 pe-1"}
       >
         {details ? (
-          <ChatFoldItem>
+          <DisclosureItem>
             <View className="gap-1">
               <Typography.Paragraph type="body-xs" numberOfLines={3} style={{ color: colors.muted }}>
                 {details.instruction.replace(/\s+/gu, " ").trim()}
@@ -299,9 +297,9 @@ function RoutineRunRow({
                 <ChatMarkdown body={cleanAgentMessageText(answer)} color={colors.name} compact finished agentReply />
               ) : null}
             </View>
-          </ChatFoldItem>
+          </DisclosureItem>
         ) : null}
-        {canOpen && !keepsActions ? <ChatFoldItem index={1}>{actions}</ChatFoldItem> : null}
+        {canOpen && !keepsActions ? <DisclosureItem index={1}>{actions}</DisclosureItem> : null}
       </ChatFoldPanel>
       {keepsActions ? <View className="ps-6 pe-1">{actions}</View> : null}
     </View>
@@ -350,9 +348,9 @@ export function RoutineRunGroupRow({ group }: { group: RoutineRunGroup }) {
       />
       <ChatFoldPanel open={open} className="ps-5">
         {group.runs.map((run, index) => (
-          <ChatFoldItem key={run.id} index={index}>
+          <DisclosureItem key={run.id} index={index}>
             <RoutineMarkerRow message={run} />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>

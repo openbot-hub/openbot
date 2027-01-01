@@ -8,12 +8,8 @@ import { createServer as createTcpServer } from "node:net";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { PeerCertificate } from "node:tls";
-import type {
-  RemoteDesktopDisplay,
-  RemoteDesktopIceServer,
-  RemoteDesktopSetupStatus,
-  RemoteDesktopTestStatus,
-} from "@openbot/contracts/ipc";
+import type { RemoteDesktopDisplay, RemoteDesktopSetupStatus, RemoteDesktopTestStatus } from "@openbot/contracts/ipc";
+import type { IceServer } from "@openbot/contracts/signal-protocol/messages";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -24,6 +20,7 @@ import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { forwardDiagnosticLines, stopRemoteProcess } from "./remote-diagnostics";
+import { windowsAsciiFolder } from "./windows-ascii-folder";
 import { windowsShortPath } from "./windows-short-path";
 
 export class SunshineApiError extends Schema.TaggedError<SunshineApiError>()("SunshineApiError", {
@@ -58,11 +55,15 @@ const SUNSHINE_BASE_PORT_STEP = SUNSHINE_PORT_FAMILY_SPAN + 5;
 const SUNSHINE_BASE_PORT_CEILING = 65_535 - SUNSHINE_PORT_FAMILY_MAX_OFFSET;
 const SUNSHINE_ALLOCATION_ATTEMPTS = 64;
 const READINESS_ATTEMPT_TIMEOUT_MS = 5_000;
+const READINESS_TIMEOUT_MS = 20_000;
 const SUNSHINE_START_ATTEMPTS = 3;
 const MOONLIGHT_WEBRTC_RANGE_SIZE = 32;
 const MOONLIGHT_WEBRTC_RANGE_START = 40_000;
 const SUNSHINE_SCREEN_CAPTURE_DENIED = "No screen capture permission";
 const SUNSHINE_WINDOWS_CAPTURE_DENIED = "DuplicateOutput() test failed [0x80070005]";
+const SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE = "Failed to locate an output device";
+const SUNSHINE_CREATING_ENCODER = "Creating encoder [";
+const SUNSHINE_TRYING_ENCODER = "Trying encoder [";
 
 function createOutputPhraseWatcher(phrase: string): (message: string) => boolean {
   let printed = "";
@@ -74,12 +75,24 @@ function createOutputPhraseWatcher(phrase: string): (message: string) => boolean
   };
 }
 
-function sunshineHttpPortForBase(basePort: number): number {
-  return basePort;
-}
-
-function sunshineHttpsPortForBase(basePort: number): number {
-  return basePort + 1;
+function createWindowsCaptureRefusalWatcher(): (message: string) => boolean {
+  let denied = false;
+  let printed = "";
+  return (message) => {
+    printed = `${printed}${message}`;
+    if (!denied) {
+      const deniedAt = printed.indexOf(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      if (deniedAt < 0) {
+        printed = printed.slice(-SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+        return false;
+      }
+      denied = true;
+      printed = printed.slice(deniedAt + SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+    }
+    const refused = printed.includes(SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE);
+    printed = printed.slice(-SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE.length);
+    return refused;
+  };
 }
 
 function sunshinePortFamilyForBase(basePort: number): { min: number; max: number } {
@@ -299,6 +312,22 @@ const sunshinePairingsSchema = Schema.Struct({
 });
 const endpointSchema = Schema.Struct({ port: Schema.Int });
 
+const decodeLocalAddressEffect = Schema.decodeUnknownEffect(localAddressSchema);
+const decodeLocalAddressResult = Schema.decodeUnknownResult(localAddressSchema);
+const decodeMoonlightHosts = Schema.decodeUnknownEffect(moonlightHostsSchema);
+const decodeMoonlightCreatedHost = Schema.decodeUnknownEffect(moonlightCreatedHostSchema);
+const decodeMoonlightHostDetail = Schema.decodeUnknownEffect(moonlightHostDetailSchema);
+const decodeMoonlightApps = Schema.decodeUnknownEffect(moonlightAppsSchema);
+const decodeMoonlightRole = Schema.decodeUnknownEffect(moonlightRoleSchema);
+const decodeMoonlightPairMessage = Schema.decodeUnknownEffect(moonlightPairMessageSchema);
+const decodeSunshineSetup = Schema.decodeUnknownEffect(sunshineSetupSchema);
+const decodeSunshineTest = Schema.decodeUnknownEffect(sunshineTestSchema);
+const decodeSunshineDisplays = Schema.decodeUnknownEffect(sunshineDisplaysSchema);
+const decodeSunshinePairings = Schema.decodeUnknownEffect(sunshinePairingsSchema);
+const decodeEndpoint = Schema.decodeUnknownEffect(endpointSchema);
+
+type JsonEffectDecoder<T> = (input: unknown) => Effect.Effect<T, Schema.SchemaError>;
+
 interface MoonlightRequestInit {
   method?: "GET" | "POST" | "DELETE";
   body?: string;
@@ -323,13 +352,14 @@ interface SunshineMoonlightRuntimeOptions {
   credentials: { username: string; password: string };
   getDisplays: () => RemoteDesktopDisplay[];
   getDisplayScreenOrigin?: ((displayId: string) => { x: number; y: number } | undefined) | undefined;
-  getIceServers: () => Effect.Effect<RemoteDesktopIceServer[], RemoteDesktopOperationError>;
+  getIceServers: () => Effect.Effect<IceServer[], RemoteDesktopOperationError>;
   spawnProcess?: RemoteRuntimeSpawn;
   onDiagnostic?: ((source: "sunshine" | "moonlight", message: string) => void) | undefined;
   onExit?: (source: "sunshine" | "moonlight") => void;
   allocateSunshineBasePort?: () => Effect.Effect<number, RemoteDesktopOperationError>;
   allocateMoonlightPort?: () => Effect.Effect<number, RemoteDesktopOperationError>;
   allocateWebRtcPortRange?: () => Effect.Effect<MoonlightWebRtcPortRange, RemoteDesktopOperationError>;
+  readinessTimeoutMs?: number;
 }
 
 export class SunshineMoonlightRuntime {
@@ -343,6 +373,7 @@ export class SunshineMoonlightRuntime {
   #state: SunshineMoonlightRuntimeState | null = null;
   #screenCaptureDenied = false;
   #windowsCaptureDenied = false;
+  #hardwareEncoderProbeStarted = false;
   readonly #moonlightHeader = `X-OpenBot-Remote-${randomBytes(32).toString("hex")}`;
   #selectedDisplayId: string | null = null;
   #softwareEncoder = false;
@@ -359,28 +390,12 @@ export class SunshineMoonlightRuntime {
     this.#spawn = options.spawnProcess ?? nodeSpawn;
   }
 
-  get sunshineBasePort(): number | null {
+  get sunshineHttpPort(): number | null {
     return this.#sunshineBasePort;
   }
 
-  get sunshineHttpPort(): number | null {
-    return this.#sunshineBasePort === null ? null : sunshineHttpPortForBase(this.#sunshineBasePort);
-  }
-
   get sunshineHttpsPort(): number | null {
-    return this.#sunshineBasePort === null ? null : sunshineHttpsPortForBase(this.#sunshineBasePort);
-  }
-
-  get moonlightPort(): number | null {
-    return this.#moonlightPort;
-  }
-
-  get webRtcPortRange(): MoonlightWebRtcPortRange | null {
-    return this.#webRtcRange ? { ...this.#webRtcRange } : null;
-  }
-
-  get state(): SunshineMoonlightRuntimeState | null {
-    return this.#state ? { ...this.#state } : null;
+    return this.#sunshineBasePort === null ? null : this.#sunshineBasePort + 1;
   }
 
   screenCaptureDenied(): boolean {
@@ -413,7 +428,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/setup",
       this.#options.credentials,
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
-      sunshineSetupSchema,
+      decodeSunshineSetup,
     );
   }).bind(this);
 
@@ -436,7 +451,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/test",
       this.#options.credentials,
       certificate,
-      sunshineTestSchema,
+      decodeSunshineTest,
     );
   }).bind(this);
 
@@ -462,13 +477,19 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     if (!this.canSwitchToSoftwareEncoder()) return;
-    const until = String(Date.now() + SOFTWARE_ENCODER_MS);
-    yield* desktopCall(() => writeFile(this.#softwareEncoderMarker(), until, { mode: 0o600 }));
-    this.#options.onDiagnostic?.(
-      "sunshine",
+    yield* this.#persistSoftwareEncoderEffect(
       "OpenBot: no picture reached the viewer with the hardware encoder. Sunshine uses the software encoder for 7 days from its next start.\n",
     );
   }).bind(this);
+
+  readonly #persistSoftwareEncoderEffect = Effect.fn("SunshineMoonlightRuntime.persistSoftwareEncoder")(function* (
+    this: SunshineMoonlightRuntime,
+    diagnostic: string,
+  ): Effect.fn.Return<void, RemoteDesktopOperationError> {
+    const until = String(Date.now() + SOFTWARE_ENCODER_MS);
+    yield* desktopCall(() => writeFile(this.#softwareEncoderMarker(), until, { mode: 0o600 }));
+    this.#options.onDiagnostic?.("sunshine", diagnostic);
+  });
 
   readonly #softwareEncoderActiveEffect = Effect.fn("SunshineMoonlightRuntime.softwareEncoderActive")(function* (
     this: SunshineMoonlightRuntime,
@@ -598,6 +619,7 @@ export class SunshineMoonlightRuntime {
             headers: { [this.#moonlightHeader]: moonlightSlotUser(1) },
           },
           this.#moonlight,
+          this.#options.readinessTimeoutMs,
         ).pipe(Effect.mapError(this.#failStart("moonlight")));
         this.#options.onDiagnostic?.("moonlight", "OpenBot: Moonlight Web is ready.\n");
         const paired = yield* this.#bootstrapMoonlightEffect(moonlightPort).pipe(
@@ -647,11 +669,13 @@ export class SunshineMoonlightRuntime {
 
   readonly #writeSunshineConfigEffect = Effect.fn("SunshineMoonlightRuntime.writeSunshineConfig")(function* (
     this: SunshineMoonlightRuntime,
+    forceSoftwareEncoder = false,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     const basePort = this.#sunshineBasePort;
     if (basePort === null) return yield* desktopFailure(new Error("Sunshine ports have not been allocated yet."));
-    const directory = windowsShortPath(this.#options.stateDirectory);
-    this.#softwareEncoder = this.#options.platform === "win32" && (yield* this.#softwareEncoderActiveEffect());
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
+    this.#softwareEncoder =
+      this.#options.platform === "win32" && (forceSoftwareEncoder || (yield* this.#softwareEncoderActiveEffect()));
     const values = [
       "sunshine_name = OpenBot Remote Desktop",
       `port = ${basePort}`,
@@ -768,24 +792,59 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     let lastError: unknown;
-    for (let attempt = 0; attempt < SUNSHINE_START_ATTEMPTS; attempt += 1) {
-      yield* desktopSync(() => this.#throwIfStopRequested());
-      const result = yield* Effect.result(this.#startSunshineOnceEffect());
-      if (Result.isSuccess(result)) return;
-      lastError = result.failure.cause;
-      const sunshine = this.#sunshine;
-      if (sunshine) {
-        yield* stopRemoteProcess(sunshine).pipe(Effect.catch(() => Effect.void));
-        this.#sunshine = null;
+    let forceSoftwareEncoder = false;
+    let succeeded = false;
+    yield* Effect.gen({ self: this }, function* () {
+      for (let attempt = 0; attempt < SUNSHINE_START_ATTEMPTS; attempt += 1) {
+        yield* desktopSync(() => this.#throwIfStopRequested());
+        const result = yield* Effect.result(this.#startSunshineOnceEffect());
+        if (Result.isSuccess(result)) {
+          if (forceSoftwareEncoder) {
+            yield* this.#persistSoftwareEncoderEffect(
+              "OpenBot: Sunshine did not start with the hardware encoder. Sunshine uses the software encoder for 7 days.\n",
+            ).pipe(
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => {
+                  const message = cause instanceof Error ? cause.message : String(cause);
+                  this.#options.onDiagnostic?.("sunshine", `OpenBot: the encoder choice was not saved: ${message}\n`);
+                }),
+              ),
+            );
+          }
+          succeeded = true;
+          return;
+        }
+        lastError = result.failure.cause;
+        const sunshine = this.#sunshine;
+        const hung = sunshine !== null && !childEnded(sunshine);
+        if (sunshine) {
+          yield* stopRemoteProcess(sunshine).pipe(Effect.catch(() => Effect.void));
+          this.#sunshine = null;
+        }
+        yield* desktopSync(() => this.#throwIfStopRequested());
+        if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;
+        const nextIsFinalAttempt = attempt + 2 === SUNSHINE_START_ATTEMPTS;
+        if (
+          sunshine !== null &&
+          this.canSwitchToSoftwareEncoder() &&
+          (hung || this.#hardwareEncoderProbeStarted || nextIsFinalAttempt)
+        ) {
+          forceSoftwareEncoder = true;
+        }
+        if (this.#ownsSunshineAllocation && this.#sunshineBasePort !== null) {
+          releaseSunshineBasePort(this.#sunshineBasePort);
+          this.#sunshineBasePort = yield* allocateSunshineBasePort();
+        }
+        yield* this.#writeSunshineConfigEffect(forceSoftwareEncoder);
       }
-      if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;
-      if (this.#ownsSunshineAllocation && this.#sunshineBasePort !== null) {
-        releaseSunshineBasePort(this.#sunshineBasePort);
-        this.#sunshineBasePort = yield* allocateSunshineBasePort();
-      }
-      yield* this.#writeSunshineConfigEffect();
-    }
-    return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNotStarted"), { cause: lastError }));
+      return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNotStarted"), { cause: lastError }));
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!succeeded && forceSoftwareEncoder) this.#softwareEncoder = false;
+        }),
+      ),
+    );
   });
 
   readonly #startSunshineOnceEffect = Effect.fn("SunshineMoonlightRuntime.startSunshineOnce")(function* (
@@ -793,9 +852,11 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     this.#screenCaptureDenied = false;
     this.#windowsCaptureDenied = false;
+    this.#hardwareEncoderProbeStarted = false;
     const executable = windowsShortPath(this.#options.paths.sunshine);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#sunshine = yield* desktopSync(() =>
-      this.#spawn(executable, [join(windowsShortPath(this.#options.stateDirectory), "sunshine.conf")], {
+      this.#spawn(executable, [join(directory, "sunshine.conf")], {
         cwd: dirname(executable),
         env: {
           ...process.env,
@@ -814,6 +875,7 @@ export class SunshineMoonlightRuntime {
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
       this.#sunshine,
       () => this.#windowsCaptureDenied,
+      this.#options.readinessTimeoutMs,
     );
   });
 
@@ -853,7 +915,7 @@ export class SunshineMoonlightRuntime {
     const endpoint = yield* Effect.gen(function* () {
       const text = yield* desktopCall(() => readFile(endpointPath, "utf8"));
       const data = yield* desktopSync(() => JSON.parse(text));
-      return yield* Schema.decodeUnknownEffect(endpointSchema)(data);
+      return yield* decodeEndpoint(data);
     }).pipe(Effect.catch(() => Effect.succeed(null)));
     const endpointChanged = endpoint?.port !== (yield* desktopSync(() => this.#requireSunshineHttpPort()));
     const hostIds: number[] = [];
@@ -862,7 +924,7 @@ export class SunshineMoonlightRuntime {
       const hosts = (yield* moonlightJsonEffect(
         baseUrl,
         "/api/hosts",
-        moonlightHostsSchema,
+        decodeMoonlightHosts,
         this.#moonlightHeader,
         {},
         user,
@@ -892,7 +954,7 @@ export class SunshineMoonlightRuntime {
         const created = yield* moonlightJsonEffect(
           baseUrl,
           "/api/host",
-          moonlightCreatedHostSchema,
+          decodeMoonlightCreatedHost,
           this.#moonlightHeader,
           {
             method: "POST",
@@ -920,7 +982,7 @@ export class SunshineMoonlightRuntime {
     const apps = (yield* moonlightJsonEffect(
       baseUrl,
       `/api/apps?host_id=${hostId}`,
-      moonlightAppsSchema,
+      decodeMoonlightApps,
       this.#moonlightHeader,
       {},
       moonlightSlotUser(1),
@@ -943,7 +1005,7 @@ export class SunshineMoonlightRuntime {
     const savedPort = yield* moonlightJsonEffect(
       baseUrl,
       `/api/host?host_id=${hostId}`,
-      moonlightHostDetailSchema,
+      decodeMoonlightHostDetail,
       this.#moonlightHeader,
       {},
       user,
@@ -969,7 +1031,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/displays",
       this.#options.credentials,
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
-      sunshineDisplaysSchema,
+      decodeSunshineDisplays,
     );
     const local = this.#options.getDisplays();
     const displays = native.displays.flatMap((display, index) => {
@@ -991,7 +1053,7 @@ export class SunshineMoonlightRuntime {
         },
       ];
     });
-    return yield* desktopCall(() => (displays.length === 0 ? structuredClone(local) : displays));
+    return displays.length === 0 ? structuredClone(local) : displays;
   });
 
   readonly #waitForPairingRequestEffect = Effect.fn("SunshineMoonlightRuntime.waitForPairingRequest")(function* (
@@ -1004,7 +1066,7 @@ export class SunshineMoonlightRuntime {
         "/api/pin",
         this.#options.credentials,
         join(this.#options.stateDirectory, "sunshine-cert.pem"),
-        sunshinePairingsSchema,
+        decodeSunshinePairings,
       );
       const matches = pending.pairings.filter(
         (pairing) =>
@@ -1013,7 +1075,7 @@ export class SunshineMoonlightRuntime {
       const [match, ...others] = matches;
       if (others.length > 0)
         return yield* desktopFailure(new Error(sourceText("error.backend.sunshineAmbiguousPairing")));
-      if (match) return yield* desktopCall(() => match.id);
+      if (match) return match.id;
       yield* Effect.sleep(200);
     }
     return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNoPairingRequest")));
@@ -1058,9 +1120,7 @@ export class SunshineMoonlightRuntime {
               buffer = buffer.slice(newline + 1);
               if (!line) continue;
               const json = yield* desktopSync(() => JSON.parse(line));
-              const message = yield* Schema.decodeUnknownEffect(moonlightPairMessageSchema)(json).pipe(
-                Effect.mapError(desktopFailure),
-              );
+              const message = yield* decodeMoonlightPairMessage(json).pipe(Effect.mapError(desktopFailure));
               if (typeof message === "object" && "Pin" in message) {
                 this.#options.onDiagnostic?.("moonlight", "OpenBot: received local pairing PIN.\n");
                 const pairingId = yield* this.#waitForPairingRequestEffect();
@@ -1098,7 +1158,7 @@ export class SunshineMoonlightRuntime {
       const { role } = yield* moonlightJsonEffect(
         baseUrl,
         "/api/role",
-        moonlightRoleSchema,
+        decodeMoonlightRole,
         this.#moonlightHeader,
         {},
         user,
@@ -1113,8 +1173,8 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<string, RemoteDesktopOperationError> {
     if (this.#iceServer) {
-      const address = Schema.decodeUnknownResult(localAddressSchema)(this.#iceServer.address());
-      if (Result.isSuccess(address)) return yield* desktopCall(() => `http://127.0.0.1:${address.success.port}/ice`);
+      const address = decodeLocalAddressResult(this.#iceServer.address());
+      if (Result.isSuccess(address)) return `http://127.0.0.1:${address.success.port}/ice`;
     }
     this.#iceToken = randomBytes(32).toString("base64url");
     let retained = false;
@@ -1170,12 +1230,17 @@ export class SunshineMoonlightRuntime {
   #pipeDiagnostics(process: ChildProcess, source: "sunshine" | "moonlight"): void {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
-      const saidWindowsCaptureDenied = createOutputPhraseWatcher(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
+      const saidCreatingEncoder = createOutputPhraseWatcher(SUNSHINE_CREATING_ENCODER);
+      const saidTryingEncoder = createOutputPhraseWatcher(SUNSHINE_TRYING_ENCODER);
       stream?.on("data", (chunk) => {
-        if (source !== "sunshine") return;
+        if (source !== "sunshine" || this.#sunshine !== process) return;
         const text = chunk.toString("utf8");
         if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
-        if (saidWindowsCaptureDenied(text)) this.#windowsCaptureDenied = true;
+        if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
+        if (!this.#softwareEncoder && (saidCreatingEncoder(text) || saidTryingEncoder(text))) {
+          this.#hardwareEncoderProbeStarted = true;
+        }
       });
       forwardDiagnosticLines(stream, (text) =>
         this.#options.onDiagnostic?.(source, text.replaceAll(this.#moonlightHeader, "[REDACTED]")),
@@ -1187,14 +1252,14 @@ export class SunshineMoonlightRuntime {
 const moonlightJsonEffect = Effect.fn("RemoteDesktop.moonlightJson")(function* <T>(
   baseUrl: string,
   path: string,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
   authHeader: string,
-  init: MoonlightRequestInit = {},
-  user = moonlightSlotUser(1),
+  init: MoonlightRequestInit,
+  user: string,
 ) {
   return yield* Effect.acquireUseRelease(
     moonlightHttpResponseEffect(baseUrl, path, init, user, authHeader),
-    (response) => readJsonResponseEffect(response, schema, true),
+    (response) => readJsonResponseEffect(response, decode, true),
     (response) =>
       Effect.sync(() => {
         response.destroy();
@@ -1274,7 +1339,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
   path: string,
   credentials: { username: string; password: string },
   certificatePath: string,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
 ) {
   const tls = yield* sunshineTlsOptionsEffect(certificatePath);
   return yield* Effect.acquireUseRelease(
@@ -1290,7 +1355,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
       Effect.gen(function* () {
         if (!response.statusCode || response.statusCode >= 300)
           return yield* desktopFailure(new SunshineApiError(response.statusCode ?? 0));
-        return yield* readJsonResponseEffect(response, schema, false);
+        return yield* readJsonResponseEffect(response, decode, false);
       }),
     (response) =>
       Effect.sync(() => {
@@ -1301,7 +1366,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
 
 const readJsonResponseEffect = Effect.fn("RemoteDesktop.readJsonResponse")(function* <T>(
   response: IncomingMessage,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
   firstLine: boolean,
 ) {
   const iterator = response[Symbol.asyncIterator]();
@@ -1323,7 +1388,7 @@ const readJsonResponseEffect = Effect.fn("RemoteDesktop.readJsonResponse")(funct
   if (firstLine && !buffer.trim())
     return yield* desktopFailure(new Error(sourceText("error.backend.moonlightEmptyResponse")));
   const json = yield* desktopSync(() => JSON.parse(buffer));
-  return yield* Schema.decodeUnknownEffect(schema)(json).pipe(Effect.mapError(desktopFailure));
+  return yield* decode(json).pipe(Effect.mapError(desktopFailure));
 });
 
 const requestStreamEffect = Effect.fn("RemoteDesktop.requestStream")(
@@ -1371,13 +1436,16 @@ function childEnded(child: WatchedChild | null | undefined): boolean {
   return child !== null && child !== undefined && (child.exitCode !== null || child.signalCode !== null);
 }
 
+const READINESS_CHECK_MS = 40;
+
 const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
   port: number,
   certificatePath: string,
   child?: WatchedChild | null,
   captureDenied: () => boolean = () => false,
+  timeoutMs?: number,
 ) {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + normalizeReadinessTimeout(timeoutMs);
   let lastError: unknown;
   while (Date.now() < deadline) {
     if (captureDenied()) return yield* desktopFailure(new Error(sourceText("error.remote.windowsCaptureDenied")));
@@ -1408,7 +1476,7 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
     );
     if (Result.isSuccess(ready)) return;
     lastError = ready.failure.cause;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   const message =
     lastError instanceof Error
@@ -1435,8 +1503,9 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
   url: string,
   init: RequestInit,
   child?: WatchedChild | null,
+  timeoutMs?: number,
 ) {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + normalizeReadinessTimeout(timeoutMs);
   while (Date.now() < deadline) {
     if (childEnded(child))
       return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebExited", { url })));
@@ -1455,10 +1524,14 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
       ),
     );
     if (Result.isSuccess(ready) && ready.success) return;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebNotReady")));
 });
+
+function normalizeReadinessTimeout(timeoutMs: number | undefined): number {
+  return timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : READINESS_TIMEOUT_MS;
+}
 
 function readinessAttemptTimeout(deadline: number): number {
   return Math.max(1, Math.min(READINESS_ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
@@ -1468,7 +1541,7 @@ const reservePort = Effect.fn("RemoteDesktop.reservePort")(() =>
   Effect.acquireUseRelease(
     listenTcpEffect(0),
     (server) =>
-      Schema.decodeUnknownEffect(localAddressSchema)(server.address()).pipe(
+      decodeLocalAddressEffect(server.address()).pipe(
         Effect.map((address) => address.port),
         Effect.mapError(desktopFailure),
       ),

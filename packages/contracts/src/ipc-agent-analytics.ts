@@ -35,6 +35,7 @@ export interface AnalyticsModel extends AnalyticsTotals {
   share: number;
 }
 export const WORKFLOWS_USAGE_ID = "openbot:workflows";
+export const GLIDE_USAGE_ID = "openbot:glide";
 
 export interface AnalyticsAgent extends AnalyticsTotals {
   agentId: string;
@@ -277,7 +278,9 @@ export function decodeOptionalAgentAnalytics(value: unknown): AgentAnalytics | n
   return value === null ? null : decodeAgentAnalytics(value);
 }
 
-export function assertAnalyticsScope(result: AgentAnalytics, input: AgentAnalyticsInput): AgentAnalytics {
+type AnalyticsScope = { [Field in keyof AgentAnalyticsInput]?: AgentAnalyticsInput[Field] | undefined };
+
+export function assertAnalyticsScope<Report extends AnalyticsScope>(result: Report, input: AnalyticsScope): Report {
   if (
     result.agentId !== input.agentId ||
     result.startDate !== input.startDate ||

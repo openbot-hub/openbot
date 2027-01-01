@@ -205,6 +205,18 @@ function agentLiveActivityLayout(
       {content}
     </Link>
   );
+  const compactAvatar = (leading: number) => (
+    <HStack modifiers={[padding({ leading }), widgetURL(props.tapUrl)]}>
+      {agents.length > 0 ? photos(20) : islandAvatar(22)}
+    </HStack>
+  );
+  const compactText = (leading: number, trailing: number) => (
+    <HStack modifiers={[padding({ leading, trailing })]}>
+      <Text modifiers={[font({ size: 15, weight: "semibold" }), foregroundStyle(islandTint), lineLimit(1)]}>
+        {stale ? "…" : props.compact}
+      </Text>
+    </HStack>
+  );
   return {
     banner: (
       <VStack
@@ -267,18 +279,10 @@ function agentLiveActivityLayout(
         )}
       </VStack>
     ),
-    compactLeading: (
-      <HStack modifiers={[padding({ leading: 6 }), widgetURL(props.tapUrl)]}>
-        {agents.length > 0 ? photos(20) : islandAvatar(22)}
-      </HStack>
-    ),
-    compactTrailing: (
-      <HStack modifiers={[padding({ trailing: 6 })]}>
-        <Text modifiers={[font({ size: 15, weight: "semibold" }), foregroundStyle(islandTint), lineLimit(1)]}>
-          {stale ? "…" : props.compact}
-        </Text>
-      </HStack>
-    ),
+    compactLeading: compactAvatar(6),
+    narrowCompactLeading: compactAvatar(0),
+    compactTrailing: compactText(0, 6),
+    narrowCompactTrailing: compactText(3, 3),
     minimal: <HStack modifiers={[widgetURL(props.tapUrl)]}>{islandAvatar(22)}</HStack>,
     expandedLeading: (
       <HStack modifiers={[padding({ leading: 8, top: 6 })]}>
@@ -392,7 +396,7 @@ function toInstance(
     startedAt,
     isActive: () => activeIds()?.has(activity.getId()) ?? true,
     update: (props, staleDate) => activity.update(props, staleDate),
-    end: (dismissalPolicy) => activity.end(dismissalPolicy),
+    end: () => activity.end("immediate"),
     watchPushToken(receive) {
       let stopped = false;
       const subscription = activity.addPushTokenListener((event: PushTokenEvent) => receive(event.pushToken));

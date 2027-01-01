@@ -10,11 +10,12 @@ import {
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect, Option, Schema, Semaphore } from "effect";
+import { earliest } from "./earliest";
 import { runApiEffect } from "./effect-runtime";
 import { HOST_AUTH_PUSH_TABLE, HostAuthPush, hostAuthPushOn } from "./host-auth-push";
 import { hostCopySinkName } from "./host-copy-sink-shard";
 import { sameHash } from "./host-credential-cache";
-import { hostD1WriteTruth, resolveHostD1Truth, withHostD1Truth } from "./host-d1";
+import { hostD1WriteTruth, noteSettledHostD1, resolveHostD1Truth, withHostD1Truth } from "./host-d1";
 import {
   announceHostPresence,
   HOST_LIVE_CREDENTIAL_HEADER,
@@ -42,6 +43,7 @@ import {
   type HostTruthEnded,
   type HostTruthEndInput,
   type HostTruthExpected,
+  type HostTruthHostMembershipAnswer,
   type HostTruthHostSessionsAnswer,
   type HostTruthMembersAnswer,
   type HostTruthMembershipAnswer,
@@ -100,7 +102,7 @@ export interface HostStateSession {
   signal_home: string | null;
 }
 
-export interface HostStateListing {
+interface HostStateListing {
   key_handovers: string;
   owner_licenses: string;
   custom_member_limit: number | null;
@@ -166,8 +168,11 @@ const MARK_ONLINE = "DELETE FROM host_presence WHERE slot = 1";
 
 const GENERATION = "SELECT generation FROM host_state WHERE slot = 1";
 
-const INVALIDATE = `INSERT INTO host_state(slot, generation) VALUES (1, 1)
-ON CONFLICT(slot) DO UPDATE SET generation = host_state.generation + 1
+const SEED_GENERATION = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
+ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation, excluded.generation)`;
+
+const INVALIDATE = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
+ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation + 1, excluded.generation)
 RETURNING generation`;
 
 const COPIES = "SELECT key, value, checked_at FROM host_copy WHERE key IN (SELECT value FROM json_each(?))";
@@ -210,11 +215,6 @@ interface CheckedCredential {
 
 function hostLiveSocket(socket: WebSocket): HostLiveSocket | null {
   return Option.getOrNull(decodeHostLiveSocket(socket.deserializeAttachment()));
-}
-
-function earliest(left: number | null, right: number | null): number | null {
-  if (left === null) return right;
-  return right === null ? left : Math.min(left, right);
 }
 
 function closeSocket(socket: WebSocket, code: number): void {
@@ -375,7 +375,8 @@ export class HostState extends DurableObject<WorkerBindings> {
         sameHash(checked.hash, credential)
       )
         return Effect.succeed<HostLiveCredentialCheck>("valid");
-      const copy = this.#invalidationFailed ? null : this.#read({ credential: true }).credential;
+      const copy =
+        !hostTruthSourceOn(this.env) && !this.#invalidationFailed ? this.#read({ credential: true }).credential : null;
       if (
         hostCopyFresh(copy, now) &&
         copy.value.machine_token_hash &&
@@ -572,9 +573,22 @@ export class HostState extends DurableObject<WorkerBindings> {
     this.ctx.waitUntil(this.#announce(hostId, true, Date.now()));
   }
 
+  #presenceMembers(): readonly string[] | undefined {
+    if (!hostTruthSourceOn(this.env)) return undefined;
+    const members = this.#hostTables().truth.readMembers();
+    if (members.state === "valid") return members.user_ids;
+    if (members.state === "deleted") return [];
+    return undefined;
+  }
+
   #announce(hostId: string, online: boolean, at: number): Promise<void> {
     const announced = this.#announcing
-      .then(() => withHostD1Truth(this.env, () => runApiEffect(announceHostPresence(this.env, hostId, online, at))))
+      .then(() => {
+        const members = this.#presenceMembers();
+        return members !== undefined
+          ? runApiEffect(announceHostPresence(this.env, hostId, online, at, members))
+          : withHostD1Truth(this.env, () => runApiEffect(announceHostPresence(this.env, hostId, online, at)));
+      })
       .then(
         () => undefined,
         () => undefined,
@@ -660,6 +674,7 @@ export class HostState extends DurableObject<WorkerBindings> {
     const store = (key: string, copy: HostStateCopy<unknown>) =>
       sql.exec(STORE_COPY, key, JSON.stringify(copy.value), copy.checkedAt);
     this.ctx.storage.transactionSync(() => {
+      if (generation > 0) sql.exec(SEED_GENERATION, generation);
       if (entries.credential) store(CREDENTIAL_KEY, entries.credential);
       if (entries.listing) store(LISTING_KEY, entries.listing);
       if (entries.bookmark) store(BOOKMARK_KEY, entries.bookmark);
@@ -678,7 +693,7 @@ export class HostState extends DurableObject<WorkerBindings> {
       this.#ensureSchema();
       const sql = this.ctx.storage.sql;
       const generation = this.ctx.storage.transactionSync(() => {
-        const [row] = sql.exec<{ generation: number }>(INVALIDATE).toArray();
+        const [row] = sql.exec<{ generation: number }>(INVALIDATE, previous + 1).toArray();
         if (scope === "access") sql.exec("DELETE FROM host_copy WHERE key <> ?", LISTING_KEY);
         else sql.exec("DELETE FROM host_copy");
         return row?.generation ?? previous + 1;
@@ -713,8 +728,9 @@ export class HostState extends DurableObject<WorkerBindings> {
     return this.#hostTables().truth.read();
   }
 
-  async readTruthSession(sessionId: string, now: number): Promise<HostTruthSessionAnswer> {
+  async readTruthSession(sessionId: string, now: number, hostD1SettledAt?: number): Promise<HostTruthSessionAnswer> {
     this.#countCall("readTruthSession");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     await this.#drainOnRead();
     return this.#hostTables().truth.readSession(sessionId, now);
   }
@@ -732,6 +748,16 @@ export class HostState extends DurableObject<WorkerBindings> {
   readTruthMembership(userId: string): HostTruthMembershipAnswer {
     this.#countCall("readTruthMembership");
     return this.#hostTables().truth.readMembership(userId);
+  }
+
+  readTruthHostMembership(userId: string): HostTruthHostMembershipAnswer {
+    this.#countCall("readTruthHostMembership");
+    return this.#hostTables().truth.readHostMembership(userId);
+  }
+
+  readTruthMemberRows(userId: string): HostTruthMembershipAnswer {
+    this.#countCall("readTruthMemberRows");
+    return this.#hostTables().truth.readMemberRows(userId);
   }
 
   readTruthMembers(): HostTruthMembersAnswer {

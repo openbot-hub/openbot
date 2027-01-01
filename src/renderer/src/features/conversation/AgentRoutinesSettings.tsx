@@ -5,18 +5,16 @@ import {
   eventFiltersFromDrafts,
 } from "@openbot/contracts/event-filter-value";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  ROUTINE_LIMIT_POLICIES,
-  ROUTINE_MISSED_POLICIES,
-  type RoutineLimitPolicy,
-  type RoutineMissedPolicy,
-  type RoutineModelChoice,
-  type RoutineResultConnectionOption,
-  type RoutineResultDelivery,
-  type RoutineResultDestination,
-  type RoutineRunFields,
-  type RoutineRunPlace,
-  type RoutineSchedule,
+import type {
+  RoutineLimitPolicy,
+  RoutineMissedPolicy,
+  RoutineModelChoice,
+  RoutineResultConnectionOption,
+  RoutineResultDelivery,
+  RoutineResultDestination,
+  RoutineRunFields,
+  RoutineRunPlace,
+  RoutineSchedule,
 } from "@openbot/contracts/ipc";
 import type {
   EventStatus,
@@ -24,8 +22,7 @@ import type {
   WebhookSecret,
   WebhookTestResult,
 } from "@openbot/contracts/ipc-events";
-import type { AppTextKey } from "@openbot/i18n";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import {
   Button,
   CircleCheck,
@@ -33,13 +30,8 @@ import {
   ConfirmDialog,
   Input,
   ItemGroup,
-  Link,
+  Link2,
   Plus,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
   SwitchField,
   Text,
@@ -51,6 +43,10 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
 import { RoutineDateField } from "@openbot/ui/features/conversation/RoutineDateField";
 import { RoutineModelField, type RoutineModelPicker } from "@openbot/ui/features/conversation/RoutineModelField";
+import {
+  RoutineLimitPolicyField,
+  RoutineMissedPolicyField,
+} from "@openbot/ui/features/conversation/RoutinePolicyFields";
 import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
@@ -69,6 +65,7 @@ import {
 } from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
 import {
   parseRoutineDateKey,
+  ROUTINE_DRAFT_KINDS,
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
   routineDateKey,
@@ -76,15 +73,14 @@ import {
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
-  ROUTINE_LOCAL_DRAFT_KINDS,
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
-  routineOnceCompleted,
   routineOncePassed,
   routineScheduleFromDraft,
   routineScheduleToDraft,
 } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -98,6 +94,7 @@ import {
   routineActiveSaveInput,
   routineEndLabel,
   routineEndTimePassed,
+  routineFailureHoldLabel,
   routineListSummary,
   routineListTimeZone,
   routinePausedByRunLabel,
@@ -140,17 +137,8 @@ interface WebhookEditorState {
   secret: WebhookSecret | null;
   connected: boolean | null;
   removed: boolean;
+  notionVerify: boolean;
 }
-
-const LIMIT_POLICY_LABELS = {
-  wait: "routine.settings.limitPolicy.wait",
-  skip: "routine.settings.limitPolicy.skip",
-} as const satisfies Record<RoutineLimitPolicy, AppTextKey>;
-
-const MISSED_POLICY_LABELS = {
-  skip: "routine.settings.missedPolicy.skip",
-  "run-once": "routine.settings.missedPolicy.runOnce",
-} as const satisfies Record<RoutineMissedPolicy, AppTextKey>;
 
 const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
 
@@ -158,6 +146,7 @@ const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTIN
 
 interface AgentRoutinesSettingsProps {
   port: RoutinesPort;
+  webhooksHidden?: boolean | undefined;
   modelPicker?: RoutineModelPicker | undefined;
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
@@ -167,6 +156,7 @@ interface AgentRoutinesSettingsProps {
   onSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   agentName?: string | undefined;
 }
 
@@ -242,11 +232,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     secret: null,
     connected: null,
     removed: false,
+    notionVerify: false,
   });
   const [loading, setLoading] = createSignal(true);
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [dirty, setDirty] = createSignal(false);
+  useUnsavedEdits(dirty);
   const [testing, setTesting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [showErrors, setShowErrors] = createSignal(false);
@@ -417,12 +409,22 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
 
   const ownerId = createMemo(() => props.port.ownerId);
-  createEffect(ownerId, () => {
-    closeEditor();
-    setLoading(true);
-    setRoutinesLoaded(false);
-    void untrack(loadRoutines);
-  });
+  const listsWebhooks = createMemo(() => props.port.events !== undefined);
+  createEffect(
+    () => ({ ownerId: ownerId(), listsWebhooks: listsWebhooks() }),
+    (source, previous) => {
+      if (previous?.ownerId === source.ownerId) {
+        if (!source.listsWebhooks) return;
+        if (!untrack(routinesLoaded)) setError(null);
+        void untrack(loadRoutines);
+        return;
+      }
+      closeEditor();
+      setLoading(true);
+      setRoutinesLoaded(false);
+      void untrack(loadRoutines);
+    },
+  );
 
   createEffect(
     () => (draft()?.triggerKind === "webhook" ? props.port.events?.api : undefined),
@@ -432,6 +434,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         setWebhook((state) => {
           state.connected = null;
           state.removed = false;
+          state.notionVerify = false;
         }),
       );
     },
@@ -584,6 +587,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setWebhook((state) => {
       state.connected = status.connected;
       state.removed = status.removed === true;
+      state.notionVerify = status.notionVerify === true;
     });
   }
 
@@ -1009,7 +1013,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   function scheduleKinds() {
-    return props.port.onceSchedule ? ROUTINE_LOCAL_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
+    return props.port.onceSchedule ? ROUTINE_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
   }
 
   function sendTestEvent(): (() => Promise<WebhookTestResult>) | undefined {
@@ -1048,6 +1052,23 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       setWebhook((state) => {
         state.secret = null;
       });
+    };
+  }
+
+  function notionWebhookVerify(): RoutineWebhookTriggerProps["onVerifyNotionWebhook"] {
+    const events = props.port.events;
+    const verify = events?.api.verifyNotionWebhook;
+    if (!events || !verify || !webhook.notionVerify) return undefined;
+    return async (action) => {
+      const id = draft()?.id;
+      if (!id) throw new Error(t("routine.webhook.notionFailed"));
+      const result = await verify({ id, owner: events.owner, action });
+      if (result.state === "ready" && draft()?.id === id) {
+        setWebhook((state) => {
+          state.secret = null;
+        });
+      }
+      return result;
     };
   }
 
@@ -1143,6 +1164,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         current.scheduleDraft.kind !== "once",
     );
   };
+  const editedHoldLabel = () => {
+    const routine = savedRoutine();
+    return routine && routineFailureHoldLabel(routine, text);
+  };
   const endedRoutine = () => {
     const routine = savedRoutine();
     if (!routine || draft()?.active) return undefined;
@@ -1185,7 +1210,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   return (
-    <div class="agent-routines-settings">
+    <div class="agent-routines-settings" data-own-save={dirty() ? "pending" : "done"}>
       <header class="settings-panel-header agent-routines-header">
         <Button
           variant="ghost"
@@ -1262,7 +1287,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                     when={routineTriggerKind(routine()) === "webhook"}
                                     fallback={<Clock3 aria-hidden="true" />}
                                   >
-                                    <Link aria-hidden="true" />
+                                    <Link2 aria-hidden="true" />
                                   </Show>
                                 </Show>
                               </span>
@@ -1274,6 +1299,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 </Show>
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small class="agent-routine-wrapped-line">{reason()}</small>}
+                                </Show>
+                                <Show when={routineFailureHoldLabel(routine(), text)}>
+                                  {(hold) => <small class="agent-routine-wrapped-line">{hold()}</small>}
                                 </Show>
                                 <Show when={routineEndLabel(routine(), text)}>
                                   {(ending) => <small>{ending()}</small>}
@@ -1295,6 +1323,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                     </For>
                   </div>
                 </Show>
+              </Show>
+              <Show when={props.webhooksHidden && !loading()}>
+                <p class="agent-routines-empty">{t("routine.settings.webhooksForAdmins")}</p>
               </Show>
             </div>
           }
@@ -1390,6 +1421,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   </Show>
                 </div>
               </div>
+              <Show when={editedHoldLabel()}>
+                {(hold) => (
+                  <Text as="p" variant="caption" tone="muted">
+                    {hold()}
+                  </Text>
+                )}
+              </Show>
 
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>
@@ -1464,7 +1502,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onSecretDismiss={resetWebhookState}
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
+                      onVerifyNotionWebhook={notionWebhookVerify()}
                       agentSecret={agentSecret()}
+                      secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}
                       onSave={() => void saveDraft()}
                       saving={saving()}
@@ -1502,48 +1542,17 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   !(current().triggerKind === "schedule" && current().scheduleDraft.kind === "once")
                 }
               >
-                <div class="settings-field">
-                  <span id="agent-routine-limit-policy-label">{t("routine.settings.limitPolicy")}</span>
-                  <Select<RoutineLimitPolicy>
-                    options={[...ROUTINE_LIMIT_POLICIES]}
-                    value={current().limitPolicy}
-                    onChange={(limitPolicy) => {
-                      if (limitPolicy) changeDraft((value) => ({ ...value, limitPolicy }));
-                    }}
-                    itemComponent={(item) => (
-                      <SelectItem item={item.item}>{t(LIMIT_POLICY_LABELS[item.item.rawValue])}</SelectItem>
-                    )}
-                  >
-                    <SelectTrigger aria-labelledby="agent-routine-limit-policy-label">
-                      <SelectValue<RoutineLimitPolicy>>
-                        {(state) => t(LIMIT_POLICY_LABELS[state.selectedOption()])}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent />
-                  </Select>
-                </div>
+                <RoutineLimitPolicyField
+                  value={current().limitPolicy}
+                  onChange={(limitPolicy) => changeDraft((value) => ({ ...value, limitPolicy }))}
+                />
               </Show>
               <Show when={props.port.missedPolicy && current().triggerKind === "schedule"}>
-                <div class="settings-field">
-                  <span id="agent-routine-missed-policy-label">{t("routine.settings.missedPolicy")}</span>
-                  <Select<RoutineMissedPolicy>
-                    options={[...ROUTINE_MISSED_POLICIES]}
-                    value={current().missedPolicy}
-                    onChange={(missedPolicy) => {
-                      if (missedPolicy) changeDraft((value) => ({ ...value, missedPolicy }));
-                    }}
-                    itemComponent={(item) => (
-                      <SelectItem item={item.item}>{t(MISSED_POLICY_LABELS[item.item.rawValue])}</SelectItem>
-                    )}
-                  >
-                    <SelectTrigger aria-labelledby="agent-routine-missed-policy-label">
-                      <SelectValue<RoutineMissedPolicy>>
-                        {(state) => t(MISSED_POLICY_LABELS[state.selectedOption()])}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent />
-                  </Select>
-                </div>
+                <RoutineMissedPolicyField
+                  skipsLateRuns={props.port.ownerNoun === "agent" && current().scheduleDraft.kind !== "once"}
+                  value={current().missedPolicy}
+                  onChange={(missedPolicy) => changeDraft((value) => ({ ...value, missedPolicy }))}
+                />
               </Show>
 
               <Show when={props.port.runIn}>
@@ -1649,6 +1658,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               <RoutineRunHistory
                 runs={runs()}
                 onOpenRun={props.onOpenRun ? requestOpenRun : undefined}
+                queuedRunNote={props.queuedRunNote}
                 activity={webhookActivity()}
                 deliveries={deliveryHistory()}
               />

@@ -5,15 +5,6 @@ import type { BrowserWindow, NativeImage } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import { applicationBundleName } from "./computer-use-permission-app";
 
-export interface PermissionHelpWindow {
-  showInactive(): void;
-  hide(): void;
-  close(): void;
-  isDestroyed(): boolean;
-  on(event: "closed", listener: () => void): unknown;
-  readonly webContents: { id: number };
-}
-
 export interface PermissionAppDragSender {
   readonly id: number;
   startDrag(item: { file: string; icon: NativeImage | string }): void;
@@ -23,24 +14,30 @@ export interface PermissionGuide {
   close(): void;
 }
 
-export interface ComputerUsePermissionHelpWindowOptions<W extends PermissionHelpWindow = BrowserWindow> {
-  createWindow: () => W;
-  startGuide: (window: W, permission: MacPermissionId) => PermissionGuide;
-  loadWindow: (window: W, permission: MacPermissionId, application?: "sunshine" | "screen-ask") => Promise<void>;
+export interface ComputerUsePermissionHelpWindowOptions {
+  createWindow: () => BrowserWindow;
+  startGuide: (window: BrowserWindow, permission: MacPermissionId) => PermissionGuide;
+  loadWindow: (
+    window: BrowserWindow,
+    permission: MacPermissionId,
+    application?: "sunshine" | "screen-ask",
+  ) => Promise<void>;
   bundlePath: () => string | null;
   bundleIcon: (path: string) => Promise<NativeImage | string>;
   revealPath: (path: string) => void;
+  macos27?: () => boolean;
+  resetPermission?: (permission: MacPermissionId, bundlePath: string) => Promise<void>;
 }
 
-export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpWindow = BrowserWindow> {
-  readonly #options: ComputerUsePermissionHelpWindowOptions<W>;
-  #window: W | null = null;
+export class ComputerUsePermissionHelpWindowController {
+  readonly #options: ComputerUsePermissionHelpWindowOptions;
+  #window: BrowserWindow | null = null;
   #guide: PermissionGuide | null = null;
   #permission: MacPermissionId | null = null;
   #generation = 0;
   #sunshineAppPath: string | null = null;
 
-  constructor(options: ComputerUsePermissionHelpWindowOptions<W>) {
+  constructor(options: ComputerUsePermissionHelpWindowOptions) {
     this.#options = options;
   }
 
@@ -49,7 +46,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
   }
 
   readonly show = Effect.fn("PermissionHelpWindow.show")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     permission: MacPermissionId,
     source?: "screen-ask" | { sunshineAppPath: string },
   ): Effect.fn.Return<void, PermissionHelpFailed> {
@@ -65,20 +62,37 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
   }).bind(this);
 
   readonly permissionApp = Effect.fn("PermissionHelpWindow.permissionApp")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     senderId?: number,
   ): Effect.fn.Return<ComputerUsePermissionApp | null> {
     const path = this.#bundlePath(senderId);
     if (!path) return null;
     const icon = yield* helpCall(() => this.#options.bundleIcon(path)).pipe(Effect.orElseSucceed(() => null));
+    const macos27 = this.#options.macos27?.() === true;
+    const canReset = Boolean(this.#options.resetPermission);
     return {
       name: applicationBundleName(path),
       iconDataUrl: typeof icon === "string" ? icon : (icon?.toDataURL() ?? null),
+      ...(macos27 ? { macos27: true } : {}),
+      ...(canReset ? { canReset: true } : {}),
     };
   }).bind(this);
 
+  readonly resetPermission = Effect.fn("PermissionHelpWindow.resetPermission")(function* (
+    this: ComputerUsePermissionHelpWindowController,
+    permission: MacPermissionId,
+    senderId?: number,
+  ): Effect.fn.Return<void, PermissionHelpFailed> {
+    const reset = this.#options.resetPermission;
+    const path = this.#bundlePath(senderId);
+    if (!reset || !path) {
+      return yield* new PermissionHelpFailed({ cause: new Error("Permission reset is not available.") });
+    }
+    yield* helpCall(() => reset(permission, path));
+  }).bind(this);
+
   readonly startDrag = Effect.fn("PermissionHelpWindow.startDrag")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     sender: PermissionAppDragSender,
   ): Effect.fn.Return<void, PermissionHelpFailed> {
     if (sender.id !== this.rendererId)
@@ -136,7 +150,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
     if (window && !window.isDestroyed()) window.close();
   }
 
-  #ensureWindow(): W {
+  #ensureWindow(): BrowserWindow {
     if (this.#window && !this.#window.isDestroyed()) return this.#window;
     const window = this.#options.createWindow();
     this.#window = window;

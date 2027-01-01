@@ -32,7 +32,9 @@ import {
   DASHBOARD_PAGES_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
+  DASHBOARD_CARD_TABS_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
@@ -138,6 +140,8 @@ const chartRuntime: WebRuntimeFactory = (_accountId, events) => {
       DASHBOARD_NUMBER_FORMS_CAPABILITY,
       DASHBOARD_REFRESH_CAPABILITY,
       DASHBOARD_SPARKLINE_CAPABILITY,
+      DASHBOARD_BUTTONS_CAPABILITY,
+      DASHBOARD_CARD_TABS_CAPABILITY,
     ],
     admin: { request, download: request, team: mock.api.host },
   };
@@ -251,6 +255,8 @@ function previewHostConnections(events: WebRuntimeEvents, online: boolean): WebH
     demote: () => false,
     handOver: () => null,
     holdSelected: () => {},
+    holds: () => true,
+    agentsOf: async () => [],
     reportSelected: () => {},
     refresh: () => {},
     hostPresence: () => {},
@@ -259,6 +265,7 @@ function previewHostConnections(events: WebRuntimeEvents, online: boolean): WebH
     followUpRequest: () => undefined,
     notificationSettings: unavailableHostRead,
     agentPicture: unavailableHostRead,
+    agentColors: async () => ({ agents: [] }),
     setAgentNotificationLevel: unavailableHostRead,
     setOwnServerNotificationLevel: unavailableHostRead,
     notificationRules: async () => null,
@@ -433,19 +440,19 @@ export const InvitedToSleepingServer: Story = {
 };
 
 export const NoHost: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: noHostRuntime },
+  args: { createRuntime: noHostRuntime },
 };
 
 export const HostsFailed: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: failedHostsRuntime },
+  args: { createRuntime: failedHostsRuntime },
 };
 
 export const OpenInAnotherTab: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabRuntime },
+  args: { createRuntime: otherTabRuntime },
 };
 
 export const Incompatible: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: incompatibleRuntime },
+  args: { createRuntime: incompatibleRuntime },
 };
 
 const NEW_SERVER_ID = "cloud-server";
@@ -661,20 +668,11 @@ const readOnlyRoutineThreads =
 
 export const Threads: Story = {
   args: { createRuntime: regularThreads },
-  render: (args) => {
+  beforeEach: () =>
     localStorage.setItem(
       TABS_KEY,
       JSON.stringify({ "preview-host": { [AGENT_ID]: { open: ["pricing", "competitors"], active: "pricing" } } }),
-    );
-    return (
-      <div class="web-app">
-        <Toaster />
-        <ChatChartProvider>
-          <WebWorkspace {...args} />
-        </ChatChartProvider>
-      </div>
-    );
-  },
+    ),
 };
 
 export const RoutineThreads: Story = {
@@ -840,5 +838,5 @@ export const SlowServerSwitch: Story = {
 };
 
 export const OpenInAnotherTabWithServers: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabServersRuntime },
+  args: { createRuntime: otherTabServersRuntime },
 };

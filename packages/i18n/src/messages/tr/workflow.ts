@@ -431,6 +431,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot, GitHub'da {repository} deposunu göremiyor.",
   "workflow.github.alert.readOnly": "OpenBot, {repository} deposundaki sorunları ve çekme isteklerini değiştiremez.",
   "workflow.github.alert.eventsOff": "GitHub henüz {repository} deposundan olay göndermiyor.",
+  "workflow.github.alert.hostRemoved": "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden GitHub olaylarını almıyor.",
+  "workflow.github.alert.reconnecting": "{repository} deposundan olay gelmiyor. OpenBot yeniden bağlanmayı deniyor.",
   "workflow.github.alert.notReceiving":
     "OpenBot şu anda {repository} deposundan olay almıyor. Yeniden bağlanana kadar yeni olaylar çalıştırma başlatmaz.",
   "workflow.github.alert.noEvent": "Tetikleyici bir GitHub olayı değil. Bir depo seçin ve numarayı girdiden alın.",
@@ -544,6 +546,8 @@ export const messages = {
   "workflow.canvas.label": "İş akışı tuvali: {name}",
   "workflow.canvas.untitled": "Adsız iş akışı",
   "workflow.canvas.opening": "İş akışı açılıyor…",
+  "workflow.canvas.failed.title": "Bu iş akışı açılamadı",
+  "workflow.canvas.failed.open": "{name} öğesini aç",
   "workflow.canvas.updating": "Güncelleniyor…",
   "workflow.canvas.copyOf": "{name} kopyası",
   "workflow.canvas.step": "Adım",
@@ -774,11 +778,6 @@ export const messages = {
   "workflow.canvas.deleteUndo.action": "Geri al",
   "workflow.canvas.deleteConfirm.title": "{name} silinsin mi?",
   "workflow.canvas.deleteConfirm.body": "İş akışı ve çalıştırmaları sunucunun tüm üyeleri için silinir.",
-  "workflow.canvas.none.lead": "Adımları bir kez kurun.",
-  "workflow.canvas.none.title": "Bırakın {run}.",
-  "workflow.canvas.none.run": "çalışsın",
-  "workflow.canvas.none.trigger": "Bir tetikleyici iş akışını başlatır.",
-  "workflow.canvas.none.handoff": "Her adım sonucunu bir sonrakine aktarır.",
   "workflow.builder.minimize": "İş akışı sohbetini küçült",
   "workflow.builder.expand": "İş akışı sohbetini genişlet",
   "workflow.builder.title": "İş akışı sohbeti",
@@ -800,6 +799,8 @@ export const messages = {
   "workflow.builder.change.linked": "Bağlandı",
   "workflow.page.failed": "OpenBot bunu yapamadı. Tekrar deneyin.",
   "workflow.page.needsNewerApp":
-    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için OpenBot'u güncelleyin.",
+    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için bu bilgisayardaki OpenBot uygulamasını güncelleyin.",
+  "workflow.page.needsReload":
+    "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için bu sayfayı yeniden yükleyin.",
   "workflow.page.manageOnly": "Bu iş akışını değiştirmek için her bir ajanı üzerinde Yönetme erişiminiz olmalı.",
 } as const satisfies PartialTranslation<typeof source>;

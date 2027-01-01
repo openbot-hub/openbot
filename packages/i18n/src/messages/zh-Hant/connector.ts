@@ -77,6 +77,9 @@ export const messages = {
   "connector.dangerZone": "危險區域",
   "connector.statusUnknown": "未知狀態",
   "connector.readFailed": "OpenBot 無法讀取此連線的狀態。",
+  "connector.statusReconnecting": "正在重新連線",
+  "connector.summaryReconnecting": "OpenBot 正在重新連線 {app}",
+  "connector.helpReconnecting": "OpenBot 正在自動重新連線 {app}。在此之前，它不會回覆那裡的訊息。",
   "connector.slack.title": "Slack",
   "connector.slack.description": "人們在 Slack 中提及 @OpenBot 或給它發私信。Slack 排程助手會詢問合適的助手並回答。",
   "connector.slack.statusConnected": "已接入",
@@ -334,7 +337,6 @@ export const messages = {
     "把一個 WhatsApp 號碼關聯到這台伺服器。WhatsApp 排程助手會找到合適的助手來回答。",
   "connector.whatsapp.statusConnected": "已連線",
   "connector.whatsapp.statusAttention": "需要關注",
-  "connector.whatsapp.statusReconnecting": "正在重新連線",
   "connector.whatsapp.summaryConnected": {
     one: "{count} 個號碼 · 由 WhatsApp 排程助手回答",
     other: "{count} 個號碼 · 由 WhatsApp 排程助手回答",
@@ -343,7 +345,6 @@ export const messages = {
     one: "{count} 個號碼 · 還沒有助手回答",
     other: "{count} 個號碼 · 還沒有助手回答",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot 正在重新連線 WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} 個號碼需要關注",
     other: "{count} 個號碼需要關注",
@@ -384,7 +385,7 @@ export const messages = {
     "只有你的「給自己發訊息」聊天和你允許的人可以發訊息。其他人不會收到回覆。關閉後，OpenBot 會給陌生人回覆一個程式碼。",
   "connector.whatsapp.workingMessage": "「正在處理…」訊息",
   "connector.whatsapp.workingMessageDescription":
-    "代理工作時，OpenBot 會發送這條訊息，隨後用回答替換它。等待之前請求的新請求也會收到一條等待訊息。只有你的「給自己發訊息」聊天會收到這些訊息，其他聊天和群組不會收到。關閉後只發送回答。",
+    "代理工作時，OpenBot 會發送這條訊息，隨後用回答替換它。等待之前請求的新請求也會收到一條等待訊息。只有你的「給自己發訊息」聊天會收到這些訊息，其他聊天和群組不會收到。關閉「個人號碼」時，私訊仍會收到你自己填寫的「已交給隊友」訊息，並在請求停止或沒有回答就結束時收到一條簡短訊息。關閉後只發送回答。",
   "connector.whatsapp.statusReactions": "狀態表情回應",
   "connector.whatsapp.statusReactionsDescription":
     "訊息到達時，OpenBot 會用 👀 回應；回答準備好後用 ✅ 回應。關閉後不傳送任何表情回應。",
@@ -462,6 +463,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "這些聯絡人和群組可以給你的助手分配工作。",
   "connector.whatsapp.sendersEmpty": "只有你可以發訊息。請新增聯絡人或群組。",
   "connector.whatsapp.sendersLimit": "一個號碼最多可允許 {count} 個聯絡人和群組。",
+  "connector.whatsapp.sendersPaused": "此號碼已暫停。要新增群組，請先點選「{action}」。",
   "connector.whatsapp.senderGroup": "群組",
   "connector.whatsapp.removeSender": "移除",
   "connector.whatsapp.senderAccess": "{name} 的權限",
@@ -469,6 +471,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "只讀",
   "connector.whatsapp.senderMentions": "僅提及",
   "connector.whatsapp.senderEveryMessage": "每條訊息",
+  "connector.whatsapp.everyMessageDetail":
+    "助手會閱讀每條訊息，請求會得到回覆。問候、感謝和人與人之間的聊天不會得到回覆。提及這個號碼，就一定會得到回覆。",
   "connector.whatsapp.addContact": "新增聯絡人",
   "connector.whatsapp.addGroup": "新增群組",
   "connector.whatsapp.contactTitle": "新增聯絡人",

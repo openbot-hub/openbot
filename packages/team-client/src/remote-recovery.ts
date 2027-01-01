@@ -1,9 +1,8 @@
-import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { errorReference } from "@openbot/user-errors/reference";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result, Schema, Semaphore } from "effect";
 import { HOST_PRESENCE_OFFLINE_RETRY_MS } from "./account-live-presence";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
 import { runTeamEffect } from "./effect-boundary";
@@ -126,7 +125,9 @@ const SAFE_CONNECTION_ERRORS = new Set(
       "error.remote.inviteAlreadyUsed",
       "error.remote.inviteNotFound",
       "error.remote.memberLimitReached",
-      "error.remote.licenseUsersFull",
+      "error.remote.organizationMembersOnly",
+      "error.remote.organizationLicenseNeeded",
+      "error.remote.organizationLicensesFull",
       "error.remote.hostNotRegistered",
       "error.remote.membershipEnded",
       "error.remote.accountSessionInactive",
@@ -317,7 +318,7 @@ export function createRemoteConnectionRecovery(
       const result = yield* recoveryCall(() => connect(check)).pipe(Effect.result);
       if (Result.isFailure(result)) {
         const error = result.failure;
-        if (error instanceof Error && error.message === sourceText("error.remote.appInBackground")) {
+        if (error.message === sourceText("error.remote.appInBackground")) {
           interrupted = true;
           retryRequested = false;
           retryAt = null;
@@ -510,23 +511,28 @@ export function mergeRemoteUnreadIds(current: string[], reads: Record<string, { 
   return next.length === current.length && next.every((id, index) => id === current[index]) ? current : next;
 }
 
-export const resyncRemoteConversations = Effect.fn("RemoteRecovery.resyncConversations")(function* <E>(input: {
-  agentIds: string[];
-  cached: Record<string, ConversationSnapshot>;
-  load: (agentId: string) => Effect.Effect<ConversationSnapshot, E>;
-  apply: (snapshot: ConversationSnapshot) => void;
-  isCurrent: () => boolean;
-}) {
-  for (const agentId of input.agentIds) {
-    if (!input.isCurrent()) return;
-    if (!input.cached[agentId]) continue;
-    const snapshot = yield* input.load(agentId);
-    if (!input.isCurrent()) return;
-    input.apply(snapshot);
-  }
-});
-
 const REMOTE_ANSWER_IDLE_MAX_MILLISECONDS = 60_000;
+
+export function createLegacyDownloadQueue() {
+  const slots = new Map<string, { lock: Semaphore.Semaphore; users: number }>();
+  return <A, E, R>(hostId: string, size: number, download: Effect.Effect<A, E, R>) => {
+    const key = JSON.stringify([hostId, size]);
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const slot = slots.get(key) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
+        slot.users += 1;
+        slots.set(key, slot);
+        return slot;
+      }),
+      (slot) => slot.lock.withPermit(download),
+      (slot) =>
+        Effect.sync(() => {
+          slot.users -= 1;
+          if (slot.users === 0) slots.delete(key);
+        }),
+    );
+  };
+}
 
 export function startRemoteRequestDeadline(
   timeoutMs: number,

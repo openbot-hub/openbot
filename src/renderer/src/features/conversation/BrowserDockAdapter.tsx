@@ -17,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
-import { BrowserDock, type BrowserIslandContent } from "@openbot/ui/features/browser/BrowserDock";
+import { BrowserDock } from "@openbot/ui/features/browser/BrowserDock";
 import { browserActionLabel } from "@openbot/ui/features/browser/browser-action-labels";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show, snapshot, untrack } from "solid-js";
@@ -54,6 +54,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     cancelQueuedMessageEdit,
     reorderPresentedQueue,
     browserControlForTab,
+    browserTakeoverTab,
     respondToBrowserTakeover,
     takeBrowserControl,
     releaseBrowserControl,
@@ -80,6 +81,14 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     const request = props.browserTakeover;
     return request && request.tabId === adapterProps.tab?.id ? request : undefined;
   };
+  const takeoverOnOtherTab = () => {
+    const request = props.browserTakeover;
+    const tab = adapterProps.tab;
+    const takeoverTab = browserTakeoverTab();
+    if (!request || request.secret || !tab || !takeoverTab || tab.id === takeoverTab.id) return undefined;
+    const sameChat = tab.ownerAgentId === request.agentId && tab.ownerThreadId === takeoverTab.ownerThreadId;
+    return sameChat ? request : undefined;
+  };
   const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set());
   const [attempt, setAttempt] = createSignal(0);
   const question = createMemo(() => {
@@ -88,7 +97,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     if (answered().has(promptCardKey(prompt))) return undefined;
     const [first] = prompt.questions;
     const fromField = prompt.questions.length === 1 && first && first.options === null && !first.isSecret;
-    const card: BrowserIslandContent = {
+    const card: BrowserDockIsland = {
       kind: "prompt",
       requestId: prompt.requestId,
       questions: prompt.questions,
@@ -105,7 +114,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     const current = props.approval;
     if (!current || current.agentId !== props.agent?.id) return undefined;
     if (answered().has(approvalCardKey(current))) return undefined;
-    const card: BrowserIslandContent = { kind: "approval", approval: current, attempt: attempt() };
+    const card: BrowserDockIsland = { kind: "approval", approval: current, attempt: attempt() };
     return isBrowserDockIsland(card) ? card : undefined;
   });
   const reply = createMemo(() => {
@@ -124,7 +133,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     return undefined;
   });
 
-  const island = createMemo((): BrowserIslandContent | null => {
+  const island = createMemo((): BrowserDockIsland | null => {
     const request = takeover();
     if (request?.secret) return { kind: "secret", request };
     if (request) return { kind: "activity", control: "request" };
@@ -139,6 +148,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
         return { kind: "reply", id, body, question: true, answerInChat: asked.first === undefined };
     }
     if (adapterProps.tab?.userControl) return { kind: "activity", control: "user" };
+    if (takeoverOnOtherTab()) return { kind: "activity", control: "request" };
     if (asked) return null;
     const session = control();
     if (session?.phase === "acting") {
@@ -157,7 +167,8 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     if (!tab || content?.kind !== "activity") return undefined;
     if (content.control === "request") {
       if (localSignIn.needsDesktopForTakeover()) return undefined;
-      if (takeover()?.reason === "sign-in-blocked" && localSignIn.canStart(tab)) return undefined;
+      const request = takeover() ?? takeoverOnOtherTab();
+      if (request?.reason === "sign-in-blocked" && localSignIn.canStart(browserTakeoverTab() ?? tab)) return undefined;
       return async () => void (await respondToBrowserTakeover("complete"));
     }
     if (content.control === "user") return () => releaseBrowserControl(tab.id);
@@ -189,6 +200,9 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   createEffect(heldContext, () => {
     setHeldReason(null);
     setStaleComposerError(untrack(currentComposerError));
+  });
+  createEffect(currentComposerError, (error) => {
+    if (error === null) setStaleComposerError(null);
   });
   const freshComposerError = () => {
     const error = currentComposerError();
@@ -460,6 +474,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             skills={installedSkills()}
             mcpServers={mcpServers()}
             value={currentDraft().text}
+            draftSaved
             focusRequest={composerFocusRequest() > shownAt ? composerFocusRequest() : undefined}
             sendShortcut={deviceSendShortcut(props.platform)}
             working={working()}
@@ -492,6 +507,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             onAnswerPrompt={answerPrompt}
             onRespondApproval={respondApproval}
             media={props.mediaApproval}
+            wholeApproval={props.wholeApproval}
             onDismissReply={dismissReply}
             notes={dockNotes()}
             error={dockError()}

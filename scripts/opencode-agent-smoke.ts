@@ -72,6 +72,12 @@ const steps: ModelAnswer[] = [
       code: 'return { answer: await tools.openbot.ask_user({ questions: [{ id: "color", question: "Which color?" }] }), paths: (await search("models")).items.map(tool => tool.path) };',
     },
   },
+  {
+    tool: "execute",
+    arguments: {
+      code: 'return [await tools.openbot.list_agents({}), await tools.openbot.send_message({ recipientAgentIds: ["agent-2"], text: "Hello" })];',
+    },
+  },
 ];
 
 function lastToolResult(request: ModelRequest): string {
@@ -127,7 +133,7 @@ async function showPicture(client: AgentClient, model: string): Promise<PictureR
   };
 }
 
-async function checkPictures(): Promise<PictureReport[]> {
+async function checkPictures(): Promise<[PictureReport, PictureReport]> {
   await writeFile(join(workspace, "opencode.json"), `{}${NL}`);
   await harness.writeGlobalConfig({
     provider: { opencode: { options: { baseURL: harness.modelUrl, apiKey: "smoke" } } },
@@ -226,7 +232,7 @@ try {
   } else {
     assert.match(child, /done/u);
   }
-  assert.deepEqual(report.openbotToolCalls, ["openbot.ask_user"]);
+  assert.deepEqual(report.openbotToolCalls, ["openbot.ask_user", "openbot.list_agents", "openbot.send_message"]);
   assert.ok(result("execute").includes(ANSWER), `execute did not return the answer: ${result("execute")}`);
   await runCauseEffect(client.stop());
 
@@ -271,7 +277,6 @@ try {
   await runCauseEffect(userClient.stop());
 
   const [textOnly, seeing] = await checkPictures();
-  assert.ok(textOnly && seeing);
   report.pictures = [textOnly, seeing];
   assert.ok(!textOnly.result.includes(REFUSED_IMAGE), `A text-only model gets an image error: ${textOnly.result}`);
   assert.ok(textOnly.result.includes(ANSWER) && textOnly.result.includes(TEXT_ONLY_MODEL_IMAGE_NOTE));

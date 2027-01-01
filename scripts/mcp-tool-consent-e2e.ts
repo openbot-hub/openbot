@@ -89,6 +89,9 @@ function receive({ method, id, result, params }) {
 createInterface({ input: process.stdin }).on("line", line => receive(JSON.parse(line)));
 `;
 
+const KEY = "e2e-masked-value";
+const ARGUMENTS = { note_title: "Buy *milk*", access: KEY };
+
 type ResponseBody = {
   input?: { role?: string; type?: string }[];
   tools?: { name?: string; tools?: { name: string }[] }[];
@@ -108,7 +111,7 @@ function nextItem({ input = [], tools = [] }: ResponseBody) {
         name: tool.name,
         id: "fc",
         type: "function_call",
-        arguments: "{}",
+        arguments: JSON.stringify(ARGUMENTS),
         call_id: `call_${input.length}`,
       };
   }
@@ -178,11 +181,44 @@ class ConsentClient extends CodexAppServerClient {
 const CHAT_APP = "chat-app";
 const APP = "Flow Account";
 const APP_PAGE = "https://chatgpt.com/apps/flow-account/connector_flow";
-type Reconnect = { agentId?: string; app?: string | null; url?: string };
+type Reconnect = {
+  agentId?: string;
+  app?: string | null;
+  url?: string;
+  reason?: string;
+  connector?: string;
+  link?: string;
+  turnId?: string;
+  consentFor?: string;
+};
 
-function reconnectParams({ app = APP, url = APP_PAGE }: Reconnect) {
+function appConsentParams(connector: string) {
   return {
-    turnId: "turn-reconnect",
+    turnId: `turn-${randomUUID()}`,
+    serverName: "codex_apps",
+    mode: "form",
+    message: "Codex asks for a ChatGPT app",
+    requestedSchema: { type: "object", properties: {} },
+    _meta: {
+      codex_approval_kind: "mcp_tool_call",
+      persist: ["session", "always"],
+      connector_name: connector,
+      tool_name: "send_email",
+      tool_params: { to: "sam@example.com" },
+    },
+  };
+}
+
+function reconnectParams({
+  app = APP,
+  url = APP_PAGE,
+  reason = "reauthentication_required",
+  connector = "connector_flow",
+  link,
+  turnId = `turn-${randomUUID()}`,
+}: Reconnect) {
+  return {
+    turnId,
     serverName: "codex_apps",
     mode: "url",
     message: `Reconnect ${APP} on ChatGPT to restore access for this request.`,
@@ -192,10 +228,11 @@ function reconnectParams({ app = APP, url = APP_PAGE }: Reconnect) {
       _codex_apps: {
         connector_auth_failure: {
           is_auth_failure: true,
-          connector_id: "connector_flow",
+          connector_id: connector,
+          ...(link ? { link_id: link } : {}),
           ...(app === null ? {} : { connector_name: app }),
           install_url: url,
-          auth_reason: "reauthentication_required",
+          auth_reason: reason,
         },
       },
     },
@@ -248,6 +285,11 @@ async function open(home: string) {
     hostedSites: { resolveApproval: () => Effect.void, prepareApproval: () => Effect.succeed(null) },
     routines: { runsTurn: () => false, markRunningForTurn: noop, markNeedsAttention: noop },
     emitRuntimeSnapshot: noop,
+    mcpAsker: (agentId) => ({
+      name: `Ada_${agentId}`,
+      servers: ["probe", "other"],
+      redact: (text) => text.replaceAll(KEY, "hidden"),
+    }),
     messagingThread: (thread) => thread === CHAT_APP,
     emitError: (code, cause) => {
       client.outcome?.errors.push(code);
@@ -355,7 +397,10 @@ async function open(home: string) {
         {
           id: `reconnect-${randomUUID()}`,
           method: "mcpServer/elicitation/request",
-          params: { threadId, ...reconnectParams(request) },
+          params: {
+            threadId,
+            ...(request.consentFor === undefined ? reconnectParams(request) : appConsentParams(request.consentFor)),
+          },
         },
       );
       await answered.promise;
@@ -365,7 +410,23 @@ async function open(home: string) {
       client.outcome = undefined;
     }
   }
-  return { stop, call, reconnect };
+  async function endTurn(turnId: string) {
+    registry.clearForTurn(await threadFor("auto"), turnId, true);
+  }
+  async function finishAppCall(connectorId: string, turnId: string, refused = false, agentId = "auto") {
+    const threadId = await threadFor(agentId);
+    const failure = { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: connectorId } } };
+    const item = {
+      type: "mcpToolCall",
+      id: `call-${randomUUID()}`,
+      server: "codex_apps",
+      status: refused ? "failed" : "completed",
+      appContext: { connectorId },
+      result: { content: [], _meta: refused ? failure : null },
+    };
+    registry.noteProviderNotification(client, { method: "item/completed", params: { threadId, turnId, item } });
+  }
+  return { stop, call, reconnect, endTurn, finishAppCall };
 }
 
 function emptyOutcome(): Outcome {
@@ -447,6 +508,10 @@ try {
     });
   }
   const once = (o: Outcome) => assert.deepEqual(o.responses, [accepted]);
+  const text = (o: Outcome) => {
+    const [question] = o.cards[0]?.questions ?? [];
+    return [question?.header, question?.question, ...(question?.detail?.split("\n") ?? [])];
+  };
   const options = (o: Outcome) => o.cards[0]?.questions[0]?.options?.map(({ label }) => label);
   await echo(
     "new tool, auto approve on: no card, accepted once, nothing saved",
@@ -463,7 +528,17 @@ try {
     "probe/echo_a",
     1,
     allowOnce,
-    (result) => assert.deepEqual(options(result), choices),
+    (result) => {
+      assert.deepEqual(options(result), choices);
+      assert.deepEqual(text(result), [
+        "probe",
+        "Allow Ada_manual to use the probe app?",
+        "Echo a",
+        "Note title: Buy \\*milk\\*",
+        "Access: hidden",
+      ]);
+      assert.doesNotMatch(JSON.stringify(result.cards), new RegExp(KEY, "u"));
+    },
   );
   assert.equal(await approvals(main), "");
   await echo("explicit refusal: Don't allow keeps the tool from running", "manual", "probe/echo_a", 1, deny, (result) =>
@@ -513,6 +588,7 @@ try {
   const refused = await rig.call("auto", imitation, deny);
   record("look-alike consent with the same words and persist, no marker: card", refused, (turn) => {
     oneCard(turn);
+    assert.equal(text(turn)[1], 'Allow the probe MCP server to run tool "echo_a"?');
     assert.equal(turn.toolText, `${imitation}:lookalike:decline`);
   });
   record(
@@ -560,6 +636,51 @@ try {
       assert.ok(shown.startsWith(`${app} on ChatGPT asks`), shown);
       assert.deepEqual(links(o), [APP_PAGE]);
     });
+  const shown = (o: Outcome) => markdownPlainText(o.cards[0]?.questions[0]?.question ?? "");
+  const reasons = [
+    ["reauthentication_required", "asks you to sign in again"],
+    ["oauth_upgrade_required", "needs more permissions"],
+    ["missing_link", "is not connected on ChatGPT"],
+    ["a_new_reason", "asks you to sign in again"],
+  ] as const;
+  for (const [reason, says] of reasons)
+    record(`ChatGPT app card says why: ${reason}`, await rig.reconnect({ reason }, answer("Continue")), (o) => {
+      assert.ok(shown(o).includes(says), shown(o));
+      assert.doesNotMatch(shown(o), /still refuses/u);
+      assert.deepEqual({ links: links(o), actions: actions(o) }, { links: [APP_PAGE], actions: ["accept"] });
+    });
+  const turnId = "turn-refused-again";
+  const again = async (step: string, request: Reconnect, refused: boolean, choice = "Continue") =>
+    record(step, await rig.reconnect({ turnId, ...request }, answer(choice)), (o) => {
+      oneCard(o);
+      assert.equal(shown(o).startsWith("ChatGPT still refuses"), refused, shown(o));
+      assert.deepEqual(
+        { links: links(o), options: options(o) },
+        { links: [APP_PAGE], options: ["Continue", "Don't sign in"] },
+      );
+    });
+  await again("refused app: first card", {}, false, "Don't sign in");
+  await again("refused app: Don't sign in is not a try", {}, false);
+  await again("refused app: card after Continue says that ChatGPT still refuses it", {}, true);
+  await again("refused app: another reason is a new request", { reason: "oauth_upgrade_required" }, false);
+  await again("refused app: another app", { app: "Jira (Beta)", connector: "connector_jira" }, false);
+  await again("refused app: another turn", { turnId: "turn-next" }, false);
+  await again("refused app: another account of the app", { link: "link_b" }, false);
+  await again("refused app: the same account again", { link: "link_b" }, true);
+  await rig.finishAppCall("connector_flow", turnId, true);
+  await again("refused app: a refused retry keeps the text", {}, true);
+  await rig.finishAppCall("connector_jira", turnId);
+  await again("refused app: a call to another app keeps the text", {}, true);
+  await rig.finishAppCall("connector_flow", "turn-manual", false, "manual");
+  await again("refused app: a call of another agent keeps the text", {}, true);
+  await rig.finishAppCall("connector_flow", turnId);
+  await again("refused app: a call that works starts again", {}, false);
+  await rig.endTurn(turnId);
+  await again("refused app: the end of the turn forgets it", {}, false);
+  for (const reason of ["oauth_upgrade_required", "missing_link"])
+    record(`ChatGPT app notice agrees with ${reason}`, await rig.reconnect({ reason, agentId: CHAT_APP }), (o) =>
+      assert.deepEqual(o.notices, [sourceText("error.backend.mcpAppNeedsAccess", { name: APP })]),
+    );
   record("link outside chatgpt.com: notice", await rig.reconnect({ url: "https://example.com/apps/flow" }), (o) => {
     noCard(o);
     assert.deepEqual({ actions: actions(o), notices: o.notices }, { actions: ["decline"], notices: [reconnectNotice] });
@@ -568,6 +689,19 @@ try {
     noCard(o);
     assert.deepEqual(o.notices, [sourceText("error.backend.mcpRequestDeclined")]);
   });
+  record(
+    "ChatGPT app: the card names the app and the action",
+    await rig.reconnect({ agentId: "manual", consentFor: APP }),
+    (o) => {
+      assert.deepEqual(text(o), [APP, `Allow Ada_manual to use the ${APP} app?`, "Send email", "To: sam@example.com"]);
+      assert.deepEqual(actions(o), ["accept"]);
+    },
+  );
+  record(
+    "ChatGPT app with no app name: the text of Codex",
+    await rig.reconnect({ agentId: "manual", consentFor: "" }),
+    (o) => assert.equal(text(o)[1], "Codex asks for a ChatGPT app"),
+  );
   record("ChatGPT app in a chat-app thread: notice", await rig.reconnect({ agentId: CHAT_APP }), (o) => {
     noCard(o);
     assert.deepEqual({ actions: actions(o), notices: o.notices }, { actions: ["cancel"], notices: [reconnectNotice] });
@@ -605,7 +739,9 @@ try {
 
   rig = await configure(computerUse, ["computer_use"]);
   await echo("Computer Use tool, auto approve on: no card", "auto", "computer_use/echo_a", 0);
-  await echo("Computer Use tool, auto approve off: card", "manual", "computer_use/echo_b", 1);
+  await echo("Computer Use tool, auto approve off: card", "manual", "computer_use/echo_b", 1, allowOnce, (o) =>
+    assert.deepEqual(text(o).slice(0, 2), ["Computer Use", "Allow Ada_manual to use the Computer Use app?"]),
+  );
   await echo("Computer Use tool, auto approve on but Workspace only: card", "boxed", "computer_use/echo_a", 1);
   await rig.stop();
   await writeProviderReport(OUT, { ok: true, codex: { version: cli.version }, steps });

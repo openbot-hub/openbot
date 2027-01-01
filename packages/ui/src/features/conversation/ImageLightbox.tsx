@@ -34,7 +34,7 @@ import {
   ZOOM_OUT_DURATION,
 } from "./lightbox-motion";
 import { fittedImageWheel } from "./lightbox-wheel";
-import { rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
+import { copySizeKey, rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
 import { type LoadOriginalImage, PictureMenu } from "./PictureMenu";
 import { createSteadyImageUrl } from "./steady-image-url";
 import { type Camera, ZoomControls } from "./ZoomControls";
@@ -80,22 +80,10 @@ function galleryRatio(ratio: number): number {
   return Math.min(GALLERY_MAX_RATIO, Math.max(GALLERY_MIN_RATIO, ratio));
 }
 
-const copyRatios = new Map<string, number>();
-const COPY_RATIOS_LIMIT = 500;
-
-function rememberCopyRatio(attachmentId: string, ratio: number): void {
-  copyRatios.delete(attachmentId);
-  copyRatios.set(attachmentId, ratio);
-  if (copyRatios.size <= COPY_RATIOS_LIMIT) return;
-  const oldest = copyRatios.keys().next();
-  if (!oldest.done) copyRatios.delete(oldest.value);
-}
-
 function rememberedImageRatio(attachment: AttachmentSummary): number | undefined {
-  const size = rememberedMediaSize(attachment.id);
-  if (size) return size.width / size.height;
-  const sent = knownImageSize(attachment);
-  return copyRatios.get(attachment.id) ?? (sent ? sent.width / sent.height : undefined);
+  const size =
+    rememberedMediaSize(attachment.id) ?? rememberedMediaSize(copySizeKey(attachment.id)) ?? knownImageSize(attachment);
+  return size ? size.width / size.height : undefined;
 }
 
 export function ImageGallery(props: {
@@ -106,13 +94,14 @@ export function ImageGallery(props: {
 }) {
   const { t } = useText();
   const copies = createMemo(() => props.copies);
-  const [ratios, setRatios] = createStore<Record<number, number>>({});
+  const [ratios, setRatios] = createStore<Record<string, number>>({});
   const [missing, setMissing] = createStore<Record<string, boolean>>({});
   const [width, setWidth] = createSignal(0);
   let gallery: HTMLUListElement | undefined;
-  const layout = createMemo(() =>
-    justifiedGalleryLayout(
-      props.images.map((image, index) => ratios[index] ?? galleryRatio(rememberedImageRatio(image) ?? 1)),
+  const layout = createMemo(() => {
+    const images = props.images;
+    const result = justifiedGalleryLayout(
+      images.map((image) => ratios[image.id] ?? galleryRatio(rememberedImageRatio(image) ?? 1)),
       {
         width: width(),
         rowHeight: GALLERY_ROW_HEIGHT,
@@ -120,8 +109,14 @@ export function ImageGallery(props: {
         gap: GALLERY_GAP,
         minPerRow: 2,
       },
-    ),
-  );
+    );
+    const boxesById = new Map<string, (typeof result.boxes)[number]>();
+    for (const [position, image] of images.entries()) {
+      const tile = result.boxes[position];
+      if (tile) boxesById.set(image.id, tile);
+    }
+    return { height: result.height, boxesById };
+  });
 
   onSettled(() => {
     if (!gallery) return;
@@ -140,9 +135,9 @@ export function ImageGallery(props: {
       aria-label={t("chat.image.gallery", { count: props.images.length })}
       style={{ height: `${layout().height}px` }}
     >
-      <For each={props.images} keyed={false}>
-        {(image, index) => {
-          const box = () => layout().boxes[index];
+      <For each={props.images} keyed={(image) => image.id}>
+        {(image) => {
+          const box = () => layout().boxesById.get(image().id);
           const [loaded, setLoaded] = createSignal(false);
           const [failedCopy, setFailedCopy] = createSignal<string>();
           const copy = () => {
@@ -191,10 +186,10 @@ export function ImageGallery(props: {
             setLoaded(true);
             if (naturalWidth <= 0 || naturalHeight <= 0) return;
             const ratio = naturalWidth / naturalHeight;
-            if (untrack(copy)) rememberCopyRatio(image().id, ratio);
-            else rememberMediaSize(image().id, { width: naturalWidth, height: naturalHeight });
+            const { id } = image();
+            rememberMediaSize(untrack(copy) ? copySizeKey(id) : id, { width: naturalWidth, height: naturalHeight });
             setRatios((state) => {
-              state[index] = galleryRatio(ratio);
+              state[id] = galleryRatio(ratio);
             });
           };
           createEffect(url, () => {
@@ -241,6 +236,7 @@ export function ImageGallery(props: {
                       <img
                         src={url() ?? ""}
                         alt=""
+                        loading="lazy"
                         decoding="async"
                         draggable={false}
                         ref={(node) => {
@@ -1102,6 +1098,7 @@ export function ImageLightbox(props: {
                               ]}
                               src={sourceOf(entry) ?? ""}
                               alt={entry.name}
+                              decoding="async"
                               referrerpolicy="no-referrer"
                               draggable={false}
                               onLoad={(event) => {
@@ -1145,6 +1142,7 @@ export function ImageLightbox(props: {
                               src={sourceOf(neighbor().photo) ?? ""}
                               alt=""
                               aria-hidden="true"
+                              decoding="async"
                               referrerpolicy="no-referrer"
                               draggable={false}
                             />

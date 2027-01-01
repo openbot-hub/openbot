@@ -29,6 +29,7 @@ export const messages = {
   "files.day.today": "Dzisiaj",
   "files.day.yesterday": "Wczoraj",
   "files.count": { one: "{count} plik", few: "{count} pliki", many: "{count} plików", other: "{count} pliku" },
+  "files.countMore": { one: "{count}+ plik", few: "{count}+ pliki", many: "{count}+ plików", other: "{count}+ pliku" },
   "files.chatCount": { one: "{count} czat", few: "{count} czaty", many: "{count} czatów", other: "{count} czatu" },
   "files.messageCount": {
     one: "{count} wiadomość",
@@ -87,6 +88,7 @@ export const messages = {
   "files.library.otherFiles": "Inne pliki",
   "files.library.searchIn": "Szukaj w: {name}",
   "files.library.empty": "Brak plików",
+  "files.library.leftOut": "Niektóre pliki nie są widoczne. Biblioteka pokazuje do {limit} plików.",
   "files.library.recent": "Ostatnie",
   "files.library.unsorted": "Poza folderem",
   "files.library.favorites": "Ulubione",
@@ -171,6 +173,7 @@ export const messages = {
   "files.storage.allFiles": "Wszystkie pliki",
   "files.storage.allFilesOn": "Wszystkie pliki na serwerze {host}",
   "files.storage.allFilesDescription": "Pliki wszystkich agentów i czatów",
+  "files.storage.leftOut": "Niektóre pliki nie są widoczne. Ta lista pokazuje do {limit} plików.",
   "files.storage.openBotOn": "OpenBot na serwerze {host}",
   "files.storage.measuring": "Mierzenie…",
   "files.storage.measureAgain": "Zmierz ponownie",

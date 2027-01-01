@@ -31,7 +31,7 @@ export function createMockEvents(
 ): OpenBotDesktopApi["events"] {
   let routines: EventRoutine[] = [];
   let sequence = 0;
-  const status: EventStatus = { supported: true, connected: true };
+  const status: EventStatus = { supported: true, connected: true, notionVerify: true };
   let domain: string | null = null;
   const webhookUrl = (id: string) => `https://${domain ?? "hooks.example.test"}/v1/webhooks/${id}`;
   const nextId = (prefix: string) => `${prefix}-${++sequence}`;
@@ -88,6 +88,13 @@ export function createMockEvents(
       const routine = findRoutine(id, owner);
       if (routine?.trigger.kind !== "webhook") throw new Error("This routine has no webhook trigger.");
     },
+    verifyNotionWebhook: async ({ id, owner, action }) => {
+      const routine = findRoutine(id, owner);
+      if (routine?.trigger.kind !== "webhook") throw new Error("This routine has no webhook trigger.");
+      if (action === "cancel") return { state: "idle" };
+      if (action === "start") return { state: "waiting", expiresAt: new Date(Date.now() + 300_000).toISOString() };
+      return { state: "ready", token: "secret_mock_notion_verification_token_123456" };
+    },
     giveSecretToAgent: async ({ id, owner }) => {
       const routine = findRoutine(id, owner);
       if (routine?.trigger.kind !== "webhook" || owner.kind !== "agent")
@@ -116,9 +123,7 @@ export function createMockEvents(
       if (!findRoutine(input.routineId, input.owner)) throw new Error("Routine not found.");
       return listRuns(input);
     },
-    connectAgain: async () => {
-      delete status.removed;
-    },
+    connectAgain: async () => {},
     getWebhookDomain: async () => ({ domain }),
     setWebhookDomain: async (input) => {
       domain = input.domain;

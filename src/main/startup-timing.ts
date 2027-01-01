@@ -61,6 +61,11 @@ export const SERVICE_STEP_PROPERTY_NAMES = SERVICE_STEPS.map((step) => SERVICE_S
 export interface StartupProperties extends Partial<Record<ServiceStepProperty, number>> {
   start_kind: StartKind;
   host_kind: "desktop" | "server";
+  before_main_ms?: number;
+  main_entry_ms?: number;
+  main_loaded_ms?: number;
+  system_certificates_ms?: number;
+  main_setup_ms?: number;
   when_ready_ms?: number;
   window_ready_ms?: number;
   services_ready_ms?: number;
@@ -100,6 +105,17 @@ function markMs(name: string): number | undefined {
   return value === undefined || !Number.isFinite(value) || value < 0 ? undefined : value;
 }
 
+function beforeMainMs(): number | undefined {
+  const createdAt = process.getCreationTime();
+  return createdAt === null ? undefined : Math.max(0, performance.timeOrigin - createdAt);
+}
+
+function msBetween(from: string, to: string): number | undefined {
+  const start = markMs(from);
+  const end = markMs(to);
+  return start === undefined || end === undefined ? undefined : Math.max(0, end - start);
+}
+
 function serviceStepTimes(): { step: ServiceStep; ms: number }[] {
   let previous = markMs("services.start") ?? markMs("when-ready");
   const times: { step: ServiceStep; ms: number }[] = [];
@@ -114,7 +130,8 @@ function serviceStepTimes(): { step: ServiceStep; ms: number }[] {
 
 export class StartupTiming {
   readonly #options: StartupTimingOptions;
-  #startKind: StartKind = "unknown";
+  #startKind: StartKind | null = null;
+  #sendWaits = false;
   #workspaceReadyMs: number | null = null;
   #rendererLoaded = false;
   #timer: NodeJS.Timeout | null = null;
@@ -129,6 +146,7 @@ export class StartupTiming {
     const saved = yield* readPreferenceFile(path, decodeSavedStart).pipe(Effect.catch(() => Effect.succeed(null)));
     const now = Date.now();
     this.#startKind = startKind(saved, this.#options.appVersion, now - uptime() * 1_000);
+    if (this.#sendWaits) this.#send();
     yield* writePreferenceFile(path, { version: 1, appVersion: this.#options.appVersion, startedAt: now }).pipe(
       Effect.ignore,
     );
@@ -159,6 +177,10 @@ export class StartupTiming {
 
   #send(): void {
     if (this.#sent) return;
+    if (this.#startKind === null) {
+      this.#sendWaits = true;
+      return;
+    }
     this.#sent = true;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
@@ -170,6 +192,15 @@ export class StartupTiming {
       Exclude<keyof StartupProperties, "start_kind" | "host_kind" | "slowest_service_step">,
       number | undefined,
     ][] = [
+      ["before_main_ms", beforeMainMs()],
+      ["main_entry_ms", markMs("main-entry")],
+      ["main_loaded_ms", markMs("main-loaded")],
+      [
+        "system_certificates_ms",
+        msBetween("system-certificates-start", "system-certificates") ??
+          msBetween("main-loaded", "system-certificates"),
+      ],
+      ["main_setup_ms", markMs("main-setup")],
       ["when_ready_ms", markMs("when-ready")],
       ["window_ready_ms", markMs("window-ready")],
       ["services_ready_ms", markMs("services-built")],
