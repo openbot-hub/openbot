@@ -283,6 +283,7 @@
     "test:file-change-approval-target": "bun scripts/file-change-approval-target-e2e.ts",
     "test:agent-browser-profile-tool": "bun scripts/agent-browser-profile-tool-e2e.ts",
     "test:agent-folders-tool": "bun scripts/agent-folders-tool-e2e.ts",
+    "test:agent-widget-people": "bun scripts/agent-widget-people-e2e.ts",
     "test:agent-delete-tool": "bun scripts/agent-delete-tool-e2e.ts",
     "test:agent-delete-damaged-index": "bun scripts/agent-delete-damaged-index-e2e.ts",
     "test:read-document-tool": "bun scripts/read-document-tool-e2e.ts",

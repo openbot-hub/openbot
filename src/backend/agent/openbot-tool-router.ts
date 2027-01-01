@@ -522,7 +522,7 @@ import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } 
 import { visualPageText } from "./visual-page-text";
 import type { WebhookRoutineRequester } from "./webhook-routine-tool";
 import { handleWhatsAppReadOnlyTool, isWhatsAppReadOnlyRequest } from "./whatsapp-read-only-tool";
-import type { WorkOrigin } from "./work-origin";
+import { ownWorkAsker, type WorkAsker, type WorkOrigin } from "./work-origin";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -3832,14 +3832,18 @@ export class OpenBotToolRouter {
       const widgets = this.#customWidgets;
       if (!widgets) return openBotToolFailure("Home Screen widgets are not available on this OpenBot.");
       const requesters = this.#turnRequesters(senderAgentId, params.turnId);
-      const routineTurn = requesters.length === 0 && this.#routineTurn(senderAgentId, params.turnId);
+      const asker: WorkAsker =
+        requesters.length > 0
+          ? { people: requesters, routine: false }
+          : this.#workAsker(senderAgentId, params.turnId, executionThreadId);
       return yield* runCustomWidgetTool(widgets, args, {
         agentId: senderAgentId,
         threadId: executionThreadId,
         ownerIds: requesters,
         createRefusal: this.#customWidgetCreateRefusal(executionThreadId, requesters),
-        routineTurn,
-        mayUse: (widget) => routineTurn || requesters.some((id) => widget.ownerIds.includes(id)),
+        routineTurn: asker.routine,
+        unknownPerson: !asker.routine && asker.people.length === 0,
+        mayUse: (widget) => asker.routine || asker.people.some((id) => widget.ownerIds.includes(id)),
         onSaved: (action, widget) =>
           this.#postCustomWidgetCard(senderAgentId, executionThreadId, params.turnId, action, widget),
         readPicture: (path) => this.#readCustomWidgetPicture(senderAgentId, path),
@@ -5786,6 +5790,20 @@ export class OpenBotToolRouter {
 
   #turnRequesters(agentId: string, turnId: string): string[] {
     return this.#requestersOf(this.#mailbox.findDeliveriesByTurn(agentId, turnId));
+  }
+
+  #workAsker(agentId: string, turnId: string, threadId: string): WorkAsker {
+    if (this.#routineTurn(agentId, turnId)) return { people: [], routine: true };
+    const own = this.#mailbox.turnWork(agentId, turnId);
+    const works =
+      own.length > 0
+        ? own
+        : this.#mailbox.deliveryWork(
+            this.#hooks.requestsBehindSelfStartedTurn(agentId, turnId).map(({ delivery }) => delivery.id),
+          );
+    return works.length > 0
+      ? ownWorkAsker(this.#mailbox, agentId, works)
+      : { people: [], routine: this.#tasks.isRoutineThreadId(threadId) };
   }
 
   #requestersOf(

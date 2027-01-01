@@ -132,6 +132,7 @@ export interface CustomWidgetToolContext {
   ownerIds: readonly string[];
   createRefusal: string | null;
   routineTurn: boolean;
+  unknownPerson: boolean;
   mayUse: (widget: StoredCustomWidget) => boolean;
   onSaved: (action: CustomWidgetSavedAction, widget: CustomWidget) => void;
   readPicture: (path: string) => Effect.Effect<Uint8Array, CustomWidgetInputFailed>;
@@ -170,6 +171,9 @@ const NEXT_WITHOUT_REFRESH =
   "If its data changes, offer to keep it current with refresh: a command, or Apple Health on iPhone. Offer a routine only when an update needs your judgment.";
 
 const NOT_FOUND = "No widget of yours for this person has this widgetId. List the widgets first.";
+
+const UNKNOWN_PERSON =
+  "OpenBot does not know which person this work is for, so it did not look for widgets. The person can still have widgets. Tell them to ask for this in a new message in your main chat, and call this tool there yourself.";
 
 const PICTURE_KEY = /^[a-z][a-z0-9-]{0,23}$/u;
 
@@ -708,6 +712,8 @@ export function runCustomWidgetTool(
   };
   if (context.routineTurn && !ROUTINE_ACTIONS.has(args.action))
     return failed("A routine can only list widgets, change their values and refresh them.");
+  if (context.unknownPerson && (args.action === "list" || (args.widgetId !== undefined && args.action !== "create")))
+    return failed(UNKNOWN_PERSON);
   switch (args.action) {
     case "list":
       return Effect.succeed(

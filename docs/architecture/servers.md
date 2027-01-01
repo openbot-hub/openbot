@@ -181,7 +181,11 @@ design has at most two pictures, because released phones refuse a list with more
 update keeps and refuses a third one. A widget that an older host saved with more keeps them all on the host, and the
 phone gets two of them, the background first. An agent makes a
 widget only in its own chat, and the people who sent the messages of that turn own it. A routine of
-the agent can change its values. The host keeps the widgets in `openbot-custom-widgets-v1.json` in its
+the agent can change its values. In a side thread that the agent started, and in a turn that it started
+itself, the tool follows the work back to the message that asked for it (`ownWorkAsker`). It then uses the
+widgets of that person, or the limits of a routine for a routine. When it finds no person, as for a request
+from a teammate, it says so and lists nothing (#47290).
+The host keeps the widgets in `openbot-custom-widgets-v1.json` in its
 user data (`src/backend/custom-widget-store.ts`). A member reads and changes only the widgets that
 they own, of agents that they can see; other widgets get 404. Users rename and remove widgets. The
 same capability sends the `custom-widgets-changed` event, with no data. A deleted agent loses its

@@ -34485,6 +34485,7 @@ try {
           ownerIds,
           createRefusal: null,
           routineTurn,
+          unknownPerson: false,
           mayUse: (widget) => routineTurn || ownerIds.some((id) => widget.ownerIds.includes(id)),
           onSaved: (action, widget) => posted.push(`${action}:${widget.id}`),
           readPicture: (path) =>

@@ -1,4 +1,10 @@
-import type { ChannelMessage, ChannelTask, RoutineRunSource, WorkflowRunSource } from "@openbot/contracts/ipc";
+import {
+  type ChannelMessage,
+  type ChannelTask,
+  type RoutineRunSource,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
+  type WorkflowRunSource,
+} from "@openbot/contracts/ipc";
 import { channelTaskLineage, requestPerson } from "../channel-management";
 import { channelHandoffSenderAgentId, channelHandoffSenderTurnId } from "../channel-service";
 import type { TurnWork } from "../mailbox-store";
@@ -149,4 +155,42 @@ export function turnWorkOrigin(sources: WorkOriginSources, agentId: string, turn
 
 export function deliveriesWorkOrigin(sources: WorkOriginSources, deliveryIds: readonly string[]): WorkOrigin {
   return new WorkTrace(sources).works(sources.deliveryWork(deliveryIds)).result();
+}
+
+export interface WorkAsker {
+  people: string[];
+  routine: boolean;
+}
+
+export function ownWorkAsker(
+  sources: Pick<WorkOriginSources, "turnWork">,
+  agentId: string,
+  works: readonly (TurnWork | null)[],
+): WorkAsker {
+  const nobody: WorkAsker = { people: [], routine: false };
+  const people = new Set<string>();
+  const seen = new Set<string>();
+  const pending = [...works];
+  let routine = false;
+  for (const work of pending) {
+    if (!work || work.outside || work.startedItself || work.channelId !== null || work.channelAnswerTaskId !== null)
+      return nobody;
+    if (work.sender.kind === "routine") {
+      routine = true;
+      continue;
+    }
+    if (work.sender.kind === "user") {
+      const person = work.senderMemberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+      if (isMcpTaskSender(person)) return nobody;
+      people.add(person);
+      continue;
+    }
+    if (work.sender.agentId !== agentId || work.sourceTurnId === null) return nobody;
+    if (seen.has(work.sourceTurnId)) continue;
+    seen.add(work.sourceTurnId);
+    const source = sources.turnWork(agentId, work.sourceTurnId);
+    if (source.length === 0) return nobody;
+    pending.push(...source);
+  }
+  return { people: [...people], routine: routine && people.size === 0 };
 }
