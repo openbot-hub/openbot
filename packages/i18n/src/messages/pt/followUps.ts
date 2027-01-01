@@ -198,8 +198,9 @@ export const messages = {
   "followUps.attentionHigh": "Antecipado",
   "followUps.attentionOffDetail": "Os itens ficam na lista de acompanhamento.",
   "followUps.attentionLowDetail":
-    "Um resumo no início do seu horário de alertas. Um item urgente ainda pode chegar separadamente. Um prazo sem horário não gera alerta.",
-  "followUps.attentionNormalDetail": "Os alertas chegam perto do prazo. Um prazo sem horário não gera alerta.",
+    "Um resumo no início do seu horário de alertas. Um item urgente ainda pode chegar separadamente. Um prazo sem horário normalmente não gera alerta.",
+  "followUps.attentionNormalDetail":
+    "Os alertas chegam perto do prazo. Um prazo sem horário normalmente não gera alerta.",
   "followUps.attentionHighDetail":
     "Os alertas chegam mais cedo, inclusive para itens que vencem em um dia sem horário definido.",
   "followUps.calendar": "Verificar reuniões do calendário",

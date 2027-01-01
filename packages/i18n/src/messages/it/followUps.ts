@@ -200,9 +200,9 @@ export const messages = {
   "followUps.attentionHigh": "In anticipo",
   "followUps.attentionOffDetail": "Le attività seguite restano nell’elenco.",
   "followUps.attentionLowDetail":
-    "Un riepilogo all’inizio del tuo orario degli avvisi. Un’attività urgente può comunque arrivare da sola. Una scadenza senza orario non invia avvisi.",
+    "Un riepilogo all’inizio del tuo orario degli avvisi. Un’attività urgente può comunque arrivare da sola. Una scadenza senza orario di solito non invia avvisi.",
   "followUps.attentionNormalDetail":
-    "Gli avvisi arrivano poco prima della scadenza. Una scadenza senza orario non invia avvisi.",
+    "Gli avvisi arrivano poco prima della scadenza. Una scadenza senza orario di solito non invia avvisi.",
   "followUps.attentionHighDetail":
     "Gli avvisi arrivano prima, anche per le attività che scadono in un giorno senza un orario.",
   "followUps.calendar": "Controlla le riunioni in calendario",

@@ -192,8 +192,8 @@ export const messages = {
   "followUps.attentionHigh": "מוקדם",
   "followUps.attentionOffDetail": "הנושאים במעקב נשארים ברשימה.",
   "followUps.attentionLowDetail":
-    "סיכום אחד בתחילת שעות ההתראות. פריט דחוף עדיין יכול להגיע בנפרד. על מועד יעד ללא שעה לא תגיע התראה.",
-  "followUps.attentionNormalDetail": "ההתראות מגיעות סמוך למועד היעד. על מועד יעד ללא שעה לא תגיע התראה.",
+    "סיכום אחד בתחילת שעות ההתראות. פריט דחוף עדיין יכול להגיע בנפרד. על מועד יעד ללא שעה בדרך כלל לא תגיע התראה.",
+  "followUps.attentionNormalDetail": "ההתראות מגיעות סמוך למועד היעד. על מועד יעד ללא שעה בדרך כלל לא תגיע התראה.",
   "followUps.attentionHighDetail": "ההתראות מגיעות מוקדם יותר, גם לפריטים שמועד היעד שלהם הוא יום ללא שעה.",
   "followUps.calendar": "בדיקת פגישות ביומן",
   "followUps.calendars": "יומן",

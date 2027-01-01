@@ -197,9 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Ertaroq",
   "followUps.attentionOffDetail": "Kuzatuvlar roʻyxatda qoladi.",
   "followUps.attentionLowDetail":
-    "Ogohlantirish soatlaringiz boshlanganda bitta xulosa. Shoshilinch element baribir alohida kelishi mumkin. Vaqtsiz muddat uchun ogohlantirish kelmaydi.",
+    "Ogohlantirish soatlaringiz boshlanganda bitta xulosa. Shoshilinch element baribir alohida kelishi mumkin. Vaqtsiz muddat uchun odatda ogohlantirish kelmaydi.",
   "followUps.attentionNormalDetail":
-    "Ogohlantirishlar muddatga yaqin keladi. Vaqtsiz muddat uchun ogohlantirish kelmaydi.",
+    "Ogohlantirishlar muddatga yaqin keladi. Vaqtsiz muddat uchun odatda ogohlantirish kelmaydi.",
   "followUps.attentionHighDetail":
     "Ogohlantirishlar ertaroq keladi, jumladan aniq vaqtsiz kunlik muddatga ega elementlar uchun ham.",
   "followUps.calendar": "Taqvim uchrashuvlarini tekshirish",

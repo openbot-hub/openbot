@@ -193,8 +193,9 @@ export const messages = defineMessages("followUps", {
   "followUps.attentionHigh": "Early",
   "followUps.attentionOffDetail": "Follow-ups stay in the list.",
   "followUps.attentionLowDetail":
-    "One summary when your alert hours start. An urgent item can still come alone. A deadline with no time sends no alert.",
-  "followUps.attentionNormalDetail": "Alerts come close to the deadline. A deadline with no time sends no alert.",
+    "One summary when your alert hours start. An urgent item can still come alone. A deadline with no time usually sends no alert.",
+  "followUps.attentionNormalDetail":
+    "Alerts come close to the deadline. A deadline with no time usually sends no alert.",
   "followUps.attentionHighDetail": "Alerts come sooner, also for items that are due on a day with no time.",
   "followUps.calendar": "Check calendar meetings",
   "followUps.calendars": "Calendar",

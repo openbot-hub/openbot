@@ -192,8 +192,8 @@ export const messages = {
   "followUps.attentionHigh": "مبكر",
   "followUps.attentionOffDetail": "تبقى المتابعات في القائمة.",
   "followUps.attentionLowDetail":
-    "ملخص واحد عند بدء ساعات التنبيهات. قد يصلك تنبيه منفصل بعنصر عاجل. لا يصل تنبيه لموعد نهائي دون ساعة محددة.",
-  "followUps.attentionNormalDetail": "تصل التنبيهات قرب الموعد النهائي. لا يصل تنبيه لموعد نهائي دون ساعة محددة.",
+    "ملخص واحد عند بدء ساعات التنبيهات. قد يصلك تنبيه منفصل بعنصر عاجل. عادةً لا يصل تنبيه لموعد نهائي دون ساعة محددة.",
+  "followUps.attentionNormalDetail": "تصل التنبيهات قرب الموعد النهائي. عادةً لا يصل تنبيه لموعد نهائي دون ساعة محددة.",
   "followUps.attentionHighDetail": "تصل التنبيهات في وقت أبكر، حتى للعناصر المستحقة في يوم محدد دون ساعة.",
   "followUps.calendar": "التحقق من اجتماعات التقويم",
   "followUps.calendars": "التقويم",

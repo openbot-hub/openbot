@@ -195,8 +195,8 @@ export const messages = {
   "followUps.attentionHigh": "早め",
   "followUps.attentionOffDetail": "フォローアップはリストに残ります。",
   "followUps.attentionLowDetail":
-    "通知の開始時刻にまとめを 1 件送ります。急ぎの項目は個別に届くことがあります。時刻のない期限は通知されません。",
-  "followUps.attentionNormalDetail": "期限が近づくと通知が届きます。時刻のない期限は通知されません。",
+    "通知の開始時刻にまとめを 1 件送ります。急ぎの項目は個別に届くことがあります。時刻のない期限は通常、通知されません。",
+  "followUps.attentionNormalDetail": "期限が近づくと通知が届きます。時刻のない期限は通常、通知されません。",
   "followUps.attentionHighDetail": "通知が早めに届きます。時刻のない、日付だけの期限の項目も対象です。",
   "followUps.calendar": "カレンダーの会議を確認",
   "followUps.calendars": "カレンダー",

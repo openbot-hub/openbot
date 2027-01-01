@@ -188,8 +188,8 @@ export const messages = {
   "followUps.attentionHigh": "提前",
   "followUps.attentionOffDetail": "跟進事項會保留在清單中。",
   "followUps.attentionLowDetail":
-    "在提醒時段開始時傳送一份摘要。緊急事項仍可能單獨提醒。沒有具體時間的截止日期不會提醒。",
-  "followUps.attentionNormalDetail": "臨近截止日期時提醒。沒有具體時間的截止日期不會提醒。",
+    "在提醒時段開始時傳送一份摘要。緊急事項仍可能單獨提醒。沒有具體時間的截止日期通常不會提醒。",
+  "followUps.attentionNormalDetail": "臨近截止日期時提醒。沒有具體時間的截止日期通常不會提醒。",
   "followUps.attentionHighDetail": "更早提醒，也包括只有日期、沒有具體時間的事項。",
   "followUps.calendar": "檢查日曆會議",
   "followUps.calendars": "日曆",

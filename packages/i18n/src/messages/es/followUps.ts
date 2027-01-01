@@ -197,9 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Con antelación",
   "followUps.attentionOffDetail": "Los asuntos se quedan en la lista de seguimiento.",
   "followUps.attentionLowDetail":
-    "Un resumen al empezar tu horario de avisos. Un asunto urgente puede llegar por separado. Una fecha límite sin hora no genera avisos.",
+    "Un resumen al empezar tu horario de avisos. Un asunto urgente puede llegar por separado. Una fecha límite sin hora normalmente no genera avisos.",
   "followUps.attentionNormalDetail":
-    "Los avisos llegan cerca de la fecha límite. Una fecha límite sin hora no genera avisos.",
+    "Los avisos llegan cerca de la fecha límite. Una fecha límite sin hora normalmente no genera avisos.",
   "followUps.attentionHighDetail":
     "Los avisos llegan antes, también para los asuntos que vencen un día sin hora concreta.",
   "followUps.calendar": "Revisar reuniones del calendario",

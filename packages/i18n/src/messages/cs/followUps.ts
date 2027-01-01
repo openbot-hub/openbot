@@ -197,9 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "S předstihem",
   "followUps.attentionOffDetail": "Úkoly k vyřízení zůstávají v seznamu.",
   "followUps.attentionLowDetail":
-    "Jeden souhrn na začátku hodin pro upozornění. Naléhavá položka může přijít samostatně. Na termín bez času upozornění nepřijde.",
+    "Jeden souhrn na začátku hodin pro upozornění. Naléhavá položka může přijít samostatně. Na termín bez času upozornění obvykle nepřijde.",
   "followUps.attentionNormalDetail":
-    "Upozornění přicházejí těsně před termínem. Na termín bez času upozornění nepřijde.",
+    "Upozornění přicházejí těsně před termínem. Na termín bez času upozornění obvykle nepřijde.",
   "followUps.attentionHighDetail":
     "Upozornění přicházejí dříve, i u položek s termínem v konkrétní den bez uvedeného času.",
   "followUps.calendar": "Kontrolovat schůzky v kalendáři",

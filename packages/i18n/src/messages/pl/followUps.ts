@@ -198,9 +198,9 @@ export const messages = {
   "followUps.attentionHigh": "Wcześnie",
   "followUps.attentionOffDetail": "Sprawy pozostają na liście.",
   "followUps.attentionLowDetail":
-    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno. O terminie bez godziny nie przyjdzie powiadomienie.",
+    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno. O terminie bez godziny zwykle nie przychodzi powiadomienie.",
   "followUps.attentionNormalDetail":
-    "Powiadomienia przychodzą tuż przed terminem. O terminie bez godziny nie przyjdzie powiadomienie.",
+    "Powiadomienia przychodzą tuż przed terminem. O terminie bez godziny zwykle nie przychodzi powiadomienie.",
   "followUps.attentionHighDetail":
     "Powiadomienia przychodzą wcześniej, także o sprawach z terminem na dany dzień bez godziny.",
   "followUps.calendar": "Sprawdzaj spotkania w kalendarzu",

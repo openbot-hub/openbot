@@ -194,8 +194,8 @@ export const messages = {
   "followUps.attentionHigh": "일찍",
   "followUps.attentionOffDetail": "후속 작업은 목록에 남아 있어요.",
   "followUps.attentionLowDetail":
-    "알림 시작 시간에 요약을 한 번 보내요. 긴급한 항목은 따로 올 수 있어요. 시간이 없는 마감은 알림이 오지 않아요.",
-  "followUps.attentionNormalDetail": "마감이 가까워지면 알림이 와요. 시간이 없는 마감은 알림이 오지 않아요.",
+    "알림 시작 시간에 요약을 한 번 보내요. 긴급한 항목은 따로 올 수 있어요. 시간이 없는 마감은 보통 알림이 오지 않아요.",
+  "followUps.attentionNormalDetail": "마감이 가까워지면 알림이 와요. 시간이 없는 마감은 보통 알림이 오지 않아요.",
   "followUps.attentionHighDetail": "알림이 더 일찍 와요. 시간 없이 날짜만 정해진 항목도 포함돼요.",
   "followUps.calendar": "캘린더 회의 확인",
   "followUps.calendars": "캘린더",

@@ -202,9 +202,9 @@ export const messages = {
   "followUps.attentionHigh": "En avance",
   "followUps.attentionOffDetail": "Les éléments restent dans la liste de suivi.",
   "followUps.attentionLowDetail":
-    "Un résumé au début de votre plage d’alertes. Un élément urgent peut quand même arriver séparément. Une échéance sans heure ne déclenche pas d’alerte.",
+    "Un résumé au début de votre plage d’alertes. Un élément urgent peut quand même arriver séparément. En général, une échéance sans heure ne déclenche pas d’alerte.",
   "followUps.attentionNormalDetail":
-    "Les alertes arrivent peu avant l’échéance. Une échéance sans heure ne déclenche pas d’alerte.",
+    "Les alertes arrivent peu avant l’échéance. En général, une échéance sans heure ne déclenche pas d’alerte.",
   "followUps.attentionHighDetail":
     "Les alertes arrivent plus tôt, même pour les éléments à échéance un jour donné sans heure précise.",
   "followUps.calendar": "Vérifier les réunions du calendrier",

@@ -199,8 +199,9 @@ export const messages = {
   "followUps.attentionHigh": "Erken",
   "followUps.attentionOffDetail": "Kayıtlar takip listesinde kalır.",
   "followUps.attentionLowDetail":
-    "Uyarı saatleriniz başladığında tek bir özet gelir. Acil bir kayıt yine de ayrı gelebilir. Saati olmayan son tarih için uyarı gelmez.",
-  "followUps.attentionNormalDetail": "Uyarılar son tarihe yakın gelir. Saati olmayan son tarih için uyarı gelmez.",
+    "Uyarı saatleriniz başladığında tek bir özet gelir. Acil bir kayıt yine de ayrı gelebilir. Saati olmayan son tarih için genellikle uyarı gelmez.",
+  "followUps.attentionNormalDetail":
+    "Uyarılar son tarihe yakın gelir. Saati olmayan son tarih için genellikle uyarı gelmez.",
   "followUps.attentionHighDetail": "Uyarılar daha erken gelir; saati olmayan, yalnızca günü belli kayıtlar için de.",
   "followUps.calendar": "Takvimdeki toplantıları denetle",
   "followUps.calendars": "Takvim",

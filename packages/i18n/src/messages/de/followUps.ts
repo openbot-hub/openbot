@@ -201,9 +201,9 @@ export const messages = {
   "followUps.attentionHigh": "Früh",
   "followUps.attentionOffDetail": "Offene Themen bleiben in der Liste.",
   "followUps.attentionLowDetail":
-    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen. Bei einer Frist ohne Uhrzeit kommt kein Hinweis.",
+    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen. Bei einer Frist ohne Uhrzeit kommt meist kein Hinweis.",
   "followUps.attentionNormalDetail":
-    "Hinweise kommen kurz vor der Frist. Bei einer Frist ohne Uhrzeit kommt kein Hinweis.",
+    "Hinweise kommen kurz vor der Frist. Bei einer Frist ohne Uhrzeit kommt meist kein Hinweis.",
   "followUps.attentionHighDetail":
     "Hinweise kommen früher, auch bei Punkten, die an einem Tag ohne Uhrzeit fällig sind.",
   "followUps.calendar": "Kalendertermine prüfen",

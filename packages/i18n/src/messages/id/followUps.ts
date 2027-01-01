@@ -197,9 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Lebih awal",
   "followUps.attentionOffDetail": "Tindak lanjut tetap ada di daftar.",
   "followUps.attentionLowDetail":
-    "Satu ringkasan saat jam peringatan Anda dimulai. Item mendesak tetap bisa datang terpisah. Tenggat tanpa jam tidak mengirim peringatan.",
+    "Satu ringkasan saat jam peringatan Anda dimulai. Item mendesak tetap bisa datang terpisah. Tenggat tanpa jam biasanya tidak mengirim peringatan.",
   "followUps.attentionNormalDetail":
-    "Peringatan datang menjelang tenggat. Tenggat tanpa jam tidak mengirim peringatan.",
+    "Peringatan datang menjelang tenggat. Tenggat tanpa jam biasanya tidak mengirim peringatan.",
   "followUps.attentionHighDetail":
     "Peringatan datang lebih awal, juga untuk item dengan tenggat pada hari tertentu tanpa jam.",
   "followUps.calendar": "Periksa rapat di kalender",

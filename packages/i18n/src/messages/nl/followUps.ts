@@ -197,9 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Vroeg",
   "followUps.attentionOffDetail": "Lopende zaken blijven in de lijst staan.",
   "followUps.attentionLowDetail":
-    "Eén overzicht aan het begin van je meldingstijden. Een dringend actiepunt kan nog steeds apart komen. Een deadline zonder tijd geeft geen melding.",
+    "Eén overzicht aan het begin van je meldingstijden. Een dringend actiepunt kan nog steeds apart komen. Een deadline zonder tijd geeft meestal geen melding.",
   "followUps.attentionNormalDetail":
-    "Meldingen komen kort voor de deadline. Een deadline zonder tijd geeft geen melding.",
+    "Meldingen komen kort voor de deadline. Een deadline zonder tijd geeft meestal geen melding.",
   "followUps.attentionHighDetail":
     "Meldingen komen eerder, ook voor actiepunten met een deadline op een dag zonder tijd.",
   "followUps.calendar": "Afspraken in je agenda controleren",
