@@ -149,6 +149,7 @@ if (command.includes("X-AppImage-Version")) {
   if (fails("restart-fails")) process.exit(1);
 } else if (command.includes("du -sb")) {
   if (fails("reservations-meet")) meet("reservation");
+  if (fails("machine-is-offered-again")) update("UPDATE operator_hosts SET assign_token_hash = 'again', seen_at = NULL WHERE host_id = '${NEW}'");
   answer(fails("large") ? "96000000000" : "1000000");
 }
 else if (command.startsWith("df -B1 --output=avail /var/lib ") && fails("space-check-fails")) process.exit(255);
@@ -482,6 +483,16 @@ const parallelScenarios: ParallelScenario[] = [
     moved: [],
     alerts: [],
     eitherMoves: true,
+  },
+  {
+    name: "a machine that another move offers again at the same time",
+    faults: ["machine-is-offered-again"],
+    servers: [first],
+    free: [NEW],
+    exit: 0,
+    moved: [],
+    stays: [first.id],
+    alerts: [{ server: first.id, parts: ["⏳ **Move waits**", "no ready VPS02 in the pool"] }],
   },
   {
     name: "a requested server before an older server that nobody asked to move",

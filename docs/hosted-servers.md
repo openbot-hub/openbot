@@ -1568,7 +1568,8 @@ Each line that such a process writes starts with the first 8 characters of the s
 While a move runs, the run reads the queue again when a move ends and at least each 2 minutes, so a new
 request does not wait for the end of a long copy. It tries a server again 2 minutes after a try that ended,
 but only while the first try of another server runs. A move takes its machine with one update of
-`assign_token_hash`, so two moves cannot take the same machine. `sync`, `moves` without `--apply`, and
+`assign_token_hash`, so two moves cannot take the same machine. It takes only a machine that reported after
+its last offer, so it does not take one that another move is still offering again. `sync`, `moves` without `--apply`, and
 `moves --server=<server ID>` handle the servers one after the other.
 
 The user `pool-operator` has root access to each pool machine, because its public key is in the operator

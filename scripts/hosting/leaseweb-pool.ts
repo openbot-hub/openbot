@@ -2957,8 +2957,8 @@ ${compress ? INSTALL_ZSTD : ""}
   #takeOffer(id: string) {
     const host = literal(id, HOST_ID_PATTERN);
     const changes = this.#write(
-      `UPDATE operator_hosts SET assign_token_hash = NULL, seen_at = NULL, prepare_requested_at = NULL
-       WHERE host_id = ${host} AND assign_token_hash IS NOT NULL AND NOT EXISTS(${hostAssignments(host)})`,
+      `UPDATE operator_hosts AS p SET assign_token_hash = NULL, seen_at = NULL, prepare_requested_at = NULL
+       WHERE p.host_id = ${host} AND ${this.#readySql()} AND NOT EXISTS(${hostAssignments(host)})`,
     );
     return changes === 1;
   }
