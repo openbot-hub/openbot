@@ -86,6 +86,7 @@ import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
+import { repairSilentPage } from "./silent-page-repair";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { StartWindowState } from "./unattended-update-policy";
 import type { UpdateService } from "./update-service";
@@ -469,6 +470,7 @@ export function createMainWindowController({
       rendererReloadTimes.push(now);
       reloadStoppedRenderer(window);
     });
+    if (!server) repairSilentPage(window, () => firstLoadPending || isQuitting());
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
     if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
