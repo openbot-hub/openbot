@@ -14,6 +14,7 @@ import {
   shortVoiceServerModel,
   voiceServerModelChoices,
   voiceServerSpeechChoice,
+  voiceServerTakesOtherVoice,
   voiceServerVoiceChoices,
 } from "@openbot/contracts/voice-server";
 import type { AppTextKey } from "@openbot/i18n";
@@ -46,6 +47,7 @@ const NO_ROUTES: VoiceServerRoutes = {
   voice: null,
 };
 
+const OTHER_VOICE = " other";
 const ADDRESS_EXAMPLE = "http://studio.local:8000/v1";
 
 function keyProblem(apiKey: string): AppTextKey | undefined {
@@ -93,7 +95,8 @@ function createServerForm(
     setForm((draft) => {
       draft.test = { status: "loading" };
     });
-    const result = await probe({ address: form.address.trim(), apiKey: apiKey || null }).catch(
+    const { speechModel } = form.routes;
+    const result = await probe({ address: form.address.trim(), apiKey: apiKey || null, speechModel }).catch(
       (error: unknown): VoiceServerProbe => ({
         ok: false,
         field: "address",
@@ -113,8 +116,28 @@ function createServerForm(
       draft.routes = fitVoiceServerRoutes(draft.routes, result.models);
     });
   };
+  const chooseSpeechModel = async (speechModel: string) => {
+    const current = ++run;
+    const before = { ...(speechModel === saved?.routes.speechModel ? saved.routes : form.routes) };
+    setForm((draft) => {
+      Object.assign(draft.routes, { speechModel, voice: null });
+    });
+    const result = await probe({
+      address: form.address.trim(),
+      apiKey: form.apiKey.trim() || null,
+      speechModel,
+    }).catch(() => null);
+    if (current !== run) return;
+    setForm((draft) => {
+      if (!draft.known) return;
+      draft.known.voices = result?.ok ? [...result.models.voices] : [];
+      Object.assign(draft.routes, voiceServerSpeechChoice(draft.known, speechModel, before));
+    });
+  };
   return {
     form,
+    chooseSpeechModel: (model: string) => void chooseSpeechModel(model),
+    loadingVoices: () => form.routes.speech && form.routes.voice === null,
     connected: () => form.test.status === "found",
     testing: () => form.test.status === "loading",
     error: (field: VoiceServerProbeField) =>
@@ -174,6 +197,102 @@ function OptionSelect(props: {
   );
 }
 
+function VoiceSelect(props: {
+  label: string;
+  models: VoiceServerModels;
+  routes: VoiceServerRoutes;
+  onChange: (voice: string) => void;
+  mount: HTMLElement | undefined;
+  disabled: boolean;
+}) {
+  const { t } = useText();
+  const [list, setList] = createStore({ open: false, typing: false });
+  let keepOpen = false;
+  let typed = "";
+  let trigger: HTMLButtonElement | undefined;
+  const options = () => {
+    const { speechModel, voice } = props.routes;
+    if (voice === null) return [];
+    const voices = voiceServerVoiceChoices(props.models, speechModel, voice);
+    return voiceServerTakesOtherVoice(props.models, speechModel) ? [...voices, OTHER_VOICE] : [...voices];
+  };
+  const close = () => {
+    if (typed.trim()) props.onChange(typed.trim());
+    typed = "";
+    trigger?.focus();
+    setList(() => ({ open: false, typing: false }));
+  };
+  return (
+    <Select<string>
+      class="settings-modal-select"
+      open={list.open}
+      onOpenChange={(open) => {
+        if (open) return setList(() => ({ open, typing: false }));
+        if (!keepOpen) return close();
+        keepOpen = false;
+      }}
+      options={options()}
+      value={props.routes.voice}
+      onChange={(next) => {
+        if (next === null) return;
+        typed = next === OTHER_VOICE ? typed : "";
+        if (next !== OTHER_VOICE) return props.onChange(next);
+        keepOpen = true;
+        setList((draft) => {
+          draft.typing = true;
+        });
+      }}
+      disabled={props.disabled || props.routes.voice === null}
+      placement="bottom-start"
+      itemComponent={(item) => (
+        <SelectItem item={item.item}>
+          {item.item.rawValue === OTHER_VOICE ? t("settings.voice.server.route.otherVoice") : item.item.rawValue}
+        </SelectItem>
+      )}
+    >
+      <SelectTrigger
+        ref={(element: HTMLButtonElement) => {
+          trigger = element;
+        }}
+        size="sm"
+        aria-label={props.label}
+      >
+        <SelectValue<string>>{() => props.routes.voice}</SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        mount={props.mount}
+        footer={
+          <Show when={list.typing}>
+            <div class="settings-modal-link-command">
+              <Input
+                ref={(element: HTMLInputElement) => requestAnimationFrame(() => element.focus())}
+                size="sm"
+                aria-label={props.label}
+                maxlength={VOICE_SERVER_LIMITS.name}
+                autocomplete="off"
+                spellcheck={false}
+                onValueChange={(voice) => {
+                  typed = voice;
+                }}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (event.key === "Escape") typed = "";
+                  close();
+                }}
+              />
+              <Button type="button" size="sm" onClick={close}>
+                {t("common.done")}
+              </Button>
+            </div>
+          </Show>
+        }
+      />
+    </Select>
+  );
+}
+
 const ROUTES = [
   {
     capability: "transcription",
@@ -193,13 +312,11 @@ interface RoutesProps {
   disabled: boolean;
   mount: HTMLElement | undefined;
   setRoutes: (change: (routes: VoiceServerRoutes) => void) => void;
+  chooseSpeechModel: (model: string) => void;
 }
 
 function RouteLines(props: RoutesProps) {
   const { t } = useText();
-  const keep = (value: string) => value;
-  const chooseSpeechModel = (routes: VoiceServerRoutes, model: string | null) =>
-    Object.assign(routes, voiceServerSpeechChoice(props.models, model, routes.voice));
   return (
     <ItemGroup class="settings-modal-card">
       <For each={ROUTES}>
@@ -212,21 +329,25 @@ function RouteLines(props: RoutesProps) {
           const model = () => (speech ? props.routes.speechModel : props.routes.transcriptionModel);
           const modelClass = () => (speech ? "voice-server-model" : "voice-server-model voice-server-wide");
           const locked = () => props.disabled || !available();
-          const setOn = (next: boolean) =>
+          const setOn = (next: boolean) => {
+            const [first] = models();
+            const choose = speech && next && props.routes.speechModel === null;
             props.setRoutes((routes) => {
-              if (speech) {
-                routes.speech = next;
-                chooseSpeechModel(routes, routes.speechModel ?? models()[0] ?? null);
-              } else {
+              if (speech) routes.speech = next;
+              else {
                 routes.dictation = next;
-                routes.transcriptionModel ??= models()[0] ?? null;
+                routes.transcriptionModel ??= first ?? null;
               }
             });
-          const setModel = (next: string) =>
+            if (choose && first) props.chooseSpeechModel(first);
+          };
+          const setModel = (next: string) => {
+            if (next === model()) return;
+            if (speech) return props.chooseSpeechModel(next);
             props.setRoutes((routes) => {
-              if (speech) chooseSpeechModel(routes, next);
-              else routes.transcriptionModel = next;
+              routes.transcriptionModel = next;
             });
+          };
           return (
             <div class="voice-server-line">
               <div class="voice-server-name">
@@ -251,13 +372,12 @@ function RouteLines(props: RoutesProps) {
                 </div>
                 <Show when={speech}>
                   <div class="voice-server-voice">
-                    <OptionSelect
+                    <VoiceSelect
                       label={t("settings.voice.server.route.voice")}
-                      options={voiceServerVoiceChoices(props.models, props.routes.speechModel)}
-                      value={props.routes.voice}
+                      models={props.models}
+                      routes={props.routes}
                       disabled={props.disabled}
                       mount={props.mount}
-                      format={keep}
                       onChange={(next) =>
                         props.setRoutes((routes) => {
                           routes.voice = next;
@@ -297,10 +417,12 @@ export function VoiceServerDialog(props: VoiceServerDialogProps) {
   const busy = () => server.testing() || server.form.saving;
   const ariaBusy = () => (busy() ? "true" : undefined);
   const routesLocked = () => !server.connected() || server.form.saving;
-  const submitDisabled = () => !server.form.address.trim() || server.form.saving;
+  const submitDisabled = () =>
+    !server.form.address.trim() || server.form.saving || (server.connected() && server.loadingVoices());
   const submit = async () => {
     if (busy()) return;
     if (!server.connected()) return void server.connect();
+    if (server.loadingVoices()) return;
     server.setSaving(true);
     const done = await props.onSave(server.input());
     server.setSaving(false);
@@ -378,6 +500,7 @@ export function VoiceServerDialog(props: VoiceServerDialogProps) {
                         disabled={routesLocked()}
                         mount={mount()}
                         setRoutes={server.setRoutes}
+                        chooseSpeechModel={server.chooseSpeechModel}
                       />
                     </section>
                   )}

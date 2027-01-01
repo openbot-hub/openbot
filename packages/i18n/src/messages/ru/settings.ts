@@ -1203,6 +1203,7 @@ export const messages = {
   "settings.voice.live.modelAutomatic": "Автоматически",
   "settings.voice.live.modelDescription":
     "Применяется к следующему голосовому разговору. При выборе «Автоматически» остаётся стандартная модель. Сервер с более старой версией OpenBot тоже использует стандартную модель.",
+  "settings.voice.server.route.otherVoice": "Другой голос…",
   "settings.voice.recognition.title": "Распознавание речи",
   "settings.voice.recognition.changeLabel": "Изменить модель распознавания речи",
   "settings.voice.replyVoice.title": "Голос ответов",

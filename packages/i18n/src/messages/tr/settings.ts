@@ -1125,6 +1125,7 @@ export const messages = {
   "settings.voice.live.modelAutomatic": "Otomatik",
   "settings.voice.live.modelDescription":
     "Bir sonraki sesli konuşmanızda geçerli olur. Otomatik, standart modeli korur. Daha eski bir OpenBot sürümü kullanan sunucu da standart modeli kullanır.",
+  "settings.voice.server.route.otherVoice": "Başka ses…",
   "settings.voice.recognition.title": "Konuşma tanıma",
   "settings.voice.recognition.changeLabel": "Konuşma tanıma modelini değiştir",
   "settings.voice.replyVoice.title": "Yanıt sesi",

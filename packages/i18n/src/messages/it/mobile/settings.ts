@@ -612,6 +612,7 @@ export const messages = {
   "mobile.settings.voice.server.speech": "Risposte parlate",
   "mobile.settings.voice.server.missing": "Non su questo server",
   "mobile.settings.voice.server.other": "Altri modelli su questo server",
+  "mobile.settings.voice.server.otherVoice": "Altra voce…",
   "mobile.settings.voice.server.saveFailed": "Impossibile salvare il server vocale.",
   "mobile.settings.voice.server.remove": "Rimuovi server vocale",
   "mobile.settings.voice.server.removeTitle": "Rimuovere il server vocale?",

@@ -1161,6 +1161,7 @@ export const messages = {
   "settings.voice.live.modelAutomatic": "Automatico",
   "settings.voice.live.modelDescription":
     "Si applica alla prossima conversazione vocale. Automatico mantiene il modello standard. Anche un server con una versione precedente di OpenBot usa il modello standard.",
+  "settings.voice.server.route.otherVoice": "Altra voce…",
   "settings.voice.recognition.title": "Riconoscimento vocale",
   "settings.voice.recognition.changeLabel": "Cambia il modello di riconoscimento vocale",
   "settings.voice.replyVoice.title": "Voce delle risposte",

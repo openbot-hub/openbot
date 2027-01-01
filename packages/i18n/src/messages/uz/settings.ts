@@ -1193,6 +1193,7 @@ export const messages = {
   "settings.voice.server.route.voice": "Ovoz",
   "settings.voice.server.route.missing": "Ushbu serverda yoʻq",
   "settings.voice.server.route.other": "Ushbu serverdagi boshqa modellar",
+  "settings.voice.server.route.otherVoice": "Boshqa ovoz…",
   "settings.voice.server.connect": "Ulash",
   "settings.voice.server.connecting": "Ulanilmoqda…",
   "settings.voice.server.probeFailed": "Ovoz serveriga ulanib boʻlmadi.",
