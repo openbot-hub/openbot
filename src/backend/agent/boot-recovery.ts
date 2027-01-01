@@ -921,6 +921,7 @@ export class BootRecovery {
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
         if (stoppedLine) snapshot.messages.push(stoppedLine);
+        this.#mailboxSync.showEndedDeliveries(snapshot.messages);
         sortConversationMessages(snapshot.messages);
         snapshot.activeTurnId = activeTurnId;
         snapshot.revision = revision;
@@ -1389,6 +1390,7 @@ export class BootRecovery {
     const live = loaded();
     const next =
       live?.activeTurnId && live.threadId === threadId ? mergeConversationSnapshots(persisted, live) : persisted;
+    this.#mailboxSync.showEndedDeliveries(next.messages);
     const previousSignature = live ? conversationContentSignature(live) : null;
     this.#conversation.setSnapshot(agentId, next);
     const published = loaded() ?? next;
