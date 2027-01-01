@@ -3016,6 +3016,7 @@ function withoutTurnContextParams(params: unknown): DynamicRecord {
     instructionsFileInSession: _instructionsFileInSession,
     agentContext: _agentContext,
     agentContextInSession: _agentContextInSession,
+    deliveredTurnContext: _deliveredTurnContext,
     turnStyleReminder: _style,
     openBotMcpRelays: _mcpRelays,
     ...rest

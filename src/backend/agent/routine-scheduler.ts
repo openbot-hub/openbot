@@ -453,10 +453,13 @@ export class RoutineScheduler implements RoutineDueSource {
     return this.mayDrain(agentId) && this.#hooks.listAgents().some((agent) => agent.id === agentId);
   }
 
-  runsTooFarApartForLongCache(agentId: string): boolean {
-    return !this.#routines
-      .list(agentId)
-      .some((routine) => routine.active && Date.parse(routine.trigger.nextRunAt) - Date.now() <= LONG_PROMPT_CACHE_MS);
+  runsTooFarApartForLongCache(agentId: string, routineId?: string): boolean {
+    const routines = this.#routines.list(agentId);
+    const matched = routineId ? routines.find((routine) => routine.id === routineId) : undefined;
+    const candidates = matched ? [matched] : routines;
+    return !candidates.some(
+      (routine) => routine.active && Date.parse(routine.trigger.nextRunAt) - Date.now() <= LONG_PROMPT_CACHE_MS,
+    );
   }
 
   list(agentId: string): Routine[] {

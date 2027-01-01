@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AGENT_INSTRUCTION_FILE_NAMES, isAgentMemoryApp } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { SHARED_COMPUTERS_CLEARED_NOTE } from "./client-computer-tools";
@@ -20,6 +21,100 @@ import {
 } from "./developer-instructions";
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
 import { NO_BIG_FILES_NOTE } from "./runner-files-tool";
+
+export interface DeliveredTurnContext {
+  readonly agentContext?: string | null | undefined;
+  readonly instructionsFile?: string | null | undefined;
+  readonly memories?: string | null | undefined;
+  readonly memoryState?: string | undefined;
+  readonly sectionTeammates?: string | null | undefined;
+  readonly savedLogins?: boolean | undefined;
+  readonly turnStyleReminder?: boolean | undefined;
+  readonly developerInstructions?: string | null | undefined;
+}
+
+export function turnContextDigest(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function memoryContextDigest(context: MemoryContext): string {
+  return turnContextDigest(JSON.stringify(context.memories));
+}
+
+function sectionTeammatesDigest(section: SectionTeammates | null): string {
+  return turnContextDigest(JSON.stringify(section));
+}
+
+function instructionsFileDigest(file: InstructionsFileText | null): string {
+  return turnContextDigest(JSON.stringify(file));
+}
+
+function currentMemoryState(params: unknown): string {
+  if (readMemoryContext(params)) return "openbot";
+  const app = isDynamicRecord(params) ? params.memoryApp : undefined;
+  return isAgentMemoryApp(app) ? app : "off";
+}
+
+export function deliveredTurnContextFromParams(params: unknown, includeSessionText: boolean): DeliveredTurnContext {
+  if (!isDynamicRecord(params)) return {};
+  const memories = readMemoryContext(params);
+  const developerInstructions = isString(params.developerInstructions) ? params.developerInstructions : "";
+  return {
+    ...(includeSessionText && isString(params.agentContext)
+      ? { agentContext: turnContextDigest(params.agentContext) }
+      : {}),
+    ...(includeSessionText && "instructionsFile" in params
+      ? { instructionsFile: instructionsFileDigest(readInstructionsFile(params.instructionsFile)) }
+      : {}),
+    memories: memories ? memoryContextDigest(memories) : null,
+    memoryState: currentMemoryState(params),
+    ...("sectionTeammates" in params
+      ? { sectionTeammates: sectionTeammatesDigest(readSectionTeammates(params.sectionTeammates)) }
+      : {}),
+    ...(typeof params.savedLogins === "boolean" ? { savedLogins: params.savedLogins } : {}),
+    ...(params.turnStyleReminder === true ? { turnStyleReminder: true } : {}),
+    ...(developerInstructions.length > 0 ? { developerInstructions: turnContextDigest(developerInstructions) } : {}),
+  };
+}
+
+export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext | null {
+  if (!isDynamicRecord(value)) return null;
+  const readNullableString = (field: unknown): string | null | undefined =>
+    field === null ? null : isString(field) ? field : undefined;
+  const agentContext = readNullableString(value.agentContext);
+  const instructionsFile = readNullableString(value.instructionsFile);
+  const memories = readNullableString(value.memories);
+  const memoryState = isString(value.memoryState) ? value.memoryState : undefined;
+  const sectionTeammates = readNullableString(value.sectionTeammates);
+  const savedLogins = typeof value.savedLogins === "boolean" ? value.savedLogins : undefined;
+  const turnStyleReminder = typeof value.turnStyleReminder === "boolean" ? value.turnStyleReminder : undefined;
+  const developerInstructions = readNullableString(value.developerInstructions);
+  if (
+    agentContext === undefined &&
+    instructionsFile === undefined &&
+    memories === undefined &&
+    memoryState === undefined &&
+    sectionTeammates === undefined &&
+    savedLogins === undefined &&
+    turnStyleReminder === undefined &&
+    developerInstructions === undefined
+  )
+    return null;
+  return {
+    ...(agentContext !== undefined ? { agentContext } : {}),
+    ...(instructionsFile !== undefined ? { instructionsFile } : {}),
+    ...(memories !== undefined ? { memories } : {}),
+    ...(memoryState !== undefined ? { memoryState } : {}),
+    ...(sectionTeammates !== undefined ? { sectionTeammates } : {}),
+    ...(savedLogins !== undefined ? { savedLogins } : {}),
+    ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
+    ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+  };
+}
+
+export function readDeliveredTurnContext(params: unknown): DeliveredTurnContext | null {
+  return isDynamicRecord(params) ? parseDeliveredTurnContext(params.deliveredTurnContext) : null;
+}
 
 interface SessionText<T> {
   readonly current: T;
@@ -63,25 +158,38 @@ export class TurnContext {
   readonly #userLanguageSamples = new Map<string, string>();
 
   set(threadId: string, params: unknown, resume: boolean): void {
+    const persisted = resume ? readDeliveredTurnContext(params) : null;
     if (resume && !this.#pictureAccess.has(threadId)) this.#pictureAccess.set(threadId, "unknown");
     if (isDynamicRecord(params) && params.turnStyleReminder === true) {
-      if (!this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
+      if (!this.#styleReminders.has(threadId))
+        this.#styleReminders.set(threadId, persisted?.turnStyleReminder === true);
     } else this.#styleReminders.delete(threadId);
     const current = readMemoryContext(params);
     if (current) {
       const memory = this.#memories.get(threadId);
       if (memory) memory.current = current;
-      else this.#memories.set(threadId, { current, delivered: null });
+      else
+        this.#memories.set(threadId, {
+          current,
+          delivered: persisted?.memories && persisted.memories === memoryContextDigest(current) ? current : null,
+        });
       this.#memoryMoved.delete(threadId);
     } else {
-      if (this.#memories.get(threadId)?.delivered || (resume && carriesTurnContext(params)))
+      if (
+        this.#memories.get(threadId)?.delivered ||
+        (resume && carriesTurnContext(params) && persisted?.memoryState !== currentMemoryState(params))
+      )
         this.#memoryMoved.set(threadId, memoryMovedUpdate(params));
       this.#memories.delete(threadId);
     }
     if (isDynamicRecord(params) && typeof params.savedLogins === "boolean") {
       const logins = this.#savedLogins.get(threadId);
       if (logins) logins.current = params.savedLogins;
-      else this.#savedLogins.set(threadId, { current: params.savedLogins, delivered: resume ? undefined : false });
+      else
+        this.#savedLogins.set(threadId, {
+          current: params.savedLogins,
+          delivered: persisted?.savedLogins !== undefined ? persisted.savedLogins : resume ? undefined : false,
+        });
     }
     if (isDynamicRecord(params) && isString(params.agentContext))
       this.#agentContexts.set(
@@ -90,26 +198,43 @@ export class TurnContext {
           this.#agentContexts.get(threadId),
           params.agentContext,
           params.agentContextInSession === true,
-          undefined,
+          persisted?.agentContext && persisted.agentContext === turnContextDigest(params.agentContext)
+            ? params.agentContext
+            : undefined,
           (a, b) => a === b,
         ),
       );
-    if (isDynamicRecord(params) && "instructionsFile" in params)
+    if (isDynamicRecord(params) && "instructionsFile" in params) {
+      const currentFile = readInstructionsFile(params.instructionsFile);
       this.#instructionsFiles.set(
         threadId,
         nextSessionText(
           this.#instructionsFiles.get(threadId),
-          readInstructionsFile(params.instructionsFile),
+          currentFile,
           params.instructionsFileInSession === true,
-          resume ? undefined : null,
+          persisted?.instructionsFile && persisted.instructionsFile === instructionsFileDigest(currentFile)
+            ? currentFile
+            : resume
+              ? undefined
+              : null,
           sameInstructionsFile,
         ),
       );
+    }
     if (!isDynamicRecord(params) || !("sectionTeammates" in params)) return;
     const section = readSectionTeammates(params.sectionTeammates);
     const teammates = this.#teammates.get(threadId);
     if (teammates) teammates.current = section;
-    else this.#teammates.set(threadId, { current: section, delivered: resume ? undefined : null });
+    else
+      this.#teammates.set(threadId, {
+        current: section,
+        delivered:
+          persisted?.sectionTeammates && persisted.sectionTeammates === sectionTeammatesDigest(section)
+            ? section
+            : resume
+              ? undefined
+              : null,
+      });
   }
 
   rememberUserLanguage(threadId: string, params: unknown): void {
@@ -118,16 +243,17 @@ export class TurnContext {
   }
 
   noteSteer(threadId: string, input: readonly unknown[]): void {
-    if (
-      input.some(
-        (item) =>
-          isDynamicRecord(item) &&
-          item.type === "text" &&
-          isString(item.text) &&
-          item.text.includes(SHARED_COMPUTERS_START),
-      )
-    )
-      this.#sharedComputers.set(threadId, SHARED_COMPUTERS_START);
+    const sharedComputersEnd = "</openbot_shared_computers>";
+    let matched: string | null = null;
+    for (const item of input) {
+      if (!isDynamicRecord(item) || item.type !== "text" || !isString(item.text)) continue;
+      const start = item.text.lastIndexOf(SHARED_COMPUTERS_START);
+      if (start === -1) continue;
+      const end = item.text.indexOf(sharedComputersEnd, start);
+      matched = end === -1 ? SHARED_COMPUTERS_START : item.text.slice(start, end + sharedComputersEnd.length);
+    }
+    if (matched === SHARED_COMPUTERS_CLEARED_NOTE) this.#sharedComputers.delete(threadId);
+    else if (matched !== null) this.#sharedComputers.set(threadId, matched);
   }
 
   take(threadId: string, params: unknown, command = false, pictureAccess?: CodexPictureAccess): string[] {

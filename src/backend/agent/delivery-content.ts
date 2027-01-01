@@ -297,6 +297,8 @@ export interface DeliveryPromptSources {
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
   personInMcpTask?: boolean | "apps";
+  compactRoutineProtocol?: boolean;
+  compactSpokenNote?: boolean;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -342,7 +344,7 @@ export interface OpenThreadNote {
   openedByUser: boolean;
 }
 
-function openThreadsNote(threads: readonly OpenThreadNote[]): string {
+export function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   const list = threads
     .map(
       (thread) =>
@@ -355,8 +357,45 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.${userThreads}`;
 }
 
-function externalChatsNote(platforms: readonly string[]): string {
+export function externalChatsNote(platforms: readonly string[]): string {
   return `OpenBot note, not from the user: this message was written in OpenBot, not in a chat app. You also have conversations in ${platforms.join(", ")}. They are separate threads, and their messages are not in this chat. Before you say what arrived there or what you answered there, list them with openbot.history_search with no query, and read them as its next field says.`;
+}
+
+export function routineProtocolKey(
+  context: Pick<DeliveryContext, "delivery">,
+  sources: Pick<
+    DeliveryPromptSources,
+    | "routineRun"
+    | "skippedRoutineRuns"
+    | "workflowRunSource"
+    | "workflowStepFeedsWork"
+    | "feedsNextAgent"
+    | "routineEndsAt"
+    | "routineTimezone"
+    | "wokenWaits"
+    | "continuesWait"
+  >,
+): string | null {
+  if (context.delivery.sender.kind !== "routine" || sources.continuesWait) return null;
+  const run = sources.routineRun;
+  const testRun = run !== null && !quietRoutineRun(run);
+  const ownRun = run !== null && !testRun && run.agentId === context.delivery.recipientAgentId;
+  const endsAt = ownRun ? sources.routineEndsAt : undefined;
+  const canPause = ownRun && run.source !== "webhook" && endsAt === undefined;
+  return JSON.stringify([
+    context.delivery.sender.routineId,
+    Boolean(run),
+    testRun,
+    canPause,
+    endsAt ?? null,
+    endsAt ? (sources.routineTimezone ?? null) : null,
+    Boolean(sources.workflowStepFeedsWork),
+    Boolean(sources.feedsNextAgent),
+    Boolean(sources.skippedRoutineRuns),
+    (sources.wokenWaits?.length ?? 0) > 0,
+    run?.source === "script",
+    run === null ? (sources.workflowRunSource ?? null) : null,
+  ]);
 }
 
 export function forgottenWaitsNote(waits: readonly AgentWait[]): string {
@@ -497,11 +536,9 @@ const CLOSED_WAIT_LINE = `The wait closed before this message. Do nothing more f
 const OWED_ANSWER_LINE = `You closed a wait of this message in an earlier turn that stopped before its end, so the request still needs your answer. Do not call the ${ROUTINE_NO_UPDATE_TOOL} tool: write the full result for the user.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_WORKS_ALONE_LINES = [
-  "You work alone in this run: nobody watches it and nobody answers you. Do all of the task in this turn and finish it yourself. Do not ask the user anything: show no question, choice, form or confirm card, and put no question or open decision in your answer. Do not stop after a step to report progress or to ask whether to continue.",
-  `When something is unclear or a preference is missing, look for it first. Then choose one option yourself, finish the work with it, and say in one line of your result what you chose; do not leave the choice open or give the user a list to choose from. When a fact is missing, do not invent it: finish the work with a clear placeholder. Missing details and preferences are not a failure: do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool for them.`,
-  "Working alone is not an approval. When a part needs an approval that the task and your instructions do not give, do not do that part and do not ask for it: finish the rest. When an app needs a sign-in and nobody signs in, finish the rest and name that app in your result.",
-  "Start your result with the finished work. When something is left for the user, name it in one short line at the end.",
-  "The only exception: when the task itself tells you to ask the user or to get an approval, ask for that with one card.",
+  "Unattended run: finish the whole task in this turn without asking the user (no cards, questions, open choices, or progress stops), unless the task itself asks for a user question or approval (then use one card).",
+  `If a preference is unclear, check context first, pick one option, finish, and state your choice in 1 line. For missing facts, use a clear placeholder instead of inventing or calling ${ROUTINE_REPORT_FAILURE_TOOL}.`,
+  "Unattended is not approval: skip unapproved parts without asking and finish the rest; if an app needs sign-in, finish the rest and name the app. Lead with finished work; put any remaining user item in 1 short line at the end.",
 ];
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
@@ -969,6 +1006,9 @@ const SPOKEN_NOTE = [
   `If you need tools or time, first write one short natural sentence before you do anything else, such as "Let me check that.", "Give me a minute." or "I'm working on it.", with other words each time, and do not list your steps. ${SPOKEN_PROGRESS}`,
 ].join(" ");
 
+const SPOKEN_REPEAT_NOTE =
+  "Voice call continues: follow the spoken-reply rules from earlier (1-2 short spoken sentences, <=30 words, no markdown/paths, brief spoken progress if using tools).";
+
 const MEET_LINK_NOTE =
   "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
 
@@ -1184,56 +1224,78 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     const ownRun = run !== null && !testRun && run.agentId === delivery.recipientAgentId;
     const endsAt = ownRun ? sources.routineEndsAt : undefined;
     const canPause = ownRun && run.source !== "webhook" && endsAt === undefined;
-    text = [
+    const runHeader = [
       `Run "${delivery.sender.routineName}" | Run type: ${runKind} | Scheduled: ${delivery.sender.scheduledFor}`,
       ...routineLocalTime(delivery.sender.scheduledFor, sources.routineTimezone),
-      ...(run
-        ? [
-            'Use earlier runs for context. Browser: list_tabs, use a "this chat" tab or open new, read first, skip busy tabs, close temp tabs.',
-          ]
-        : []),
-      ...(canPause
-        ? [
-            `No creating/deleting/testing routines or editing others. On task stop condition, pause with openbot.update_routine (routineId "${delivery.sender.routineId}", active false). Failure is not a stop condition: keep this routine on and call ${ROUTINE_REPORT_FAILURE_TOOL}. Nothing to report is not a stop condition either: keep this routine on. A run that pauses this routine must say so in a short report.`,
-          ]
-        : ["Do not create, update, delete, or test routines during this run."]),
-      ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
-      `When the task asks for a routine change that this run cannot make, do not stop: do the rest, call ${ROUTINE_REPORT_FAILURE_TOOL}, and tell the user.${canPause ? " If you paused this routine in this run, do not call that tool." : ""}`,
-      `Perform the task below now in one turn (no mid-run replies). Put the full report/reminder in your final answer after your last tool call (send_message is for agents). A request to a teammate is not a failure: finish other work and end; Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
-      ...ROUTINE_WORKS_ALONE_LINES,
-      testRun
-        ? "Manual Test run: report the action and result even if nothing changed."
-        : sources.workflowStepFeedsWork
-          ? `Workflow ${runKind}: a later step reads your answer; always write the full result, never call ${ROUTINE_NO_UPDATE_TOOL}.`
-          : sources.skippedRoutineRuns
-            ? `Report skipped runs even if nothing is new; do not call ${ROUTINE_NO_UPDATE_TOOL}.`
-            : wokenWaits.length > 0
-              ? `Open waits below need results. When you close a wait, write the result without ${ROUTINE_NO_UPDATE_TOOL}. Else follow task notification rules: if nothing to report, call ${ROUTINE_NO_UPDATE_TOOL} with no text. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}Never end empty.`
-              : `Follow task notification rules. If nothing to report, call ${ROUTINE_NO_UPDATE_TOOL} with no text. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}Reminders count as reports unless suppressed. Never end with no text and no ${ROUTINE_NO_UPDATE_TOOL}.`,
-      ...(sources.feedsNextAgent && !testRun && !sources.skippedRoutineRuns
-        ? [
-            `Another agent continues this routine with your result. If only the next agent needs data, call ${ROUTINE_NO_UPDATE_TOOL} with forNextAgent; if nothing is new, omit forNextAgent.`,
-            ROUTINE_NO_TOOL_NEXT_AGENT_LINE,
-          ]
-        : []),
-      ...(testRun || run?.source === "script" || sources.workflowStepFeedsWork
-        ? []
-        : [
-            `A stop that the user asked for is not a failure. If paused/skipped by user, skip the task and call ${ROUTINE_NO_UPDATE_TOOL}${sources.skippedRoutineRuns ? "" : ` (or ${ROUTINE_NO_UPDATE_MARKER})`}.`,
-          ]),
-      `On failure, call the ${ROUTINE_REPORT_FAILURE_TOOL} tool with a short reason, then answer.`,
-      ...(testRun || sources.workflowStepFeedsWork || sources.skippedRoutineRuns
-        ? []
-        : [COMPACT_ROUTINE_REPORT_FORMAT]),
-      ROUTINE_LANGUAGE_LINE,
+    ];
+    const checkLines = ownRun && sources.checkScriptResult ? routineCheckScriptLines(sources.checkScriptResult) : [];
+    const taskBody = [
       ROUTINE_TASK_START,
       displayText,
-      ...(() => {
-        const lines = ownRun && sources.checkScriptResult ? routineCheckScriptLines(sources.checkScriptResult) : [];
-        return lines.length > 0 ? [ROUTINE_TASK_END, ...lines] : [];
-      })(),
-    ].join("\n");
+      ...(checkLines.length > 0 ? [ROUTINE_TASK_END, ...checkLines] : []),
+    ];
+    if (sources.compactRoutineProtocol) {
+      const compactRule = testRun
+        ? `Perform the task below now following the routine rules from earlier in this session. Manual Test run: report even if unchanged; on failure call ${ROUTINE_REPORT_FAILURE_TOOL}.`
+        : sources.workflowStepFeedsWork
+          ? `Perform the task below now following the routine rules from earlier in this session. Write the full result for the next step (never ${ROUTINE_NO_UPDATE_TOOL}); on failure call ${ROUTINE_REPORT_FAILURE_TOOL}.`
+          : sources.skippedRoutineRuns
+            ? `Perform the task below now following the routine rules from earlier in this session. Report skipped runs even if unchanged (never ${ROUTINE_NO_UPDATE_TOOL}); on failure call ${ROUTINE_REPORT_FAILURE_TOOL}.`
+            : wokenWaits.length > 0
+              ? `Perform the task below now following the routine rules from earlier in this session. When you close a wait, write the result without ${ROUTINE_NO_UPDATE_TOOL}; else call ${ROUTINE_NO_UPDATE_TOOL}${sources.feedsNextAgent ? " (with forNextAgent when only the next agent needs data)" : ""} if nothing to report, or ${ROUTINE_REPORT_FAILURE_TOOL} on failure.`
+              : `Perform the task below now following the routine rules from earlier in this session. Call ${ROUTINE_NO_UPDATE_TOOL}${sources.feedsNextAgent ? " (with forNextAgent when only the next agent needs data)" : ""} if nothing to report, or ${ROUTINE_REPORT_FAILURE_TOOL} on failure.`;
+      text = [
+        ...runHeader,
+        ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
+        compactRule,
+        ...taskBody,
+      ].join("\n");
+    } else {
+      text = [
+        ...runHeader,
+        ...(run
+          ? [
+              'Use earlier runs for context. Browser: list_tabs, use a "this chat" tab or open new, read first, skip busy tabs, close temp tabs.',
+            ]
+          : []),
+        ...(canPause
+          ? [
+              `No creating/deleting/testing routines or editing others. On task stop condition, pause with openbot.update_routine (routineId "${delivery.sender.routineId}", active false). Failure is not a stop condition: keep this routine on and call ${ROUTINE_REPORT_FAILURE_TOOL}. Nothing to report is not a stop condition either: keep this routine on. A run that pauses this routine must say so in a short report.`,
+            ]
+          : ["Do not create, update, delete, or test routines during this run."]),
+        ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
+        `When the task asks for a routine change that this run cannot make, do not stop: do the rest, call ${ROUTINE_REPORT_FAILURE_TOOL}, and tell the user.${canPause ? " If you paused this routine in this run, do not call that tool." : ""}`,
+        `Perform the task below now in one turn (no mid-run replies). Put the full report/reminder in your final answer after your last tool call (send_message is for agents). A request to a teammate is not a failure: finish other work and end; Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
+        ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
+        ...ROUTINE_WORKS_ALONE_LINES,
+        testRun
+          ? "Manual Test run: report the action and result even if nothing changed."
+          : sources.workflowStepFeedsWork
+            ? `Workflow ${runKind}: a later step reads your answer; always write the full result, never call ${ROUTINE_NO_UPDATE_TOOL}.`
+            : sources.skippedRoutineRuns
+              ? `Report skipped runs even if nothing is new; do not call ${ROUTINE_NO_UPDATE_TOOL}.`
+              : wokenWaits.length > 0
+                ? `Open waits below need results. When you close a wait, write the result without ${ROUTINE_NO_UPDATE_TOOL}. Else follow task notification rules: if nothing to report, call ${ROUTINE_NO_UPDATE_TOOL} with no text. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}Never end empty.`
+                : `Follow task notification rules. If nothing to report, call ${ROUTINE_NO_UPDATE_TOOL} with no text. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}Reminders count as reports unless suppressed. Never end with no text and no ${ROUTINE_NO_UPDATE_TOOL}.`,
+        ...(sources.feedsNextAgent && !testRun && !sources.skippedRoutineRuns
+          ? [
+              `Another agent continues this routine with your result. If only the next agent needs data, call ${ROUTINE_NO_UPDATE_TOOL} with forNextAgent; if nothing is new, omit forNextAgent.`,
+              ROUTINE_NO_TOOL_NEXT_AGENT_LINE,
+            ]
+          : []),
+        ...(testRun || run?.source === "script" || sources.workflowStepFeedsWork
+          ? []
+          : [
+              `A stop that the user asked for is not a failure. If paused/skipped by user, skip the task and call ${ROUTINE_NO_UPDATE_TOOL}${sources.skippedRoutineRuns ? "" : ` (or ${ROUTINE_NO_UPDATE_MARKER})`}.`,
+            ]),
+        `On failure, call the ${ROUTINE_REPORT_FAILURE_TOOL} tool with a short reason, then answer.`,
+        ...(testRun || sources.workflowStepFeedsWork || sources.skippedRoutineRuns
+          ? []
+          : [COMPACT_ROUTINE_REPORT_FORMAT]),
+        ROUTINE_LANGUAGE_LINE,
+        ...taskBody,
+      ].join("\n");
+    }
     const waits = wokenWaitsPromptText(wokenWaits);
     if (waits) text += `\n\n${waits}`;
     if (context.waitClosed) text += `\n\n${OWED_ANSWER_LINE}`;
@@ -1343,7 +1405,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.personInMcpTask && !isSlashCommand(delivery.text))
     text = `${sources.personInMcpTask === "apps" ? PERSON_IN_MCP_TASK_APPS_NOTE : PERSON_IN_MCP_TASK_NOTE}\n\n${text}`;
-  if (delivery.sender.kind === "user" && sources.spoken) text = `${SPOKEN_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+  if (delivery.sender.kind === "user" && sources.spoken)
+    text = `${sources.compactSpokenNote ? SPOKEN_REPEAT_NOTE : SPOKEN_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))

@@ -142,7 +142,7 @@ import {
   withChannelTools,
   withCompactDiscoveryTools,
 } from "./agent/tool-catalog";
-import { TurnContext } from "./agent/turn-context";
+import { readDeliveredTurnContext, TurnContext, turnContextDigest } from "./agent/turn-context";
 import { RATE_LIMIT_RETRY_METHOD, USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentClient,
@@ -2594,7 +2594,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             : this.#startThread(params, method === "thread/resume")
         ).pipe(Effect.mapError(this.#sessionSetupFailure));
         const resumed = resumedId === response.thread.id;
-        this.#turnContext.set(response.thread.id, params, resumed);
+        const turnContextParams =
+          !this.#flavor.reopenKeepsPrompts && isRecord(params) && "deliveredTurnContext" in params
+            ? (({ deliveredTurnContext: _ignored, ...rest }) => rest)(params)
+            : params;
+        this.#turnContext.set(response.thread.id, turnContextParams, resumed);
         return yield* providerSync(() => decoder(response));
       }
       case "thread/read": {
@@ -3988,11 +3992,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               resume && this.#flavor.reopenKeepsPrompts
                 ? ((held?.promptUnconfirmed === false ? held : undefined) ?? this.#threads.released(id) ?? stopped)
                 : undefined;
+            const developerInstructions = getString(params, "developerInstructions") ?? "";
+            const persisted = resume && this.#flavor.reopenKeepsPrompts ? readDeliveredTurnContext(params) : null;
+            const persistedInstructionsSent =
+              persisted?.developerInstructions &&
+              persisted.developerInstructions === turnContextDigest(developerInstructions)
+                ? developerInstructions
+                : null;
             const thread: AcpThread = {
               id,
               cwd,
-              developerInstructions: getString(params, "developerInstructions") ?? "",
-              instructionsSent: kept?.instructionsSent ?? null,
+              developerInstructions,
+              instructionsSent:
+                kept !== undefined ? kept.instructionsSent : held === undefined ? persistedInstructionsSent : null,
               contextUsed: kept?.contextUsed ?? null,
               reportedWindow: null,
               promptsSinceInstructions: kept?.promptsSinceInstructions ?? 0,

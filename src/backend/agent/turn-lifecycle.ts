@@ -798,6 +798,8 @@ export interface TurnHooks {
   emitToolUsage(usage: ToolUsageSignal): void;
   noteMcpCall(externalThreadId: string, server: string, failed: boolean): void;
   forgetMcpCalls(externalThreadId: string): void;
+  noteTurnContextDelivered?(externalThreadId: string): Effect.Effect<void>;
+  forgetDeliveredTurnContext?(externalThreadId: string): Effect.Effect<void>;
   noteMcpKeyAnswer(provider: AgentProvider, externalThreadId: string, toolName: string, refused: boolean): void;
   turnModel(agentId: string, turnId: string): string | null;
   turnHearsAudio(agentId: string, turnId: string): boolean;
@@ -1038,6 +1040,7 @@ interface RunningTurn extends TokenCounter {
   workedBesidesReaction: boolean;
   workedBesidesStepList: boolean;
   compacted: boolean;
+  turnContextReset?: boolean;
   handoffCompactions: number;
   toolsSinceCompaction: Set<string>;
   startedBackgroundWork: boolean;
@@ -4814,6 +4817,7 @@ export class TurnLifecycle {
             );
           if (notification.method === "item/completed") {
             this.#compaction.markCompacted(threadId, itemDurationMs(item));
+            yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
           }
           return;
         }
@@ -5033,7 +5037,18 @@ export class TurnLifecycle {
         const running = this.#runningTurns.get(turnId);
         if (running && source.provider === "claude" && turn?.modelAnswered !== true) running.noModelAnswer = true;
         this.#runningTurns.delete(turnId);
-        this.#compaction.threadIdle(agentId, threadId, source);
+        const slashCommand =
+          turn?.handledCommand === true ||
+          running?.start?.deliveryIds.some((id) => {
+            const context = this.#mailbox.getDelivery(id);
+            return context !== null && isSlashCommand(context.delivery.text);
+          }) === true;
+        const contextCleared = running?.compacted === true || running?.turnContextReset === true || slashCommand;
+        if (status === "completed" && running && !running.noModelAnswer && !contextCleared)
+          yield* this.#hooks.noteTurnContextDelivered?.(threadId) ?? Effect.void;
+        else if (status !== "completed" || running?.noModelAnswer === true || contextCleared)
+          yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        if (status === "completed") this.#compaction.threadIdle(agentId, threadId, source);
         yield* this.#requeueUnreadSteers(agentId, threadId, turnId, getArray(turn, "unreadSteers").filter(isString));
         const followUps = getArray(turn, "followUpSteers")
           .filter(isString)
@@ -5127,13 +5142,29 @@ export class TurnLifecycle {
         if (!runs) this.#hooks.scheduleDrain(agentId);
         return;
       }
+      case "thread/compacted": {
+        if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
+        for (const turn of this.#runningTurns.values())
+          if (turn.threadId === threadId && turn.client === source) turn.compacted = true;
+        yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        return;
+      }
+      case "openbot/turn-context-reset": {
+        if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
+        for (const turn of this.#runningTurns.values())
+          if (turn.threadId === threadId && turn.client === source) turn.turnContextReset = true;
+        yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        return;
+      }
       case "openbot/context-compaction": {
         if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
         const status = getString(params, "status");
         if (status !== "running" && status !== "completed" && status !== "failed" && status !== "stopped") return;
-        if (status === "completed")
+        if (status === "completed") {
           for (const turn of this.#runningTurns.values())
             if (turn.threadId === threadId && turn.client === source) turn.compacted = true;
+          yield* this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        }
         if (this.#compaction.requested(threadId)) {
           if (source.contextCompaction === "events" && status === "completed") this.#compaction.markCompacted(threadId);
           if (source.compactsOnDemand === true || source.contextCompaction === "events") return;
@@ -8486,6 +8517,9 @@ export class TurnLifecycle {
           });
           return Effect.succeed(isRequestTimeout(error.cause, "thread/revert") ? "unknown" : "kept");
         }),
+        Effect.tap((outcome) =>
+          outcome === "kept" ? Effect.void : (this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void),
+        ),
       );
   }
 

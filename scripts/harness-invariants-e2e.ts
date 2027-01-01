@@ -46,7 +46,7 @@ import {
   withChannelTools,
 } from "../src/backend/agent/tool-catalog";
 import { toolGuidance } from "../src/backend/agent/tool-guidance";
-import { TurnContext } from "../src/backend/agent/turn-context";
+import { deliveredTurnContextFromParams, TurnContext } from "../src/backend/agent/turn-context";
 import { unclearMessageCheckPrompt } from "../src/backend/agent/unclear-message-check";
 import {
   type DeliveredSnapshotPayload,
@@ -1838,6 +1838,29 @@ const CASES: readonly CheckCase[] = [
       assert.equal(chromeText.includes(secret), false);
       assert.equal(chromeText.includes("[redacted-unscanned]"), false);
       assert.equal(chromeJson.value.includes('[e23] button "Item 23" ops@example.com'), true);
+    },
+  },
+  {
+    name: "TurnContext digest persistence skips unchanged blocks on resume, ignores storedCount changes, and keeps exact shared computers on steer",
+    run: () => {
+      const startParams = {
+        memories: [{ id: "m1", text: "User prefers concise tables.", origin: "automatic" }],
+        storedMemoryCount: 10,
+        memoryLimit: 100,
+        agentContext: "Role: Analyst",
+        instructionsFile: { path: "AGENTS.md", text: "Be brief." },
+        sectionTeammates: [{ id: "a2", name: "Sam", title: "Writer" }],
+        savedLogins: true,
+        turnStyleReminder: true,
+      };
+      const persisted = deliveredTurnContextFromParams(startParams, true);
+      const resumed = new TurnContext();
+      resumed.set("t1", { ...startParams, storedMemoryCount: 14, deliveredTurnContext: persisted }, true);
+      assert.deepEqual(resumed.take("t1", {}, false), []);
+
+      const shared = `${SHARED_COMPUTERS_START}\nmac-mini: ready\n</openbot_shared_computers>`;
+      resumed.noteSteer("t1", [{ type: "text", text: `${shared}\nhello` }]);
+      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), []);
     },
   },
 ];

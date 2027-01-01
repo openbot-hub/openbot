@@ -4564,9 +4564,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         promptSuggestions: _promptSuggestions,
         includePartialMessages: _includePartialMessages,
         extraArgs,
+        env,
         ...options
       } = live;
       const { "mcp-config": _mcpConfig, ...args } = extraArgs ?? {};
+      const {
+        ENABLE_PROMPT_CACHING_1H: _longCache,
+        CLAUDE_CODE_PROMPT_CACHE_TTL: _cacheTtl,
+        CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: _subagentCacheTtl,
+        ...copyEnvBase
+      } = env ?? {};
+      const copyEnv =
+        copyEnvBase.DISABLE_PROMPT_CACHING === "1"
+          ? copyEnvBase
+          : {
+              ...copyEnvBase,
+              ...shortPromptCacheEnvironment({}),
+              FORCE_PROMPT_CACHING_5M: "1",
+            };
       const input = new AsyncMessageQueue();
       const canUseTool: CanUseTool = async () => ({
         behavior: "deny",
@@ -4578,6 +4593,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             prompt: input,
             options: {
               ...options,
+              env: copyEnv,
               ...(Object.keys(args).length > 0 ? { extraArgs: args } : {}),
               resume: copyId,
               persistSession: true,
@@ -5253,6 +5269,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#turnContext.resend(runtime.id);
       const turn = runtime.activeTurn;
       if (turn && message.trigger === "clear" && clearsOwnPrompt(turn, message)) turn.clearedConversation = true;
+      this.emit("notification", { method: "openbot/turn-context-reset", params: { threadId: runtime.id } });
       return;
     }
     if (message.type === "system" && message.subtype === "compact_boundary") {
@@ -7751,8 +7768,8 @@ function claudeCacheWriteTtlMs(message: unknown): number | null {
     const value = written?.[key];
     return typeof value === "number" && Number.isFinite(value) ? value : 0;
   };
-  if (tokens("ephemeral_5m_input_tokens") > 0) return CLAUDE_CACHE_TTL_MS.short;
   if (tokens("ephemeral_1h_input_tokens") > 0) return CLAUDE_CACHE_TTL_MS.long;
+  if (tokens("ephemeral_5m_input_tokens") > 0) return CLAUDE_CACHE_TTL_MS.short;
   return null;
 }
 

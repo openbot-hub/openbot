@@ -2391,10 +2391,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       compacted: (threadId) => {
         this.#threads.forgetRoutineSource(threadId);
+        this.#drain.forgetThreadFraming(threadId);
+        Effect.runFork(
+          this.#threads
+            .forgetDeliveredTurnContext(threadId)
+            .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+        );
         this.channels.contextCompacted(threadId);
         this.messaging.contextCompacted(threadId);
         this.#browser.contextCompacted?.(threadId);
       },
+      cacheExpiryEligible: (agentId, threadId) => this.#cacheExpiryThreadEligible(agentId, threadId),
       compactBeforeCacheExpiry: (agentId, threadId) =>
         Effect.runFork(this.#compactBeforeCacheExpiry(agentId, threadId).pipe(Effect.forkIn(this.#scope))),
     });
@@ -2740,7 +2747,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runnerInstructions: (runnerId) =>
           runnerInstructions(this.#runners?.name(runnerId) ?? runnerId, this.#runners?.homeName() ?? "OpenBot"),
         isArchivedThread: (threadId) => this.#tasks.isArchivedThread(threadId),
-        shortRoutineCache: (agentId) => this.#routines.runsTooFarApartForLongCache(agentId),
+        shortRoutineCache: (agentId, publicThreadId?: string) =>
+          this.#routines.runsTooFarApartForLongCache(
+            agentId,
+            publicThreadId ? (this.#tasks.routineOfThread(publicThreadId) ?? undefined) : undefined,
+          ),
         logRecovery: (agentId, provider, outcome) =>
           logger.warn("Recovered an unavailable provider session.", { agentId, provider, outcome }),
         logReleaseFailure: (provider, error) =>
@@ -2957,6 +2968,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 [],
                 null,
                 claudeSettingsFolder(selected),
+                true,
               ),
             )
             .pipe(
@@ -3784,6 +3796,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
         restoreHandoff: (externalThreadId, sent, note) => this.#threads.restoreHandoff(externalThreadId, sent, note),
         contextRemoved: (externalThreadId) => {
+          this.#drain.forgetThreadFraming(externalThreadId);
           this.channels.contextRemoved(externalThreadId);
           this.messaging.contextCompacted(externalThreadId);
           this.#browser.contextCompacted?.(externalThreadId);
@@ -3842,6 +3855,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         noteMcpCall: (externalThreadId, server, failed) => this.#threads.noteMcpCall(externalThreadId, server, failed),
         forgetMcpCalls: (externalThreadId) => this.#threads.forgetMcpCalls(externalThreadId),
+        noteTurnContextDelivered: (externalThreadId) => this.#threads.noteTurnContextDelivered(externalThreadId),
+        forgetDeliveredTurnContext: (externalThreadId) => {
+          this.#drain.forgetThreadFraming(externalThreadId);
+          return this.#threads.forgetDeliveredTurnContext(externalThreadId);
+        },
         noteMcpKeyAnswer: (provider, externalThreadId, toolName, refused) =>
           this.#threads.noteMcpKeyAnswer(provider, externalThreadId, toolName, refused),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
@@ -6109,13 +6127,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const { provider, model } = yield* this.#workflowModel(input);
     yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
     return yield* this.#warmGenerations
-      .generate(
+      .generateWith(
         provider,
         { ...model, defaultReasoningEffort: input.effort ?? model.defaultReasoningEffort },
         input.prompt,
-        workflowUsageObserver(this.#store.database.usage, provider, model.id),
-        input.images,
-        input.outputSchema ?? null,
+        {
+          hooks: workflowUsageObserver(this.#store.database.usage, provider, model.id),
+          images: input.images,
+          outputSchema: input.outputSchema ?? null,
+          promptCache: true,
+        },
       )
       .pipe(
         Effect.tapError((failure) =>
@@ -9910,6 +9931,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#compaction.reserve(agentId, externalThreadId, true, null, "cacheExpiry");
   }
 
+  #cacheExpiryThreadEligible(agentId: string, externalThreadId: string): boolean {
+    const agent = this.#agentOnSession(agentId, externalThreadId);
+    if (!agent) return false;
+    const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    if (threadId === agent.threadId) return true;
+    if (this.channels.store.channelForThread(threadId) !== null) return true;
+    const taskId = this.#tasks.taskForThread(threadId);
+    if (taskId === null || this.#tasks.isRoutineThreadId(threadId)) return false;
+    return this.#taskMayResume(agentId, threadId, taskId);
+  }
+
+  #taskMayResume(agentId: string, threadId: string, taskId: string): boolean {
+    if (this.#tasks.isArchivedThread(threadId)) return false;
+    if (this.#tasks.isPersonThread(agentId, threadId)) return true;
+    return (
+      this.#waits.openInChat(
+        agentId,
+        (chat) => chat === taskId || (chat !== null && this.#tasks.reportsToThread(agentId, chat, taskId)),
+      ).length > 0 ||
+      this.#mailbox.taskAwaitsTeammate(agentId, taskId) ||
+      this.#channelRequestReturns.awaitsResult(agentId, taskId, null) ||
+      this.#tasks.briefedTaskWorks(agentId, taskId, null) ||
+      this.#workflowTools?.().agentRunWorks(agentId, taskId, null) === true
+    );
+  }
+
   #mayCompactBeforeCacheExpiry(agentId: string, externalThreadId: string): boolean {
     const agent = this.#agentOnSession(agentId, externalThreadId);
     if (!agent) return false;
@@ -9922,11 +9969,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     if (this.#store.database.activeProviderSession(threadId, agent.provider)?.externalSessionId !== externalThreadId)
       return false;
+    if (!this.#cacheExpiryThreadEligible(agentId, externalThreadId)) return false;
     const taskId = this.#tasks.taskForThread(threadId);
     const main = threadId === agent.threadId;
     const task = taskId !== null && !this.#tasks.isRoutineThreadId(threadId);
-    const channel = this.channels.store.channelForThread(threadId) !== null;
-    if (!main && !task && !channel) return false;
     return !(
       !this.#usageLimits.mayDrain(agentId) ||
       this.#mailbox.hasUnfinishedDelivery(agentId) ||

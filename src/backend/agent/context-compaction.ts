@@ -160,6 +160,7 @@ export interface ContextCompactionOptions {
   compacted(threadId: string): void;
   reported(threadId: string, report: ContextCompactionReport): void;
   saveUsage(threadId: string, stored: StoredContextUsage | null): void;
+  cacheExpiryEligible?(agentId: string, threadId: string): boolean;
   compactBeforeCacheExpiry(agentId: string, threadId: string): void;
 }
 
@@ -239,6 +240,7 @@ export class ContextCompaction {
   readonly #retriedThreads = new Set<string>();
   readonly #reasons = new Map<string, AgentContextCompactionReason>();
   readonly #cacheExpiry: CacheExpiryCompaction;
+  readonly #cacheExpiryEligible: ((agentId: string, threadId: string) => boolean) | undefined;
   readonly #background: BackgroundCompaction;
   #usageTimer: NodeJS.Timeout | null = null;
 
@@ -273,6 +275,7 @@ export class ContextCompaction {
     this.#adoptPreparedSession = options.adoptPreparedSession;
     this.#compactionMode = options.runningCompactionMode;
     this.#isStopping = options.isStopping;
+    this.#cacheExpiryEligible = options.cacheExpiryEligible;
     this.#cacheExpiry = new CacheExpiryCompaction({
       usedTokens: (threadId) => this.#display.get(threadId)?.usage?.usedTokens ?? null,
       start: (agentId, threadId) => options.compactBeforeCacheExpiry(agentId, threadId),
@@ -591,6 +594,10 @@ export class ContextCompaction {
 
   threadIdle(agentId: string, threadId: string, client: AgentClient): void {
     if (!compactsInSession(client) || this.#compacting.has(threadId)) return;
+    if (this.#cacheExpiryEligible && !this.#cacheExpiryEligible(agentId, threadId)) {
+      this.#cacheExpiry.cancel(threadId);
+      return;
+    }
     this.#cacheExpiry.idle(agentId, threadId, client.promptCacheTtlMs?.(threadId) ?? null);
   }
 

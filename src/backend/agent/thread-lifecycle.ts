@@ -131,6 +131,7 @@ import {
   runsOnPiClient,
 } from "./thread-items";
 import { type DirectToolCapabilities, toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
+import { type DeliveredTurnContext, deliveredTurnContextFromParams, parseDeliveredTurnContext } from "./turn-context";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -398,7 +399,7 @@ export interface ThreadLifecycleHooks {
   runnerInstructions?(runnerId: string): string;
   continuesSession?(externalThreadId: string): boolean;
   isArchivedThread(threadId: string): boolean;
-  shortRoutineCache(agentId: string): boolean;
+  shortRoutineCache(agentId: string, publicThreadId?: string): boolean;
   logRecovery(agentId: string, provider: AgentProvider, outcome: "resumed" | "replaced"): void;
   logReleaseFailure(provider: AgentProvider, error: unknown): void;
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
@@ -494,6 +495,10 @@ export class ThreadLifecycle {
   readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #refusedSounds = new Set<string>();
   readonly #givenTurnContext = new Map<string, string | null>();
+  readonly #sessionTurnContext = new Map<string, DeliveredTurnContext>();
+  readonly #writtenTurnContext = new Map<string, string>();
+  readonly #turnContextWrites = Semaphore.makeUnsafe(1);
+  readonly #turnContextGenerations = new Map<string, number>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
   readonly #approvalsReviewers = new CodexApprovalsReviewers();
@@ -1068,8 +1073,10 @@ export class ThreadLifecycle {
     sessionId: string,
     databaseSessionId?: string,
   ) {
+    this.#clearTurnContextMemory(sessionId);
     yield* threadIo(() => rm(this.handoffPath(sessionId), { force: true }));
     yield* threadIo(() => rm(this.toolManifestPath(sessionId), { force: true }));
+    yield* this.#turnContextWrites.withPermit(threadIo(() => rm(this.turnContextPath(sessionId), { force: true })));
     if (databaseSessionId) yield* threadIo(() => rm(this.workStepsPath(databaseSessionId), { force: true }));
     if (!this.#store.database.listProviderSessionIds(sessionId).some((id) => id !== databaseSessionId))
       yield* threadIo(() => rm(this.legacyWorkStepsPath(sessionId), { force: true }));
@@ -1090,7 +1097,13 @@ export class ThreadLifecycle {
     const captured = new Set(
       this.#store.database.listProviderSessionIds().map((id) => createHash("sha256").update(id).digest("hex")),
     );
-    for (const name of ["provider-handoffs", "provider-toolsets", "provider-work-steps", "provider-work-steps/v2"]) {
+    for (const name of [
+      "provider-handoffs",
+      "provider-toolsets",
+      "provider-turn-context",
+      "provider-work-steps",
+      "provider-work-steps/v2",
+    ]) {
       const retained = name === "provider-work-steps/v2" ? captured : recorded;
       const directory = join(this.#store.database.userDataPath, name);
       const files = yield* threadIo(() => readdir(directory, { withFileTypes: true })).pipe(
@@ -1109,6 +1122,9 @@ export class ThreadLifecycle {
 
   dispose(): void {
     this.#givenTurnContext.clear();
+    this.#sessionTurnContext.clear();
+    this.#writtenTurnContext.clear();
+    this.#turnContextGenerations.clear();
     this.#pendingHandoffs.clear();
     this.#routineSources.clear();
     this.#failedTurnImages.clear();
@@ -1466,12 +1482,12 @@ export class ThreadLifecycle {
     };
   }
 
-  #routineParams(agentId: string, params: DynamicRecord): DynamicRecord {
+  #routineParams(agentId: string, publicThreadId: string, params: DynamicRecord): DynamicRecord {
     return {
       ...waitingForMcpStartup(params),
       openbotThreadId: undefined,
       toolWaitThreadId: params.openbotThreadId,
-      ...(this.#hooks.shortRoutineCache(agentId) ? { shortPromptCache: true } : {}),
+      ...(this.#hooks.shortRoutineCache(agentId, publicThreadId) ? { shortPromptCache: true } : {}),
     };
   }
 
@@ -1486,7 +1502,7 @@ export class ThreadLifecycle {
       .request(
         "thread/start",
         {
-          ...this.#routineParams(owner.id, params),
+          ...this.#routineParams(owner.id, publicThreadId, params),
           ephemeral: false,
           persistSession: false,
         },
@@ -1517,6 +1533,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
+    this.#clearTurnContextMemory(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
     this.#routineSources.delete(externalThreadId);
@@ -1649,11 +1666,12 @@ export class ThreadLifecycle {
       startReason === "missing-session" ? undefined : sessions.findLast((one) => one.provider === client.provider);
     const projectId = replaced ? yield* this.#sessionProjectId(client, replaced.externalSessionId) : null;
     const routine = this.#hooks.isRoutineThread(publicThreadId);
+    const startParams = routine ? this.#routineParams(agent.id, publicThreadId, params) : params;
     const response = yield* client
       .request(
         "thread/start",
         {
-          ...(routine ? this.#routineParams(agent.id, params) : params),
+          ...startParams,
           ephemeral: false,
           ...(projectId ? { projectId } : {}),
         },
@@ -1665,6 +1683,11 @@ export class ThreadLifecycle {
     this.#sessionStarts.set(key, count);
     logger.info("Started a provider session.", { provider: client.provider, reason: startReason, count });
     const externalThreadId = response.thread.id;
+    if (client.turnContext === true)
+      this.#sessionTurnContext.set(
+        externalThreadId,
+        deliveredTurnContextFromParams(startParams, !this.#agentContextUpdates(client)),
+      );
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
     this.#recordSessionComputerUse(externalThreadId, mcpServers);
     this.#keepSessionStart(externalThreadId, startReason);
@@ -1831,6 +1854,96 @@ export class ThreadLifecycle {
   private toolManifestPath(sessionId: string): string {
     return join(this.toolManifestDirectory(), createHash("sha256").update(sessionId).digest("hex"));
   }
+
+  private turnContextDirectory(): string {
+    return join(this.#store.database.userDataPath, "provider-turn-context");
+  }
+
+  private turnContextPath(sessionId: string): string {
+    return join(this.turnContextDirectory(), createHash("sha256").update(sessionId).digest("hex"));
+  }
+
+  readonly #readDeliveredTurnContext = Effect.fn("ThreadLifecycle.readDeliveredTurnContext")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+  ): Effect.fn.Return<DeliveredTurnContext | null> {
+    const raw = yield* Effect.tryPromise(() => readFile(this.turnContextPath(sessionId), "utf8")).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (raw === null) return null;
+    try {
+      const parsed = parseDeliveredTurnContext(JSON.parse(raw));
+      if (parsed) this.#writtenTurnContext.set(sessionId, raw);
+      return parsed;
+    } catch {
+      return null;
+    }
+  });
+
+  #clearTurnContextMemory(sessionId: string): void {
+    this.#sessionTurnContext.delete(sessionId);
+    this.#writtenTurnContext.delete(sessionId);
+    this.#turnContextGenerations.delete(sessionId);
+  }
+
+  readonly noteTurnContextDelivered = Effect.fn("ThreadLifecycle.noteTurnContextDelivered")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+  ): Effect.fn.Return<void> {
+    const snapshot = this.#sessionTurnContext.get(sessionId);
+    if (!snapshot) return;
+    const generation = this.#turnContextGenerations.get(sessionId) ?? 0;
+    const serialized = JSON.stringify(snapshot);
+    if (this.#writtenTurnContext.get(sessionId) === serialized) return;
+    yield* this.#turnContextWrites.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (
+          (this.#turnContextGenerations.get(sessionId) ?? 0) !== generation ||
+          this.#sessionTurnContext.get(sessionId) !== snapshot
+        )
+          return;
+        if (this.#writtenTurnContext.get(sessionId) === serialized) return;
+        yield* Effect.tryPromise(async () => {
+          await mkdir(this.turnContextDirectory(), { recursive: true, mode: 0o700 });
+          await writeFile(this.turnContextPath(sessionId), serialized, { mode: 0o600 });
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (
+                (this.#turnContextGenerations.get(sessionId) ?? 0) === generation &&
+                this.#sessionTurnContext.get(sessionId) === snapshot
+              )
+                this.#writtenTurnContext.set(sessionId, serialized);
+            }),
+          ),
+          Effect.ignore,
+        );
+      }),
+    );
+  }).bind(this);
+
+  readonly forgetDeliveredTurnContext = Effect.fn("ThreadLifecycle.forgetDeliveredTurnContext")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+  ): Effect.fn.Return<void> {
+    const tracked =
+      this.#sessionTurnContext.has(sessionId) ||
+      this.#writtenTurnContext.has(sessionId) ||
+      this.#turnContextGenerations.has(sessionId);
+    const nextGeneration = tracked ? (this.#turnContextGenerations.get(sessionId) ?? 0) + 1 : 0;
+    if (tracked) this.#turnContextGenerations.set(sessionId, nextGeneration);
+    this.#writtenTurnContext.delete(sessionId);
+    yield* this.#turnContextWrites.withPermit(
+      Effect.tryPromise(() => rm(this.turnContextPath(sessionId), { force: true })).pipe(Effect.ignore),
+    );
+    if (
+      tracked &&
+      !this.#sessionTurnContext.has(sessionId) &&
+      !this.#writtenTurnContext.has(sessionId) &&
+      this.#turnContextGenerations.get(sessionId) === nextGeneration
+    )
+      this.#turnContextGenerations.delete(sessionId);
+  }).bind(this);
 
   readonly #codexMcpConfig = Effect.fn("ThreadLifecycle.codexMcpConfig")(function* (
     this: ThreadLifecycle,
@@ -2706,11 +2819,14 @@ export class ThreadLifecycle {
     const { mcpServers, params: threadParams } = yield* this.#resumeParams(agent, client, externalThreadId);
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
+    const persistedTurnContext =
+      client.turnContext === true ? yield* this.#readDeliveredTurnContext(externalThreadId) : null;
     const sessionParams = {
       ...threadParams,
       ...(yield* this.#codexSessionContext(client, externalThreadId, threadParams)),
+      ...(persistedTurnContext ? { deliveredTurnContext: persistedTurnContext } : {}),
     };
-    const params = routine ? this.#routineParams(agent.id, sessionParams) : sessionParams;
+    const params = routine ? this.#routineParams(agent.id, publicThreadId, sessionParams) : sessionParams;
     const resumed = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
@@ -2729,6 +2845,11 @@ export class ThreadLifecycle {
       }
       response = retried.success;
     } else response = resumed.success;
+    if (client.turnContext === true)
+      this.#sessionTurnContext.set(
+        externalThreadId,
+        deliveredTurnContextFromParams(params, !this.#agentContextUpdates(client)),
+      );
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
     this.#recordSessionComputerUse(externalThreadId, mcpServers);
@@ -2845,6 +2966,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     yield* this.#releaseProviderSession(externalThreadId, client);
+    this.#clearTurnContextMemory(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
     this.#routineSources.delete(externalThreadId);
     this.#compaction.adoptSession(agent.id, externalThreadId, next, applied.contextTokens);
@@ -2875,6 +2997,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
+    this.#clearTurnContextMemory(externalThreadId);
     this.#sessionsWithoutComputerUse.delete(externalThreadId);
     this.#sessionsWithRetiredApps.delete(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
@@ -3068,6 +3191,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalSessionId);
     this.#conversation.unloadThread(externalSessionId);
     this.#compaction.forgetThread(externalSessionId);
+    this.#clearTurnContextMemory(externalSessionId);
     this.#pendingHandoffs.delete(externalSessionId);
     this.#routineSources.delete(externalSessionId);
   }, Effect.uninterruptible);

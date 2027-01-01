@@ -18,7 +18,7 @@ import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
 import { dynamicToolsKey } from "./agent/tool-catalog";
-import { TurnContext } from "./agent/turn-context";
+import { readDeliveredTurnContext, TurnContext, turnContextDigest } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentClient,
@@ -899,11 +899,21 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       );
       if (Object.keys(mcpServers).length && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
         return yield* providerFailure(new Error(sourceText("error.provider.museMcpRequired")));
+      const instructions = getString(params, "developerInstructions") ?? "";
+      const persisted = resume && !held ? readDeliveredTurnContext(params) : null;
+      const instructionsSent =
+        held !== undefined
+          ? held.instructionsSent
+          : persisted?.developerInstructions &&
+              instructions.length > 0 &&
+              persisted.developerInstructions === turnContextDigest(instructions)
+            ? instructions
+            : null;
       const thread: MuseThread = {
         id,
         cwd,
-        instructions: getString(params, "developerInstructions") ?? "",
-        instructionsSent: null,
+        instructions,
+        instructionsSent,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
         dynamicToolsKey: nextToolsKey,
         mcp: bridge,
@@ -1325,6 +1335,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       if (event.item.kind === "compaction" && event.item.status === "completed") {
         thread.instructionsSent = null;
         this.#turnContext.noteCompaction(thread.id);
+        this.#emit("openbot/turn-context-reset", { threadId: thread.id });
       }
       if (thread.turn?.compact && event.item.kind === "compaction" && event.item.status !== "inProgress")
         this.#finish(
