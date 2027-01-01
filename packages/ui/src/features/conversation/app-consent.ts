@@ -9,7 +9,7 @@ const DECLINE = sourceText("status.agent.mcpConsentDecline");
 
 export interface AppConsent {
   question: AgentPromptQuestion;
-  allowOnce: string;
+  allowOnce: { label: string; scope: string };
   allowAlways: { label: string; scope: string } | null;
   decline: string;
   action: string;
@@ -22,13 +22,13 @@ export function appConsent(questions: readonly AgentPromptQuestion[]): AppConsen
   if (question.multiSelect || question.question.trim().includes("\n")) return null;
   const options = question.options ?? [];
   const always = options.find((option) => option.label === ALLOW_ALWAYS);
+  const once = options.find((option) => option.label === ALLOW_ONCE);
   const known = options.every(({ label }) => label === ALLOW_ONCE || label === ALLOW_ALWAYS || label === DECLINE);
-  if (!known || !options.some(({ label }) => label === ALLOW_ONCE) || !options.some(({ label }) => label === DECLINE))
-    return null;
+  if (!known || !once || !options.some(({ label }) => label === DECLINE)) return null;
   const [action = "", ...inputs] = (question.detail ?? "").split("\n").map((line) => markdownPlainText(line).trim());
   return {
     question,
-    allowOnce: ALLOW_ONCE,
+    allowOnce: { label: once.label, scope: once.description },
     allowAlways: always ? { label: always.label, scope: always.description } : null,
     decline: DECLINE,
     action,

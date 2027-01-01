@@ -20,7 +20,9 @@ export function createOptionHints(options: () => unknown): (list: HTMLElement) =
     () => ({ list: list(), options: options() }),
     ({ list: element }) => {
       if (!element || typeof ResizeObserver === "undefined") return;
-      let width = element.clientWidth;
+      const frame = element.closest(".ui-block-card, .question-prompt-bubble")?.parentElement;
+      const readWidths = () => `${element.clientWidth} ${frame?.clientWidth}`;
+      let widths = readWidths();
       let observing = true;
       placeHints(element);
       if (document.fonts?.status === "loading") {
@@ -29,11 +31,12 @@ export function createOptionHints(options: () => unknown): (list: HTMLElement) =
         });
       }
       const observer = new ResizeObserver(() => {
-        if (element.clientWidth === width) return;
-        width = element.clientWidth;
+        if (readWidths() === widths) return;
+        widths = readWidths();
         placeHints(element);
       });
       observer.observe(element);
+      if (frame) observer.observe(frame);
       return () => {
         observing = false;
         observer.disconnect();

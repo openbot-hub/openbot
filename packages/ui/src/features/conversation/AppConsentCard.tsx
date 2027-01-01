@@ -24,7 +24,7 @@ export function AppConsentCard(props: { consent: AppConsent; prompt: QuestionPro
     const response = current.responses[props.consent.question.id];
     return response?.status === "answered" ? response.answers?.[0] : undefined;
   };
-  const allowed = () => answer() === props.consent.allowOnce || answer() === props.consent.allowAlways?.label;
+  const allowed = () => answer() === props.consent.allowOnce.label || answer() === props.consent.allowAlways?.label;
   const status = () => {
     const current = resolution();
     if (!current) return "pending";
@@ -101,6 +101,7 @@ export function AppConsentCard(props: { consent: AppConsent; prompt: QuestionPro
           onOpenLink={props.prompt.onOpenLink}
         />
       }
+      subtitle={props.consent.allowAlways ? undefined : sourceText(props.consent.allowOnce.scope)}
       busy={submitting() && !props.prompt.quietSubmit}
       waiting
       elementRef={(element) => {
@@ -137,9 +138,9 @@ export function AppConsentCard(props: { consent: AppConsent; prompt: QuestionPro
             size="sm"
             type="button"
             disabled={submitting()}
-            onClick={() => respond(props.consent.allowOnce)}
+            onClick={() => respond(props.consent.allowOnce.label)}
           >
-            {sourceText(props.consent.allowOnce)}
+            {sourceText(props.consent.allowOnce.label)}
           </Button>
         </>
       }

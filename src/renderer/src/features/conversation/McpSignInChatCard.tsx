@@ -81,7 +81,9 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
   };
   const address = () => {
     if (!URL.canParse(props.config.url)) return props.config.url;
-    return new URL(props.config.url).host;
+    const url = new URL(props.config.url);
+    const site = url.protocol === "https:" ? url.host : url.origin;
+    return url.pathname === "/" ? site : `${site}${url.pathname}`;
   };
   const iconUrl = () =>
     marketplacePlugins().find((plugin) => plugin.apps.some((app) => isPluginAppConfig(props.config, app)))?.iconUrl;

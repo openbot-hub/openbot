@@ -262,6 +262,21 @@ export function BrowserSecretCard(props: {
           {valueField()}
           {privateNote()}
         </form>
+        <Show when={previewStatus() === "failed" && props.onOpen}>
+          {(open) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              class="browser-secret-open"
+              disabled={pending()}
+              onClick={() => open()()}
+            >
+              <Maximize2 aria-hidden="true" />
+              {t("browser.secret.openSignInPage")}
+            </Button>
+          )}
+        </Show>
         <Show when={!previewHidden() && previewStatus() !== "failed"}>
           <figure class="browser-takeover-preview ui-block-wide">
             <figcaption class="browser-takeover-preview-bar">

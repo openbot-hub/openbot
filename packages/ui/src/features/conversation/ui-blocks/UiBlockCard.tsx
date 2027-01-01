@@ -14,7 +14,6 @@ export interface UiBlockCardProps extends Pick<UiBlockState, "status"> {
   icon?: JSX.Element | undefined;
   logo?: JSX.Element | undefined;
   report?: boolean | undefined;
-  danger?: boolean | undefined;
   busy?: boolean | undefined;
   waiting?: boolean | undefined;
   waitingLabel?: string | undefined;
@@ -81,7 +80,6 @@ export function UiBlockCard(props: UiBlockCardProps) {
       data-report={props.report ? "" : undefined}
       data-record={live() ? undefined : ""}
       data-expanded={hasDetails() && expanded() ? "" : undefined}
-      data-danger={props.danger ? "" : undefined}
       data-settled={settled() ? "" : undefined}
       ref={(element: HTMLDivElement) => props.elementRef?.(element)}
     >

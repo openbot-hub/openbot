@@ -2,9 +2,6 @@ import { useText } from "@openbot/ui/text";
 import { For, Show } from "solid-js";
 import { DirectedText } from "./ui-blocks/DirectedText";
 
-const LINE_LENGTH = 52;
-const LINES_SHOWN = 14;
-
 export interface ApprovalDetail {
   name?: string | undefined;
   value: string;
@@ -16,21 +13,8 @@ export function ApprovalDetails(props: {
   rows?: readonly ApprovalDetail[] | undefined;
   code?: string | undefined;
 }) {
-  const long = () => {
-    const rows = (props.rows ?? []).map((row) => row.value);
-    const texts = [...rows, props.code ?? ""];
-    const lines = texts.reduce(
-      (total, text) => total + text.split("\n").reduce((sum, line) => sum + Math.ceil(line.length / LINE_LENGTH), 0),
-      0,
-    );
-    return lines > LINES_SHOWN;
-  };
   return (
-    <section
-      class={["approval-details", { "ui-block-preview": long() }]}
-      aria-label={props.label}
-      tabindex={long() ? "0" : undefined}
-    >
+    <section class="approval-details" aria-label={props.label}>
       <Show when={props.heading}>
         {(heading) => (
           <p class="approval-details-heading">

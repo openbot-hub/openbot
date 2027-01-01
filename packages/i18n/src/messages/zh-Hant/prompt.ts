@@ -26,7 +26,7 @@ export const messages = {
   "prompt.approval.outsideWorkspace": "這個位置在助手的工作區、共享資料夾和臨時資料夾之外。",
   "prompt.approval.allow": "允許",
   "prompt.approval.alwaysAllow": "總是允許",
-  "prompt.approval.alwaysAllowScope": "{name} 將獲得完全存取權限，且不再詢問。",
+  "prompt.approval.alwaysAllowScope": "{name} 將切換為完全訪問，且不再詢問。",
   "prompt.approval.allowForRequest": "本次請求中允許",
   "prompt.approval.deny": "不允許",
   "prompt.approval.cut": "此卡片只顯示請求的開頭，因此只能拒絕。如果「允許」沒有很快出現，請更新伺服器上的 OpenBot。",

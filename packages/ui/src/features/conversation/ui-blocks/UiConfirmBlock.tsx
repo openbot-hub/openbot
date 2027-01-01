@@ -302,7 +302,6 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
     <UiBlockCard
       {...card}
       outcome={outcome()}
-      danger={props.spec.danger}
       class={cx("ui-block-confirm", props.class)}
       actions={actions()}
       onSkip={skip()}

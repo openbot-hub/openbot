@@ -66,7 +66,6 @@ function PaymentRecord(props: NearPaymentRecordCardProps & { state: NearPaymentS
     <UiBlockCard
       status={CARD_STATUS[props.state]}
       outcome={outcome()}
-      waiting={props.state === "sending"}
       outcomeIcon={
         <Show when={props.state === "uncertain"}>
           <CircleAlert class="near-payment-alert" data-icon="inline-start" aria-hidden="true" />

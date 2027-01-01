@@ -507,7 +507,9 @@ function QuestionPromptCard(props: QuestionPromptBubbleProps) {
     const options = question.options ?? [];
     if (question.multiSelect || props.optionIcon || !/^[a-z]$/i.test(value)) return undefined;
     if (options.some((option) => option.label.trim().length === 1)) return undefined;
-    return options[optionIndexForKey(value)]?.label;
+    const picked = options[optionIndexForKey(value)];
+    const named = new RegExp(`(?<![\\p{L}\\p{N}])${value.toUpperCase()}(?![\\p{L}\\p{N}])`, "u");
+    return options.some((option) => option !== picked && named.test(option.label)) ? undefined : picked?.label;
   }
 
   function answerFromComposer(text: string): boolean {

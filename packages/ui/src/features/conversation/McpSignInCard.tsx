@@ -20,7 +20,7 @@ export type McpSignInCardState =
 export interface McpSignInCardProps {
   name: string;
   address: string;
-  iconUrl?: string | null;
+  iconUrl?: string | null | undefined;
   state: McpSignInCardState;
   unavailableText?: string;
   notNeededText?: string;

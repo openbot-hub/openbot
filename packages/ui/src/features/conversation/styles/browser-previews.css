@@ -147,6 +147,11 @@
   color: var(--openbot-text-primary);
 }
 
+.browser-secret-open {
+  align-self: flex-start;
+  justify-self: start;
+}
+
 .browser-secret-card[data-variant="island"] {
   --otp-slot-border: var(--openbot-glass-border);
   --otp-slot-background: var(--openbot-glass-surface);

@@ -19,12 +19,6 @@
   color: var(--openbot-text-muted);
 }
 
-.browser-takeover-preview-bar svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  flex: 0 0 auto;
-}
-
 .browser-takeover-preview-bar span,
 .browser-takeover-preview-bar small {
   overflow: hidden;
@@ -191,10 +185,6 @@
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
-}
-
-.approval-details.ui-block-preview {
-  color: var(--openbot-text-primary);
 }
 
 .approval-scope-note > strong {
