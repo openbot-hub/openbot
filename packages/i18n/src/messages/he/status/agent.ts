@@ -192,6 +192,7 @@ export const messages = {
     "החיפוש באינטרנט לא הסתיים. בקשו ממני שוב. אם הוא ייכשל שוב, בדקו את ChatGPT בהגדרות השרת ← ספקים.",
   "status.agent.meetStepCamera": "מכין את מצלמת האווטאר.",
   "status.agent.meetStepOpen": "פותח את הפגישה.",
+  "status.agent.meetStepComputer": "מנסה שוב דרך המחשב של חבר, כי Google Meet דחה את האורח.",
   "status.agent.meetStepName": "מזין את שם האורח {guest}.",
   "status.agent.meetStepRequest": "מבקש גישה ל-Google Meet בשם {guest}.",
   "status.agent.meetRefused": "Google Meet דחה את האורח ולא ציין סיבה. יש לבחור ב-“Reconnect” כדי לנסות שוב.",

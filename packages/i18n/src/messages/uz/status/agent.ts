@@ -296,6 +296,8 @@ export const messages = {
   "status.agent.meetJoining": "Google Meetga {guest} sifatida qoʻshilmoqda. Bekor qilish uchun /meet leave yuboring.",
   "status.agent.meetStepCamera": "Avatar kamerasi tayyorlanmoqda.",
   "status.agent.meetStepOpen": "Uchrashuv ochilmoqda.",
+  "status.agent.meetStepComputer":
+    "Google Meet mehmonni rad etgani uchun aʼzoning kompyuteri orqali qayta urinilmoqda.",
   "status.agent.meetStepName": "Mehmon nomi {guest} kiritilmoqda.",
   "status.agent.meetStepRequest": "Google Meetga {guest} sifatida kirish soʻralmoqda.",
   "status.agent.meetStepAdmit": "Qoʻshilish soʻraldi. Google Meetda {guest} ni qabul qiling.",

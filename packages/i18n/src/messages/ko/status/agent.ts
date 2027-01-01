@@ -195,6 +195,7 @@ export const messages = {
     "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
   "status.agent.meetStepCamera": "아바타 카메라를 준비하는 중입니다.",
   "status.agent.meetStepOpen": "회의를 여는 중입니다.",
+  "status.agent.meetStepComputer": "Google Meet에서 게스트의 참여를 거부하여 멤버의 컴퓨터로 다시 시도하는 중입니다.",
   "status.agent.meetStepName": "게스트 이름 {guest}을(를) 입력하는 중입니다.",
   "status.agent.meetStepRequest": "{guest}(으)로 Google Meet 참여를 요청하는 중입니다.",
   "status.agent.meetRefused":

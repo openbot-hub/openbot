@@ -122,6 +122,10 @@ export function isMeetRetryMessage(input: SendMessageInput) {
 
 class MeetDeclined extends Schema.TaggedError<MeetDeclined>()("MeetDeclined", {}) {}
 class MeetGuestBlocked extends Schema.TaggedError<MeetGuestBlocked>()("MeetGuestBlocked", {}) {}
+class MeetRefusedEarly extends Schema.TaggedError<MeetRefusedEarly>()("MeetRefusedEarly", {
+  signIn: Schema.Boolean,
+}) {}
+const isRefusedEarly = (error: unknown): error is MeetRefusedEarly => error instanceof MeetRefusedEarly;
 class MeetFormTimeout extends Schema.TaggedError<MeetFormTimeout>()("MeetFormTimeout", {}) {}
 class MeetRequestTimeout extends Schema.TaggedError<MeetRequestTimeout>()("MeetRequestTimeout", {}) {}
 class MeetAdmitTimeout extends Schema.TaggedError<MeetAdmitTimeout>()("MeetAdmitTimeout", {}) {}
@@ -749,6 +753,29 @@ export class AgentMeet {
     discussion: MeetDiscussion,
     work: MeetWork,
   ) {
+    const join = (throughComputer: boolean) => this.#join(agent, code, guest, id, discussion, work, throughComputer);
+    yield* join(false).pipe(
+      Effect.catchIf(isRefusedEarly, (refused) =>
+        this.#options.browser.agentConnection(agent.id) === "member-online"
+          ? browserSync(() =>
+              this.#chat.publish(agent.id, sourceText("status.agent.meetStepComputer"), false, undefined, id),
+            ).pipe(Effect.andThen(join(true)))
+          : Effect.fail(refused),
+      ),
+      Effect.catchIf(isRefusedEarly, ({ signIn }) => Effect.fail(signIn ? new MeetDeclined() : new MeetGuestBlocked())),
+    );
+  });
+
+  readonly #join = Effect.fn("AgentMeet.join")(function* (
+    this: AgentMeet,
+    agent: AgentSummary,
+    code: string,
+    guest: string,
+    id: string,
+    discussion: MeetDiscussion,
+    work: MeetWork,
+    throughComputer: boolean,
+  ) {
     const { browser } = this.#options;
     const agentId = agent.id;
     const file = yield* browserSync(() => this.#chat.agents.resolveAvatar(agentId));
@@ -757,17 +784,17 @@ export class AgentMeet {
     let step = "open";
     const progress = (text: string) => browserSync(() => this.#chat.publish(agentId, text, false, undefined, id));
     yield* Effect.acquireUseRelease(
-      browser.openPrivate(avatarPage, "call"),
+      browser.openPrivate(avatarPage, "call", throughComputer),
       (tab) =>
         Effect.gen({ self: this }, function* () {
           const page = yield* browser.controlPrivateCall(tab.id);
           step = "avatar";
-          yield* progress(sourceText("status.agent.meetStepCamera"));
+          if (!throughComputer) yield* progress(sourceText("status.agent.meetStepCamera"));
           const { meetAvatar } = yield* browserCall(() => import("./meet-avatar"));
           const avatar = yield* meetAvatar(page, agent, file);
           yield* installListener(page, url, avatar);
           step = "load";
-          yield* progress(sourceText("status.agent.meetStepOpen"));
+          if (!throughComputer) yield* progress(sourceText("status.agent.meetStepOpen"));
           yield* browser.loadUrl(tab.id, url.href, "ready");
           yield* waitForLoading(page, pageLoadMs, () => true).pipe(Effect.ignore);
           step = "form";
@@ -932,12 +959,19 @@ export class AgentMeet {
           const error = Cause.squash(cause);
           logger.warn("Google Meet call failed.", {
             step,
+            throughComputer,
             error: toLogValue(error),
             reason: pageChange(error)?.message,
           });
         }),
       ),
-      Effect.mapError((error) => (step !== "call" && pageChange(error)?.signIn ? new MeetDeclined() : error)),
+      Effect.mapError((error) => {
+        const signIn = step !== "call" && pageChange(error)?.signIn === true;
+        const asked = step === "ask" || step === "admit" || step === "call";
+        if (!asked && (throughComputer || signIn || error instanceof MeetGuestBlocked))
+          return new MeetRefusedEarly({ signIn });
+        return signIn ? new MeetDeclined() : error;
+      }),
     );
   });
 

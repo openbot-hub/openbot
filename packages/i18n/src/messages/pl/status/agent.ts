@@ -227,6 +227,7 @@ export const messages = {
     "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
   "status.agent.meetStepCamera": "Przygotowywanie kamery awatara.",
   "status.agent.meetStepOpen": "Otwieranie spotkania.",
+  "status.agent.meetStepComputer": "Kolejna próba przez komputer członka, ponieważ Google Meet odrzucił gościa.",
   "status.agent.meetStepName": "Wpisywanie nazwy gościa {guest}.",
   "status.agent.meetStepRequest": "Wysyłanie prośby o dostęp do Google Meet jako {guest}.",
   "status.agent.meetRefused":

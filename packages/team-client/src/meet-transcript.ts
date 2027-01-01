@@ -137,6 +137,7 @@ function isJoinStep(text: string) {
   return (
     text === sourceText("status.agent.meetStepCamera") ||
     text === sourceText("status.agent.meetStepOpen") ||
+    text === sourceText("status.agent.meetStepComputer") ||
     !!sourceTextValues(text, "status.agent.meetStepName") ||
     !!sourceTextValues(text, "status.agent.meetStepRequest") ||
     !!sourceTextValues(text, "status.agent.meetStepAdmit")

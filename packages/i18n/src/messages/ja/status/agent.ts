@@ -206,6 +206,8 @@ export const messages = {
     "Web 検索が完了しませんでした。もう一度頼んでください。また失敗する場合は、サーバーの設定 → プロバイダーで ChatGPT を確認してください。",
   "status.agent.meetStepCamera": "アバターカメラを準備しています。",
   "status.agent.meetStepOpen": "会議を開いています。",
+  "status.agent.meetStepComputer":
+    "Google Meet がゲストの参加を拒否したため、メンバーのコンピュータ経由でもう一度試しています。",
   "status.agent.meetStepName": "ゲスト名 {guest} を入力しています。",
   "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
   "status.agent.meetRefused":

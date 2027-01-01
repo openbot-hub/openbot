@@ -287,6 +287,7 @@ export const messages = {
   "status.agent.meetJoining": "Připojování k Google Meet jako {guest}. Pro zrušení použijte /meet leave.",
   "status.agent.meetStepCamera": "Příprava kamery avatara.",
   "status.agent.meetStepOpen": "Otevírání schůzky.",
+  "status.agent.meetStepComputer": "Další pokus přes počítač člena, protože Google Meet hosta odmítl.",
   "status.agent.meetStepName": "Zadávání jména hosta {guest}.",
   "status.agent.meetStepRequest": "Žádost o přístup k Google Meet jako {guest}.",
   "status.agent.meetStepAdmit": "Požádáno o připojení. Vpusťte hosta {guest} v Google Meet.",

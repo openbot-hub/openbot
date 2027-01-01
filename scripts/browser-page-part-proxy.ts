@@ -341,6 +341,42 @@ export async function runEveryProfileComputerScenario(root: string): Promise<voi
     await refresh();
     await loadInherited("computer online again", (result) => result === "Computer");
 
+    const privateRoute = async (tabId: string) => {
+      const before = reached.length;
+      const result = await load(tabId);
+      return { result, throughComputer: reached.length > before };
+    };
+    const startUrl = `http://127.0.0.1:${serverPort}/`;
+    const earlier = new Set(webContents.getAllWebContents());
+    const call = await runCauseEffect(browser.openPrivate(startUrl, "call", true));
+    const callPage = webContents.getAllWebContents().find((contents) => !earlier.has(contents));
+    assert(callPage);
+    const callSession = callPage.session;
+    const signIn = await runCauseEffect(browser.openPrivate(startUrl));
+    const callOnline = await privateRoute(call.id);
+    const signInOnline = await privateRoute(signIn.id);
+    const callPolicy = callPage.getWebRTCIPHandlingPolicy();
+    online = false;
+    await refresh();
+    const callOffline = await privateRoute(call.id);
+    online = true;
+    await refresh();
+    const callBack = await privateRoute(call.id);
+    await runCauseEffect(browser.close(call.id));
+    await runCauseEffect(browser.close(signIn.id));
+    report["private call"] = {
+      online: callOnline.result,
+      signIn: signInOnline.result,
+      offline: callOffline.result,
+      back: callBack.result,
+    };
+    assert.deepEqual(callOnline, { result: "Computer", throughComputer: true });
+    assert.equal(callPolicy, "disable_non_proxied_udp");
+    assert(notFound(signInOnline.result) && !signInOnline.throughComputer, signInOnline.result);
+    assert(notFound(callOffline.result) && !callOffline.throughComputer, callOffline.result);
+    assert.deepEqual(callBack, { result: "Computer", throughComputer: true });
+    assert.equal(await callSession.resolveProxy(publicUrl), "DIRECT");
+
     await runCauseEffect(browser.close(tabs.get("agent") ?? ""));
     await runCauseEffect(browser.clearAgentSession("agent"));
     online = false;

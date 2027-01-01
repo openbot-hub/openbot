@@ -210,6 +210,8 @@ export const messages = {
     "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
   "status.agent.meetStepCamera": "De avatarcamera wordt voorbereid.",
   "status.agent.meetStepOpen": "De vergadering wordt geopend.",
+  "status.agent.meetStepComputer":
+    "Nieuwe poging via de computer van een lid, omdat Google Meet de gast heeft geweigerd.",
   "status.agent.meetStepName": "De gastnaam {guest} wordt ingevuld.",
   "status.agent.meetStepRequest": "Toegang tot Google Meet wordt gevraagd als {guest}.",
   "status.agent.meetRefused":

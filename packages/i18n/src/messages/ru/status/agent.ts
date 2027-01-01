@@ -215,6 +215,8 @@ export const messages = {
     "Веб-поиск не завершился. Попросите меня снова. Если он опять не удастся, проверьте ChatGPT в разделе «Параметры сервера → Провайдеры».",
   "status.agent.meetStepCamera": "Подготовка камеры аватара.",
   "status.agent.meetStepOpen": "Открытие встречи.",
+  "status.agent.meetStepComputer":
+    "Повторная попытка через компьютер участника, потому что Google Meet отклонил гостя.",
   "status.agent.meetStepName": "Ввод имени гостя {guest}.",
   "status.agent.meetStepRequest": "Запрос доступа к Google Meet от имени {guest}.",
   "status.agent.meetRefused":

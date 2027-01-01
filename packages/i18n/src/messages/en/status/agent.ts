@@ -268,6 +268,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetJoining": "Joining Google Meet as {guest}. Use /meet leave to cancel.",
   "status.agent.meetStepCamera": "Getting the avatar camera ready.",
   "status.agent.meetStepOpen": "Opening the meeting.",
+  "status.agent.meetStepComputer": "Trying again through a member's computer, because Google Meet refused the guest.",
   "status.agent.meetStepName": "Entering the guest name {guest}.",
   "status.agent.meetStepRequest": "Requesting access to Google Meet as {guest}.",
   "status.agent.meetStepAdmit": "Asked to join. Admit {guest} in Google Meet.",

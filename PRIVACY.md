@@ -228,7 +228,9 @@ that first visit when the account has one.
 In an agent’s main chat, a Google Meet link by itself starts a guest join request.
 You can also send `/meet` before the link or a short join request in English or Polish before or after it.
 On a joined server, only the owner and administrators can start a call.
-The host opens a private tab without your Google sign-in. Google receives the meeting code, the agent’s display name, and a video of the agent’s avatar.
+The host opens a private tab without your Google sign-in. If Google refuses this guest and "Browse through my computer" is on, the host tries one more time through that computer.
+Then Google sees the address of that computer, and the audio and video of the call go through it.
+Google receives the meeting code, the agent’s display name, and a video of the agent’s avatar.
 Participants can see this name and picture. The picture includes a custom avatar if you set one.
 Other messages with meeting links can go to the chat model. Older hosts without Meet support can also send the invitation to the model.
 The avatar stays in place. Its ring brightens with speech and shows when the agent prepares a reply.

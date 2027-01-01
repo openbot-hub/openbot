@@ -182,6 +182,7 @@ export const messages = {
     "网页搜索未完成。请再让我搜索一次。如果仍然失败，请在“服务器选项 > 提供商”中检查 ChatGPT。",
   "status.agent.meetStepCamera": "正在准备头像摄像头。",
   "status.agent.meetStepOpen": "正在打开会议。",
+  "status.agent.meetStepComputer": "Google Meet 拒绝了访客，正在通过成员的电脑重试。",
   "status.agent.meetStepName": "正在输入访客名称 {guest}。",
   "status.agent.meetStepRequest": "正在以 {guest} 的身份请求加入 Google Meet。",
   "status.agent.meetRefused": "Google Meet 拒绝了访客，且未说明原因。请选择“Reconnect”重试。",

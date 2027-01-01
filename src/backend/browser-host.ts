@@ -902,7 +902,7 @@ export class BrowserHost {
   readonly #computerExit: (memberId: string) => RelayExit;
   readonly #computerOnline: (memberId: string) => boolean;
   readonly #computerName: (memberId: string) => string | null;
-  readonly #appliedProxies = new Map<string, AppliedProxy>();
+  readonly #appliedProxies = new Map<string | Session, AppliedProxy>();
   readonly #proxyLock = Semaphore.makeUnsafe(1);
   readonly #proxyFailures = new Map<string, { failure: BrowserProxyFailure; memberId: string | null }>();
   readonly #proxySignInRefused = new WeakSet<BrowserHostTab>();
@@ -2073,22 +2073,28 @@ export class BrowserHost {
     this: BrowserHost,
     url: string,
     purpose: "person" | "call" = "person",
+    throughComputer = false,
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     const privateSession = this.#privateSessions.take();
     this.#scriptedCaches.delete(privateSession);
     this.#configureSession(privateSession, false);
-    return yield* this.#open(
-      url,
-      null,
-      null,
-      false,
-      true,
-      purpose === "call" ? 30000 : null,
-      purpose,
-      privateSession,
-    ).pipe(
+    const route = throughComputer
+      ? this.#applySessionProxy(undefined, privateSession).pipe(
+          Effect.timeoutOrElse({
+            duration: PROFILE_PROXY_TIMEOUT_MS,
+            orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
+          }),
+        )
+      : Effect.void;
+    const open = this.#open(url, null, null, false, true, purpose === "call" ? 30000 : null, purpose, privateSession);
+    return yield* route.pipe(
+      Effect.andThen(open),
       Effect.onError(() =>
-        Effect.suspend(() => this.#privateSessions.release(privateSession, openSessionPages(privateSession))),
+        this.#dropAppliedProxy(privateSession).pipe(
+          Effect.andThen(
+            Effect.suspend(() => this.#privateSessions.release(privateSession, openSessionPages(privateSession))),
+          ),
+        ),
       ),
     );
   }).bind(this);
@@ -2756,8 +2762,10 @@ export class BrowserHost {
         else yield* Effect.forkDetach(Scope.close(tab.scope, Exit.void), { startImmediately: true });
         yield* closeAfterPageLeaves(tab.contents);
         const privateSession = tab.privateSession;
-        if (privateSession && ![...this.#tabs.values()].some((other) => other.privateSession === privateSession))
+        if (privateSession && ![...this.#tabs.values()].some((other) => other.privateSession === privateSession)) {
+          yield* this.#dropAppliedProxy(privateSession);
           yield* this.#privateSessions.release(privateSession, [tab.contents]);
+        }
         if (Exit.isFailure(discarded)) return yield* Effect.failCause(discarded.cause);
       }),
       this.#scope,
@@ -5769,8 +5777,9 @@ export class BrowserHost {
   readonly #applySessionProxy = Effect.fn("BrowserHost.applySessionProxy")(function* (
     this: BrowserHost,
     tabSession: BrowserTabSession | undefined,
+    privateSession?: Session,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    yield* this.#proxyLock.withPermit(this.#setSessionProxy(tabSession));
+    yield* this.#proxyLock.withPermit(this.#setSessionProxy(tabSession, privateSession));
   }).bind(this);
 
   readonly refreshEveryProfileComputer = Effect.fn("BrowserHost.refreshEveryProfileComputer")(function* (
@@ -5779,12 +5788,14 @@ export class BrowserHost {
     yield* this.#proxyLock.withPermit(
       Effect.gen({ self: this }, function* () {
         if (this.#destroying) return;
-        const sessions = new Map<string, BrowserTabSession | undefined>([[SHARED_BROWSER_PARTITION, undefined]]);
+        const sessions = new Map<string | Session, BrowserTabSession | undefined>([
+          [SHARED_BROWSER_PARTITION, undefined],
+        ]);
         for (const [partition, { tabSession }] of this.#appliedProxies) sessions.set(partition, tabSession);
         for (const { tabSession } of this.#tabs.values())
           if (tabSession) sessions.set(browserTabPartition(tabSession), tabSession);
-        const results = yield* Effect.forEach(sessions.values(), (tabSession) =>
-          Effect.exit(this.#setSessionProxy(tabSession)),
+        const results = yield* Effect.forEach(sessions, ([partition, tabSession]) =>
+          Effect.exit(this.#setSessionProxy(tabSession, typeof partition === "string" ? undefined : partition)),
         );
         const failure = results.find(Exit.isFailure);
         if (failure) return yield* Effect.failCause(failure.cause);
@@ -5816,14 +5827,15 @@ export class BrowserHost {
   readonly #setSessionProxy = Effect.fn("BrowserHost.setSessionProxy")(function* (
     this: BrowserHost,
     tabSession: BrowserTabSession | undefined,
+    privateSession?: Session,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const proxy = yield* browserSync(() => this.#sessionProxy(tabSession));
-    const partition = tabSession ? browserTabPartition(tabSession) : SHARED_BROWSER_PARTITION;
+    const partition = privateSession ?? (tabSession ? browserTabPartition(tabSession) : SHARED_BROWSER_PARTITION);
     const key = JSON.stringify(proxy);
     const previous = this.#appliedProxies.get(partition);
     if (previous?.key === key) return;
     if (previous === undefined && proxy === null && tabSession?.kind !== "profile") return;
-    const target = tabSession ? this.#persistentTabSession(tabSession) : this.#session;
+    const target = privateSession ?? (tabSession ? this.#persistentTabSession(tabSession) : this.#session);
     const everyProfile = sentThroughEveryProfileComputer(proxy);
     const keepsConnections =
       (everyProfile || proxy === null) &&
@@ -5880,7 +5892,7 @@ export class BrowserHost {
 
   readonly #dropAppliedProxy = Effect.fn("BrowserHost.dropAppliedProxy")(function* (
     this: BrowserHost,
-    partition: string,
+    partition: string | Session,
   ) {
     yield* this.#proxyLock.withPermit(
       Effect.suspend(() => {
@@ -5910,8 +5922,9 @@ export class BrowserHost {
   }).bind(this);
 
   #appliedProxy(tab: Pick<BrowserHostTab, "privateSession" | "tabSession">): AppliedProxy | undefined {
-    if (tab.privateSession) return undefined;
-    return this.#appliedProxies.get(tab.tabSession ? browserTabPartition(tab.tabSession) : SHARED_BROWSER_PARTITION);
+    return this.#appliedProxies.get(
+      tab.privateSession ?? (tab.tabSession ? browserTabPartition(tab.tabSession) : SHARED_BROWSER_PARTITION),
+    );
   }
 
   #tabProxySignIn(tab: BrowserHostTab): AppliedProxy["signIn"] {

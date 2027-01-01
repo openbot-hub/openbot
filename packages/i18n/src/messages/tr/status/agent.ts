@@ -204,6 +204,8 @@ export const messages = {
     "Web araması tamamlanmadı. Yeniden isteyin. Yine başarısız olursa Sunucunun ayarları → Model sağlayıcıları bölümünde ChatGPT'yi kontrol edin.",
   "status.agent.meetStepCamera": "Avatar kamerası hazırlanıyor.",
   "status.agent.meetStepOpen": "Toplantı açılıyor.",
+  "status.agent.meetStepComputer":
+    "Google Meet konuğu reddettiği için bir üyenin bilgisayarı üzerinden yeniden deneniyor.",
   "status.agent.meetStepName": "Konuk adı {guest} giriliyor.",
   "status.agent.meetStepRequest": "{guest} olarak Google Meet erişimi isteniyor.",
   "status.agent.meetRefused":

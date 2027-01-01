@@ -200,6 +200,7 @@ export const messages = {
     "لم يكتمل البحث في الويب. اسألني مرة أخرى. إذا فشل مجددًا، فتحقّق من ChatGPT في إعدادات الخادم ← المزوّدون.",
   "status.agent.meetStepCamera": "جارٍ تجهيز كاميرا الصورة الرمزية.",
   "status.agent.meetStepOpen": "جارٍ فتح الاجتماع.",
+  "status.agent.meetStepComputer": "جارٍ المحاولة مرة أخرى عبر حاسوب أحد الأعضاء، لأن Google Meet رفض الضيف.",
   "status.agent.meetStepName": "جارٍ إدخال اسم الضيف {guest}.",
   "status.agent.meetStepRequest": "جارٍ طلب الوصول إلى Google Meet باسم {guest}.",
   "status.agent.meetRefused": "رفض Google Meet الضيف ولم يذكر السبب. اختر “Reconnect” للمحاولة مرة أخرى.",

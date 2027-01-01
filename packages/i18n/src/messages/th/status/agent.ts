@@ -198,6 +198,7 @@ export const messages = {
     "การค้นหาเว็บไม่เสร็จสิ้น ขออีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบ ChatGPT ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
   "status.agent.meetStepCamera": "กำลังเตรียมกล้องอวตาร",
   "status.agent.meetStepOpen": "กำลังเปิดการประชุม",
+  "status.agent.meetStepComputer": "กำลังลองอีกครั้งผ่านคอมพิวเตอร์ของสมาชิก เพราะ Google Meet ปฏิเสธผู้เข้าร่วม",
   "status.agent.meetStepName": "กำลังป้อนชื่อผู้เข้าร่วม {guest}",
   "status.agent.meetStepRequest": "กำลังขอเข้าร่วม Google Meet ในชื่อ {guest}",
   "status.agent.meetRefused": "Google Meet ปฏิเสธผู้เข้าร่วมโดยไม่ได้แจ้งเหตุผล เลือก “Reconnect” เพื่อลองอีกครั้ง",

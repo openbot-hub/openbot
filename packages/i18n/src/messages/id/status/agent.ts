@@ -275,6 +275,7 @@ export const messages = {
   "status.agent.meetJoining": "Bergabung ke Google Meet sebagai {guest}. Gunakan /meet leave untuk membatalkan.",
   "status.agent.meetStepCamera": "Menyiapkan kamera avatar.",
   "status.agent.meetStepOpen": "Membuka rapat.",
+  "status.agent.meetStepComputer": "Mencoba lagi lewat komputer anggota karena Google Meet menolak tamu.",
   "status.agent.meetStepName": "Memasukkan nama tamu {guest}.",
   "status.agent.meetStepRequest": "Meminta akses ke Google Meet sebagai {guest}.",
   "status.agent.meetStepAdmit": "Permintaan bergabung sudah dikirim. Izinkan {guest} masuk di Google Meet.",

@@ -960,7 +960,11 @@ settings, makes one member's computer the
 exit of the full server (migration 95: `browser_proxies.every_profile`, at most one row). It applies to
 each profile that has no proxy of its own: Shared, "Only this agent" and the Automatic named profiles. A
 profile with its own proxy keeps it. An in-memory session (a private tab, a Google Meet call) stays on
-the connection of the server. The computer is that of the person who turned the switch on, and another
+the connection of the server, with one exception. When Google refuses a Meet guest before the guest name is
+entered, `AgentMeet` opens the call one more time in a new private session with the computer as its exit, if the
+browser of the agent uses that computer. A refusal after "Ask to join" gets no second try, because the host can
+have the request already. When the computer goes offline during that call, the call continues from the server. The
+session goes back to the system proxy before it is used again. The computer is that of the person who turned the switch on, and another
 owner or admin can turn it off.
 
 It differs from a computer that one profile selects: it falls back to the server. While the computer is

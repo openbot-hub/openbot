@@ -221,6 +221,8 @@ export const messages = {
     "La ricerca web non è terminata. Chiedimelo di nuovo. Se non riesce ancora, controlla ChatGPT in Impostazioni server → Provider.",
   "status.agent.meetStepCamera": "Preparazione della fotocamera dell’avatar.",
   "status.agent.meetStepOpen": "Apertura della riunione.",
+  "status.agent.meetStepComputer":
+    "Nuovo tentativo tramite il computer di un membro, perché Google Meet ha rifiutato l’ospite.",
   "status.agent.meetStepName": "Inserimento del nome ospite {guest}.",
   "status.agent.meetStepRequest": "Richiesta di accesso a Google Meet come {guest}.",
   "status.agent.meetRefused":

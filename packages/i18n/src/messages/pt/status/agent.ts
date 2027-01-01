@@ -210,6 +210,8 @@ export const messages = {
     "A pesquisa na web não terminou. Peça de novo. Se falhar outra vez, verifique o ChatGPT em Configurações de servidor → Provedores.",
   "status.agent.meetStepCamera": "Preparando a câmera do avatar.",
   "status.agent.meetStepOpen": "Abrindo a reunião.",
+  "status.agent.meetStepComputer":
+    "Tentando novamente pelo computador de um membro, porque o Google Meet recusou o convidado.",
   "status.agent.meetStepName": "Inserindo o nome de convidado {guest}.",
   "status.agent.meetStepRequest": "Solicitando acesso ao Google Meet como {guest}.",
   "status.agent.meetRefused":
