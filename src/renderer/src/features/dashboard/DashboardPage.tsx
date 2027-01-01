@@ -21,6 +21,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
+import { writeClipboardText } from "../../clipboard";
 import { createShortcut } from "../../keyboard-shortcut-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -211,6 +212,7 @@ export function DashboardScreen(props: {
           onPublishPage={pages.publish}
           onUnpublishPage={pages.unpublish}
           onCopyPageLink={pages.copyLink}
+          onPageCopyText={writeClipboardText}
           remoteContent={remoteChatContent.enabled(props.serverId)}
           onOpenAgentChat={props.onOpenAgentChat}
           modelPicker={(agentId) => (access(agentId) === "manage" ? props.modelPicker?.(agentId) : undefined)}

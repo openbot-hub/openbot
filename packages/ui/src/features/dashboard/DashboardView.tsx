@@ -134,6 +134,7 @@ export type DashboardViewProps = Readonly<{
   onPublishPage?: ((pageId: string, password?: string | null) => void) | undefined;
   onUnpublishPage?: ((pageId: string) => void) | undefined;
   onCopyPageLink?: ((url: string) => void) | undefined;
+  onPageCopyText?: ((text: string) => Promise<void>) | undefined;
   remoteContent?: boolean | undefined;
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
@@ -1220,6 +1221,7 @@ function DashboardPageArea(
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}
+          onPageCopyText={props.onPageCopyText}
           actionsMount={props.actionsMount}
           modelPicker={props.modelPicker?.(props.page.agentId)}
         />
