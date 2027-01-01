@@ -3480,6 +3480,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
         blockedBackups: (agentId) => this.#retryBlockedBackups(agentId, null),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
+        startsDuringAccountCheck: (agent) =>
+          this.#keepsPinnedAccount(agent) && this.#accountCheckRuns(agentModelChoice(agent), agent.id),
+        poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
         mayContinueOnBackup: (agentId) => this.#mayContinueStoppedWork(agentId),
         runAgent: (agent, taskId, laneId) => this.#laneRunAgent(agent, taskId, laneId),
         continuedBatch: (deliveryId) => this.#runners?.continuedBatch(deliveryId) ?? null,

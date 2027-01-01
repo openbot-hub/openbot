@@ -214,6 +214,8 @@ export interface DrainHooks extends TurnInputHooks {
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
+  startsDuringAccountCheck(agent: AgentSummary): boolean;
+  poolHasOtherAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
   runAgent(agent: AgentSummary, taskId: string | null, laneId: string | null): AgentSummary;
   continuedBatch?(deliveryId: string): ReadonlySet<string> | null;
@@ -1608,6 +1610,7 @@ export class DrainScheduler {
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
     let ownRun: AgentSummary | null = null;
+    let startsDuringAccountCheck = false;
     const pickedAt = Date.now();
     const attempt: StartAttempt = {
       startedAt: pickedAt,
@@ -1659,6 +1662,7 @@ export class DrainScheduler {
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
       requestedRun = runAccountOf(agent);
+      startsDuringAccountCheck = !ownRun && this.#hooks.startsDuringAccountCheck(agent);
       const requireServedModel = (configRevision: number | null) => () => {
         if (!this.#hooks.servesModel(agent.model, agent.provider, configRevision))
           throw new Error(REMOVED_ENDPOINT_MESSAGE);
@@ -2655,7 +2659,12 @@ export class DrainScheduler {
           const startFailedAfterMoveUp =
             leavesMoveUp && (messagingDelivery || isPoolSignInText(message) || !isPlanLimitDiagnostic(message));
           const startTimedOut = error instanceof TimeoutError || sessionOpenTimedOut;
-          if ((startTimedOut || startFailedAfterMoveUp) && mayFailOver && (yield* staysInQueue())) {
+          const leavesCheckedAccount =
+            startsDuringAccountCheck && this.#hooks.poolHasOtherAccount(delivery.recipientAgentId);
+          if (
+            (leavesCheckedAccount || ((startTimedOut || startFailedAfterMoveUp) && mayFailOver)) &&
+            (yield* staysInQueue())
+          ) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
               requestedModel,
