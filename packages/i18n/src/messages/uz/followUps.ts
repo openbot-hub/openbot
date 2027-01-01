@@ -23,13 +23,14 @@ export const messages = {
   "followUps.waiting": "Javoblar",
   "followUps.goal": "Keyingi qadamlar",
   "followUps.idea": "Gʻoyalar",
-  "followUps.commitmentDetail": "“Narx taklifingiz soat 3 da topshirilishi kerak. Qoralama tayyorlaymi?”",
-  "followUps.waitingDetail": "“Maya budjetni tasdiqladimi?”",
+  "followUps.commitmentDetail":
+    "“Narx taklifingiz soat 3 da topshirilishi kerak. Qoralama tayyorlaymi?” Sana boʻlmasa, sizga faqat asosiy agent yozishi mumkin.",
+  "followUps.waitingDetail": "Kutilayotgan javoblarni saqlang. Sana boʻlmasa, sizga faqat asosiy agent yozishi mumkin.",
   "followUps.replyApproved": "{person} “{subject}” ni tasdiqladi.",
   "followUps.replyReceived": "{person} “{subject}” boʻyicha javob berdi.",
   "followUps.replyUnconfirmed": "{person} dan “{subject}” boʻyicha muddatgacha javob kelganini tasdiqlay olmadim.",
   "followUps.replyRequest": "Salom {person}, “{subject}” boʻyicha yangilik bormi?",
-  "followUps.goalDetail": "“Ishga tushirish uchun tekshiruv roʻyxati kerakmi?”",
+  "followUps.goalDetail": "Keyingi qadamlarni saqlang. Sana boʻlmasa, sizga faqat asosiy agent yozishi mumkin.",
   "followUps.ideaDetail": "Ogohlantirish yubormasdan takliflarni keyinroq uchun saqlang.",
   "followUps.agentChats": "Agent chatlari",
   "followUps.channels": "Kanallar",
@@ -195,8 +196,9 @@ export const messages = {
   "followUps.attentionHigh": "Ertaroq",
   "followUps.attentionOffDetail": "Kuzatuvlar roʻyxatda qoladi.",
   "followUps.attentionLowDetail":
-    "Ogohlantirish soatlaringiz boshlanganda bitta xulosa. Shoshilinch element baribir alohida kelishi mumkin.",
-  "followUps.attentionNormalDetail": "Ogohlantirishlar muddatga yaqin keladi.",
+    "Ogohlantirish soatlaringiz boshlanganda bitta xulosa. Shoshilinch element baribir alohida kelishi mumkin. Vaqtsiz muddat uchun ogohlantirish kelmaydi.",
+  "followUps.attentionNormalDetail":
+    "Ogohlantirishlar muddatga yaqin keladi. Vaqtsiz muddat uchun ogohlantirish kelmaydi.",
   "followUps.attentionHighDetail":
     "Ogohlantirishlar ertaroq keladi, jumladan aniq vaqtsiz kunlik muddatga ega elementlar uchun ham.",
   "followUps.calendar": "Taqvim uchrashuvlarini tekshirish",

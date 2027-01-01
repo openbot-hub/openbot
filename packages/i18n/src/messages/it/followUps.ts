@@ -24,13 +24,14 @@ export const messages = {
   "followUps.waiting": "Risposte",
   "followUps.goal": "Prossimi passi",
   "followUps.idea": "Idee",
-  "followUps.commitmentDetail": "«Devi inviare il preventivo entro le 15. Preparo una bozza?»",
-  "followUps.waitingDetail": "«Maya ha approvato il budget?»",
+  "followUps.commitmentDetail":
+    "«Devi inviare il preventivo entro le 15. Preparo una bozza?» Senza una data, solo l’agente principale può scriverti.",
+  "followUps.waitingDetail": "Salva le risposte in sospeso. Senza una data, solo l’agente principale può scriverti.",
   "followUps.replyApproved": "{person} ha approvato «{subject}».",
   "followUps.replyReceived": "{person} ha risposto in merito a «{subject}».",
   "followUps.replyUnconfirmed": "Non ho potuto confermare una risposta di {person} su «{subject}» entro la scadenza.",
   "followUps.replyRequest": "Ciao {person}, ci sono novità su «{subject}»?",
-  "followUps.goalDetail": "«Vuoi una lista di cose da fare per il lancio?»",
+  "followUps.goalDetail": "Salva i prossimi passi. Senza una data, solo l’agente principale può scriverti.",
   "followUps.ideaDetail": "Salva i suggerimenti per dopo, senza avvisi.",
   "followUps.agentChats": "Chat con gli agenti",
   "followUps.channels": "Canali",
@@ -198,8 +199,9 @@ export const messages = {
   "followUps.attentionHigh": "In anticipo",
   "followUps.attentionOffDetail": "Le attività seguite restano nell’elenco.",
   "followUps.attentionLowDetail":
-    "Un riepilogo all’inizio del tuo orario degli avvisi. Un’attività urgente può comunque arrivare da sola.",
-  "followUps.attentionNormalDetail": "Gli avvisi arrivano poco prima della scadenza.",
+    "Un riepilogo all’inizio del tuo orario degli avvisi. Un’attività urgente può comunque arrivare da sola. Una scadenza senza orario non invia avvisi.",
+  "followUps.attentionNormalDetail":
+    "Gli avvisi arrivano poco prima della scadenza. Una scadenza senza orario non invia avvisi.",
   "followUps.attentionHighDetail":
     "Gli avvisi arrivano prima, anche per le attività che scadono in un giorno senza un orario.",
   "followUps.calendar": "Controlla le riunioni in calendario",

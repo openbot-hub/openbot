@@ -23,13 +23,14 @@ export const messages = {
   "followUps.waiting": "Odpovědi",
   "followUps.goal": "Další kroky",
   "followUps.idea": "Nápady",
-  "followUps.commitmentDetail": "„Vaše nabídka má termín v 15:00. Chcete připravit koncept?“",
-  "followUps.waitingDetail": "„Schválila Maya rozpočet?“",
+  "followUps.commitmentDetail":
+    "„Vaše nabídka má termín v 15:00. Chcete připravit koncept?“ Bez data vám může napsat jen hlavní agent.",
+  "followUps.waitingDetail": "Ukládat čekající odpovědi. Bez data vám může napsat jen hlavní agent.",
   "followUps.replyApproved": "{person} schválil/a „{subject}“.",
   "followUps.replyReceived": "{person} odpověděl/a k tématu „{subject}“.",
   "followUps.replyUnconfirmed": "Nepodařilo se mi do termínu potvrdit odpověď od {person} k tématu „{subject}“.",
   "followUps.replyRequest": "Ahoj {person}, je něco nového ohledně „{subject}“?",
-  "followUps.goalDetail": "„Chcete kontrolní seznam ke spuštění?“",
+  "followUps.goalDetail": "Ukládat další kroky. Bez data vám může napsat jen hlavní agent.",
   "followUps.ideaDetail": "Ukládat návrhy na později bez odesílání upozornění.",
   "followUps.agentChats": "Chaty agentů",
   "followUps.channels": "Kanály",
@@ -195,8 +196,9 @@ export const messages = {
   "followUps.attentionHigh": "S předstihem",
   "followUps.attentionOffDetail": "Úkoly k vyřízení zůstávají v seznamu.",
   "followUps.attentionLowDetail":
-    "Jeden souhrn na začátku hodin pro upozornění. Naléhavá položka může přijít samostatně.",
-  "followUps.attentionNormalDetail": "Upozornění přicházejí těsně před termínem.",
+    "Jeden souhrn na začátku hodin pro upozornění. Naléhavá položka může přijít samostatně. Na termín bez času upozornění nepřijde.",
+  "followUps.attentionNormalDetail":
+    "Upozornění přicházejí těsně před termínem. Na termín bez času upozornění nepřijde.",
   "followUps.attentionHighDetail":
     "Upozornění přicházejí dříve, i u položek s termínem v konkrétní den bez uvedeného času.",
   "followUps.calendar": "Kontrolovat schůzky v kalendáři",

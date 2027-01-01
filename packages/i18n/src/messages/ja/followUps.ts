@@ -23,13 +23,16 @@ export const messages = {
   "followUps.waiting": "返信",
   "followUps.goal": "次のステップ",
   "followUps.idea": "アイデア",
-  "followUps.commitmentDetail": "「見積書の期限は15時です。下書きを作成しましょうか？」",
-  "followUps.waitingDetail": "「マヤさんから予算の承認は得られましたか？」",
+  "followUps.commitmentDetail":
+    "「見積書の期限は15時です。下書きを作成しましょうか？」日付がない場合、メッセージを送れるのはメインエージェントだけです。",
+  "followUps.waitingDetail":
+    "未完了の返信を保存します。日付がない場合、メッセージを送れるのはメインエージェントだけです。",
   "followUps.replyApproved": "{person}さんが「{subject}」を承認しました。",
   "followUps.replyReceived": "{person}さんから「{subject}」について返信がありました。",
   "followUps.replyUnconfirmed": "期限までに「{subject}」について{person}さんからの返信を確認できませんでした。",
   "followUps.replyRequest": "{person}さん、「{subject}」について進展はありますか？",
-  "followUps.goalDetail": "「リリース用のチェックリストを作りましょうか？」",
+  "followUps.goalDetail":
+    "次のステップを保存します。日付がない場合、メッセージを送れるのはメインエージェントだけです。",
   "followUps.ideaDetail": "通知せずに提案を保存し、後から確認できるようにします。",
   "followUps.agentChats": "エージェントとのチャット",
   "followUps.channels": "チャンネル",
@@ -191,8 +194,9 @@ export const messages = {
   "followUps.attentionLow": "1 日 1 回のまとめ",
   "followUps.attentionHigh": "早め",
   "followUps.attentionOffDetail": "フォローアップはリストに残ります。",
-  "followUps.attentionLowDetail": "通知の開始時刻にまとめを 1 件送ります。急ぎの項目は個別に届くことがあります。",
-  "followUps.attentionNormalDetail": "期限が近づくと通知が届きます。",
+  "followUps.attentionLowDetail":
+    "通知の開始時刻にまとめを 1 件送ります。急ぎの項目は個別に届くことがあります。時刻のない期限は通知されません。",
+  "followUps.attentionNormalDetail": "期限が近づくと通知が届きます。時刻のない期限は通知されません。",
   "followUps.attentionHighDetail": "通知が早めに届きます。時刻のない、日付だけの期限の項目も対象です。",
   "followUps.calendar": "カレンダーの会議を確認",
   "followUps.calendars": "カレンダー",

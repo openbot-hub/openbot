@@ -23,14 +23,15 @@ export const messages = {
   "followUps.waiting": "Odpowiedzi",
   "followUps.goal": "Kolejne kroki",
   "followUps.idea": "Pomysły",
-  "followUps.commitmentDetail": "„Masz wysłać wycenę do 15. Przygotować szkic?”",
-  "followUps.waitingDetail": "„Czy Maja zatwierdziła budżet?”",
+  "followUps.commitmentDetail":
+    "„Masz wysłać wycenę do 15. Przygotować szkic?” Bez daty może do Ciebie napisać tylko główny agent.",
+  "followUps.waitingDetail": "Zapisuj zaległe odpowiedzi. Bez daty może do Ciebie napisać tylko główny agent.",
   "followUps.replyApproved": "Mam potwierdzenie od {person} w sprawie „{subject}”.",
   "followUps.replyReceived": "Jest odpowiedź od {person} w sprawie „{subject}”.",
   "followUps.replyUnconfirmed":
     "Do wyznaczonego terminu nie udało mi się potwierdzić odpowiedzi od {person} w sprawie „{subject}”.",
   "followUps.replyRequest": "Cześć {person}, czy są już jakieś wieści w sprawie „{subject}”?",
-  "followUps.goalDetail": "„Przygotować listę zadań na premierę?”",
+  "followUps.goalDetail": "Zapisuj kolejne kroki. Bez daty może do Ciebie napisać tylko główny agent.",
   "followUps.ideaDetail": "Zapisuj pomysły na później bez powiadomień.",
   "followUps.agentChats": "Czaty z agentami",
   "followUps.channels": "Kanały",
@@ -196,8 +197,9 @@ export const messages = {
   "followUps.attentionHigh": "Wcześnie",
   "followUps.attentionOffDetail": "Sprawy pozostają na liście.",
   "followUps.attentionLowDetail":
-    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno.",
-  "followUps.attentionNormalDetail": "Powiadomienia przychodzą tuż przed terminem.",
+    "Jedno podsumowanie na początku godzin powiadomień. Pilna sprawa może nadal przyjść osobno. O terminie bez godziny nie przyjdzie powiadomienie.",
+  "followUps.attentionNormalDetail":
+    "Powiadomienia przychodzą tuż przed terminem. O terminie bez godziny nie przyjdzie powiadomienie.",
   "followUps.attentionHighDetail":
     "Powiadomienia przychodzą wcześniej, także o sprawach z terminem na dany dzień bez godziny.",
   "followUps.calendar": "Sprawdzaj spotkania w kalendarzu",

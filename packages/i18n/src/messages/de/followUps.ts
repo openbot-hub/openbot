@@ -23,13 +23,14 @@ export const messages = {
   "followUps.waiting": "Antworten",
   "followUps.goal": "Nächste Schritte",
   "followUps.idea": "Ideen",
-  "followUps.commitmentDetail": "„Dein Angebot ist um 15 Uhr fällig. Soll ich es entwerfen?“",
-  "followUps.waitingDetail": "„Hat Maya das Budget genehmigt?“",
+  "followUps.commitmentDetail":
+    "„Dein Angebot ist um 15 Uhr fällig. Soll ich es entwerfen?“ Ohne Datum kann dir nur der Hauptagent schreiben.",
+  "followUps.waitingDetail": "Offene Antworten speichern. Ohne Datum kann dir nur der Hauptagent schreiben.",
   "followUps.replyApproved": "{person} hat „{subject}“ genehmigt.",
   "followUps.replyReceived": "{person} hat zu „{subject}“ geantwortet.",
   "followUps.replyUnconfirmed": "Ich konnte bis zur Frist keine Antwort von {person} zu „{subject}“ bestätigen.",
   "followUps.replyRequest": "Hallo {person}, gibt es Neuigkeiten zu „{subject}“?",
-  "followUps.goalDetail": "„Möchtest du eine Checkliste für den Start?“",
+  "followUps.goalDetail": "Nächste Schritte speichern. Ohne Datum kann dir nur der Hauptagent schreiben.",
   "followUps.ideaDetail": "Vorschläge für später speichern, ohne Benachrichtigung.",
   "followUps.agentChats": "Agenten-Chats",
   "followUps.channels": "Kanäle",
@@ -199,8 +200,9 @@ export const messages = {
   "followUps.attentionHigh": "Früh",
   "followUps.attentionOffDetail": "Offene Themen bleiben in der Liste.",
   "followUps.attentionLowDetail":
-    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen.",
-  "followUps.attentionNormalDetail": "Hinweise kommen kurz vor der Frist.",
+    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen. Bei einer Frist ohne Uhrzeit kommt kein Hinweis.",
+  "followUps.attentionNormalDetail":
+    "Hinweise kommen kurz vor der Frist. Bei einer Frist ohne Uhrzeit kommt kein Hinweis.",
   "followUps.attentionHighDetail":
     "Hinweise kommen früher, auch bei Punkten, die an einem Tag ohne Uhrzeit fällig sind.",
   "followUps.calendar": "Kalendertermine prüfen",
