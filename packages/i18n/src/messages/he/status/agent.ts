@@ -119,6 +119,20 @@ export const messages = {
     "תשלום של {amount} ל-{site} בכרטיס השמור {card}: {item}. אחרי האישור שלך, סוכנים יוכלו להשתמש בכרטיס הזה באתר הזה במסגרת מגבלות הכרטיס. אפשר להסיר את האתר בהגדרות השרת > כספת.",
   "status.agent.vaultCardFillNoAmount":
     "מילוי הכרטיס השמור {card} ב-{site}. הדף לא מציג סכום. אחרי האישור שלך, סוכנים יוכלו להשתמש בכרטיס הזה באתר הזה במסגרת מגבלות הכרטיס. אפשר להסיר את האתר בהגדרות השרת > כספת.",
+  "status.agent.vaultCardPaymentAsk": "תשלום של {amount} ל-{site} בכרטיס השמור {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk": "מילוי הכרטיס השמור {card} ב-{site}. הדף לא מציג סכום.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "אפשר להסיר אתרים מאושרים בהגדרות השרת > כספת.",
+  "status.agent.vaultCardNewSite":
+    "האתר הזה עדיין לא אושר לכרטיס הזה. אחרי האישור שלך, תשלומים במסגרת מגבלות הכרטיס לא יבקשו אישור כאן.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "האתר הזה עדיין לא אושר לכרטיס הזה, והתשלום חורג ממגבלה של הכרטיס. אחרי האישור שלך, תשלומים במסגרת המגבלות לא יבקשו אישור כאן.",
+  "status.agent.vaultCardNewForm":
+    "טופס התשלום באתר הזה עדיין לא אושר לכרטיס הזה. אחרי האישור שלך, תשלומים במסגרת מגבלות הכרטיס לא יבקשו אישור כאן.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "טופס התשלום באתר הזה עדיין לא אושר לכרטיס הזה, והתשלום חורג ממגבלה של הכרטיס. אחרי האישור שלך, תשלומים במסגרת המגבלות לא יבקשו אישור כאן.",
+  "status.agent.vaultCardNoAmount": "בלי סכום, OpenBot לא יכול לבדוק את מגבלות הכרטיס.",
+  "status.agent.vaultCardOverPayment": "הסכום חורג ממגבלת הכרטיס לתשלום אחד.",
+  "status.agent.vaultCardOverDay": "עם התשלום הזה הכרטיס חורג מהמגבלה היומית.",
   "status.agent.vaultCardUsed": "הכרטיס {card} מולא ב-{site} עבור {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "לאפשר לסוכן הזה לפתור את בדיקות האבטחה (CAPTCHA) של {site}. לאחר האישור, הוא יעשה זאת גם במשימות ובשגרות הבאות. כדי להפסיק, יש למחוק את הזיכרון של {site} בהגדרות הסוכן. אפשר לדחות כדי לפתור את הבדיקה הזו בעצמך.",

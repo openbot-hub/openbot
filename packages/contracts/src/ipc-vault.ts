@@ -95,6 +95,15 @@ export function checkVaultCardLimit(
   return (card.spentTodayCents ?? 0) + amountCents > card.limit.dayCents ? "overDay" : "allowed";
 }
 
+export type VaultCardAskReason =
+  | "newSite"
+  | "newSiteOverLimit"
+  | "newForm"
+  | "newFormOverLimit"
+  | "noAmount"
+  | "overPayment"
+  | "overDay";
+
 export interface VaultCardSummary extends VaultItemOrigin, VaultItemScope {
   id: string;
   kind: "card";

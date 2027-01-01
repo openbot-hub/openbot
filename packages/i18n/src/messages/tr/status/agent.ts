@@ -125,6 +125,22 @@ export const messages = {
     "Kayıtlı {card} kartıyla {site} sitesine {amount} öde: {item}. Onayınızdan sonra ajanlar bu kartı bu sitede kart limitleri içinde kullanabilir. Siteyi Sunucunun ayarları > Vault bölümünden kaldırın.",
   "status.agent.vaultCardFillNoAmount":
     "Kayıtlı {card} kartını {site} sitesinde doldur. Sayfa tutar göstermiyor. Onayınızdan sonra ajanlar bu kartı bu sitede kart limitleri içinde kullanabilir. Siteyi Sunucunun ayarları > Vault bölümünden kaldırın.",
+  "status.agent.vaultCardPaymentAsk":
+    "{site} sitesine kayıtlı {card} kartıyla {amount} öde: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Kayıtlı {card} kartını {site} sitesinde doldur. Sayfa tutar göstermiyor.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Onaylanan siteleri Sunucunun ayarları > Vault bölümünden kaldırabilirsiniz.",
+  "status.agent.vaultCardNewSite":
+    "Bu site bu kart için henüz onaylanmadı. Onayınızdan sonra kart limitleri içindeki ödemeler burada onay istemez.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Bu site bu kart için henüz onaylanmadı ve ödeme bir kart limitini aşıyor. Onayınızdan sonra limitler içindeki ödemeler burada onay istemez.",
+  "status.agent.vaultCardNewForm":
+    "Bu sitedeki ödeme formu bu kart için henüz onaylanmadı. Onayınızdan sonra kart limitleri içindeki ödemeler burada onay istemez.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "Bu sitedeki ödeme formu bu kart için henüz onaylanmadı ve ödeme bir kart limitini aşıyor. Onayınızdan sonra limitler içindeki ödemeler burada onay istemez.",
+  "status.agent.vaultCardNoAmount": "OpenBot tutar olmadan kart limitlerini kontrol edemez.",
+  "status.agent.vaultCardOverPayment": "Bu, kartın tek ödeme limitini aşıyor.",
+  "status.agent.vaultCardOverDay": "Bu ödemeyle kart günlük limitini aşıyor.",
   "status.agent.vaultCardUsed": "{card} kartı {site} sitesinde {amount} için dolduruldu: {item}",
   "status.agent.solveSecurityCheck":
     "Bu ajanın {site} güvenlik kontrollerini (CAPTCHA) çözmesine izin ver. Onayladıktan sonra bunu sonraki görevlerde ve rutinlerde de yapar. Durdurmak için ajanın ayarlarından {site} belleğini sil. Bu kontrolü kendin çözmek için reddet.",

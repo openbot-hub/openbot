@@ -2252,6 +2252,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                       <CardPaymentCard
                         payment={pending().payment}
                         card={pending().card}
+                        approvalText={pending().approvalText}
                         onSaveLimit={cardLimitSaver(pending().card)}
                         onApprove={() => answerShownApproval(approval, props.approval, () => approve(approval))}
                         onReject={() => props.onRespondToApproval("decline")}

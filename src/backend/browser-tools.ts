@@ -422,7 +422,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "fill_card",
     description:
-      "Fill a saved Vault card into HTTPS page/payment-frame fields from a fresh snapshot (does not submit). Call when final total shows; owner approves unless within limits. Disables capture/evaluate/recording until navigation.",
+      "Fill a saved Vault card into HTTPS page/payment-frame fields from a fresh snapshot (no submit). Call at final total; owner approves new sites/frames and over limits. Disables capture/evaluate/recording until navigation.",
     shape: {
       tabId,
       cardId: identifier,

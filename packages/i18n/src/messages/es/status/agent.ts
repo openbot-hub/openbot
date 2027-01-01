@@ -134,6 +134,22 @@ export const messages = {
     "Pagar {amount} a {site} con la tarjeta guardada {card}: {item}. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
   "status.agent.vaultCardFillNoAmount":
     "Rellenar la tarjeta guardada {card} en {site}. La página no muestra ninguna cantidad. Después de tu aprobación, los agentes pueden usar esta tarjeta en este sitio dentro de los límites de la tarjeta. Quita el sitio en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardPaymentAsk":
+    "Pagar {amount} a {site} con la tarjeta guardada {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Rellenar la tarjeta guardada {card} en {site}. La página no muestra ninguna cantidad.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Puedes quitar los sitios aprobados en Ajustes del servidor > Vault.",
+  "status.agent.vaultCardNewSite":
+    "Este sitio aún no está aprobado para esta tarjeta. Después de tu aprobación, los pagos dentro de los límites de la tarjeta no preguntarán aquí.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Este sitio aún no está aprobado para esta tarjeta y el pago supera un límite de la tarjeta. Después de tu aprobación, los pagos dentro de los límites no preguntarán aquí.",
+  "status.agent.vaultCardNewForm":
+    "El formulario de pago de este sitio aún no está aprobado para esta tarjeta. Después de tu aprobación, los pagos dentro de los límites de la tarjeta no preguntarán aquí.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "El formulario de pago de este sitio aún no está aprobado para esta tarjeta y el pago supera un límite de la tarjeta. Después de tu aprobación, los pagos dentro de los límites no preguntarán aquí.",
+  "status.agent.vaultCardNoAmount": "OpenBot no puede comprobar los límites de la tarjeta sin una cantidad.",
+  "status.agent.vaultCardOverPayment": "Supera el límite de la tarjeta para un pago.",
+  "status.agent.vaultCardOverDay": "Con este pago, la tarjeta supera su límite diario.",
   "status.agent.vaultCardUsed": "Se ha rellenado la tarjeta {card} en {site} por {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",

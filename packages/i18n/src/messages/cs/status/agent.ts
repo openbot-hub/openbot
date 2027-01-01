@@ -154,6 +154,22 @@ export const messages = {
     "Zaplatit {amount} na webu {site} uloženou kartou {card}: {item}. Po schválení budou agenti moci používat tuto kartu na tomto webu v rámci limitů karty. Web můžete odebrat v Nastavení serveru > Trezor.",
   "status.agent.vaultCardFillNoAmount":
     "Vyplnit uloženou kartu {card} na webu {site}. Stránka neuvádí žádnou částku. Po schválení budou agenti moci používat tuto kartu na tomto webu v rámci limitů karty. Web můžete odebrat v Nastavení serveru > Trezor.",
+  "status.agent.vaultCardPaymentAsk":
+    "Zaplatit {amount} na webu {site} uloženou kartou {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Vyplnit uloženou kartu {card} na webu {site}. Stránka neuvádí žádnou částku.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Schválené weby můžete odebrat v Nastavení serveru > Trezor.",
+  "status.agent.vaultCardNewSite":
+    "Tento web zatím není pro tuto kartu schválený. Po schválení se zde platby v rámci limitů karty nebudou ptát.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Tento web zatím není pro tuto kartu schválený a platba překračuje limit karty. Po schválení se zde platby v rámci limitů nebudou ptát.",
+  "status.agent.vaultCardNewForm":
+    "Platební formulář na tomto webu zatím není pro tuto kartu schválený. Po schválení se zde platby v rámci limitů karty nebudou ptát.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "Platební formulář na tomto webu zatím není pro tuto kartu schválený a platba překračuje limit karty. Po schválení se zde platby v rámci limitů nebudou ptát.",
+  "status.agent.vaultCardNoAmount": "Bez částky nemůže OpenBot ověřit limity karty.",
+  "status.agent.vaultCardOverPayment": "Platba překračuje limit karty na jednu platbu.",
+  "status.agent.vaultCardOverDay": "Touto platbou karta překročí denní limit.",
   "status.agent.vaultCardUsed": "Vyplněna karta {card} na webu {site} za {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Povolit tomuto agentovi řešit bezpečnostní kontroly (CAPTCHA) webu {site}. Po povolení to bude dělat i v dalších úkolech a rutinách. Chcete-li to zastavit, smažte paměť pro {site} v nastavení agenta. Zamítněte, pokud chcete kontrolu vyřešit sami.",

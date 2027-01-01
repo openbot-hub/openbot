@@ -137,6 +137,22 @@ export const messages = {
     "Bezahle {amount} an {site} mit der gespeicherten Karte {card}: {item}. Nach deiner Genehmigung können Agenten diese Karte auf dieser Website innerhalb der Kartenlimits verwenden. Entferne die Website unter Servereinstellungen > Vault.",
   "status.agent.vaultCardFillNoAmount":
     "Gespeicherte Karte {card} auf {site} ausfüllen. Die Seite zeigt keinen Betrag. Nach deiner Genehmigung können Agenten diese Karte auf dieser Website innerhalb der Kartenlimits verwenden. Entferne die Website unter Servereinstellungen > Vault.",
+  "status.agent.vaultCardPaymentAsk":
+    "Bezahle {amount} an {site} mit der gespeicherten Karte {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Gespeicherte Karte {card} auf {site} ausfüllen. Die Seite zeigt keinen Betrag.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Genehmigte Websites kannst du unter Servereinstellungen > Vault entfernen.",
+  "status.agent.vaultCardNewSite":
+    "Diese Website ist für diese Karte noch nicht genehmigt. Nach deiner Genehmigung fragen Zahlungen innerhalb der Kartenlimits hier nicht mehr nach.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Diese Website ist für diese Karte noch nicht genehmigt, und die Zahlung liegt über einem Kartenlimit. Nach deiner Genehmigung fragen Zahlungen innerhalb der Limits hier nicht mehr nach.",
+  "status.agent.vaultCardNewForm":
+    "Das Zahlungsformular auf dieser Website ist für diese Karte noch nicht genehmigt. Nach deiner Genehmigung fragen Zahlungen innerhalb der Kartenlimits hier nicht mehr nach.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "Das Zahlungsformular auf dieser Website ist für diese Karte noch nicht genehmigt, und die Zahlung liegt über einem Kartenlimit. Nach deiner Genehmigung fragen Zahlungen innerhalb der Limits hier nicht mehr nach.",
+  "status.agent.vaultCardNoAmount": "Ohne Betrag kann OpenBot die Kartenlimits nicht prüfen.",
+  "status.agent.vaultCardOverPayment": "Das liegt über dem Kartenlimit für eine Zahlung.",
+  "status.agent.vaultCardOverDay": "Mit dieser Zahlung überschreitet die Karte ihr Tageslimit.",
   "status.agent.vaultCardUsed": "Karte {card} auf {site} für {amount} ausgefüllt: {item}",
   "status.agent.solveSecurityCheck":
     "Diesen Agenten die Sicherheitsprüfungen (CAPTCHAs) von {site} lösen lassen. Nach deiner Zustimmung macht er das auch in späteren Aufgaben und Routinen. Um das zu beenden, lösche die Erinnerung für {site} in den Einstellungen des Agenten. Lehne ab, um diese Prüfung selbst zu lösen.",

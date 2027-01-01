@@ -26,6 +26,7 @@ export async function answerShownApproval(
 export interface PendingCardPayment {
   payment: VaultCardPayment;
   card: VaultCardSummary;
+  approvalText: string | null;
 }
 
 export function useCardPaymentApproval(
@@ -65,6 +66,7 @@ export function useCardPaymentApproval(
     return {
       payment: { ...payment, frames: [...payment.frames] },
       card: { ...card, ...(card.limit ? { limit: { ...card.limit } } : {}) },
+      approvalText: approval.reason,
     };
   };
   const ownsServer = () => local() || server()?.role === "owner";
@@ -93,6 +95,7 @@ export function useCardPaymentApproval(
           <CardPaymentCard
             payment={current().payment}
             card={current().card}
+            approvalText={current().approvalText}
             onSaveLimit={limitSaver(current().card)}
             onApprove={onApprove}
             onReject={onReject}
