@@ -61,6 +61,7 @@ function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
       unregister: vi.fn(),
     },
     shortcutInUse: () => false,
+    watchKeyDown: () => null,
     speech: {
       getDefaults: () => ({ modelId: POKKA_MINI_SPEECH_MODEL_ID, recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID }),
       getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS, modelId: "elevenlabs-v3" }),

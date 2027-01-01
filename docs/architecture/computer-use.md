@@ -281,7 +281,13 @@ independent actions. If the next action depends on a change, Glide needs a new p
 
 - The client checks the target process, window, title and bounds. If the target changes, the
   client can discard the plan and ask for a new decision. It limits retries and stops after
-  repeated inputs with no visible effect.
+  repeated inputs with no visible effect. A step that works gives the retries back, up to 6 for
+  each request.
+- When the driver refuses an action, `driverRefusal` decides if the input was sent, was possibly sent
+  or was not sent. The model gets this and a fixed advice text, and never the text of the driver.
+- After input, `#settle` compares small areas of the screen. Glide continues before the end of the
+  planned wait when a large part changed and then stayed the same for 350 ms. It never waits longer
+  than the plan says.
 - The client refuses password managers, terminals, System Settings and OpenBot as input targets.
   It then tells the user that it cannot control these apps and that the user must do the step.
   The prompt tells the model about these apps before it plans, and also when the front app is one
@@ -431,6 +437,11 @@ On Mac and Windows, `watchTalkKey` reads the system key state while the quick pa
 The user can hold the key in another app or hold the global Glide shortcut to talk. Loss of
 focus cancels a hold that started in the panel. A global hold continues until release.
 On Linux, the global shortcut opens and closes Glide.
+
+Windows and X11 send a global shortcut again and again while the user holds the keys. Without a
+guard, Glide opened and closed many times in one press. `DesktopShortcut` counts a held shortcut one
+time. On Windows, it reads the key state until the release. On Linux, it cannot read the keys, so it
+ignores events for 700 ms after the press and for 120 ms after each repeat.
 
 With an open microphone, an AudioWorklet supplies `voice-tap.ts` with up to 20 seconds of mono
 audio at 16 kHz in memory. The local Silero detector checks for speech and can extend a turn for
@@ -1087,8 +1098,8 @@ can ask for a terminal window.
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Drivers 0.87.0 and 0.88.0 say in that message that the click was sent, so
-OpenBot adds no text of its own.
+worked (#9666, upstream trycua/cua#2681). Drivers from 0.87.0 say in that message that the click was sent, so
+OpenBot adds no text of its own. Glide reads this in `driverRefusal` (`screen-assistant-refusal.ts`).
 
 On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
 A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window

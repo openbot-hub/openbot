@@ -1833,7 +1833,7 @@ export async function createApplicationServices({
   });
   const hasScreenAccess = () =>
     process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("screen") === "granted";
-  const desktopShortcuts = { shortcuts: globalShortcut, shortcutInUse: macHotkeyInUse };
+  const desktopShortcuts = { shortcuts: globalShortcut, shortcutInUse: macHotkeyInUse, watchKeyDown };
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
@@ -6858,7 +6858,6 @@ export async function createApplicationServices({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
         screen,
         watchTalkKey,
-        watchKeyDown,
         watchModifierChordState,
         isGlideActive: () => screenAsk?.glideRendererId !== undefined,
         isPasteKeyHeld: desktop.isPasteKeyHeld,

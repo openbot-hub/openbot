@@ -3,6 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { type AgentModelOption, SCREEN_ASSISTANT_QUEUE_LIMIT, type ScreenAssistantView } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isValueArray } from "@openbot/contracts/runtime-values";
 import { en, translateFor } from "@openbot/i18n";
@@ -16,6 +17,7 @@ import { RemoteComputerUse } from "../src/main/client-computer-use";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { parseAnswerLine } from "../src/main/cua-driver-structured-text";
+import { DesktopShortcut } from "../src/main/desktop-shortcut";
 import { ScreenAssistant } from "../src/main/screen-assistant";
 import { bindButtons, overlappingButtons, screenButtons } from "../src/main/screen-assistant-buttons";
 import { ScreenAssistantDesktop } from "../src/main/screen-assistant-desktop";
@@ -986,6 +988,74 @@ async function checkRefusals() {
   assert.equal(requests.length, stuckAt + 3);
   assert.equal(refusals.length, 0);
   checked("A good step gives Glide new tries after a refused step, with a limit for each request");
+}
+
+async function checkShortcutRepeats() {
+  const platform = process.platform;
+  const press = { ctrl: true, alt: false, shift: false, meta: false, code: "Space" };
+  const shortcutOn = (value: NodeJS.Platform, watchKeyDown: (code: string) => (() => boolean) | null) => {
+    Object.defineProperty(process, "platform", { value });
+    let fire = () => {};
+    let activations = 0;
+    const shortcut = new DesktopShortcut(
+      {
+        shortcuts: {
+          isRegistered: () => false,
+          register: (_accelerator, callback) => {
+            fire = callback;
+            return true;
+          },
+          unregister: () => {},
+        },
+        shortcutInUse: () => false,
+        watchKeyDown,
+      },
+      () => {
+        activations += 1;
+      },
+    );
+    assert.equal(shortcut.configure(press), "on");
+    return { shortcut, fire: () => fire(), count: () => activations };
+  };
+  try {
+    let down = true;
+    const windows = shortcutOn("win32", (code) => (code === "Space" ? () => down : null));
+    windows.fire();
+    await delay(400);
+    for (let repeat = 0; repeat < 5; repeat += 1) {
+      windows.fire();
+      await delay(33);
+    }
+    assert.equal(windows.count(), 1, "A held shortcut must count one time on Windows.");
+    down = false;
+    windows.fire();
+    await delay(60);
+    windows.fire();
+    assert.equal(windows.count(), 1, "Late repeats after the release must not count.");
+    await delay(250);
+    windows.fire();
+    assert.equal(windows.count(), 2, "A second press must count.");
+    await delay(200);
+    windows.fire();
+    assert.equal(windows.count(), 3, "A quick tap must not block the next press.");
+    windows.shortcut.destroy();
+
+    const linux = shortcutOn("linux", () => null);
+    linux.fire();
+    await delay(500);
+    for (let repeat = 0; repeat < 10; repeat += 1) {
+      linux.fire();
+      await delay(33);
+    }
+    assert.equal(linux.count(), 1, "A held shortcut must count one time on Linux.");
+    await delay(250);
+    linux.fire();
+    assert.equal(linux.count(), 2, "A second press must count on Linux.");
+    linux.shortcut.destroy();
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+  }
+  checked("a held shortcut opens Glide one time on Windows and Linux");
 }
 
 async function checkWaits() {
@@ -2091,6 +2161,7 @@ try {
   await checkDriver();
   await checkRefusals();
   await checkWaits();
+  await checkShortcutRepeats();
   await checkDisplays();
   await checkWindowSafety();
   await checkApprovals();

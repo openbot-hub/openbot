@@ -240,6 +240,7 @@ function checkKeptReaderModel(): (LocalSpeechModelId | null)[] {
     locale: () => "en",
     shortcuts: { isRegistered: () => false, register: () => true, unregister: () => undefined },
     shortcutInUse: () => false,
+    watchKeyDown: () => null,
     speech: {
       getDefaults: () => ({ modelId: defaultModelId, recommendedModelId: defaultModelId }),
       getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS }),

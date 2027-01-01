@@ -9,3 +9,10 @@
 - Computer Use and Glide now use a newer desktop driver. On a Mac, fewer screenshots stop, and a screen that is
   not locked no longer counts as locked. On Windows, the first click in a menu that you open again works, and
   windows without a title show in the window list.
+- On Windows and Linux, Glide no longer opens and closes many times when you hold its shortcut a little too long.
+  The shortcuts for **Ask about the screen**, reading selected text and dictation have the same fix.
+- On Windows, Glide no longer says that a click was not sent when the click opened another window. It looks at the
+  screen and continues.
+- When an app refuses a step, Glide now knows why and tries a different way. A long task can recover more times.
+- Glide continues as soon as the screen is ready after a click, and does not always wait for the full planned time.
+- Glide does simple requests in fewer steps.
