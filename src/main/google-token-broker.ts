@@ -1,6 +1,7 @@
 import { GOOGLE_CLIENT_ID_PATTERN, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
 import type { GoogleSignIn, GoogleTokenBroker } from "../backend/google-mcp-sign-in";
 import { GoogleMcpUsage } from "../backend/google-mcp-usage";
+import { recordFailedRequest } from "../backend/mcp-effects";
 import type { GoogleHost } from "./google-host";
 import { signalHttpOrigin } from "./telegram-files";
 
@@ -19,7 +20,8 @@ function googleTokenBroker(host: GoogleHost): GoogleTokenBroker {
       throw failure;
     });
     signal.throwIfAborted();
-    return fetch(`${signalHttpOrigin(ticket.signalUrl)}${GOOGLE_OAUTH_TOKEN_PATH}`, {
+    const url = `${signalHttpOrigin(ticket.signalUrl)}${GOOGLE_OAUTH_TOKEN_PATH}`;
+    return fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -29,6 +31,9 @@ function googleTokenBroker(host: GoogleHost): GoogleTokenBroker {
       body: JSON.stringify(request),
       redirect: "error",
       signal,
+    }).catch((failure: unknown) => {
+      recordFailedRequest(failure, url);
+      throw failure;
     });
   };
 }
