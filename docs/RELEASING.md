@@ -1007,33 +1007,35 @@ such as the SHA-512 or the size of a file.
 
 A release goes to 10%, 20%, 50% and then 100% of the installs (`scripts/rollout-steps.ts`).
 
-| Step | Earliest decision | Who raises it |
-| --- | --- | --- |
-| 10% | about 6 hours after the release | The scheduled check raises it to 20% |
-| 20% | about 4 hours after the raise to 20% | The scheduled check raises it to 50% |
-| 50% | about 4 hours after the raise to 50% | A person raises it to 100% |
+| Step | Earliest decision |
+| --- | --- |
+| 10% | about 6 hours after the release |
+| 20% | about 4 hours after the raise to 20% |
+| 50% | about 4 hours after the raise to 50% |
+
+The **rollout task** decides each raise, also the raise to 100%. It is a scheduled task on the computer of
+the maintainer and runs each hour. No workflow raises a release. When the task does not run, the release
+stays at its percentage.
 
 1. Push the tag. The release goes to 10% of the installs.
-2. Read the messages in the private release regression Discord channel. Each step gives one decision:
-   - **GO** at 10% or 20%: the check raises the release. No action is necessary. The message lists the
-     in-app bug reports. They do not stop the raise, also with the `regression` label. When one of them
-     is a serious regression, [pause](#pause-a-release) the release with the command in the message.
-   - **GO** at 50%: read the bug reports. When none of them is a serious regression, release to all
-     installs with the command in the message:
+2. The task runs the [release health check](#release-health-after-publishing). Each step gives one decision:
+   - **GO**: the task reads the in-app bug reports of the release and the issues with the `regression`
+     label. When this release caused no serious regression, the task raises the release one step:
 
      ```sh
-     gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=100
+     gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=<next> -f expected=<current>
      ```
 
-   - **HOLD**: the release stays at its percentage. Find the cause, then [pause](#pause-a-release) the
-     release or [ship a patch](#ship-a-patch-over-a-paused-release). After a HOLD, a later GO in the same
-     step does not raise the release: a person decides.
+   - **HOLD**, or a serious regression: the release stays at its percentage. The task finds the cause and
+     tells the maintainer. It raises the release after a HOLD only when a query shows a false alarm. To
+     continue, [ship a patch](#ship-a-patch-over-a-paused-release).
+3. The task [pauses](#pause-a-release) a release only when there is evidence that the release loses user data,
+   leaks a secret, or makes starts or updates fail. For each other reason, the maintainer decides. The task
+   never raises a paused release.
 
-A person can raise a release sooner with `release-rollout.yml`. The check then measures the new step.
-The check never raises a paused release, and it stops when the percentage changed after it read it
-(the `expected` input). Add `-f dry-run=true` to see the change in the run summary and upload
-nothing. [Release health after publishing](#release-health-after-publishing) says how the decision
-is made.
+A person can also raise a release with `release-rollout.yml`. The check then measures the new step. The
+workflow stops when the percentage is not the `expected` input. Add `-f dry-run=true` to see the change
+in the run summary and upload nothing.
 
 Decide the rollout of a release before you push the next tag. electron-updater reads only the
 latest release, so a percentage change on an older release has no effect after a newer one is out.
@@ -1197,10 +1199,9 @@ service routes. Use it on a pull request that changes the extension.
 
 `scripts/release-health.ts` decides if a staged release can go to the next [rollout step](#release-to-all-installs).
 `.github/workflows/release-health.yml` runs it two times each hour in the first 48 hours of the newest
-release, posts each GO or HOLD once to the private release regression Discord channel, and starts
-`release-rollout.yml` for a raise to 20% or 50%. When a raise does not work, it posts one notice and
-tries again at each check. To run it by
-hand, use the read-only ClickHouse access of the `openpanel` skill
+release. It posts each HOLD and each failure of the check once to the private release regression Discord
+channel, also when the [rollout task](#release-to-all-installs) does not run. It posts no GO and raises no
+release. To run it by hand, use the read-only ClickHouse access of the `openpanel` skill
 (`.agents/skills/openpanel/SKILL.md`):
 
 ```sh
