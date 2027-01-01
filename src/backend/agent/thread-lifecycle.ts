@@ -24,7 +24,6 @@ import {
   hasMcpCredentialHeader,
   type McpServerConfig,
   type ResponseStyle,
-  type RoutineRun,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -107,6 +106,7 @@ import {
 import {
   appendRoutineDigest,
   hasEarlierChat,
+  type RoutineDigestSource,
   readHandoffHistory,
   renderProviderHandoff,
   renderRoutineHandoff,
@@ -1525,7 +1525,7 @@ export class ThreadLifecycle {
   readonly addRoutineDigest = Effect.fn("ThreadLifecycle.addRoutineDigest")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
-    run: Pick<RoutineRun, "id" | "routineName">,
+    source: RoutineDigestSource,
     answer: string,
     sourceThreadId?: string,
   ) {
@@ -1541,7 +1541,7 @@ export class ThreadLifecycle {
         if (Result.isSuccess(stored)) existing = stored.success;
         else if (!missingSessionFile(stored.failure.cause)) return yield* stored.failure;
       }
-      const handoff = appendRoutineDigest(existing, run, answer);
+      const handoff = appendRoutineDigest(existing, source, answer);
       yield* threadIo(() =>
         mkdir(join(this.#store.database.userDataPath, "provider-handoffs"), { recursive: true, mode: 0o700 }),
       );

@@ -360,16 +360,16 @@ const openServices = () => {
 };
 let { database, store, mailbox, agents } = openServices();
 
-const graphOf = (agentId: string, reason: string, answer?: string): WorkflowGraph => ({
+const graphOf = (agentId: string, reason: string, answer?: string, runIn = "chat"): WorkflowGraph => ({
   nodes: [
     { id: "prompt", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Select the posts of today." } },
     {
       id: "select",
       kind: "agent",
       at: { x: 300, y: 0 },
-      fields: { agentId, task: `${CALL_MARK} <<REASON${reason}REASON>>`, ...(answer ? { answer } : {}) },
+      fields: { agentId, task: `${CALL_MARK} <<REASON${reason}REASON>>`, runIn, ...(answer ? { answer } : {}) },
     },
-    { id: "next", kind: "agent", at: { x: 600, y: 0 }, fields: { agentId, task: "Write the summary." } },
+    { id: "next", kind: "agent", at: { x: 600, y: 0 }, fields: { agentId, task: "Write the summary.", runIn } },
   ],
   edges: [
     { id: "prompt-select", from: "prompt", to: "select", type: "text" },
@@ -378,7 +378,7 @@ const graphOf = (agentId: string, reason: string, answer?: string): WorkflowGrap
   strokes: [],
 });
 
-async function runWorkflow(name: string, agentId: string, reason: string, answer?: string) {
+async function runWorkflow(name: string, agentId: string, reason: string, answer?: string, runIn?: string) {
   assert.ok(workflows);
   const handle = workflows;
   const before = toolLogs().length;
@@ -387,7 +387,7 @@ async function runWorkflow(name: string, agentId: string, reason: string, answer
     handle.saveGraph({
       workflowId: created.summary.id,
       baseRevision: created.revision,
-      graph: graphOf(agentId, reason, answer),
+      graph: graphOf(agentId, reason, answer, runIn),
     }),
   );
   assert.ok(saved.ok, name);
@@ -472,6 +472,34 @@ try {
   );
   pass("The next step runs", quiet.next?.status === "done", JSON.stringify(quiet.next));
   pass("The run succeeds", quiet.detail.run.status === "done", JSON.stringify(quiet.detail.run));
+
+  const chatTurn = async (text: string) => {
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    const deliveryId = receipt.deliveries[0]?.id ?? "";
+    await waitFor(
+      `the turn of "${text}" to end`,
+      async () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed",
+    );
+    const turn = startedTurns().find((started) => started.endsWith(text));
+    assert.ok(turn, text);
+    return turn;
+  };
+  const afterRun = await chatTurn("Can you say thank you for it?");
+  const digestOf = (title: string, answer: string) => `[workflow: ${title}]\n${answer}`;
+  pass(
+    "The next chat message gives the agent the step answers that the main chat shows (#47225)",
+    [ANSWER, "Done."].every((answer) => afterRun.split(digestOf("nothing failed", answer)).length === 2),
+    afterRun,
+  );
+  const afterThat = await chatTurn("And who wrote it?");
+  pass("A later chat message does not repeat the step answers", !afterThat.includes("[workflow:"), afterThat);
+  const inThread = await runWorkflow("in its thread", agent.id, NOTHING_FAILED, undefined, "thread");
+  const afterThread = await chatTurn("Is there anything new?");
+  pass(
+    "The answers of a workflow in its own thread stay out of the main chat's session",
+    inThread.detail.run.status === "done" && !afterThread.includes("[workflow:"),
+    afterThread,
+  );
 
   const real = await runWorkflow("real failure", agent.id, `${REAL_FAILURE}${THEN}${REAL_FAILURE}`);
   pass(

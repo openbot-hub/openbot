@@ -14427,6 +14427,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #routineAnswered(agentId: string, deliveryId: string, answer: ConversationMessage, worker: ConversationSnapshot) {
     const agent = this.#store.get(agentId);
     const run = this.#routines.runForDelivery(deliveryId);
+    if (agent && !run) return this.#handoffAnswered(agent, deliveryId, answer);
     if (!agent || !run || run.status === "cancelled") return Effect.succeed(null);
     const thread = this.#tasks.threadOfRoutine(agentId, run.routineId);
     const routineThread = thread && thread.taskId === this.#mailbox.taskIdForDelivery(deliveryId) ? thread : null;
@@ -14449,10 +14450,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : Effect.succeed(route);
     return destination.pipe(
       Effect.flatMap((shown) =>
-        this.#threads.addRoutineDigest(agent, run, answer.text, shown?.sideThreadId ?? undefined),
+        this.#threads.addRoutineDigest(
+          agent,
+          { kind: "routine", runId: run.id, name: run.routineName },
+          answer.text,
+          shown?.sideThreadId ?? undefined,
+        ),
       ),
       Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agentId))),
       Effect.andThen(report),
+    );
+  }
+
+  #handoffAnswered(agent: AgentSummary, deliveryId: string, answer: ConversationMessage): Effect.Effect<null> {
+    const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
+    if (sender?.kind !== "routine" || this.#mailbox.taskIdForDelivery(deliveryId) !== null) return Effect.succeed(null);
+    const kind = this.#routines.workflowRunSource(deliveryId) === null ? "routine" : "workflow";
+    return this.#threads.addRoutineDigest(agent, { kind, deliveryId, name: sender.routineName }, answer.text).pipe(
+      Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agent.id))),
+      Effect.as(null),
     );
   }
 

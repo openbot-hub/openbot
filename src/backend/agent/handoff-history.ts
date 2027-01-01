@@ -1,5 +1,5 @@
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import type { ConversationMessage, RoutineRun } from "@openbot/contracts/ipc";
+import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { splitsSurrogatePair } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
@@ -236,15 +236,16 @@ const ROUTINE_DIGEST_CHARACTERS = 1_500;
 const ROUTINE_DIGESTS_CHARACTERS = 6_000;
 const ROUTINE_DIGEST_MARKER = "\n\n--- routine run in its own session (also in the conversation history) ---\n";
 
-export function appendRoutineDigest(
-  existing: string | undefined,
-  run: Pick<RoutineRun, "id" | "routineName">,
-  answer: string,
-): string {
+export type RoutineDigestSource =
+  | { kind: "routine"; runId: string; name: string }
+  | { kind: "routine" | "workflow"; deliveryId: string; name: string };
+
+export function appendRoutineDigest(existing: string | undefined, source: RoutineDigestSource, answer: string): string {
   const result = redactSecrets(
-    historyExcerpt(`[routine: ${run.routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
+    historyExcerpt(`[${source.kind}: ${source.name}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
   );
-  const digest = `[runId: ${run.id}] ${result}`;
+  const id = "runId" in source ? `runId: ${source.runId}` : `deliveryId: ${source.deliveryId}`;
+  const digest = `[${id}] ${result}`;
   const { history, digests } = handoffParts(existing);
   if (!digests.includes(digest)) digests.push(digest);
   while (digests.length > 1 && digests.join(ROUTINE_DIGEST_MARKER).length > ROUTINE_DIGESTS_CHARACTERS) digests.shift();
