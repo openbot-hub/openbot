@@ -1,5 +1,272 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Actualiza a 0.99.0 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si un agente de Claude pasó de Opus a otro modelo, selecciona Opus de nuevo. Opus vuelve al menú de modelos para los planes Claude Max y Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Deja que un agente trabaje en otro de tus ordenadores. Es experimental. Añade un VPS, un PC o un portátil en Ajustes del servidor › Compartir › Añadir ordenador y, después, selecciónalo en el selector de modelos de un agente de Claude o ChatGPT. Solo el primer servidor de tu lista, el de este ordenador, tiene Compartir. Los servidores a los que te has unido no lo tienen. El trabajo continúa cuando este ordenador entra en suspensión.",
+          "Habla con agentes de Claude, GPT y Gemini con «Voz rápida». Un modelo rápido responde enseguida mientras tu agente hace el trabajo. Actívalo en Ajustes › Voz.",
+          "Deja que los agentes de un servidor al que te has unido naveguen a través de tu ordenador. Activa «Navegar a través de mi ordenador» en los ajustes de un agente. Se aplica a todos los agentes de ese servidor.",
+          "Salta a una fecha anterior en un chat largo con un agente. Haz clic en una marca de fecha al lado del chat.",
+          "Conecta Google Search Console en Marketplace › Apps. Los agentes pueden leer tus clics, impresiones y posiciones en la Búsqueda de Google.",
+          "Da a tus agentes el nuevo estilo de avatar Luminoso. En Predeterminados de agentes puedes elegir un estilo para todos los agentes.",
+          "Usa OpenBot en checo."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Los ajustes de notificaciones son más sencillos. Elige una vez sobre qué te avisa OpenBot y añade una excepción para un servidor, un agente o un canal. También puedes pausar todas las notificaciones durante 1 hora o hasta mañana.",
+          "Todas las tarjetas del chat tienen un diseño limpio y uniforme. Las preguntas, los permisos y los inicios de sesión son más fáciles de leer y responder.",
+          "Una respuesta a un correo ahora empieza con las mismas personas en Cc. Para responder solo al remitente, haz clic en «Responder solo a …» en la fila Cc.",
+          "El nombre de un agente nuevo crea su avatar. También puedes elegir una cara de la lista o recibir una al azar.",
+          "La app de escritorio lee las respuestas en voz alta con Pokka Mini por defecto. Empieza a hablar antes. Si ya seleccionaste o descargaste un modelo de voz, OpenBot lo conserva."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Los agentes vuelven a dar respuestas más cortas y naturales. Desde la 0.97.0, a menudo añadían tablas, advertencias y contexto que no habías pedido.",
+          "Glide se detiene con un error con menos frecuencia. Cuando una app rechaza un paso, Glide prueba otra forma o te indica el paso que debes dar.",
+          "Los agentes de Claude pueden volver a abrir archivos grandes de apps conectadas, como un PDF escaneado de Google Drive.",
+          "Los flujos de trabajo de correo ya no pierden los correos que el servidor de correo devuelve tarde. También funcionan con 163.com y servidores de correo similares.",
+          "Wisper añade un espacio entre los textos que dictas seguidos. En un Mac, ya no escribe un texto dos veces en algunos editores web.",
+          "El chat ya no salta cuando abres otro agente o canal con el panel lateral abierto."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Actualiza a 0.98.1 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si un flujo de trabajo debe descartar nuevos eventos mientras una ejecución está abierta, selecciona «Omitir el nuevo evento» de nuevo en los ajustes de ejecución de ese flujo de trabajo. Sin este paso, los nuevos eventos ahora esperan en cola."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Aprueba los cambios de un flujo de trabajo en el chat. Un agente puede proponerlos en un informe o en una rutina, y un toque en «Aprobar» guarda solo los cambios de la tarjeta.",
+          "Configura Wisper en un solo lugar. En Ajustes › Wisper puedes elegir un micrófono, tus idiomas y los modelos de voz. En un Mac, puedes usar la tecla fn como tecla para hablar.",
+          "Permite que los scripts locales solo lean el nombre, la imagen y el estado de un agente. Elige «Solo lectura» para los scripts locales en la sección «Acceso» del agente.",
+          "Usa OpenBot en uzbeko."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Un flujo de trabajo que se inicia con un correo, un webhook o un mensaje de chat ahora gestiona cada evento. Si una ejecución sigue abierta, el siguiente evento espera en cola, y lo ves en «En espera» dentro de «Ejecuciones»."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un agente ChatGPT (Codex) con un servidor MCP local sigue funcionando cuando otro agente inicia su chat al mismo tiempo. En la versión 0.98.0, podía detenerse a mitad de su respuesta.",
+          "Los agentes de Gemini en macOS y Linux conservan sus herramientas de OpenBot cuando un chat se vuelve a abrir tras una pausa.",
+          "Una actualización también se instala con una conexión a internet inestable. Además, OpenBot vuelve a ofrecer la versión más reciente cuando una actualización no se instaló.",
+          "Los agentes en Windows vuelven a funcionar por sí solos cuando la parte de OpenBot que los inicia se bloquea. Antes, tenías que reiniciar OpenBot.",
+          "Las apps de Google siguen con la sesión iniciada cuando OpenBot no puede renovar el inicio de sesión durante un breve tiempo.",
+          "Los servidores grandes con muchos agentes, canales e hilos cargan más rápido."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Actualiza a 0.98.0 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si compartes una app con salas, una lista compartida, una clasificación o una encuesta, abre en App Studio su ventana para compartir y revisa su tamaño de uso. En «Gratis», estas partes se pausan cuando se agota la pequeña cantidad gratuita del mes.",
+      "Si tienes una licencia Team, revisa en Ajustes › Facturación que las personas adecuadas tengan licencia. OpenBot te da las licencias primero a ti y luego a los miembros de tus servidores.",
+      "Si usas Control+Space para otra acción, como el idioma del teclado, cambia el atajo de Glide en Ajustes › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Abre Glide sobre cualquier app con Control+Space en Mac o Ctrl+Space en Windows y Linux. Habla o escribe para obtener respuestas, dibujos en tu pantalla y ayuda con clics y escritura.",
+          "Encuentra apps que otras personas crearon en App Studio. Abre «Explorar», prueba una app y crea tu propia versión cuando su autor lo permita.",
+          "Gestiona una app compartida en una sola ventana. Copia el enlace, publica tus nuevas ediciones, elige un tamaño de uso mensual o deja de compartir.",
+          "Asigna licencias Team a personas por correo electrónico en Ajustes › Facturación. Puedes pasar una licencia a otra persona y dejar que otros miembros gestionen las licencias.",
+          "Dicta con TinyASR, un modelo de voz pequeño para 65 idiomas que funciona en tu ordenador. Las instalaciones nuevas lo usan por defecto, y puedes seleccionarlo en Ajustes › Voz.",
+          "Dicta en cualquier app de este equipo con Wisper. Actívalo en Ajustes › Wisper, donde también verás la tecla para hablar.",
+          "Conecta Notion desde Marketplace › Apps. Los agentes pueden trabajar con Notion AI y responder a comentarios y tareas de Notion.",
+          "Deja que un agente de confianza cambie clientes de CRM sin aprobación. Elige «Editar clientes» para el agente en «Sugerencias» en la página de CRM."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Las apps compartidas de App Studio ya no caducan. Siguen en línea hasta que dejes de compartirlas, borres la app o borres tu cuenta.",
+          "App Studio vuelve a tener pestañas, y cada app tiene su propio icono. Las apps que compartes están en la sección «En línea», y el lado derecho solo se abre mientras tu app se ejecuta.",
+          "La barra de páginas empieza con menos botones. Selecciona «Más» para abrir todas las demás páginas, y fija una página para añadirla a la barra.",
+          "Un flujo de trabajo ya no envía un correo que contenga una contraseña o clave guardada en OpenBot. Guarda el correo en «Borradores» y te indica el motivo.",
+          "OpenBot arranca más rápido, desplaza los chats largos con más suavidad y conecta con los servidores a los que te has unido más rápido. También usa menos CPU y memoria."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un hilo largo vuelve a mostrar las respuestas del agente después de que OpenBot se cerrara mientras el agente trabajaba. No se perdió ningún mensaje.",
+          "Un correo enviado ahora se guarda en «Enviados» cuando falla el primer intento. OpenBot lo intenta de nuevo y nunca envía el correo por segunda vez.",
+          "Un chat de ChatGPT ya no vuelve a enviar las imágenes de un mensaje detenido. Antes, la siguiente respuesta podía tardar mucho o no llegar.",
+          "Cuando tu micrófono se detiene durante una llamada de voz, OpenBot lo vuelve a abrir y la llamada continúa.",
+          "Un servidor al que te has unido vuelve a conectarse solo tras un breve problema de red. Antes tenías que seleccionar «Reintentar».",
+          "Los agentes vuelven a abrir los sitios web en el navegador de OpenBot. Desde la versión 0.97.0, un agente con Uso del equipo podía decir que no había ningún navegador disponible.",
+          "En una conversación de voz, el teclado, los clics u otros ruidos ya no hacen que OpenBot siga escuchando cuando dejas de hablar. Tu mensaje llega antes al agente."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Actualiza a 0.97.0 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si duplicaste un agente de «Preguntar antes» antes de esta versión, cambia la copia a «Preguntar antes» en sus ajustes, en Acceso. Tus chats y archivos actuales no se ven afectados."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Usa más de una cuenta de OpenBot en la app de escritorio. Abre el menú del servidor abajo a la izquierda para cambiar de cuenta o añadir una.",
+          "Escribe a un servidor al que te has unido mientras está desconectado. OpenBot guarda tus mensajes y los envía en orden cuando el servidor vuelve.",
+          "Ve todas las preguntas y aprobaciones pendientes en un mismo lugar. Selecciona «Te necesita» en la barra lateral para responder desde la lista o abrir el chat.",
+          "Conecta buzones de Outlook.com, Hotmail, Live y Microsoft 365 en Correo. Introduce tu dirección, selecciona «Conectar» e inicia sesión en la página de Microsoft.",
+          "Organiza las tarjetas del Panel en pestañas y añade botones de acción a las tarjetas. Arrastra una tarjeta a una pestaña, busca en todas las pestañas o pide a un agente que añada un botón.",
+          "Crea encuestas y juegos multijugador en App Studio. Recoge las respuestas de una encuesta como hoja de cálculo, invita a amigos con un código de sala o señala cualquier parte de una app para cambiarla.",
+          "Los agentes pueden delegar tareas en otros proveedores y modelos conectados. El progreso en directo y los logotipos de los proveedores aparecen en el propio chat.",
+          "Arrastra la Dynamic Island a cualquier lugar de cada pantalla. En un MacBook con notch, arrástrala fuera para que flote o vuelve a acercarla al centro superior para encajarla.",
+          "Los agentes ahora reciben el texto de los mensajes de voz de WhatsApp usando tu modelo de voz instalado. Puedes hablar con un agente en WhatsApp en lugar de escribir."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "La app de escritorio ahora instala las actualizaciones automáticamente mientras estás ausente y conectado a la corriente. Espera hasta que no haya trabajo abierto, y puedes desactivar esto en Ajustes › Actualizaciones.",
+          "Adjunta hasta 50 archivos a un mismo mensaje. Antes, el límite era 10.",
+          "OpenBot se inicia más rápido, carga más rápido las imágenes del chat y las miniaturas de la Biblioteca, y usa menos CPU y memoria en sesiones largas.",
+          "Uso del equipo ahora te pide que actives tú mismo la depuración remota de Chrome en chrome://inspect/#remote-debugging para dejar que un agente use tu Chrome con sesión iniciada."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplicar un agente de «Preguntar antes» ahora mantiene «Preguntar antes» en la copia. Antes, la copia empezaba con «Acceso completo».",
+          "Los mensajes enviados mientras un agente trabaja ahora permanecen en el orden correcto al final del chat en lugar de aparecer encima de informes anteriores de rutinas.",
+          "Los mensajes ya no se pierden cuando un proveedor rechaza su inicio de sesión o alcanza un límite de modelo gratuito. Esperan en la cola hasta que inicies sesión o elijas otro modelo.",
+          "Las rutinas que fallan repetidamente ahora reducen su ritmo y se pausan con un aviso claro y un botón para corregir la causa.",
+          "El texto normal ya no se muestra oculto cuando una contraseña o clave API guardada tiene entre 1 y 3 caracteres."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Actualiza a 0.96.9 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot se inicia más rápido y va más fluido mientras los agentes escriben. También usa menos CPU en chats y canales largos.",
+          "Un agente puede terminar una solicitud que necesita varias ejecuciones de flujo de trabajo. Antes, se detenía después de la primera ejecución y esperaba un mensaje nuevo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Los agentes con Uso del equipo vuelven a poder hacer capturas de pantalla. En algunos Mac, la versión 0.96.8 rechazaba cada captura de pantalla.",
+          "La app vuelve a conectarse sola a un servidor al que te has unido cuando la conexión se corta durante el inicio de sesión. Antes, tenías que pulsar «Reintentar».",
+          "Una respuesta muy larga ya no bloquea la ventana.",
+          "Un archivo del chat sigue disponible después de editarlo en otra aplicación, como Excel. Si un archivo ya muestra «Este archivo ya no está disponible», adjúntalo de nuevo.",
+          "Una rutina muestra «Fallida» con el motivo cuando su agente no pudo hacer la tarea. Antes, podía mostrar «Completada».",
+          "Los mensajes de Telegram ya no se pierden tras iniciar OpenBot cuando también hay conectado Discord o un disparador de GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Actualiza a 0.96.8 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Las respuestas largas de los agentes usan menos CPU mientras llegan. OpenBot también escribe menos datos en el disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ya no se detiene cuando un agente cierra una pestaña del navegador que había fallado. Antes, esto podía detener el trabajo de todos los chats activos.",
+          "Un agente de Gemini pasa a su modelo de respaldo cuando alcanza un límite de uso después de un comando en segundo plano. El modelo de respaldo continúa la misma solicitud.",
+          "«Eliminar historial» también elimina la copia del chat que conservan OpenCode, Claude Code o Pi. Si continuaste el chat en la propia app del proveedor, también se elimina allí.",
+          "Los agentes ahora ven por qué espera un paso del flujo de trabajo. Antes, un agente podía volver a empezar el mismo trabajo."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Actualiza a 0.96.7 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Los agentes vuelven a poder leer PDF. La versión 0.96.6 no podía leer ningún PDF.",
+          "Las celdas de hojas de cálculo y App Studio vuelven a funcionar. Puedes editar celdas, volver a una versión anterior de una app y abrir una plantilla inicial de App Studio.",
+          "Vuelve a abrirse un nuevo hilo en un canal de un servidor al que te has unido. Tu primer mensaje se envía.",
+          "ChatGPT y Gemini vuelven solos después de un fallo de red largo. OpenBot lo vuelve a intentar cada 5 minutos.",
+          "Los agentes conservan su conversación completa cuando una actualización trae una nueva versión de Bun. Los agentes de ChatGPT y Kimi siguen trabajando desde un historial corto.",
+          "Un dictado que se detiene solo ahora reproduce un sonido y muestra el motivo."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Actualiza a 0.96.6 el servidor al que te has unido para usar las nuevas funciones del servidor y las correcciones."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Los scripts locales pueden ver lo que hace cada agente. El comando «openbot-cli list --json» muestra si un agente está listo, trabajando, en cola o esperando a una persona."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Cada servidor recibe ahora 50.000 llamadas gratuitas al mes para Gmail, Google Calendar y Google Drive. Antes recibía 5.000.",
+          "La vista del equipo de un servidor al que te has unido se abre más rápido. Esto ayuda sobre todo con una conexión lenta."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un agente de Claude ya no se queda en «Trabajando» al terminar. Atiende tus siguientes mensajes.",
+          "El texto sin enviar vuelve tras un fallo o un cierre forzado. Como mucho, se pierde lo escrito en el último segundo o dos.",
+          "Los modelos que desactivaste siguen desactivados cuando el archivo con tus elecciones está dañado. OpenBot usa las elecciones del último inicio normal.",
+          "Una contraseña que escribes con «Save to Vault» activado también se guarda cuando OpenBot no puede completar el formulario.",
+          "La app de escritorio vuelve a conectarse sola a un servidor al que te has unido cuando el servidor deja de responder.",
+          "Los agentes de OpenRouter, DeepSeek e Inception siguen funcionando después de que OpenBot actualice Pi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": [

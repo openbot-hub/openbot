@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -21,6 +24,8 @@ const HOSTED_UPDATE = join(ROOT, "scripts", "hosting", "openbot-hosted-update");
 const OLD_VERSION = "9.9.8";
 const NEW_VERSION = "9.9.9";
 const MEBIBYTE = 1024 * 1024;
+const REACHABLE_PACKAGE = "openbot-e2e-reachable";
+const UNREACHABLE_PACKAGE = "openbot-e2e-unreachable";
 const logger = createOpenBotLogger(NAME);
 
 const HARNESS = `
@@ -44,6 +49,94 @@ case $6 in
   boot) boot ;;
   stage) stage_release "$7" ;;
 esac
+`;
+
+const PACKAGES_HARNESS = `
+source "$1"
+EVENTS=$2
+installed_package() { return 1; }
+dpkg() { :; }
+apt-cache() { echo "  Candidate: 1"; }
+apt-get() {
+  case "$*" in
+    *--simulate*) ;;
+    *" install "*${UNREACHABLE_PACKAGE}*) return 100 ;;
+    *" install "*) echo "\${*: -1}" >>"$EVENTS" ;;
+  esac
+}
+"$3" "$4"
+echo continued >>"$EVENTS"
+`;
+
+const MEMORY_RULES_HARNESS = `
+source "$1"
+UNIT_DIRECTORY=$2
+EVENTS=$3
+systemctl() { echo "systemctl $*" >>"$EVENTS"; }
+guard_memory_outside_openbot
+`;
+
+const TMPFS_HARNESS = `
+source "$1"
+INSTALL=$2
+UNIT_DIRECTORY=$3
+RESTORE=$4/restore
+TMP_MOUNT_UNIT=$4/usr-tmp.mount
+TMP_MOUNT_FROM_FSTAB=$4/gen-tmp.mount
+FSTAB_FILE=$4/fstab
+MEMINFO_FILE=$5
+EVENTS=$6
+findmnt() {
+  local target=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --target) target=$2; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  case "$target" in
+    /dev/shm) [ -n "$E2E_DEV_SHM" ] && echo "$E2E_DEV_SHM" || return 1 ;;
+    /tmp) [ -n "$E2E_TMP" ] && echo "$E2E_TMP" || return 1 ;;
+    *) return 1 ;;
+  esac
+}
+mount() { echo "mount $*" >>"$EVENTS"; }
+systemctl() {
+  echo "systemctl $*" >>"$EVENTS"
+  case "$*" in
+    "mask --quiet tmp.mount") ln -s /dev/null "$UNIT_DIRECTORY/tmp.mount" ;;
+  esac
+}
+"$7"
+`;
+
+const REMOVE_DBUS_X11_HARNESS = `
+source "$1"
+INSTALL=$2
+RESTORE=$3/restore
+EVENTS=$4
+installed_package() {
+  case "$1" in
+    dbus-x11) [ "\${E2E_DBUS_X11_INSTALLED:-0}" = 1 ] ;;
+    dbus-user-session) [ "\${E2E_DBUS_USER_SESSION_INSTALLED:-0}" = 1 ] ;;
+    *) return 1 ;;
+  esac
+}
+apt_busy() { [ "\${E2E_APT_BUSY:-0}" = 1 ]; }
+dpkg() {
+  echo "dpkg $*" >>"$EVENTS"
+  return "\${E2E_DPKG_STATUS:-0}"
+}
+remove_dbus_x11
+`;
+
+const DOWNLOAD_HARNESS = `
+set -euo pipefail
+source "$1"
+STATE=$2/state
+DOWNLOAD_RETRY_SECONDS=0
+DOWNLOAD_STALL_SECONDS=2
+download "$3" "$2/OpenBot.AppImage" "$4"
 `;
 
 interface CrashRecovery {
@@ -170,13 +263,400 @@ function stageScenario(directory: string) {
   return { events };
 }
 
+function installPackages(work: string, step: "install_packages" | "install_optional_packages") {
+  const events = join(work, `${step}-events`);
+  const list = join(work, "packages.txt");
+  writeFileSync(events, "");
+  writeFileSync(list, `${UNREACHABLE_PACKAGE}\n${REACHABLE_PACKAGE}\n`);
+  const { status } = spawnSync("bash", ["-c", PACKAGES_HARNESS, NAME, HOSTED_UPDATE, events, step, list], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "" },
+  });
+  return { status, events: readFileSync(events, "utf8").split("\n").filter(Boolean) };
+}
+
+function packagesScenario(directory: string) {
+  const work = join(directory, "packages");
+  mkdirSync(work, { recursive: true });
+  const optional = installPackages(work, "install_optional_packages");
+  assert.deepEqual(
+    optional,
+    { status: 0, events: [REACHABLE_PACKAGE, "continued"] },
+    "A failed download of an optional package stopped the update.",
+  );
+  const required = installPackages(work, "install_packages");
+  assert.deepEqual(
+    required,
+    { status: 100, events: [] },
+    "A failed download of a required package did not stop the update.",
+  );
+  return { optional, required };
+}
+
+function memoryRulesScenario(directory: string) {
+  const work = join(directory, "memory-rules");
+  const units = join(work, "units");
+  const events = join(work, "events");
+  mkdirSync(units, { recursive: true });
+  writeFileSync(events, "");
+
+  const run = () => {
+    const result = spawnSync("bash", ["-c", MEMORY_RULES_HARNESS, NAME, HOSTED_UPDATE, units, events], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "" },
+    });
+    assert.equal(result.status, 0, `guard_memory_outside_openbot failed: ${result.stderr}`);
+  };
+
+  run();
+  const expectedRules = {
+    "cron.service.d/50-openbot.conf": "[Service]\nMemoryMax=50%\nMemorySwapMax=25%\nOOMPolicy=continue\n",
+    "-.slice.d/50-openbot.conf": "[Slice]\nManagedOOMSwap=kill\n",
+    "system.slice.d/50-openbot.conf": "[Slice]\nMemoryMin=128M\n",
+    "systemd-oomd.service.d/50-openbot.conf": "[Service]\nMemoryMin=64M\n",
+    "ssh.service.d/50-openbot.conf": "[Service]\nMemoryMin=64M\n",
+  };
+  for (const [relativePath, expectedContent] of Object.entries(expectedRules)) {
+    assert.equal(
+      readFileSync(join(units, relativePath), "utf8"),
+      expectedContent,
+      `Unexpected content in ${relativePath}.`,
+    );
+  }
+  const firstEvents = readFileSync(events, "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(firstEvents, ["systemctl daemon-reload"]);
+
+  writeFileSync(events, "");
+  run();
+  const secondEvents = readFileSync(events, "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(secondEvents, [], "The second memory rules run must not reload systemd.");
+  return { rules: Object.keys(expectedRules), firstEvents, secondEvents };
+}
+
+function runTmpfsStep(
+  work: string,
+  step: "limit_dev_shm" | "keep_tmp_on_disk",
+  options: {
+    memTotalKib: number;
+    devShm?: string;
+    tmp?: string;
+    selfHosted?: boolean;
+    devShmUnit?: boolean;
+    fstab?: string;
+  },
+): { events: string[]; stdout: string } {
+  const install = join(work, "install");
+  const units = join(work, "units");
+  const meminfo = join(work, "meminfo");
+  const events = join(work, "events");
+  mkdirSync(join(install, "hosted"), { recursive: true });
+  mkdirSync(units, { recursive: true });
+  writeFileSync(join(work, "usr-tmp.mount"), "[Mount]\nWhat=tmpfs\n");
+  writeFileSync(meminfo, `MemTotal:       ${options.memTotalKib} kB\n`);
+  writeFileSync(events, "");
+  if (options.selfHosted) writeFileSync(join(install, "hosted", "mode"), "self\n");
+  else rmSync(join(install, "hosted", "mode"), { force: true });
+  if (options.devShmUnit) writeFileSync(join(units, "dev-shm.mount"), "[Mount]\n");
+  else rmSync(join(units, "dev-shm.mount"), { force: true });
+  if (options.fstab !== undefined) writeFileSync(join(work, "fstab"), options.fstab);
+  else rmSync(join(work, "fstab"), { force: true });
+
+  const result = spawnSync(
+    "bash",
+    ["-c", TMPFS_HARNESS, NAME, HOSTED_UPDATE, install, units, work, meminfo, events, step],
+    {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH ?? "",
+        E2E_DEV_SHM: options.devShm ?? "",
+        E2E_TMP: options.tmp ?? "",
+      },
+    },
+  );
+  assert.equal(result.status, 0, `${step} failed: ${result.stderr}`);
+  return {
+    events: readFileSync(events, "utf8").split("\n").filter(Boolean),
+    stdout: result.stdout.trim(),
+  };
+}
+
+function tmpfsLimitsScenario(directory: string) {
+  const work = join(directory, "tmpfs-limits");
+  mkdirSync(work, { recursive: true });
+  const gib = 1024 * 1024 * 1024;
+
+  const shm16 = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shm16.events, [`mount -o remount,size=${2 * gib} /dev/shm`]);
+
+  const shm4 = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 4 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${2 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shm4.events, [`mount -o remount,size=${gib} /dev/shm`]);
+
+  const shmAlreadySmall = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${2 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmAlreadySmall.events, []);
+
+  const shmFull = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * gib - 16 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmFull.events, [`mount -o remount,size=${2 * gib + 48 * MEBIBYTE} /dev/shm`]);
+
+  const shmNearFull = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${8 * gib - 16 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmNearFull.events, []);
+
+  const shmCustomUnit = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    devShmUnit: true,
+  });
+  assert.deepEqual(shmCustomUnit.events, []);
+
+  const shmFstab = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# comment\ntmpfs\t/dev/shm\ttmpfs\tdefaults,size=4G\t0\t0\n",
+  });
+  assert.deepEqual(shmFstab.events, []);
+
+  const shmFstabCommented = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# tmpfs /dev/shm tmpfs defaults,size=4G 0 0\n/dev/sda2 / ext4 defaults 0 1\n",
+  });
+  assert.deepEqual(shmFstabCommented.events, [`mount -o remount,size=${2 * gib} /dev/shm`]);
+
+  const shmSelfHosted = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    selfHosted: true,
+  });
+  assert.deepEqual(shmSelfHosted.events, []);
+
+  const tmpFirst = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/tmp tmpfs ${8 * gib} ${16 * MEBIBYTE}`,
+  });
+  assert.equal(tmpFirst.stdout, "The next boot puts /tmp on the disk.");
+  assert.deepEqual(tmpFirst.events, ["systemctl mask --quiet tmp.mount", `mount -o remount,size=${gib} /tmp`]);
+
+  const tmpSecond = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/tmp tmpfs ${gib} ${16 * MEBIBYTE}`,
+  });
+  assert.equal(tmpSecond.stdout, "");
+  assert.deepEqual(tmpSecond.events, []);
+
+  const tmpOnDisk = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/ ext4 ${200 * gib} ${80 * gib}`,
+  });
+  assert.equal(tmpOnDisk.stdout, "");
+  assert.deepEqual(tmpOnDisk.events, []);
+
+  return { shm16: shm16.events, shm4: shm4.events, tmpFirst: tmpFirst.events, tmpSecond: tmpSecond.events };
+}
+
+function runRemoveDbusX11Step(
+  directory: string,
+  options: {
+    installed?: boolean;
+    userSessionInstalled?: boolean;
+    selfHosted?: boolean;
+    aptBusy?: boolean;
+    dpkgStatus?: number;
+  },
+): { status: number | null; events: string[] } {
+  const work = mkdtempSync(join(directory, "dbus-x11-"));
+  const install = join(work, "install");
+  const events = join(work, "events");
+  mkdirSync(join(install, "hosted"), { recursive: true });
+  writeFileSync(join(install, "hosted", "mode"), `${options.selfHosted ? "self" : "hosted"}\n`);
+  writeFileSync(events, "");
+  const result = spawnSync(
+    "bash",
+    ["-euo", "pipefail", "-c", REMOVE_DBUS_X11_HARNESS, "harness", HOSTED_UPDATE, install, work, events],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        E2E_DBUS_X11_INSTALLED: options.installed ? "1" : "0",
+        E2E_DBUS_USER_SESSION_INSTALLED: options.userSessionInstalled === false ? "0" : "1",
+        E2E_APT_BUSY: options.aptBusy ? "1" : "0",
+        E2E_DPKG_STATUS: String(options.dpkgStatus ?? 0),
+      },
+    },
+  );
+  return {
+    status: result.status,
+    events: readFileSync(events, "utf8").trim().split("\n").filter(Boolean),
+  };
+}
+
+function removeDbusX11Scenario(directory: string) {
+  const work = join(directory, "remove-dbus-x11");
+  mkdirSync(work, { recursive: true });
+  const hostedRemoved = runRemoveDbusX11Step(work, { installed: true });
+  assert.equal(hostedRemoved.status, 0);
+  assert.deepEqual(hostedRemoved.events, ["dpkg --remove dbus-x11"]);
+  const notInstalled = runRemoveDbusX11Step(work, { installed: false });
+  assert.equal(notInstalled.status, 0);
+  assert.deepEqual(notInstalled.events, []);
+  const withoutUserSession = runRemoveDbusX11Step(work, { installed: true, userSessionInstalled: false });
+  assert.equal(withoutUserSession.status, 0);
+  assert.deepEqual(withoutUserSession.events, []);
+  const selfHosted = runRemoveDbusX11Step(work, { installed: true, selfHosted: true });
+  assert.equal(selfHosted.status, 0);
+  assert.deepEqual(selfHosted.events, []);
+  const busy = runRemoveDbusX11Step(work, { installed: true, aptBusy: true });
+  assert.equal(busy.status, 0);
+  assert.deepEqual(busy.events, []);
+  const dependencyRefused = runRemoveDbusX11Step(work, { installed: true, dpkgStatus: 1 });
+  assert.equal(dependencyRefused.status, 1);
+  assert.deepEqual(dependencyRefused.events, ["dpkg --remove dbus-x11"]);
+  return {
+    hostedRemoved: hostedRemoved.events,
+    notInstalled: notInstalled.events,
+    withoutUserSession: withoutUserSession.events,
+    selfHosted: selfHosted.events,
+    busy: busy.events,
+    dependencyRefused: dependencyRefused.events,
+  };
+}
+
+async function downloadOverCutConnections(
+  work: string,
+  options: { ranges: boolean; silent?: boolean; cutAfter: (start: number, request: number) => number },
+) {
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const key = join(work, "key.pem");
+  const certificate = join(work, "certificate.pem");
+  const created = spawnSync(
+    "openssl",
+    [
+      ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost"],
+      ...["-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", certificate],
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(created.status, 0, `The test certificate was not created: ${created.stderr}`);
+  const release = randomBytes(6 * MEBIBYTE);
+  const starts: number[] = [];
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(certificate) }, (request, response) => {
+    const asked = Number(/^bytes=(\d+)-$/u.exec(request.headers.range ?? "")?.[1] ?? 0);
+    starts.push(asked);
+    const start = options.ranges ? asked : 0;
+    const end = Math.min(release.length, options.cutAfter(start, starts.length));
+    response.writeHead(start > 0 ? 206 : 200, {
+      "content-length": release.length - start,
+      ...(start > 0 ? { "content-range": `bytes ${start}-${release.length - 1}/${release.length}` } : {}),
+    });
+    response.flushHeaders();
+    if (end === release.length) response.end(release.subarray(start));
+    else
+      response.write(release.subarray(start, end), () => {
+        if (!options.silent) response.socket?.end();
+      });
+  });
+  server.listen(0, "localhost");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const child = spawn(
+      "bash",
+      [
+        ...["-c", DOWNLOAD_HARNESS, NAME, HOSTED_UPDATE, work],
+        ...[`https://localhost:${address.port}/OpenBot.AppImage`, String(release.length)],
+      ],
+      { env: { PATH: process.env.PATH ?? "", CURL_CA_BUNDLE: certificate }, stdio: ["ignore", "ignore", "pipe"] },
+    );
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const [status] = await once(child, "close");
+    const file = join(work, "OpenBot.AppImage");
+    return { status, starts, stderr, complete: existsSync(file) && readFileSync(file).equals(release) };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+async function downloadScenario(directory: string) {
+  const work = join(directory, "download");
+  const resumed = await downloadOverCutConnections(work, {
+    ranges: true,
+    cutAfter: (start) => start + 1.25 * MEBIBYTE,
+  });
+  assert.deepEqual(
+    { status: resumed.status, complete: resumed.complete, starts: resumed.starts },
+    { status: 0, complete: true, starts: [0, 1.25, 2.5, 3.75, 5].map((part) => part * MEBIBYTE) },
+    `A download did not continue where each connection stopped: ${resumed.stderr}`,
+  );
+  const stuck = await downloadOverCutConnections(work, { ranges: true, cutAfter: () => 2 * MEBIBYTE });
+  assert.notEqual(stuck.status, 0, "A download with no progress did not fail.");
+  assert.deepEqual(
+    stuck.starts,
+    [0, 2, 2, 2].map((part) => part * MEBIBYTE),
+    "A download with no progress did not stop after three attempts.",
+  );
+  const silent = await downloadOverCutConnections(work, {
+    ranges: true,
+    silent: true,
+    cutAfter: (_start, request) => (request === 1 ? 2 * MEBIBYTE : Number.POSITIVE_INFINITY),
+  });
+  assert.deepEqual(
+    { status: silent.status, complete: silent.complete, starts: silent.starts },
+    { status: 0, complete: true, starts: [0, 2 * MEBIBYTE] },
+    `A download did not continue after a connection went silent: ${silent.stderr}`,
+  );
+  const withoutRanges = await downloadOverCutConnections(work, {
+    ranges: false,
+    cutAfter: (_start, request) => (request === 1 ? 2 * MEBIBYTE : Number.POSITIVE_INFINITY),
+  });
+  assert.deepEqual(
+    { status: withoutRanges.status, complete: withoutRanges.complete, starts: withoutRanges.starts },
+    { status: 0, complete: true, starts: [0, 2 * MEBIBYTE, 0] },
+    `A download did not start again on a server that cannot continue it: ${withoutRanges.stderr}`,
+  );
+  return { resumed: resumed.starts, stuck: stuck.starts, silent: silent.starts, withoutRanges: withoutRanges.starts };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
 try {
   const apply = applyScenario(directory);
   const stage = stageScenario(directory);
-  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage };
+  const packages = packagesScenario(directory);
+  const memoryRules = memoryRulesScenario(directory);
+  const tmpfsLimits = tmpfsLimitsScenario(directory);
+  const removeDbusX11 = removeDbusX11Scenario(directory);
+  const download = await downloadScenario(directory);
+  const report = {
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    apply,
+    stage,
+    packages,
+    memoryRules,
+    tmpfsLimits,
+    removeDbusX11,
+    download,
+  };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`Passed. Report: ${join(OUT, "report.json")}`);
 } finally {

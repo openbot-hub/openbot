@@ -1,12 +1,9 @@
-import { cubicBezier, ReduceMotion, withDelay, withSpring, withTiming } from "react-native-reanimated";
-
+import { ReduceMotion, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useMotionPreferences } from "@/features/settings/model/motion";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { SPLASH_EASE_OUT } from "@/shared/lib/splash-motion";
 
 export type OnboardingMotion = "full" | "fade" | "none";
-
-export const EASE_OUT_CSS = cubicBezier(0.23, 1, 0.32, 1);
 
 export function useOnboardingMotion(): OnboardingMotion {
   const reduced = useReducedMotion();
@@ -41,8 +38,8 @@ function slideInEntering(motion: OnboardingMotion, offset: number, duration: num
   };
 }
 
-export function stepEntering(motion: OnboardingMotion, direction: 1 | -1, delay = 0) {
-  return slideInEntering(motion, STEP_SHIFT * direction, STEP_ENTER_MS, delay);
+export function stepEntering(motion: OnboardingMotion, direction: 1 | -1) {
+  return slideInEntering(motion, STEP_SHIFT * direction, STEP_ENTER_MS, 0);
 }
 
 export function stepExiting(motion: OnboardingMotion, direction: 1 | -1) {

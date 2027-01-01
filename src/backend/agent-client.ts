@@ -7,13 +7,15 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
+import type { Deferred, Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
+import type { CodexLeftOutTools } from "./codex-mcp-tools";
 import type { McpToolArguments } from "./mcp-probe";
 import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
 
 export type AgentProvider = AgentProviderId;
 
@@ -39,14 +41,28 @@ export interface AppliedCompaction {
   readonly contextTokens: number;
 }
 
+export type CompactionPreparation =
+  | { readonly status: "ready" }
+  | { readonly status: "later"; readonly reason: string | null }
+  | { readonly status: "unsupported" | "failed"; readonly reason: string };
+
 export interface CommandWaitResult {
   readonly sessionId: string;
   readonly result?: { readonly itemId: string; readonly output: string; readonly exitCode: number | null };
+  readonly stillRunning?: boolean;
 }
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
-export type ThreadMcpTools = readonly string[] | "loaded" | "pending" | "unreadable";
+export type ThreadMcpTools =
+  | readonly string[]
+  | "loaded"
+  | "starting"
+  | "retrying"
+  | "failed"
+  | "off"
+  | "pending"
+  | "unreadable";
 
 export interface UnsentPrompt {
   readonly handoff: string | undefined;
@@ -68,8 +84,28 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
+export type BackgroundMoveCause = "accountLeftOut" | "agentMoved" | "openBotRestarted";
+
+export interface UnfinishedBackgroundWork {
+  readonly origin: string | null;
+  readonly note: string;
+}
+
+export interface ScriptOutput {
+  readonly turnId: string;
+  readonly runsOnlyCommands: boolean;
+  text: string | null;
+  state: "completed" | "failed" | "running";
+  picture: boolean;
+}
+
+export const LOCAL_MODEL_COMPACTION_TIMEOUT_MS = 30 * 60_000;
+
 export interface AgentClient {
   readonly provider: AgentProvider;
+  readonly onRunner?: boolean;
+  readonly commandPlatform?: NodeJS.Platform;
+  readonly runnerId?: string | undefined;
   readonly cliVersion?: string;
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   readonly compactsOnDemand?: boolean;
@@ -77,13 +113,20 @@ export interface AgentClient {
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
+  audioTrimLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
   modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
+  readonly usageOnlyAtTurnEnd?: boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
   readonly userInputNote?: boolean;
+  accountPlan?(): string | null;
+  pictureToolNeedsPaidPlan?(): boolean;
+  lateModelsWaitMs?(): number;
+  savedModelsRefresh?(): Effect.Effect<boolean> | null;
+  scriptOutputs?(externalThreadId: string, turnIds: ReadonlySet<string>): Effect.Effect<readonly ScriptOutput[]>;
   readonly modelAddressVariable?: string;
   commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;
   readonly running: boolean;
@@ -93,6 +136,7 @@ export interface AgentClient {
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
   keepsEffort?(externalThreadId: string, model: string): boolean;
+  changeModelForNextTurn?(externalThreadId: string, model: string, effort: string): Effect.Effect<void>;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
@@ -104,12 +148,15 @@ export interface AgentClient {
   readonly structuredOutput?: boolean;
   readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
+  readonly outgrewProcess?: () => boolean;
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
   readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
+  failedStartWasUnsent?(externalThreadId: string): boolean;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   mustResume?(externalThreadId: string): boolean;
@@ -117,24 +164,28 @@ export interface AgentClient {
   prepareCompaction?(
     externalThreadId: string,
     limitTokens: number,
-  ): Effect.Effect<boolean | null, ProviderClientOperationError>;
+  ): Effect.Effect<CompactionPreparation, ProviderClientOperationError>;
   discardPreparedCompaction?(externalThreadId: string): Effect.Effect<void>;
   applyPreparedCompaction?(
     externalThreadId: string,
     requested: boolean,
   ): Effect.Effect<AppliedCompaction | null, ProviderClientOperationError>;
   holdsPreparedCompaction?(externalThreadId: string): boolean;
+  prepareStart?(): Effect.Effect<void>;
   start(): void;
   stop(): Effect.Effect<void, ProviderClientOperationError>;
   markTurnsStoppedForShutdown?(): void;
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
+  connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
+  endToolWaitWith?(agentId: string, threadId: string | null, ended: Deferred.Deferred<void>): () => void;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
     tool: string,
     args: McpToolArguments,
+    startedAt?: number,
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
@@ -158,11 +209,17 @@ export interface AgentClient {
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   releaseIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
+  releaseExtraIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
+  leftOutMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<CodexLeftOutTools | null>;
+  mcpStartError?(externalThreadId: string, serverKey: string): string | null;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
+  startsWorkspaceSandbox?(): Effect.Effect<boolean>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];
+  unfinishedWorkThreads?(): readonly string[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;
@@ -226,6 +283,10 @@ export class MuseSessionInUseError extends Error {
 }
 
 export class ProviderSessionOpenTimedOutError extends Error {}
+
+export class ProviderSavedSessionOpenTimedOutError extends Error {}
+
+export class ProviderToolsNotLoadedError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
   constructor(
@@ -319,13 +380,23 @@ export function unsupportedKernelReason(
 
 const EXIT_DETAIL_LIMIT = 300;
 
+interface ProcessExitErrorOptions extends ErrorOptions {
+  readonly unshownOutput?: string | null;
+}
+
 export class AgentProcessExitError extends Error {
   readonly #detail: string | null;
+  readonly #unshownOutput: string | null;
 
-  constructor(message: string, detail: string | null = null, options?: ErrorOptions) {
+  constructor(message: string, detail: string | null = null, options?: ProcessExitErrorOptions) {
     super(message, options);
     this.name = "AgentProcessExitError";
     this.#detail = detail;
+    this.#unshownOutput = options?.unshownOutput ?? null;
+  }
+
+  unshownOutput(redact: (text: string) => string): string | null {
+    return this.#unshownOutput ? redact(this.#unshownOutput) || null : null;
   }
 
   shownDetail(redact: (text: string) => string): string | null {
@@ -357,7 +428,8 @@ export function reportsMissingKimiGitBash(output: string): boolean {
 }
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
-  const detailed = error.withDetail(redact).message;
+  const unshown = error.unshownOutput(redact)?.slice(0, EXIT_DETAIL_LIMIT) ?? "";
+  const detailed = `${error.withDetail(redact).message} ${unshown}`;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");

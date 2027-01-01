@@ -416,6 +416,10 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "workflow.github.alert.hostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak menerima peristiwa GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Tidak ada peristiwa dari {repository} sekarang. OpenBot mencoba terhubung lagi.",
   "workflow.github.alert.notReceiving":
     "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "workflow.github.alert.noEvent": "Pemicu bukan peristiwa GitHub. Pilih repositori dan ambil nomor dari masukan.",
@@ -522,6 +526,8 @@ export const messages = {
   "workflow.canvas.label": "Kanvas alur kerja: {name}",
   "workflow.canvas.untitled": "Alur kerja tanpa judul",
   "workflow.canvas.opening": "Membuka alur kerja…",
+  "workflow.canvas.failed.title": "Alur kerja ini tidak dapat dibuka",
+  "workflow.canvas.failed.open": "Buka {name}",
   "workflow.canvas.updating": "Memperbarui…",
   "workflow.canvas.copyOf": "Salinan {name}",
   "workflow.canvas.step": "Langkah",
@@ -754,11 +760,6 @@ export const messages = {
   "workflow.canvas.deleteUndo.action": "Urungkan",
   "workflow.canvas.deleteConfirm.title": "Hapus {name}?",
   "workflow.canvas.deleteConfirm.body": "Alur kerja dan riwayat pelaksanaannya dihapus untuk semua anggota server.",
-  "workflow.canvas.none.lead": "Atur langkahnya sekali saja.",
-  "workflow.canvas.none.title": "Biarkan alur {run}.",
-  "workflow.canvas.none.run": "berjalan",
-  "workflow.canvas.none.trigger": "Pemicu memulai alur kerja.",
-  "workflow.canvas.none.handoff": "Setiap langkah mengirim hasilnya ke langkah berikutnya.",
   "workflow.builder.minimize": "Minimalkan obrolan alur kerja",
   "workflow.builder.expand": "Perluas obrolan alur kerja",
   "workflow.builder.title": "Obrolan alur kerja",
@@ -780,7 +781,9 @@ export const messages = {
   "workflow.builder.change.linked": "Terhubung",
   "workflow.page.failed": "OpenBot gagal melakukan tindakan ini. Coba lagi.",
   "workflow.page.needsNewerApp":
-    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui OpenBot untuk mengubahnya.",
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui aplikasi OpenBot di komputer ini untuk mengubahnya.",
+  "workflow.page.needsReload":
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Muat ulang halaman ini untuk mengubahnya.",
   "workflow.page.manageOnly":
     "Untuk mengubah alur kerja ini, Anda memerlukan izin “Dapat mengelola” untuk setiap agennya.",
 } as const satisfies PartialTranslation<typeof source>;

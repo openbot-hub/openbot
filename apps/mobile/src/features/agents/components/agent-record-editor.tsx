@@ -17,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { EventRoutineOwner, WebhookSecret } from "@openbot/contracts/ipc-events";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import {
   type RoutineScheduleDraft,
   routineDraftProblemCode,
@@ -55,7 +55,12 @@ import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Check } from "@/shared/ui/icons";
 import { InstructionsLimit, instructionsTooLong } from "./instructions-limit";
-import { RoutineEndTimeSection, routineEndTimePassed, sameRoutineEndTime } from "./routine-end-time";
+import {
+  RoutineEndTimeSection,
+  routineEndTimePassed,
+  routineFailureHoldText,
+  sameRoutineEndTime,
+} from "./routine-end-time";
 import { RoutineModelSection } from "./routine-model";
 import { type RoutineResultChoice, RoutineResultDestinationSection } from "./routine-result-destination";
 import { RoutineScheduleFields } from "./routine-schedule-fields";
@@ -408,11 +413,6 @@ export function ArchivedMemoryView({
   );
 }
 
-function onceRoutineDone(routine: RoutineRecord, saved: RoutineSchedule): boolean {
-  if (routine.active || saved.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(saved, routine.timezone).getTime();
-}
-
 function webhookTriggerInput(trigger: WebhookTriggerFields): EventRoutineTriggerInput {
   return { kind: "webhook", eventType: trigger.eventType, filters: trigger.filters };
 }
@@ -477,7 +477,9 @@ export function RoutineEditor({
     queryKey: QueryKey;
   };
 }) {
-  const { t } = useText();
+  const text = useText();
+  const { t } = text;
+  const holdText = routine ? routineFailureHoldText(routine, text) : null;
   const nativeLabelFont = useNativeLabelFont();
   const workspace = useMobileWorkspaceActions();
   const action = useRecordAction(port?.queryKey);
@@ -545,6 +547,14 @@ export function RoutineEditor({
   const agentSecretSupported = useMobileWorkspaceSelector((current) =>
     current.canGiveWebhookSecretToAgent(agent.serverId),
   );
+  const queryScope = useQueryScope();
+  const eventStatusQuery = useQuery({
+    queryKey: ["event-status", ...queryScope, agent.serverId],
+    queryFn: () => workspace.getEventStatus(agent.serverId),
+    enabled: eventsSupported && Boolean(webhookRoutine),
+    staleTime: 60_000,
+  });
+  const notionWebhookSupported = eventStatusQuery.data?.notionVerify === true;
   const savedMissedPolicy = routine?.missedPolicy ?? "skip";
   const missedPolicy = edits.missedPolicy ?? savedMissedPolicy;
   const setMissedPolicy = (missedPolicy: RoutineMissedPolicy) => setEdits((current) => ({ ...current, missedPolicy }));
@@ -635,7 +645,7 @@ export function RoutineEditor({
     routine &&
       trigger === "schedule" &&
       schedule.kind === "once" &&
-      onceRoutineDone(routine, savedSchedule) &&
+      routineOnceCompleted({ ...routine, schedule: savedSchedule }) &&
       routineOnceInstant(schedule, routine.timezone).getTime() > Date.now(),
   );
   const validTrigger =
@@ -804,6 +814,7 @@ export function RoutineEditor({
         <RoutineWebhookTrigger
           header={triggerPicker}
           url={savedWebhook ? savedWebhook.trigger.url : undefined}
+          secretUnreadable={savedWebhook?.trigger.secretUnreadable === true && givenTo === null}
           secret={secret?.secret ?? null}
           urlToken={secret?.urlToken}
           eventType={eventType}
@@ -824,6 +835,21 @@ export function RoutineEditor({
                     setGivenTo(null);
                     setSecret(rotated);
                   })
+              : undefined
+          }
+          onVerifyNotionWebhook={
+            webhookRoutine && eventsSupported && notionWebhookSupported
+              ? async (action) => {
+                  const result = await workspace.verifyNotionEventRoutineWebhook(
+                    { id: webhookRoutine.id, owner: eventOwner, action },
+                    agent.serverId,
+                  );
+                  if (result.state === "ready") {
+                    setGivenTo(null);
+                    setSecret(null);
+                  }
+                  return result;
+                }
               : undefined
           }
           agentSecret={
@@ -855,7 +881,13 @@ export function RoutineEditor({
         </Typography.Paragraph>
       ) : null}
       {missedRuns && trigger === "schedule" ? (
-        <SettingsSection title={t("mobile.agent.record.missedPolicy")}>
+        <SettingsSection
+          title={t(
+            port || scheduleDraft.kind === "once"
+              ? "mobile.agent.record.missedPolicy"
+              : "mobile.agent.record.missedPolicyBusy",
+          )}
+        >
           {(["skip", "run-once"] as const).map((choice) => (
             <SettingsRow
               key={choice}
@@ -929,6 +961,13 @@ export function RoutineEditor({
           >
             <Typography.Paragraph>{t("mobile.agent.record.routine")}</Typography.Paragraph>
           </SettingsRow>
+          {holdText ? (
+            <SettingsRow>
+              <Typography.Paragraph type="body-sm" className="text-warning-text">
+                {holdText}
+              </Typography.Paragraph>
+            </SettingsRow>
+          ) : null}
           <SettingsRow
             disclosure={false}
             disabled={disabled || dirty || testRun.pending}

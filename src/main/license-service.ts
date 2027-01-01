@@ -2,18 +2,21 @@ import {
   type LicenseCheckoutRequest,
   type LicensePlanRequest,
   type LicenseRenewalRequest,
+  type LicenseSeatRequest,
   type LicenseState,
   type LicenseUsersRequest,
+  type OrganizationRequest,
   parseLicenseCheckoutUrl,
   parseLicenseReminderClaim,
   parseLicenseState,
 } from "@openbot/contracts/license";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, type Layer } from "effect";
 import {
   type AccountRequestClient,
   type AccountServiceFailure,
   AccountServicePlatform,
+  decodeWith,
+  jsonPost,
 } from "./account-service-platform";
 
 export class LicenseDesktopService {
@@ -39,6 +42,14 @@ export class LicenseDesktopService {
     return postLicense("/v1/me/license/users", request).pipe(Effect.provide(this.#platform));
   }
 
+  changeSeat(request: LicenseSeatRequest): Effect.Effect<LicenseState, AccountServiceFailure> {
+    return postLicense("/v1/me/license/seats", request).pipe(Effect.provide(this.#platform));
+  }
+
+  renameOrganization(request: OrganizationRequest): Effect.Effect<LicenseState, AccountServiceFailure> {
+    return postLicense("/v1/me/license/organization", request).pipe(Effect.provide(this.#platform));
+  }
+
   changePlan(request: LicensePlanRequest): Effect.Effect<LicenseState, AccountServiceFailure> {
     return postLicense("/v1/me/license/plan", request).pipe(Effect.provide(this.#platform));
   }
@@ -55,11 +66,11 @@ const readLicenseState = Effect.fn("LicenseDesktop.getState")(function* () {
 
 const claimLicenseReminder = Effect.fn("LicenseDesktop.claimReminder")(function* (accountId: string) {
   const platform = yield* AccountServicePlatform;
-  return yield* platform.request("/v1/me/license/reminder", jsonPost({ accountId }), (value) => {
-    const claimed = parseLicenseReminderClaim(value);
-    if (claimed === null) throw new Error(sourceText("error.billing.invalidResponse"));
-    return claimed;
-  });
+  return yield* platform.request(
+    "/v1/me/license/reminder",
+    jsonPost({ accountId }),
+    decodeWith(parseLicenseReminderClaim, "error.billing.invalidResponse"),
+  );
 });
 
 const openLicenseCheckout = Effect.fn("LicenseDesktop.openCheckout")(function* (request: LicenseCheckoutRequest) {
@@ -70,31 +81,11 @@ const openLicenseCheckout = Effect.fn("LicenseDesktop.openCheckout")(function* (
 
 const postLicense = Effect.fn("LicenseDesktop.post")(function* (
   path: string,
-  request: LicenseUsersRequest | LicensePlanRequest | LicenseRenewalRequest,
+  request: LicenseUsersRequest | LicenseSeatRequest | LicensePlanRequest | LicenseRenewalRequest | OrganizationRequest,
 ) {
   const platform = yield* AccountServicePlatform;
   return yield* platform.request(path, jsonPost(request), decodeLicenseState);
 });
 
-function jsonPost(
-  body:
-    | LicenseCheckoutRequest
-    | LicenseUsersRequest
-    | LicensePlanRequest
-    | LicenseRenewalRequest
-    | { accountId: string },
-): RequestInit {
-  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
-function decodeLicenseState(value: unknown): LicenseState {
-  const state = parseLicenseState(value);
-  if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
-  return state;
-}
-
-function decodeCheckoutUrl(value: unknown): string {
-  const url = parseLicenseCheckoutUrl(value);
-  if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-  return url;
-}
+const decodeLicenseState = decodeWith(parseLicenseState, "error.billing.invalidResponse");
+const decodeCheckoutUrl = decodeWith(parseLicenseCheckoutUrl, "error.billing.notStripePage");

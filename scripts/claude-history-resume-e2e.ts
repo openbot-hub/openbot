@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,9 +10,11 @@ import { Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
 import { claudeHistoryReader, claudeTaskTurnId, claudeWakeTurnId } from "../src/backend/claude-history";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { DeliveryContext } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ProviderHistoryFragment } from "../src/backend/provider-history";
 import { importProviderHistory } from "../src/backend/provider-history-import";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-history-resume-e2e");
 const TURNS = 200;
@@ -34,7 +36,7 @@ const report: { turns: number; starts: Start[]; savedIndexCases: string[]; passe
 };
 
 interface TranscriptRecord {
-  type: "user" | "assistant" | "system";
+  type: "user" | "assistant" | "system" | "attachment";
   uuid: string;
   message?: { role: "user" | "assistant"; content: unknown; [field: string]: unknown };
   [field: string]: unknown;
@@ -99,6 +101,27 @@ function turns(prefix: string, count: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+function testRunDelivery(recipientAgentId: string, id: string): DeliveryContext {
+  const createdAt = new Date(clock).toISOString();
+  return {
+    delivery: {
+      id,
+      messageId: `${id}-message`,
+      recipientAgentId,
+      sender: { kind: "routine", routineId: "routine", runId: "run", routineName: "Check", scheduledFor: createdAt },
+      text: "Check the build.",
+      attachments: [],
+      replyToMessageId: null,
+      status: "completed",
+      position: null,
+      turnId: id,
+      error: null,
+      createdAt,
+    },
+    managedAttachments: [],
+  };
+}
+
 async function run(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "openbot-claude-history-resume-"));
   const projectDirectory = join(root, "claude", "projects", PROJECT);
@@ -120,7 +143,7 @@ async function run(): Promise<void> {
         .readConversation(agent.id, threadId)
         .messages.map((message) => message.text)
         .filter((text) => text.startsWith("Answer "));
-    const start = async (label: string): Promise<Start> => {
+    const start = async (label: string, routineThread = false): Promise<Start> => {
       const began = performance.now();
       const result = await Effect.runPromise(
         importProviderHistory({
@@ -136,10 +159,11 @@ async function run(): Promise<void> {
           agentId: agent.id,
           publicThreadId: threadId,
           cwd: "/tmp/resume-project",
-          findDelivery: () => null,
+          findDelivery: (id) => (id.startsWith("marker-test-run") ? testRunDelivery(agent.id, id) : null),
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
           quietRoutineDelivery: () => false,
+          routineThread,
         }),
       );
       const entry = {
@@ -189,6 +213,7 @@ async function run(): Promise<void> {
     const transcriptLink = "Full transcript available at: /tmp/tasks/job.output";
     const example = notice.replace("Done", "The log contains </task-notification> here.");
     const batch = `${header}\n${notice}\n${output}\n${header}\n${example}\n${output}`;
+    const quotedCopy = `\`\`\`text\n${CLAUDE_COPIED_NOTICE}\n\`\`\``;
     const records = [
       { type: "system", subtype: "compact_boundary" },
       {
@@ -207,6 +232,14 @@ async function run(): Promise<void> {
       { type: "assistant", message: { id: "transcript", content: "The agent finished." } },
       { type: "user", message: { content: question } },
       { type: "assistant", message: { id: "reply", content: "All tasks finished." } },
+      { type: "user", message: { content: "Is the build ready?" } },
+      {
+        type: "assistant",
+        message: { id: "mixed", content: `Still running.\n\n${CLAUDE_COPIED_NOTICE}\n\nThe build is ready.` },
+      },
+      { type: "assistant", message: { id: "copy", content: CLAUDE_COPIED_NOTICE } },
+      { type: "user", message: { content: "Show me the note." } },
+      { type: "assistant", message: { id: "quote", content: quotedCopy } },
     ];
     for (const [index, record] of records.entries()) {
       const uuid = `after-compact-${index}`;
@@ -235,13 +268,83 @@ async function run(): Promise<void> {
           "The agent finished.",
           question,
           "All tasks finished.",
+          "Is the build ready?",
+          "Still running.\n\nThe build is ready.",
+          "Show me the note.",
+          quotedCopy,
         ],
       );
+      assert.equal(imported.find((row) => row.text.startsWith("Still running."))?.itemType, "agentMessage");
       assert.equal(imported[0]?.turnId, claudeWakeTurnId(SESSION, "wake"));
       assert.equal(imported[1]?.turnId, claudeTaskTurnId(SESSION, "job", "run"));
       assert.equal(imported[2]?.turnId, claudeWakeTurnId(SESSION, "no-run"));
       assert.equal(imported[3]?.turnId, claudeWakeTurnId(SESSION, "batch"));
       assert.equal(imported[4]?.turnId, claudeWakeTurnId(SESSION, "transcript"));
+    }
+
+    const marker = "[[no-update]]";
+    const answersTo = (id: string, content: unknown, ...replies: string[]) => {
+      const lines = [transcriptLine({ type: "user", uuid: id, message: { role: "user", content } })];
+      for (const [index, text] of replies.entries())
+        lines.push(
+          transcriptLine({
+            type: "assistant",
+            uuid: `${id}-answer-${index}`,
+            message: {
+              id: `${id}-${index}`,
+              role: "assistant",
+              content: [{ type: "text", text }],
+              stop_reason: "end_turn",
+            },
+          }),
+        );
+      appendFileSync(transcript, `${lines.join("\n")}\n`);
+    };
+    answersTo("marker-user", "Thanks.", marker);
+    answersTo("marker-wake", `${header} ${notice}`, marker);
+    answersTo("marker-mention", "What does it mean?", `${marker} means that I have nothing to add.`);
+    answersTo("marker-test-run", "Check the build.", marker);
+    answersTo("marker-last", "Good night.", "Good night.");
+    const thinkingOnly = "The user needs no reply.";
+    appendFileSync(
+      transcript,
+      `${[
+        transcriptLine({ type: "user", uuid: "silent-user", message: { role: "user", content: "Thank you." } }),
+        transcriptLine({
+          type: "assistant",
+          uuid: "silent-answer",
+          message: {
+            id: "silent",
+            role: "assistant",
+            content: [{ type: "thinking", thinking: thinkingOnly }],
+            stop_reason: "end_turn",
+          },
+        }),
+      ].join("\n")}\n`,
+    );
+    answersTo("after-silent", "Good morning.", "Good morning.");
+    for (const label of ["answers that are only the marker", "resume after the marker", "a routine's own thread"]) {
+      const routineThread = label === "a routine's own thread";
+      if (routineThread) answersTo("marker-test-run-thread", "Check the build.", marker);
+      await start(label, routineThread);
+      const shown = database
+        .readConversation(agent.id, threadId)
+        .messages.filter((row) => row.author === "assistant" && row.text.includes(marker))
+        .map((row) => [row.id, row.text]);
+      assert.deepEqual(
+        shown,
+        [
+          ["marker-mention-answer-0", `${marker} means that I have nothing to add.`],
+          ["marker-test-run-answer-0", marker],
+        ],
+        "only an answer that names the marker and a Test run in the main chat show it (#45267)",
+      );
+      const rows = database.readConversation(agent.id, threadId).messages;
+      assert.ok(rows.some((row) => row.text === "Thank you."));
+      assert.ok(
+        rows.every((row) => row.text !== thinkingOnly),
+        "the import does not add the thinking of a turn with no answer (#17446)",
+      );
     }
   } finally {
     database.close();
@@ -352,6 +455,35 @@ async function checkSavedIndex(): Promise<void> {
     );
     await matchesFreshIndex("compaction");
 
+    const quietTurn: TranscriptRecord[] = [
+      { type: "user", uuid: "u-quiet", message: { role: "user", content: "Prompt quiet" } },
+      {
+        type: "assistant",
+        uuid: "a-quiet",
+        message: {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "toolu_quiet", name: "mcp__openbot__routine_no_update", input: {} }],
+          stop_reason: "tool_use",
+        },
+      },
+      {
+        type: "user",
+        uuid: "r-quiet",
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_quiet", content: "quiet" }] },
+      },
+      { type: "attachment", uuid: "note-quiet", attachment: { type: "hook_additional_context", content: ["Note."] } },
+      { type: "attachment", uuid: "tokens-quiet", attachment: { type: "total_tokens_reminder" } },
+    ];
+    const compacted = (await readFresh("full")).map((fragment) => fragment.turnId);
+    appendFileSync(transcript, quietTurn.map((record) => `${transcriptLine(record)}\n`).join(""));
+    const afterQuietTurn = (await readFresh("full")).map((fragment) => fragment.turnId);
+    assert.deepEqual(
+      new Set(afterQuietTurn),
+      new Set([...compacted, "u-quiet"]),
+      "a quiet turn that ends on hook notes keeps the turns after a compaction",
+    );
+    await matchesFreshIndex("quiet turn that ends on hook notes");
+
     const metadataOnly = await readFresh("none");
     for (let steps = 0; steps < 60; steps += 3) {
       const controller = new AbortController();
@@ -370,6 +502,26 @@ async function checkSavedIndex(): Promise<void> {
 
     editSavedIndex("DROP TRIGGER derived_key_cleared; DELETE FROM history_meta WHERE key = 'derived_key';");
     await matchesFreshIndex("index of an older release");
+
+    editSavedIndex(
+      `CREATE TEMP TABLE saved_key AS SELECT value FROM history_meta WHERE key = 'derived_key';
+       UPDATE turn_metadata SET final_answer_uuid = NULL;
+       INSERT OR REPLACE INTO history_meta (key, value)
+       SELECT 'derived_key', '[2' || substr(value, instr(value, ',')) FROM saved_key;`,
+    );
+    await matchesFreshIndex("final answers that v0.97.0 saved");
+
+    const goodIndex = readFileSync(savedIndexFile);
+    writeFileSync(savedIndexFile, Buffer.alloc(goodIndex.length));
+    await matchesFreshIndex("index with no content after a power loss");
+
+    writeFileSync(savedIndexFile, Buffer.from(goodIndex).fill(0, 4096, 4096 * 6));
+    await matchesFreshIndex("index with empty pages after a power loss");
+
+    writeFileSync(savedIndexFile, goodIndex.subarray(0, 8192));
+    writeFileSync(`${savedIndexFile}-journal`, goodIndex.subarray(0, 4096));
+    await matchesFreshIndex("cut index with a left journal");
+    assert.deepEqual(readdirSync(join(savedIndex, "openbot-claude-history")), [`${SESSION}.sqlite`], "no file is left");
 
     truncateSync(transcript, Math.floor(readFileSync(transcript).length / 2));
     await matchesFreshIndex("truncated transcript");

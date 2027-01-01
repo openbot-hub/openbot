@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type { EmailErrorCode, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { EXTERNAL_EVENT_START } from "../src/backend/webhook-trigger";
@@ -20,11 +20,17 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowEmailFailure, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { receiveArrivals } from "../src/main/email/email-arrivals";
+import { emailError } from "../src/main/email/email-errors";
+import { EmailThrottle } from "../src/main/email/email-throttle";
+import { EmailWatcher } from "../src/main/email/email-watcher";
+import { ArrivalMailServer } from "./arrival-mail-server";
+import { makeCheck } from "./e2e-report";
+import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-email-e2e");
 const MAILBOX = "mailbox-support-e2e";
 const OTHER_MAILBOX = "mailbox-billing-e2e";
-const WAIT_MS = 5_000;
 const ANSWER_TEXT = "Your order ships today.";
 
 interface Report {
@@ -36,41 +42,27 @@ interface Report {
 
 const report: Report = { checks: [], sends: [], passed: false };
 const sends: { accountId: string; send: WorkflowEmailSend }[] = [];
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 let answer: "posted" | "hang" | "defect" | WorkflowEmailFailure = "posted";
 let textDefect = false;
 
-const node = (id: string, kind: WorkflowNode["kind"], fields: WorkflowNode["fields"], x: number): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
 const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   nodes: [
     trigger,
-    node("answer", "llm", { text: "Answer the email." }, 300),
-    node("reply", "output", { target: "email", connectionId: "trigger", action: "reply", mode: "send" }, 600),
-    node(
-      "brief",
-      "output",
-      {
-        target: "email",
-        connectionId: MAILBOX,
-        action: "send",
-        to: "team@example.com, Boss <boss@example.com>, {{from}}",
-        title: "Order: {{subject}}",
-        message: "{{from_name}} asked: {{text}}",
-        mode: "draft",
-      },
-      600,
-    ),
-    node("raw", "output", { target: "email", connectionId: "trigger", action: "reply", mode: "send" }, 300),
-    node("nobody", "output", { target: "email", connectionId: MAILBOX, action: "send", title: "Hi" }, 600),
+    node("answer", "llm", 300, { text: "Answer the email." }),
+    node("reply", "output", 600, { target: "email", connectionId: "trigger", action: "reply", mode: "send" }),
+    node("brief", "output", 600, {
+      target: "email",
+      connectionId: MAILBOX,
+      action: "send",
+      to: "team@example.com, Boss <boss@example.com>, {{from}}",
+      title: "Order: {{subject}}",
+      message: "{{from_name}} asked: {{text}}",
+      mode: "draft",
+    }),
+    node("raw", "output", 300, { target: "email", connectionId: "trigger", action: "reply", mode: "send" }),
+    node("nobody", "output", 600, { target: "email", connectionId: MAILBOX, action: "send", title: "Hi" }),
   ],
   edges: [
     { id: "to-answer", from: trigger.id, to: "answer", type: "text" },
@@ -81,13 +73,16 @@ const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   ],
   strokes: [],
 });
-const emailTrigger = node(
-  "trigger",
-  "trigger",
-  { trigger: "email", connectionId: MAILBOX, folder: "INBOX", from: "@example.com", text: "order", files: "any" },
-  0,
-);
-const webhookTrigger = node("trigger", "trigger", { trigger: "webhook" }, 0);
+const emailTrigger = node("trigger", "trigger", 0, {
+  trigger: "email",
+  connectionId: MAILBOX,
+  folder: "INBOX",
+  from: "@example.com",
+  text: "order",
+  files: "any",
+});
+const webhookTrigger = node("trigger", "trigger", 0, { trigger: "webhook" });
+const githubTrigger = node("github", "trigger", 0, { trigger: "github", repository: "acme/app", event: "comment" });
 
 let nextUid = 100;
 const arrivalOf = (
@@ -163,36 +158,161 @@ async function open() {
   return service;
 }
 
+async function checkWatcher() {
+  const mail = new ArrivalMailServer();
+  const port = await mail.listen(directory);
+  const server = { host: "127.0.0.1", port, security: "tls" as const };
+  const access = {
+    account: {
+      id: MAILBOX,
+      address: "support@example.com",
+      name: "Support",
+      hue: 210,
+      username: "support@example.com",
+      imap: server,
+      smtp: server,
+      providerId: null,
+      savesSent: false,
+      aliases: [],
+      aliasesFound: true,
+      catchAll: false,
+    },
+    password: "test",
+  };
+  const found: string[] = [];
+  const states: (EmailErrorCode | null)[] = [];
+  const watcher = new EmailWatcher({
+    rules: () => [{ accountId: MAILBOX, address: "news@example.com", folderPath: "INBOX/News" }],
+    domainRules: () => [],
+    onMail: () => undefined,
+    wantsArrivals: () => true,
+    onArrived: (arrivals) => {
+      found.push(...arrivals.map((arrival) => `${arrival.subject} in ${arrival.folderPath}`));
+    },
+    onState: (_accountId, error) => {
+      states.push(error);
+    },
+    throttle: new EmailThrottle(() => undefined),
+  });
+  const until = async (ready: () => boolean) => {
+    for (let tries = 0; tries < 200 && !ready(); tries += 1) await Effect.runPromise(Effect.sleep(50));
+    await Effect.runPromise(Effect.sleep(100));
+  };
+  const nextSearch = async (act: () => void | Promise<void>) => {
+    const before = mail.searches.length;
+    await act();
+    await until(() => mail.searches.length > before);
+  };
+  const connect = () => Effect.runPromise(watcher.restart([access]));
+  const arrive = (subject: string) =>
+    nextSearch(() => {
+      mail.add(subject);
+      mail.signal();
+    });
+  const foundOnly = (subjects: string[]) => found.splice(0).join() === subjects.join();
+  try {
+    mail.add("old");
+    await nextSearch(connect);
+    await arrive("one");
+    check("the watcher reports a new email", foundOnly(["one in INBOX"]), { found });
+
+    mail.hiddenFromFetch.add(mail.add("news", "news@example.com"));
+    await arrive("two");
+    check("an email that the mail server does not return holds no later email", foundOnly(["two in INBOX"]), { found });
+    mail.hiddenFromFetch.clear();
+    await arrive("three");
+    check(
+      "the watcher asks again for that email, and moves it by its sender rule",
+      found.toSorted().join() === "news in INBOX/News,three in INBOX" && mail.moved.join() === "news -> INBOX/News",
+      { found, moved: mail.moved },
+    );
+    found.length = 0;
+
+    await Effect.runPromise(watcher.stop());
+    const late = mail.add("late");
+    mail.hiddenFromSearch.add(late);
+    await nextSearch(connect);
+    mail.hiddenFromSearch.clear();
+    await arrive("four");
+    check(
+      "an email that the first search of a new connection does not show is found later",
+      found.toSorted().join() === "four in INBOX,late in INBOX",
+      { found, searches: mail.searches },
+    );
+    found.length = 0;
+
+    mail.hiddenFromFetch.add(mail.add("kept"));
+    await nextSearch(() => mail.signal());
+    mail.refuseSearch = true;
+    await arrive("five");
+    mail.refuseSearch = false;
+    mail.hiddenFromFetch.clear();
+    await nextSearch(connect);
+    check(
+      "a refused search and a new connection keep the missing email",
+      found.toSorted().join() === "five in INBOX,kept in INBOX",
+      { found, searches: mail.searches },
+    );
+    found.length = 0;
+
+    const deleted = mail.add("deleted");
+    mail.hiddenFromFetch.add(deleted);
+    await nextSearch(() => mail.signal());
+    mail.remove(deleted);
+    await arrive("six");
+    await arrive("seven");
+    check(
+      "the watcher stops asking for a deleted email",
+      foundOnly(["six in INBOX", "seven in INBOX"]) && !mail.searches.at(-1)?.includes(`${deleted},`),
+      { found, searches: mail.searches },
+    );
+
+    mail.hiddenFromFetch.add(mail.add("stale"));
+    await nextSearch(() => mail.signal());
+    mail.hiddenFromFetch.clear();
+    mail.validity += 1;
+    await nextSearch(connect);
+    await arrive("eight");
+    check("a new inbox state forgets the missing email", foundOnly(["eight in INBOX"]), { found });
+
+    mail.sendUidNext = false;
+    mail.validity += 1;
+    mail.moved.length = 0;
+    await nextSearch(connect);
+    await arrive("nine");
+    mail.add("offer", "news@example.com");
+    await nextSearch(() => mail.signal());
+    await until(() => found.length > 1);
+    check(
+      "a mail server that does not send UIDNEXT gives only the new emails, and the sender rule moves its email",
+      foundOnly(["nine in INBOX", "offer in INBOX/News"]) && mail.moved.join() === "offer -> INBOX/News",
+      { found, moved: mail.moved, searches: mail.searches },
+    );
+
+    mail.validity += 1;
+    mail.refuseLastUid = true;
+    await connect();
+    await until(() => states.at(-1) === "server");
+    check("a refused request for the last email shows an error", states.at(-1) === "server", { states });
+    await nextSearch(connect);
+    await arrive("ten");
+    check(
+      "the next connection gives the new email and no old email",
+      foundOnly(["ten in INBOX"]) && states.at(-1) === null,
+      { found, states },
+    );
+  } finally {
+    await Effect.runPromise(watcher.stop());
+    mail.close();
+  }
+}
+
 async function close() {
   if (service) await Effect.runPromise(service.close());
   service = null;
   database.close();
 }
 
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
-}
-
-async function newestRun(
-  workflows: WorkflowsHandle,
-  workflowId: string,
-  until: (run: WorkflowRunDetail) => boolean,
-): Promise<WorkflowRunDetail> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const newest = (await runCauseEffect(workflows.runs({ workflowId, limit: 1 }))).runs[0];
-    if (newest && until(newest)) return newest;
-    if (Date.now() > deadline) throw new Error(`The run did not reach the state: ${JSON.stringify(newest?.run)}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
-const ended = (detail: WorkflowRunDetail) => detail.run.status !== "running" && detail.run.status !== "stopping";
-const stepOf = (detail: WorkflowRunDetail, nodeId: string) => detail.steps.find((step) => step.nodeId === nodeId);
 const receive = (workflows: WorkflowsHandle, [arrival, mail]: [WorkflowEmailArrival, WorkflowEmailMail]) =>
   runCauseEffect(workflows.receiveEmail(arrival, mail));
 
@@ -267,9 +387,12 @@ try {
     "the same email again, while its run is open, is not skipped",
     (await receive(workflows, repeated)) === "started",
   );
+  const waiting = async (workflowId: string) =>
+    (await runCauseEffect(workflows.queue({ workflowId, limit: 10 }))).items.map((entry) => entry.item);
   check(
-    "another email, while the run is open, is skipped",
-    (await receive(workflows, arrivalOf("order 44"))) === "skipped",
+    "another email, while the run is open, waits in line",
+    (await receive(workflows, arrivalOf("order 44"))) === "started" && (await waiting(support)).join() === "order 44",
+    await waiting(support),
   );
   check(
     "the repeated email made no second run",
@@ -278,7 +401,67 @@ try {
   const pending = (await runCauseEffect(workflows.runs({ workflowId: support, limit: 1 }))).runs[0];
   assert.ok(pending);
   await runCauseEffect(workflows.stopRun(pending.run.id));
+  const next = await newestRun(workflows, support, (detail) => detail.run.id !== pending.run.id);
+  check(
+    "the waiting email starts its run when the open run ends",
+    next.run.item === "order 44" && (await waiting(support)).length === 0,
+    next.run,
+  );
+  await runCauseEffect(workflows.setConcurrency({ workflowId: support, mode: "skip" }));
+  check(
+    "an email is skipped while a run is open when the user chose Skip",
+    (await receive(workflows, arrivalOf("order 45"))) === "skipped" && (await waiting(support)).length === 0,
+  );
+  await runCauseEffect(workflows.stopRun(next.run.id));
   await newestRun(workflows, support, ended);
+
+  const twoMailboxes = graphOf({ ...emailTrigger, fields: { ...emailTrigger.fields, text: "pair" } });
+  const pair = await workflowWith(workflows, "Two mailboxes", {
+    ...twoMailboxes,
+    nodes: [
+      ...twoMailboxes.nodes,
+      { ...emailTrigger, id: "other", fields: { ...emailTrigger.fields, connectionId: OTHER_MAILBOX, text: "pair" } },
+    ],
+    edges: [...twoMailboxes.edges, { id: "other-to-answer", from: "other", to: "answer", type: "text" }],
+  });
+  await receive(workflows, arrivalOf("pair 1"));
+  await receive(workflows, arrivalOf("pair 2", { accountId: OTHER_MAILBOX }));
+  check(
+    "an email of a second mailbox waits while a run of the first mailbox is open",
+    (await waiting(pair)).join() === "pair 2",
+    await waiting(pair),
+  );
+  const pairDetail = await runCauseEffect(workflows.get(pair));
+  await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: pair,
+      baseRevision: pairDetail.revision,
+      graph: { ...pairDetail.graph, nodes: [...pairDetail.graph.nodes, githubTrigger] },
+    }),
+  );
+  check(
+    "a GitHub trigger that is added raises the limit, and the waiting email starts at once",
+    (await runCauseEffect(workflows.runs({ workflowId: pair, limit: 10 }))).runs.length === 2 &&
+      (await waiting(pair)).length === 0,
+    await waiting(pair),
+  );
+  await runCauseEffect(workflows.stopAllRuns(pair));
+
+  const withGitHub = graphOf({ ...emailTrigger, fields: { ...emailTrigger.fields, text: "mixed" } });
+  const mixed = await workflowWith(workflows, "Mixed", {
+    ...withGitHub,
+    nodes: [...withGitHub.nodes, githubTrigger],
+    edges: [...withGitHub.edges, { id: "github-to-answer", from: "github", to: "answer", type: "text" }],
+  });
+  await receive(workflows, arrivalOf("mixed 1"));
+  await receive(workflows, arrivalOf("mixed 2"));
+  const mixedRuns = (await runCauseEffect(workflows.runs({ workflowId: mixed, limit: 10 }))).runs;
+  check(
+    "emails of a workflow with a GitHub trigger run at the same time, and none is dropped",
+    mixedRuns.length === 2 && (await waiting(mixed)).length === 0,
+    mixedRuns.map((detail) => detail.run),
+  );
+  await runCauseEffect(workflows.stopAllRuns(mixed));
 
   const failures: [WorkflowEmailFailure, string][] = [
     ["email-off", sourceText("error.workflow.emailDisabled")],
@@ -339,6 +522,79 @@ try {
     "a run with an unreadable graph does not change the list of runs",
     JSON.stringify(listedWithUnreadable) === JSON.stringify(listed),
   );
+
+  const late = await workflowWith(
+    workflows,
+    "Late",
+    graphOf({ ...emailTrigger, fields: { ...emailTrigger.fields, connectionId: OTHER_MAILBOX } }),
+  );
+  const lateItems = async () =>
+    (await runCauseEffect(workflows.runs({ workflowId: late, limit: 10 }))).runs.map(({ run }) => run.item).reverse();
+  const lateRun = (item: string) => newestRun(workflows, late, (detail) => detail.run.item === item && ended(detail));
+  const background = Scope.makeUnsafe();
+  const tries: { subject: string; again: boolean }[] = [];
+  const failing = new Map<string, (() => Effect.Effect<null, ReturnType<typeof emailError>>)[]>();
+  const receiveLate = (...emails: ReturnType<typeof arrivalOf>[]) => {
+    const mails = new Map(emails.map(([arrival, mail]) => [arrival.subject, mail]));
+    return Effect.runPromise(
+      receiveArrivals(
+        emails.map(([arrival]) => ({ ...arrival, automatic: arrival.automatic ?? null })),
+        {
+          read: (arrival, again) =>
+            Effect.suspend(() => {
+              tries.push({ subject: arrival.subject, again });
+              return failing.get(arrival.subject)?.shift()?.() ?? Effect.succeed(mails.get(arrival.subject) ?? null);
+            }),
+          wanted: (arrival) => workflows.matchesEmail(arrival),
+          deliver: (arrival, mail) => Effect.asVoid(Effect.orDie(workflows.receiveEmail(arrival, mail))),
+          background,
+          retryDelaysMs: [20, 40],
+        },
+      ),
+    );
+  };
+  const triesOf = (subject: string) => tries.filter((entry) => entry.subject === subject).map((entry) => entry.again);
+  const lateEmail = (subject: string) => arrivalOf(subject, { accountId: OTHER_MAILBOX });
+  const notFound = () => Effect.succeed(null);
+
+  failing.set("order late", [notFound, notFound]);
+  await receiveLate(lateEmail("order late"), lateEmail("order ready"));
+  await lateRun("order ready");
+  await lateRun("order late");
+  check(
+    "an email that the mail server does not show yet is read again and starts one run, and the next email does not wait",
+    (await lateItems()).join() === "order ready,order late" &&
+      triesOf("order late").join() === "false,true,true" &&
+      triesOf("order ready").join() === "false",
+    { items: await lateItems(), tries },
+  );
+
+  failing.set("order offline", [() => Effect.fail(emailError("network"))]);
+  await receiveLate(lateEmail("order offline"));
+  await lateRun("order offline");
+  check("an email whose read had a network error is read again", triesOf("order offline").join() === "false,true");
+
+  failing.set("order gone", [notFound, notFound, notFound]);
+  failing.set("order refused", [() => Effect.fail(emailError("auth"))]);
+  await receiveLate(lateEmail("order gone"), lateEmail("order refused"));
+  failing.set("order last", [notFound, notFound]);
+  await receiveLate(lateEmail("order last"));
+  await lateRun("order last");
+  check(
+    "the tries stop after the last delay, and at once for a refused sign-in",
+    triesOf("order gone").length === 3 &&
+      triesOf("order refused").length === 1 &&
+      (await lateItems()).join() === "order ready,order late,order offline,order last",
+    { items: await lateItems(), tries },
+  );
+
+  failing.set("order closed", [notFound]);
+  await receiveLate(lateEmail("order closed"));
+  await Effect.runPromise(Scope.close(background, Exit.void));
+  await Effect.runPromise(Effect.sleep(80));
+  check("no try is left after the email service closes", triesOf("order closed").join() === "false");
+
+  await checkWatcher();
 
   const hook = await workflowWith(workflows, "Hook", graphOf(webhookTrigger));
   const now = new Date().toISOString();

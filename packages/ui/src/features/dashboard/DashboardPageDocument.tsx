@@ -31,7 +31,7 @@ import {
   LabelTooltip,
   LabelTooltipTrigger,
   Layers,
-  Link,
+  Link2,
   LoaderCircle,
   Lock,
   MessageCircle,
@@ -68,6 +68,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { spotlight } from "../../spotlight";
 import { prefersReducedMotion } from "../../utils";
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import { DashboardPageIconMenu } from "./DashboardPageIcon";
@@ -76,6 +77,8 @@ import { createClock, relativeTime, upcomingTime } from "./dashboard-time";
 export type DashboardModelPicker = ComponentProps<typeof ProviderModelPicker>;
 
 export type DashboardChatLinkAgent = NonNullable<ComponentProps<typeof MarkdownMessageText>["chatLinkAgent"]>;
+
+export type DashboardSharedFileOpener = NonNullable<ComponentProps<typeof MarkdownMessageText>["onOpenSharedFile"]>;
 
 export type DashboardPageDocumentProps = Readonly<{
   readOnly: boolean;
@@ -90,6 +93,7 @@ export type DashboardPageDocumentProps = Readonly<{
   onOpenChat?: (() => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   publishing?: DashboardPagePublishing | undefined;
   remoteContent?: boolean | undefined;
   htmlSource?: string | null | undefined;
@@ -637,7 +641,7 @@ function PageMenu(props: {
             <Show when={publicUrl()}>
               {(url) => (
                 <DropdownMenu.Item onSelect={() => props.publishing?.onCopy(url())}>
-                  <Link class="size-4" aria-hidden="true" />
+                  <Link2 class="size-4" aria-hidden="true" />
                   <span>{t("dashboard.doc.copyPublicLink")}</span>
                 </DropdownMenu.Item>
               )}
@@ -1076,12 +1080,9 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
     setChoices((list) => list.filter((choice) => choice.sent));
   };
   const showPart = (partId: string) => {
-    for (const [element, part] of frames) {
-      if (part().id !== partId) continue;
-      element.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-      setHighlightId(partId);
-      return;
-    }
+    const find = () => [...frames].find(([, part]) => part().id === partId)?.[0] ?? null;
+    find()?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    spotlight(find);
   };
   const clearComments = () => {
     stopEditing();
@@ -1251,8 +1252,6 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
     form?.requestSubmit();
   };
 
-  const statusKind = () => shownStatus();
-
   const markdown = (raw: string, part: DashboardPagePartRef) => (
     <div class="dashboard-doc-markdown message-markdown">
       <MarkdownMessageText
@@ -1263,6 +1262,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
         onSelectAgent={() => undefined}
         onOpenLink={props.onOpenLink}
         chatLinkAgent={props.chatLinkAgent}
+        onOpenSharedFile={props.onOpenSharedFile}
         onAction={props.readOnly ? undefined : (action, label) => choose(part, raw, action, label)}
         actionState={actionState(part, raw)}
       />
@@ -1437,7 +1437,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
       <Show when={composerShown()}>
         <div class="dashboard-ask-dock">
           <form class="dashboard-ask" onSubmit={submit}>
-            <Show when={statusKind()}>
+            <Show when={shownStatus()}>
               {(kind) => (
                 <PageStatus kind={kind()} agent={agent()} error={status()?.error} onOpenChat={props.onOpenChat} />
               )}

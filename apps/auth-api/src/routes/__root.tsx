@@ -3,10 +3,9 @@ import type { JSX } from "@solidjs/web";
 import { createRootRoute, type ErrorComponentProps, HeadContent, Outlet, Scripts } from "@tanstack/solid-router";
 import { createSignal, onSettled, Show } from "solid-js";
 import "@openbot/brand/logo.css";
-import { rememberPromotionCode } from "@openbot/contracts/promotion-code";
-import { rememberReferralCode } from "@openbot/contracts/referral";
 import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
 import "../styles.css";
+import { CookieConsent } from "../components/landing/CookieConsent";
 import { NotFoundPage } from "../components/landing/NotFoundPage";
 import { PageError } from "../components/landing/PageError";
 import { SiteTextProvider, useRouteSiteChrome } from "../components/landing/SiteText";
@@ -15,7 +14,7 @@ import { loadPageText, type PageText } from "../lib/page-text";
 import { requestLocale } from "../lib/request-locale";
 import { servingSiteUrl } from "../lib/serving-site-url";
 import { loadSiteChrome } from "../lib/site-locale";
-import { OPENBOT_SECURITY_HEADERS, openBotRootHead } from "../lib/site-metadata";
+import { OPENBOT_SECURITY_HEADERS, openBotNotFoundSocialMeta, openBotRootHead } from "../lib/site-metadata";
 import type { SiteChrome } from "../lib/site-text";
 
 const NOT_FOUND_TITLE = "Page not found · OpenBot";
@@ -27,10 +26,11 @@ export const Route = createRootRoute({
     return { ...page, site };
   },
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ match, matches }) => {
     const head = openBotRootHead(interLatinFont);
-    if (!matches.some((match) => match._notFound)) return head;
-    return { ...head, meta: head.meta.map((tag) => ("title" in tag ? { title: NOT_FOUND_TITLE } : tag)) };
+    if (!matches.some((entry) => entry._notFound)) return head;
+    const meta = head.meta.map((tag) => ("title" in tag ? { title: NOT_FOUND_TITLE } : tag));
+    return { ...head, meta: [...meta, ...openBotNotFoundSocialMeta(match.context.siteUrl)] };
   },
   headers: () => ({ ...OPENBOT_SECURITY_HEADERS, Vary: "Accept-Language, Cookie" }),
   component: RootComponent,
@@ -41,9 +41,12 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   onSettled(() => installPointerFocusGuard());
-  onSettled(() => rememberPromotionCode(() => window.localStorage, window.location.href, Date.now()));
-  onSettled(() => rememberReferralCode(() => window.localStorage, window.location.href, Date.now()));
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <CookieConsent />
+    </>
+  );
 }
 
 function RootError(props: ErrorComponentProps) {

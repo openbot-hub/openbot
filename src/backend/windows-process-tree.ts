@@ -32,10 +32,10 @@ function taskkillFailure(cause: unknown): TaskkillFailure {
   return { code: isNumber(code) || isString(code) ? code : null };
 }
 
-function taskkillCommand(pid: number) {
+export function taskkillCommand(...pids: readonly number[]) {
   return {
     command: win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
-    args: ["/pid", String(pid), "/T", "/F"],
+    args: [...pids.flatMap((pid) => ["/pid", String(pid)]), "/T", "/F"],
   };
 }
 
@@ -137,6 +137,26 @@ export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: Run
       child.off("exit", exited);
     });
   });
+});
+
+export const endProcessGroup = Effect.fn("ProcessGroup.end")(function* <A>(
+  child: RunningProcess,
+  closed: Deferred.Deferred<A>,
+) {
+  const signal = (value: NodeJS.Signals) =>
+    Effect.sync(() => {
+      try {
+        if (child.pid) process.kill(-child.pid, value);
+      } catch {}
+    });
+  yield* signal("SIGTERM");
+  yield* Deferred.await(closed).pipe(
+    Effect.timeoutOrElse({
+      duration: 2_000,
+      orElse: () => signal("SIGKILL").pipe(Effect.andThen(Deferred.await(closed))),
+    }),
+  );
+  yield* signal("SIGKILL");
 });
 
 export const stopProcessTree = Effect.fn("ProcessTree.stop")(function* (child: RunningProcess) {

@@ -140,6 +140,7 @@ export type ProbeRequest =
   | { op: "sign-in-requests"; userId: string; objects?: ProbeObjects }
   | { op: "access-token"; userId: string; expiresInMs: number }
   | { op: "revoke"; userId: string }
+  | { op: "rename-host-silently"; hostId: string; name: string }
   | { op: "many-hosts"; userId: string; count: number; nameLength: number }
   | { op: "outbox" }
   | { op: "truth-sync"; userId: string; hostId: string; objects: TruthObjects }
@@ -154,7 +155,6 @@ export interface ProbeOutboxEvent {
 
 export interface ProbeResult {
   ok: true;
-  scheduled?: number;
   events?: ProbeOutboxEvent[];
   rowsWritten?: number;
   restarted?: boolean;
@@ -197,7 +197,7 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
   if (request.op === "profile") {
     await Effect.runPromise(Effect.exit(notifyAccountProfileChanged(env, request.userId, schedule)));
     await runScheduled(scheduled);
-    return { ok: true, scheduled: scheduled.length };
+    return { ok: true };
   }
   if (request.op === "credits") {
     withAccountLiveCredits(NO_ACCOUNT_ANALYTICS, env, schedule).track(request.userId, {
@@ -207,7 +207,7 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
       credits: 10,
     });
     await runScheduled(scheduled);
-    return { ok: true, scheduled: scheduled.length };
+    return { ok: true };
   }
   if (request.op === "access-token") {
     const now = Date.now();
@@ -224,6 +224,10 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
     await env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE user_id = ?")
       .bind(Date.now(), request.userId)
       .run();
+    return { ok: true };
+  }
+  if (request.op === "rename-host-silently") {
+    await env.DB.prepare("UPDATE remote_hosts SET name = ? WHERE host_id = ?").bind(request.name, request.hostId).run();
     return { ok: true };
   }
   if (request.op === "many-hosts") {

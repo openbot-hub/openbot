@@ -11,42 +11,23 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT, MOTION_MS } from "@/shared/lib/motion-values";
+import { movePosition, orderOf, type Positions, positionsOf, selectionHaptic } from "@/shared/lib/sort-positions";
 import { GripVertical } from "@/shared/ui/icons";
 
 export const SERVER_ROW_HEIGHT = 64;
 const HOLD_MS = 350;
 const SHIFT = { duration: 180, reduceMotion: ReduceMotion.System } as const;
+const LIFT_SCALE = 0.02;
+const LIFT = { duration: MOTION_MS.fast, easing: EASE_OUT, reduceMotion: ReduceMotion.System } as const;
 const SETTLE = { dampingRatio: 1, duration: 220, reduceMotion: ReduceMotion.System } as const;
-
-type Positions = Record<string, number>;
-
-function positionsOf(ids: readonly string[]): Positions {
-  return Object.fromEntries(ids.map((id, index) => [id, index]));
-}
-
-function orderOf(positions: Positions): string[] {
-  "worklet";
-  return Object.keys(positions).sort((a, b) => (positions[a] ?? 0) - (positions[b] ?? 0));
-}
-
-function movePosition(positions: Positions, id: string, target: number): Positions {
-  "worklet";
-  const order = orderOf(positions).filter((candidate) => candidate !== id);
-  order.splice(target, 0, id);
-  const next: Positions = {};
-  for (let index = 0; index < order.length; index += 1) next[order[index] ?? ""] = index;
-  return next;
-}
-
-function selectionHaptic() {
-  void haptics.selection();
-}
 
 interface DragState {
   positions: SharedValue<Positions>;
   activeId: SharedValue<string | null>;
   startY: SharedValue<number>;
   offset: SharedValue<number>;
+  lift: SharedValue<number>;
 }
 
 type SortActivation = "handle" | "hold";
@@ -76,6 +57,7 @@ export function SortableServerList({
     activeId: useSharedValue<string | null>(null),
     startY: useSharedValue(0),
     offset: useSharedValue(0),
+    lift: useSharedValue(0),
   };
   const { positions } = drag;
 
@@ -135,13 +117,14 @@ function SortableServerRow({
   onDrop,
   rowHeight,
 }: SortableServerRowProps) {
-  const { activeId, offset, positions, startY } = drag;
+  const { activeId, lift, offset, positions, startY } = drag;
   const start = activation === "hold" ? Gesture.Pan().activateAfterLongPress(HOLD_MS) : Gesture.Pan().minDistance(0);
   const pan = start
     .onStart(() => {
       activeId.set(id);
       startY.set((positions.get()[id] ?? 0) * rowHeight);
       offset.set(0);
+      lift.set(withTiming(1, LIFT));
       scheduleOnRN(onDragActive, true);
       scheduleOnRN(selectionHaptic);
     })
@@ -157,6 +140,7 @@ function SortableServerRow({
     })
     .onFinalize(() => {
       if (activeId.get() !== id) return;
+      lift.set(withTiming(0, LIFT));
       const settled = (positions.get()[id] ?? 0) * rowHeight - startY.get();
       offset.set(
         withSpring(settled, SETTLE, (finished) => {
@@ -169,7 +153,11 @@ function SortableServerRow({
 
   const style = useAnimatedStyle(() => {
     const active = activeId.get();
-    if (active === id) return { transform: [{ translateY: startY.get() + offset.get() }, { scale: 1.02 }], zIndex: 10 };
+    if (active === id)
+      return {
+        transform: [{ translateY: startY.get() + offset.get() }, { scale: 1 + LIFT_SCALE * lift.get() }],
+        zIndex: 10,
+      };
     const y = (positions.get()[id] ?? 0) * rowHeight;
     return { transform: [{ translateY: active === null ? y : withTiming(y, SHIFT) }, { scale: 1 }], zIndex: 0 };
   });

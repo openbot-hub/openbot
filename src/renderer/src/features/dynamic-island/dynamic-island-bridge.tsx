@@ -8,7 +8,9 @@ import { withoutAgent } from "../../app-message-projection";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { attentionByAgent, attentionEventKey, attentionOfAgent } from "../agents/agent-runtime-snapshot";
+import { turnRunsIn } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
@@ -47,6 +49,7 @@ export function DynamicIslandBridge() {
   const { selectAgent, openAgentMessage } = useNavigation();
   const { setBrowserTakeoverPageRequest } = useConversationController();
   const channels = useChannels();
+  const agentTasks = useAgentTasks();
   let publishedAction: DynamicIslandAction | null = null;
 
   createEffect(
@@ -68,7 +71,7 @@ export function DynamicIslandBridge() {
         liveMessages: Object.fromEntries(
           Object.entries(conversations).map(([id, conversation]) => [id, conversation.messages]),
         ),
-        pendingPrompts: attentionByAgent(pendingPrompts(), agentList()),
+        pendingPrompts: attentionByAgent(pendingPrompts(), agentList(), turnRunsIn(agentTasks, activeTurns())),
         pendingApprovals: pendingApprovals(),
         failedTurns: failedTurns(),
       };
@@ -100,9 +103,7 @@ export function DynamicIslandBridge() {
     return dynamicIslandPort().dynamicIsland.onAction((action) => {
       void handleDynamicIslandAction(action).catch((error) => {
         actionToast.error(t("island.error.openRemoteTitle"), {
-          ...{
-            description: errorMessage(error, t("island.error.openRemote")),
-          },
+          description: errorMessage(error, t("island.error.openRemote")),
           report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
         });
       });

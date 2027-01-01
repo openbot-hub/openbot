@@ -23,15 +23,20 @@ export const messages = {
   "followUps.waiting": "Antworten",
   "followUps.goal": "Nächste Schritte",
   "followUps.idea": "Ideen",
-  "followUps.commitmentDetail": "„Dein Angebot ist um 15 Uhr fällig. Soll ich es entwerfen?“",
-  "followUps.waitingDetail": "„Hat Maya das Budget genehmigt?“",
+  "followUps.commitmentDetail":
+    "„Dein Angebot ist um 15 Uhr fällig. Soll ich es entwerfen?“ Ohne Datum kann dir nur der Hauptagent schreiben.",
+  "followUps.waitingDetail":
+    "Offene Antworten speichern. Ohne Datum meldet sich nur der Hauptagent oder eine fehlgeschlagene GitHub-Prüfung.",
   "followUps.replyApproved": "{person} hat „{subject}“ genehmigt.",
   "followUps.replyReceived": "{person} hat zu „{subject}“ geantwortet.",
   "followUps.replyUnconfirmed": "Ich konnte bis zur Frist keine Antwort von {person} zu „{subject}“ bestätigen.",
   "followUps.replyRequest": "Hallo {person}, gibt es Neuigkeiten zu „{subject}“?",
-  "followUps.goalDetail": "„Möchtest du eine Checkliste für den Start?“",
+  "followUps.goalDetail": "Nächste Schritte speichern. Ohne Datum kann dir nur der Hauptagent schreiben.",
   "followUps.ideaDetail": "Vorschläge für später speichern, ohne Benachrichtigung.",
   "followUps.agentChats": "Agenten-Chats",
+  "followUps.channels": "Kanäle",
+  "followUps.channelsDetail":
+    "Nur deine eigenen Nachrichten in den ausgewählten Kanälen sind eine Quelle. Kanäle ohne Häkchen nutzt OpenBot nicht.",
   "followUps.checkNow": "Jetzt prüfen",
   "followUps.sourceNotice":
     "Dein Modellanbieter sieht Ausschnitte deiner Nachrichten und deine Prioritäten. Prüfungen können dein Abo oder Guthaben nutzen. OpenBot sendet keine Entwürfe.",
@@ -161,6 +166,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Der Anbieter meldet kein Restkontingent. Setze die Reserve auf 0 %, um Prüfungen zuzulassen.",
   "followUps.modelPause": "Wähle Agent und Modell erneut, um die Prüfungen fortzusetzen.",
+  "followUps.selectAgain": "Neu auswählen",
   "followUps.reviewFailed": "Das Modell konnte diese Prüfung nicht abschließen.",
   "followUps.conflict": "Terminkonflikt",
   "followUps.conflictTiming": "Dein Treffen beginnt um {meeting} Uhr. Du kommst um {arrival} Uhr an.",
@@ -195,8 +201,9 @@ export const messages = {
   "followUps.attentionHigh": "Früh",
   "followUps.attentionOffDetail": "Offene Themen bleiben in der Liste.",
   "followUps.attentionLowDetail":
-    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen.",
-  "followUps.attentionNormalDetail": "Hinweise kommen kurz vor der Frist.",
+    "Eine Übersicht zu Beginn deiner Hinweiszeiten. Ein dringender Punkt kann trotzdem einzeln kommen. Bei einer Frist ohne Uhrzeit kommt meist kein Hinweis.",
+  "followUps.attentionNormalDetail":
+    "Hinweise kommen kurz vor der Frist. Bei einer Frist ohne Uhrzeit kommt meist kein Hinweis.",
   "followUps.attentionHighDetail":
     "Hinweise kommen früher, auch bei Punkten, die an einem Tag ohne Uhrzeit fällig sind.",
   "followUps.calendar": "Kalendertermine prüfen",

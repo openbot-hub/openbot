@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type ChannelCommand } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { AGENT_PROVIDERS, type ChannelCommand, isQueuedMessageReceipt } from "@openbot/contracts/ipc";
 import { hiddenAuthor } from "../src/main/team-api/route-channels";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-agent-note-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-channel-note-"));
@@ -32,105 +36,35 @@ const CALL_MARK = "CHANNEL-CALL";
 const PERSON = { id: "local", name: "Alex" };
 const SECRET = `ghp_${"a1B2c3D4e5F6g7H8i9".repeat(2)}`;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  setup: `
 const INPUTS = ${JSON.stringify(inputLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-const again = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+const again = new Map();`,
+  cases: `
     case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      appendFileSync(INPUTS, JSON.stringify({ text }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
-      const match = calls.at(-1);
-      if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
+      const text = inputText(message);
+      require("node:fs").appendFileSync(INPUTS, JSON.stringify({ text }) + "\\n");
+      const turnId = startTurn(message);
+      const call = markedCall(text);
+      if (!call) return setTimeout(() => finish(params.threadId, turnId), 20);
+      const { __tool, __twice, ...args } = call;
+      const callAs = (id) => callTool(params.threadId, turnId, __tool, args, id);
       const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId });
-      const { __tool, __twice, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
-      const call = (id) => write({
-        id,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot." + __tool, arguments: args },
-        },
-      });
-      if (__twice) again.set(id, () => { waiting.set(id + "-retry", { threadId: params.threadId, turnId }); call(id + "-retry"); });
-      return call(id);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        const retry = again.get(message.id);
-        if (retry) { again.delete(message.id); retry(); }
-        else finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      if (__twice) again.set(id, { turnId, retry: () => callAs(id + "-retry") });
+      return callAs(id);
+    }`,
+  onMessage: `
+    if (again.has(message.id)) {
+      const { turnId, retry } = again.get(message.id);
+      again.delete(message.id);
+      waiting.delete(message.id);
+      log({ turnId, result: message.result ?? null, error: message.error ?? null });
+      retry();
+      continue;
+    }`,
 });
-`;
 
 interface NoteArgs {
   channelId: string;
@@ -139,6 +73,13 @@ interface NoteArgs {
   recipientAgentIds?: string[];
   paths?: string[];
   __twice?: boolean;
+}
+
+interface MessageArgs {
+  recipientAgentIds: string[];
+  text: string;
+  paths: string[];
+  expectsReply: false;
 }
 
 interface ToolLog {
@@ -154,59 +95,10 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const turnInputs = () => readJsonLines<{ text: string }>(inputLog).map((entry) => entry.text);
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function jsonLines<T>(path: string): T[] {
-  let text = "";
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .split("\n")
-    .slice(0, -1)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-const toolLogs = () => jsonLines<ToolLog>(fakeLog);
-const turnInputs = () => jsonLines<{ text: string }>(inputLog).map((entry) => entry.text);
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -225,7 +117,7 @@ const channels = () => agents.channels;
 const messagesOf = (channelId: string) => channels().store.messages(channelId);
 const tasksOf = (channelId: string) => channels().store.tasks(channelId);
 const command = (input: ChannelCommand) => runCauseEffect(channels().command(input, PERSON));
-const callText = (tool: string, args: NoteArgs) =>
+const callText = (tool: string, args: NoteArgs | MessageArgs) =>
   `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
 
 const chatIdle = (agentId: string) =>
@@ -235,8 +127,7 @@ const chatIdle = (agentId: string) =>
 const channelIdle = (channelId: string) =>
   tasksOf(channelId).every((task) => !["queued", "running", "waiting"].includes(task.state));
 
-async function saveChannel(name: string, memberIds: string[]) {
-  const channelId = randomUUID();
+async function saveChannel(name: string, memberIds: string[], channelId: string = randomUUID()) {
   await command({
     type: "save",
     operationId: randomUUID(),
@@ -271,12 +162,11 @@ function noteResult(name: string, entry: ToolLog) {
   return { success: entry.result?.success === true, text };
 }
 
-async function callFromChat(name: string, agentId: string, args: NoteArgs) {
+async function callFromChat(name: string, agentId: string, args: NoteArgs | MessageArgs) {
   const before = toolLogs().length;
-  const results = args.__twice ? 2 : 1;
-  await runCauseEffect(
-    agents.sendMessage({ agentId, text: callText("send_to_channel", args), attachmentDraftIds: [] }),
-  );
+  const results = "__twice" in args && args.__twice ? 2 : 1;
+  const tool = "channelId" in args ? "send_to_channel" : "send_message";
+  await runCauseEffect(agents.sendMessage({ agentId, text: callText(tool, args), attachmentDraftIds: [] }));
   await waitFor(`${name} tool result`, () => toolLogs().length >= before + results);
   await waitFor(`the ${name} chat turn to end`, () => chatIdle(agentId));
   const logged = toolLogs().slice(before);
@@ -383,6 +273,50 @@ try {
   }
   pass("A refused note posts nothing", messagesOf(solo).length === 1 && tasksOf(solo).length === 0);
 
+  const swapDigit = (id: string, at: number) => `${id.slice(0, at)}${id[at] === "4" ? "7" : "4"}${id.slice(at + 1)}`;
+  const phone = await saveChannel("phone", [lead.id], `channel-${randomUUID()}`);
+  const nearIds: [string, string, string, string][] = [
+    ["one changed character", swapDigit(solo, 20), solo, "solo"],
+    ["one lost character", solo.slice(0, 20) + solo.slice(21), solo, "solo"],
+    ["a space after the ID", `${solo} `, solo, "solo"],
+    ["the prefix left out", phone.slice("channel-".length), phone, "phone"],
+  ];
+  for (const [name, channelId, nearId, channelName] of nearIds) {
+    for (const note of [true, false]) {
+      const kind = note ? "note" : "request";
+      const refused = await callFromChat(`${kind}: ${name}`, lead.id, { channelId, text: "Hello.", note });
+      pass(
+        `A ${kind} to a near channel ID names the channel: ${name}`,
+        !refused.success &&
+          refused.text.includes("Nothing was posted.") &&
+          refused.text.includes(`\\"${channelName}\\" has the ID ${nearId}`),
+        refused.text,
+      );
+    }
+  }
+  pass(
+    "A near channel ID posts nothing",
+    messagesOf(solo).length === 1 && tasksOf(solo).length === 0 && messagesOf(phone).length === 0,
+  );
+  const corrected = await callFromChat("corrected ID", lead.id, { channelId: phone, text: "Hello.", note: true });
+  pass("The named ID works", corrected.success && messagesOf(phone).length === 1, corrected.text);
+
+  const twin = randomUUID();
+  const twins = [
+    await saveChannel("twin-a", [lead.id], twin),
+    await saveChannel("twin-b", [lead.id], swapDigit(twin, 0)),
+  ];
+  const unclear = await callFromChat("two near channels", lead.id, {
+    channelId: swapDigit(twin, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to two channels names none of them",
+    !unclear.success && unclear.text.includes("does not exist") && !twins.some((id) => unclear.text.includes(id)),
+    unclear.text,
+  );
+
   const archived = await saveChannel("old", [lead.id]);
   await command({ type: "archive", operationId: randomUUID(), channelId: archived });
   const closed = await callFromChat("archived channel", lead.id, { channelId: archived, text: "Hello.", note: true });
@@ -390,6 +324,17 @@ try {
     "A note into an archived channel is refused with the reason",
     !closed.success && closed.text.includes("is archived") && messagesOf(archived).length === 0,
     closed.text,
+  );
+
+  const nearClosed = await callFromChat("near an archived channel", lead.id, {
+    channelId: swapDigit(archived, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to an archived channel does not name it",
+    !nearClosed.success && nearClosed.text.includes("does not exist") && !nearClosed.text.includes(archived),
+    nearClosed.text,
   );
 
   const before = toolLogs().length;
@@ -413,6 +358,124 @@ try {
     request.success && ownTask?.ownerAgentId === lead.id && ownTask.state === "completed",
     JSON.stringify(ownTask),
   );
+
+  const appFolder = join(root, "app-folder");
+  const { workspacePath } = lead;
+  const put = (path: string, content: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  };
+  put(join(appFolder, "R4/report.md"), "wrong file");
+  put(join(appFolder, "app-only.md"), "wrong file");
+  put(join(workspacePath, "R4/report.md"), "workspace file");
+  put(join(workspacePath, "100%25.md"), "file with a percent sign");
+  put(join(store.sharedRoot, "R4/shared.md"), "shared file");
+  process.chdir(appFolder);
+
+  const contentOf = async (attachments: readonly { id: string }[] | undefined) => {
+    const [attachment] = attachments ?? [];
+    if (!attachment) return null;
+    const file = await runCauseEffect(mailbox.resolveAttachment(attachment.id));
+    return file ? await readFile(file.path, "utf8") : null;
+  };
+  const files = await saveChannel("files", [writer.id]);
+  const deliveredFile = (_text: string, result: string) => {
+    const receipt = JSON.parse(result);
+    const [delivery] = isQueuedMessageReceipt(receipt) ? receipt.deliveries : [];
+    return contentOf(delivery && mailbox.getDelivery(delivery.id)?.managedAttachments);
+  };
+  const routes = [
+    {
+      route: "send_message",
+      send: (text: string, path: string) =>
+        callFromChat(text, lead.id, {
+          recipientAgentIds: [writer.id],
+          text,
+          paths: [path],
+          expectsReply: false,
+        }),
+      sentFile: deliveredFile,
+    },
+    {
+      route: "send_to_channel",
+      send: async (text: string, path: string) => {
+        const result = await callFromChat(text, lead.id, { channelId: files, text, paths: [path] });
+        await waitFor("the channel tasks to end", () => channelIdle(files) && chatIdle(lead.id));
+        return result;
+      },
+      sentFile: (text: string) =>
+        contentOf(messagesOf(files).find(({ message }) => message.text === text)?.message.attachments),
+    },
+    {
+      route: "a note to the own chat",
+      send: async (text: string, path: string) => {
+        const before = toolLogs().length;
+        await ask(
+          team,
+          lead.id,
+          callText("send_message", { recipientAgentIds: [lead.id], text, paths: [path], expectsReply: false }),
+        );
+        const entry = toolLogs()[before];
+        assert.ok(entry);
+        return noteResult(text, entry);
+      },
+      sentFile: deliveredFile,
+    },
+  ];
+  for (const { route, send, sentFile } of routes) {
+    const sources: [string, string, string][] = [
+      ["a path in the workspace", "R4/report.md", "workspace file"],
+      ["a path in Shared", "Shared/R4/shared.md", "shared file"],
+      ["a full path", join(workspacePath, "R4/report.md"), "workspace file"],
+      ["a full path with a percent sign", join(workspacePath, "100%25.md"), "file with a percent sign"],
+    ];
+    for (const [name, path, expected] of sources) {
+      const text = `${route} with ${name}`;
+      const result = await send(text, path);
+      const content = await sentFile(text, result.text);
+      pass(`${text} sends that file`, result.success && content === expected, `${content} ${result.text}`);
+    }
+    const text = `${route} with a file that is only in the folder of the app`;
+    const refused = await send(text, "app-only.md");
+    pass(
+      `${text} is refused with the reason`,
+      !refused.success && refused.text.includes("Nothing was sent") && (await sentFile(text, refused.text)) === null,
+      refused.text,
+    );
+  }
+  const damages = [
+    { name: "context and thread records", context: true, thread: true },
+    { name: "context record", context: true, thread: false },
+    { name: "thread record", context: false, thread: true },
+  ];
+  for (const damage of damages) {
+    const label = `A channel works again without its ${damage.name}`;
+    const damaged = await saveChannel("damaged", [lead.id]);
+    await ask(damaged, lead.id, "The lighthouse opens at nine.");
+    const { threadId } = channels().store.context(damaged, lead.id);
+    const outside = new DatabaseSync(join(userData, "openbot.db"));
+    outside.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF");
+    if (damage.context) outside.prepare("DELETE FROM projection_channel_contexts WHERE channel_id = ?").run(damaged);
+    if (damage.thread) outside.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
+    outside.close();
+    await ask(damaged, lead.id, "Continue the work.");
+    pass(
+      `${label}: each task completes`,
+      tasksOf(damaged).length === 2 && tasksOf(damaged).every((task) => task.state === "completed"),
+      JSON.stringify(tasksOf(damaged).map(({ state, error }) => ({ state, error }))),
+    );
+    pass(
+      `${label}: the agent gets the earlier message again`,
+      turnInputs().at(-1)?.includes("The lighthouse opens at nine.") === true,
+    );
+    const threadKept = () =>
+      channels().store.context(damaged, lead.id).threadId === threadId &&
+      channels().store.contextThreads(damaged).join() === threadId;
+    pass(`${label}: the thread stays the same`, threadKept());
+    channels().store.rebuild(damaged);
+    pass(`${label}: the thread stays the same after a rebuild`, threadKept());
+  }
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

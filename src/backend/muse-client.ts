@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { readFile, realpath } from "node:fs/promises";
-import { toNamespacedPath } from "node:path";
+import { access, readFile, realpath } from "node:fs/promises";
+import { resolve, toNamespacedPath } from "node:path";
 import {
   type Connection,
   MspError,
@@ -9,6 +9,11 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import {
+  COMPUTER_USE_MCP_SERVER_NAME,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -16,7 +21,8 @@ import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema, Scope 
 import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
-import { TurnContext } from "./agent/turn-context";
+import { dynamicToolsKey } from "./agent/tool-catalog";
+import { readDeliveredTurnContext, TurnContext, turnContextDigest } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentClient,
@@ -28,28 +34,40 @@ import {
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { mcpStdioEnvironment } from "./mcp-probe";
 import {
+  type AcpMcpServer,
+  acpMcpServerName,
   acpMcpServers,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
+  type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  mcpSessionChat,
   providerMcpServerName,
   sessionMcpScope,
   sessionMcpServers,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
+  isCurrentWatchedEnvironment,
   isInheritedProfileValue,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
-  redactMcpModelText,
+  modelTextMask,
   redactMcpValues,
+  sameMcpServerConfigList,
+  type WatchedMcpEnvironment,
+  watchedMcpEnvironment,
+  withJsonForms,
 } from "./mcp-redaction";
+import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import {
   isShownMuseItem,
   MuseApproval,
@@ -121,17 +139,26 @@ interface MuseTurn {
   deltaPending: Map<string, string>;
   summaryParts: Map<string, number>;
 }
+interface PrefixHoldBack {
+  readonly maxPrefixLength: number;
+  readonly byFirstChar: ReadonlyMap<number, readonly string[]>;
+}
 interface MuseTextMask {
-  values: string[];
+  readonly holdBack: PrefixHoldBack;
   text(value: string): string;
 }
+type AppRelays = Effect.Effect<void>[];
+type StdioMcpApp = Exclude<AcpMcpServer, { type: "http" }>;
 interface MuseThread {
   id: string;
   cwd: string;
   instructions: string;
   instructionsSent: string | null;
+  instructionsConfirmed: boolean;
   roots: string[];
+  dynamicToolsKey: string | null;
   mcp: LocalMcpSession;
+  appRelays: AppRelays;
   turn: MuseTurn | null;
   approvals: Map<string, AbortController>;
   resolvedApprovals: Set<string>;
@@ -142,6 +169,18 @@ interface MuseThread {
 }
 
 const logger = createOpenBotLogger("muse-client");
+const EMPTY_MCP_SERVERS: readonly McpServerConfig[] = [];
+const EMPTY_PREFIX_HOLD_BACK: PrefixHoldBack = { maxPrefixLength: 0, byFirstChar: new Map() };
+const MuseItemEvent = Schema.Struct({ item: MuseItem });
+const decodeMuseModels = Schema.decodeUnknownEffect(MuseModels);
+const decodeMuseSession = Schema.decodeUnknownEffect(MuseSession);
+const decodeMuseTaskList = Schema.decodeUnknownEffect(MuseTaskList);
+const decodeMusePage = Schema.decodeUnknownEffect(MusePage);
+const decodeMuseApproval = Schema.decodeUnknownEffect(MuseApproval);
+const decodeMuseUserInput = Schema.decodeUnknownEffect(MuseUserInput);
+const decodeMuseItemEvent = Schema.decodeUnknownEffect(MuseItemEvent);
+const decodeMuseUsage = Schema.decodeUnknownEffect(MuseUsage);
+const decodeMuseTerminal = Schema.decodeUnknownEffect(MuseTerminal);
 const MUSE_FAILURE_REASON_LIMIT = 500;
 const MUSE_WAITING_EVENTS = new Set(["view/gap", "approval/requested", "approval/updated", "userInput/requested"]);
 const MUSE_LIVE_SUBAGENT_STATUSES = new Set(["accepted", "running"]);
@@ -156,6 +195,9 @@ interface MuseSessionHolder {
 
 const museSessionHolders = new Map<string, MuseSessionHolder>();
 const museSessionOpens = new Map<string, Deferred.Deferred<void>>();
+
+const closeAppRelays = (relays: AppRelays): Effect.Effect<void> =>
+  Effect.suspend(() => Effect.forEach(relays.splice(0), (close) => close, { discard: true, concurrency: "unbounded" }));
 
 const sessionInUse = (failure: ProviderClientOperationError): boolean =>
   failure.cause instanceof MspError && failure.cause.kind === "sessionInUse";
@@ -179,6 +221,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   readonly #opening = new Set<MuseAgentClient>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  #keptRedaction: {
+    configs: readonly McpServerConfig[];
+    environment: WatchedMcpEnvironment;
+    secretsSize: number;
+    mcpValuesSize: number;
+    secretValues: string[];
+    secretTextMask: MuseTextMask | null;
+    modelTextStreamMask: MuseTextMask | null;
+  } | null = null;
   readonly #schemaChecks: McpToolCheck;
   readonly #diagnostics = createDiagnosticStream({
     redact: (value) => this.#redact(value),
@@ -191,6 +242,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #handshake: ReturnType<typeof spawnMspConnection> | null = null;
   #events: Promise<void> = Promise.resolve();
   #stopping = false;
+  #sentStarts = new Set<string>();
   #reportedUnknownAuth = false;
 
   constructor(cli: AgentCliInfo, options: MuseProviderOptions, schemaChecks?: McpToolCheck) {
@@ -208,6 +260,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #idle = (): boolean =>
     [...this.#threads.values()].every((thread) => !thread.turn) &&
     [...this.#children.values()].every((child) => child.#idle());
+  failedStartWasUnsent = (id: string): boolean => !this.#sentStarts.has(id);
   canReleaseProcess = (): boolean => !this.runsBackgroundWork() && this.#idle();
   #released = (): boolean => this.#stopping || !this.#running;
   #exited(): Promise<void> {
@@ -218,10 +271,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       ) ?? Promise.resolve()
     );
   }
-  runsBackgroundWork = (): boolean =>
-    [...this.#threads.values()].some(
-      (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
-    ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
+  runsBackgroundWork = (): boolean => this.backgroundWorkThreads().length > 0;
+  backgroundWorkThreads = (): string[] => [
+    ...[...this.#threads.values()]
+      .filter((thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn))
+      .map((thread) => thread.id),
+    ...[...this.#children].flatMap(([id, child]) => (child.runsBackgroundWork() ? [id] : [])),
+  ];
   modelResponseSignal = (): ModelResponseSignal => ({ method: "openbot/usage", precedesCalls: true });
   notify(): void {}
   respond(id: RequestId, result: unknown): void {
@@ -245,7 +301,11 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       for (const controller of thread.approvals.values()) controller.abort();
       thread.mcp.close();
     }
-    yield* providerCall(() => this.#handshake?.close());
+    yield* providerCall(() => this.#handshake?.close()).pipe(
+      Effect.ensuring(
+        Effect.forEach([...this.#threads.values()], ({ appRelays }) => closeAppRelays(appRelays), { discard: true }),
+      ),
+    );
     this.#diagnostics.flush();
     yield* providerCall(() => this.#events);
     yield* Scope.close(this.#scope, Exit.void);
@@ -269,6 +329,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     yield* this.#read("view/unsubscribe", { sessionId: id });
     this.#showBackgroundWork(thread, false, true);
     thread.mcp.close();
+    yield* closeAppRelays(thread.appRelays);
     this.#threads.delete(id);
     this.#turnContext.forget(id);
   });
@@ -280,6 +341,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     decoder: ResponseDecoder<T>,
     timeoutMs?: number,
   ): Effect.fn.Return<T, ProviderClientOperationError> {
+    if (method === "turn/start") this.#sentStarts.delete(getString(params, "threadId") ?? "");
     if (!this.#running) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const waitMs = timeoutMs ?? this.#options.requestTimeoutMs ?? 30_000;
     const dispatched = this.#dispatch(method, params, waitMs);
@@ -344,7 +406,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         return { marketplaces: [] };
       case "model/list": {
         const catalog = yield* this.#read("model/list", {}).pipe(
-          Effect.flatMap((value) => this.#decode(MuseModels, value)),
+          Effect.flatMap((value) => this.#decode(decodeMuseModels, value)),
         );
         if (catalog.providerId !== "meta")
           return yield* providerFailure(new Error(sourceText("error.provider.museUnexpectedProvider")));
@@ -399,6 +461,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           expectedTurnId: thread.turn.id,
           input: yield* musePrompt(params),
         });
+        if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(thread.id, params.input);
         return { turn: { id: thread.turn.id, status: "inProgress" }, turnId: thread.turn.id };
       }
       default:
@@ -406,8 +469,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     }
   });
 
-  readonly #decode = <A, I>(schema: Schema.Codec<A, I>, value: unknown) =>
-    Schema.decodeUnknownEffect(schema)(value).pipe(
+  readonly #decode = <A, E>(decode: (value: unknown) => Effect.Effect<A, E>, value: unknown) =>
+    decode(value).pipe(
       Effect.mapError((issue) =>
         providerFailure(new Error(sourceText("error.provider.museInvalidProtocol"), { cause: issue })),
       ),
@@ -418,21 +481,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return yield* providerFailure(new Error(sourceText("error.provider.museProfileUnsupported")));
     if (this.#host) return this.#host;
     if (!this.#starting) this.#starting = yield* Effect.forkDetach(this.#launch());
-    const host = yield* Fiber.join(this.#starting);
-    if (!host) return yield* providerFailure(new Error(sourceText("error.provider.museNotStarted")));
-    return host;
+    return yield* Fiber.join(this.#starting);
   });
 
   readonly #launch = Effect.fn("MuseAgentClient.launch")(function* (
     this: MuseAgentClient,
   ): Effect.fn.Return<SpawnedMspConnection, ProviderClientOperationError> {
     const handshake = yield* providerSync(() => {
-      const base = cliSpawnTarget(
-        this.#cli.executable,
-        this.#options.profileGeneration
-          ? ["serve", "--disable-shell", "--disable-write", "-c", "hooks={}", "-c", "managed_hooks_path=null"]
-          : ["serve", "--trust-workspace", "--disable-sandbox"],
-      );
+      const base = cliSpawnTarget(this.#cli.executable, ["serve", "--trust-workspace", "--disable-sandbox"]);
       const target = this.#options.confine?.(base) ?? base;
       if (target.windowsVerbatimArguments) throw new Error(sourceText("error.provider.museNativeWindows"));
       const environment: NodeJS.ProcessEnv = {
@@ -523,16 +579,68 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     });
   });
 
-  #redactionValues(): string[] {
-    const configs = this.#options.mcpServers?.() ?? [];
-    return withJsonForms([...this.#ownSecrets(), ...this.#mcpValues, ...mcpSecretValues(configs)]);
+  #redactionCache() {
+    const configs = this.#options.mcpServers?.() ?? EMPTY_MCP_SERVERS;
+    const secrets = this.#ownSecrets();
+    const kept = this.#keptRedaction;
+    if (
+      kept &&
+      kept.secretsSize === secrets.size &&
+      kept.mcpValuesSize === this.#mcpValues.size &&
+      isCurrentWatchedEnvironment(kept.environment) &&
+      (kept.configs === configs || sameMcpServerConfigList(kept.configs, configs))
+    ) {
+      kept.configs = configs;
+      return kept;
+    }
+    const next: {
+      configs: readonly McpServerConfig[];
+      environment: WatchedMcpEnvironment;
+      secretsSize: number;
+      mcpValuesSize: number;
+      secretValues: string[];
+      secretTextMask: MuseTextMask | null;
+      modelTextStreamMask: MuseTextMask | null;
+    } = {
+      configs,
+      environment: watchedMcpEnvironment(configs),
+      secretsSize: secrets.size,
+      mcpValuesSize: this.#mcpValues.size,
+      secretValues: maskedForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      secretTextMask: null,
+      modelTextStreamMask: null,
+    };
+    this.#keptRedaction = next;
+    return next;
   }
 
-  #modelTextValues(): string[] {
-    const configs = this.#options.mcpServers?.() ?? [];
-    const shown = mcpShownServerOrigins(configs);
+  #redactionValues(): string[] {
+    return this.#redactionCache().secretValues;
+  }
+
+  #secretStreamMask(): MuseTextMask {
+    const cache = this.#redactionCache();
+    if (cache.secretTextMask) return cache.secretTextMask;
+    const values = cache.secretValues;
+    cache.secretTextMask = {
+      holdBack: buildPrefixHoldBack(values),
+      text: (value) => this.#redact(value, values),
+    };
+    return cache.secretTextMask;
+  }
+
+  #modelTextStreamMask(): MuseTextMask {
+    const cache = this.#redactionCache();
+    if (cache.modelTextStreamMask) return cache.modelTextStreamMask;
+    const shown = mcpShownServerOrigins(cache.configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
+    const values = maskedForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
+    const mask = modelTextMask(values);
+    cache.modelTextStreamMask = {
+      holdBack: buildPrefixHoldBack(values),
+      text: (value) => mask.mask(value),
+    };
+    return cache.modelTextStreamMask;
   }
 
   #ownSecrets(): Set<string> {
@@ -627,6 +735,87 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     return thread;
   });
 
+  readonly #relayStdioApp = Effect.fn("MuseAgentClient.relayStdioApp")(function* (
+    this: MuseAgentClient,
+    app: StdioMcpApp,
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const folder = app.cwd || cwd;
+    yield* providerCall(() => access(folder));
+    const direct = cliSpawnTarget(app.command, app.args);
+    const target = yield* providerSync(() => this.#options.confine?.(direct) ?? null);
+    const { LANG, TMPDIR } = this.#options.env ?? process.env;
+    const relay = yield* startStdioMcpRelay({
+      command: target?.command ?? app.command,
+      args: target?.args ?? app.args,
+      cwd: folder,
+      advertisePageTool: app.name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
+      env: mcpStdioEnvironment({
+        ...(LANG ? { LANG } : {}),
+        ...(TMPDIR ? { TMPDIR } : {}),
+        ...cliPathEnvironment(this.#cli),
+        ...Object.fromEntries(app.env.map(({ name, value }) => [name, value])),
+      }),
+    }).pipe(
+      Effect.tap((started) => Effect.sync(() => relays.unshift(started.close().pipe(Effect.ignore)))),
+      Effect.uninterruptible,
+    );
+    const headers = [{ name: "Authorization", value: `Bearer ${relay.token}` }];
+    return { type: "http" as const, name: app.name, url: relay.url, headers };
+  });
+
+  readonly #relayApp = Effect.fn("MuseAgentClient.relayApp")(function* (
+    this: MuseAgentClient,
+    app: AcpMcpServer,
+    accepts: McpToolFilter["accepts"] | undefined,
+    ownsPageTool: boolean,
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const isHttp = "type" in app;
+    const target = isHttp ? app : yield* this.#relayStdioApp(app, cwd, relays);
+    if (!accepts && (!isHttp || !ownsPageTool)) return target;
+    const relay = yield* startMcpToolFilterRelay(target, accepts, { ownsPageTool: isHttp && ownsPageTool }).pipe(
+      Effect.tap(({ close }) => Effect.sync(() => relays.unshift(close))),
+      Effect.uninterruptible,
+    );
+    return relay.server;
+  });
+
+  readonly #relayApps = Effect.fn("MuseAgentClient.relayApps")(function* (
+    this: MuseAgentClient,
+    apps: readonly AcpMcpServer[],
+    filters: readonly McpToolFilter[],
+    unproxiedHttp: ReadonlySet<string>,
+    cwd: string,
+    relays: AppRelays,
+  ) {
+    const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
+    const failed = new Set<string>();
+    const relayed = yield* Effect.forEach(apps, (app) => {
+      const accepts = acceptsOf.get(app.name);
+      const ownsPageTool = "type" in app && unproxiedHttp.has(app.name);
+      const relayStdio =
+        !("type" in app) &&
+        (app.cwd !== undefined || (!this.#options.confine && app.name !== COMPUTER_USE_MCP_SERVER_NAME));
+      if (!accepts && !ownsPageTool && !relayStdio) return Effect.succeed([app]);
+      return this.#relayApp(app, accepts, ownsPageTool, cwd, relays).pipe(
+        Effect.map((server) => [server]),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.warn("Muse opens a chat without an app, because its relay did not start.", {
+              reason: this.#failureReason(error.cause),
+            });
+            failed.add(app.name);
+            return [];
+          }),
+        ),
+      );
+    });
+    return { apps: relayed.flat(), failed };
+  });
+
   readonly #openThread = Effect.fn("MuseAgentClient.openThread")(function* (
     this: MuseAgentClient,
     params: unknown,
@@ -635,13 +824,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const host = yield* this.#ensureHost();
     const id = resume ? yield* providerSync(() => requiredString(params, "threadId")) : host.connection.mintCommandId();
     const held = this.#threads.get(id);
-    if (held) {
+    const nextToolsKey = dynamicToolsKey(params);
+    if (held && (held.turn || nextToolsKey === null || nextToolsKey === held.dynamicToolsKey)) {
       held.instructions = getString(params, "developerInstructions") ?? held.instructions;
       this.#turnContext.set(id, params, true);
       return { thread: { id } };
     }
+    if (held) yield* this.releaseThread(id).pipe(Effect.ignore);
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
-    const tools = this.#options.profileGeneration ? [] : getArray(params, "dynamicTools").filter(isNamespace);
+    const tools = getArray(params, "dynamicTools").filter(isDynamicToolNamespace);
     const bridge = yield* this.#bridge
       .createSession(
         id,
@@ -659,26 +850,56 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
             ),
       )
       .pipe(toProviderClientOperationError);
+    const appRelays: AppRelays = [];
     const setup = Effect.gen({ self: this }, function* () {
-      const resolved = yield* usableMcpServers(
-        this.#options.profileGeneration ? [] : sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
+      const usable = yield* usableMcpServers(
+        sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
       ).pipe(toProviderClientOperationError);
+      const resolved = usable.map((server) =>
+        server.workingDirectory ? { ...server, workingDirectory: resolve(cwd, server.workingDirectory) } : server,
+      );
       for (const secret of mcpSecretValues(resolved.map((server) => server.config))) this.#mcpValues.add(secret);
       const allServerNames = resolved.map((server) => providerMcpServerName(server.config.name));
-      const offered = acpMcpServers(resolved, allServerNames);
+      const offered = acpMcpServers(
+        resolved,
+        allServerNames,
+        undefined,
+        this.#options.confine ? "confined" : "non-computer-use",
+      );
       const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
-      for (const server of [...handoff.servers, ...bridge.servers]) {
+      const unproxiedHttp = new Set(
+        resolved.flatMap((server) =>
+          server.error === undefined &&
+          server.config.transport === "http" &&
+          !server.proxied &&
+          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? [acpMcpServerName(server.config, allServerNames)]
+            : [],
+        ),
+      );
+      const { apps, failed } = yield* this.#relayApps(handoff.servers, handoff.filters, unproxiedHttp, cwd, appRelays);
+      const failedNames = new Set(
+        resolved.flatMap(({ config }) => (failed.has(acpMcpServerName(config, allServerNames)) ? [config.name] : [])),
+      );
+      for (const server of [...handoff.servers, ...apps, ...bridge.servers]) {
         for (const entry of "headers" in server ? server.headers : server.env) {
           if (!isInheritedProfileValue(entry.name, entry.value)) this.#mcpValues.add(entry.value);
         }
       }
-      this.#options.reportMcpDrops?.(this.provider, handoff.dropped);
+      this.#options.reportMcpDrops?.(
+        this.provider,
+        [
+          ...handoff.dropped.filter((drop) => !failedNames.has(drop.name)),
+          ...[...failedNames].map((name) => ({ name, reason: "failed_to_start" as const, detail: "" })),
+        ],
+        mcpSessionChat(sessionMcpScope(params)),
+      );
       const mcpServers = Object.fromEntries(
         [
-          ...handoff.servers.map((server) => ({ server, mode: "optional" })),
+          ...apps.map((server) => ({ server, mode: "optional" })),
           ...bridge.servers.map((server) => ({ server, mode: "required" })),
         ].map(({ server, mode }) => [
           server.name,
@@ -700,13 +921,27 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       );
       if (Object.keys(mcpServers).length && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
         return yield* providerFailure(new Error(sourceText("error.provider.museMcpRequired")));
+      const instructions = getString(params, "developerInstructions") ?? "";
+      const persisted = resume && !held ? readDeliveredTurnContext(params) : null;
+      const instructionsSent =
+        held !== undefined
+          ? held.instructionsSent
+          : persisted?.developerInstructions &&
+              instructions.length > 0 &&
+              persisted.developerInstructions === turnContextDigest(instructions)
+            ? instructions
+            : null;
+      const instructionsConfirmed = held !== undefined ? held.instructionsConfirmed : instructionsSent !== null;
       const thread: MuseThread = {
         id,
         cwd,
-        instructions: getString(params, "developerInstructions") ?? "",
-        instructionsSent: null,
+        instructions,
+        instructionsSent,
+        instructionsConfirmed,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
+        dynamicToolsKey: nextToolsKey,
         mcp: bridge,
+        appRelays,
         turn: null,
         approvals: new Map(),
         resolvedApprovals: new Set(),
@@ -742,7 +977,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
               ),
             )
           : open
-      ).pipe(Effect.flatMap((value) => this.#decode(MuseSession, value)));
+      ).pipe(Effect.flatMap((value) => this.#decode(decodeMuseSession, value)));
       if (response.session.sessionId !== id)
         return yield* providerFailure(new Error(sourceText("error.provider.museSessionMismatch")));
       this.#turnContext.set(id, params, resume);
@@ -754,7 +989,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         Effect.sync(() => {
           bridge.close();
           this.#threads.delete(id);
-        }),
+        }).pipe(Effect.andThen(closeAppRelays(appRelays))),
       ),
     );
   });
@@ -820,6 +1055,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     waitMs: number,
   ) {
     const child = new MuseAgentClient(this.#cli, this.#options, this.#schemaChecks);
+    child.#sentStarts = this.#sentStarts;
     child.on("notification", (event) => this.emit("notification", event));
     child.on("request", (event) => this.emit("request", event));
     child.on("diagnostic", (message, origin) => this.emit("diagnostic", message, origin));
@@ -871,9 +1107,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (sendInstructions) {
       input.unshift({ type: "text", text: thread.instructions });
       thread.instructionsSent = thread.instructions;
+      thread.instructionsConfirmed = false;
     }
     const workspaceRoots = compact ? [] : yield* museWorkspaceRoots([thread.cwd, ...thread.roots]);
+    if (this.#stopping) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const id = host.connection.mintCommandId();
+    this.#sentStarts.add(thread.id);
     thread.turn = { id, compact, items: new Map(), deltaPending: new Map(), summaryParts: new Map() };
     this.#emit("turn/started", { threadId: thread.id, turn: { id, status: "inProgress" } });
     const effort = getString(params, "effort");
@@ -933,28 +1172,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   }
 
   #itemTextMask(item: MuseItem): (field: string) => MuseTextMask {
-    return (field) => {
-      if (!isModelText(item, field)) {
-        const values = this.#redactionValues();
-        return { values, text: (value) => this.#redact(value, values) };
-      }
-      const values = this.#modelTextValues();
-      return { values, text: (value) => redactMcpModelText(value, values) };
-    };
+    return (field) => (isModelText(item, field) ? this.#modelTextStreamMask() : this.#secretStreamMask());
   }
 
   #streamDelta(turn: MuseTurn, itemId: string, field: string, delta: string, mask: MuseTextMask): string {
     const key = `${itemId}:${field}`;
     const text = mask.text((turn.deltaPending.get(key) ?? "") + delta);
-    let held = 0;
-    for (const secret of mask.values) {
-      for (let length = Math.min(secret.length - 1, text.length); length > held; length--) {
-        if (secret.startsWith(text.slice(-length))) {
-          held = length;
-          break;
-        }
-      }
-    }
+    const held = longestHeldPrefixLength(text, mask.holdBack);
     if (held) turn.deltaPending.set(key, text.slice(-held));
     else turn.deltaPending.delete(key);
     return text.slice(0, text.length - held);
@@ -997,7 +1221,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   ) {
     const listed = yield* Effect.result(
       this.#read("task/list", { sessionId: thread.id }).pipe(
-        Effect.flatMap((value) => this.#decode(MuseTaskList, value)),
+        Effect.flatMap((value) => this.#decode(decodeMuseTaskList, value)),
       ),
     );
     if (Result.isFailure(listed)) return;
@@ -1014,8 +1238,10 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const turn = thread.turn;
     if (!turn) return;
     thread.turn = null;
-    if (status === "failed" && !turn.compact) {
-      thread.instructionsSent = null;
+    if (status === "completed" && !turn.compact && thread.instructionsSent !== null)
+      thread.instructionsConfirmed = true;
+    else if (status === "failed" && !turn.compact) {
+      if (!thread.instructionsConfirmed) thread.instructionsSent = null;
       this.#turnContext.resend(thread.id);
     }
     for (const controller of thread.approvals.values()) controller.abort();
@@ -1049,7 +1275,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           cursor: after,
           direction: "forward",
           limit: 100,
-        }).pipe(Effect.flatMap((value) => this.#decode(MusePage, value)));
+        }).pipe(Effect.flatMap((value) => this.#decode(decodeMusePage, value)));
         for (const event of page.events) {
           const eventCursor = getString(event.params, "viewCursor");
           if (eventCursor === next) return;
@@ -1064,7 +1290,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return yield* providerFailure(new Error(sourceText("error.provider.museHistoryStalled")));
     }
     if (method === "approval/requested" || method === "approval/updated") {
-      const approval = yield* this.#decode(MuseApproval, params);
+      const approval = yield* this.#decode(decodeMuseApproval, params);
       const key = `${approval.approvalId}:${approval.currentRequirementId.sourceIndex}`;
       if (thread.approvals.has(key) || thread.resolvedApprovals.has(approval.approvalId)) return;
       for (const [previous, controller] of thread.approvals) {
@@ -1099,7 +1325,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return;
     }
     if (method === "userInput/requested") {
-      const input = yield* this.#decode(MuseUserInput, params);
+      const input = yield* this.#decode(decodeMuseUserInput, params);
       const key = `input:${input.userInputId}`;
       if (thread.approvals.has(key)) return;
       const controller = new AbortController();
@@ -1124,7 +1350,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return;
     }
     if (method === "item/started" || method === "item/updated" || method === "item/completed") {
-      const event = yield* this.#decode(Schema.Struct({ item: MuseItem }), params);
+      const event = yield* this.#decode(decodeMuseItemEvent, params);
       this.#publish(thread, event.item);
       if (event.item.kind === "subagent") noteSubagent(thread, event.item);
       if (
@@ -1135,7 +1361,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         yield* this.#checkBackgroundWork(thread);
       if (event.item.kind === "compaction" && event.item.status === "completed") {
         thread.instructionsSent = null;
+        thread.instructionsConfirmed = false;
         this.#turnContext.noteCompaction(thread.id);
+        this.#emit("openbot/turn-context-reset", { threadId: thread.id });
       }
       if (thread.turn?.compact && event.item.kind === "compaction" && event.item.status !== "inProgress")
         this.#finish(
@@ -1169,7 +1397,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return;
     }
     if (method === "session/tokenUsage") {
-      const usage = yield* this.#decode(MuseUsage, params);
+      const usage = yield* this.#decode(decodeMuseUsage, params);
       this.#emit("openbot/usage", {
         threadId: thread.id,
         turnId: usage.turnId,
@@ -1183,7 +1411,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return;
     }
     if (method === "turn/completed" && thread.turn && !thread.turn.compact) {
-      const terminal = yield* this.#decode(MuseTerminal, params);
+      const terminal = yield* this.#decode(decodeMuseTerminal, params);
       if (terminal.turnId !== thread.turn.id) return;
       const history = yield* this.#history(thread.id);
       for (const item of history) this.#publish(thread, item);
@@ -1215,18 +1443,16 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     approval: typeof MuseApproval.Type,
     signal: AbortSignal,
   ) {
-    const response = this.#options.profileGeneration
-      ? { decision: "decline" }
-      : yield* this.#requests.call(
-          "item/commandExecution/requestApproval",
-          {
-            threadId: thread.id,
-            turnId: thread.turn?.id,
-            command: approval.subject.command ?? null,
-            reason: approval.subject.path ?? approval.subject.kind,
-          },
-          signal,
-        );
+    const response = yield* this.#requests.call(
+      "item/commandExecution/requestApproval",
+      {
+        threadId: thread.id,
+        turnId: thread.turn?.id,
+        command: approval.subject.command ?? null,
+        reason: approval.subject.path ?? approval.subject.kind,
+      },
+      signal,
+    );
     const accept = getString(response, "decision") === "accept" || getString(response, "decision") === "approved";
     const choices = approval.availableChoices;
     const choice = accept
@@ -1285,7 +1511,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     terminals?: Map<string, string>,
   ): Effect.fn.Return<readonly MuseItem[], ProviderClientOperationError> {
     const result = yield* this.#read("session/read", { sessionId: id, excludeItems: false }).pipe(
-      Effect.flatMap((value) => this.#decode(MuseSession, value)),
+      Effect.flatMap((value) => this.#decode(decodeMuseSession, value)),
     );
     if (result.session.sessionId !== id)
       return yield* providerFailure(new Error(sourceText("error.provider.museHistoryOwner")));
@@ -1303,12 +1529,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         limit: 100,
         direction: "forward",
         ...(cursor ? { cursor } : {}),
-      }).pipe(Effect.flatMap((value) => this.#decode(MusePage, value)));
+      }).pipe(Effect.flatMap((value) => this.#decode(decodeMusePage, value)));
       for (const event of page.events) {
         if (getString(event.params, "sessionId") !== id)
           return yield* providerFailure(new Error(sourceText("error.provider.museHistoryMismatch")));
         if (terminals && event.method === "turn/completed") {
-          const terminal = yield* this.#decode(MuseTerminal, event.params);
+          const terminal = yield* this.#decode(decodeMuseTerminal, event.params);
           terminals.set(
             terminal.turnId,
             terminal.terminal === "completed"
@@ -1319,7 +1545,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           );
         }
         if (event.method === "item/started" || event.method === "item/updated" || event.method === "item/completed") {
-          const value = yield* this.#decode(Schema.Struct({ item: MuseItem }), event.params);
+          const value = yield* this.#decode(decodeMuseItemEvent, event.params);
           const previous = items.get(value.item.itemId);
           if (!previous || value.item.revision > previous.revision) items.set(value.item.itemId, value.item);
         }
@@ -1388,17 +1614,6 @@ const museWorkspaceRoots = Effect.fn("MuseAgentClient.workspaceRoots")(function*
   const roots = yield* Effect.forEach(paths, (path) => Effect.promise(() => realpath(path).catch(() => path)));
   return [...new Set(roots.map((root) => toNamespacedPath(root)))];
 });
-function isNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
-}
 function isToolResult(value: unknown): value is DynamicToolResult {
   return isRecord(value) && typeof value.success === "boolean" && Array.isArray(value.contentItems);
 }
@@ -1414,6 +1629,53 @@ function isModelText(item: MuseItem, field: string): boolean {
   return item.kind === "reasoning" && (field === "text" || field.startsWith("summary"));
 }
 
-function withJsonForms(values: readonly string[]): string[] {
-  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]).filter((value) => value.length >= 4);
+function maskedForms(values: readonly string[]): string[] {
+  return withJsonForms(values).filter((value) => value.length >= 4);
+}
+
+function buildPrefixHoldBack(values: readonly string[]): PrefixHoldBack {
+  if (values.length === 0) return EMPTY_PREFIX_HOLD_BACK;
+  const seen = new Set<string>();
+  const byFirstChar = new Map<number, string[]>();
+  let maxPrefixLength = 0;
+  for (let index = 0; index < values.length; index += 1) {
+    const secret = values[index];
+    if (!secret || secret.length < 2 || seen.has(secret)) continue;
+    seen.add(secret);
+    const prefixLimit = secret.length - 1;
+    if (prefixLimit > maxPrefixLength) maxPrefixLength = prefixLimit;
+    const code = secret.charCodeAt(0);
+    const list = byFirstChar.get(code);
+    if (list) list.push(secret);
+    else byFirstChar.set(code, [secret]);
+  }
+  if (maxPrefixLength === 0) return EMPTY_PREFIX_HOLD_BACK;
+  for (const list of byFirstChar.values()) {
+    if (list.length > 1) list.sort((left, right) => right.length - left.length);
+  }
+  return { maxPrefixLength, byFirstChar };
+}
+
+function longestHeldPrefixLength(text: string, holdBack: PrefixHoldBack): number {
+  const textLength = text.length;
+  if (textLength === 0 || holdBack.maxPrefixLength === 0) return 0;
+  const start = Math.max(0, textLength - holdBack.maxPrefixLength);
+  for (let pos = start; pos < textLength; pos += 1) {
+    const candidates = holdBack.byFirstChar.get(text.charCodeAt(pos));
+    if (!candidates) continue;
+    const length = textLength - pos;
+    for (let index = 0; index < candidates.length; index += 1) {
+      const secret = candidates[index];
+      if (!secret || secret.length <= length) break;
+      if (matchesPrefix(secret, text, pos, length)) return length;
+    }
+  }
+  return 0;
+}
+
+function matchesPrefix(secret: string, text: string, pos: number, length: number): boolean {
+  for (let index = 1; index < length; index += 1) {
+    if (secret.charCodeAt(index) !== text.charCodeAt(pos + index)) return false;
+  }
+  return true;
 }

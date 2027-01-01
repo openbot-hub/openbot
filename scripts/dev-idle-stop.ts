@@ -1,16 +1,19 @@
 import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import type { UsedDevApp } from "./dev-automation/dev-activity-file";
 
-const DEFAULT_IDLE_MINUTES = 60;
+const SMALL_MEMORY_BYTES = 16 * 1024 ** 3;
+const DEFAULT_IDLE_MINUTES = totalmem() <= SMALL_MEMORY_BYTES ? 20 : 60;
 const SHORTEST_IDLE_MINUTES = 5;
 const LONGEST_CHECK_INTERVAL_MS = 60_000;
 const CHECKS_PER_IDLE_PERIOD = 5;
 const LSOF_FOUND_NOTHING = 1;
 const WORKTREE_CHECK_INTERVAL_MS = 60_000;
 
-export function readDevIdleMinutes(value = process.env.OPENBOT_DEV_IDLE_MINUTES): number {
+export function readDevIdleMinutes(): number {
+  const value = process.env.OPENBOT_DEV_IDLE_MINUTES;
   if (value === undefined || value.trim() === "") return DEFAULT_IDLE_MINUTES;
   const minutes = Number(value);
   if (!Number.isFinite(minutes) || (minutes !== 0 && minutes < SHORTEST_IDLE_MINUTES)) {

@@ -6,7 +6,8 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const SECRET = "wp-secret-7f3a9c1e5b";
 
@@ -18,6 +19,10 @@ if (mode === "reason") {
   process.exit(1);
 }
 if (mode === "silent") process.exit(1);
+if (mode === "windows-ssh") {
+  if (!process.env.PROGRAMDATA && !process.env.ProgramData) process.exit(255);
+  (await import("node:fs")).writeFileSync(process.env.WRITTEN, JSON.stringify(process.env));
+}
 if (mode === "killed") process.kill(process.pid, "SIGKILL");
 if (mode === "stdout") {
   process.stdout.write("Loading config\\n");
@@ -39,6 +44,8 @@ if (mode === "ansi") {
 }
 const hangs = mode.startsWith("hang");
 if (mode === "hang") process.stderr.write('npm warn Unknown cli config "--y @infisical/mcp" (token ' + process.env.WP_TOKEN + ")\\n");
+if (mode.startsWith("hang-download")) process.stderr.write("Resolving dependencies\\n");
+if (mode === "hang-downloaded") process.stderr.write("Resolved, downloaded and extracted [175]\\nSaved lockfile\\n");
 if (mode === "long") {
   process.stderr.write("first line that is cut away\\n" + "x".repeat(5000) + "\\nlast line: missing WP_URL\\n");
   process.exit(1);
@@ -67,22 +74,17 @@ process.stdin.on("data", (chunk) => {
 `;
 
 function stdioConfig(path: string, mode: string): McpServerConfig {
-  return {
+  return mcpServerConfig({
     id: `exit-${mode}`,
     name: `exit_${mode}`,
     transport: "stdio",
-    enabled: true,
     command: process.execPath,
     args: [path],
     env: [
       { key: "MODE", value: mode },
       { key: "WP_TOKEN", value: SECRET },
     ],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "",
-    headers: [],
-  };
+  });
 }
 
 interface FakeDocker {
@@ -114,10 +116,48 @@ exec "${process.execPath}" "${server}"
   );
   await chmod(launcher, 0o755);
   const result = await runCauseEffect(
-    testMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
+    inspectMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
   );
-  assert.deepEqual(result, { toolCount: 1, error: null });
+  assert.deepEqual([result.toolCount, result.error], [1, null]);
   return (await readFile(written, "utf8")).trimEnd().split("\n");
+}
+
+const WINDOWS_SYSTEM_VARIABLES = {
+  COMSPEC: "C:\\Windows\\system32\\cmd.exe",
+  PATHEXT: ".COM;.EXE;.BAT;.CMD",
+  PROGRAMDATA: "C:\\ProgramData",
+  "PROGRAMFILES(X86)": "C:\\Program Files (x86)",
+  PROGRAMW6432: "C:\\Program Files",
+  WINDIR: "C:\\Windows",
+};
+
+const WINDOWS_PARENT_SECRET = "OPENBOT_E2E_PARENT_SECRET";
+
+async function windowsServerEnvironment(
+  directory: string,
+  server: string,
+  configured: McpServerConfig["env"] = [],
+): Promise<Record<string, string>> {
+  const written = join(directory, "windows-environment.json");
+  const config = stdioConfig(server, "windows-ssh");
+  const parent = { ...WINDOWS_SYSTEM_VARIABLES, [WINDOWS_PARENT_SECRET]: SECRET };
+  const before = Object.keys(parent).map((name) => [name, process.env[name]] as const);
+  const platform = process.platform;
+  Object.assign(process.env, parent);
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    const result = await runCauseEffect(
+      inspectMcpServer({ ...config, env: [...config.env, { key: "WRITTEN", value: written }, ...configured] }, 30_000),
+    );
+    assert.deepEqual([result.toolCount, result.error], [1, null]);
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  return JSON.parse(await readFile(written, "utf8"));
 }
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-mcp-exit-"));
@@ -125,7 +165,7 @@ try {
   const server = join(directory, "server.mjs");
   await writeFile(server, SERVER);
   const test = (mode: string, timeoutMs = 30_000) =>
-    runCauseEffect(testMcpServer(stdioConfig(server, mode), timeoutMs));
+    runCauseEffect(inspectMcpServer(stdioConfig(server, mode), timeoutMs));
 
   const reason = await test("reason");
   assert.equal(reason.toolCount, 0);
@@ -156,7 +196,7 @@ try {
   assert.equal(late.error, sourceText("error.backend.mcpServerExitedSilentlyWithCode", { code: "5" }));
 
   const banner = await test("banner");
-  assert.deepEqual(banner, { toolCount: 1, error: null });
+  assert.deepEqual([banner.toolCount, banner.error], [1, null]);
 
   const long = await test("long");
   assert.ok(long.error);
@@ -186,10 +226,17 @@ try {
   const hangSilent = await test("hang-silent", 3_000);
   assert.equal(hangSilent.error, sourceText("error.backend.mcpServerNoAnswer", { seconds: 3 }));
 
+  const hangDownload = await test("hang-download", 3_000);
+  assert.equal(hangDownload.error, sourceText("error.backend.mcpServerDownloadUnfinished", { seconds: 3 }));
+
+  const hangDownloaded = await test("hang-downloaded", 3_000);
+  assert.ok(hangDownloaded.error);
+  assert.deepEqual(matchingSourceKeys(hangDownloaded.error), ["error.backend.mcpServerNoAnswerWithOutput"]);
+
   const startedAt = Date.now();
   const slow = await test("slow");
   const slowMs = Date.now() - startedAt;
-  assert.deepEqual(slow, { toolCount: 1, error: null });
+  assert.deepEqual([slow.toolCount, slow.error], [1, null]);
 
   const containers: Record<string, string[]> = {};
   if (process.platform !== "win32") {
@@ -217,7 +264,17 @@ try {
     await withInit(0, "podman", ["run", "-i", "image"], script);
   }
 
+  const windows = await windowsServerEnvironment(directory, server);
+  for (const [name, value] of Object.entries(WINDOWS_SYSTEM_VARIABLES)) assert.equal(windows[name], value);
+  assert.ok(!(WINDOWS_PARENT_SECRET in windows), "other variables of OpenBot stay out of the server");
+  const windowsConfigured = await windowsServerEnvironment(directory, server, [
+    { key: "ProgramData", value: "D:\\ProgramData" },
+  ]);
+  assert.equal(windowsConfigured.ProgramData, "D:\\ProgramData");
+  assert.ok(!("PROGRAMDATA" in windowsConfigured), "a configured value replaces the one of the computer");
+
   const report = {
+    windows: Object.keys(WINDOWS_SYSTEM_VARIABLES).filter((name) => name in windows),
     reason: reason.error,
     silent: silent.error,
     killed: killed.error,
@@ -230,6 +287,8 @@ try {
     color: color.error,
     hang: hang.error,
     hangSilent: hangSilent.error,
+    hangDownload: hangDownload.error,
+    hangDownloaded: hangDownloaded.error,
     slow: { ...slow, ms: slowMs },
     containers,
   };

@@ -111,8 +111,13 @@ export function createAttachmentUploadStore() {
   };
 
   return {
+    move: (from: string, to: string) =>
+      setState((draft) => {
+        for (const upload of draft.uploads) if (upload.draftKey === from) upload.draftKey = to;
+      }),
     list: (key: string) => state.uploads.filter((upload) => upload.draftKey === key),
     get: find,
+    any: () => state.uploads.length > 0,
     pauseStallWatches,
     restartStallWatches() {
       pauseStallWatches();

@@ -1,3 +1,5 @@
+import { channelThreadTitle } from "@openbot/contracts/ipc";
+import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
 import { classifyFailure } from "@openbot/telemetry";
 import * as Crypto from "expo-crypto";
 import {
@@ -14,15 +16,18 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
 import { donateShareTarget } from "@/features/share/model/share-extension";
 import { supportLog } from "@/features/support/model/support-log";
-import { useVoiceCall, voiceCallRunsInBackground } from "@/features/voice/model/voice-call";
+import { useBackgroundDictationServerId } from "@/features/voice/model/dictation";
+import { backgroundCallServerId, useVoiceCall } from "@/features/voice/model/voice-call";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { useOwnsConnections } from "@/features/workspace/model/connection-owner";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { writeComposerDrafts } from "../model/composer-drafts";
 import type { OutboxMessage } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
 import {
@@ -47,6 +52,7 @@ function createAccountOutbox(scope: string | null): AccountOutbox {
   const workspace: AccountOutbox["workspace"] = { current: null };
   const store = new OutboxStore({
     storage: scope ? createOutboxFiles(scope) : null,
+    messageSaved: writeComposerDrafts,
     deliver: async (message, delivery) => {
       if (!workspace.current) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
       return deliverOutboxMessage(workspace.current(), message, delivery);
@@ -98,7 +104,6 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   const [{ store, workspace: current }] = useState(() =>
     accountOutbox(session ? `${session.apiUrl}:${session.user.id}` : null),
   );
-  current.current = readWorkspace;
   const onlineKey = useMobileWorkspaceSelector((workspace) =>
     workspace.servers
       .filter((server) => server.state === "online")
@@ -107,9 +112,9 @@ export function OutboxProvider({ children }: PropsWithChildren) {
       .join("\n"),
   );
   const foreground = useAppForeground();
-  const callServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open ? (state.request?.target.serverId ?? null) : null,
-  );
+  const ownsConnections = useOwnsConnections();
+  const dictationServerId = useBackgroundDictationServerId();
+  const callServerId = useVoiceCall(backgroundCallServerId) ?? dictationServerId;
   const online = useMemo(() => {
     if (!onlineKey) return NO_SERVERS;
     const servers = onlineKey.split("\n");
@@ -120,9 +125,16 @@ export function OutboxProvider({ children }: PropsWithChildren) {
     void store.load();
   }, [store]);
   useEffect(() => {
+    if (!ownsConnections) return;
+    current.current = readWorkspace;
     store.setOnline(online);
-  }, [store, online]);
-  useEffect(() => () => store.setOnline(NO_SERVERS), [store]);
+  }, [store, current, readWorkspace, ownsConnections, online]);
+  useEffect(
+    () => () => {
+      if (current.current === readWorkspace) store.setOnline(NO_SERVERS);
+    },
+    [store, current, readWorkspace],
+  );
   return <OutboxContext value={store}>{children}</OutboxContext>;
 }
 
@@ -179,6 +191,11 @@ async function deliverOutboxMessage(
     discard: (id) => channelStore.discard(target.serverId, id),
     send: async (ids) => {
       await delivery.beforeStore(true);
+      await channelStore.makeDraftThread(
+        target.serverId,
+        target.channelId,
+        channelThreadTitle(plainTaskTitle(message.text)),
+      );
       try {
         await channelStore.command(
           target.serverId,
