@@ -289,7 +289,7 @@ interface ShownTaskMessages {
 interface StartAttempt {
   readonly startedAt: number;
   readonly mcpServerWaitEnded: Deferred.Deferred<void>;
-  endToolWait?: () => void;
+  forgetToolWait?: (() => void) | undefined;
   ended: boolean;
 }
 
@@ -1275,10 +1275,7 @@ export class DrainScheduler {
     });
     const attempts = deliveryIds.flatMap((id) => this.#startAttempts.get(id) ?? []);
     if (attempts.length > 0) this.#mailbox.holdStopped(deliveryIds);
-    for (const attempt of attempts) {
-      Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
-      attempt.endToolWait?.();
-    }
+    for (const attempt of attempts) Deferred.doneUnsafe(attempt.mcpServerWaitEnded, Effect.void);
     return completions.length > 0 ? Effect.all(completions, { discard: true }) : undefined;
   }
 
@@ -1750,12 +1747,11 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
-      if (client.endToolWait && Deferred.isDoneUnsafe(attempt.mcpServerWaitEnded)) {
-        for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
-        this.#mailboxSync.emitQueue(agent.id);
-        return;
-      }
-      attempt.endToolWait = () => client.endToolWait?.(agent.id, execution?.threadId ?? agent.threadId);
+      attempt.forgetToolWait = client.endToolWaitWith?.(
+        agent.id,
+        execution?.threadId ?? agent.threadId,
+        attempt.mcpServerWaitEnded,
+      );
       if (taskThreadId) this.#conversation.registerTaskThread(agent.id, taskThreadId);
       const channelId = laneChannelId(laneId);
       if (channelDelivery && channelId !== null && execution)
@@ -2856,6 +2852,7 @@ export class DrainScheduler {
             attempt,
           );
           attempt.ended = true;
+          attempt.forgetToolWait?.();
           this.#hooks.startEnded(delivery.recipientAgentId, ids);
           if (unstarted.length > 0 && !this.#hooks.isStopping())
             yield* Effect.forkDetach(

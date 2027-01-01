@@ -843,12 +843,6 @@ interface RelayedMcpServers {
   byName: ReadonlyMap<string, StdioMcpRelay>;
 }
 
-interface ToolWait {
-  readonly agentId: string | null;
-  readonly threadId: string | null;
-  readonly ended: Deferred.Deferred<void>;
-}
-
 interface AcpThread {
   id: string;
   cwd: string;
@@ -1413,7 +1407,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #modelListSettled = false;
   #modelsFromNewerProcess = false;
   #openingAgainListsTools = true;
-  readonly #toolWaits = new Set<ToolWait>();
+  readonly #toolWaitEnds = new Map<string, Deferred.Deferred<void>>();
   #lastTurnStartedAt = 0;
   #signedIn = false;
   #withoutModelsReason: string | null = null;
@@ -3558,34 +3552,31 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
     resume: boolean,
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
-    const wait: ToolWait = {
-      agentId: mcpAgentParam(params),
-      threadId: toolWaitThreadParam(params),
-      ended: Deferred.makeUnsafe<void>(),
-    };
-    this.#toolWaits.add(wait);
+    const waitKey = toolWaitKey(mcpAgentParam(params), toolWaitThreadParam(params));
+    const ended = this.#toolWaitEnds.get(waitKey) ?? Deferred.makeUnsafe<void>();
     return this.#openThreadUntilModels(params, resume).pipe(
       Effect.catchIf(
         (failure) => failure.cause instanceof SessionToolsNotListedError,
         () => {
           const waits = this.#confirmsToolLists && this.#openingAgainListsTools && !readsHistory(params);
-          return this.#openThreadUntilTools(params, resume, wait, waits ? SESSION_TOOLS_RETRY_DELAYS_MS : [0]);
+          return this.#openThreadUntilTools(params, resume, ended, waits ? SESSION_TOOLS_RETRY_DELAYS_MS : [0]);
         },
       ),
-      Effect.ensuring(Effect.sync(() => this.#toolWaits.delete(wait))),
     );
   }
 
-  endToolWait(agentId: string, threadId: string | null): void {
-    for (const wait of this.#toolWaits)
-      if (wait.agentId === agentId && wait.threadId !== null && wait.threadId === threadId)
-        Deferred.doneUnsafe(wait.ended, Effect.void);
+  endToolWaitWith(agentId: string, threadId: string | null, ended: Deferred.Deferred<void>): () => void {
+    const key = toolWaitKey(agentId, threadId);
+    this.#toolWaitEnds.set(key, ended);
+    return () => {
+      if (this.#toolWaitEnds.get(key) === ended) this.#toolWaitEnds.delete(key);
+    };
   }
 
   #openThreadUntilTools(
     params: unknown,
     resume: boolean,
-    wait: ToolWait,
+    ended: Deferred.Deferred<void>,
     [delayMs = 0, ...laterDelaysMs]: readonly number[],
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
     logger.warn("An agent session opened without OpenBot's tools. The session opens again.", {
@@ -3593,21 +3584,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       delayMs,
       retriesLeft: laterDelaysMs.length,
     });
-    return Effect.interruptible(Deferred.await(wait.ended)).pipe(
+    return Effect.interruptible(Deferred.await(ended)).pipe(
       Effect.timeoutOption(delayMs),
       Effect.forkIn(this.#scope),
       Effect.flatMap(Fiber.await),
       Effect.andThen(
         Effect.suspend(() => {
           if (!this.running) return providerFailure(this.#notRunning());
-          if (Deferred.isDoneUnsafe(wait.ended))
+          if (Deferred.isDoneUnsafe(ended))
             return providerFailure(new ProviderToolsNotLoadedError(this.#toolsNotLoadedText));
           return this.#openThread(params, resume, laterDelaysMs.length > 0 ? "main" : "none", true);
         }),
       ),
       Effect.catchIf(
         (failure) => failure.cause instanceof SessionToolsNotListedError,
-        () => this.#openThreadUntilTools(params, resume, wait, laterDelaysMs),
+        () => this.#openThreadUntilTools(params, resume, ended, laterDelaysMs),
       ),
     );
   }
@@ -10571,6 +10562,10 @@ class SessionModelsNotLoadedError extends Error {
     super(message);
     this.name = "SessionModelsNotLoadedError";
   }
+}
+
+function toolWaitKey(agentId: string | null, threadId: string | null): string {
+  return JSON.stringify([agentId, threadId]);
 }
 
 function toolWaitThreadParam(params: unknown): string | null {

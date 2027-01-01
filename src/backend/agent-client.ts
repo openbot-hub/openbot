@@ -7,7 +7,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
+import type { Deferred, Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
 import type { CodexLeftOutTools } from "./codex-mcp-tools";
 import type { McpToolArguments } from "./mcp-probe";
@@ -177,7 +177,7 @@ export interface AgentClient {
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
-  endToolWait?(agentId: string, threadId: string | null): void;
+  endToolWaitWith?(agentId: string, threadId: string | null, ended: Deferred.Deferred<void>): () => void;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
