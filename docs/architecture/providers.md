@@ -2155,10 +2155,12 @@ When the user is signed in to an OpenCode account (a `credential` row for `openc
 the `opencode-go` provider from that account and ties it to the sign-in with `sourceConnection`. It
 hides a provider whose `sourceConnection` is not the active connection of its `integrationID`. So the
 plugin does not only change the `integrationID`: it adds the provider again with the same data and
-models and with no `sourceConnection`, and without the `x-org-id` header of the account, which names
-the workspace of the sign-in and not that of the saved key (#37284).
+models and with no `sourceConnection`, and without the `x-org-id` and `x-opencode-org-id` headers of the
+account, which name the workspace of the sign-in and not that of the saved key (#37284). The Console reads
+the first header. OpenCode Go reads the second one, and refuses a key of another workspace with HTTP 403
+`Workspace access denied` (#47100).
 `scripts/opencode-saved-go-key-e2e.ts` drives a real OpenCode (`OPENBOT_REAL_OPENCODE_PATH`), checked
-with 2.2.5, 2.4.5 and 2.6.7.
+with 2.2.5, 2.4.5, 2.6.7 and 2.7.0.
 
 With an account sign-in, OpenCode 2 reads the `opencode-go` provider from `/api/v2/config` of the account
 service. Each try has a limit of 5 s, and it stops after 4 tries, about 27 s. The result is only in the

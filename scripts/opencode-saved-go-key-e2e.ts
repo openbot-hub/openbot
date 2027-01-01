@@ -21,8 +21,10 @@ import { runTurn, startThread, stopClients, writeProviderReport } from "./provid
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-saved-go-key-e2e");
 const MODEL = "opencode-go/deepseek-v4.1-flash";
 const ACCEPTED_KEYS = new Set(["saved-key", "second-saved-key", "account-key", "sign-in-key", "renewed-key"]);
+const SIGN_IN_KEYS = new Set(["sign-in-key", "renewed-key"]);
 const ACCOUNT_SERVICE_PATH = "/account-service";
 const ACCOUNT_WORKSPACE = "sign-in-workspace";
+const WORKSPACE_HEADERS = ["x-org-id", "x-opencode-org-id"];
 const NUL = String.fromCharCode(0);
 const NUL_COMMAND_REQUEST = `Run the NUL${NUL} command.`;
 
@@ -98,7 +100,7 @@ const server = createServer(async (request, response) => {
               providers: {
                 "opencode-go": {
                   name: "OpenCode Go",
-                  headers: { "x-org-id": ACCOUNT_WORKSPACE },
+                  headers: Object.fromEntries(WORKSPACE_HEADERS.map((name) => [name, ACCOUNT_WORKSPACE])),
                   models: { "deepseek-v4.1-flash": {} },
                 },
               },
@@ -108,10 +110,15 @@ const server = createServer(async (request, response) => {
     );
     return;
   }
-  const workspaceHeader = request.headers["x-org-id"];
-  if (typeof workspaceHeader === "string") sentWorkspaces.push(workspaceHeader);
+  const workspaces = WORKSPACE_HEADERS.flatMap((name) => request.headers[name] ?? []);
+  sentWorkspaces.push(...workspaces);
   const key = (request.headers.authorization ?? "none").replace(/^Bearer /u, "");
   sentKeys.push(key);
+  if (workspaces.length > 0 && !SIGN_IN_KEYS.has(key)) {
+    response.writeHead(403, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: { type: "permission_error", message: "Workspace access denied" } }));
+    return;
+  }
   if (!ACCEPTED_KEYS.has(key)) {
     response.writeHead(401, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: { type: "AuthError", message: "This API key has expired." } }));
