@@ -107,6 +107,26 @@ systemctl() {
 "$7"
 `;
 
+const REMOVE_DBUS_X11_HARNESS = `
+source "$1"
+INSTALL=$2
+RESTORE=$3/restore
+EVENTS=$4
+installed_package() {
+  case "$1" in
+    dbus-x11) [ "\${E2E_DBUS_X11_INSTALLED:-0}" = 1 ] ;;
+    dbus-user-session) [ "\${E2E_DBUS_USER_SESSION_INSTALLED:-0}" = 1 ] ;;
+    *) return 1 ;;
+  esac
+}
+apt_busy() { [ "\${E2E_APT_BUSY:-0}" = 1 ]; }
+dpkg() {
+  echo "dpkg $*" >>"$EVENTS"
+  return "\${E2E_DPKG_STATUS:-0}"
+}
+remove_dbus_x11
+`;
+
 interface CrashRecovery {
   snapshot: string;
   markers: string[];
@@ -435,6 +455,58 @@ function tmpfsLimitsScenario(directory: string) {
   return { shm16: shm16.events, shm4: shm4.events, tmpFirst: tmpFirst.events, tmpSecond: tmpSecond.events };
 }
 
+function runRemoveDbusX11Step(
+  directory: string,
+  options: {
+    installed?: boolean;
+    userSessionInstalled?: boolean;
+    selfHosted?: boolean;
+    aptBusy?: boolean;
+    dpkgStatus?: number;
+  },
+): string[] {
+  const work = mkdtempSync(join(directory, "dbus-x11-"));
+  const install = join(work, "install");
+  const events = join(work, "events");
+  mkdirSync(join(install, "hosted"), { recursive: true });
+  writeFileSync(join(install, "hosted", "mode"), `${options.selfHosted ? "self" : "hosted"}\n`);
+  writeFileSync(events, "");
+  const result = spawnSync(
+    "bash",
+    ["-euo", "pipefail", "-c", REMOVE_DBUS_X11_HARNESS, "harness", HOSTED_UPDATE, install, work, events],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        E2E_DBUS_X11_INSTALLED: options.installed ? "1" : "0",
+        E2E_DBUS_USER_SESSION_INSTALLED: options.userSessionInstalled === false ? "0" : "1",
+        E2E_APT_BUSY: options.aptBusy ? "1" : "0",
+        E2E_DPKG_STATUS: String(options.dpkgStatus ?? 0),
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return readFileSync(events, "utf8").trim().split("\n").filter(Boolean);
+}
+
+function removeDbusX11Scenario(directory: string) {
+  const work = join(directory, "remove-dbus-x11");
+  mkdirSync(work, { recursive: true });
+  const hostedRemoved = runRemoveDbusX11Step(work, { installed: true });
+  assert.deepEqual(hostedRemoved, ["dpkg --remove dbus-x11"]);
+  const notInstalled = runRemoveDbusX11Step(work, { installed: false });
+  assert.deepEqual(notInstalled, []);
+  const withoutUserSession = runRemoveDbusX11Step(work, { installed: true, userSessionInstalled: false });
+  assert.deepEqual(withoutUserSession, []);
+  const selfHosted = runRemoveDbusX11Step(work, { installed: true, selfHosted: true });
+  assert.deepEqual(selfHosted, []);
+  const busy = runRemoveDbusX11Step(work, { installed: true, aptBusy: true });
+  assert.deepEqual(busy, []);
+  const dependencyRefused = runRemoveDbusX11Step(work, { installed: true, dpkgStatus: 1 });
+  assert.deepEqual(dependencyRefused, ["dpkg --remove dbus-x11"]);
+  return { hostedRemoved, notInstalled, withoutUserSession, selfHosted, busy, dependencyRefused };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
@@ -444,7 +516,17 @@ try {
   const packages = packagesScenario(directory);
   const memoryRules = memoryRulesScenario(directory);
   const tmpfsLimits = tmpfsLimitsScenario(directory);
-  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage, packages, memoryRules, tmpfsLimits };
+  const removeDbusX11 = removeDbusX11Scenario(directory);
+  const report = {
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    apply,
+    stage,
+    packages,
+    memoryRules,
+    tmpfsLimits,
+    removeDbusX11,
+  };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`Passed. Report: ${join(OUT, "report.json")}`);
 } finally {

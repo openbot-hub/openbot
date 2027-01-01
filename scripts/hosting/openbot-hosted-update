@@ -445,6 +445,7 @@ install_hosting() {
   install_pre_stop "$source" || echo "The boat pre-stop hook is not installed." >&2
   install_boat_ignore || echo "The boat ignore file is not installed." >&2
   remove_lazy_harnesses || echo "The install-on-first-run agent commands of boat are not removed." >&2
+  remove_dbus_x11 || echo "dbus-x11 is not removed." >&2
 }
 
 self_hosted() {
@@ -593,6 +594,13 @@ remove_lazy_harnesses() {
   done
 }
 
+remove_dbus_x11() {
+  if self_hosted || restoring || ! installed_package dbus-x11 || ! installed_package dbus-user-session || apt_busy; then
+    return 0
+  fi
+  dpkg --remove dbus-x11 >/dev/null 2>&1 || true
+}
+
 stage() {
   local requested=0 architecture manifest version path sha512 size staging current id
   if [ "${1:-}" = --requested ]; then requested=1; fi
@@ -724,6 +732,7 @@ trigger() {
     allow_sandbox_capabilities || echo "The AppArmor rule for the Claude sandbox is not installed." >&2
   fi
   (repair_packages "$source") || echo "The missing packages that OpenBot needs are not installed." >&2
+  remove_dbus_x11 || echo "dbus-x11 is not removed." >&2
   [ -e "$UNIT_DIRECTORY/openbot-update-request.path" ] || return 0
   systemctl restart --no-block openbot-update-request.path
 }

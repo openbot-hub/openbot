@@ -6,7 +6,7 @@ bzip2
 ca-certificates
 curl
 dbus
-dbus-x11
+dbus-user-session
 gnome-keyring
 iproute2
 libsecret-1-0

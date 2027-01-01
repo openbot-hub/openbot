@@ -11,6 +11,7 @@ import {
   parseCheckScriptStdout,
   ROUTINE_CHECK_SCRIPT_FOLDER,
   ROUTINE_CHECK_SCRIPT_PROMPT_CHARS,
+  routineCheckScriptEnvironment,
   routineCheckScriptLaunch,
   runRoutineCheckScript,
 } from "../src/backend/agent/routine-check-script";
@@ -266,9 +267,31 @@ async function skipWhenNothingIsNew(): Promise<CaseDetails> {
         `[ "$OPENBOT_AGENT_ID" = "${fixture.agentId}" ] || exit 4`,
         `[ -z "$${HOST_SECRET_NAME}" ] || exit 5`,
         `[ "$PWD" = "$(cd "${fixture.workspacePath}" && pwd -P)" ] || [ "$PWD" = "${fixture.workspacePath}" ] || exit 6`,
+        ...(process.platform === "linux" ? [`[ "$DBUS_SESSION_BUS_ADDRESS" = "disabled:" ] || exit 7`] : []),
         `echo '${SKIP_LINE}'`,
       ].join("\n"),
     );
+    const sampleRun = {
+      agent: {
+        id: fixture.agentId,
+        access: "full" as const,
+        additionalFolders: [],
+        excludedFolders: [],
+        workspacePath: fixture.workspacePath,
+      },
+      sharedRoot: fixture.store.sharedRoot,
+      checkScript: "feed-check.sh",
+      routineId: "routine-1",
+      scheduledFor: "2027-01-01T00:00:00.000Z",
+    };
+    const hostBusEnv = {
+      PATH: "/usr/bin:/bin",
+      HOME: "/home/user",
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/openbot/bus",
+    };
+    assert.equal(routineCheckScriptEnvironment(sampleRun, hostBusEnv, "linux").DBUS_SESSION_BUS_ADDRESS, "disabled:");
+    assert.equal(routineCheckScriptEnvironment(sampleRun, hostBusEnv, "darwin").DBUS_SESSION_BUS_ADDRESS, undefined);
+    assert.equal(routineCheckScriptEnvironment(sampleRun, hostBusEnv, "win32").DBUS_SESSION_BUS_ADDRESS, undefined);
     const routine = everyFiveMinutes(fixture, "feed-check.sh");
     assert.equal(routine.checkScript, "feed-check.sh", "The routine keeps the check script.");
     const run = await scheduledRun(fixture, routine);

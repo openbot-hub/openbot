@@ -36,7 +36,7 @@ const PACKAGES = [
   "systemd",
   "systemd-sysv",
   "dbus",
-  "dbus-x11",
+  "dbus-user-session",
   "gnome-keyring",
   "libsecret-1-0",
   "libsecret-tools",

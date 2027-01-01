@@ -264,15 +264,20 @@ function spawnTarget(run: RoutineCheckScriptRun, script: string): SpawnTarget | 
   }
 }
 
-function scriptEnvironment(run: RoutineCheckScriptRun): NodeJS.ProcessEnv {
+export function routineCheckScriptEnvironment(
+  run: RoutineCheckScriptRun,
+  source: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const name of PASSED_ENVIRONMENT) {
-    const value = process.env[name];
+    const value = source[name];
     if (value !== undefined) environment[name] = value;
   }
   return {
     ...environment,
     ...windowsPowerShellPathEnv(environment),
+    ...(platform === "linux" ? { DBUS_SESSION_BUS_ADDRESS: "disabled:" } : {}),
     OPENBOT_AGENT_ID: run.agent.id,
     OPENBOT_ROUTINE_ID: run.routineId,
     OPENBOT_ROUTINE_SCHEDULED_FOR: run.scheduledFor,
@@ -348,7 +353,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
     return failed;
   }
   yield* restoreRunPermission(run, script).pipe(Effect.ignore);
-  return yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
+  return yield* runTarget(target, run.agent.workspacePath, routineCheckScriptEnvironment(run)).pipe(
     Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
     Effect.catch((failure) =>
       Effect.sync((): RoutineCheckScriptResult => {
