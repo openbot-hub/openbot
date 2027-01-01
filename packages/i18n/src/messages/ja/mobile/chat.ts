@@ -308,6 +308,7 @@ export const messages = {
     "ElevenLabs から応答がありません。接続を確認してから、もう一度お試しください。",
   "mobile.chat.liveVoice.voiceServerFailed":
     "音声サーバーが返信を読み上げられませんでした。設定 > 音声 で確認してください。",
+  "mobile.chat.liveVoice.voiceServerCause": "音声サーバー：{reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "このサーバーは GPT Live Voice に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice を開始できませんでした。ミュートを解除して再試行してください。",

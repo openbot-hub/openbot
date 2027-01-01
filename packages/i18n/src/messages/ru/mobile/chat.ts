@@ -380,6 +380,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs не ответил. Проверьте подключение и попробуйте ещё раз.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Голосовой сервер не смог прочитать ответ. Проверьте его в разделе «Настройки > Голос».",
+  "mobile.chat.liveVoice.voiceServerCause": "Голосовой сервер: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Этот сервер не поддерживает GPT Live Voice. Обновите OpenBot на компьютере, где он работает.",
   "mobile.chat.liveVoice.gptFailed": "Не удалось запустить GPT Live Voice. Включите микрофон, чтобы повторить.",

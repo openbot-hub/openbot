@@ -417,6 +417,7 @@ export const messages = {
     "Služba ElevenLabs neodpověděla. Zkontrolujte připojení a zkuste to znovu.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Váš hlasový server nemohl odpověď přečíst. Zkontrolujte jej v Nastavení > Hlas.",
+  "mobile.chat.liveVoice.voiceServerCause": "Hlasový server: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Tento server nepodporuje živý hlas GPT. Aktualizujte OpenBot na počítači, kde běží.",
   "mobile.chat.liveVoice.gptFailed": "Živý hlas GPT se nepodařilo spustit. Zrušte ztlumení a zkuste to znovu.",

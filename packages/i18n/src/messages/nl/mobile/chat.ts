@@ -273,6 +273,7 @@ export const messages = {
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
   "mobile.chat.liveVoice.elevenLabsTimeout":
     "ElevenLabs antwoordde niet. Controleer je verbinding en probeer het opnieuw.",
+  "mobile.chat.liveVoice.voiceServerCause": "Spraakserver: {reason}",
   "mobile.chat.liveVoice.wordsKept":
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice kon niet starten",

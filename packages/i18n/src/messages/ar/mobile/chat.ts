@@ -402,6 +402,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "يحتاج ElevenLabs إلى اتصال بالشبكة.",
   "mobile.chat.liveVoice.elevenLabsTimeout": "لم يرد ElevenLabs. تحقّق من اتصالك، ثم حاول مرة أخرى.",
   "mobile.chat.liveVoice.voiceServerFailed": "تعذّر على خادم الصوت قراءة الرد. تحقّق منه في الإعدادات > الصوت.",
+  "mobile.chat.liveVoice.voiceServerCause": "خادم الصوت: {reason}",
   "mobile.chat.liveVoice.gptUnsupported": "هذا الخادم لا يدعم GPT Live Voice. حدّث OpenBot على الكمبيوتر الذي يشغّله.",
   "mobile.chat.liveVoice.gptFailed": "تعذّر بدء GPT Live Voice. ألغِ كتم الميكروفون للمحاولة مرة أخرى.",
   "mobile.chat.liveVoice.gptEnded": "توقّف GPT Live Voice. ألغِ كتم الميكروفون لبدئه مرة أخرى.",

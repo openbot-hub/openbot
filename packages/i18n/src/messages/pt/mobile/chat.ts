@@ -304,6 +304,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsTimeout": "A ElevenLabs não respondeu. Verifique sua conexão e tente de novo.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "O seu servidor de voz não conseguiu ler a resposta. Verifique-o em Definições > Voz.",
+  "mobile.chat.liveVoice.voiceServerCause": "Servidor de voz: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Este servidor não suporta o GPT Live Voice. Atualize o OpenBot no computador que o executa.",
   "mobile.chat.liveVoice.gptFailed":

@@ -295,6 +295,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs 需要网络连接。",
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs 没有响应。请检查网络连接，然后重试。",
   "mobile.chat.liveVoice.voiceServerFailed": "你的语音服务器无法朗读回复。请在“设置 > 语音”中检查。",
+  "mobile.chat.liveVoice.voiceServerCause": "语音服务器：{reason}",
   "mobile.chat.liveVoice.gptUnsupported": "此服务器不支持 GPT Live Voice。请在运行它的电脑上更新 OpenBot。",
   "mobile.chat.liveVoice.gptFailed": "无法启动 GPT Live Voice。取消静音以重试。",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice 已停止。取消静音以重新开始。",
