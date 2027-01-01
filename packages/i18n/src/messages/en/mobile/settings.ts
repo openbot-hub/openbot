@@ -564,6 +564,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.pause.title": "Pause before sending",
   "mobile.settings.voice.pause.label": "Wait after you stop speaking",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
+  "mobile.settings.voice.pause.sooner": "At {pause}, OpenBot can send a finished sentence sooner.",
   "mobile.settings.voice.interruptions.title": "Interrupt by speaking",
   "mobile.settings.voice.conversation": "Conversation",
   "mobile.settings.voice.languages.title": "Preferred languages",

@@ -416,6 +416,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Pauze voor verzenden",
   "mobile.settings.voice.pause.label": "Wachten nadat je stopt met praten",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
+  "mobile.settings.voice.pause.sooner": "Bij {pause} kan OpenBot een afgeronde zin eerder verzenden.",
   "mobile.settings.voice.interruptions.title": "Onderbreken door te praten",
   "mobile.settings.voice.conversation": "Gesprek",
   "mobile.settings.voice.languages.title": "Voorkeurstalen",

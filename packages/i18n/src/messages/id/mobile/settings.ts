@@ -550,6 +550,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Jeda sebelum mengirim",
   "mobile.settings.voice.pause.label": "Waktu tunggu setelah Anda berhenti berbicara",
   "mobile.settings.voice.pause.seconds": "{seconds} dtk",
+  "mobile.settings.voice.pause.sooner": "Pada {pause}, OpenBot dapat mengirim kalimat yang sudah selesai lebih cepat.",
   "mobile.settings.voice.interruptions.title": "Sela dengan berbicara",
   "mobile.settings.voice.conversation": "Percakapan",
   "mobile.settings.voice.languages.title": "Bahasa pilihan",

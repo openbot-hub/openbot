@@ -506,6 +506,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Пауза перед отправкой",
   "mobile.settings.voice.pause.label": "Ждать, когда вы замолчите",
   "mobile.settings.voice.pause.seconds": "{seconds} с",
+  "mobile.settings.voice.pause.sooner": "При значении {pause} OpenBot может отправить законченную фразу раньше.",
   "mobile.settings.voice.interruptions.title": "Прерывать голосом",
   "mobile.settings.voice.conversation": "Разговор",
   "mobile.settings.voice.languages.title": "Предпочтительные языки",

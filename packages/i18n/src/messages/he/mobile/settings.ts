@@ -473,6 +473,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "השהיה לפני שליחה",
   "mobile.settings.voice.pause.label": "המתנה אחרי שמפסיקים לדבר",
   "mobile.settings.voice.pause.seconds": "{seconds} שנ'",
+  "mobile.settings.voice.pause.sooner": "עם {pause}, OpenBot יכול לשלוח משפט שהסתיים מוקדם יותר.",
   "mobile.settings.voice.interruptions.title": "הפסקה באמצעות דיבור",
   "mobile.settings.voice.conversation": "שיחה",
   "mobile.settings.voice.languages.title": "שפות מועדפות",

@@ -50,7 +50,7 @@ import {
   useCarVoiceProfile,
   useVoiceProfile,
 } from "@/features/voice/model/voice-profile";
-import { useVoiceSettings } from "@/features/voice/model/voice-settings";
+import { DEFAULT_TURN_PAUSE_MS, useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { useWatchAudio } from "@/features/voice/model/watch-audio";
 import { subscribeSpokenReplies } from "@/features/workspace/model/spoken-reply-events";
 import { haptics } from "@/shared/lib/haptics";
@@ -58,7 +58,6 @@ import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isIOS } from "@/shared/lib/platform";
 import { currentText } from "@/shared/lib/text";
 import {
-  finishedTurnPause,
   type LiveConversationPhase,
   liveReplyTurn,
   RECOGNIZER_TURN_PAUSE_MS,
@@ -521,16 +520,14 @@ function createController({
 
   function mayEndEarly(text: string): boolean {
     const { channel, agentName } = input();
-    return !channel && soundsFinished(text) && !voiceCallEnding(text, agentName);
+    if (channel || turnEndSilence() !== DEFAULT_TURN_PAUSE_MS) return false;
+    return soundsFinished(text) && !voiceCallEnding(text, agentName);
   }
 
   function endsEarly(quietMs: number, now: number): boolean {
     if (!mayEndEarly(heard)) return false;
-    const pause = turnEndSilence();
-    if (heardSettled !== undefined) return heardSettled && quietMs >= finishedTurnPause(pause, SETTLED_TURN_PAUSE_MS);
-    return (
-      quietMs >= finishedTurnPause(pause, STREAMED_TURN_PAUSE_MS) && now - heardChangedAt >= STREAMED_TEXT_STABLE_MS
-    );
+    if (heardSettled !== undefined) return heardSettled && quietMs >= SETTLED_TURN_PAUSE_MS;
+    return quietMs >= STREAMED_TURN_PAUSE_MS && now - heardChangedAt >= STREAMED_TEXT_STABLE_MS;
   }
 
   function checkTurnEnd(now: number): void {
@@ -548,7 +545,7 @@ function createController({
 
   function checkTurnEndAfter(quietMs: number): void {
     if (pauseTimer) clearTimeout(pauseTimer);
-    const wait = finishedTurnPause(turnEndSilence(), SETTLED_TURN_PAUSE_MS) - quietMs;
+    const wait = SETTLED_TURN_PAUSE_MS - quietMs;
     pauseTimer = setTimeout(() => checkTurnEnd(performance.now()), Math.max(0, Math.ceil(wait)));
   }
 
@@ -659,7 +656,6 @@ function createController({
     if (pauseTimer) clearTimeout(pauseTimer);
     pauseTimer = null;
     if (!text.trim()) return;
-    const pause = turnEndSilence();
     const early = mayEndEarly(text);
     const heardWordsAt = performance.now();
     pauseTimer = setTimeout(
@@ -667,7 +663,7 @@ function createController({
         if (early) endTurnEarly(heardWordsAt);
         else endTurn();
       },
-      early ? finishedTurnPause(pause, RECOGNIZER_TURN_PAUSE_MS) : pause,
+      early ? RECOGNIZER_TURN_PAUSE_MS : turnEndSilence(),
     );
   }
 

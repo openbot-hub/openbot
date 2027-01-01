@@ -53,7 +53,13 @@ import {
   useCarVoiceProfile,
   useVoiceProfile,
 } from "../model/voice-profile";
-import { saveVoiceSettings, TURN_PAUSE_LIMITS, turnPauseMs, useVoiceSettings } from "../model/voice-settings";
+import {
+  DEFAULT_TURN_PAUSE_MS,
+  saveVoiceSettings,
+  TURN_PAUSE_LIMITS,
+  turnPauseMs,
+  useVoiceSettings,
+} from "../model/voice-settings";
 import { languageListText } from "./voice-languages-screen";
 
 export function supertonicVoiceLabel(voice: SpeechVoice, t: MobileTranslate): string {
@@ -149,6 +155,11 @@ function ConversationSection({ onError }: { onError: (message: string, cause: un
             void saveVoiceSettings({ turnPauseMs: next }).catch(failed);
           }}
         />
+        <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+          {t("mobile.settings.voice.pause.sooner", {
+            pause: t("mobile.settings.voice.pause.seconds", { seconds: format.number(DEFAULT_TURN_PAUSE_MS / 1_000) }),
+          })}
+        </Typography.Paragraph>
       </View>
       {showsInterruptions ? (
         <SettingsRow>

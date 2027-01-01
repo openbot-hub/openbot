@@ -618,6 +618,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Pauza před odesláním",
   "mobile.settings.voice.pause.label": "Počkat poté, co domluvíte",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
+  "mobile.settings.voice.pause.sooner": "Při {pause} může OpenBot dokončenou větu odeslat dříve.",
   "mobile.settings.voice.interruptions.title": "Přerušit mluvením",
   "mobile.settings.voice.conversation": "Konverzace",
   "mobile.settings.voice.languages.title": "Preferované jazyky",
