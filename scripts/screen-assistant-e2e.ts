@@ -1236,6 +1236,52 @@ async function checkTiledWindow() {
   fixedFrame = frameBefore;
 }
 
+async function checkMacMenuBar() {
+  const platform = process.platform;
+  const save = { kind: "menu", path: ["File", "Save"] };
+  const onMenuBar = actions("Open the File menu", { kind: "click", x: 124, y: 12 });
+  const hint = /If you wanted a menu bar command of Sketch, do not click it: (focus that app in one step, then )?use/u;
+  try {
+    for (const [system, below] of [
+      ["darwin", false],
+      ["darwin", true],
+      ["linux", false],
+    ] as const) {
+      Object.defineProperty(process, "platform", { value: system });
+      besideFront = below;
+      const start = received.length;
+      const asked = requests.length;
+      const saved = await turn("Save the sketch from the File menu.", onMenuBar, actions("Save the sketch", save));
+      assert.equal(saved.error, null);
+      assert.deepEqual(
+        received.slice(start).map(({ name, args }) => [name, args.window_id, args.path]),
+        [...(below ? [["bring_to_front", 103, undefined]] : []), ["invoke_menu", 42, ["File", "Save"]]],
+      );
+      const [first, second] = requests.slice(asked);
+      assert.equal(first?.includes("A click on the menu bar does not work."), system === "darwin");
+      const shown = hint.exec(second ?? "");
+      assert.equal(Boolean(shown), system === "darwin");
+      assert.equal(Boolean(shown?.[1]), below);
+    }
+    Object.defineProperty(process, "platform", { value: "darwin" });
+    besideFront = false;
+    const start = received.length;
+    const shutDown = { kind: "menu", path: ["Apple", "Shut Down…"] };
+    const held = await turn("Shut down my Mac.", actions("Choose the command in the Apple menu", shutDown));
+    assert.ok(held.confirmation);
+    assert.equal(received.length, start);
+    assistant.command({ kind: "dismiss", requestId: held.confirmation.requestId });
+    assert.equal(latest().confirmation, null);
+    assert.equal(received.length, start);
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+    besideFront = false;
+  }
+  checked(
+    "On Mac, a click on the menu bar sends no input. Glide names the menu action, which then runs the command. A command of the Apple menu needs approval.",
+  );
+}
+
 async function checkWindowSafety() {
   let before = received.length;
   const front = await run(desktop.front());
@@ -1254,6 +1300,7 @@ async function checkWindowSafety() {
   switched = false;
   checked("A user can work in a separate tile. A different window blocks stale input.");
   await checkTiledWindow();
+  await checkMacMenuBar();
   before = received.length;
   popoverInFront = true;
   const bothButtons = actions(
