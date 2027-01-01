@@ -94,7 +94,8 @@ export async function readDashboardPageHtmlFile(workspacePath: string, htmlFile:
     }
     let text: string;
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, total));
+      // Preserve a leading UTF-8 BOM so the string matches the file's characters (and byte digest).
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, total));
     } catch {
       throw new DashboardPageFileError("invalid-utf8");
     }

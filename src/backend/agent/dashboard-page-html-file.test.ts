@@ -116,6 +116,31 @@ describe("dashboard page htmlFile input", () => {
     expect(pages.snapshot.pages[0]?.html).toBe(html);
   });
 
+  it("preserves a leading UTF-8 BOM so htmlSha256 matches the file bytes", async () => {
+    const { agent } = await workspace();
+    const bytes = Buffer.from("\uFEFF<html>bom</html>", "utf8");
+    await writeFile(join(agent, "renders", "bom.html"), bytes);
+    expect(await readDashboardPageHtmlFile(agent, "renders/bom.html")).toBe(bytes.toString("utf8"));
+    const pages = new MemoryPages();
+    const write = await Effect.runPromise(
+      runDashboardPageTool(
+        pages,
+        "agent-1",
+        {
+          action: "write",
+          title: "BOM",
+          htmlFile: "renders/bom.html",
+          htmlSha256: createHash("sha256").update(bytes).digest("hex"),
+        },
+        [],
+        () => "page-1",
+        { workspacePath: agent },
+      ),
+    );
+    expect(write.success).toBe(true);
+    expect(pages.snapshot.pages[0]?.html).toBe(bytes.toString("utf8"));
+  });
+
   it("uses htmlFile with ifRevision: refuses a stale token, accepts a matching token, and advances on identical bytes", async () => {
     const { agent } = await workspace();
     const first = "<html><body>one</body></html>";
