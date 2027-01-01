@@ -2592,4 +2592,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion 작업",
   "marketplace.notion.webhook.routineInstruction":
     "Notion 웹훅 이벤트가 도착했습니다. Notion 도구로 해당 페이지나 댓글 스레드를 가져와 도움 요청이나 할당된 작업인지 확인하고 답변하거나 페이지를 업데이트하세요. 조치가 필요 없으면 [[no-update]]로 답하세요.",
+  "marketplace.plugin.lemongraph.tagline": "일일 계획, 작업 및 에이전트 수신함",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph는 우선순위가 정리된 오늘의 계획, 전체 작업 컨텍스트, 그리고 작업 인계와 진행 상황 보고를 위한 영구 에이전트 수신함을 제공합니다. 각 사용자는 브라우저에서 자신의 Lemongraph 계정에 로그인합니다. 에이전트는 읽기 및 쓰기 권한을 얻어 작업을 생성·수정·할당·완료하고, 진행 상황을 게시하며, 대기 중인 제안을 승인하고, 호출 채널을 설정할 수 있습니다.",
+  "marketplace.plugin.lemongraph.app":
+    "브라우저 로그인을 지원하는 Lemongraph MCP 서버를 통한 일일 계획, 작업 컨텍스트 및 에이전트 수신함.",
+  "marketplace.plugin.lemongraph.prompt.today": "오늘 Lemongraph에서 무엇에 집중해야 할까요?",
+  "marketplace.plugin.lemongraph.prompt.inbox": "Lemongraph 수신함을 확인하고 다음에 할당된 작업을 시작해 주세요.",
+  "marketplace.plugin.lemongraph.prompt.capture": "이 실행 항목들을 Lemongraph에 추가해 주세요.",
 } as const satisfies PartialTranslation<typeof source>;

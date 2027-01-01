@@ -2930,4 +2930,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Tugas Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Peristiwa webhook Notion diterima. Gunakan alat Notion untuk mengambil halaman atau utas komentar terkait, periksa apakah ada permintaan bantuan atau tugas, lalu balas atau perbarui halaman. Jika tidak perlu tindakan, jawab [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "Rencana harian, tugas, dan kotak masuk agen",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph memberi agen rencana harian berprioritas, konteks tugas lengkap, dan kotak masuk agen yang persisten untuk menyerahkan tugas dan pembaruan progres. Setiap pengguna masuk ke akun Lemongraph masing-masing melalui browser. Agen mendapatkan akses baca dan tulis: mereka dapat membuat, mengedit, menugaskan, dan menyelesaikan tugas, mengirim pembaruan, menyetujui saran yang tertunda, serta mengatur kanal pemicu.",
+  "marketplace.plugin.lemongraph.app":
+    "Rencana harian, konteks tugas, dan kotak masuk agen melalui server MCP Lemongraph dengan masuk lewat browser.",
+  "marketplace.plugin.lemongraph.prompt.today": "Apa yang sebaiknya saya fokuskan di Lemongraph hari ini?",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Periksa kotak masuk Lemongraph saya dan mulai tugas berikutnya yang ditugaskan.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Tambahkan item tindakan ini ke Lemongraph.",
 } as const satisfies PartialTranslation<typeof source>;

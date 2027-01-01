@@ -3039,4 +3039,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion-Aufgaben",
   "marketplace.notion.webhook.routineInstruction":
     "Ein Notion-Webhook-Ereignis ist eingetroffen. Lade die Seite oder den Kommentarthread mit deinen Notion-Tools, prüfe ob Hilfe oder eine Aufgabe gefragt ist, und antworte oder aktualisiere die Seite. Falls nichts zu tun ist, antworte [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "Tagesplan, Aufgaben und Agenten-Posteingang",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph gibt Agenten deinen priorisierten Tagesplan, den vollständigen Aufgabenkontext und einen dauerhaften Agenten-Posteingang zum Übergeben von Aufgaben und Fortschrittsmeldungen. Jede Person meldet sich über den Browser beim eigenen Lemongraph-Konto an. Agenten erhalten Lese- und Schreibzugriff: Sie können Aufgaben erstellen, bearbeiten, zuweisen und abschließen, Updates senden, offene Vorschläge genehmigen und Weckkanäle einrichten.",
+  "marketplace.plugin.lemongraph.app":
+    "Tagesplan, Aufgabenkontext und Agenten-Posteingang über den MCP-Server von Lemongraph mit Anmeldung im Browser.",
+  "marketplace.plugin.lemongraph.prompt.today": "Worauf sollte ich mich heute in Lemongraph konzentrieren?",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Prüfe meinen Lemongraph-Posteingang und starte die nächste zugewiesene Aufgabe.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Füge diese Aufgaben zu Lemongraph hinzu.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -2777,4 +2777,12 @@ export const messages = defineMessages("marketplace", {
   "marketplace.notion.webhook.routineTasksName": "Notion tasks",
   "marketplace.notion.webhook.routineInstruction":
     "A Notion webhook event arrived. Use your Notion tools to fetch the referenced page or comment thread, check whether you were asked to help or assigned a task, and reply on the page or update it. If no action is needed, answer [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "Daily plan, tasks and agent inbox",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions, and configure wakeup channels.",
+  "marketplace.plugin.lemongraph.app":
+    "Daily plan, task context, and agent inbox, over Lemongraph's MCP server with browser sign-in.",
+  "marketplace.plugin.lemongraph.prompt.today": "What should I focus on in Lemongraph today?",
+  "marketplace.plugin.lemongraph.prompt.inbox": "Check my Lemongraph inbox and start the next assigned task.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Add these action items to Lemongraph.",
 });

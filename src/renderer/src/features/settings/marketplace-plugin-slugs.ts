@@ -7,6 +7,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "atlassian",
   "todoist",
   "ticktick",
+  "lemongraph",
   "trello",
   "gmail",
   "google-calendar",

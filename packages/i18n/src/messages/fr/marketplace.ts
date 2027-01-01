@@ -3085,4 +3085,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Tâches Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Un événement webhook Notion est arrivé. Utilisez vos outils Notion pour lire la page ou le fil de commentaires, vérifier si une aide ou tâche vous est demandée, et répondre ou mettre à jour la page. Si aucune action n'est requise, répondez [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "Plan du jour, tâches et boîte de réception des agents",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph donne aux agents votre plan quotidien priorisé, le contexte complet des tâches et une boîte de réception durable pour transmettre des tâches et des comptes rendus d'avancement. Chaque utilisateur se connecte à son propre compte Lemongraph dans le navigateur. Les agents disposent d'un accès en lecture et en écriture : ils peuvent créer, modifier, attribuer et terminer des tâches, publier des mises à jour, approuver les suggestions en attente et configurer les canaux de réveil.",
+  "marketplace.plugin.lemongraph.app":
+    "Plan du jour, contexte des tâches et boîte de réception des agents via le serveur MCP de Lemongraph avec connexion dans le navigateur.",
+  "marketplace.plugin.lemongraph.prompt.today": "Sur quoi dois-je me concentrer dans Lemongraph aujourd'hui ?",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Vérifie ma boîte de réception Lemongraph et commence la prochaine tâche assignée.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Ajoute ces actions à Lemongraph.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -78,6 +78,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
     "dart",
     "dida365",
     "eden",
+    "lemongraph",
     "linear",
     "localmcp",
     "monday",

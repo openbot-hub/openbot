@@ -2929,4 +2929,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notionタスク",
   "marketplace.notion.webhook.routineInstruction":
     "NotionのWebhookイベントが届きました。Notionツールで対象ページやコメントを取得し、対応や割り当てタスクがあるか確認して返信または更新してください。不要な場合は [[no-update]] と返答してください。",
+  "marketplace.plugin.lemongraph.tagline": "今日の予定、タスク、エージェント受信箱",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph は、優先順位付きの今日の計画、タスクの詳細なコンテキスト、タスクの引き継ぎや進捗報告のための永続的なエージェント受信箱を提供します。各ユーザーはブラウザーから自分の Lemongraph アカウントにサインインします。エージェントには読み取りおよび書き込み権限が付与され、タスクの作成・編集・割り当て・完了、進捗投稿、保留中の提案の承認、ウェイクアップチャネルの設定を行えます。",
+  "marketplace.plugin.lemongraph.app":
+    "ブラウザーサインイン対応の Lemongraph MCP サーバー経由で、今日の計画・タスクコンテキスト・エージェント受信箱を利用。",
+  "marketplace.plugin.lemongraph.prompt.today": "今日 Lemongraph で集中すべきタスクは何ですか？",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Lemongraph の受信箱を確認して、次に割り当てられたタスクを始めてください。",
+  "marketplace.plugin.lemongraph.prompt.capture": "これらのアクションアイテムを Lemongraph に追加してください。",
 } as const satisfies PartialTranslation<typeof source>;
