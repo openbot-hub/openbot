@@ -28,12 +28,23 @@ const FRONT_TIME_REPORT = "input interrupted: borrowed focus expired";
 const FRONT_TIME_LEAD =
   "The calls before the failed one took effect, so do not run this whole step list again. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call. Without bring_to_front, one call can keep a window in front only for 2 seconds in total, and for 250 ms without input. The driver stopped for this reason. Only if you may not bring the window to the front, or that is refused, send each missing action in its own call.";
 
+const FOCUS_LEFT_REPORT = "foreground_unavailable: focus left the guarded window";
+
+const FOCUS_LEFT_LEAD =
+  "The driver refused this input, because it could not confirm that the window is active and has the keyboard focus. In run_steps, the steps before it did run, so do not run the whole step list again. Call get_window_state for the same window and see what is still missing. Call bring_to_front with the same pid and window_id, then send only the first missing action again, one time. Only if the same refusal comes back, stop input that names this window: this desktop cannot confirm the active window. Then use desktop input for it, with each action in its own call and not in run_steps. Call get_desktop_state. If the control is visible there and no other window covers it, call click with scope desktop and its x,y from that picture, and no pid, window_id or element_token. To type, click the field in the same way first, check in a new picture that this field has the focus, then call type_text with scope desktop and no pid or window_id. Look at the result after each action. If something covers the control, or desktop input is refused too, tell the user what stops you.";
+
 const LAUNCH_TOOL = "launch_app";
 const UNFINISHED_LAUNCH =
   /Launch of "[^\n]*" timed out after \d+s — the target likely has no registered handler|the standard-user launch helper did not finish within \d+s/u;
+const UNREPORTED_LAUNCH = /the standard-user launch helper exited with code 0x[\da-f]+ without a result/u;
 
-const UNFINISHED_LAUNCH_LEAD =
-  "The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. The driver only stopped waiting for Windows, so its message does not prove that the launch failed or was aborted, and the cause that it gives is a guess. If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.";
+const STOPPED_WAITING =
+  "The driver only stopped waiting for Windows, so its message does not prove that the launch failed or was aborted, and the cause that it gives is a guess.";
+const LOST_LAUNCH_REPORT =
+  "The part of the driver that opens the app ended without a report, so its message does not prove that the launch failed. The driver also does not know that it opened the app, so kill_app can refuse to close it: then close the app in its own window, or ask the user to close it.";
+
+const unknownLaunchLead = (reason: string) =>
+  `The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. ${reason} If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.`;
 
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
@@ -109,6 +120,8 @@ export function rewriteCallAnswer(
     withUnconfirmedTyping(parsed.result) ??
     withStoppedInputLead(parsed.result, tool, MENU_STOPPED_REPORT, MENU_STOPPED_LEAD) ??
     withStoppedInputLead(parsed.result, tool, FRONT_TIME_REPORT, FRONT_TIME_LEAD) ??
+    withStoppedInputLead(parsed.result, tool, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
+    withRefusedInputLead(parsed.result, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
     withUnfinishedLaunchLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
     (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
@@ -220,15 +233,29 @@ function stoppedWith(report: string, { steps }: DynamicRecord, tool: string | un
   );
 }
 
+function withRefusedInputLead(result: unknown, report: string, lead: string): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !isDynamicRecord(result.structuredContent)) return null;
+  const { refusal } = result.structuredContent;
+  if (!isDynamicRecord(refusal) || typeof refusal.message !== "string" || !refusal.message.includes(report))
+    return null;
+  return withDriverText(result, (text) => afterLead(lead, text));
+}
+
 export function isUnfinishedLaunch(driverText: string): boolean {
-  return UNFINISHED_LAUNCH.test(driverText);
+  return unfinishedLaunchLead(driverText) !== null;
+}
+
+function unfinishedLaunchLead(driverText: string): string | null {
+  if (UNFINISHED_LAUNCH.test(driverText)) return unknownLaunchLead(STOPPED_WAITING);
+  return UNREPORTED_LAUNCH.test(driverText) ? unknownLaunchLead(LOST_LAUNCH_REPORT) : null;
 }
 
 function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): DynamicRecord | null {
   if (tool !== LAUNCH_TOOL) return null;
-  const led = withDriverText(result, (text) =>
-    isUnfinishedLaunch(text) ? afterLead(UNFINISHED_LAUNCH_LEAD, text) : null,
-  );
+  const led = withDriverText(result, (text) => {
+    const lead = unfinishedLaunchLead(text);
+    return lead === null ? null : afterLead(lead, text);
+  });
   if (!led) return null;
   const structured = isDynamicRecord(led.structuredContent) ? led.structuredContent : {};
   return {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AGENT_PROVIDERS, type AgentContextState } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import type { ProviderIdleRelease } from "../src/backend/agent/provider-runtime";
 import {
   idleAgentBrowser as browser,
@@ -20,6 +21,7 @@ const home = join(root, "home");
 const logPath = join(root, "fake.jsonl");
 const executable = join(root, "opencode", "bin", "opencode");
 const COMPACTED_TOKENS = 20_000;
+const SLOW_START_LIMIT_MS = 400;
 
 process.env.HOME = home;
 process.env.OPENBOT_OPENCODE_PATH = executable;
@@ -40,6 +42,18 @@ interface FakeLine {
   failed?: boolean;
 }
 
+interface NoOpResult {
+  message: string;
+  statuses: string[];
+  errors: string[];
+}
+
+interface LongInputResult {
+  delivered: boolean;
+  compactions: number;
+  errors: string[];
+}
+
 interface UnmarkedResult {
   message: string;
   statuses: string[];
@@ -58,6 +72,14 @@ interface RestartResult {
   afterNewChatAndRestart: AgentContextState["usage"] | undefined;
 }
 
+interface NoOpRestartResult {
+  size: number | null;
+  sizeAfterRestart: number | null;
+  sizeAfterSecondRestart: number | null;
+  statuses: string[];
+  errors: string[];
+}
+
 interface NoWindowResult {
   usage: AgentContextState["usage"];
   automaticCompactions: number;
@@ -66,6 +88,13 @@ interface NoWindowResult {
   usedAfterNextTurn: number | null;
   outgrownUsage: AgentContextState["usage"] | undefined;
   outgrownAfterCompaction: Pick<AgentContextState, "usage" | "compaction"> | null;
+}
+
+interface SlowModelResult {
+  model: string;
+  summaryMs: number;
+  statuses: string[];
+  errors: string[];
 }
 
 interface LongTurnsResult {
@@ -79,10 +108,15 @@ interface Report {
   automatic?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
+  noOps?: NoOpResult[];
+  longInput?: LongInputResult;
+  tooSmall?: { compaction: AgentContextState["compaction"]; errors: { code: string; message: string }[] };
   unmarked?: UnmarkedResult[];
   longTurns?: LongTurnsResult;
   restart?: RestartResult;
+  noOpRestart?: NoOpRestartResult;
   noWindow?: NoWindowResult;
+  slowModels?: SlowModelResult[];
   fake?: FakeLine[];
   error?: string;
 }
@@ -90,8 +124,8 @@ interface Report {
 const report: Report = { passed: false, failures: [] };
 
 await installFakeAgent(executable, "opencode-compaction", { FAKE_LOG: logPath });
-const errors: { agentId: string | undefined; code: string }[] = [];
-function openService(providerIdleRelease?: ProviderIdleRelease) {
+const errors: { agentId: string | undefined; code: string; message: string }[] = [];
+function openService(providerIdleRelease?: ProviderIdleRelease, contextCompactionTimeoutMs?: number) {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -103,17 +137,21 @@ function openService(providerIdleRelease?: ProviderIdleRelease) {
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
     cacheExpiryCompaction: () => false,
     ...(providerIdleRelease ? { providerIdleRelease } : {}),
+    ...(contextCompactionTimeoutMs === undefined ? {} : { contextCompactionTimeoutMs }),
   });
   agents.on("event", (event) => {
-    if (event.type === "error") errors.push({ agentId: event.agentId, code: event.code });
+    if (event.type === "error") errors.push({ agentId: event.agentId, code: event.code, message: event.message });
   });
   return { database, agents };
 }
 let { database, agents } = openService();
-async function restartService(providerIdleRelease?: ProviderIdleRelease): Promise<void> {
+async function restartService(
+  providerIdleRelease?: ProviderIdleRelease,
+  contextCompactionTimeoutMs?: number,
+): Promise<void> {
   await runCauseEffect(agents.stop());
   database.close();
-  ({ database, agents } = openService(providerIdleRelease));
+  ({ database, agents } = openService(providerIdleRelease, contextCompactionTimeoutMs));
   await runCauseEffect(agents.initialize());
 }
 const idle = (agentId: string) =>
@@ -124,6 +162,95 @@ const finished = (agentId: string, previous: string | null = null) => {
   const compaction = contextState(agentId)?.compaction;
   return compaction && compaction.status !== "running" && compaction.id !== previous ? compaction : null;
 };
+async function compactTwice(agentId: string, earlier: string | null): Promise<string[]> {
+  const statuses: string[] = [];
+  let previous = earlier;
+  for (const attempt of [1, 2]) {
+    await runCauseEffect(agents.compactAgentContext(agentId));
+    const last = previous;
+    const compaction: NonNullable<AgentContextState["compaction"]> = await waitForProvider(
+      `manual compaction ${attempt} of ${agentId}`,
+      () => idle(agentId) && finished(agentId, last),
+    );
+    statuses.push(compaction.status);
+    previous = compaction.id;
+  }
+  return statuses;
+}
+async function slowModelCompactions(model: string, summaryMs: number, times: number): Promise<SlowModelResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: `Slow ${model} ${summaryMs}`,
+      description: "Checks the time limit of a compaction.",
+      avatarSeed: "opencode-compaction-slow",
+      avatarHue: null,
+      provider: "opencode",
+      model,
+      initialMessage: `Slow summary ${summaryMs}.`,
+    }),
+  );
+  await waitForProvider(`the first turn on ${model}`, () => idle(agentId) && contextState(agentId)?.usage);
+  const statuses: string[] = [];
+  let previous: string | null = null;
+  for (let attempt = 1; attempt <= times; attempt += 1) {
+    await runCauseEffect(agents.compactAgentContext(agentId));
+    const last = previous;
+    const compaction: NonNullable<AgentContextState["compaction"]> = await waitForProvider(
+      `compaction ${attempt} on ${model}`,
+      () => idle(agentId) && finished(agentId, last),
+    );
+    statuses.push(compaction.status);
+    previous = compaction.id;
+  }
+  return {
+    model,
+    summaryMs,
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.message),
+  };
+}
+async function noOpCompactions(message: string): Promise<NoOpResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: message,
+      description: "Checks a manual compaction that OpenCode has nothing for.",
+      avatarSeed: "opencode-compaction-no-op",
+      avatarHue: null,
+      initialMessage: message,
+    }),
+  );
+  await waitForProvider(`${message} first reply`, () => idle(agentId) && contextState(agentId)?.usage);
+  let previous: string | null = null;
+  if (message === "Compacts once.")
+    previous = (await waitForProvider(`${message} first compaction`, () => idle(agentId) && finished(agentId))).id;
+  const statuses = await compactTwice(agentId, previous);
+  return {
+    message,
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
+}
+async function longInputWithNothingToCompact(): Promise<LongInputResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: "Long input",
+      description: "Checks a long message to a chat that OpenCode cannot compact.",
+      avatarSeed: "opencode-compaction-long-input",
+      avatarHue: null,
+      initialMessage: "Nearly full.",
+    }),
+  );
+  await waitForProvider("the nearly full chat", () => idle(agentId) && contextState(agentId)?.usage);
+  const compactions = async () => (await fake()).filter((line) => line.event === "compact").length;
+  const before = await compactions();
+  await runCauseEffect(agents.sendMessage({ agentId, text: "Long input. ".repeat(4_000) }));
+  const delivered = await waitForProvider("the long message", () => idle(agentId), 5_000).catch(() => false);
+  return {
+    delivered,
+    compactions: (await compactions()) - before,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
+}
 async function unmarkedCompactions(message: string): Promise<UnmarkedResult> {
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -225,6 +352,31 @@ async function contextAcrossRestarts(): Promise<RestartResult> {
   const afterNewChat = usage();
   await restartService();
   return { before, after, uncountedAfter, afterIdleStop, afterNewChat, afterNewChatAndRestart: usage() };
+}
+async function noOpAfterRestart(): Promise<NoOpRestartResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: "Compact after a restart",
+      description: "Checks a compaction with nothing to compact after a restart.",
+      avatarSeed: "opencode-compaction-no-op-restart",
+      avatarHue: null,
+      initialMessage: "Already compact.",
+    }),
+  );
+  const size = () => contextState(agentId)?.usage?.usedTokens ?? null;
+  await waitForProvider("the chat before the restart", () => idle(agentId) && size());
+  const before = size();
+  await restartService();
+  const sizeAfterRestart = size();
+  const statuses = await compactTwice(agentId, null);
+  await restartService();
+  return {
+    size: before,
+    sizeAfterRestart,
+    sizeAfterSecondRestart: size(),
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
 }
 const fake = () => readJsonl<FakeLine>(logPath);
 
@@ -365,15 +517,49 @@ try {
   if (!report.failed.errors.includes("context_compaction_failed"))
     report.failures.push("The failed compaction did not report context_compaction_failed.");
 
+  report.noOps = [await noOpCompactions("Already compact."), await noOpCompactions("Compacts once.")];
+  for (const { message, statuses, errors: codes } of report.noOps) {
+    if (statuses.join() !== "completed,completed")
+      report.failures.push(`${message} Compactions with nothing to compact ended as ${statuses.join()}.`);
+    if (codes.length > 0) report.failures.push(`${message} The chat reported ${codes.join()}.`);
+  }
+
+  report.longInput = await longInputWithNothingToCompact();
+  if (!report.longInput.delivered || report.longInput.compactions !== 1 || report.longInput.errors.length > 0)
+    report.failures.push(`A long message to a nearly full chat gave ${JSON.stringify(report.longInput)}.`);
+
+  const tooSmall = await runCauseEffect(
+    agents.createAgent({
+      name: "Window too small",
+      description: "Checks a full chat that OpenCode cannot compact.",
+      avatarSeed: "opencode-compaction-too-small",
+      avatarHue: null,
+      initialMessage: "Too small.",
+    }),
+  );
+  const tooFull = await waitForProvider(
+    "the full chat's compaction to end",
+    () => idle(tooSmall.id) && finished(tooSmall.id),
+  );
+  report.tooSmall = {
+    compaction: tooFull,
+    errors: errors.filter((error) => error.agentId === tooSmall.id).map(({ code, message }) => ({ code, message })),
+  };
+  if (tooFull.status !== "failed") report.failures.push(`The full chat's compaction shows ${tooFull.status}.`);
+  const tooSmallText = sourceText("error.provider.contextOverflow");
+  const tooSmallErrors = report.tooSmall.errors.filter((error) => error.code === "context_compaction_failed");
+  if (tooSmallErrors.length !== 1 || tooSmallErrors[0]?.message !== tooSmallText)
+    report.failures.push("The full chat did not report one context_compaction_failed with the context-too-small text.");
+
   const lines = await fake();
   report.fake = lines;
   const compacts = lines.filter((line) => line.event === "compact");
   const prompted = new Set(lines.filter((line) => line.event === "prompt").map((line) => line.sessionId));
   const lastPrompt = lines.findLastIndex((line) => line.event === "prompt");
   const opensAfterPrompt = lines.slice(lastPrompt + 1).filter((line) => line.event === "session-new").length;
-  if (prompted.size !== 2) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 2.`);
+  if (prompted.size !== 6) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 6.`);
   if (opensAfterPrompt !== 0) report.failures.push(`OpenCode opened ${opensAfterPrompt} sessions after a compaction.`);
-  if (compacts.length !== 3) report.failures.push(`OpenCode got ${compacts.length} compactions, not 3.`);
+  if (compacts.length !== 10) report.failures.push(`OpenCode got ${compacts.length} compactions, not 10.`);
   if (compacts.some((line) => line.blocks !== 1 || line.text !== "/compact"))
     report.failures.push("A compaction prompt was not the bare /compact command.");
   if (compacts.some((line) => !prompted.has(line.sessionId)))
@@ -415,6 +601,15 @@ try {
   if (restart.afterNewChat || restart.afterNewChatAndRestart)
     report.failures.push("A new chat shows the context size of the chat before it.");
 
+  const noOpRestart = await noOpAfterRestart();
+  report.noOpRestart = noOpRestart;
+  if (noOpRestart.statuses.join() !== "completed,completed" || noOpRestart.errors.length > 0)
+    report.failures.push(
+      `After a restart, compactions with nothing to compact ended as ${noOpRestart.statuses.join()} with errors ${noOpRestart.errors.join() || "none"}.`,
+    );
+  if (noOpRestart.sizeAfterRestart !== COMPACTED_TOKENS || noOpRestart.sizeAfterSecondRestart !== COMPACTED_TOKENS)
+    report.failures.push("A compaction with nothing to compact lost the saved context size.");
+
   report.noWindow = await compactionsWithNoWindow();
   const { usage, automaticCompactions, manual: manualWithNoWindow } = report.noWindow;
   if (usage?.usedTokens !== 180_000 || usage.windowTokens !== 200_000 || !usage.estimated)
@@ -429,6 +624,25 @@ try {
     report.failures.push("The window of the earlier model started a compaction after a switch to an unknown window.");
   if (manualWithNoWindow !== "completed")
     report.failures.push(`Compact now with an assumed window ${manualWithNoWindow}.`);
+
+  await restartService(undefined, SLOW_START_LIMIT_MS);
+  const timedOut = sourceText("error.backend.contextCompactionTimedOut");
+  const slowCases = [
+    { model: "ollama/slow", summaryMs: 5_000, statuses: ["completed"], errors: [] },
+    { model: "ollama/slow:cloud", summaryMs: 5_000, statuses: ["failed"], errors: [timedOut] },
+    { model: "opencode/big-pickle", summaryMs: 5_000, statuses: ["failed"], errors: [timedOut] },
+    {
+      model: "ollama/slow",
+      summaryMs: 60_000,
+      statuses: ["failed", "failed"],
+      errors: [timedOut, timedOut, sourceText("error.backend.contextCompactionStoppedLocal")],
+    },
+  ];
+  report.slowModels = await Promise.all(
+    slowCases.map(({ model, summaryMs, statuses }) => slowModelCompactions(model, summaryMs, statuses.length)),
+  );
+  if (!isDeepStrictEqual(report.slowModels, slowCases))
+    report.failures.push("A slow compaction did not get the time limit of its model.");
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -1,9 +1,11 @@
 import { signatureCardText } from "@openbot/brand/email-designs";
 import {
   canSendFromEmailAddress,
+  EMAIL_MICROSOFT_SIGN_IN,
   EMAIL_PICTURE_ERROR,
   EMAIL_TEMPLATE_LIMITS,
   type EmailAccount,
+  type EmailAccountInput,
   type EmailAccountResult,
   type EmailApplyResult,
   type EmailAttachment,
@@ -162,6 +164,7 @@ interface DemoThread {
   html?: string;
   inline?: EmailInlinePart[];
   cc?: EmailPerson[];
+  bcc?: EmailPerson[];
   messages: [EmailPerson, number, string][];
 }
 
@@ -197,6 +200,7 @@ const DEMO_THREADS: DemoThread[] = [
     starred: true,
     attachments: [pdf("homepage-v2-notes.pdf", 482_113)],
     cc: [{ name: "Tom Reyes", address: "tom@lumen.design" }, ME],
+    bcc: [{ name: "Studio archive", address: "archive@northwind.studio" }],
     messages: [
       [
         MAYA,
@@ -443,6 +447,7 @@ function demoMessages(now: number): MockEmailMessage[] {
     const account = thread.own ?? ME;
     const outgoing = from.address === account.address;
     const last = index === thread.messages.length - 1;
+    const lastSent = index === thread.messages.findLastIndex(([person]) => person.address === account.address);
     const folderPath = outgoing && thread.folderPath !== "Archive" ? "Sent" : thread.folderPath;
     const firstIncoming = thread.messages.find(([person]) => person.address !== account.address);
     const counterpart = firstIncoming?.[0] ?? account;
@@ -454,6 +459,7 @@ function demoMessages(now: number): MockEmailMessage[] {
       from,
       to: [outgoing ? counterpart : account],
       cc: last && !outgoing ? [...(thread.cc ?? [])] : [],
+      ...(lastSent && thread.bcc ? { bcc: [...thread.bcc] } : {}),
       subject: thread.subject,
       at: new Date(now - hoursAgo * 3_600_000).toISOString(),
       text,
@@ -582,7 +588,14 @@ function detect(address: string): EmailDetectResult {
       helpUrl: "https://support.google.com/accounts/answer/185833",
     };
   if (["outlook.com", "hotmail.com", "live.com"].includes(domain))
-    return { providerId: "outlook", auth: "oauth-only", imap: null, smtp: null, helpUrl: null };
+    return {
+      providerId: "outlook",
+      auth: "oauth-only",
+      imap: { host: "outlook.office365.com", port: 993, security: "tls" },
+      smtp: { host: "smtp-mail.outlook.com", port: 587, security: "starttls" },
+      helpUrl: null,
+      signIn: EMAIL_MICROSOFT_SIGN_IN,
+    };
   return {
     providerId: null,
     auth: "password",
@@ -934,6 +947,50 @@ export function mockEmail(
     }
   };
 
+  const signIns = new Map<string, (error: string | null) => void>();
+  const addAccount = (input: EmailAccountInput, signIn?: string): EmailAccountResult => {
+    const address = input.address.toLowerCase();
+    if (accounts.some((account) => account.address.toLowerCase() === address)) return failure("duplicate");
+    const detected = detect(address);
+    const account: EmailAccount = {
+      id: crypto.randomUUID(),
+      address: input.address,
+      name: input.name,
+      hue: ACCOUNT_HUES[accounts.length % ACCOUNT_HUES.length] ?? 155,
+      username: input.username,
+      imap: input.imap,
+      smtp: input.smtp,
+      providerId: detected.providerId,
+      savesSent: detected.providerId !== "gmail",
+      aliases: [],
+      catchAll: false,
+      state: "ok",
+      errorCode: null,
+      ...(signIn === undefined ? {} : { signIn }),
+    };
+    accounts.push(account);
+    folders.push(
+      folder(account.id, "INBOX", "inbox"),
+      folder(account.id, "Drafts", "drafts"),
+      folder(account.id, "Sent", "sent"),
+      folder(account.id, "Archive", "archive"),
+      folder(account.id, "Trash", "trash"),
+    );
+    return changed({ ok: true, account: structuredClone(account) });
+  };
+  const connectMicrosoft = (address: string) => {
+    const known = accounts.find((account) => account.address.toLowerCase() === address.toLowerCase());
+    if (known) {
+      known.state = "ok";
+      known.errorCode = null;
+      emit("email-changed");
+      return;
+    }
+    const { imap, smtp } = detect(address);
+    if (imap && smtp)
+      addAccount({ address, name: "", username: address, password: "", imap, smtp }, EMAIL_MICROSOFT_SIGN_IN);
+  };
+
   return {
     settings: async () => ({ enabled }),
     setSettings: async (input) => {
@@ -943,35 +1000,27 @@ export function mockEmail(
     },
     overview: async () => overview(),
     detect: async (input) => detect(input.address),
-    addAccount: async (input): Promise<EmailAccountResult> => {
-      const address = input.address.toLowerCase();
-      if (accounts.some((account) => account.address.toLowerCase() === address)) return failure("duplicate");
-      const detected = detect(address);
-      const account: EmailAccount = {
-        id: crypto.randomUUID(),
-        address: input.address,
-        name: input.name,
-        hue: ACCOUNT_HUES[accounts.length % ACCOUNT_HUES.length] ?? 155,
-        username: input.username,
-        imap: input.imap,
-        smtp: input.smtp,
-        providerId: detected.providerId,
-        savesSent: detected.providerId !== "gmail",
-        aliases: [],
-        catchAll: false,
-        state: "ok",
-        errorCode: null,
-      };
-      accounts.push(account);
-      folders.push(
-        folder(account.id, "INBOX", "inbox"),
-        folder(account.id, "Drafts", "drafts"),
-        folder(account.id, "Sent", "sent"),
-        folder(account.id, "Archive", "archive"),
-        folder(account.id, "Trash", "trash"),
-      );
-      return changed({ ok: true, account: structuredClone(account) });
-    },
+    addAccount: async (input) => addAccount(input),
+    signIn: ({ address }) =>
+      new Promise((resolve) => {
+        signIns.set(address, (error) => {
+          signIns.delete(address);
+          if (error === null) connectMicrosoft(address);
+          resolve({ error });
+        });
+      }),
+    signInPage: async ({ address }) =>
+      signIns.has(address)
+        ? {
+            authorizeHost: "login.microsoftonline.com",
+            url: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            listening: true,
+            pasteable: true,
+          }
+        : null,
+    openSignIn: async ({ address }) => signIns.get(address)?.(null),
+    pasteSignIn: async ({ address }) => signIns.get(address)?.(null),
+    cancelSignIn: async ({ address }) => signIns.get(address)?.(sourceText("error.mcp.relayEnded")),
     updateAccount: async (input): Promise<EmailAccountResult> => {
       const account = findAccount(input.accountId);
       if (!account) return failure("missing");

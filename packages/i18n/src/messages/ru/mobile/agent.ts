@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Стиль аватара",
   "mobile.agent.appearance.stylePlush": "Плюш",
   "mobile.agent.appearance.styleFlat": "Плоский",
+  "mobile.agent.appearance.look": "Внешний вид",
   "mobile.agent.appearance.styleHeading": "Стиль",
   "mobile.agent.appearance.shape": "Форма",
   "mobile.agent.appearance.shapeOption": "Форма {number}",
@@ -84,6 +85,12 @@ export const messages = {
     many: "{count} файлов",
     other: "{count} файла",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ файл",
+    few: "{count}+ файла",
+    many: "{count}+ файлов",
+    other: "{count}+ файла",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} сообщение",
     few: "{count} сообщения",
@@ -110,7 +117,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Не удалось открыть это фото. Повторите попытку.",
   "mobile.agent.photo.change": "Сменить фото",
   "mobile.agent.photo.add": "Загрузить фото",
-  "mobile.agent.photo.remove": "Убрать фото",
   "mobile.agent.usage.oneYear": "Год",
   "mobile.agent.usage.custom": "Свой",
   "mobile.agent.usage.days": {
@@ -251,6 +257,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ключ подписи",
   "mobile.agent.webhook.secretHidden": "Секрет подписи, скрыт",
   "mobile.agent.webhook.secretOnce": "Скопируйте этот секрет сейчас. Повторно он не показывается.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "mobile.agent.webhook.copySecret": "Скопировать секрет",
   "mobile.agent.webhook.secretUrl": "URL с секретом",
   "mobile.agent.webhook.copySecretUrl": "Копировать URL с секретом",
@@ -279,6 +287,15 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Передать",
   "mobile.agent.webhook.giveFailed": "Не удалось передать секрет подписи агенту. Повторите попытку.",
   "mobile.agent.webhook.given": "У агента {name} теперь новый секрет подписи.",
+  "mobile.agent.webhook.verifyNotion": "Подтвердить вебхук Notion",
+  "mobile.agent.webhook.notionWaiting": "Ожидание Notion… Создайте подписку вебхука в Notion с адресом выше.",
+  "mobile.agent.webhook.notionReady":
+    "Вставьте этот токен в Notion для подтверждения. OpenBot сохранил его как секрет подписи.",
+  "mobile.agent.webhook.notionToken": "Токен подтверждения Notion",
+  "mobile.agent.webhook.copyNotionToken": "Копировать токен подтверждения",
+  "mobile.agent.webhook.notionFailed": "Не удалось начать подтверждение Notion.",
+  "mobile.agent.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
+  "mobile.agent.webhook.notionCancel": "Отменить подтверждение",
   "mobile.agent.webhook.activity": "Активность",
   "mobile.agent.webhook.activityFailed": "Активность не загрузилась. Попробуйте ещё раз.",
   "mobile.agent.webhook.activity.ignored": "Проигнорировано",
@@ -339,6 +356,7 @@ export const messages = {
   "mobile.agent.record.minute": "Минута",
   "mobile.agent.record.timeZone": "Часовой пояс",
   "mobile.agent.record.missedPolicy": "Если сервер был выключен в запланированное время",
+  "mobile.agent.record.missedPolicyBusy": "Если сервер был выключен или занят в запланированное время",
   "mobile.agent.record.missedPolicy.skip": "Пропустить запуск",
   "mobile.agent.record.missedPolicy.runOnce": "Запустить один раз, когда сервер вернётся",
   "mobile.agent.record.checkScript": "Скрипт проверки",
@@ -383,7 +401,10 @@ export const messages = {
   "mobile.agent.advanced.title": "Дополнительно",
   "mobile.agent.runtime.unavailable": "Нет в наличии",
   "mobile.agent.runtime.updateToUse": "Обновите OpenBot, чтобы использовать {name}",
-  "mobile.agent.runtime.hostDefault": "По умолчанию на хосте",
+  "mobile.agent.runtime.hostDefault": "По умолчанию на сервере",
+  "mobile.agent.runtime.useHostDefault": "Использовать значение сервера",
+  "mobile.agent.runtime.hostDefaultUnknown":
+    "Обновите OpenBot на сервере, чтобы увидеть здесь его значение по умолчанию.",
   "mobile.agent.runtime.provider": "Провайдер",
   "mobile.agent.runtime.customProvider": "Другой",
   "mobile.agent.runtime.account": "Аккаунт",
@@ -445,6 +466,12 @@ export const messages = {
   "mobile.agent.host.automation": "Локальные скрипты",
   "mobile.agent.host.automationFooter":
     "Разрешить скриптам на хосте отправлять сообщения, запускать регулярные задачи, отвечать на вопросы, принимать и отклонять запросы на подтверждение",
+  "mobile.agent.host.automationOff": "Выкл.",
+  "mobile.agent.host.automationView": "Просмотр",
+  "mobile.agent.host.automationFull": "Полный",
+  "mobile.agent.host.automationFooterOff": "Локальные скрипты не видят этого агента и не управляют им.",
+  "mobile.agent.host.automationFooterView":
+    "Локальные скрипты могут читать имя, аватар и статус этого агента. Они не могут отправлять сообщения, запускать регулярные задачи и подтверждать запросы.",
   "mobile.agent.host.failed": "Не удалось изменить этот параметр.",
   "mobile.agent.host.unsupported": "Этот хост не позволяет менять эти параметры с удалённого устройства.",
   "mobile.agent.backupModels.title": "Резервные модели",
@@ -508,6 +535,14 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "Ветки, которые работают одновременно",
   "mobile.agent.taskLimit.default": "По умолчанию ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} выполняет один ход за раз. Ветки этого агента ждут друг друга.",
+  "mobile.agent.browserComputer.label": "Выходить в интернет через мой компьютер",
+  "mobile.agent.browserComputer.memberLabel": "Выходить в интернет через компьютер участника",
+  "mobile.agent.browserComputer.online": "{computer} в сети. Все агенты на этом сервере выходят в интернет через него.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} не в сети. Агенты выходят в интернет с сервера, пока он снова не появится в сети.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Агенты выходят в интернет с сервера. Чтобы использовать свой компьютер, включите эту настройку в настольном приложении OpenBot.",
+  "mobile.agent.browserComputer.failed": "Подключение браузера не удалось изменить.",
   "mobile.agent.browserProfile.label": "Профиль браузера",
   "mobile.agent.browserProfile.shared": "Общий",
   "mobile.agent.browserProfile.own": "Только этот агент",
@@ -772,7 +807,7 @@ export const messages = {
   "mobile.agent.add.create": "Создать нового агента",
   "mobile.agent.add.creating": "Создаём…",
   "mobile.agent.form.name": "Имя",
-  "mobile.agent.add.namePlaceholder": "Назовите своего агента",
+  "mobile.agent.add.namePlaceholder": "Планировщик поездок",
   "mobile.agent.add.descriptionLabel": "В чём этому агенту нужно помогать?",
   "mobile.agent.add.descriptionPlaceholder":
     "Планировать поездки, сравнивать варианты или помогать в повседневных делах.",
@@ -827,7 +862,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Убедитесь, что приложение для компьютера запущено, и повторите попытку.",
   "mobile.agent.home.noServers": "Серверов нет",
   "mobile.agent.home.noServersBody":
-    "Откройте OpenBot на компьютере с этим аккаунтом и включите «Опубликовать этот сервер» в «Настройки сервера» → «Участники». Или присоединитесь к удалённому серверу.",
+    "Откройте OpenBot на компьютере с этим аккаунтом и включите «Сделать этот сервер публичным» в «Параметры сервера» → «Участники». Или присоединитесь к удалённому серверу.",
   "mobile.agent.home.chooseServer": "Укажите сервер",
   "mobile.agent.home.openServers": "К серверам",
   "mobile.agent.home.noChatOpen": "Чат не открыт",
@@ -836,7 +871,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Ждём подключения",
   "mobile.agent.home.waitingBody": "Список агентов загрузится после подключения к этому серверу.",
   "mobile.agent.home.waitingOwnerBody":
-    "Убедитесь, что компьютер сервера {name} включён и на нём открыт OpenBot. Если этот сервер работает в приложении OpenBot для компьютера, проверьте также, что «Опубликовать этот сервер» включено в «Настройки сервера» → «Участники».",
+    "Убедитесь, что компьютер сервера {name} включён и на нём открыт OpenBot. Если этот сервер работает в приложении OpenBot для компьютера, проверьте также, что «Сделать этот сервер публичным» включено в «Параметры сервера» → «Участники».",
   "mobile.agent.home.noAgents": "На этом сервере агентов нет",
   "mobile.agent.home.noAgentsBody": "Добавьте агента, чтобы работать с телефона.",
   "mobile.agent.home.chatOptions": "Настройки чата",
@@ -947,6 +982,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",
   "mobile.agent.fastMode.confirm": "Включить",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Использует OpenAI Daybreak в поддерживаемых моделях этого аккаунта. Изменение вступит в силу со следующего хода.",
+  "mobile.agent.daybreak.standard": "Обычный",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Сжать контекст",
   "mobile.agent.compact.compacting": "Запуск сжатия…",
   "mobile.agent.compact.footer": "Провайдер сокращает контекст этого чата. Сообщения остаются.",

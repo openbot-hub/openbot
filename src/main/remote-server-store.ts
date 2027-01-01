@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import type { ServerNotificationLevel, TeamRole } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
-import type { ClientComputerAccess } from "@openbot/contracts/team-protocol/client-computer-v1";
+import type {
+  ClientComputerAccess,
+  ClientComputerUnattended,
+} from "@openbot/contracts/team-protocol/client-computer-v1";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
@@ -22,6 +25,7 @@ import {
   serializeStoredRemoteServers,
 } from "./remote-server-stored-shape";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
+import type { LeftHost } from "./team-store";
 
 export interface TokenCipher {
   encrypt: (value: string) => Buffer;
@@ -68,10 +72,18 @@ export class RemoteServerStore implements RemoteServerDirectory {
   #writes = Semaphore.makeUnsafe(1);
   #activeServerRevision = 0;
 
-  readonly defaultServerDeleted: boolean;
+  readonly #defaultServerDeleted: boolean;
 
-  constructor(options: { path: string; cipher: TokenCipher; defaultServerDeleted?: boolean }) {
-    this.defaultServerDeleted = options.defaultServerDeleted ?? false;
+  readonly #leftHost: (accountId: string | null) => LeftHost | null;
+
+  constructor(options: {
+    path: string;
+    cipher: TokenCipher;
+    defaultServerDeleted?: boolean;
+    leftHost?: ((accountId: string | null) => LeftHost | null) | undefined;
+  }) {
+    this.#defaultServerDeleted = options.defaultServerDeleted ?? false;
+    this.#leftHost = options.leftHost ?? (() => null);
     this.#path = options.path;
     this.#cipher = options.cipher;
   }
@@ -94,13 +106,21 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this.#selectFallback();
   });
 
+  get localServerGone(): boolean {
+    return this.#defaultServerDeleted || this.leftHost !== null;
+  }
+
+  get leftHost(): LeftHost | null {
+    return this.#leftHost(this.#state.accountId);
+  }
+
   get activeServerId(): string {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
     return this.#state.activeServerId;
   }
 
   #selectFallback(): void {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
       this.#state.activeServerId = this.#state.servers[0].id;
   }
 
@@ -225,6 +245,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this.#state.servers = this.#state.servers.filter((server) => server.id !== serverId);
     this.#state.browserEgressServerIds = this.#state.browserEgressServerIds.filter((id) => id !== serverId);
     delete this.#state.computerSharing[serverId];
+    delete this.#state.computerUnattended[serverId];
     if (this.#state.activeServerId === serverId) this.setActiveServerId(LOCAL_SERVER_ID);
     this.#selectFallback();
     yield* this.persist();
@@ -276,6 +297,9 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this.#state.computerSharing = Object.fromEntries(
       Object.entries(this.#state.computerSharing).filter(([serverId]) => this.has(serverId)),
     );
+    this.#state.computerUnattended = Object.fromEntries(
+      Object.entries(this.#state.computerUnattended).filter(([serverId]) => this.has(serverId)),
+    );
     if (this.#state.activeServerId !== LOCAL_SERVER_ID && !this.has(this.#state.activeServerId)) {
       this.setActiveServerId(LOCAL_SERVER_ID);
     }
@@ -304,16 +328,17 @@ export class RemoteServerStore implements RemoteServerDirectory {
         activeServerId: state.activeServerId,
         servers: state.servers,
         computerSharing: state.computerSharing,
+        computerUnattended: state.computerUnattended,
       },
     };
     state.accountId = accountId;
     state.servers = accountServers(opened?.servers ?? [], computerServers);
-    state.computerSharing = {
-      ...opened?.computerSharing,
-      ...Object.fromEntries(
-        Object.entries(state.computerSharing).filter(([serverId]) => computerServerIds.has(serverId)),
-      ),
-    };
+    state.computerSharing = accountComputerChoices(opened?.computerSharing, state.computerSharing, computerServerIds);
+    state.computerUnattended = accountComputerChoices(
+      opened?.computerUnattended,
+      state.computerUnattended,
+      computerServerIds,
+    );
     const selected = opened?.activeServerId ?? state.activeServerId;
     this.setActiveServerId(this.has(selected) ? selected : LOCAL_SERVER_ID);
     this.#selectFallback();
@@ -411,6 +436,10 @@ export class RemoteServerStore implements RemoteServerDirectory {
     return this.#state.computerSharing[serverId] ?? null;
   }
 
+  computerUnattended(serverId: string): ClientComputerUnattended {
+    return this.#state.computerUnattended[serverId] ?? [];
+  }
+
   sharedComputerServerIds(): string[] {
     return Object.keys(this.#state.computerSharing).filter((serverId) => this.has(serverId));
   }
@@ -443,6 +472,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this: RemoteServerStore,
     serverId: string,
     access: ClientComputerAccess | null,
+    unattended: ClientComputerUnattended,
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
@@ -453,12 +483,22 @@ export class RemoteServerStore implements RemoteServerDirectory {
           const computerSharing = { ...this.#state.computerSharing };
           delete computerSharing[serverId];
           if (access) computerSharing[serverId] = access;
+          const computerUnattended = { ...this.#state.computerUnattended };
+          delete computerUnattended[serverId];
+          if (access && unattended.length > 0) computerUnattended[serverId] = unattended;
           const computerId = this.computerId();
-          yield* this.#writeSnapshot({ ...structuredClone(this.#state), computerSharing, computerId });
+          yield* this.#writeSnapshot({
+            ...structuredClone(this.#state),
+            computerSharing,
+            computerUnattended,
+            computerId,
+          });
           const parked = accountId === null ? undefined : this.#state.otherAccounts[accountId];
-          if (parked) parked.computerSharing = computerSharing;
-          else if (accountId === null || accountId === this.#state.accountId)
-            this.#state.computerSharing = computerSharing;
+          const saved = parked ?? (accountId === null || accountId === this.#state.accountId ? this.#state : undefined);
+          if (saved) {
+            saved.computerSharing = computerSharing;
+            saved.computerUnattended = computerUnattended;
+          }
         }),
       ),
     );
@@ -497,6 +537,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
             browserEgressServerIds: [...this.#state.browserEgressServerIds],
             ...(snapshot.accountId === this.#state.accountId && {
               computerSharing: { ...this.#state.computerSharing },
+              computerUnattended: { ...this.#state.computerUnattended },
               otherAccounts: structuredClone(this.#state.otherAccounts),
             }),
             computerId: this.#state.computerId,
@@ -527,6 +568,17 @@ function accountServers(
     return server.transport === "webrtc-v2" ? [server] : [];
   });
   return [...servers, ...remaining.values()];
+}
+
+function accountComputerChoices<T>(
+  saved: Readonly<Record<string, T>> = {},
+  current: Readonly<Record<string, T>>,
+  computerServerIds: ReadonlySet<string>,
+): Record<string, T> {
+  return Object.fromEntries([
+    ...Object.entries(saved).filter(([serverId]) => !computerServerIds.has(serverId)),
+    ...Object.entries(current).filter(([serverId]) => computerServerIds.has(serverId)),
+  ]);
 }
 
 function withServerEntry(

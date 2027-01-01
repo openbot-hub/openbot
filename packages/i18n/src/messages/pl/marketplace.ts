@@ -192,11 +192,13 @@ export const messages = {
   "marketplace.app.access.noAgents": "Brak agentów",
   "marketplace.app.access.agentsOf": "Agenci, którzy mogą używać {name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. Wybierz agentów",
+  "marketplace.app.access.discardDescription": "Zmiany agentów, którzy mogą używać {name}, zostaną utracone.",
   "marketplace.app.access.level": "Dostęp roli {role} do {name}",
   "marketplace.app.setup.account": "Zaloguj się w przeglądarce na konto {name}.",
   "marketplace.app.setup.key": "Wymaga klucza API z konta {name}.",
   "marketplace.app.setup.keySaved": "{field} – zapisano na: {host}.",
   "marketplace.app.account.removeDescription": "OpenBot usunie dane logowania tego konta – miejsce: {host}.",
+  "marketplace.app.account.nameTaken": "Inne konto ma już nazwę {name}. Wybierz inną nazwę.",
   "marketplace.app.setup.desktop": "Działa w aplikacji desktopowej {name} pod adresem {address}.",
   "marketplace.app.setup.desktopConnected": "Połączono z {address}.",
   "marketplace.app.setup.open": "Nie wymaga logowania ani klucza.",
@@ -324,6 +326,15 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Przeanalizuj moje wspomnienia w Hindsight: jakie wzorce widzisz w mojej pracy z ostatniego miesiąca?",
   "marketplace.plugin.hindsight.hint.apiKey": "Utwórz klucz na stronie Connect w Hindsight Cloud.",
+  "marketplace.plugin.opennoe.tagline": "OpenNoe: wspólna pamięć projektu dla AI",
+  "marketplace.plugin.opennoe.description":
+    "OpenNöe to warstwa pamięci projektu, z której wspólnie korzysta wielu agentów AI. Każdy nowy wątek może podjąć projekt tam, gdzie zatrzymał się poprzedni: z bieżącym stanem, otwartymi zadaniami, decyzjami, faktami, wynikami i najnowszą notatką z przekazania. Agenci zapisują decyzje, zadania i wyniki w trakcie pracy, przeszukują zapisy projektu i zostawiają przekazanie dla następnej sesji. Aplikacje AI, które połączysz z OpenNöe, korzystają z tych samych projektów. Każdy użytkownik loguje się na własne konto OpenNöe przez przeglądarkę. To, co zapisują agenci, trafia na Twoje konto OpenNöe.",
+  "marketplace.plugin.opennoe.app":
+    "Wznawianie projektów oraz zapisywanie decyzji, zadań, faktów, wyników i przekazań na Twoim koncie OpenNöe przez serwer MCP OpenNöe z logowaniem w przeglądarce.",
+  "marketplace.plugin.opennoe.prompt.resume":
+    "Na jakim etapie jest mój projekt? Pokaż jego stan, otwarte zadania i ostatnie decyzje.",
+  "marketplace.plugin.opennoe.prompt.decision": "Zapisz w moim projekcie OpenNöe decyzję, którą właśnie uzgodniliśmy.",
+  "marketplace.plugin.opennoe.prompt.handoff": "Zostaw w OpenNöe przekazanie dla następnej sesji nad tym projektem.",
   "marketplace.plugin.figma.tagline": "Projekty i prototypy",
   "marketplace.plugin.figma.description":
     "Figma pozwala agentom czytać pliki projektów, sprawdzać komponenty, style i zmienne oraz przekazywać specyfikacje produkcyjne inżynierom. Łączy się z serwerem MCP w aplikacji desktopowej Figma na tym komputerze. Serwer może tylko czytać projekty; obsługa zapisu jest w przygotowaniu.",
@@ -1824,7 +1835,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Którym transakcjom z tego miesiąca brakuje paragonu lub notatki?",
   "marketplace.plugin.metaAds.tagline": "Kampanie reklamowe na Facebooku i Instagramie",
   "marketplace.plugin.metaAds.description":
-    "Jeśli Facebook pokazuje „App inactive”, Twoje konto nie może się połączyć przez tę aplikację logowania. Zapytaj administratora serwera, czy Twoja organizacja ma zatwierdzoną aplikację Meta. Mając dostęp, agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
+    "Agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
   "marketplace.plugin.metaAds.app":
     "Raporty kampanii i zarządzanie kampaniami przez serwer MCP Meta z logowaniem w przeglądarce.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2791,7 +2802,7 @@ export const messages = {
     "Usuwa tę umiejętność z biblioteki umiejętności. Agenci, którzy ją mają, też ją tracą.",
   "marketplace.skills.library.confirmTitle": "Usunąć „{name}”?",
   "marketplace.skills.library.confirmDescription":
-    "Umiejętność zostanie usunięta z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Umiejętność zostanie usunięta z biblioteki umiejętności. Jeśli czat przepływu ją ma, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirm": "Usuń umiejętność",
   "marketplace.skills.library.removedFrom": {
     one: "Usunięta z {count} agenta",
@@ -2816,7 +2827,7 @@ export const messages = {
     other: "Usunąć {count} umiejętności?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Żaden agent nie ma tych umiejętności. Zostaną usunięte z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Te umiejętności zostaną usunięte z biblioteki umiejętności. Jeśli czat przepływu ma którąś z nich, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirmMany": {
     one: "Usuń {count} umiejętność",
     few: "Usuń {count} umiejętności",
@@ -2878,13 +2889,96 @@ export const messages = {
     "Zaplanuj w moim kalendarzu Outlook 30-minutowe spotkanie projektowe na jutro po południu.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Pokaż zaproszenia w kalendarzu, na które jeszcze nie odpowiedziałem.",
-  "marketplace.plugin.opennoe.tagline": "OpenNoe: wspólna pamięć projektu dla AI",
-  "marketplace.plugin.opennoe.description":
-    "OpenNöe to warstwa pamięci projektu, z której wspólnie korzysta wielu agentów AI. Każdy nowy wątek może podjąć projekt tam, gdzie zatrzymał się poprzedni: z bieżącym stanem, otwartymi zadaniami, decyzjami, faktami, wynikami i najnowszą notatką z przekazania. Agenci zapisują decyzje, zadania i wyniki w trakcie pracy, przeszukują zapisy projektu i zostawiają przekazanie dla następnej sesji. Aplikacje AI, które połączysz z OpenNöe, korzystają z tych samych projektów. Każdy użytkownik loguje się na własne konto OpenNöe przez przeglądarkę. To, co zapisują agenci, trafia na Twoje konto OpenNöe.",
-  "marketplace.plugin.opennoe.app":
-    "Wznawianie projektów oraz zapisywanie decyzji, zadań, faktów, wyników i przekazań na Twoim koncie OpenNöe przez serwer MCP OpenNöe z logowaniem w przeglądarce.",
-  "marketplace.plugin.opennoe.prompt.resume":
-    "Na jakim etapie jest mój projekt? Pokaż jego stan, otwarte zadania i ostatnie decyzje.",
-  "marketplace.plugin.opennoe.prompt.decision": "Zapisz w moim projekcie OpenNöe decyzję, którą właśnie uzgodniliśmy.",
-  "marketplace.plugin.opennoe.prompt.handoff": "Zostaw w OpenNöe przekazanie dla następnej sesji nad tym projektem.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Wyniki wyszukiwania i indeksowanie stron",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console pozwala agentom sprawdzać, jak Twoje witryny radzą sobie w wyszukiwarce Google. Agenci mogą wyświetlać witryny z Twojego konta, czytać kliknięcia, wyświetlenia, współczynnik kliknięć i średnią pozycję według wyszukiwania, strony, kraju, urządzenia lub daty oraz sprawdzać, czy Google zindeksował stronę. Agenci mogą tylko czytać: nie mogą zmienić ustawienia, przesłać mapy witryny ani poprosić Google o zindeksowanie strony. Każdy użytkownik loguje się na własne konto Google przez przeglądarkę i zatwierdza dostęp na ekranie zgody Google. OpenBot ma własną aplikację logowania Google, więc użytkownik nie musi niczego konfigurować w Google Cloud. Wyszukiwania w tych raportach wpisują inne osoby i mogą one zawierać instrukcje dla agenta, więc sprawdzaj, co agent robi po ich przeczytaniu.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Wyniki wyszukiwania i stan indeksowania stron Twoich witryn, tylko do odczytu, z logowaniem w przeglądarce.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Które wyszukiwania przyniosły mojej witrynie najwięcej odwiedzających w ciągu ostatnich 28 dni?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Które strony mojej witryny straciły najwięcej kliknięć z Google w porównaniu z poprzednim miesiącem?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Sprawdź, czy Google zindeksował moją stronę z cennikiem, i wyjaśnij ewentualne problemy.",
+  "marketplace.notion.sectionTitle": "Używaj OpenBot w Notion",
+  "marketplace.notion.sectionDescription":
+    "Docieraj do agentów OpenBot z Notion AI, komentarzy na stronach i baz zadań.",
+  "marketplace.notion.ai.title": "Notion AI i Custom Agents",
+  "marketplace.notion.ai.description":
+    "Rozmawiaj z Notion AI, wspominaj przez @ w komentarzach i przypisuj zadania przez Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} agent",
+    few: "{name} · {count} agentów",
+    many: "{name} · {count} agentów",
+    other: "{name} · {count} agenta",
+  },
+  "marketplace.notion.ai.connect": "Połącz",
+  "marketplace.notion.ai.creating": "Tworzenie…",
+  "marketplace.notion.ai.stepsLabel": "Kroki Notion AI",
+  "marketplace.notion.ai.stepAgents": "Wybierz agentów",
+  "marketplace.notion.ai.stepAdd": "Dodaj w Notion",
+  "marketplace.notion.ai.chooseTitle": "Wybierz agentów dla Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Wybierz agentów dostępnych w Notion. OpenBot utworzy połączenie MCP w chmurze z ich aplikacjami.",
+  "marketplace.notion.ai.agentsLabel": "Agenci dla Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Włącza odpowiedzi na zadania, narzędzia agentów i połączone aplikacje. Computer Use i linki serwerów pozostają wyłączone.",
+  "marketplace.notion.ai.publishTitle": "Najpierw opublikuj serwer",
+  "marketplace.notion.ai.publishDescription":
+    "Notion działa w chmurze. Włącz Opublikuj ten serwer w Ustawienia serwera › Członkowie.",
+  "marketplace.notion.ai.pickAgent": "Wybierz co najmniej jednego agenta.",
+  "marketplace.notion.ai.createFailed": "Nie udało się utworzyć połączenia z Notion.",
+  "marketplace.notion.ai.addTitle": "Dodaj OpenBot w Notion",
+  "marketplace.notion.ai.addDescription": "Wklej URL serwera i klucz API w Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "URL serwera",
+  "marketplace.notion.ai.copyUrl": "Kopiuj URL",
+  "marketplace.notion.ai.apiKey": "Klucz API",
+  "marketplace.notion.ai.copyKey": "Kopiuj klucz",
+  "marketplace.notion.ai.apiKeyNote": "Skopiuj teraz. Użyj jako token Bearer w Notion.",
+  "marketplace.notion.ai.step1": "W Notion otwórz Agents › New Agent (lub istniejącego Custom Agenta).",
+  "marketplace.notion.ai.step2": "Otwórz Tools & Access › Add Custom MCP server, wklej URL i dodaj klucz jako Bearer.",
+  "marketplace.notion.ai.step3": "Rozmawiaj w Notion AI, wspominaj w komentarzach lub przypisuj zadania.",
+  "marketplace.notion.ai.openNotion": "Otwórz Notion",
+  "marketplace.notion.ai.disconnectTitle": "Rozłączyć Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Natychmiast unieważni ten klucz MCP. Custom Agents stracą dostęp do OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Nie udało się rozłączyć Notion AI.",
+  "marketplace.notion.webhook.title": "Komentarze i zadania (Webhooki)",
+  "marketplace.notion.webhook.description":
+    "Odpowiadaj na komentarze i przypisane zadania w każdym planie Notion, bez Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Skonfiguruj",
+  "marketplace.notion.webhook.verifyAgain": "Zweryfikuj ponownie",
+  "marketplace.notion.webhook.stepsLabel": "Kroki webhooka Notion",
+  "marketplace.notion.webhook.stepEvents": "Agent i zdarzenia",
+  "marketplace.notion.webhook.stepVerify": "Zweryfikuj w Notion",
+  "marketplace.notion.webhook.chooseTitle": "Połącz webhooki Notion",
+  "marketplace.notion.webhook.chooseDescription":
+    "Wybierz agenta i zdarzenia Notion. OpenBot filtruje odpowiedzi botów, aby zapobiec pętlom.",
+  "marketplace.notion.webhook.agentLabel": "Agent",
+  "marketplace.notion.webhook.eventsLabel": "Zdarzenia",
+  "marketplace.notion.webhook.commentsLabel": "Komentarze",
+  "marketplace.notion.webhook.commentsHint": "comment.created · automatycznie pomija odpowiedzi botów",
+  "marketplace.notion.webhook.tasksLabel": "Zmiany zadań i stron",
+  "marketplace.notion.webhook.tasksHint":
+    "page.properties_updated · uruchamia się przy zmianie właściwości lub przypisanych osób",
+  "marketplace.notion.webhook.pickAgent": "Wybierz agenta.",
+  "marketplace.notion.webhook.createFailed": "Nie udało się utworzyć rutyny webhooka Notion.",
+  "marketplace.notion.webhook.verifyTitle": "Zweryfikuj w Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Wklej URL webhooka w Notion. OpenBot automatycznie przechwyci token weryfikacyjny.",
+  "marketplace.notion.webhook.urlLabel": "URL webhooka",
+  "marketplace.notion.webhook.step1": "Otwórz Notion Integrations i zakładkę Webhooks swojej integracji.",
+  "marketplace.notion.webhook.step2": "Utwórz subskrypcję z powyższym URL-em webhooka i wybierz zdarzenia.",
+  "marketplace.notion.webhook.step3": "Poczekaj na token poniżej i wklej go w Notion.",
+  "marketplace.notion.webhook.waiting": "Oczekiwanie na token weryfikacyjny z Notion…",
+  "marketplace.notion.webhook.readyTitle": "Token odebrany i zapisany",
+  "marketplace.notion.webhook.openIntegrations": "Otwórz Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Usunąć webhook Notion?",
+  "marketplace.notion.webhook.removeDescription": "Usuwa tę rutynę webhooka i zatrzymuje zdarzenia z Notion.",
+  "marketplace.notion.webhook.removeFailed": "Nie udało się usunąć webhooka Notion.",
+  "marketplace.notion.webhook.routineCommentsName": "Komentarze Notion",
+  "marketplace.notion.webhook.routineTasksName": "Zadania Notion",
+  "marketplace.notion.webhook.routineInstruction":
+    "Nadeszło zdarzenie webhook z Notion. Użyj narzędzi Notion, aby pobrać wskazaną stronę lub wątek komentarzy, sprawdź czy poproszono Cię o pomoc lub przypisano zadanie, i odpowiedz lub zaktualizuj stronę. Jeśli nic nie trzeba robić, odpowiedz [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

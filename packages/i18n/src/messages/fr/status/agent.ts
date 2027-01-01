@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Une vérification GitHub a échoué sur le dernier commit.",
   "status.agent.followUpsMeetingReason": "Avec {people}",
   "status.agent.mcpToolApproval": "Utiliser l’app {app} : {tool}",
+  "status.agent.choiceLimit": {
+    one: "Choisissez-en {count} seul.",
+    many: "Choisissez-en {count} au maximum.",
+    other: "Choisissez-en {count} au maximum.",
+  },
   "status.agent.mcpConsentAllowOnce": "Autoriser une fois",
   "status.agent.mcpConsentAllowOnceDetail": "Autoriser cette demande de {name}.",
   "status.agent.mcpConsentAllowAlways": "Toujours autoriser",
@@ -14,6 +19,9 @@ export const messages = {
     "Ne plus demander pour cet outil. D’autres outils de {name} peuvent encore demander.",
   "status.agent.mcpConsentDecline": "Ne pas autoriser",
   "status.agent.mcpConsentDeclineDetail": "L’accès reste bloqué.",
+  "status.agent.appConsentQuestion": "Autoriser {name} à utiliser l’app {app} ?",
+  "status.agent.appConsentAllowOnceDetail": "Cette fois seulement.",
+  "status.agent.appConsentDeclineDetail": "Cela ne sera pas fait.",
   "status.agent.claudeWriteOutside":
     "Écrire {path}, hors de l’espace de travail de l’agent, du dossier partagé et des dossiers temporaires.",
   "status.agent.contextCleared": "Contexte effacé. Une nouvelle discussion commence ici.",
@@ -40,6 +48,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
+  "status.agent.routineSkippedTooLate":
+    "Non exécutée : le créneau suivant est arrivé avant que cette exécution puisse démarrer",
   "status.agent.routineSkippedNotRunning": "Non exécutée : OpenBot n’était pas en cours d’exécution",
   "status.agent.routineSkippedFailures":
     "Non exécutée : les dernières exécutions ont échoué, OpenBot exécute donc cette routine moins souvent",
@@ -89,6 +99,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Votre clé d’API Gemini enregistrée n’a plus de crédits. Passage à {model}. La clé est utilisée à la place de votre abonnement Google. Ajoutez des crédits à la clé, ou supprimez la clé dans les Réglages pour utiliser votre abonnement Google. Puis sélectionnez de nouveau {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google a désactivé ce compte Google pour Gemini. Passage à {model}. Pour demander à Google de réactiver le compte : {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -113,6 +125,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Le résultat s’affiche dans le canal {channel}, et chaque membre de ce serveur qui lit le canal peut le voir.",
   "status.agent.creditsHoldBalance": "Cela utilise {credits} crédits, et le solde est de {balance} crédits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Cela utilise {credits} crédits, et le solde est de {balance} crédits. Les crédits gratuits ({free}) ne sont pas valables pour {model}.",
   "status.agent.creditsHoldAgentsOff": "Les agents de ce serveur ne peuvent pas utiliser de crédits.",
   "status.agent.screenCapturePermissionNext":
     "macOS peut ensuite vous demander d’autoriser l’enregistrement de l’écran pour OpenBot.",
@@ -162,6 +176,8 @@ export const messages = {
   "status.agent.addFolders": "Autoriser {agent} à modifier les fichiers dans {folders}.",
   "status.agent.newAgentFolders": "Créer l’agent {agent} et l’autoriser à modifier les fichiers dans {folders}.",
   "status.agent.feedbackSending": "Envoi de vos commentaires à l’équipe OpenBot…",
+  "status.agent.workflowCreate": "Créer le workflow {title} avec les étapes indiquées.",
+  "status.agent.workflowChange": "Modifier le workflow {title} comme indiqué.",
   "status.agent.workflowDelete":
     "Supprimer le workflow {title} avec ses exécutions et ses versions. Ses étapes en cours s'arrêtent.",
   "status.agent.deleteAgents":
@@ -206,6 +222,10 @@ export const messages = {
   "status.agent.meetStepOpen": "Ouverture de la réunion.",
   "status.agent.meetStepName": "Saisie du nom d’invité {guest}.",
   "status.agent.meetStepRequest": "Demande d’accès à Google Meet en tant que {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet a refusé l’invité sans en indiquer la raison. Sélectionnez « Reconnect » pour réessayer.",
+  "status.agent.meetRecorded":
+    "Google Meet enregistre ou transcrit cet appel, l’agent ne peut donc pas le rejoindre. Demandez à l’hôte d’arrêter l’enregistrement ou la transcription, puis sélectionnez « Reconnect ».",
   "status.agent.meetNotStarted": "L’appel Google Meet n’a pas démarré. Réessayez dans quelques minutes.",
   "status.agent.meetStoppedAt": "Google Meet s’est arrêté à cette étape : {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet s’est arrêté pendant que {guest} attendait de rejoindre l’appel.",
@@ -273,6 +293,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} a répondu à cette question.",
   "status.agent.uiBlockClosedByMessage": "Fermé par un nouveau message",
   "status.agent.emailClosedByMessage": "L'e-mail n'a pas été envoyé. Fermé par un nouveau message.",
+  "status.agent.emailNotSent": "OpenBot n'a pas envoyé cet e-mail. {reason}",
   "status.agent.vaultPasswordNotSaved": "Mot de passe non enregistré dans le Vault : {name}",
   "status.agent.apiKeyScope.label": "Enregistrer pour",
   "status.agent.apiKeyScope.vault": "Tous les agents (Vault)",
@@ -287,6 +308,9 @@ export const messages = {
   "status.agent.health.submit": "Envoyer",
   "status.agent.health.shared": "Données de santé partagées",
   "status.agent.health.saved": "Enregistré dans Santé",
+  "status.agent.health.lateDenied": "Non autorisé dans Santé : {entries}",
+  "status.agent.health.lateFailed": "Non enregistré dans Santé : {entries}",
+  "status.agent.health.lateTyped": "J’ai saisi une réponse dans la carte. Demandez-la-moi dans cette discussion.",
   "status.agent.nextStepContinues": "L’agent s’est arrêté avant l’étape suivante. Il continue ({current} sur {limit}).",
   "status.agent.planContinues": "Le plan a des étapes en cours. L’agent continue ({current} sur {limit}).",
   "status.agent.planStopped":
@@ -336,6 +360,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Ne pas envoyer",
   "status.agent.gmailSend.sendAlways": "Envoyer, ne plus demander",
   "status.agent.gmailSend.automaticTitle": "Envoi de cet e-mail",
+  "status.agent.emailSend.signature": "Signature",
+  "status.agent.emailSend.noSignature": "Aucune. Cette boîte mail n’a pas de signature par défaut.",
+  "status.agent.emailSend.signatureUnread": "Aucune. OpenBot n’a pas pu lire les signatures.",
+  "status.agent.emailSend.original": "Message d’origine",
+  "status.agent.emailSend.originalNewPeople": "Non inclus. Un destinataire ne figure pas dans l’e-mail d’origine.",
+  "status.agent.emailSend.originalTooLong": "Non inclus. Il n’y a pas assez de place.",
   "status.agent.questionLateSkipped": "J’ai ignoré cette question.",
   "status.agent.channelAssignedTo": "Attribué à {name}.",
   "status.agent.channelContinuedWith": "{name} poursuit le travail en cours.",

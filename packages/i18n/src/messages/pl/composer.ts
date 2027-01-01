@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Edytujesz wiadomość z kolejki. Zapisz lub anuluj edycję, aby mogła zostać wysłana.",
   "composer.queueEdit.cancel": "Anuluj edycję",
+  "composer.queueEdit.discardBody":
+    "Edytujesz inną wiadomość z kolejki. Niezapisane zmiany w tamtej wiadomości zostaną utracone.",
   "composer.feedbackFix.body":
     "Poprawiasz zgłoszenie #{number}. Wyślij prośbę albo anuluj, aby zostawić zgłoszenie bez zmian.",
   "composer.feedbackFix.cancel": "Anuluj",
@@ -83,13 +85,18 @@ export const messages = {
   "composer.voice.starting": "Uruchamianie nagrywania głosu",
   "composer.voice.requesting": "Prośba o dostęp do mikrofonu",
   "composer.voice.transcribing": "Transkrypcja promptu głosowego",
+  "composer.voice.transcribingPlaceholder": "Transkrypcja nagrania…",
+  "composer.voice.textAfterStop": "Tekst pojawi się tutaj po zatrzymaniu nagrywania.",
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól OpenBot używać mikrofonu w ustawieniach systemowych.",
-  "composer.voice.noMicrophone": "Brak dostępnego mikrofonu.",
+  "composer.voice.noMicrophone":
+    "OpenBot nie znalazł mikrofonu. Podłącz mikrofon i wybierz go w ustawieniach dźwięku. Jeśli działa w innych aplikacjach, zezwól na OpenBot w programie zabezpieczającym, a potem spróbuj ponownie.",
   "composer.voice.startFailed": "OpenBot nie mógł rozpocząć nagrywania głosu.",
   "composer.voice.microphoneUnavailable":
     "OpenBot nie mógł otworzyć mikrofonu. Zamknij inne aplikacje, które go używają, sprawdź, czy jest podłączony i dozwolony w ustawieniach systemowych, a potem spróbuj ponownie.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon się nie uruchomił. Zamknij inne aplikacje, które używają mikrofonu lub zmieniają dźwięk tego komputera, a potem spróbuj ponownie.",
   "composer.voice.transcribeFailed": "OpenBot nie mógł przetranskrybować tego nagrania.",
   "composer.reply.toYou": "Odpowiedź na twoją wiadomość",
   "composer.reply.toAgent": "Odpowiedź na wiadomość agenta",
@@ -137,8 +144,17 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon przestał działać.",
   "composer.voice.stopped.left": "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta.",
   "composer.voice.languageNotice":
-    "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, wybierz swój język. Dyktowanie użyje wtedy większego modelu ({size}), a tekst pojawi się po zatrzymaniu.",
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.liveLanguageNotice":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
+  "composer.voice.gptLiveNotice":
+    "Ta rozmowa głosowa używa głosu tego komputera. Głos na żywo GPT może rozmawiać z Tobą w czasie rzeczywistym z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają wtedy do OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Głos na żywo GPT jest wyłączony. Rozmawia z Tobą w czasie rzeczywistym z logowaniem ChatGPT serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Użyj głosu na żywo GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "Głos na żywo GPT jest włączony. Zacznie działać w następnej rozmowie głosowej.",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
   "composer.send.message": "Wyślij wiadomość",
@@ -171,8 +187,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Nie udało się przygotować modelu głosowego. Spróbuj ponownie.",
   "composer.voice.noSpeechRecorded": "Nie nagrano mowy.",
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
+  "composer.voice.notUnderstood": "Przepraszam, nie udało się tego zrozumieć. Powiedz to jeszcze raz.",
   "composer.voice.otherLanguageOffer":
-    "Dyktowanie zna 25 języków europejskich, na przykład angielski. Jeśli mówisz w innym języku, wybierz go. Dyktowanie użyje wtedy większego modelu ({size}).",
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}” nie przesłał dźwięku.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon nie przesłał dźwięku.",
@@ -191,6 +208,7 @@ export const messages = {
   "composer.error.changeModel": "Nie udało się zmienić modelu. Spróbuj ponownie.",
   "composer.error.changeEffort": "Nie udało się zmienić poziomu wysiłku. Spróbuj ponownie.",
   "composer.error.changeFastMode": "Nie udało się zmienić trybu szybkiego. Spróbuj ponownie.",
+  "composer.error.changeDaybreak": "Nie udało się zmienić Daybreak. Spróbuj ponownie.",
   "composer.fastMode.confirmTitle": "Włączyć tryb szybki?",
   "composer.fastMode.confirmDescription":
     "Claude odpowiada szybciej, ale każdy token kosztuje więcej. Z subskrypcją Claude tryb szybki zawsze korzysta ze środków na użycie, także gdy w planie zostało jeszcze użycie.",
@@ -236,6 +254,15 @@ export const messages = {
   "composer.picker.section.tabs": "Karty przeglądarki",
   "composer.picker.section.threads": "Wątki",
   "composer.picker.section.messages": "W wiadomościach",
+  "composer.runner.label": "Działa na",
+  "composer.runner.menu": "Komputer dla tego czatu",
+  "composer.runner.copying": "Kopiowanie plików {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Wymaga aktualizacji",
+  "composer.runner.off": "Nie jest runnerem",
+  "composer.runner.noProvider": "Brak dostawcy AI",
+  "composer.runner.removed": "Usunięty komputer",
+  "composer.runner.changeFailed": "Nie udało się zmienić komputera.",
   "composer.token.tab": "Karta przeglądarki {name}",
   "composer.token.thread": "Wątek {name}",
   "composer.token.unavailableTab": "Zamknięta karta przeglądarki {name}",

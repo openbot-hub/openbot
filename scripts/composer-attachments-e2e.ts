@@ -153,6 +153,58 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   }
 
   const source = await freshDraft("Chief");
+  for (const before of ["", "older draft"]) {
+    const text = `Text from another app over "${before}"`;
+    await source.fill(before);
+    await source.evaluate((host, value) => {
+      host.textContent = value;
+    }, text);
+    await page.getByRole("button", { name: "Send message", exact: true }).waitFor();
+    await openAgent("Builder");
+    await openAgent("Chief");
+    assert.equal(await layout(source), text);
+  }
+  await clearTestDraft(source);
+  results.push("Text that another app puts in the message box becomes the draft.");
+
+  const droppedPath = resolve(out, "image.png");
+  writeFileSync(droppedPath, new Uint8Array(png));
+  const mouse = await page.context().newCDPSession(page);
+  async function dropImage(editor: Locator) {
+    const box = await editor.boundingBox();
+    assert(box);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const data = { items: [], files: [droppedPath], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"] as const) {
+      await mouse.send("Input.dispatchDragEvent", { type, x, y, data });
+    }
+    await page.getByRole("button", { name: "Remove image.png", exact: true }).waitFor();
+  }
+  const isFocused = (editor: Locator) => editor.evaluate((host) => host.ownerDocument.activeElement === host);
+  await source.blur();
+  await dropImage(source);
+  assert.equal(await isFocused(source), true);
+  await clearTestDraft(source);
+  await source.fill("ab");
+  await caretAtEnd(source);
+  await source.press("ArrowLeft");
+  await dropImage(source);
+  await page.keyboard.type("x");
+  assert.equal(await layout(source), "axb");
+  await clearTestDraft(source);
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const thread = page.getByRole("textbox", { name: "New thread with Chief", exact: true });
+  await thread.waitFor();
+  await thread.blur();
+  await dropImage(thread);
+  assert.equal(await isFocused(thread), true);
+  await clearTestDraft(thread);
+  await page.getByRole("tab", { name: "New thread", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await source.waitFor();
+  results.push("A dropped image puts the cursor in the message box of its chat and keeps a cursor that is there.");
+
   const draft = "Before  after";
   await source.fill(draft);
   const textCopy = await copy(source);
@@ -391,4 +443,31 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   results.push("With 50 files in the message, the card of a refused file scrolls into view.");
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await clearTestDraft(longTarget);
+
+  const dropFile = (type: "dragEnter" | "dragOver" | "drop", point: { x: number; y: number }) =>
+    picker.send("Input.dispatchDragEvent", {
+      type,
+      ...point,
+      data: { items: [], files: [pickedPath], dragOperationsMask: 1 },
+    });
+  const preview = page.locator("main.conversation-panel iframe.message-preview-frame").last();
+  const dropLayer = page.getByText("Drop files to attach", { exact: true });
+  for (const entry of ["chat", "preview"]) {
+    await preview.scrollIntoViewIfNeeded();
+    const chat = await page.locator("main.conversation-panel").boundingBox();
+    const frame = await preview.boundingBox();
+    assert(chat && frame);
+    const overPreview = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    const start = entry === "chat" ? { x: chat.x + chat.width / 2, y: chat.y + 20 } : overPreview;
+    await dropFile("dragEnter", start);
+    await dropFile("dragOver", start);
+    await dropLayer.waitFor();
+    await dropFile("dragOver", overPreview);
+    await dropFile("drop", overPreview);
+    await dropLayer.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+    await capture(`preview-drop-from-${entry}`);
+    await clearTestDraft(longTarget);
+  }
+  results.push("A file dropped on a page preview attaches and closes the drop layer.");
 });

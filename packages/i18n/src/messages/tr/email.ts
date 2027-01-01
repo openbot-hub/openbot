@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Taslaklar",
   "email.place.sent": "Gönderilen",
   "email.place.archive": "Arşiv",
+  "email.place.junk": "Spam",
   "email.place.folder": "Klasör",
   "email.place.tag": "Etiket",
 
@@ -168,7 +169,9 @@ export const messages = {
   "email.rules.noMatch": "“{query}” ile eşleşen kural yok",
   "email.toast.undo": "Geri al",
   "email.toast.moved": "{folder} klasörüne taşındı",
+  "email.toast.archiving": "Arşivleniyor…",
   "email.toast.archived": "Arşivlendi",
+  "email.toast.archiveFailed": "İleti arşivlenemedi.",
   "email.toast.deleted": "{name} silindi",
   "email.toast.senderTo": "{name} e-postaları {folder} klasörüne gider",
   "email.toast.senderInbox": "{name} e-postaları Gelen kutusunda kalır",
@@ -194,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} adresini kaldır",
   "email.compose.invalidRecipient": "{address} geçerli bir e-posta adresi değil",
   "email.compose.replyAll": "Tümünü yanıtla",
+  "email.compose.replyOnly": "Yalnızca {name} kişisine yanıt ver",
   "email.compose.attach": "Dosya ekle",
   "email.compose.subject": "Konu",
   "email.compose.message": "İleti",
@@ -228,6 +232,13 @@ export const messages = {
   "email.compose.senderReplaced": "{address} adresinden gönderildi",
   "email.compose.senderReplacedHint":
     "Gmail {alias} adresini kullanmadı. Gmail'de Ayarlar > Hesaplar > Postayı şu adresten gönder bölümünde adresin ekli ve doğrulanmış olduğunu kontrol et.",
+  "email.compose.notInSent": "Gönderilen klasörüne kaydedilmedi",
+  "email.compose.notInSentHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi.",
+  "email.compose.notInSentCopyHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Bir kopyası Arşiv bölümünde.",
+  "email.compose.notInSentDraftHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Son kaydedilen taslağı Arşiv bölümünde.",
   "email.compose.failed": "E-posta gönderilemedi.",
   "email.compose.tooManyRecipients": "Alıcı, Bilgi ve Gizli alanlarında en fazla {limit} adres kullanın.",
   "email.compose.invalidRecipients": "Kırmızı adresleri düzeltin.",
@@ -303,10 +314,7 @@ export const messages = {
   "email.connect.addressPlaceholder": "hello@company.com",
   "email.connect.password": "Şifre",
   "email.connect.appPassword": "Uygulama şifresi",
-  "email.connect.found": "{provider} ayarları bulundu.",
-  "email.connect.foundServer": "Sunucu ayarları bulundu.",
   "email.connect.notFound": "OpenBot sunucu ayarlarını bulamadı. Ayarları aşağıya girin.",
-  "email.connect.appPasswordNeeded": "Bu hesap bir uygulama şifresi gerektiriyor.",
   "email.connect.appPasswordLink": "Uygulama şifresi oluştur",
   "email.connect.servers": "Sunucu ayarları",
   "email.connect.username": "Kullanıcı adı",
@@ -330,4 +338,12 @@ export const messages = {
   "email.link.notFound": "OpenBot bu e-postayı bulamıyor. Silindi ya da göremediğin bir posta kutusunda.",
   "email.link.openFailed": "E-posta açılamadı.",
   "email.link.noServer": "Bu e-postanın OpenBot sunucusunun üyesi değilsin.",
+  "email.signIn.failed": "Microsoft ile oturum açılamadı. Tekrar deneyin.",
+  "email.signIn.ended": "Microsoft, {address} oturumunu sonlandırdı. OpenBot yeni e-postaları alamıyor.",
+  "email.signIn.again": "Yeniden oturum aç",
+  "email.signIn.waiting": "Tarayıcınız bekleniyor",
+  "email.signIn.onPage": "Microsoft sayfasında girersiniz",
+  "email.signIn.openAgain": "Yeniden aç",
+  "email.signIn.open": "Sayfayı aç",
+  "email.signIn.notBack": "Tarayıcı geri dönmedi mi?",
 } as const satisfies PartialTranslation<typeof source>;

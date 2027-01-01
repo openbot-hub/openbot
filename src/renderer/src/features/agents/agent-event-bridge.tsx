@@ -31,10 +31,11 @@ import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { classifyUserError } from "@openbot/user-errors";
-import { flush, onSettled } from "solid-js";
+import { createEffect, flush, onSettled } from "solid-js";
 import { agentBackdropPages, showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
 import { playCompletionSoundForAgentEvent } from "../../completion-sound";
+import { onNextFrame } from "../../delta-frame";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -63,7 +64,8 @@ import { useServers } from "../servers/servers-context";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
-import { readDictatedReplies, setAgentSpeechVoices } from "../speech/speech-replies";
+import { speechPort } from "../speech/speech-port";
+import { readAnswerDelta, readDictatedReplies, readSpokenReply, setAgentSpeechVoices } from "../speech/speech-replies";
 import { setVoiceSettingOpener } from "../speech/voice-key-notice";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
@@ -71,12 +73,13 @@ import {
   agentErrorDetails,
   claimErrorToast,
   createTurnErrorBanners,
+  desktopAgentError,
   isCompactionRefusal,
   isWarningNotice,
   mcpFailureFixableInMarketplace,
   providerErrorTitle,
   readableAgentError,
-  remoteAgentError,
+  runningThreadTurns,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
 import {
@@ -96,6 +99,9 @@ import { useAgents } from "./agents-context";
 import { agentsPort } from "./agents-port";
 import { showMcpStartFailureToast } from "./mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "./model-switch-error-toast";
+
+const UNFOCUSED_TURN_PROGRESS_MS = 250;
+const QUEUED_PROGRESS_STEPS_LIMIT = 2_000;
 
 const DEFERRED_FLUSH_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
   "conversation-delta",
@@ -214,6 +220,7 @@ export function AgentEventBridge() {
       soundLevel(agentId) !== "nothing" && soundAgents().some((agent) => agent.id === agentId && agent.notifications),
   );
   const errorBanners = createTurnErrorBanners();
+  const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId: activeServerId() });
   const isMainThread = (agentId: string, threadId: string) =>
     agentList().some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
@@ -227,13 +234,115 @@ export function AgentEventBridge() {
   const askedDuringPromptListRead = new Set<string>();
   let modelRead: "idle" | "reading" | "again" = "idle";
 
+  const queuedSteps: (Extract<AgentEvent, { type: "agent-task-step" }> & { at: number })[] = [];
+  let stopStepFrame: (() => void) | undefined;
+  type TurnProgressEvent = Extract<AgentEvent, { type: "turn-progress" }>;
+  const queuedTurnProgress = new Map<string, TurnProgressEvent>();
+  const queuedProgressSteps: {
+    turnId: string;
+    detail: string;
+    error: string | undefined;
+    at: number;
+    callId: string | undefined;
+  }[] = [];
+  let stopProgressFrame: (() => void) | undefined;
+  let progressTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function cancelProgressFlush(): void {
+    stopProgressFrame?.();
+    stopProgressFrame = undefined;
+    if (progressTimer !== undefined) {
+      clearTimeout(progressTimer);
+      progressTimer = undefined;
+    }
+  }
+
+  function applyTurnProgressBatch(events: readonly TurnProgressEvent[]): void {
+    if (events.length === 0) return;
+    setTurnProgress((current) => {
+      for (const event of events) {
+        const shown = shownTurnProgress(event);
+        const detail = cleanAgentMessageText(shown.detail);
+        const progress = current[event.agentId];
+        if (
+          progress?.turnId === event.turnId &&
+          progress.detail === detail &&
+          progress.running === (event.running ? true : undefined) &&
+          progress.activity === (shown.activity || undefined) &&
+          progress.openCount === shown.openCount &&
+          sameData(progress.retry, event.retry)
+        ) {
+          continue;
+        }
+        current[event.agentId] = {
+          turnId: event.turnId,
+          detail,
+          ...(event.running ? { running: true } : {}),
+          ...(shown.activity ? { activity: shown.activity } : {}),
+          ...(shown.openCount ? { openCount: shown.openCount } : {}),
+          ...(event.retry ? { retry: event.retry } : {}),
+        };
+      }
+    });
+  }
+
+  function applyQueuedTurnProgress(): void {
+    cancelProgressFlush();
+    const progressEvents = [...queuedTurnProgress.values()];
+    queuedTurnProgress.clear();
+    const steps = queuedProgressSteps.splice(0);
+    applyTurnProgressBatch(progressEvents);
+    if (steps.length > 0) {
+      setTurnStepLines((current) =>
+        steps.reduce(
+          (lines, { turnId, detail, error, at, callId }) =>
+            appendTurnStepLine(lines, turnId, detail, error, at, undefined, callId),
+          current,
+        ),
+      );
+    }
+  }
+
+  function scheduleQueuedTurnProgress(): void {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      if (progressTimer !== undefined) {
+        clearTimeout(progressTimer);
+        progressTimer = undefined;
+      }
+      stopProgressFrame ??= onNextFrame(applyQueuedTurnProgress);
+      return;
+    }
+    if (stopProgressFrame || progressTimer !== undefined) return;
+    progressTimer = setTimeout(applyQueuedTurnProgress, UNFOCUSED_TURN_PROGRESS_MS);
+  }
+
+  createEffect(platform.appFocused, (focused) => {
+    if (focused && (queuedTurnProgress.size > 0 || queuedProgressSteps.length > 0)) {
+      applyQueuedTurnProgress();
+    }
+  });
+
+  function applyQueuedSteps(): void {
+    stopStepFrame?.();
+    stopStepFrame = undefined;
+    const steps = queuedSteps.splice(0);
+    if (steps.length === 0) return;
+    setTurnStepLines((current) =>
+      steps.reduce(
+        (lines, { turnId, detail, error, at, step, callId }) =>
+          appendTurnStepLine(lines, turnId, detail, error, at, step, callId),
+        current,
+      ),
+    );
+  }
+
   function handleAgentEvent(event: AgentEvent) {
-    if (
+    if (event.type === "turn-started" || event.type === "turn-completed") {
+      flushConversationDeltas(event.agentId);
+    } else if (
       event.type === "conversation" ||
       event.type === "conversation-page" ||
-      event.type === "conversation-invalidated" ||
-      event.type === "turn-started" ||
-      event.type === "turn-completed"
+      event.type === "conversation-invalidated"
     ) {
       flushConversationDeltas();
     }
@@ -318,29 +427,24 @@ export function AgentEventBridge() {
           );
         return;
       case "turn-progress": {
-        const shown = shownTurnProgress(event);
-        const detail = cleanAgentMessageText(shown.detail);
-        setTurnProgress((current) => {
-          const progress = current[event.agentId];
-          if (
-            progress?.turnId === event.turnId &&
-            progress.detail === detail &&
-            progress.running === (event.running ? true : undefined) &&
-            progress.activity === (shown.activity || undefined) &&
-            progress.openCount === shown.openCount &&
-            sameData(progress.retry, event.retry)
-          ) {
-            return;
-          }
-          current[event.agentId] = {
+        const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+        if (hidden || !platform.appFocused()) {
+          queuedTurnProgress.set(event.agentId, event);
+          queuedProgressSteps.push({
             turnId: event.turnId,
-            detail,
-            ...(event.running ? { running: true } : {}),
-            ...(shown.activity ? { activity: shown.activity } : {}),
-            ...(shown.openCount ? { openCount: shown.openCount } : {}),
-            ...(event.retry ? { retry: event.retry } : {}),
-          };
-        });
+            detail: cleanAgentMessageText(event.detail),
+            error: event.error,
+            at: Date.now(),
+            callId: event.callId,
+          });
+          if (queuedProgressSteps.length > QUEUED_PROGRESS_STEPS_LIMIT) {
+            queuedProgressSteps.splice(0, queuedProgressSteps.length - QUEUED_PROGRESS_STEPS_LIMIT);
+          }
+          scheduleQueuedTurnProgress();
+          return;
+        }
+        if (queuedTurnProgress.size > 0 || queuedProgressSteps.length > 0) applyQueuedTurnProgress();
+        applyTurnProgressBatch([event]);
         setTurnStepLines((current) =>
           appendTurnStepLine(
             current,
@@ -371,15 +475,24 @@ export function AgentEventBridge() {
         );
         return;
       case "agent-task-step": {
-        const { turnId, step, error, callId } = event;
-        const detail = cleanAgentMessageText(event.detail);
-        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step, callId));
+        queuedSteps.push({ ...event, detail: cleanAgentMessageText(event.detail), at: Date.now() });
+        stopStepFrame ??= onNextFrame(applyQueuedSteps);
         return;
       }
       case "running-turn-steps":
+        applyQueuedSteps();
+        applyQueuedTurnProgress();
         setTurnStepLines((current) => withRunningTurnSteps(current, event));
         return;
       case "agent-tasks-changed":
+        errorBanners.clearAtNewTurn(
+          runningThreadTurns(event.snapshot),
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
+        agentTasks.applyEvent(event);
+        return;
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
       case "agent-thread-reads-changed":
@@ -397,10 +510,12 @@ export function AgentEventBridge() {
         if (platform.landingPreview) return;
         setBrowserControlState(event.state);
         return;
-      case "turn-started":
+      case "turn-started": {
         completedTurnByAgent.delete(event.agentId);
-        if (isMainThread(event.agentId, event.threadId))
-          errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId: activeServerId() }));
+        queuedTurnProgress.delete(event.agentId);
+        const bannerKey = bannerKeyOf(event.agentId);
+        errorBanners.clearAtNewTurn([event], bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(bannerKey);
         setTurnProgress((current) => {
           delete current[event.agentId];
         });
@@ -410,8 +525,28 @@ export function AgentEventBridge() {
           current[event.agentId] === event.turnId ? current : { ...current, [event.agentId]: event.turnId },
         );
         return;
+      }
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
+        if (queuedTurnProgress.get(event.agentId)?.turnId === event.turnId) queuedTurnProgress.delete(event.agentId);
+        if (queuedProgressSteps.length > 0) {
+          const remaining: typeof queuedProgressSteps = [];
+          const completedSteps: typeof queuedProgressSteps = [];
+          for (const step of queuedProgressSteps) {
+            if (step.turnId === event.turnId) completedSteps.push(step);
+            else remaining.push(step);
+          }
+          if (completedSteps.length > 0) {
+            queuedProgressSteps.splice(0, queuedProgressSteps.length, ...remaining);
+            setTurnStepLines((current) =>
+              completedSteps.reduce(
+                (lines, { turnId, detail, error, at, callId }) =>
+                  appendTurnStepLine(lines, turnId, detail, error, at, undefined, callId),
+                current,
+              ),
+            );
+          }
+        }
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
         errorBanners.clearAtTurnEnd(
           bannerKey,
@@ -529,7 +664,7 @@ export function AgentEventBridge() {
           key: `${activeServerId()}:${event.agentId}`,
           agentName: agent.name,
           model: event.model,
-          reason: event.reason,
+          reason: desktopAgentError(event.reason, activeServer()),
           returnsInMinutes: event.returnsInMinutes,
         });
         return;
@@ -553,8 +688,7 @@ export function AgentEventBridge() {
         );
         return;
       case "error": {
-        const server = activeServer();
-        const shownError = !server || server.kind === "local" ? event.message : remoteAgentError(event.message);
+        const shownError = desktopAgentError(event.message, activeServer());
         const authFailure = classifyUserError(event.message) === "auth";
         if (authFailure) void refreshAgentProviders({ automatic: true }).catch(() => undefined);
         const agentId = event.agentId;
@@ -688,6 +822,9 @@ export function AgentEventBridge() {
   function applyAgentRuntimeSnapshot(snapshot: AgentRuntimeSnapshot): void {
     const runtimeTurns = new Map(snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId]));
     setActiveTurns((current) => keepEqualRecord(current, Object.fromEntries(runtimeTurns)));
+    for (const [agentId, progress] of queuedTurnProgress) {
+      if (progress.turnId !== runtimeTurns.get(agentId)) queuedTurnProgress.delete(agentId);
+    }
     setTurnProgress((current) => {
       for (const agentId of Object.keys(current)) {
         if (current[agentId]?.turnId !== runtimeTurns.get(agentId)) delete current[agentId];
@@ -708,9 +845,10 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.threadContextStates ?? []).map((state) => [state.threadId, state])),
       ),
     );
-    errorBanners.clearAfterCompaction(
-      snapshot,
-      (agentId) => composerDraftKey({ agentId, serverId: activeServerId() }),
+    errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+    errorBanners.clearAtNewTurn(
+      snapshot.channelTurns ?? [],
+      bannerKeyOf,
       setConversationErrors,
       setConversationErrorRuns,
     );
@@ -833,6 +971,7 @@ export function AgentEventBridge() {
       }
       if (DEFERRED_FLUSH_EVENTS.has(event.type)) {
         handleAgentEvent(event);
+        if (event.type === "conversation-delta") readAnswerDelta(event, activeServerId());
         return;
       }
       flush(() => handleAgentEvent(event));
@@ -841,6 +980,9 @@ export function AgentEventBridge() {
       if (platform.secondaryWindow) return;
       playAgentEventSound(event);
     });
+    const stopSpokenReplies = speechPort().voice.onSpokenReplyEvent(({ serverId, event }) =>
+      readSpokenReply(serverId, event),
+    );
     const stopSync = agentsPort().agent.onSyncChanged((change) => {
       if (change.serverId === activeServerId()) queueSyncedReload(change.serverId, change.name);
     });
@@ -854,7 +996,13 @@ export function AgentEventBridge() {
       readRefresh += 1;
       promptListScope += 1;
       unsubscribe();
+      stopSpokenReplies();
       stopSync();
+      stopStepFrame?.();
+      queuedSteps.length = 0;
+      cancelProgressFlush();
+      queuedTurnProgress.clear();
+      queuedProgressSteps.length = 0;
       syncedReloads.clear();
       setAgentSpeechVoices(undefined);
       setVoiceSettingOpener(undefined);

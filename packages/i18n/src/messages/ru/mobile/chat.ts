@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Попробуйте ещё раз.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Не удалось включить микрофон. Возможно, его использует звонок или другое приложение. Завершите звонок или закройте приложение и попробуйте ещё раз.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Микрофон не запустился. Закройте другие приложения, которые используют микрофон или меняют звук этого телефона, и попробуйте ещё раз. Если это не поможет, перезагрузите телефон.",
   "mobile.chat.dictation.unavailable": "Диктовка сейчас недоступна",
   "mobile.chat.dictation.languageUnsupported": "Ваш язык не поддерживается распознаванием речи.",
   "mobile.chat.dictation.serviceUnavailable": "Распознавание речи отключено или недоступно на этом устройстве.",
@@ -16,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Распознавание речи сейчас использует другое приложение. Повторите попытку.",
   "mobile.chat.dictation.failed": "Распознать речь не удалось. Попробуйте ещё раз.",
   "mobile.chat.dictation.noWords": "Слова не распознаны. Попробуйте ещё раз.",
+  "mobile.chat.dictation.cancel": "Отменить диктовку",
+  "mobile.chat.dictation.phase.sending": "Отправка",
+  "mobile.chat.dictation.phase.waiting": "Ожидает отправки",
+  "mobile.chat.dictation.phase.failed": "Не отправлено",
+  "mobile.chat.dictation.phase.kept": "Сохранено в черновике",
+  "mobile.chat.dictation.phase.empty": "Слова не распознаны",
   "mobile.chat.dictation.modelLoadFailed":
     "Не удалось загрузить речевую модель. Удалите её и загрузите снова в Настройки > Голос.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -259,6 +267,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Отменить",
   "mobile.chat.backdrop.dismiss": "Закрыть",
   "mobile.chat.attachment.sharingUnavailable": "Отправка файлов недоступна на этом устройстве.",
+  "mobile.chat.attachment.missing": "Больше недоступен. Прикрепите его снова.",
   "mobile.chat.attachment.unavailable": "Вложение недоступно. Попробуйте ещё раз.",
   "mobile.chat.attachment.downloadStopped": "Скачивание остановилось. Оно начнётся снова, когда сервер подключится.",
   "mobile.chat.attachment.openFailed": "Открыть вложение не удалось",
@@ -352,8 +361,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Сообщение не отправлено. Скажите ещё раз.",
   "mobile.chat.liveVoice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "mobile.chat.liveVoice.speakFailed": "Не удалось прочитать ответ вслух.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Динамик не запустился. Закройте другие приложения, которые воспроизводят или меняют звук этого телефона, и попробуйте ещё раз. Если это не поможет, перезагрузите телефон.",
   "mobile.chat.liveVoice.voiceNotReady": "Выберите голос ответов в Настройки > Голос.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Голос ответов не готов",
+  "mobile.chat.liveVoice.languageTitle": "Не тот язык?",
+  "mobile.chat.liveVoice.languageBody":
+    "Если живой голос записал ваши слова не на том языке, выберите язык, на котором вы говорите. Следующий звонок будет его ожидать.",
+  "mobile.chat.liveVoice.languageAction": "Выбрать язык",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Чтобы начать голосовой разговор, скачайте голосовую модель в Настройки > Голос.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -362,6 +377,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "У ключа ElevenLabs нет нужного разрешения. Проверьте его в Настройки > Голос.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs нужно подключение к сети.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs не ответил. Проверьте подключение и попробуйте ещё раз.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Голосовой сервер не смог прочитать ответ. Проверьте его в разделе «Настройки > Голос».",
   "mobile.chat.liveVoice.gptUnsupported":
@@ -507,6 +523,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Один файл",
   "mobile.chat.message.text": "Текст сообщения",
+  "mobile.chat.message.showFull": "Показать всё сообщение",
   "mobile.chat.message.addReaction": "Добавить реакцию",
   "mobile.chat.message.react": "Отреагировать: {emoji}",
   "mobile.chat.message.moreEmoji": "Ещё эмодзи",
@@ -554,12 +571,6 @@ export const messages = {
     few: "{count} файла",
     many: "{count} файлов",
     other: "{count} файла",
-  },
-  "mobile.chat.fileGallery.seeAll": {
-    one: "Показать все: {count} файл",
-    few: "Показать все: {count} файла",
-    many: "Показать все: {count} файлов",
-    other: "Показать все: {count} файла",
   },
   "mobile.chat.fileGallery.position": "{current} из {total}",
   "mobile.chat.fileGallery.options": "Параметры файлов",
@@ -739,6 +750,28 @@ export const messages = {
   "mobile.chat.approval.skill.editsLost": "Ваши правки в {files} будут потеряны.",
   "mobile.chat.approval.skill.keepEdits": "Оставить правки",
   "mobile.chat.approval.skill.remove": "Удалить",
+  "mobile.chat.approval.workflow.createTitle": "Создать {title}?",
+  "mobile.chat.approval.workflow.changeTitle": "Изменить {title}?",
+  "mobile.chat.approval.workflow.create": "Создать процесс",
+  "mobile.chat.approval.workflow.approve": {
+    one: "Одобрить {count} изменение",
+    few: "Одобрить {count} изменения",
+    many: "Одобрить {count} изменений",
+    other: "Одобрить {count} изменения",
+  },
+  "mobile.chat.approval.workflow.added": "Добавлено",
+  "mobile.chat.approval.workflow.changed": "Изменено",
+  "mobile.chat.approval.workflow.removed": "Удалено",
+  "mobile.chat.approval.workflow.before": "До:",
+  "mobile.chat.approval.workflow.after": "После:",
+  "mobile.chat.approval.workflow.name": "Название",
+  "mobile.chat.approval.workflow.connections": "Связи",
+  "mobile.chat.approval.workflow.layout": "Расположение шагов",
+  "mobile.chat.approval.workflow.showAll": "Показать все изменения",
+  "mobile.chat.approval.workflow.showLess": "Свернуть",
+  "mobile.chat.approval.workflow.schedule.hourly": "Ежечасно, в :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Каждый месяц {day}-го числа в {time}",
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Повторить",
   "mobile.chat.approval.report.bugHeadline": "Нашли ошибку? Давайте исправим.",
   "mobile.chat.approval.report.ideaHeadline": "Есть идея? Давайте воплотим.",
@@ -757,6 +790,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Размышляет…",
   "mobile.chat.activity.starting": "Запуск {provider}…",
   "mobile.chat.activity.waitingForProvider": "Ожидание {provider}…",
+  "mobile.chat.activity.backgroundWork": "Ожидание фоновой работы…",
   "mobile.chat.providerSilent": {
     one: "Время без обновлений от {provider}: {count} минута.",
     few: "Время без обновлений от {provider}: {count} минуты.",
@@ -837,6 +871,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "В работе",
   "mobile.chat.queue.replyState.replied": "Ответ получен",
   "mobile.chat.queue.replyState.failed": "Сбой",
+  "mobile.chat.queue.replyState.interrupted": "Прервано",
   "mobile.chat.queue.repliesReadNext": "Следующим ответы прочитает {name}.",
   "mobile.chat.queue.repliesWaitForAll": "{name} прочитает ответы, когда закончат все агенты.",
   "mobile.chat.queue.repliesHide": "Скрыть этот список",
@@ -866,6 +901,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Не удалять",
   "mobile.chat.queue.editedElsewhere": "Это сообщение правят на другом устройстве.",
   "mobile.chat.queue.waitsForAgent": "Ждёт другого агента",
+  "mobile.chat.queue.waitsForReport": "После текущего отчёта",
+  "mobile.chat.queue.waitsForReportReason": "Агент сейчас читает отчёт, поэтому сообщение ждёт в очереди.",
   "mobile.chat.queue.waitsForRoutine": "Ждёт регулярную задачу",
   "mobile.chat.queue.waitsForRoutineReason": "Сейчас выполняется регулярная задача, поэтому сообщение ждёт в очереди.",
   "mobile.chat.queue.waitsForAgentReason":
@@ -960,12 +997,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Поделиться один раз",
   "mobile.chat.healthRequest.save": "Сохранить один раз",
   "mobile.chat.healthRequest.alwaysAllow": "Разрешать всегда",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Всегда разрешать этой задаче",
   "mobile.chat.healthRequest.decline": "Не делиться",
   "mobile.chat.healthRequest.declineSave": "Не сохранять",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Этот агент читает ваши данные из «Здоровья» без вопроса, пока вы пользуетесь приложением.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Этот агент сохраняет данные в «Здоровье» без вопроса, пока вы пользуетесь приложением.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Эта регулярная задача читает ваши данные из «Здоровья» без вопроса, пока открыт этот чат.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Эта регулярная задача сохраняет данные в «Здоровье» без вопроса, пока открыт этот чат.",
   "mobile.chat.healthRequest.askEveryTime": "Спрашивать каждый раз",
   "mobile.chat.healthRequest.reading": "Читаем «Здоровье»…",
   "mobile.chat.healthRequest.loading": "Загружаем запрос «Здоровья»…",

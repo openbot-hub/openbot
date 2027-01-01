@@ -28,6 +28,7 @@ type AgentRecordPart =
   | "builtin-memory"
   | "memory-source"
   | "fast-mode"
+  | "cyber-access"
   | "instructions"
   | "publish"
   | "browser-profile"
@@ -46,6 +47,7 @@ export const AGENT_SETTINGS_PARTS: readonly string[] = [
   "builtin-memory",
   "memory-source",
   "fast-mode",
+  "cyber-access",
   "session-settings",
   "provider-accounts",
   "browser-profile",
@@ -58,6 +60,7 @@ export const queryKeys = {
   hostedServerPlans: (...scope: [QueryScope] | []) => ["hosted-server-plans", ...(scope[0] ?? [])],
   hostedServerCatalog: (...scope: [QueryScope] | []) => ["hosted-server-catalog", ...(scope[0] ?? [])],
   billing: (...scope: [QueryScope] | []) => ["billing", ...(scope[0] ?? [])],
+  license: (...scope: [QueryScope] | []) => ["license", ...(scope[0] ?? [])],
   credits: (...scope: [QueryScope] | []) => ["credits", ...(scope[0] ?? [])],
   creditActivity: (...scope: [QueryScope] | []) => ["credit-activity", ...(scope[0] ?? [])],
   referrals: (...scope: [QueryScope] | []) => ["referrals", ...(scope[0] ?? [])],
@@ -244,6 +247,7 @@ export const queryKeys = {
   instanceTransferSummary: (scope: QueryScope, serverId: string) => ["instance-transfer-summary", ...scope, serverId],
   serverBrowserProfiles: (scope: QueryScope, serverId: string) => ["server-browser-profiles", ...scope, serverId],
   serverBrowserProxies: (scope: QueryScope, serverId: string) => ["server-browser-proxies", ...scope, serverId],
+  browserServerComputer: (scope: QueryScope, serverId: string) => ["browser-server-computer", ...scope, serverId],
   providerStatus: (scope: QueryScope, serverId: string) => ["provider-status", ...scope, serverId],
   providerUse: (scope: QueryScope, serverId: string) => ["provider-use", ...scope, serverId],
   providerRuntimes: (scope: QueryScope, serverId: string) => ["provider-runtimes", ...scope, serverId],
@@ -419,6 +423,7 @@ export const queryKeys = {
     routineId,
     "activity",
   ],
+  geminiLiveStatus: (serverId: string) => ["gemini-live-status", serverId],
   chatQueue: (...target: [] | [serverId: string] | [serverId: string, agentId: string]) => ["chat-queue", ...target],
   chatAttachment: (serverId: string, attachmentId: string) => ["chat-attachment", serverId, attachmentId],
   chatAttachments: (serverId: string) => ["chat-attachment", serverId],

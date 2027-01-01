@@ -3,6 +3,7 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("composer", {
   "composer.queueEdit.body": "You are editing a queued message. Save or cancel the edit to let it run.",
   "composer.queueEdit.cancel": "Cancel edit",
+  "composer.queueEdit.discardBody": "You are editing another queued message. Your unsaved changes to it will be lost.",
   "composer.feedbackFix.body": "Correcting report #{number}. Send the request, or cancel to keep the report as it is.",
   "composer.feedbackFix.cancel": "Cancel",
   "composer.providerWait.offlineTitle": "No internet connection",
@@ -81,12 +82,17 @@ export const messages = defineMessages("composer", {
   "composer.voice.starting": "Starting voice recording",
   "composer.voice.requesting": "Requesting microphone access",
   "composer.voice.transcribing": "Transcribing voice prompt",
+  "composer.voice.transcribingPlaceholder": "Transcribing your recording…",
+  "composer.voice.textAfterStop": "Your text appears here when you stop recording.",
   "composer.voice.start": "Create prompt with voice",
   "composer.voice.blocked": "Microphone access is blocked. Allow OpenBot to use the microphone in system settings.",
-  "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.noMicrophone":
+    "OpenBot found no microphone. Connect one and select it in your sound settings. If it works in other apps, allow OpenBot in your security software, then try again.",
   "composer.voice.startFailed": "OpenBot could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "OpenBot could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
+  "composer.voice.microphoneDidNotStart":
+    "The microphone did not start. Close other apps that use the microphone or change the sound of this computer, then try again.",
   "composer.voice.transcribeFailed": "OpenBot could not transcribe this recording.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",
@@ -131,8 +137,16 @@ export const messages = defineMessages("composer", {
   "composer.voice.stopped.microphone": "The microphone stopped.",
   "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
-    "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
+    "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
+  "composer.voice.liveLanguageNotice":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
+  "composer.voice.gptLiveNotice":
+    "This voice conversation uses the voice of this computer. GPT live voice can talk with you in real time with your ChatGPT sign-in. Your voice, your requests and the agent's replies then go to OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live voice is off. It talks with you in real time with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Use GPT live voice",
+  "composer.voice.gptLiveNotice.saved": "GPT live voice is on. It starts in your next voice conversation.",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
   "composer.send.message": "Send message",
@@ -165,8 +179,9 @@ export const messages = defineMessages("composer", {
   "composer.voice.prepareFailed": "Could not prepare the voice model. Try again.",
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
+  "composer.voice.notUnderstood": "Sorry, I did not catch that. Please say it again.",
   "composer.voice.otherLanguageOffer":
-    "Dictation knows 25 European languages, such as English. If you spoke another language, select it. Dictation then uses a larger model ({size}).",
+    "Dictation installs English and your chosen language by default. If you spoke another language, select it to install its pack ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",
@@ -184,6 +199,7 @@ export const messages = defineMessages("composer", {
   "composer.error.changeModel": "Could not change model. Try again.",
   "composer.error.changeEffort": "Could not change effort. Try again.",
   "composer.error.changeFastMode": "Could not change fast mode. Try again.",
+  "composer.error.changeDaybreak": "Could not change Daybreak. Try again.",
   "composer.fastMode.confirmTitle": "Turn on fast mode?",
   "composer.fastMode.confirmDescription":
     "Claude answers faster, but each token costs more. With a Claude subscription, fast mode always uses usage credits, also when your plan has usage left.",
@@ -228,6 +244,15 @@ export const messages = defineMessages("composer", {
   "composer.picker.section.tabs": "Browser tabs",
   "composer.picker.section.threads": "Threads",
   "composer.picker.section.messages": "In messages",
+  "composer.runner.label": "Runs on",
+  "composer.runner.menu": "Computer for this chat",
+  "composer.runner.copying": "Copying files {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Needs an update",
+  "composer.runner.off": "Not a runner",
+  "composer.runner.noProvider": "No AI provider",
+  "composer.runner.removed": "Removed computer",
+  "composer.runner.changeFailed": "Could not change the computer.",
   "composer.token.tab": "Browser tab {name}",
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Closed browser tab {name}",

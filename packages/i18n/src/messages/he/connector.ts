@@ -499,6 +499,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "אנשי הקשר והקבוצות האלה יכולים לתת עבודה לסוכנים שלך.",
   "connector.whatsapp.sendersEmpty": "רק בעל החשבון יכול לכתוב. אפשר להוסיף איש קשר או קבוצה.",
   "connector.whatsapp.sendersLimit": "מספר אחד יכול לאשר עד {count} אנשי קשר וקבוצות.",
+  "connector.whatsapp.sendersPaused": "המספר הזה מושהה. כדי להוסיף קבוצה, יש ללחוץ קודם על „{action}”.",
   "connector.whatsapp.senderGroup": "קבוצה",
   "connector.whatsapp.removeSender": "הסרה",
   "connector.whatsapp.senderAccess": "גישה עבור {name}",
@@ -506,6 +507,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "קריאה בלבד",
   "connector.whatsapp.senderMentions": "אזכורים בלבד",
   "connector.whatsapp.senderEveryMessage": "כל הודעה",
+  "connector.whatsapp.everyMessageDetail":
+    "הסוכן קורא כל הודעה ועונה לבקשות. ברכות, תודות ושיחות בין אנשים לא מקבלות תשובה. תיוג של המספר תמיד מקבל תשובה.",
   "connector.whatsapp.addContact": "הוספת איש קשר",
   "connector.whatsapp.addGroup": "הוספת קבוצה",
   "connector.whatsapp.contactTitle": "הוספת איש קשר",

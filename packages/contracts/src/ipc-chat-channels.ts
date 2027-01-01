@@ -296,6 +296,7 @@ export type ChannelCommand =
       recipientAgentId: string | null;
       replyToMessageId: string | null;
       attachmentDraftIds: string[];
+      voiceRecordingDraftId?: string;
     }
   | {
       type: "request";
@@ -521,6 +522,15 @@ export function channelPageTasks(
   return tasks.filter((task) => openRuns.has(task.rootTaskId) || linked(task));
 }
 
+export function ownChannelTurns<Turn extends { agentId: string; channelId: string }>(
+  { channel, tasks }: Pick<ChannelPage, "tasks"> & { channel: Pick<Channel, "id" | "archived"> },
+  turns: readonly Turn[],
+): Turn[] {
+  if (channel.archived) return [];
+  const taskWorkers = new Set(tasks.flatMap((task) => (task.state === "running" ? [task.ownerAgentId] : [])));
+  return turns.filter((turn) => turn.channelId === channel.id && !taskWorkers.has(turn.agentId));
+}
+
 export function earlierChannelMessages(current: ChannelPage, page: ChannelPage): ChannelMessage[] {
   const first = page.messages[0]?.sequence;
   if (!first || page.olderCursor === null || current.olderCursor === page.olderCursor) return [];
@@ -528,6 +538,13 @@ export function earlierChannelMessages(current: ChannelPage, page: ChannelPage):
   if (!earlier.length || (earlier.at(-1)?.sequence ?? 0) + 1 < first) return [];
   if (page.olderCount !== undefined && page.olderCount < (current.olderCount ?? 0) + earlier.length) return [];
   return earlier;
+}
+
+export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {
+  const selected = tasks.find((task) => task.id === taskId);
+  return tasks.some(
+    (task) => task.id !== taskId && task.rootTaskId === selected?.rootTaskId && !finishedChannelTask(task),
+  );
 }
 
 export function mergeChannelTasks(
@@ -747,6 +764,12 @@ export function parseChannelRead(value: unknown): ChannelReadInput {
   return { channelId: value.channelId, beforeSequence: value.beforeSequence };
 }
 
+export function withoutChannelVoiceRecording(command: ChannelCommand): ChannelCommand {
+  if (command.type !== "send") return command;
+  const { voiceRecordingDraftId: _, ...released } = command;
+  return released;
+}
+
 export function parseChannelCommand(value: unknown): ChannelCommand {
   if (!isDynamicRecord(value) || !isIdentifier(value.operationId) || !isIdentifier(value.channelId))
     throw new Error("Provide a valid channel command.");
@@ -787,7 +810,9 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
     (value.recipientAgentId === null || isIdentifier(value.recipientAgentId)) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     isIdList(value.attachmentDraftIds, INPUT_LIMITS.agents) &&
-    (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0)
+    (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0) &&
+    (value.voiceRecordingDraftId === undefined ||
+      (isIdentifier(value.voiceRecordingDraftId) && !value.attachmentDraftIds.includes(value.voiceRecordingDraftId)))
   ) {
     return {
       ...common,
@@ -796,6 +821,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
       recipientAgentId: value.recipientAgentId,
       replyToMessageId: value.replyToMessageId,
       attachmentDraftIds: value.attachmentDraftIds,
+      ...(value.voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId: value.voiceRecordingDraftId }),
     };
   }
   if (

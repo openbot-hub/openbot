@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Styl awatara",
   "mobile.agent.appearance.stylePlush": "Pluszowy",
   "mobile.agent.appearance.styleFlat": "Płaski",
+  "mobile.agent.appearance.look": "Wygląd",
   "mobile.agent.appearance.styleHeading": "Styl",
   "mobile.agent.appearance.shape": "Kształt",
   "mobile.agent.appearance.shapeOption": "Kształt {number}",
@@ -84,6 +85,12 @@ export const messages = {
     many: "{count} plików",
     other: "{count} pliku",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ plik",
+    few: "{count}+ pliki",
+    many: "{count}+ plików",
+    other: "{count}+ pliku",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} wiadomość",
     few: "{count} wiadomości",
@@ -109,7 +116,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Nie udało się otworzyć tego zdjęcia. Spróbuj ponownie.",
   "mobile.agent.photo.change": "Zmień zdjęcie",
   "mobile.agent.photo.add": "Dodaj zdjęcie",
-  "mobile.agent.photo.remove": "Usuń zdjęcie",
   "mobile.agent.usage.oneYear": "1 rok",
   "mobile.agent.usage.custom": "Własny",
   "mobile.agent.usage.days": {
@@ -249,6 +255,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Sekret podpisu",
   "mobile.agent.webhook.secretHidden": "Sekret podpisu, ukryty",
   "mobile.agent.webhook.secretOnce": "Skopiuj ten sekret teraz. Nie zostanie pokazany ponownie.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot nie może odczytać sekretu podpisu tej rutyny, więc odrzuca każde żądanie. Wygeneruj nowy sekret i przekaż go nadawcy.",
   "mobile.agent.webhook.copySecret": "Kopiuj sekret",
   "mobile.agent.webhook.secretUrl": "URL z sekretem",
   "mobile.agent.webhook.copySecretUrl": "Kopiuj URL z sekretem",
@@ -276,6 +284,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Przekaż",
   "mobile.agent.webhook.giveFailed": "Nie udało się przekazać sekretu podpisu agentowi. Spróbuj ponownie.",
   "mobile.agent.webhook.given": "Agent {name} ma nowy sekret podpisu.",
+  "mobile.agent.webhook.verifyNotion": "Zweryfikuj webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "Oczekiwanie na Notion… Utwórz subskrypcję webhooka w Notion z adresem powyżej.",
+  "mobile.agent.webhook.notionReady":
+    "Wklej ten token w Notion, aby zweryfikować. OpenBot zapisał go jako sekret podpisu.",
+  "mobile.agent.webhook.notionToken": "Token weryfikacyjny Notion",
+  "mobile.agent.webhook.copyNotionToken": "Kopiuj token weryfikacyjny",
+  "mobile.agent.webhook.notionFailed": "Nie udało się rozpocząć weryfikacji Notion.",
+  "mobile.agent.webhook.notionExpired": "Upłynął limit czasu weryfikacji. Rozpocznij ponownie, aby poczekać na Notion.",
+  "mobile.agent.webhook.notionCancel": "Anuluj weryfikację",
   "mobile.agent.webhook.activity": "Aktywność",
   "mobile.agent.webhook.activityFailed": "Nie udało się wczytać aktywności. Spróbuj ponownie.",
   "mobile.agent.webhook.activity.ignored": "Zignorowano",
@@ -339,6 +357,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuta",
   "mobile.agent.record.timeZone": "Strefa czasowa",
   "mobile.agent.record.missedPolicy": "Gdy serwer był wyłączony w zaplanowanym czasie",
+  "mobile.agent.record.missedPolicyBusy": "Gdy serwer był wyłączony lub zajęty w zaplanowanym czasie",
   "mobile.agent.record.missedPolicy.skip": "Pomiń to uruchomienie",
   "mobile.agent.record.missedPolicy.runOnce": "Uruchom raz, gdy serwer wróci",
   "mobile.agent.record.checkScript": "Skrypt sprawdzający",
@@ -383,7 +402,10 @@ export const messages = {
   "mobile.agent.advanced.title": "Zaawansowane",
   "mobile.agent.runtime.unavailable": "Niedostępne",
   "mobile.agent.runtime.updateToUse": "Zaktualizuj OpenBot, aby używać {name}",
-  "mobile.agent.runtime.hostDefault": "Domyślne hosta",
+  "mobile.agent.runtime.hostDefault": "Domyślne serwera",
+  "mobile.agent.runtime.useHostDefault": "Użyj domyślnych serwera",
+  "mobile.agent.runtime.hostDefaultUnknown":
+    "Zaktualizuj OpenBot na serwerze, aby zobaczyć tu jego ustawienia domyślne.",
   "mobile.agent.runtime.provider": "Dostawca",
   "mobile.agent.runtime.customProvider": "Własny",
   "mobile.agent.runtime.account": "Konto",
@@ -445,6 +467,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokalne skrypty",
   "mobile.agent.host.automationFooter":
     "Pozwól skryptom na hoście wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać prośby o zatwierdzenie",
+  "mobile.agent.host.automationOff": "Wyłączone",
+  "mobile.agent.host.automationView": "Tylko podgląd",
+  "mobile.agent.host.automationFull": "Pełny",
+  "mobile.agent.host.automationFooterOff": "Lokalne skrypty nie widzą tego agenta ani nim nie sterują.",
+  "mobile.agent.host.automationFooterView":
+    "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
   "mobile.agent.host.failed": "Nie udało się zmienić tego ustawienia.",
   "mobile.agent.host.unsupported": "Ten host nie może zmieniać tych ustawień ze zdalnego urządzenia.",
   "mobile.agent.backupModels.title": "Modele zapasowe",
@@ -508,6 +536,15 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "Wątki, które działają w tym samym czasie",
   "mobile.agent.taskLimit.default": "Domyślnie ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} wykonuje jedną turę naraz. Wątki tego agenta czekają na siebie.",
+  "mobile.agent.browserComputer.label": "Przeglądaj przez mój komputer",
+  "mobile.agent.browserComputer.memberLabel": "Przeglądaj przez komputer członka",
+  "mobile.agent.browserComputer.online":
+    "{computer} jest online. Wszyscy agenci na tym serwerze przeglądają internet przez niego.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} jest offline. Agenci przeglądają internet z serwera, dopóki nie będzie znowu online.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agenci przeglądają internet z serwera. Aby używać swojego komputera, włącz tę opcję w aplikacji desktopowej OpenBot.",
+  "mobile.agent.browserComputer.failed": "Nie udało się zmienić połączenia przeglądarki.",
   "mobile.agent.browserProfile.label": "Profil przeglądarki",
   "mobile.agent.browserProfile.shared": "Wspólny",
   "mobile.agent.browserProfile.own": "Tylko ten agent",
@@ -773,7 +810,7 @@ export const messages = {
   "mobile.agent.add.create": "Utwórz agenta",
   "mobile.agent.add.creating": "Tworzenie…",
   "mobile.agent.form.name": "Nazwa",
-  "mobile.agent.add.namePlaceholder": "Nazwij swojego agenta",
+  "mobile.agent.add.namePlaceholder": "Planer podróży",
   "mobile.agent.add.descriptionLabel": "W czym ma pomagać ten agent?",
   "mobile.agent.add.descriptionPlaceholder": "Planowanie podróży, porównywanie opcji albo pomoc w codziennej pracy.",
   "mobile.agent.add.nameRequired": "Wpisz nazwę tego agenta.",
@@ -944,6 +981,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude odpowiada szybciej, ale każdy token kosztuje więcej. Z subskrypcją Claude tryb szybki zawsze korzysta ze środków na użycie, także gdy w planie zostało jeszcze użycie.",
   "mobile.agent.fastMode.confirm": "Włącz",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Używa OpenAI Daybreak na obsługiwanych modelach tego konta. Zmiana obowiązuje od następnej tury.",
+  "mobile.agent.daybreak.standard": "Standardowy",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Kompaktuj kontekst",
   "mobile.agent.compact.compacting": "Rozpoczynanie kompaktowania…",
   "mobile.agent.compact.footer": "Dostawca skraca kontekst tego czatu. Wiadomości zostają.",

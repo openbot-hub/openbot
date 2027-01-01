@@ -1,4 +1,5 @@
 import { isKeyOnlyProvider, isKnownAgentProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { providerCliSource } from "@openbot/contracts/cli-version";
 import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
@@ -14,6 +15,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { decodeRegistryEntries, decodeRegistryInstallResult, decodeRegistryOperations } from "@openbot/contracts/ipc";
 import { ACP_REGISTRY_ROUTES } from "@openbot/contracts/team-protocol/acp-registry-v1";
+import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { CODEX_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/codex-api-key-v1";
 import { CUSTOM_AGENTS_CAPABILITY } from "@openbot/contracts/team-protocol/custom-agents-v1";
@@ -183,6 +185,7 @@ const WEB_EXTERNAL_DESTINATIONS: Partial<Record<ExternalDestination, string>> = 
   guides: "https://openbot.run/guides",
   discord: "https://discord.openbot.run",
   x: "https://x.com/OpenBot_",
+  "chrome-extension": CHROME_EXTENSION_URL,
 };
 
 export function openWebDestination(destination: ExternalDestination): Promise<void> {
@@ -212,6 +215,7 @@ function webProviderAdmin(
   accountRelay: () => ProviderAccountRelay | null,
   accountModels: () => boolean,
   accountSpeeds: () => boolean,
+  accountCyberAccess: () => boolean,
   accountPools: () => boolean,
   accountPoolStrategy: () => boolean,
   liveVoiceAccount: () => boolean,
@@ -269,6 +273,7 @@ function webProviderAdmin(
       const loaders = providerAccountPartLoaders(request(serverId), {
         models: accountModels(),
         speeds: accountSpeeds(),
+        cyberAccess: accountCyberAccess(),
         pools: accountPools(),
         liveVoice: liveVoiceAccount(),
         poolStrategy: accountPoolStrategy(),
@@ -405,6 +410,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     accountRelayOfServer,
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_MODELS_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_SPEEDS_CAPABILITY),
+    () => serverSupportsCapability(options.server(), AGENT_CYBER_ACCESS_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY),
     () => serverSupportsCapability(options.server(), LIVE_VOICE_ACCOUNT_CAPABILITY),

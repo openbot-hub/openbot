@@ -114,6 +114,7 @@ export const messages = {
   "agentSettings.groups.brain": "สมอง",
   "agentSettings.groups.knows": "ความรู้",
   "agentSettings.groups.does": "การทำงาน",
+  "agentSettings.groups.browser": "เบราว์เซอร์",
   "agentSettings.groups.rules": "กฎ",
   "agentSettings.saveFailed": "บันทึกการตั้งค่าเอเจนต์ไม่สำเร็จ",
   "agentSettings.voice.title": "เสียง",
@@ -156,6 +157,7 @@ export const messages = {
   "agentSettings.avatar.style": "สไตล์รูปโปรไฟล์",
   "agentSettings.avatar.stylePlush": "ตุ๊กตา",
   "agentSettings.avatar.styleFlat": "แบน",
+  "agentSettings.avatar.styleGlow": "เรืองแสง",
   "agentSettings.avatar.shapes": "รูปทรงรูปโปรไฟล์",
   "agentSettings.avatar.shapeOption": "รูปทรง {number}",
   "agentSettings.avatar.eyes": "ตา",
@@ -247,6 +249,14 @@ export const messages = {
   "agentSettings.computerUse.description": "ให้เอเจนต์นี้ควบคุมแอปบนคอมพิวเตอร์เครื่องนี้",
   "agentSettings.automation.title": "สคริปต์ในเครื่อง",
   "agentSettings.automation.description": "ให้สคริปต์บนโฮสต์ส่งข้อความ เรียกใช้งานประจำ ตอบคำถาม และยอมรับหรือปฏิเสธคำขออนุมัติ",
+  "agentSettings.automation.levelOff": "ปิด",
+  "agentSettings.automation.levelView": "ดูอย่างเดียว",
+  "agentSettings.automation.levelFull": "เต็มสิทธิ์",
+  "agentSettings.automation.noteOff": "สคริปต์ในเครื่องไม่สามารถดูหรือควบคุมเอเจนต์นี้ได้",
+  "agentSettings.automation.noteView":
+    "สคริปต์ในเครื่องอ่านชื่อ อวาตาร์ และสถานะของเอเจนต์นี้ได้เท่านั้น ไม่สามารถส่งข้อความ รันงานประจำ หรืออนุมัติคำขอได้",
+  "agentSettings.automation.noteFull":
+    "สคริปต์ในเครื่องอ่านสถานะและอวาตาร์ ส่งข้อความ รันงานประจำ ตอบคำถาม และอนุมัติหรือปฏิเสธคำขอได้",
   "agentSettings.agentNewChat.title": "เอเจนต์เริ่มแชทใหม่",
   "agentSettings.agentNewChat.description":
     "ให้เอเจนต์เริ่มแชทใหม่เมื่อแชทยาวเกินไป โดยจะบันทึกโน้ตไว้ก่อน เอเจนต์อื่นก็เริ่มแชทใหม่ให้เอเจนต์นี้ได้เช่นกัน",
@@ -291,6 +301,16 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "ป้อนที่อยู่เซิร์ฟเวอร์ http:// หรือ https://",
   "agentSettings.memorySource.bankInvalid": "ป้อนชื่อคลังความจำที่สั้นกว่านี้",
   "agentSettings.memorySource.readFailed": "อ่านการตั้งค่าความจำไม่ได้",
+  "agentSettings.browserComputer.label": "ท่องเว็บผ่านคอมพิวเตอร์ของฉัน",
+  "agentSettings.browserComputer.memberLabel": "ท่องเว็บผ่านคอมพิวเตอร์ของสมาชิก",
+  "agentSettings.browserComputer.off":
+    "เอเจนต์ท่องเว็บจากเซิร์ฟเวอร์ เปิดเพื่อให้เอเจนต์ทั้งหมดบนเซิร์ฟเวอร์นี้ท่องเว็บผ่านอินเทอร์เน็ตของคอมพิวเตอร์เครื่องนี้ขณะที่ OpenBot เปิดอยู่",
+  "agentSettings.browserComputer.online": "{computer} ออนไลน์อยู่ เอเจนต์ทั้งหมดบนเซิร์ฟเวอร์นี้ท่องเว็บผ่านเครื่องนี้",
+  "agentSettings.browserComputer.offline": "{computer} ออฟไลน์ เอเจนต์จะท่องเว็บจากเซิร์ฟเวอร์จนกว่าเครื่องนี้จะออนไลน์อีกครั้ง",
+  "agentSettings.browserComputer.desktopOnly":
+    "เอเจนต์ท่องเว็บจากเซิร์ฟเวอร์ หากต้องการใช้คอมพิวเตอร์ของคุณแทน ให้เปิดตัวเลือกนี้ในแอป OpenBot บนเดสก์ท็อป",
+  "agentSettings.browserComputer.ownProxy": "โปรไฟล์เบราว์เซอร์นี้มีพร็อกซีของตัวเองคือ {proxy} จึงไม่ใช้คอมพิวเตอร์เครื่องดังกล่าว",
+  "agentSettings.browserComputer.failed": "เปลี่ยนการเชื่อมต่อของเบราว์เซอร์ไม่สำเร็จ",
   "agentSettings.browserProfile.label": "โปรไฟล์เบราว์เซอร์",
   "agentSettings.browserProfile.shared": "แชร์",
   "agentSettings.browserProfile.agent": "เฉพาะเอเจนต์นี้",

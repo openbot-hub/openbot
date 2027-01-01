@@ -112,6 +112,7 @@ export const messages = {
   "agentSettings.groups.brain": "大脑",
   "agentSettings.groups.knows": "知识",
   "agentSettings.groups.does": "行动",
+  "agentSettings.groups.browser": "浏览器",
   "agentSettings.groups.rules": "规则",
   "agentSettings.saveFailed": "保存助手设置失败。",
   "agentSettings.voice.title": "声音",
@@ -156,6 +157,7 @@ export const messages = {
   "agentSettings.avatar.style": "头像风格",
   "agentSettings.avatar.stylePlush": "毛绒",
   "agentSettings.avatar.styleFlat": "扁平",
+  "agentSettings.avatar.styleGlow": "光晕",
   "agentSettings.avatar.shapes": "头像形状",
   "agentSettings.avatar.shapeOption": "形状 {number}",
   "agentSettings.avatar.eyes": "眼睛",
@@ -260,6 +262,14 @@ export const messages = {
   "agentSettings.computerUse.description": "允许此助手控制这台电脑上的应用",
   "agentSettings.automation.title": "本地脚本",
   "agentSettings.automation.description": "允许主机上的脚本发送消息、运行自动化任务、回答问题，以及接受或拒绝批准请求",
+  "agentSettings.automation.levelOff": "关闭",
+  "agentSettings.automation.levelView": "仅查看",
+  "agentSettings.automation.levelFull": "完全",
+  "agentSettings.automation.noteOff": "本地脚本无法查看或控制该助手。",
+  "agentSettings.automation.noteView":
+    "本地脚本只能读取该助手的名称、头像和状态，不能发送消息、运行自动化任务或同意审批。",
+  "agentSettings.automation.noteFull":
+    "本地脚本可以读取状态和头像、发送消息、运行自动化任务、回答问题，以及同意或拒绝审批。",
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",
@@ -305,6 +315,16 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "请输入 http:// 或 https:// 服务器地址。",
   "agentSettings.memorySource.bankInvalid": "请输入更短的记忆库名称。",
   "agentSettings.memorySource.readFailed": "无法读取记忆设置。",
+  "agentSettings.browserComputer.label": "通过我的电脑浏览",
+  "agentSettings.browserComputer.memberLabel": "通过成员的电脑浏览",
+  "agentSettings.browserComputer.off":
+    "助手目前从服务器浏览。开启后，只要 OpenBot 处于打开状态，此服务器上的所有助手都会通过这台电脑的网络连接浏览。",
+  "agentSettings.browserComputer.online": "{computer}已在线。此服务器上的所有助手都通过它浏览。",
+  "agentSettings.browserComputer.offline": "{computer}已离线。在它重新在线之前，助手会从服务器浏览。",
+  "agentSettings.browserComputer.desktopOnly":
+    "助手目前从服务器浏览。如需改用你的电脑，请在 OpenBot 桌面应用中开启此选项。",
+  "agentSettings.browserComputer.ownProxy": "此浏览器配置文件有自己的代理 {proxy}，不使用该电脑。",
+  "agentSettings.browserComputer.failed": "更改浏览器连接失败。",
   "agentSettings.browserProfile.label": "浏览器配置文件",
   "agentSettings.browserProfile.shared": "共用",
   "agentSettings.browserProfile.agent": "仅此助手",

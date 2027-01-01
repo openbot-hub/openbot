@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Anda sedang mengedit pesan dalam antrean. Simpan atau batalkan pengeditan agar pesan dapat diproses.",
   "composer.queueEdit.cancel": "Batalkan edit",
+  "composer.queueEdit.discardBody":
+    "Anda sedang mengedit pesan lain dalam antrean. Perubahan yang belum disimpan pada pesan itu akan hilang.",
   "composer.feedbackFix.body":
     "Mengoreksi laporan #{number}. Kirim permintaan atau batalkan agar laporan tetap seperti semula.",
   "composer.feedbackFix.cancel": "Batal",
@@ -87,12 +89,17 @@ export const messages = {
   "composer.voice.starting": "Memulai rekaman suara",
   "composer.voice.requesting": "Meminta akses mikrofon",
   "composer.voice.transcribing": "Mentranskripsikan prompt suara",
+  "composer.voice.transcribingPlaceholder": "Mentranskripsikan rekaman Anda…",
+  "composer.voice.textAfterStop": "Teks Anda muncul di sini saat Anda menghentikan rekaman.",
   "composer.voice.start": "Buat prompt dengan suara",
   "composer.voice.blocked": "Akses mikrofon diblokir. Izinkan OpenBot menggunakan mikrofon di pengaturan sistem.",
-  "composer.voice.noMicrophone": "Tidak ada mikrofon yang tersedia.",
+  "composer.voice.noMicrophone":
+    "OpenBot tidak menemukan mikrofon. Hubungkan mikrofon dan pilih di pengaturan suara. Jika mikrofon berfungsi di aplikasi lain, izinkan OpenBot di perangkat lunak keamanan Anda, lalu coba lagi.",
   "composer.voice.startFailed": "OpenBot tidak dapat memulai rekaman suara.",
   "composer.voice.microphoneUnavailable":
     "OpenBot tidak dapat mengakses mikrofon. Tutup aplikasi lain yang menggunakannya, pastikan mikrofon terhubung dan diizinkan di pengaturan sistem, lalu coba lagi.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara komputer ini, lalu coba lagi.",
   "composer.voice.transcribeFailed": "OpenBot tidak dapat mentranskripsikan rekaman ini.",
   "composer.reply.toYou": "Membalas pesan Anda",
   "composer.reply.toAgent": "Membalas Agen",
@@ -137,8 +144,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon berhenti.",
   "composer.voice.stopped.left": "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan.",
   "composer.voice.languageNotice":
-    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
+    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
+  "composer.voice.liveLanguageNotice":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
+  "composer.voice.gptLiveNotice":
+    "Percakapan suara ini menggunakan suara komputer ini. Suara langsung GPT dapat berbicara dengan Anda secara langsung melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen kemudian dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Suara langsung GPT nonaktif. Fitur ini berbicara dengan Anda secara langsung melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gunakan suara langsung GPT",
+  "composer.voice.gptLiveNotice.saved": "Suara langsung GPT aktif. Fitur ini dimulai pada percakapan suara berikutnya.",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
   "composer.send.message": "Kirim pesan",
@@ -172,8 +187,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.notUnderstood": "Maaf, saya tidak menangkapnya. Tolong ulangi.",
   "composer.voice.otherLanguageOffer":
-    "Dikte mengenali 25 bahasa Eropa, termasuk bahasa Inggris. Jika Anda berbicara dalam bahasa lain, pilih bahasa tersebut. Dikte kemudian menggunakan model yang lebih besar ({size}).",
+    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",
@@ -191,6 +207,7 @@ export const messages = {
   "composer.error.changeModel": "Gagal mengganti model. Coba lagi.",
   "composer.error.changeEffort": "Gagal mengubah tingkat upaya. Coba lagi.",
   "composer.error.changeFastMode": "Gagal mengubah mode cepat. Coba lagi.",
+  "composer.error.changeDaybreak": "Gagal mengubah Daybreak. Coba lagi.",
   "composer.fastMode.confirmTitle": "Aktifkan mode cepat?",
   "composer.fastMode.confirmDescription":
     "Claude menjawab lebih cepat, tetapi biaya tiap token lebih tinggi. Dengan langganan Claude, mode cepat selalu memakai kredit penggunaan meski kuota paket Anda masih tersedia.",
@@ -235,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Tab browser",
   "composer.picker.section.threads": "Utas",
   "composer.picker.section.messages": "Dalam pesan",
+  "composer.runner.label": "Berjalan di",
+  "composer.runner.menu": "Komputer untuk chat ini",
+  "composer.runner.copying": "Menyalin file {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Perlu diperbarui",
+  "composer.runner.off": "Bukan runner",
+  "composer.runner.noProvider": "Tidak ada penyedia AI",
+  "composer.runner.removed": "Komputer dihapus",
+  "composer.runner.changeFailed": "Tidak dapat mengganti komputer.",
   "composer.token.tab": "Tab browser {name}",
   "composer.token.thread": "Utas {name}",
   "composer.token.unavailableTab": "Tab browser {name} sudah ditutup",

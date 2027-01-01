@@ -45,10 +45,16 @@ import {
 } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
+import type { ComposerDraft, ConversationProps, ConversationTarget, QueueEditDiscard } from "../conversation-types";
 import type { AttachmentUploadStore } from "./attachment-upload-store";
 import { conversationOwnerId } from "./composer-store";
-import { type PendingSend, type PendingSendStore, pendingSendRestorable } from "./pending-send-store";
+import {
+  type PendingSend,
+  type PendingSendOutcome,
+  type PendingSendStore,
+  pendingSendHoldsQueue,
+  pendingSendRestorable,
+} from "./pending-send-store";
 import { busyMessagesSteer } from "./queue-store";
 
 const { t, errorMessage } = currentText();
@@ -138,6 +144,9 @@ export interface ComposerActionsDeps {
   setEditingDraftBackup: (draft: QueueEditBackup | null) => void;
   editingOriginalAttachmentIds: () => string[];
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
+  editingOriginalText: () => string | undefined;
+  setEditingOriginalText: (text: string | undefined) => void;
+  askEditDiscard: (ask: QueueEditDiscard) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
   savesQueuedEdit: (target: ConversationTarget) => boolean;
   setEditingPendingSave: (save: StoredQueueEdit["pendingSave"] | null) => void;
@@ -431,12 +440,43 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     picker.click();
   }
 
-  async function editQueuedMessage(delivery: QueueDelivery) {
+  function openEditChanged(): boolean {
+    const agentId = deps.editingAgentId();
+    const serverId = deps.editingServerId();
+    if (!agentId || !serverId) return false;
+    return queueEditChanged(
+      deps.drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
+      deps.editingOriginalText(),
+      deps.editingOriginalAttachmentIds(),
+    );
+  }
+
+  async function editQueuedMessage(delivery: QueueDelivery, discardChanges = false) {
     const agentId = deps.props.agent?.id;
     const serverId = deps.props.server?.id ?? "local";
     if (!agentId || delivery.status !== "queued" || deps.submitting()) return;
     if (deps.editingPendingSave()) return;
-    if (deps.editingDeliveryId() && !(await cancelQueuedMessageEdit())) return;
+    const openDeliveryId = deps.editingDeliveryId();
+    if (openDeliveryId && !discardChanges && openEditChanged()) {
+      const waiting = () =>
+        deps.props.queue?.deliveries.find(
+          (item) => item.id === delivery.id && item.status === "queued" && !item.editing,
+        );
+      deps.askEditDiscard({
+        valid: () =>
+          deps.editingDeliveryId() === openDeliveryId &&
+          !deps.editingPendingSave() &&
+          deps.props.agent?.id === agentId &&
+          (deps.props.server?.id ?? LOCAL_SERVER_ID) === serverId &&
+          waiting() !== undefined,
+        discard: () => {
+          const current = waiting();
+          if (current) void editQueuedMessage(current, true);
+        },
+      });
+      return;
+    }
+    if (openDeliveryId && !(await cancelQueuedMessageEdit())) return;
     const currentServer = deps.props.server?.id ?? LOCAL_SERVER_ID;
     if (currentServer !== serverId || agentId !== deps.props.agent?.id) return;
     const backup = copyComposerDraft(deps.currentDraft());
@@ -449,6 +489,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.setEditingServerId(serverId);
       deps.setEditingDraftBackup(keptBackup);
       deps.setEditingOriginalAttachmentIds(original.attachments.map((attachment) => attachment.id));
+      deps.setEditingOriginalText(original.text);
       deps.setEditingDeliveryId(original.id);
       deps.setEditingEditId(editId);
       deps.setEditingPendingSave(null);
@@ -470,6 +511,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           deliveryId: delivery.id,
           editId,
           originalAttachmentIds: delivery.attachments.map((item) => item.id),
+          originalText: delivery.text,
           backup,
           draft: {
             text: delivery.text,
@@ -619,6 +661,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     clearStoredQueueEdit();
     deps.setEditingDraftBackup(null);
     deps.setEditingOriginalAttachmentIds([]);
+    deps.setEditingOriginalText(undefined);
   }
 
   async function saveQueuedMessageEdit(
@@ -717,6 +760,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           deliveryId,
           editId,
           originalAttachmentIds: target?.originalAttachmentIds ?? deps.editingOriginalAttachmentIds(),
+          originalText: deps.editingOriginalText(),
           backup: deps.editingDraftBackup() ?? EMPTY_DRAFT,
           draft,
           pendingSave,
@@ -844,6 +888,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const text = expandComposerMentions(draft.text);
     const promptAnswer = promptAnswerFor(draft, target);
     if (promptAnswer && target) {
+      const refusal = text.trim() ? promptAnswer.refusal() : undefined;
+      if (refusal) {
+        deps.setComposerError(refusal, target);
+        return false;
+      }
       if (deps.submitting() || !promptAnswer.answer(text)) return false;
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
@@ -884,7 +933,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.stopComposerTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
-    queueSend(target, draft, text, voice, steer);
+    queueSend(target, draft, text, { voice, steer });
     deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
     return true;
   }
@@ -921,8 +970,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     target: ConversationTarget,
     draft: ComposerDraft,
     text: string,
-    voice?: VoiceSend,
-    steer = false,
+    {
+      voice,
+      steer,
+      onResult,
+    }: { voice?: VoiceSend | undefined; steer?: boolean; onResult?: (outcome: PendingSendOutcome) => void } = {},
   ): void {
     const onScreen = () => targetShown(target);
     if (onScreen()) deps.followSentMessage();
@@ -969,6 +1021,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         playActionSound("error");
         voice?.onFailed();
       },
+      onResult,
     });
   }
 
@@ -1125,9 +1178,20 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     return true;
   }
 
-  function sendCardReplyNow(body: string, target = deps.currentTarget()): boolean {
-    if (!target || !targetShown(target) || sendWaits(target)) return false;
-    return sendCardMessage(body, target);
+  async function sendCardReplyNow(
+    replyToMessageId: string,
+    body: string,
+    target = deps.currentTarget(),
+  ): Promise<"sent" | "unconfirmed" | null> {
+    if (!target || !targetShown(target) || deps.submitting() || !deps.agentReady() || sendWaits(target)) return null;
+    if (deps.pendingSends.list(target).some(pendingSendHoldsQueue)) return null;
+    const send = await new Promise<PendingSendOutcome>((resolve) => {
+      queueSend(target, { text: body, attachments: [], replyToMessageId }, body, { onResult: resolve });
+    });
+    if (typeof send === "string") return send;
+    deps.pendingSends.remove(target, send.clientMessageId);
+    if (send.error) throw new Error(send.error);
+    return null;
   }
 
   async function sendCardFile(body: string, file: File): Promise<boolean> {

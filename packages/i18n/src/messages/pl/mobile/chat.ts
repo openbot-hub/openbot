@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Spróbuj ponownie.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Nie udało się uruchomić mikrofonu. Być może używa go połączenie lub inna aplikacja. Zakończ je i spróbuj ponownie.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon się nie uruchomił. Zamknij inne aplikacje, które używają mikrofonu lub zmieniają dźwięk tego telefonu, a potem spróbuj ponownie. Jeśli to nie pomoże, uruchom telefon ponownie.",
   "mobile.chat.dictation.unavailable": "Dyktowanie jest niedostępne",
   "mobile.chat.dictation.languageUnsupported": "Rozpoznawanie mowy nie obsługuje twojego języka.",
   "mobile.chat.dictation.serviceUnavailable": "Rozpoznawanie mowy jest wyłączone lub niedostępne na tym urządzeniu.",
@@ -16,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Inna aplikacja używa rozpoznawania mowy. Spróbuj ponownie.",
   "mobile.chat.dictation.failed": "Rozpoznawanie mowy nie powiodło się. Spróbuj ponownie.",
   "mobile.chat.dictation.noWords": "Nie rozpoznano żadnych słów. Spróbuj ponownie.",
+  "mobile.chat.dictation.cancel": "Anuluj dyktowanie",
+  "mobile.chat.dictation.phase.sending": "Wysyłanie",
+  "mobile.chat.dictation.phase.waiting": "Czeka na wysłanie",
+  "mobile.chat.dictation.phase.failed": "Nie wysłano",
+  "mobile.chat.dictation.phase.kept": "Zapisano jako szkic",
+  "mobile.chat.dictation.phase.empty": "Nie rozpoznano słów",
   "mobile.chat.dictation.modelLoadFailed":
     "Nie udało się wczytać modelu mowy. Usuń go i pobierz ponownie w Ustawienia > Głos.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -263,6 +271,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Cofnij",
   "mobile.chat.backdrop.dismiss": "Zamknij",
   "mobile.chat.attachment.sharingUnavailable": "Udostępnianie plików jest niedostępne na tym urządzeniu.",
+  "mobile.chat.attachment.missing": "Już niedostępny. Załącz go ponownie.",
   "mobile.chat.attachment.unavailable": "Załącznik jest niedostępny. Spróbuj ponownie.",
   "mobile.chat.attachment.downloadStopped":
     "Pobieranie zostało przerwane. Rozpocznie się ponownie po połączeniu z serwerem.",
@@ -357,8 +366,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Wiadomość nie została wysłana. Powiedz to jeszcze raz.",
   "mobile.chat.liveVoice.offline": "Serwer nie jest połączony. Rozmowa będzie kontynuowana po ponownym połączeniu.",
   "mobile.chat.liveVoice.speakFailed": "Nie udało się odczytać odpowiedzi na głos.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Głośnik się nie uruchomił. Zamknij inne aplikacje, które odtwarzają lub zmieniają dźwięk tego telefonu, a potem spróbuj ponownie. Jeśli to nie pomoże, uruchom telefon ponownie.",
   "mobile.chat.liveVoice.voiceNotReady": "Wybierz głos odpowiedzi w Ustawienia > Głos.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Głos odpowiedzi nie jest gotowy",
+  "mobile.chat.liveVoice.languageTitle": "Zły język?",
+  "mobile.chat.liveVoice.languageBody":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
+  "mobile.chat.liveVoice.languageAction": "Wybierz język",
   "mobile.chat.liveVoice.voiceModelMissing": "Aby rozpocząć rozmowę głosową, pobierz model głosu w Ustawienia > Głos.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 nie czyta tego języka. Wybierz inny głos odpowiedzi w Ustawienia > Głos.",
@@ -366,6 +381,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Kluczowi ElevenLabs brakuje uprawnienia. Sprawdź je w Ustawienia > Głos.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs wymaga połączenia z siecią.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs nie odpowiedział. Sprawdź połączenie i spróbuj ponownie.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Serwer głosowy nie mógł odczytać odpowiedzi. Sprawdź go w Ustawienia > Głos.",
   "mobile.chat.liveVoice.gptUnsupported":
@@ -513,6 +529,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Jeden plik",
   "mobile.chat.message.text": "Treść wiadomości",
+  "mobile.chat.message.showFull": "Pokaż całą wiadomość",
   "mobile.chat.message.addReaction": "Dodaj reakcję",
   "mobile.chat.message.react": "Zareaguj: {emoji}",
   "mobile.chat.message.moreEmoji": "Więcej emoji",
@@ -559,12 +576,6 @@ export const messages = {
     few: "{count} pliki",
     many: "{count} plików",
     other: "{count} pliku",
-  },
-  "mobile.chat.fileGallery.seeAll": {
-    one: "Zobacz {count} plik",
-    few: "Zobacz wszystkie {count} pliki",
-    many: "Zobacz wszystkie {count} plików",
-    other: "Zobacz wszystkie {count} pliku",
   },
   "mobile.chat.fileGallery.position": "{current} z {total}",
   "mobile.chat.fileGallery.options": "Opcje plików",
@@ -744,6 +755,28 @@ export const messages = {
   "mobile.chat.approval.skill.editsLost": "Twoje zmiany w {files} zostaną utracone.",
   "mobile.chat.approval.skill.keepEdits": "Zachowaj zmiany",
   "mobile.chat.approval.skill.remove": "Usuń",
+  "mobile.chat.approval.workflow.createTitle": "Utworzyć {title}?",
+  "mobile.chat.approval.workflow.changeTitle": "Zmienić {title}?",
+  "mobile.chat.approval.workflow.create": "Utwórz przepływ",
+  "mobile.chat.approval.workflow.approve": {
+    one: "Zatwierdź {count} zmianę",
+    few: "Zatwierdź {count} zmiany",
+    many: "Zatwierdź {count} zmian",
+    other: "Zatwierdź {count} zmiany",
+  },
+  "mobile.chat.approval.workflow.added": "Dodano",
+  "mobile.chat.approval.workflow.changed": "Zmieniono",
+  "mobile.chat.approval.workflow.removed": "Usunięto",
+  "mobile.chat.approval.workflow.before": "Przed:",
+  "mobile.chat.approval.workflow.after": "Po:",
+  "mobile.chat.approval.workflow.name": "Nazwa",
+  "mobile.chat.approval.workflow.connections": "Połączenia",
+  "mobile.chat.approval.workflow.layout": "Położenie kroków",
+  "mobile.chat.approval.workflow.showAll": "Pokaż wszystkie zmiany",
+  "mobile.chat.approval.workflow.showLess": "Pokaż mniej",
+  "mobile.chat.approval.workflow.schedule.hourly": "Co godzinę o :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Dzień {day} każdego miesiąca o {time}",
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Spróbuj ponownie",
   "mobile.chat.approval.report.bugHeadline": "Znalazłeś błąd? Naprawmy go.",
   "mobile.chat.approval.report.ideaHeadline": "Masz pomysł? Zróbmy to.",
@@ -762,6 +795,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Myśli…",
   "mobile.chat.activity.starting": "Uruchamianie {provider}…",
   "mobile.chat.activity.waitingForProvider": "Czeka na {provider}…",
+  "mobile.chat.activity.backgroundWork": "Czekam na pracę w tle…",
   "mobile.chat.providerSilent": {
     one: "Czas bez aktualizacji od {provider}: {count} minuta.",
     few: "Czas bez aktualizacji od {provider}: {count} minuty.",
@@ -842,6 +876,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Pracuje",
   "mobile.chat.queue.replyState.replied": "Odpowiedziano",
   "mobile.chat.queue.replyState.failed": "Błąd",
+  "mobile.chat.queue.replyState.interrupted": "Przerwano",
   "mobile.chat.queue.repliesReadNext": "{name} przeczyta odpowiedzi w następnej kolejności.",
   "mobile.chat.queue.repliesWaitForAll": "{name} przeczyta odpowiedzi, gdy wszyscy członkowie zespołu skończą.",
   "mobile.chat.queue.repliesHide": "Ukryj tę listę",
@@ -876,6 +911,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Zachowaj",
   "mobile.chat.queue.editedElsewhere": "Inne urządzenie edytuje tę wiadomość.",
   "mobile.chat.queue.waitsForAgent": "Czeka na innego agenta",
+  "mobile.chat.queue.waitsForReport": "Po bieżącym raporcie",
+  "mobile.chat.queue.waitsForReportReason": "Agent czyta teraz raport, więc wiadomość czeka w kolejce.",
   "mobile.chat.queue.waitsForRoutine": "Czeka na rutynę",
   "mobile.chat.queue.waitsForRoutineReason": "Teraz działa rutyna, więc wiadomość czeka w kolejce.",
   "mobile.chat.queue.waitsForAgentReason": "Teraz działa prośba innego agenta, więc wiadomość czeka w kolejce.",
@@ -970,12 +1007,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Udostępnij raz",
   "mobile.chat.healthRequest.save": "Zapisz raz",
   "mobile.chat.healthRequest.alwaysAllow": "Zawsze zezwalaj",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Zawsze zezwalaj tej rutynie",
   "mobile.chat.healthRequest.decline": "Nie udostępniaj",
   "mobile.chat.healthRequest.declineSave": "Nie zapisuj",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Ten agent odczytuje Twoje dane z aplikacji Zdrowie bez pytania, gdy używasz aplikacji.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Ten agent zapisuje dane w aplikacji Zdrowie bez pytania, gdy używasz aplikacji.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Ta rutyna odczytuje Twoje dane z aplikacji Zdrowie bez pytania, gdy ten czat jest otwarty.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Ta rutyna zapisuje dane w aplikacji Zdrowie bez pytania, gdy ten czat jest otwarty.",
   "mobile.chat.healthRequest.askEveryTime": "Pytaj za każdym razem",
   "mobile.chat.healthRequest.reading": "Odczyt z aplikacji Zdrowie…",
   "mobile.chat.healthRequest.loading": "Wczytywanie prośby aplikacji Zdrowie…",

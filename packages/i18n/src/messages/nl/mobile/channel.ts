@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "Taak",
   "mobile.channel.task.failed": "Mislukt",
   "mobile.channel.task.paused": "Gepauzeerd",
-  "mobile.channel.task.resume": "Hervatten",
+  "mobile.channel.task.resume": "Doorgaan",
   "mobile.channel.task.reassign": "Opnieuw toewijzen",
   "mobile.channel.task.cancel": "Taak annuleren",
+  "mobile.channel.task.confirmRequest":
+    "Hiermee annuleer je het hele verzoek, niet alleen deze taak. Agents die er nog aan werken, stoppen en je kunt het niet hervatten. Wil je het andere werk behouden, ga dan door met deze taak of wijs die opnieuw toe.",
   "mobile.channel.task.assignmentLoop":
     "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -59,6 +61,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Kan dit kanaal niet herstellen. Probeer opnieuw.",
   "mobile.channel.chat.fallbackName": "Kanaal",
   "mobile.channel.chat.deletedNotice": "Verwijderd kanaal. Alleen ter inzage.",
+  "mobile.channel.threads.draftNote":
+    "Je eerste bericht start een nieuwe thread. De hoofdchat van {name} verandert niet.",
+  "mobile.channel.threads.archivedNotice": "Gearchiveerde thread. Herstel deze om weer te schrijven.",
+  "mobile.channel.threads.empty": "Nog geen threads. Tik op + om een thread in dit kanaal te starten.",
+  "mobile.channel.threads.loadFailed": "Kan de threads van dit kanaal niet laden.",
   "mobile.channel.chat.waitBusy": "Wachten - {name} is bezig in {channel}",
   "mobile.channel.chat.waitFull": "Wachten - {name} begint als een lopende taak klaar is",
   "mobile.channel.chat.waitPlace": "Wachten - {name} begint als er een plek vrij is. Nu bezig: {working}",

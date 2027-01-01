@@ -92,6 +92,8 @@ export const messages = {
     "移行ファイルは 64 GB 未満、かつ 500,000 ファイル未満である必要があります。ワークスペースのファイルをオフにするか、エクスポートするエージェントを減らしてください。",
   "error.import.transferHostUpdate":
     "このサーバーが受け付ける移行ファイルは 2 GB 未満、かつ 50,000 ファイル未満です。より大きなファイルを送るには、サーバーを更新してください。",
+  "error.import.transferCopyHistoryUnavailable":
+    "これらのサーバーのいずれかはチャット履歴をコピーできません。そのサーバーの OpenBot を更新するか、「チャット履歴」をオフにしてください。",
   "error.import.transferMessagesHostUpdate":
     "このサーバーの OpenBot は以前のバージョンのため、チャットとチャンネルのメッセージをインポートできません。メッセージを残すには、このファイルをインポートする前にサーバーを更新してください。",
   "error.import.transferAgentInvalid": "ファイル内のエージェント {number} は無効なため、スキップされます。",
@@ -147,6 +149,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
+  "error.import.transferMessagesMissing":
+    "{name}: 一部のメッセージがファイルにないか、読み取れません。ほかのメッセージはインポートされます。元のデータはまだ削除しないでください。",
+  "error.import.transferMessagesTooLarge":
+    "{name}: 一部のメッセージは大きすぎて移行できないため、ファイルに含まれていません。",
   "error.import.transferStalled":
     "サーバーが応答しなかったため、アップロードが止まりました。接続を確認してから、もう一度お試しください。",
   "error.import.transferDiskFull":

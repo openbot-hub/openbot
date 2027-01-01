@@ -5,9 +5,15 @@ import { createModePreference } from "../../send-shortcut-preference";
 const talk = createModePreference<VoiceTalkMode>("openbot:voice-talk-mode", (stored) =>
   stored === "open" ? "open" : "push",
 );
+const fastTalk = createModePreference<VoiceTalkMode>("openbot:fast-voice-talk-mode", (stored) =>
+  stored === "push" ? "push" : "open",
+);
 
 interface TalkEvents {
-  modeChanged(push: boolean): void;
+  muted(): boolean;
+  applyMute(muted: boolean): void;
+  toggleMute(): void;
+  modeChanged?(): void;
   pressed(): void;
   released(cancelled: boolean, durationMs: number): void;
 }
@@ -16,13 +22,37 @@ export function createTalkControl(events: TalkEvents) {
   const [talking, setTalking] = createSignal(false);
   let mode: VoiceTalkMode = "open";
   let pressedAt: number | undefined;
+  let suspended = false;
+  let resumes = false;
+
+  function suspend(on: boolean) {
+    if (on === suspended) return;
+    suspended = on;
+    if (mode === "push") return;
+    if (on) {
+      resumes = !events.muted();
+      if (resumes) events.applyMute(true);
+    } else if (resumes) {
+      resumes = false;
+      events.applyMute(false);
+    }
+  }
+
+  function toggleMute() {
+    resumes = false;
+    events.toggleMute();
+  }
 
   function setTalkMode(next: VoiceTalkMode) {
     if (mode === next) return;
     mode = next;
     pressedAt = undefined;
     setTalking(false);
-    events.modeChanged(mode === "push");
+    events.modeChanged?.();
+    const push = mode === "push";
+    resumes = suspended && !push;
+    const mute = push || suspended;
+    if (events.muted() !== mute) events.applyMute(mute);
   }
 
   function startTalking() {
@@ -45,6 +75,8 @@ export function createTalkControl(events: TalkEvents) {
     holding: () => pressedAt !== undefined,
     actions: {
       talking,
+      suspend,
+      toggleMute,
       setTalkMode,
       startTalking,
       stopTalking: () => release(false),
@@ -61,8 +93,8 @@ interface TalkSession {
   cancelTalking(): void;
 }
 
-export function useVoiceControls(session: TalkSession) {
-  const mode = talk.mode;
+export function useVoiceControls(session: TalkSession, fast: boolean) {
+  const { mode, save } = fast ? fastTalk : talk;
   createEffect(mode, session.setTalkMode);
   return {
     get talkMode() {
@@ -71,7 +103,7 @@ export function useVoiceControls(session: TalkSession) {
     get talking() {
       return session.talking();
     },
-    onTalkModeChange: talk.save,
+    onTalkModeChange: save,
     onTalkStart: session.startTalking,
     onTalkEnd: session.stopTalking,
     onTalkCancel: session.cancelTalking,

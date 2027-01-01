@@ -33,6 +33,7 @@ import {
   workflowCatalogSource,
   workflowGitHubTriggerRepositoryFields,
   workflowGraphProblemAt,
+  workflowInputAnswerFields,
   workflowListField,
   workflowLiteralTemplateText,
   workflowMediaKind,
@@ -40,12 +41,17 @@ import {
 } from "@openbot/contracts/ipc";
 
 import { isOneOf } from "@openbot/contracts/runtime-values";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+import { workflowChangesText } from "@openbot/team-client/workflow-change-approval";
 import { Effect } from "effect";
 import { z } from "zod";
+import { savesReadMask } from "../agent/agent-profile-text";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
+import { isNearId, isNearUuid } from "../agent/near-id";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
+import { capHeadTailText } from "../model-text-limit";
 import { githubTriggerRepositories } from "./github-matching";
 import {
   memberCanUseWorkflow,
@@ -54,11 +60,20 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
+import { distinctName, type WorkflowIdName, workflowChangeList } from "./workflow-change-list";
+import {
+  changedEmailNodes,
+  changesEmailSend,
+  emailFieldProblem,
+  emailMailboxProblem,
+  type WorkflowEmailAccess,
+} from "./workflow-email-checks";
+import type { WorkflowGitHubAccess } from "./workflow-github-api";
 import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
-import type { WorkflowsHandle } from "./workflows";
+import type { WorkflowFailed, WorkflowsHandle } from "./workflows";
 
 export type WorkflowTools = Pick<
   WorkflowsHandle,
@@ -80,6 +95,7 @@ export type WorkflowTools = Pick<
   | "stepRanAs"
   | "stepWait"
   | "giveAnswer"
+  | "githubAccess"
 >;
 
 const identifier = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -108,7 +124,14 @@ const opSchema = z
 export type WorkflowOp = z.infer<typeof opSchema>;
 
 const listSchema = z.object({}).strict();
-const readSchema = z.object({ workflowId: identifier, layout: z.boolean().optional() }).strict();
+const readSchema = z
+  .object({
+    workflowId: identifier,
+    layout: z.boolean().optional(),
+    nodeId: identifier.optional(),
+    field: z.string().min(1).max(64).optional(),
+  })
+  .strict();
 const editSchema = z
   .object({
     workflowId: identifier.optional(),
@@ -139,7 +162,7 @@ export const WORKFLOW_TOOL_DEFINITIONS = [
   {
     name: "read_workflow",
     description:
-      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes.",
+      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes; nodeId (and optional field) reads full fields.",
     shape: readSchema.shape,
   },
   {
@@ -259,6 +282,9 @@ const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
   trigger: ["repository"],
 };
 const OUTPUT_CHARS = 600;
+const READ_WORKFLOW_MAX_BYTES = 32_000;
+const READ_WORKFLOW_MIN_FIELD_CHARS = 160;
+const READ_TRUNCATION_NOTICE = /\.\.\.\[truncated \d+ chars\]\.\.\./u;
 
 class WorkflowEditRefused extends Error {}
 
@@ -266,13 +292,34 @@ function refuse(message: string): never {
   throw new WorkflowEditRefused(message);
 }
 
+function savesReadArtifact(saved: unknown, next: unknown): boolean {
+  if (typeof next !== "string") return false;
+  const prior = typeof saved === "string" ? saved : "";
+  if (READ_TRUNCATION_NOTICE.test(next) && !READ_TRUNCATION_NOTICE.test(prior)) return true;
+  return savesReadMask(prior, next, redactSecretsKeepingUnscanned);
+}
+
+function checkEditedFields(existing: WorkflowNode["fields"], patch: WorkflowOp["fields"], op: number): void {
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (savesReadArtifact(existing[key], value)) {
+      refuse(
+        `Op ${op}: ${key} contains a read mask or truncation notice that would overwrite existing text. Call read_workflow with nodeId and field to read the full value first, and leave unchanged secrets untouched.`,
+      );
+    }
+  }
+}
+
 function readFields(node: WorkflowNode) {
   const name = stepNameOf(node);
   const fields = name ? { ...runtimeFields(node), [WORKFLOW_STEP_NAME_FIELD]: name } : runtimeFields(node);
-  if (node.kind !== "trigger" || node.fields.trigger !== "github") return fields;
+  const redacted: WorkflowNode["fields"] = {};
+  for (const [key, value] of Object.entries(fields)) {
+    redacted[key] = typeof value === "string" ? redactSecretsKeepingUnscanned(value) : value;
+  }
+  if (node.kind !== "trigger" || node.fields.trigger !== "github") return redacted;
   const repositories = githubTriggerRepositories(node).join("\n");
-  delete fields.repositories;
-  return repositories ? { ...fields, repositories } : fields;
+  delete redacted.repositories;
+  return repositories ? { ...redacted, repositories: redactSecretsKeepingUnscanned(repositories) } : redacted;
 }
 
 function compactGraph(graph: WorkflowGraph, layout: boolean) {
@@ -291,6 +338,104 @@ function compactGraph(graph: WorkflowGraph, layout: boolean) {
       ...(edge.type === "text" ? {} : { type: edge.type }),
       ...(edge.branch ? { branch: edge.branch } : {}),
     })),
+  };
+}
+
+function boundedReadWorkflowPayload(
+  base: {
+    title: string;
+    revision: number;
+    paused?: true;
+    editing?: string;
+    triggers: readonly { nodeId: string; type: string; nextDueAt?: string; webhookUrl?: string }[];
+  },
+  graph: ReturnType<typeof compactGraph>,
+) {
+  const full = { ...base, ...graph };
+  if (Buffer.byteLength(JSON.stringify(full)) <= READ_WORKFLOW_MAX_BYTES) return full;
+  const capNodes = (limit: number) => {
+    let truncatedFields = 0;
+    const nodes = graph.nodes.map((node) => {
+      const fields: WorkflowNode["fields"] = {};
+      for (const [key, value] of Object.entries(node.fields)) {
+        if (typeof value === "string" && value.length > limit) {
+          fields[key] = capHeadTailText(value, limit);
+          truncatedFields += 1;
+        } else {
+          fields[key] = value;
+        }
+      }
+      return { ...node, fields };
+    });
+    return {
+      payload: {
+        ...base,
+        nodes,
+        edges: graph.edges,
+        truncated: true,
+        truncatedFields,
+        note: "Long workflow field values were truncated to fit the size limit. Call read_workflow with nodeId (and field if needed) to read full text before editing.",
+      },
+      nodes,
+      truncatedFields,
+    };
+  };
+  let low = READ_WORKFLOW_MIN_FIELD_CHARS;
+  let high = Math.max(
+    low,
+    ...graph.nodes.flatMap((node) =>
+      Object.values(node.fields).map((value) => (typeof value === "string" ? value.length : 0)),
+    ),
+  );
+  let best = capNodes(low);
+  if (Buffer.byteLength(JSON.stringify(best.payload)) <= READ_WORKFLOW_MAX_BYTES) {
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const candidate = capNodes(mid);
+      if (Buffer.byteLength(JSON.stringify(candidate.payload)) <= READ_WORKFLOW_MAX_BYTES) {
+        best = candidate;
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return best.payload;
+  }
+  const keptNodes: typeof best.nodes = [];
+  const note = "Workflow response truncated to fit the size limit.";
+  const skeletonBytes = Buffer.byteLength(
+    JSON.stringify({
+      ...base,
+      nodes: [],
+      edges: [],
+      truncated: true,
+      omittedNodes: best.nodes.length,
+      note,
+    }),
+  );
+  let used = skeletonBytes;
+  for (const node of best.nodes) {
+    const nodeBytes = Buffer.byteLength(JSON.stringify(node)) + (keptNodes.length === 0 ? 0 : 1);
+    if (used + nodeBytes > READ_WORKFLOW_MAX_BYTES) break;
+    keptNodes.push(node);
+    used += nodeBytes;
+  }
+  const keptIds = new Set(keptNodes.map((node) => node.id));
+  const keptEdges: typeof graph.edges = [];
+  for (const edge of graph.edges) {
+    if (!keptIds.has(edge.from) || !keptIds.has(edge.to)) continue;
+    const edgeBytes = Buffer.byteLength(JSON.stringify(edge)) + (keptEdges.length === 0 ? 0 : 1);
+    if (used + edgeBytes > READ_WORKFLOW_MAX_BYTES) break;
+    keptEdges.push(edge);
+    used += edgeBytes;
+  }
+  return {
+    ...base,
+    nodes: keptNodes,
+    edges: keptEdges,
+    truncated: true,
+    omittedNodes: best.nodes.length - keptNodes.length,
+    note,
   };
 }
 
@@ -595,6 +740,7 @@ function applyWorkflowOps(
       }
       case "update": {
         const node = resolve(op.node, n);
+        checkEditedFields(node.fields, op.fields, n);
         checkAgentStepModel(node.kind, op.fields, n);
         badFieldNames ??= fieldNameProblem(node.kind, op.fields, n);
         const fields = withRepositoryList(node.kind, mergeFields(node.fields, op.fields), op.fields, n);
@@ -644,7 +790,11 @@ function applyWorkflowOps(
     const op = eventChanges.get(node.id);
     if (op !== undefined) checkTriggerEvent(node, op);
     const changed = valueChanges.get(node.id);
-    if (changed !== undefined) checkKnownValues(node, changed.op, changed.names);
+    if (changed !== undefined) {
+      checkKnownValues(node, changed.op, changed.names);
+      const problem = emailFieldProblem(node, changed.names);
+      if (problem) refuse(`Op ${changed.op}: ${problem}`);
+    }
   }
   const empty = graph.nodes.every((node) => ANNOTATION_KINDS.has(node.kind));
   if (tidy || empty) {
@@ -821,6 +971,10 @@ function manualTemplateText(problem: { field: string; name: string }, kind: Work
   return input ? `${text} ${input}` : text;
 }
 
+function lostFieldText(name: string): string {
+  return ` This edit takes ${name} away from the check, so nothing was saved. Put the full change in one edit_workflow call: also connect a step that gives ${name}, or change or clear the check (null clears it).`;
+}
+
 function newAnswerProblems(
   before: WorkflowGraph,
   applied: { graph: WorkflowGraph; ids: Record<string, string> },
@@ -841,7 +995,11 @@ function newAnswerProblems(
       problem.code === "field" && hasManualTrigger(stepsBefore(applied.graph, problem.nodeId))
         ? ` ${MANUAL_INPUT_HINT}`
         : "";
-    return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}${hint}`;
+    const lost =
+      problem.code === "field" && workflowInputAnswerFields(before, problem.nodeId).has(problem.name)
+        ? lostFieldText(problem.name)
+        : "";
+    return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}${lost}${hint}`;
   };
   const unused = newUnusedTriggerAnswer(before, applied.graph);
   const refused = found.find((problem) => problem.code !== "template");
@@ -853,6 +1011,36 @@ function newAnswerProblems(
         : null,
     notes: found.filter((problem) => problem.code === "template").map(named),
   };
+}
+
+function newGitHubRepositories(before: WorkflowGraph, after: WorkflowGraph): string[] | null {
+  const known = new Map(before.nodes.map((node) => [node.id, node]));
+  const changes = after.nodes.flatMap((node) => {
+    if (node.kind !== "trigger" || node.fields.trigger !== "github") return [];
+    const old = known.get(node.id);
+    const watched = new Set(old ? githubTriggerRepositories(old).map((name) => name.toLowerCase()) : []);
+    const added = githubTriggerRepositories(node).filter((name) => !watched.has(name.toLowerCase()));
+    return old?.fields.trigger === "github" && added.length === 0 ? [] : [added];
+  });
+  return changes.length > 0 ? [...new Set(changes.flat())] : null;
+}
+
+function gitHubAccessNotes(access: WorkflowGitHubAccess | null): string[] {
+  if (!access) return [];
+  const press = (button: string) =>
+    `tell the user to open this workflow in OpenBot on a computer, select the GitHub trigger and click ${button}.`;
+  if (!access.connected)
+    return [`GitHub is not connected, so the GitHub trigger does not start runs: ${press("Connect GitHub")}`];
+  const notes: string[] = [];
+  if (access.missing.length > 0)
+    notes.push(
+      `OpenBot cannot see ${access.missing.join(", ")} on GitHub, so events there do not start runs. Check the owner and the name. When they are correct, ${press("Choose repositories")}`,
+    );
+  if (access.eventsOff.length > 0)
+    notes.push(
+      `GitHub does not send events from ${access.eventsOff.join(", ")} yet, so they do not start runs: ${press("Choose repositories or Open GitHub, the one that it shows")}`,
+    );
+  return notes;
 }
 
 function stepLabel(node: StepNode | undefined) {
@@ -930,6 +1118,27 @@ function compactRun(detail: WorkflowRunDetail, stepNodes: StepNodes, saved: Save
   };
 }
 
+interface WorkflowEditProposal {
+  title: string;
+  creates: boolean;
+  changes: string;
+  revision: number | null;
+}
+
+export interface WorkflowEditApproval {
+  idName: WorkflowIdName;
+  ask: (proposal: WorkflowEditProposal) => Effect.Effect<boolean, ToolOperationFailed>;
+}
+
+const EDIT_DECLINED = "The user did not approve these changes, so nothing was saved. Do not try again unless they ask.";
+const EDIT_OUTDATED =
+  "The workflow changed while the card waited for an answer, so nothing was saved. Read the workflow and call edit_workflow again with the changes that still fit: OpenBot shows a new card.";
+const EDIT_WITHOUT_CHANGE = "This edit changes nothing in the workflow, so nothing was saved.";
+const EDIT_NEEDS_CARD =
+  "In this turn, edit_workflow shows the owner a card with the exact changes and an Approve button. First write your full report as a chat message, because the card waits below it. Then call edit_workflow once with all changes. Do not ask for approval in chat or with ask_ui.";
+const EDIT_TOO_LARGE =
+  "These changes are too long for one approval card, so nothing was saved. Make them in smaller edit_workflow calls.";
+
 const RUN_REPORT_FOLLOWS =
   "OpenBot starts a new turn for you when this run ends. Do not poll it. Do what does not need its result, tell the user that the workflow runs, and end your turn. Do the steps that need its result in the new turn.";
 
@@ -945,12 +1154,39 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   member: WorkflowMemberAccess | null = null,
   starter?: WorkflowRunStarter,
   reportedRunIds?: readonly string[],
+  email: WorkflowEmailAccess | null = null,
+  approval: WorkflowEditApproval | null = null,
+  outsideWork: () => boolean = () => false,
 ) {
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
 
+  const visibleSummaries = Effect.fn("WorkflowTools.visibleSummaries")(function* () {
+    if (!member) return yield* workflows.list();
+    return (yield* workflows.listWithGraphs())
+      .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
+      .map(({ summary }) => summary);
+  });
+  const refuseUnknown = Effect.fn("WorkflowTools.refuseUnknown")(function* (
+    workflowId: string,
+    failure: WorkflowFailed,
+  ) {
+    if (!(failure.cause instanceof WorkflowStoreError) || failure.cause.code !== "missing") return yield* failure;
+    const known = yield* visibleSummaries();
+    if (known.some(({ id }) => id === workflowId)) return yield* failure;
+    const [near, ...others] = known.filter(({ id }) => isNearId(workflowId, id) || isNearUuid(workflowId, id));
+    return yield* toolStep(() =>
+      refuse(
+        near && others.length === 0
+          ? `No workflow has the id ${workflowId}. Workflow ${JSON.stringify(redactSecretsKeepingUnscanned(near.title))} has the id ${near.id}, which is almost the same. If you mean that workflow, try again with its id.`
+          : `No workflow has the id ${workflowId}. Get the ids from openbot.list_workflows, then try again.`,
+      ),
+    );
+  });
   const seen = Effect.fn("WorkflowTools.seen")(function* (workflowId: string) {
-    const detail = yield* workflows.get(workflowId);
+    const detail = yield* workflows
+      .get(workflowId)
+      .pipe(Effect.catchTag("WorkflowFailed", (failure) => refuseUnknown(workflowId, failure)));
     if (member && (detail.needsNewerApp || !memberSeesWorkflow(member, detail.graph, agentIds)))
       return yield* toolStep(() => refuse(`No workflow ${workflowId}.`));
     return detail;
@@ -976,6 +1212,44 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     return null;
   };
 
+  const emailChange = Effect.fn("WorkflowTools.emailChange")(function* (
+    before: WorkflowGraph,
+    applied: { graph: WorkflowGraph; ids: Record<string, string> },
+  ) {
+    if (!email) return null;
+    const refusal = changesEmailSend(before, applied.graph) ? email.sendRefusal() : null;
+    if (refusal) return refusal;
+    const nodes = changedEmailNodes(before, applied.graph);
+    const mailboxes = nodes.length > 0 ? yield* email.mailboxes() : null;
+    if (!mailboxes) return null;
+    for (const node of nodes) {
+      const problem = emailMailboxProblem(node, mailboxes);
+      if (problem) return `Node ${nodeRef(applied.ids, node.id)}: ${problem}`;
+    }
+    return null;
+  });
+
+  const plan = Effect.fn("WorkflowTools.plan")(function* (
+    before: WorkflowGraph,
+    ops: readonly WorkflowOp[],
+    tidy: boolean,
+  ) {
+    const applied = yield* toolStep(() => applyWorkflowOps(before, ops, agentIds, tidy, scheduleTimezone));
+    const answers = newAnswerProblems(before, applied);
+    const problem =
+      graphProblem(applied) ??
+      answers.refusal ??
+      memberChange(before, applied.graph) ??
+      (yield* emailChange(before, applied));
+    if (problem) return yield* toolStep(() => refuse(problem));
+    return {
+      graph: applied.graph,
+      ids: applied.ids,
+      notes: answers.notes,
+      repositories: newGitHubRepositories(before, applied.graph),
+    };
+  });
+
   const save = Effect.fn("WorkflowTools.save")(function* (
     workflowId: string,
     ops: readonly WorkflowOp[],
@@ -983,30 +1257,79 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   ) {
     let detail = yield* workflows.get(workflowId);
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
-      const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
-      if (problem) return yield* toolStep(() => refuse(problem));
+      const planned = yield* plan(detail.graph, ops, tidy);
       const result = yield* workflows.saveGraph(
-        { workflowId, baseRevision: detail.revision, graph: applied.graph },
+        { workflowId, baseRevision: detail.revision, graph: planned.graph, outsideWork: outsideWork() },
         callerId,
       );
-      if (result.ok) return { revision: result.revision, ids: applied.ids, notes: answers.notes };
+      if (result.ok) return { ...planned, revision: result.revision };
       detail = result.conflict;
     }
     return yield* toolStep(() => refuse("The workflow changed during the edit. Read it and try again."));
   });
 
+  const askForEdit = Effect.fn("WorkflowTools.askForEdit")(function* (
+    { idName, ask }: WorkflowEditApproval,
+    before: { title: string; graph: WorkflowGraph; revision: number } | null,
+    after: { title: string; graph: WorkflowGraph; arranges: boolean },
+  ) {
+    const mailboxes = email ? yield* email.mailboxes() : null;
+    const named: WorkflowIdName = (kind, id) =>
+      idName(kind, id) ??
+      (kind === "connection" && mailboxes
+        ? distinctName(
+            mailboxes.map((mailbox) => ({ id: mailbox.accountId, name: mailbox.address })),
+            id,
+          )
+        : undefined);
+    const changes = workflowChangeList(before, after, named);
+    if (before && changes.length === 0) return yield* toolStep(() => refuse(EDIT_WITHOUT_CHANGE));
+    const text = workflowChangesText(changes);
+    if (text.length > INPUT_LIMITS.messageText) return yield* toolStep(() => refuse(EDIT_TOO_LARGE));
+    const approved = yield* ask({
+      title: redactSecretsKeepingUnscanned(before?.title ?? after.title),
+      creates: before === null,
+      changes: text,
+      revision: before?.revision ?? null,
+    });
+    if (!approved) yield* toolStep(() => refuse(EDIT_DECLINED));
+  });
+
+  const saveApproved = Effect.fn("WorkflowTools.saveApproved")(function* (
+    card: WorkflowEditApproval,
+    workflowId: string,
+    input: { ops: readonly WorkflowOp[]; tidy: boolean; title: string | undefined },
+  ) {
+    const detail = yield* usable(workflowId, "manage");
+    const planned = input.ops.length > 0 || input.tidy ? yield* plan(detail.graph, input.ops, input.tidy) : null;
+    const before = { title: detail.summary.title, graph: detail.graph, revision: detail.revision };
+    yield* askForEdit(card, before, {
+      title: input.title ?? before.title,
+      graph: planned?.graph ?? before.graph,
+      arranges: input.tidy || input.ops.some(({ op }) => op === "move"),
+    });
+    const latest = yield* usable(workflowId, "manage");
+    if (latest.revision !== before.revision || latest.summary.title !== before.title)
+      return yield* toolStep(() => refuse(EDIT_OUTDATED));
+    if (!planned) return null;
+    const problem = memberChange(before.graph, planned.graph);
+    if (problem) return yield* toolStep(() => refuse(problem));
+    const result = yield* workflows.saveGraph(
+      { workflowId, baseRevision: before.revision, graph: planned.graph, outsideWork: outsideWork() },
+      callerId,
+    );
+    if (!result.ok) return yield* toolStep(() => refuse(EDIT_OUTDATED));
+    return { ...planned, revision: result.revision };
+  });
+
+  const accessNotes = (repositories: string[] | null) =>
+    repositories ? Effect.map(workflows.githubAccess(repositories), gitHubAccessNotes) : Effect.succeed([]);
+
   const operation = Effect.gen(function* () {
     if (tool === "list_workflows") {
       yield* toolStep(() => listSchema.parse(args ?? {}));
-      const summaries = member
-        ? (yield* workflows.listWithGraphs())
-            .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
-            .map(({ summary }) => summary)
-        : yield* workflows.list();
       return openBotToolResult(
-        summaries.map((summary) => ({
+        (yield* visibleSummaries()).map((summary) => ({
           workflowId: summary.id,
           title: summary.title,
           steps: summary.steps,
@@ -1018,18 +1341,58 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     if (tool === "read_workflow") {
       const input = yield* toolStep(() => readSchema.parse(args));
       const detail = yield* seen(input.workflowId);
-      return openBotToolResult({
-        title: detail.summary.title,
-        revision: detail.revision,
-        ...(detail.summary.paused ? { paused: true } : {}),
-        ...compactGraph(detail.graph, input.layout === true),
-        triggers: detail.triggers.map((trigger) => ({
-          nodeId: trigger.nodeId,
-          type: trigger.type,
-          ...(trigger.nextDueAt ? { nextDueAt: trigger.nextDueAt } : {}),
-          ...(trigger.webhookUrl && (member?.admin ?? true) ? { webhookUrl: trigger.webhookUrl } : {}),
-        })),
-      });
+      if (input.nodeId !== undefined) {
+        const node = detail.graph.nodes.find((candidate) => candidate.id === input.nodeId);
+        if (!node) return openBotToolFailure(`No node ${input.nodeId} in this workflow.`);
+        const fields = readFields(node);
+        if (input.field !== undefined) {
+          return openBotToolResult({
+            workflowId: detail.summary.id,
+            revision: detail.revision,
+            nodeId: node.id,
+            field: input.field,
+            value: Object.hasOwn(fields, input.field) ? fields[input.field] : null,
+          });
+        }
+        const entry = {
+          id: node.id,
+          kind: node.kind,
+          fields,
+          ...(node.schedule ? { schedule: node.schedule } : {}),
+          ...(node.locked ? { locked: true } : {}),
+          ...(input.layout === true ? { at: node.at, size: cardSize(node) } : {}),
+        };
+        const single = { workflowId: detail.summary.id, revision: detail.revision, node: entry };
+        if (Buffer.byteLength(JSON.stringify(single)) <= READ_WORKFLOW_MAX_BYTES) return openBotToolResult(single);
+        const boundedFields: WorkflowNode["fields"] = {};
+        for (const [key, value] of Object.entries(fields)) {
+          boundedFields[key] = typeof value === "string" ? capHeadTailText(value, 2_000) : value;
+        }
+        return openBotToolResult({
+          workflowId: detail.summary.id,
+          revision: detail.revision,
+          node: { ...entry, fields: boundedFields },
+          truncated: true,
+          note: "This node has multiple large fields. Call read_workflow with nodeId and field to read one field in full.",
+        });
+      }
+      return openBotToolResult(
+        boundedReadWorkflowPayload(
+          {
+            title: redactSecretsKeepingUnscanned(detail.summary.title),
+            revision: detail.revision,
+            ...(detail.summary.paused ? { paused: true as const } : {}),
+            ...(approval ? { editing: EDIT_NEEDS_CARD } : {}),
+            triggers: detail.triggers.map((trigger) => ({
+              nodeId: trigger.nodeId,
+              type: trigger.type,
+              ...(trigger.nextDueAt ? { nextDueAt: trigger.nextDueAt } : {}),
+              ...(trigger.webhookUrl && (member?.admin ?? true) ? { webhookUrl: trigger.webhookUrl } : {}),
+            })),
+          },
+          compactGraph(detail.graph, input.layout === true),
+        ),
+      );
     }
     if (tool === "edit_workflow") {
       const input = yield* toolStep(() => editSchema.parse(args));
@@ -1039,27 +1402,35 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       if (workflowId === undefined) {
         if (input.title === undefined) return openBotToolFailure("A new workflow needs a title.");
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
-        const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
-        const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
-        if (problem) return openBotToolFailure(problem);
-        const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
+        const planned = yield* plan(empty, ops, tidy);
+        if (approval) yield* askForEdit(approval, null, { title: input.title, graph: planned.graph, arranges: false });
+        const created = yield* workflows.create(
+          { title: input.title, graph: planned.graph, outsideWork: outsideWork() },
+          callerId,
+        );
+        const notes = [...planned.notes, ...(yield* accessNotes(planned.repositories))];
         return openBotToolResult({
           workflowId: created.summary.id,
           revision: created.revision,
-          ...(Object.keys(applied.ids).length > 0 ? { ids: applied.ids } : {}),
-          ...(answers.notes.length > 0 ? { notes: answers.notes } : {}),
+          ...(Object.keys(planned.ids).length > 0 ? { ids: planned.ids } : {}),
+          ...(notes.length > 0 ? { notes } : {}),
         });
       }
       yield* usable(workflowId, "manage");
-      const saved = ops.length > 0 || tidy ? yield* save(workflowId, ops, tidy) : null;
-      if (input.title !== undefined) yield* workflows.rename({ workflowId, title: input.title });
+      const saved = approval
+        ? yield* saveApproved(approval, workflowId, { ops, tidy, title: input.title })
+        : ops.length > 0 || tidy
+          ? yield* save(workflowId, ops, tidy)
+          : null;
+      if (input.title !== undefined)
+        yield* workflows.rename({ workflowId, title: input.title, outsideWork: outsideWork() });
       if (!saved) return openBotToolResult({ workflowId });
+      const notes = [...saved.notes, ...(yield* accessNotes(saved.repositories))];
       return openBotToolResult({
         workflowId,
         revision: saved.revision,
         ...(Object.keys(saved.ids).length > 0 ? { ids: saved.ids } : {}),
-        ...(saved.notes.length > 0 ? { notes: saved.notes } : {}),
+        ...(notes.length > 0 ? { notes } : {}),
       });
     }
     if (tool === "delete_workflow") {
@@ -1081,6 +1452,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
           workflowId: input.workflowId,
           nodeId: input.fromNodeId,
           requestId: callKey,
+          outsideWork: outsideWork(),
         });
         return openBotToolResult({ stepId: step.id, status: step.status });
       }
@@ -1095,6 +1467,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         {
           workflowId: input.workflowId,
           requestId: callKey,
+          outsideWork: outsideWork(),
           ...(input.fromNodeId === undefined ? {} : { fromNodeId: input.fromNodeId }),
         },
         input.input,

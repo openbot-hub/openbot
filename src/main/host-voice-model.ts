@@ -1,6 +1,6 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   type HostVoiceLanguageInput,
   type HostVoiceModel,
   type HostVoiceModelChange,
@@ -40,16 +40,19 @@ export function createMeetModels(
   path: string,
   voice: () => Pick<VoiceModels, "getModelStatuses">,
   server?: () => Pick<VoiceServerService, "meetModel">,
+  defaultModel: MeetModelId | (() => MeetModelId) = DEFAULT_MEET_MODEL_ID,
 ) {
-  const preference = new PreferenceStore<{ modelId: MeetModelId }>({
+  const resolveDefault = typeof defaultModel === "function" ? defaultModel : () => defaultModel;
+  const preference = new PreferenceStore<{ modelId: MeetModelId | null }>({
     path,
-    defaultValue: { modelId: DEFAULT_VOICE_MODEL_ID },
+    defaultValue: { modelId: null },
     decode: (value) =>
       isDynamicRecord(value) && value.version === 1 && isMeetModelId(value.modelId) ? { modelId: value.modelId } : null,
   });
   return {
     load: () => preference.load(),
-    defaultModel: () => preference.get().modelId,
+    defaultModel: () => preference.get().modelId ?? resolveDefault(),
+    fallbackModel: () => resolveDefault(),
     save: (modelId: MeetModelId) => preference.set({ modelId }),
     available: () =>
       voice()
@@ -59,7 +62,7 @@ export function createMeetModels(
             const available: MeetModelId[] = VOICE_MODELS.filter((model) => {
               if (model.kind === "local" && model.retired) return false;
               const phase = statuses.find((status) => status.modelId === model.id)?.phase;
-              return phase === "ready" || (model.id === DEFAULT_VOICE_MODEL_ID && phase === "missing");
+              return phase === "ready" || (model.id === DEFAULT_MEET_MODEL_ID && phase === "missing");
             }).map((model) => model.id);
             const custom = server?.().meetModel();
             if (custom?.name) available.push(custom.id);

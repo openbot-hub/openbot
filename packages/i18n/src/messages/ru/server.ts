@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Использовать подключённые приложения агентов",
+  "server.mcp.appsShort": "Приложения",
   "server.mcp.place": "Где работает приложение",
   "server.mcp.placeLocal": "На компьютере этого сервера",
   "server.mcp.placeLocalHint": "Использует локальный адрес. Другие компьютеры не могут подключиться.",
@@ -45,7 +47,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Если он остаётся офлайн, попросите владельца включить его.",
   "server.connection.lastOnline": "Последний раз онлайн: {time}",
   "server.connection.computerOffline":
-    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а Опубликовать этот сервер включено в Настройки сервера > Участники.",
+    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а «Сделать этот сервер публичным» включено в Параметры сервера > Участники.",
   "server.connection.conversationFailed": "Не удалось загрузить диалог. Повторите попытку.",
   "server.connection.panelsFailed": "Не удалось загрузить некоторые панели рабочего пространства. Повторите попытку.",
   "server.connection.retry": "Повторить",
@@ -119,10 +121,10 @@ export const messages = {
   "server.add.use.work": "Рабочее",
   "server.add.license.people": "Сотрудники",
   "server.add.license.minimum": {
-    one: "Вашими серверами уже пользуется {count} человек, поэтому меньше выбрать нельзя.",
-    few: "Вашими серверами уже пользуются {count} человека, поэтому меньше выбрать нельзя.",
-    many: "Вашими серверами уже пользуются {count} человек, поэтому меньше выбрать нельзя.",
-    other: "Вашими серверами уже пользуются {count} человека, поэтому меньше выбрать нельзя.",
+    one: "Сейчас назначена {count} лицензия, поэтому меньше выбрать нельзя.",
+    few: "Сейчас назначены {count} лицензии, поэтому меньше выбрать нельзя.",
+    many: "Сейчас назначено {count} лицензий, поэтому меньше выбрать нельзя.",
+    other: "Сейчас назначено {count} лицензии, поэтому меньше выбрать нельзя.",
   },
   "server.add.license.bundle": "Комплект −{percent}%",
   "server.add.license.included": "Включено: {license}",
@@ -152,6 +154,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot остановит сервер и переместит его агентов, чаты и файлы в корзину.",
   "server.local.deleteDefaultDescription":
     "OpenBot перезапустится. Через 30 дней он переместит базу данных, чаты и папки агентов в системную корзину. Общие файлы, загрузки и другие серверы останутся на месте.",
+  "server.local.deleteSharedDescription":
+    "OpenBot перезапустится и удалит этот сервер из вашей учётной записи. Его ещё использует другая учётная запись на этом компьютере, поэтому агенты, чаты и файлы останутся на этом компьютере.",
   "server.local.pairingHost": "Mobile Connect использует сервер {name}.",
   "server.local.pairingUnavailable":
     "Чтобы подключить телефон, выберите свой сервер или войдите в аккаунт на телефоне.",
@@ -160,6 +164,10 @@ export const messages = {
   "server.local.restore": "Восстановить",
   "server.local.restoreDescription":
     "OpenBot восстановит локальные файлы и перезапустится. Возможно, потребуется снова пригласить участников.",
+  "server.local.leftDescription":
+    "Другая учётная запись на этом компьютере ещё использует агентов, чаты и файлы этого сервера. Вы можете снова добавить сервер в свою учётную запись.",
+  "server.local.rejoinDescription":
+    "OpenBot снова покажет этот сервер в вашей учётной записи и перезапустится. Возможно, потребуется снова пригласить участников.",
   "server.local.discard": "В корзину",
   "server.local.discardDescription":
     "OpenBot сейчас переместит файлы в системную корзину. После этого восстановить сервер в OpenBot будет нельзя.",
@@ -227,14 +235,13 @@ export const messages = {
   "server.hosted.tryAgain": "Попробовать снова",
   "server.role.admin": "Админ",
   "server.role.member": "Участник",
-  "server.mute.for15Minutes": "15 минут",
-  "server.mute.for1Hour": "1 час",
-  "server.mute.for3Hours": "3 часа",
-  "server.mute.for8Hours": "8 часов",
-  "server.mute.for24Hours": "24 часа",
-  "server.mute.untilTurnedOn": "Пока я снова не включу",
-  "server.mute.muted": "Отключено",
-  "server.mute.mutedUntil": "Отключено до {time}",
+  "server.pause.pause": "Пауза",
+  "server.pause.for1Hour": "Пауза на 1 час",
+  "server.pause.untilTomorrow": "Пауза до завтра",
+  "server.pause.resume": "Возобновить",
+  "server.pause.resumeNow": "Возобновить сейчас",
+  "server.pause.paused": "На паузе",
+  "server.pause.pausedUntil": "На паузе до {time}",
   "server.notificationLevel.all": "Любая активность",
   "server.notificationLevel.needsMe": "Только если нужна моя реакция",
   "server.notificationLevel.nothing": "Никакие",
@@ -261,8 +268,6 @@ export const messages = {
   "server.rail.thisComputer": "на этом компьютере",
   "server.rail.notificationsMuted": "уведомления выключены",
   "server.rail.actions": "Действия для сервера",
-  "server.rail.unmute": "Включить уведомления",
-  "server.rail.mute": "Отключить уведомления",
   "server.rail.notificationSettings": "Параметры уведомлений",
   "server.rail.settings": "Параметры сервера",
   "server.rail.remove": "Удалить сервер",
@@ -492,7 +497,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Не удалось загрузить ограничения веток этого сервера.",
   "server.settings.agentTaskLimit": "Параллельные ветки на агента",
   "server.settings.agentTaskLimitDescription":
-    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения.",
+    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения. Если значение больше 8, агент также может сам запускать больше веток.",
   "server.settings.agentTaskLimitDefault": "По умолчанию ({count})",
   "server.settings.agentLimit": "Агенты на этом сервере",
   "server.settings.agentLimitDescription": {
@@ -685,6 +690,21 @@ export const messages = {
   "server.invite.description":
     "Одноразовые приглашения истекают через 24 часа. Постоянная ссылка не истекает и работает для любого, у кого она есть.",
   "server.invite.method": "Как пригласить",
+  "server.organization.owner": "Этот сервер принадлежит {name}",
+  "server.organization.access": "Присоединиться могут только люди с лицензией.",
+  "server.organization.inviteDescription":
+    "Одноразовые приглашения действуют 24 часа. Постоянная ссылка действует бессрочно.",
+  "server.organization.emailHint":
+    "Пригласить человека без лицензии может только владелец или админ организации. Он получит свободную лицензию.",
+  "server.organization.linkHint":
+    "По ссылке могут присоединиться только люди, у которых уже есть лицензия. Чтобы дать человеку лицензию, пригласите его по почте.",
+  "server.organization.guest": "Гость",
+  "server.organization.guestLicense": "Лицензия другой организации",
+  "server.organization.noLicense": "Нет лицензии",
+  "server.organization.unlicensed":
+    "Люди без лицензии сохраняют доступ. Назначьте им лицензию в разделе «Настройки > Платежи».",
+  "server.organization.unlicensedAdmin":
+    "Люди без лицензии сохраняют доступ. Лицензию им может назначить админ организации.",
   "server.invite.email": "Эл. почта",
   "server.invite.link": "Ссылка",
   "server.invite.permaLink": "Бессрочная ссылка",
@@ -717,6 +737,13 @@ export const messages = {
     other:
       "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в разделе «Платежи».",
   },
+  "server.invite.fullLicense": {
+    one: "На этом сервере максимальное число участников: {count}. Чтобы пригласить больше людей, добавьте лицензии в разделе «Настройки > Платежи». Тогда на вашем сервере сможет быть по одному человеку на каждую лицензию.",
+    few: "На этом сервере максимальное число участников: {count}. Чтобы пригласить больше людей, добавьте лицензии в разделе «Настройки > Платежи». Тогда на вашем сервере сможет быть по одному человеку на каждую лицензию.",
+    many: "На этом сервере максимальное число участников: {count}. Чтобы пригласить больше людей, добавьте лицензии в разделе «Настройки > Платежи». Тогда на вашем сервере сможет быть по одному человеку на каждую лицензию.",
+    other:
+      "На этом сервере максимальное число участников: {count}. Чтобы пригласить больше людей, добавьте лицензии в разделе «Настройки > Платежи». Тогда на вашем сервере сможет быть по одному человеку на каждую лицензию.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
     few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
@@ -724,8 +751,6 @@ export const messages = {
     other:
       "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
   },
-  "server.invite.planFullLicense":
-    "В вашей лицензии нет свободных мест, поэтому новый человек также добавит в лицензию 1 пользователя.",
   "server.invite.qrLabel": "QR-код для приглашения",
   "server.invite.qrDescription": "Чтобы вступить на этот сервер, отсканируйте код в OpenBot Mobile.",
   "server.invite.accepted": "Вы приняли приглашение",
@@ -988,8 +1013,12 @@ export const messages = {
   "server.settings.computerAccess": "Открыть агентам доступ к этому компьютеру",
   "server.settings.computerAccessDescription":
     "Тогда агенты на этом сервере смогут выполнять команды, читать и записывать файлы, открывать страницы и делать снимки экрана на этом компьютере, когда вы их попросите. Это доступно только вашим собственным сообщениям и только пока OpenBot открыт здесь.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Тогда агенты на этом сервере смогут выполнять команды, читать и записывать файлы, открывать страницы и делать снимки экрана на этом компьютере, когда вы их попросите. Агенты, которым вы разрешите ниже, могут использовать его и без вашего сообщения. Это работает, только пока OpenBot открыт здесь.",
   "server.settings.computerAccessComputerUseDescription":
     "Агенты на этом сервере смогут выполнять команды, читать и записывать файлы, открывать страницы, делать снимки экрана и управлять вашими приложениями мышью и клавиатурой через Computer Use на этом компьютере, когда вы их попросите. Использовать это могут только ваши собственные сообщения и только пока OpenBot открыт здесь.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Агенты на этом сервере смогут выполнять команды, читать и записывать файлы, открывать страницы, делать снимки экрана и управлять вашими приложениями мышью и клавиатурой через Computer Use на этом компьютере, когда вы их попросите. Агенты, которым вы разрешите ниже, могут использовать его и без вашего сообщения. Это работает, только пока OpenBot открыт здесь.",
   "server.settings.computerAccessMode": "Подтверждение",
   "server.settings.computerAccessAsk": "Спрашивать каждый раз",
   "server.settings.computerAccessFull": "Полный доступ",
@@ -997,9 +1026,20 @@ export const messages = {
     "OpenBot спрашивает вас перед каждым действием. Вы можете всегда разрешать агенту, пока не отключите доступ или не закроете OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Агенты выполняют действия без вопросов. Используйте это только на сервере, которому вы доверяете: те, кто им управляет, смогут управлять и этим компьютером.",
+  "server.settings.computerUnattended": "Использовать без моего сообщения",
+  "server.settings.computerUnattendedNone": "Никакие агенты",
+  "server.settings.computerUnattendedChosen": "Выбранные агенты",
+  "server.settings.computerUnattendedNoneDescription":
+    "Агенты используют этот компьютер, только когда вы сами им пишете.",
+  "server.settings.computerUnattendedOnDescription":
+    "Эти агенты также могут использовать этот компьютер в рутинах, в каналах и по просьбе другого агента. Каждый, кто может дать им работу, может использовать этот компьютер через них, а участники канала могут читать результаты. Работа, которая начинается с письма, вебхука или внешнего чата, остаётся заблокированной.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot по-прежнему спрашивает вас перед каждым действием. Чтобы агенты работали в ваше отсутствие, выберите для подтверждения «Полный доступ».",
   "server.settings.computerAccessLoadFailed": "Не удалось загрузить настройку доступа к компьютеру.",
   "server.computer.approve.title": "Агент хочет использовать этот компьютер",
   "server.computer.approve.message": "{agent} на {server} хочет сделать это на вашем компьютере:",
+  "server.computer.approve.messageUnattended":
+    "{agent} на {server} хочет сделать это на вашем компьютере. Эта работа началась не с вашего сообщения:",
   "server.computer.approve.run": "Выполнить команду в {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Прочитать файл {path}",
   "server.computer.approve.writeFile": "Записать файл {path}:\n\n{text}",
@@ -1012,8 +1052,56 @@ export const messages = {
     "Использовать мышь, клавиатуру и экран этого компьютера: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Запретить",
   "server.computer.approve.allow": "Разрешить",
-  "server.computer.approve.always": "Всегда разрешать этому агенту",
+  "server.computer.approve.always": "Разрешать этому агенту, пока не отключите доступ",
   "server.settings.computerName": "Имя компьютера",
   "server.settings.computerNameDescription":
     "Агенты используют это имя для этого компьютера. Все серверы, которым вы его открываете, видят одно и то же имя. Оставьте поле пустым, чтобы использовать системное имя.",
+  "server.install.sshAddress": "Адрес SSH",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot сам установится на сервер Linux с вашим SSH-ключом. Или выполните там эту команду:",
+  "server.install.sshInstall": "Установить по SSH",
+  "server.install.sshFailed": "OpenBot не удалось установиться по SSH.",
+  "server.install.sshChecking": "Проверка сервера…",
+  "server.install.sshInstalling": "Установка OpenBot…",
+  "server.install.sshWaiting": "Ожидание подключения сервера…",
+  "server.install.sshConnecting": "Подключение по SSH…",
+  "server.settings.runnerSshConnected": "Подключено к {address}",
+  "server.settings.runnerSshConnecting": "Подключение к {address}…",
+  "server.settings.runnerSshConnect": "Подключить",
+  "server.settings.sharingTitle": "Общий доступ",
+  "server.settings.sharingDescription": "Запускайте агентов на других своих компьютерах.",
+  "server.settings.sharingExperimental":
+    "Запуск агентов на другом компьютере — экспериментальная функция. Она может измениться, а её части могут не работать.",
+  "server.settings.sharingAddComputer": "Добавить компьютер",
+  "server.settings.sharingHosts": "Из ваших настроек SSH",
+  "server.settings.sharingComputers": "Ваши компьютеры",
+  "server.settings.sharingHost": "IP-адрес или имя SSH",
+  "server.settings.sharingPort": "Порт",
+  "server.settings.sharingUser": "Пользователь",
+  "server.settings.sharingSshHint": "OpenBot входит с вашим SSH-ключом и ищет там OpenBot.",
+  "server.settings.sharingAdded": "{name}: подключено.",
+  "server.settings.sharingFailed": "OpenBot не удалось подключиться по SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot не установлен на {address}.",
+  "server.settings.sharingInstall": "Установить OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot есть на {address}, но вход в ваш аккаунт там не выполнен.",
+  "server.settings.sharingSignIn": "Войти",
+  "server.settings.sharingEditComputer": "Изменить: {name}",
+  "server.settings.sharingIconOption": "Значок {number}",
+  "server.settings.sharingLookFailed": "Не удалось сохранить компьютер.",
+  "server.settings.sharingUnknownHost":
+    "Это первое подключение к {address}. Его SSH-ключ: {fingerprint}. Продолжайте, только если это ваш компьютер.",
+  "server.settings.sharingChangedHost":
+    "SSH-ключ {address} отличается от того, который помнит этот компьютер. Это нормально после переустановки. Если вы его не переустанавливали, не продолжайте. Новый ключ: {fingerprint}.",
+  "server.settings.sharingTrust": "Доверять и подключить",
+  "server.settings.sharingFromAccount": "Из вашего аккаунта",
+  "server.settings.sharingRemoveTitle": "Удалить {name}?",
+  "server.settings.sharingRemoveDescription":
+    "Агенты, которые там работают, снова будут использовать этот компьютер. Файлы, скопированные OpenBot, останутся на {name}. Его можно добавить снова.",
+  "server.settings.sharingOverSsh": "Подключено по SSH",
+  "server.settings.sharingDirect": "Прямое подключение",
+  "server.settings.sharingRelayed": "Подключено через ретранслятор OpenBot",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Напрямую",
+  "server.settings.sharingMapRelay": "Ретранслятор",
 } as const satisfies PartialTranslation<typeof source>;

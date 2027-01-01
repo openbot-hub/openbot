@@ -13,6 +13,7 @@ import { whenUnlocked } from "@/features/app-lock/model/app-lock";
 import { ExtensionSignInOpener } from "@/features/auth/components/extension-sign-in-opener";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserLandscape } from "@/features/browser/components/use-browser-landscape";
+import { openChannelThread } from "@/features/channels/components/use-channel-threads";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
@@ -33,7 +34,11 @@ import { chatPerfProbe } from "@/features/screen-metrics/chat-perf-probe";
 import { routinesPerfProbe } from "@/features/screen-metrics/routines-perf-probe";
 import { screenOpenProbe } from "@/features/screen-metrics/screen-open-probe";
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
-import { AppDrawerShell, useAppDrawer } from "@/features/servers/components/app-drawer-shell";
+import {
+  AppDrawerShell,
+  useAppDrawer,
+  useServerSwitchLeavesPage,
+} from "@/features/servers/components/app-drawer-shell";
 import { drawerRoutePath, isDrawerPage, usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
 import { FollowUpSync } from "@/features/servers/model/use-follow-ups";
 import { useMcpSignInReturns } from "@/features/servers/model/use-mcp-sign-in-returns";
@@ -42,8 +47,10 @@ import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import { AssistantLauncher } from "@/features/shortcuts/assistant-launcher";
 import { AssistantPanelHost } from "@/features/shortcuts/assistant-panel-controller";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
+import { handleShortcutDictation, openShortcutDictation } from "@/features/shortcuts/shortcut-dictation";
 import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
 import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
+import { ScreenError } from "@/features/support/components/screen-error";
 import { VoiceCallHost } from "@/features/voice/components/voice-call-host";
 import { setWidgetNavigator, type WidgetTarget } from "@/features/widgets/model/widget-links";
 import {
@@ -83,8 +90,11 @@ const refocusNameField = isAndroid
     }
   : undefined;
 
+export { ScreenError as ErrorBoundary };
+
 export const unstable_settings = {
   anchor: "connected",
+  screenErrorBoundary: ScreenError,
 };
 
 const WORKSPACE_PAGES = new Set([
@@ -92,6 +102,7 @@ const WORKSPACE_PAGES = new Set([
   "server-routines/agent-routine",
   "server-routines/channel-routine",
   "server-tasks",
+  "channel-threads",
   "server-email/index",
   "server-email/thread",
   "server-email/link",
@@ -107,6 +118,8 @@ const WORKSPACE_PAGES = new Set([
   "server-library",
   "server-dashboard",
   "server-marketplace/index",
+  "server-marketplace/apps",
+  "server-marketplace/category",
   "remote-desktop/[serverId]",
   "browser/[agentId]",
 ]);
@@ -117,6 +130,7 @@ const CHAT_PAGES = new Set([
   "side-question/[agentId]",
   "task/[taskId]",
   "channel/[channelId]",
+  "channel-thread/[threadId]",
   "code-preview/[previewId]",
   "image-gallery/[galleryId]",
 ]);
@@ -154,7 +168,8 @@ function ShownScreenTracker({ onChange }: { onChange: (shown: ShownScreen) => vo
 function AuthenticatedStack() {
   const pushAnimation = useReducedMotion() ? "fade" : "slide_from_right";
   const splitShown = useSplitLayout() !== null;
-  const columnAnimation = splitShown ? "fade" : pushAnimation;
+  const switchLeavesPage = useServerSwitchLeavesPage();
+  const columnAnimation = switchLeavesPage ? "none" : splitShown ? "fade" : pushAnimation;
   const { t } = useText();
   const background = useThemeColor("background");
   const sheetBackground = String(useCSSVariable("--openbot-bg-sheet") ?? background);
@@ -317,6 +332,11 @@ function AuthenticatedStack() {
         whenUnlocked(() => startShortcutVoiceCall(target.agentId, target.serverId, target.background));
         return;
       }
+      if (target.screen === "dictation") {
+        logShortcutVoice("Shortcut dictation open reached the app");
+        whenUnlocked(() => openShortcutDictation(target));
+        return;
+      }
       whenUnlocked(() => {
         closeDrawer();
         if (router.canDismiss()) router.dismissAll();
@@ -326,6 +346,7 @@ function AuthenticatedStack() {
     [closeDrawer, openFromOutside],
   );
   useEffect(() => setShortcutNavigator(openShortcutTarget), [openShortcutTarget]);
+  useEffect(handleShortcutDictation, []);
   useEffect(() => setShareSheetOpener(() => whenUnlocked(() => router.push("/share"))), []);
   useEffect(() => (isAndroid ? watchAndroidShares() : undefined), []);
   useMcpSignInReturns();
@@ -341,6 +362,7 @@ function AuthenticatedStack() {
         workspace()
           .channelStore.whenListed(serverId, NOTIFICATION_CHANNEL_WAIT_MS)
           .then((state) => state.channels),
+      channelSideThread: (serverId, threadId) => workspace().channelStore.threadOfContext(serverId, threadId),
       knownThreads: (serverId, agentId) =>
         queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope.current, serverId, agentId))
           ?.tasks,
@@ -371,11 +393,12 @@ function AuthenticatedStack() {
         if (outsideOpens.current !== order) return;
         if (chatOpened && !showsChat(agentId, serverId)) return;
         if (destination.type === "channel") {
-          const { channelId, serverId } = destination;
+          const { channelId, serverId, sideThreadId } = destination;
           whenUnlocked(() => {
             closeDrawer();
             if (router.canDismiss()) router.dismissAll();
-            router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+            if (sideThreadId) openChannelThread(serverId, channelId, sideThreadId);
+            else router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
           });
           return;
         }
@@ -558,6 +581,8 @@ function AuthenticatedStack() {
           options={{ ...formSheet([browserLandscape ? 0.7 : 0.85]), orientation: browserOrientation }}
         />
         <Stack.Screen name="channel/[channelId]" options={chatPage} />
+        <Stack.Screen name="channel-thread/[threadId]" options={chatPage} />
+        <Stack.Screen name="channel-threads" options={largeTitlePage} />
         <Stack.Screen name="channel-info/[channelId]" options={formSheet([0.85])} />
         <Stack.Screen name="context-usage/[agentId]" options={formSheet([0.6, 0.85])} />
         <Stack.Screen name="channel-actions/[channelId]" options={formSheet([0.6])} />
@@ -582,6 +607,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="library-folders" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="thread-model" options={formSheet([0.85])} />
         <Stack.Screen name="thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
+        <Stack.Screen name="channel-thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen
           name="new-task"
           options={{
@@ -596,6 +622,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="deleted-chats" options={formSheet([0.85])} />
         <Stack.Screen name="server-settings" options={formSheet([0.85])} />
         <Stack.Screen name="server-routines/index" options={largeTitlePage} />
+        <Stack.Screen name="schedule-filter" options={formSheet([0.85])} />
+        <Stack.Screen name="schedule-month" options={formSheet([isAndroid ? 0.5 : 0.45])} />
         <Stack.Screen name="server-routines/agent-routine" options={routinePage} />
         <Stack.Screen name="server-routines/channel-routine" options={routinePage} />
         <Stack.Screen name="server-tasks" options={largeTitlePage} />
@@ -627,6 +655,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="dashboard-publish" options={formSheet([0.85])} />
         <Stack.Screen name="dashboard-icon" options={formSheet([0.6])} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/apps" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/category" options={largeTitlePage} />
         <Stack.Screen name="share" options={formSheet([0.85])} />
         <Stack.Screen name="plan-limits" options={formSheet([0.85])} />
         <Stack.Screen name="message-actions" options={formSheet([0.6])} />

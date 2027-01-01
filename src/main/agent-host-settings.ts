@@ -4,6 +4,8 @@ import {
   type AgentBackupModelSettings,
   type AgentBuiltinMemorySettings,
   type AgentCompactionSizeSettings,
+  type AgentCyberAccessModel,
+  type AgentCyberAccessSettings,
   type AgentEmailSendSettings,
   type AgentFastModel,
   type AgentFastModeSettings,
@@ -19,6 +21,7 @@ import {
   type AgentTaskLimitSettings,
   agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentComputerUseEnabled,
   agentFastModeSettings,
   agentMemoryAppHasAuthHeader,
@@ -30,11 +33,14 @@ import {
   agentOpenBotMemoryActive,
   agentQuickAcknowledgementEnabled,
   agentSpeed,
+  automationLevelFields,
+  hasDaybreakAccessProgram,
   isAgentMemoryApp,
   type UpdateAgentAutoContinueInput,
   type UpdateAgentBackupModelsInput,
   type UpdateAgentBuiltinMemoryInput,
   type UpdateAgentCompactionSizeInput,
+  type UpdateAgentCyberAccessInput,
   type UpdateAgentEmailSendInput,
   type UpdateAgentFastModeInput,
   type UpdateAgentHostSettingsInput,
@@ -107,6 +113,11 @@ export interface AgentHostSettingsService {
   readSpeed(agentId: string): AgentSpeedSettings;
   updateSpeed(input: UpdateAgentSpeedInput): Effect.Effect<AgentSpeedSettings, AgentHostSettingsFailure>;
   listSpeedModels(): AgentFastModel[];
+  readCyberAccessProgram(agentId: string): AgentCyberAccessSettings;
+  updateCyberAccessProgram(
+    input: UpdateAgentCyberAccessInput,
+  ): Effect.Effect<AgentCyberAccessSettings, AgentHostSettingsFailure>;
+  listCyberAccessModels(): AgentCyberAccessModel[];
   listSteeringModels(): AgentSteeringModel[];
   listAudioModels(): AgentSteeringModel[];
 }
@@ -125,9 +136,11 @@ export function createAgentHostSettings({
     return agent;
   }
   function settings(agent: AgentSummary): AgentHostSettings {
+    const defaults = agentDefaults.get();
     return {
       computerUse: agentComputerUseEnabled(agent),
-      allowAutomation: agentAutomationAllowed(agent, agentDefaults.get()),
+      allowAutomation: agentAutomationAllowed(agent, defaults),
+      automationLevel: agentAutomationLevel(agent, defaults),
       busyMessageMode: agent.busyMessageMode ?? null,
       defaultBusyMessageMode: busyMessageMode.get().mode,
     };
@@ -137,7 +150,13 @@ export function createAgentHostSettings({
     ...changes
   }: UpdateAgentHostSettingsInput) {
     yield* sync(() => requireAgent(agentId));
-    const agent = yield* agents.updateAgent({ agentId, ...changes }).pipe(toAgentHostSettingsFailure);
+    const normalized =
+      changes.automationLevel !== undefined
+        ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+        : changes.allowAutomation !== undefined
+          ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+          : changes;
+    const agent = yield* agents.updateAgent({ agentId, ...normalized }).pipe(toAgentHostSettingsFailure);
     return settings(agent);
   });
   const backupModels = (agent: AgentSummary): AgentBackupModelSettings => ({
@@ -339,6 +358,16 @@ export function createAgentHostSettings({
     const { fastMode: next, ultrafast } = agentFastModeSettings({ speed: input.speed });
     return speed(yield* writeFastMode(input.agentId, next === true, ultrafast === true));
   });
+  const cyberAccess = (agent: AgentSummary): AgentCyberAccessSettings => ({
+    cyberAccessProgram: agent.cyberAccessProgram ?? null,
+  });
+  const updateCyberAccessProgram = Effect.fn("AgentHostSettings.updateCyberAccessProgram")(function* ({
+    agentId,
+    cyberAccessProgram,
+  }: UpdateAgentCyberAccessInput) {
+    yield* sync(() => requireAgent(agentId));
+    return cyberAccess(yield* agents.updateAgent({ agentId, cyberAccessProgram }).pipe(toAgentHostSettingsFailure));
+  });
   return {
     read: (agentId) => settings(requireAgent(agentId)),
     update: (input) => update(input).pipe(Effect.uninterruptible),
@@ -376,6 +405,16 @@ export function createAgentHostSettings({
         .flatMap(({ provider, id, fastServiceTier, ultrafastServiceTier }) =>
           fastServiceTier
             ? [{ provider, id, fastServiceTier, ...(ultrafastServiceTier ? { ultrafastServiceTier } : {}) }]
+            : [],
+        ),
+    readCyberAccessProgram: (agentId) => cyberAccess(requireAgent(agentId)),
+    updateCyberAccessProgram: (input) => updateCyberAccessProgram(input).pipe(Effect.uninterruptible),
+    listCyberAccessModels: () =>
+      agents
+        .listModels()
+        .flatMap(({ provider, id, cyberAccessPrograms }) =>
+          hasDaybreakAccessProgram(cyberAccessPrograms) && cyberAccessPrograms
+            ? [{ provider, id, cyberAccessPrograms: [...cyberAccessPrograms] }]
             : [],
         ),
     listSteeringModels: () =>

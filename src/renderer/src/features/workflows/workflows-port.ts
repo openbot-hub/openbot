@@ -21,6 +21,7 @@ import {
   type WorkflowFoldersSnapshot,
   workflowAssetClipMedia,
   workflowAssetType,
+  workflowEmailFolders,
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { WORKFLOWS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
@@ -54,6 +55,7 @@ import type {
 } from "@openbot/ui/features/workflows/workflow-model";
 import { currentText } from "@openbot/ui/text";
 import { onServerReconnect } from "../../server-reconnect";
+import { desktopAgentError } from "../agents/agent-error-text";
 import {
   type GitHubConnectorPort,
   githubConnectorPort,
@@ -132,8 +134,10 @@ export interface WorkflowHost {
   mediaUrl(attachmentId: string, kind: WorkflowFileMediaKind): string | null | undefined;
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
+  connectAgain?(): (() => Promise<void>) | undefined;
   remote(): boolean;
   inBrowser(): boolean;
+  agentError(message: string): string;
   openUrl(url: string): Promise<void>;
 }
 
@@ -157,24 +161,7 @@ export async function workflowEmailMailboxes(
   overview: () => Promise<EmailOverview>,
 ): Promise<WorkflowEmailMailbox[]> {
   if (!(await settings()).enabled) return [];
-  const { accounts, folders, rules, domainRules = [] } = await overview();
-  return accounts.map((account) => {
-    const watched = new Set(
-      [...rules, ...domainRules].filter((rule) => rule.accountId === account.id).map((rule) => rule.folderPath),
-    );
-    return {
-      accountId: account.id,
-      address: account.address,
-      folders: folders
-        .filter(
-          (folder) =>
-            folder.accountId === account.id &&
-            folder.selectable &&
-            (folder.role === "inbox" || folder.path.toUpperCase() === "INBOX" || watched.has(folder.path)),
-        )
-        .map((folder) => ({ path: folder.path, name: folder.name })),
-    };
-  });
+  return workflowEmailFolders(await overview());
 }
 
 export function keptPicture(fileId: string, file: File, mimeType: string, previewUrl: string | null): StoredFileRow {
@@ -443,8 +430,10 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     get githubConnector() {
       return local() ? githubConnectorPort() : hostGitHub;
     },
+    connectAgain: () => (local() ? () => window.openbot.events.connectAgain() : undefined),
     remote: () => !local(),
     inBrowser: () => false,
+    agentError: (message) => desktopAgentError(message, server()),
     openUrl: (url) => window.openbot.openUrl(url),
   };
 }

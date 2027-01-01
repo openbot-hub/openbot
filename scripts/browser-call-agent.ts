@@ -8,7 +8,7 @@ import {
   type AgentTask,
   type ArchivedAgentTasksCursor,
   type ConversationMessage,
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   decodeMeetModelSettings,
   isAgentTasksSnapshot,
   isArchivedAgentTasksPage,
@@ -68,7 +68,7 @@ function testModels(root: string, unavailable = new Set<MeetModelId>()) {
       Effect.succeed(
         (
           [
-            DEFAULT_VOICE_MODEL_ID,
+            DEFAULT_MEET_MODEL_ID,
             "groq-whisper-large-v3-turbo",
             "whisper-turbo",
             "elevenlabs-scribe-v2-realtime",
@@ -429,8 +429,8 @@ export async function checkInterruptedCall(root: string, browser: BrowserHost) {
     const input = { agentId: id, text: "/meet reconnect", replyToMessageId: call };
     await assert.rejects(runCauseEffect(service.sendQueuedMessage(input)), /cannot start a call/u);
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, taskId })), /cannot start a call/u);
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, true)));
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, false, false)));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, "chrome")));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, null, false)));
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, replyToMessageId: invite })));
     const resumed = await runCauseEffect(service.sendMessage(input));
     const start = all().find((message) => message.id === resumed.messageId);
@@ -774,8 +774,8 @@ export async function testTranscript(
       verifyModels: async (id) => {
         const settings = (input: MeetModelRequest) => runCauseEffect(agents.meetModelSettings(input));
         const first = await settings({ callId: id });
-        assert.equal(first.modelId, DEFAULT_VOICE_MODEL_ID);
-        assert.equal(first.defaultModelId, DEFAULT_VOICE_MODEL_ID);
+        assert.equal(first.modelId, DEFAULT_MEET_MODEL_ID);
+        assert.equal(first.defaultModelId, DEFAULT_MEET_MODEL_ID);
         assert(!first.available.includes("bark-3.0-plus") && !first.available.includes("groq-whisper-large-v3"));
         await assert.rejects(settings({ callId: id, modelId: "groq-whisper-large-v3" }));
         await assert.rejects(settings({ callId: crypto.randomUUID(), modelId: "whisper-turbo" }));
@@ -783,7 +783,7 @@ export async function testTranscript(
         const saved = testModels(root);
         await runCauseEffect(saved.load());
         assert.equal(saved.defaultModel(), "whisper-turbo");
-        assert.equal((await settings({ callId: id })).modelId, DEFAULT_VOICE_MODEL_ID);
+        assert.equal((await settings({ callId: id })).modelId, DEFAULT_MEET_MODEL_ID);
         const changed = await settings({ callId: id, modelId: "groq-whisper-large-v3-turbo" });
         assert.equal(changed.modelId, "groq-whisper-large-v3-turbo");
         assert.equal(calls().at(-1)?.modelId, changed.modelId);
@@ -964,7 +964,7 @@ export async function testTranscript(
           const initial = await modelRequest({ callId: null });
           assert.equal(initial.status, 200);
           const initialValue = decodeMeetModelSettings(await initial.json());
-          assert.equal(initialValue.modelId, DEFAULT_VOICE_MODEL_ID);
+          assert.equal(initialValue.modelId, DEFAULT_MEET_MODEL_ID);
           assert.equal((await modelRequest({ callId: null, modelId: "whisper-turbo" }, "member")).status, 403);
           assert(!(await modelRequest({ callId: null }, "admin", false)).ok);
           assert.equal((await modelRequest({ modelId: "whisper-turbo" })).status, 400);
@@ -976,13 +976,13 @@ export async function testTranscript(
             assert.equal((await modelRequest(change, "admin", false)).status, 400);
             assert.equal(
               decodeMeetModelSettings(await (await modelRequest({ callId: id })).json()).modelId,
-              DEFAULT_VOICE_MODEL_ID,
+              DEFAULT_MEET_MODEL_ID,
             );
             const updated = decodeMeetModelSettings(await (await modelRequest(change)).json());
             assert.equal(updated.modelId, change.modelId);
             assert.equal(calls().at(-1)?.modelId, change.modelId);
-            assert.equal(updated.defaultModelId, DEFAULT_VOICE_MODEL_ID);
-            assert.equal((await modelRequest({ callId: id, modelId: DEFAULT_VOICE_MODEL_ID })).status, 200);
+            assert.equal(updated.defaultModelId, DEFAULT_MEET_MODEL_ID);
+            assert.equal((await modelRequest({ callId: id, modelId: DEFAULT_MEET_MODEL_ID })).status, 200);
             return;
           }
           assert.equal((await modelRequest({ callId: null, modelId: "whisper-turbo" })).status, 200);
@@ -990,7 +990,7 @@ export async function testTranscript(
             decodeMeetModelSettings(await (await modelRequest({ callId: null })).json()).modelId,
             "whisper-turbo",
           );
-          assert.equal((await modelRequest({ callId: null, modelId: DEFAULT_VOICE_MODEL_ID })).status, 200);
+          assert.equal((await modelRequest({ callId: null, modelId: DEFAULT_MEET_MODEL_ID })).status, 200);
           const liveTask = calls().at(-1)?.taskId;
           if (liveTask) {
             for (const enabled of [true, false]) {
@@ -1144,20 +1144,23 @@ export async function testTranscript(
       avatar: async (page) => {
         const plush = await runCauseEffect(meetAvatar(page, agent, null));
         assert(plush.kind === "plush", "The agent must join with its plush avatar.");
-        assert(plush.body && plush.ball && plush.pads.length, "The plush avatar must carry its felt pictures.");
-        assert(plush.idle.length && plush.idle.every((eyes) => eyes.length && eyes.every((eye) => eye.pieces.length)));
-        assert(new Set(plush.idle.map((eyes) => JSON.stringify(eyes))).size > 1, "The plush eyes must move.");
+        assert(plush.body && plush.pads.length, "The plush avatar must carry its felt pictures.");
+        const { quiet, attentive, happy } = plush.faces;
+        for (const { frames } of [quiet, attentive, happy]) {
+          assert(frames.length && frames.every((eyes) => eyes.length && eyes.every((eye) => eye.pieces.length)));
+          assert(new Set(frames.map((eyes) => JSON.stringify(eyes))).size > 1, "The plush eyes must move.");
+        }
+        assert.notDeepEqual(attentive.frames, happy.frames, "The plush must change its face for an answer.");
         assert(
-          plush.idle.some((eyes) => eyes.some((eye) => eye.mask?.length)),
+          quiet.frames.some((eyes) => eyes.some((eye) => eye.mask?.length)),
           "The plush must blink.",
         );
-        assert(
-          plush.thinking.every((balls) => balls.length === 3),
-          "The plush must show three thinking balls.",
-        );
         const flat = await runCauseEffect(meetAvatar(page, { ...agent, avatarSeed: "notes:flat:0" }, null));
-        assert(flat.kind === "flat" && flat.idle.every((frame) => frame.body), "The flat avatar must draw its body.");
-        assert(new Set(flat.idle.map((frame) => frame.eyes.map((eye) => eye[1]).join())).size > 1);
+        assert(
+          flat.kind === "flat" && flat.faces.quiet.frames.every((eyes) => eyes.length),
+          "The flat avatar must have eyes.",
+        );
+        assert(new Set(flat.faces.quiet.frames.map((eyes) => eyes.map((eye) => eye.matrix.join()).join())).size > 1);
         const bytes = Buffer.from(plush.body, "base64");
         const updated = await runCauseEffect(store.setAvatar(agent.id, { bytes, mimeType: "image/png" }));
         const uploaded = await runCauseEffect(meetAvatar(page, updated, store.resolveAvatar(agent.id)));

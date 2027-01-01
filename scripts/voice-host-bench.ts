@@ -3,7 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { isLocalVoiceModelId, type LocalVoiceModelId } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import {
+  TINYASR_LID_FILE,
+  TINYASR_PARA_FILE,
+  tinyAsrLibraryName,
+  tinyAsrPackForLanguage,
+} from "@openbot/contracts/tinyasr-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
@@ -33,12 +40,17 @@ import type {
 } from "../src/main/voice-transcription-protocol";
 import { MODEL_ENGINES, VoiceTranscriptionService } from "../src/main/voice-transcription-service";
 import { argument } from "./script-arguments";
-import { PCM_FROM_JSON, spokenPcm, VOICE_MODEL_DIRECTORIES, VOICE_RESOURCES_ROOT } from "./voice-model-support";
+import {
+  bundleVoiceSpeechHost,
+  bundleVoiceTranscriptionHost,
+  PCM_FROM_JSON,
+  spokenPcm,
+  VOICE_MODEL_DIRECTORIES,
+  VOICE_RESOURCES_ROOT,
+} from "./voice-model-support";
 
 const RUNTIME = join(VOICE_RESOURCES_ROOT, "runtime");
 const OUTPUT = resolve(".openbot-build/voice-host-bench");
-const TRANSCRIPTION_HOST = resolve("src/main/voice-transcription-host.ts");
-const SPEECH_HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 const TRANSCRIPTION_IDLE_STOP_LIMIT_MS = 330_000;
 const SPEECH_IDLE_STOP_LIMIT_MS = 90_000;
@@ -122,6 +134,7 @@ function startHost<
 }
 
 async function benchTranscription(
+  transcriptionHost: string,
   modelId: LocalVoiceModelId,
   sessionConfig: VoiceSessionConfig,
   numThreads: number,
@@ -129,19 +142,31 @@ async function benchTranscription(
   clips: ReadonlyMap<string, Uint8Array>,
 ) {
   const host = startHost<TranscriptionWireRequest, VoiceTranscriptionResponse>(
-    TRANSCRIPTION_HOST,
+    transcriptionHost,
     ["--import", PCM_FROM_JSON],
     transcriptionResponse,
   );
   let id = 0;
+  const englishPack = tinyAsrPackForLanguage("en");
+  const tinyAsrFields =
+    modelId === "tinyasr"
+      ? {
+          tinyAsrLibraryPath: join(RUNTIME, tinyAsrLibraryName(process.platform)),
+          tinyAsrCandidates: englishPack ? [{ code: "en", packFile: englishPack.unpackedName }] : [],
+          tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
+          tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
+        }
+      : {};
   const transcribe = (pcm: Uint8Array) => {
     const request: VoiceTranscriptionRequest = {
       id: id++,
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
+      ...tinyAsrFields,
       modelDirectory: VOICE_MODEL_DIRECTORIES[modelId],
       engine: MODEL_ENGINES[modelId],
-      language: MODEL_ENGINES[modelId] === "cohere-transcribe" ? "en" : "",
+      language: MODEL_ENGINES[modelId] === "cohere-transcribe" || modelId === "tinyasr" ? "en" : "",
       leadingSilenceSamples: 0,
+      trailingSilenceSamples: 0,
       numThreads,
       sessionConfig,
       speechDetector: join(RUNTIME, VOICE_SPEECH_DETECTOR),
@@ -180,12 +205,13 @@ async function benchTranscription(
   }
 }
 
-async function benchSpeech(sessionConfig: VoiceSessionConfig, numThreads: number, runs: number) {
-  const host = startHost<VoiceSpeechRequest, VoiceSpeechResponse>(SPEECH_HOST, [], speechResponse);
+async function benchSpeech(speechHost: string, sessionConfig: VoiceSessionConfig, numThreads: number, runs: number) {
+  const host = startHost<VoiceSpeechRequest, VoiceSpeechResponse>(speechHost, [], speechResponse);
   let id = 0;
   const speak = (loadOnly: boolean) => {
     const request: VoiceSpeechRequest = {
       id: id++,
+      engine: "supertonic",
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
       modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
       text: SPEECH_TEXT,
@@ -265,7 +291,14 @@ function noSpeechKeys(temporary: string) {
   };
 }
 
-async function checkIdleStop(modelId: LocalVoiceModelId, temporary: string, clip: Uint8Array, speech: boolean) {
+async function checkIdleStop(
+  transcriptionHost: string,
+  speechHost: string,
+  modelId: LocalVoiceModelId,
+  temporary: string,
+  clip: Uint8Array,
+  speech: boolean,
+) {
   const exits: { transcription?: Promise<void>; speech?: Promise<void> } = {};
   const transcriptionService = new VoiceTranscriptionService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
@@ -273,7 +306,7 @@ async function checkIdleStop(modelId: LocalVoiceModelId, temporary: string, clip
     preferences: new VoicePreferenceStore(join(temporary, "voice-preference.json")),
     apiKeys: noDictationKeys(temporary),
     spawnHost: (): VoiceTranscriptionHostProcess => {
-      const child = fork(TRANSCRIPTION_HOST, [], {
+      const child = fork(transcriptionHost, [], {
         execPath: ELECTRON,
         execArgv: ["--import", PCM_FROM_JSON],
         env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
@@ -293,13 +326,17 @@ async function checkIdleStop(modelId: LocalVoiceModelId, temporary: string, clip
   });
   const speechService = new VoiceSpeechService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
-    modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": join(VOICE_RESOURCES_ROOT, POKKA_MINI_MODEL_DIRECTORY),
+      pokka: join(VOICE_RESOURCES_ROOT, POKKA_MODEL_DIRECTORY),
+    },
     preferences: new SpeechPreferenceStore(join(temporary, "speech-preference.json")),
     apiKeys: noSpeechKeys(temporary),
     spawnHost: (): VoiceSpeechHostProcess => {
-      const child = fork(SPEECH_HOST, [], {
+      const child = fork(speechHost, [], {
         execPath: ELECTRON,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: resolve("node_modules") },
         serialization: "json",
         stdio: "inherit",
       });
@@ -359,6 +396,8 @@ async function main(): Promise<void> {
 
   await mkdir(OUTPUT, { recursive: true });
   const temporary = await mkdtemp(join(tmpdir(), "openbot-voice-host-bench-"));
+  const transcriptionHost = bundleVoiceTranscriptionHost(temporary);
+  const speechHost = bundleVoiceSpeechHost(temporary);
   try {
     const downloader = new VoiceTranscriptionService({
       resourcesRoot: VOICE_RESOURCES_ROOT,
@@ -377,7 +416,11 @@ async function main(): Promise<void> {
     if (speech) {
       const speechDownloader = new VoiceSpeechService({
         resourcesRoot: VOICE_RESOURCES_ROOT,
-        modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+        modelDirectories: {
+          "supertonic-3": join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+          "pokka-mini": join(VOICE_RESOURCES_ROOT, POKKA_MINI_MODEL_DIRECTORY),
+          pokka: join(VOICE_RESOURCES_ROOT, POKKA_MODEL_DIRECTORY),
+        },
         preferences: new SpeechPreferenceStore(join(temporary, "download-speech-preference.json")),
         apiKeys: noSpeechKeys(temporary),
         spawnHost: () => {
@@ -395,7 +438,7 @@ async function main(): Promise<void> {
     for (const modelId of modelIds.filter(isLocalVoiceModelId))
       for (const numThreads of threads)
         for (const sessionConfig of configsFor(TRANSCRIPTION_SESSION_CONFIGS[modelId])) {
-          const result = await benchTranscription(modelId, sessionConfig, numThreads, runs, clips);
+          const result = await benchTranscription(transcriptionHost, modelId, sessionConfig, numThreads, runs, clips);
           transcription.push(result);
           const times = Object.entries(result.decode).map(([name, value]) => `${name} ${value.medianMs} ms`);
           logger.info(
@@ -407,7 +450,7 @@ async function main(): Promise<void> {
     if (speech)
       for (const numThreads of threads)
         for (const sessionConfig of configsFor(SPEECH_SESSION_CONFIG)) {
-          const result = await benchSpeech(sessionConfig, numThreads, runs);
+          const result = await benchSpeech(speechHost, sessionConfig, numThreads, runs);
           synthesis.push(result);
           logger.info(
             `supertonic ${result.sessionConfig} ${numThreads} threads: load ${result.loadMs} ms, ${result.synthesisMedianMs} ms for ${result.audioSeconds} s, ${result.residentAfterRunsMb} MB`,
@@ -418,7 +461,14 @@ async function main(): Promise<void> {
     if (idle) {
       logger.info("Waiting for the services to stop the idle hosts…");
       const idleModel = modelIds.find(isLocalVoiceModelId) ?? "parakeet-tdt-0.6b-v3";
-      idleStop = await checkIdleStop(idleModel, temporary, clips.get("short") ?? new Uint8Array(0), speech);
+      idleStop = await checkIdleStop(
+        transcriptionHost,
+        speechHost,
+        idleModel,
+        temporary,
+        clips.get("short") ?? new Uint8Array(0),
+        speech,
+      );
       logger.info(`Idle stop: transcription ${idleStop.transcriptionStopMs} ms, speech ${idleStop.speechStopMs} ms`);
     }
 

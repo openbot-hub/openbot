@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "أنت تعدّل رسالة في قائمة الانتظار. احفظ التعديل أو ألغه لتشغيلها.",
   "composer.queueEdit.cancel": "إلغاء التعديل",
+  "composer.queueEdit.discardBody": "أنت تعدّل رسالة أخرى في قائمة الانتظار. ستفقد تغييراتك غير المحفوظة عليها.",
   "composer.feedbackFix.body": "تصحيح البلاغ #{number}. أرسل الطلب، أو ألغِه لإبقاء البلاغ كما هو.",
   "composer.feedbackFix.cancel": "إلغاء",
   "composer.providerWait.offlineTitle": "لا يوجد اتصال بالإنترنت",
@@ -80,12 +81,17 @@ export const messages = {
   "composer.voice.starting": "جارٍ بدء التسجيل الصوتي",
   "composer.voice.requesting": "جارٍ طلب الوصول إلى الميكروفون",
   "composer.voice.transcribing": "جارٍ تحويل الطلب الصوتي إلى نص",
+  "composer.voice.transcribingPlaceholder": "جارٍ تحويل التسجيل إلى نص…",
+  "composer.voice.textAfterStop": "يظهر النص هنا عند إيقاف التسجيل.",
   "composer.voice.start": "إنشاء طلب بالصوت",
   "composer.voice.blocked": "الوصول إلى الميكروفون محظور. اسمح لـ OpenBot باستخدام الميكروفون في إعدادات النظام.",
-  "composer.voice.noMicrophone": "لا يتوفر ميكروفون.",
+  "composer.voice.noMicrophone":
+    "لم يعثر OpenBot على ميكروفون. وصّل ميكروفونًا واختره في إعدادات الصوت. إذا كان يعمل في تطبيقات أخرى، فاسمح لـ OpenBot في برنامج الحماية لديك، ثم حاول مرة أخرى.",
   "composer.voice.startFailed": "تعذّر على OpenBot بدء التسجيل الصوتي.",
   "composer.voice.microphoneUnavailable":
     "تعذّر على OpenBot فتح الميكروفون. أغلق التطبيقات الأخرى التي تستخدمه، وتأكد من أنه متصل ومسموح به في إعدادات النظام، ثم حاول مرة أخرى.",
+  "composer.voice.microphoneDidNotStart":
+    "لم يبدأ تشغيل الميكروفون. أغلق التطبيقات الأخرى التي تستخدم الميكروفون أو تغيّر صوت هذا الكمبيوتر، ثم حاول مرة أخرى.",
   "composer.voice.transcribeFailed": "تعذّر على OpenBot تحويل هذا التسجيل إلى نص.",
   "composer.reply.toYou": "رد على رسالتك",
   "composer.reply.toAgent": "رد على الوكيل",
@@ -129,8 +135,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "توقف الميكروفون.",
   "composer.voice.stopped.left": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها.",
   "composer.voice.languageNotice":
-    "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، اختر لغتك. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size})، ويظهر النص عندما تتوقف.",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.liveLanguageNotice":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
+  "composer.voice.gptLiveNotice":
+    "تستخدم هذه المحادثة الصوتية صوت هذا الحاسوب. يمكن لصوت GPT المباشر التحدث معك في الوقت الفعلي بتسجيل دخولك إلى ChatGPT. يُرسَل حينها صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "صوت GPT المباشر متوقف. يتحدث معك في الوقت الفعلي بتسجيل دخول الخادم إلى ChatGPT. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.action": "استخدام صوت GPT المباشر",
+  "composer.voice.gptLiveNotice.saved": "صوت GPT المباشر مُشغَّل. يبدأ في محادثتك الصوتية التالية.",
   "composer.send.saveQueued": "حفظ الرسالة في قائمة الانتظار",
   "composer.send.voice": "إرسال رسالة صوتية",
   "composer.send.message": "إرسال الرسالة",
@@ -162,8 +176,9 @@ export const messages = {
   "composer.voice.prepareFailed": "تعذّر تجهيز النموذج الصوتي. حاول مرة أخرى.",
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
+  "composer.voice.notUnderstood": "عذرًا، لم أفهم ما قلته. من فضلك قله مرة أخرى.",
   "composer.voice.otherLanguageOffer":
-    "يعرف الإملاء الصوتي 25 لغة أوروبية مثل الإنجليزية. إذا تحدثت بلغة أخرى، فاخترها. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size}).",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",
@@ -179,6 +194,7 @@ export const messages = {
   "composer.error.changeModel": "تعذّر تغيير النموذج. حاول مرة أخرى.",
   "composer.error.changeEffort": "تعذّر تغيير مستوى الجهد. حاول مرة أخرى.",
   "composer.error.changeFastMode": "تعذّر تغيير الوضع السريع. حاول مرة أخرى.",
+  "composer.error.changeDaybreak": "تعذّر تغيير Daybreak. حاول مرة أخرى.",
   "composer.fastMode.confirmTitle": "تشغيل الوضع السريع؟",
   "composer.fastMode.confirmDescription":
     "يجيب Claude بشكل أسرع، لكن كل رمز يكلّف أكثر. مع اشتراك Claude، يستخدم الوضع السريع دائمًا أرصدة الاستخدام، حتى عندما يتبقى استخدام في خطتك.",
@@ -223,6 +239,15 @@ export const messages = {
   "composer.picker.section.tabs": "علامات تبويب المتصفح",
   "composer.picker.section.threads": "السلاسل",
   "composer.picker.section.messages": "في الرسائل",
+  "composer.runner.label": "يعمل على",
+  "composer.runner.menu": "كمبيوتر هذه الدردشة",
+  "composer.runner.copying": "نسخ الملفات {done}/{total}",
+  "composer.runner.offline": "غير متصل",
+  "composer.runner.update": "يحتاج إلى تحديث",
+  "composer.runner.off": "ليس مشغّلًا",
+  "composer.runner.noProvider": "لا يوجد مزوّد ذكاء اصطناعي",
+  "composer.runner.removed": "كمبيوتر تمت إزالته",
+  "composer.runner.changeFailed": "تعذّر تغيير الكمبيوتر.",
   "composer.token.tab": "علامة تبويب المتصفح {name}",
   "composer.token.thread": "السلسلة {name}",
   "composer.token.unavailableTab": "علامة تبويب المتصفح المغلقة {name}",

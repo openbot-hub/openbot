@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Ajanların bağlı uygulamalarını kullan",
+  "server.mcp.appsShort": "Uygulamalar",
   "server.mcp.place": "Uygulamanın çalıştığı yer",
   "server.mcp.placeLocal": "Bu sunucunun bilgisayarında",
   "server.mcp.placeLocalHint": "Yerel bir adres kullanır. Diğer bilgisayarlar bağlanamaz.",
@@ -42,7 +44,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Çevrimdışı kalırsa sahibinden bilgisayarı başlatmasını isteyin.",
   "server.connection.lastOnline": "Son çevrimiçi: {time}",
   "server.connection.computerOffline":
-    "{name} çevrimdışı. Bilgisayarının açık olduğundan, OpenBot'un açık olduğundan ve Sunucu ayarları > Üyeler bölümünde Bu sunucuyu yayımla seçeneğinin etkin olduğundan emin olun.",
+    "{name} çevrimdışı. Bilgisayarının açık olduğundan, OpenBot'un açık olduğundan ve Sunucunun ayarları > Katılımcılar bölümünde “Bu sunucuyu yayınla” seçeneğinin etkin olduğundan emin olun.",
   "server.connection.conversationFailed": "Konuşma yüklenemedi. Tekrar deneyin.",
   "server.connection.panelsFailed": "Bazı çalışma alanı panelleri yüklenemedi. Tekrar deneyin.",
   "server.connection.retry": "Tekrar dene",
@@ -116,8 +118,8 @@ export const messages = {
   "server.add.use.work": "İş",
   "server.add.license.people": "İşteki kişiler",
   "server.add.license.minimum": {
-    one: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
-    other: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
+    one: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
+    other: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
   },
   "server.add.license.bundle": "Paket −%{percent}",
   "server.add.license.included": "Dahil: {license}",
@@ -149,6 +151,8 @@ export const messages = {
     "OpenBot sunucuyu durdurur ve ajanlarını, sohbetlerini ve dosyalarını çöp kutusuna taşır.",
   "server.local.deleteDefaultDescription":
     "OpenBot yeniden başlar. Veritabanını, sohbetleri ve ajan klasörlerini 30 gün saklar, ardından sistemin çöp kutusuna taşır. Paylaşılan dosyalar, indirilenler ve diğer sunucular yerinde kalır.",
+  "server.local.deleteSharedDescription":
+    "OpenBot yeniden başlar ve bu sunucuyu hesabınızdan kaldırır. Bu bilgisayardaki başka bir hesap sunucuyu hâlâ kullanıyor, bu yüzden ajanlar, sohbetler ve dosyalar bu bilgisayarda kalır.",
   "server.local.pairingHost": "Mobile Connect, {name} sunucusunu kullanır.",
   "server.local.pairingUnavailable":
     "Telefon eşlemek için sahibi olduğunuz bir sunucuyu seçin veya telefonunuzdan oturum açın.",
@@ -157,6 +161,10 @@ export const messages = {
   "server.local.restore": "Geri yükle",
   "server.local.restoreDescription":
     "OpenBot yerel dosyaları geri yükler ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
+  "server.local.leftDescription":
+    "Bu bilgisayardaki başka bir hesap bu sunucunun ajanlarını, sohbetlerini ve dosyalarını hâlâ kullanıyor. Sunucuyu hesabınıza yeniden ekleyebilirsiniz.",
+  "server.local.rejoinDescription":
+    "OpenBot bu sunucuyu hesabınızda yeniden gösterir ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
   "server.local.discard": "Çöpe taşı",
   "server.local.discardDescription":
     "OpenBot dosyaları şimdi sistemin çöp kutusuna taşıyacak. Bu sunucuyu artık OpenBot üzerinden geri yükleyemezsiniz.",
@@ -221,14 +229,13 @@ export const messages = {
   "server.hosted.tryAgain": "Yeniden dene",
   "server.role.admin": "Admin",
   "server.role.member": "Katılımcı",
-  "server.mute.for15Minutes": "15 dakika",
-  "server.mute.for1Hour": "1 saat",
-  "server.mute.for3Hours": "3 saat",
-  "server.mute.for8Hours": "8 saat",
-  "server.mute.for24Hours": "24 saat",
-  "server.mute.untilTurnedOn": "Ben yeniden açana kadar",
-  "server.mute.muted": "Sessizde",
-  "server.mute.mutedUntil": "{time} saatine kadar sessizde",
+  "server.pause.pause": "Duraklat",
+  "server.pause.for1Hour": "1 saat duraklat",
+  "server.pause.untilTomorrow": "Yarına kadar duraklat",
+  "server.pause.resume": "Sürdür",
+  "server.pause.resumeNow": "Şimdi sürdür",
+  "server.pause.paused": "Duraklatıldı",
+  "server.pause.pausedUntil": "{time} saatine kadar duraklatıldı",
   "server.notificationLevel.all": "Tüm etkinlik",
   "server.notificationLevel.needsMe": "Yalnızca bana ihtiyaç duyulduğunda",
   "server.notificationLevel.nothing": "Hiçbiri",
@@ -255,8 +262,6 @@ export const messages = {
   "server.rail.thisComputer": "bu bilgisayarda",
   "server.rail.notificationsMuted": "bildirimler sessizde",
   "server.rail.actions": "Sunucuyla ilgili işlemler",
-  "server.rail.unmute": "Sunucuyu sessizden çıkar",
-  "server.rail.mute": "Sunucuyu sessize çevir",
   "server.rail.notificationSettings": "Bildirim tercihleri",
   "server.rail.settings": "Sunucunun ayarları",
   "server.rail.remove": "Sunucuyu kaldır",
@@ -379,7 +384,7 @@ export const messages = {
   "server.settings.unavailableTitle": "Sunucu ayarlarına ulaşılamıyor",
   "server.settings.reset": "Baştan al",
   "server.settings.unsavedChanges": "Kaydedilmeyen değişiklikler var",
-  "server.settings.changesNotSaved": "Değişiklikler kaydedilemedi",
+  "server.settings.changesNotSaved": "Değişiklikler kaydedilmedi",
   "server.settings.group.agents": "Ajanlar",
   "server.settings.group.people": "Kişiler",
   "server.settings.group.server": "Sunucu",
@@ -482,7 +487,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Bu sunucunun mesaj dizisi sınırları yüklenemedi.",
   "server.settings.agentTaskLimit": "Ajan başına paralel mesaj dizileri",
   "server.settings.agentTaskLimitDescription":
-    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği.",
+    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği. 8’in üzerinde, bir ajan kendisi de daha fazla mesaj dizisi başlatabilir.",
   "server.settings.agentTaskLimitDefault": "Varsayılan ({count})",
   "server.settings.agentLimit": "Bu sunucudaki ajanlar",
   "server.settings.agentLimitDescription": {
@@ -650,6 +655,21 @@ export const messages = {
   "server.invite.description":
     "Tek kullanımlık davetler 24 saat sonra sona erer. Kalıcı bağlantı hiç sona ermez ve bağlantıya sahip herkes için çalışır.",
   "server.invite.method": "Davetin yolu",
+  "server.organization.owner": "Bu sunucu {name} kuruluşuna ait",
+  "server.organization.access": "Yalnızca lisansı olan kişiler katılabilir.",
+  "server.organization.inviteDescription":
+    "Tek kullanımlık davetlerin süresi 24 saat sonra dolar. Kalıcı bir bağlantının süresi dolmaz.",
+  "server.organization.emailHint":
+    "Lisansı olmayan bir kişiyi yalnızca kuruluşun sahibi veya bir admini davet edebilir. Boş bir lisans alır.",
+  "server.organization.linkHint":
+    "Bağlantıyla yalnızca zaten lisansı olan kişiler katılabilir. Birine lisans vermek için onu e-posta ile davet edin.",
+  "server.organization.guest": "Konuk",
+  "server.organization.guestLicense": "Başka bir kuruluşun lisansı",
+  "server.organization.noLicense": "Lisans yok",
+  "server.organization.unlicensed":
+    "Lisansı olmayan kişiler erişimini korur. Ayarların faturalandırma bölümünden onlara lisans verin.",
+  "server.organization.unlicensedAdmin":
+    "Lisansı olmayan kişiler erişimini korur. Kuruluşun bir admini onlara lisans verebilir.",
   "server.invite.email": "E-posta adresi",
   "server.invite.link": "Davet linki",
   "server.invite.permaLink": "Süresiz link",
@@ -677,13 +697,16 @@ export const messages = {
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için Faturalama bölümünde planı değiştirin.",
   },
+  "server.invite.fullLicense": {
+    one: "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+    other:
+      "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
   },
-  "server.invite.planFullLicense":
-    "Lisansınızda boş kullanıcı yok, bu yüzden yeni bir kişi lisansınıza da 1 kullanıcı ekler.",
   "server.invite.qrLabel": "Davetin QR kodu",
   "server.invite.qrDescription": "Bu sunucuya katılmak için bu kodu OpenBot Mobile'da tarayın.",
   "server.invite.accepted": "Davet onaylandı",
@@ -939,8 +962,12 @@ export const messages = {
   "server.settings.computerAccess": "Bu bilgisayarı ajanlarla paylaş",
   "server.settings.computerAccessDescription":
     "Böylece bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir ve ekran görüntüsü alabilir. Bunu yalnızca kendi mesajlarınız kullanabilir ve yalnızca OpenBot burada açıkken.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Böylece bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir ve ekran görüntüsü alabilir. Aşağıda izin verdiğiniz ajanlar onu mesajınız olmadan da kullanabilir. Bu yalnızca OpenBot burada açıkken çalışır.",
   "server.settings.computerAccessComputerUseDescription":
     "Bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir, ekran görüntüsü alabilir ve Computer Use ile uygulamalarınızı fare ve klavyeyle kullanabilir. Bunu yalnızca kendi mesajlarınız kullanabilir ve yalnızca OpenBot burada açıkken.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Bu sunucudaki ajanlar, siz istediğinizde bu bilgisayarda komut çalıştırabilir, dosya okuyup yazabilir, sayfa açabilir, ekran görüntüsü alabilir ve Computer Use ile uygulamalarınızı fare ve klavyeyle kullanabilir. Aşağıda izin verdiğiniz ajanlar onu mesajınız olmadan da kullanabilir. Bu yalnızca OpenBot burada açıkken çalışır.",
   "server.settings.computerAccessMode": "Onay",
   "server.settings.computerAccessAsk": "Her seferinde sor",
   "server.settings.computerAccessFull": "Tam erişim",
@@ -948,9 +975,20 @@ export const messages = {
     "OpenBot her işlemden önce size sorar. Paylaşımı kapatana veya OpenBot'tan çıkana kadar bir ajana her zaman izin verebilirsiniz.",
   "server.settings.computerAccessFullDescription":
     "Ajanlar işlemleri soru sormadan yapar. Bunu yalnızca güvendiğiniz bir sunucuda kullanın: sunucuyu kontrol eden kişiler bu bilgisayarı da kontrol edebilir.",
+  "server.settings.computerUnattended": "Mesajım olmadan kullan",
+  "server.settings.computerUnattendedNone": "Hiçbir ajan",
+  "server.settings.computerUnattendedChosen": "Seçilen ajanlar",
+  "server.settings.computerUnattendedNoneDescription":
+    "Ajanlar bu bilgisayarı yalnızca onlara kendiniz yazdığınızda kullanır.",
+  "server.settings.computerUnattendedOnDescription":
+    "Bu ajanlar bu bilgisayarı rutinlerde, kanallarda ve başka bir ajan istediğinde de kullanabilir. Onlara iş verebilen herkes bu bilgisayarı onlar aracılığıyla kullanabilir ve kanal üyeleri sonuçları okuyabilir. E-posta, webhook veya dış sohbetle başlayan işler engelli kalır.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot yine her işlemden önce size sorar. Siz yokken çalışmaları için onayı Tam erişim olarak ayarlayın.",
   "server.settings.computerAccessLoadFailed": "Bilgisayar paylaşım ayarı yüklenemedi.",
   "server.computer.approve.title": "Ajan bu bilgisayarı kullanmak istiyor",
   "server.computer.approve.message": "{server} üzerindeki {agent}, bilgisayarınızda şunu yapmak istiyor:",
+  "server.computer.approve.messageUnattended":
+    "{server} üzerindeki {agent}, bilgisayarınızda şunu yapmak istiyor. Bu işi sizin bir mesajınız başlatmadı:",
   "server.computer.approve.run": "{folder} içinde bir komut çalıştır:\n\n{command}",
   "server.computer.approve.readFile": "{path} dosyasını oku",
   "server.computer.approve.writeFile": "{path} dosyasını yaz:\n\n{text}",
@@ -963,8 +1001,56 @@ export const messages = {
     "Bu bilgisayarın faresini, klavyesini ve ekranını kullan: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Geri çevir",
   "server.computer.approve.allow": "Kabul et",
-  "server.computer.approve.always": "Bu ajana her zaman izin ver",
+  "server.computer.approve.always": "Paylaşımı kapatana kadar bu ajana izin ver",
   "server.settings.computerName": "Bilgisayar adı",
   "server.settings.computerNameDescription":
     "Ajanlar bu bilgisayar için bu adı kullanır. Paylaştığınız tüm sunucular aynı adı görür. Sistem adını kullanmak için boş bırakın.",
+  "server.install.sshAddress": "SSH adresi",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot, SSH anahtarınızla bir Linux sunucusuna kendini kurar. Veya orada bu komutu çalıştırın:",
+  "server.install.sshInstall": "SSH ile kur",
+  "server.install.sshFailed": "OpenBot, SSH ile kurulamadı.",
+  "server.install.sshChecking": "Sunucu denetleniyor…",
+  "server.install.sshInstalling": "OpenBot kuruluyor…",
+  "server.install.sshWaiting": "Sunucunun bağlanması bekleniyor…",
+  "server.install.sshConnecting": "SSH ile bağlanılıyor…",
+  "server.settings.runnerSshConnected": "{address} adresine bağlı",
+  "server.settings.runnerSshConnecting": "{address} adresine bağlanılıyor…",
+  "server.settings.runnerSshConnect": "Bağlan",
+  "server.settings.sharingTitle": "Paylaşım",
+  "server.settings.sharingDescription": "Aracıları diğer bilgisayarlarınızda çalıştırın.",
+  "server.settings.sharingExperimental":
+    "Aracıları başka bir bilgisayarda çalıştırmak deneysel bir özelliktir. Değişebilir ve bazı bölümleri çalışmayabilir.",
+  "server.settings.sharingAddComputer": "Bilgisayar ekle",
+  "server.settings.sharingHosts": "SSH ayarlarınızdan",
+  "server.settings.sharingComputers": "Bilgisayarlarınız",
+  "server.settings.sharingHost": "IP adresi veya SSH adı",
+  "server.settings.sharingPort": "Port",
+  "server.settings.sharingUser": "Kullanıcı adı",
+  "server.settings.sharingSshHint": "OpenBot, SSH anahtarınızla oturum açar ve orada OpenBot’u arar.",
+  "server.settings.sharingAdded": "{name} bağlandı.",
+  "server.settings.sharingFailed": "OpenBot, SSH ile bağlanamadı.",
+  "server.settings.sharingNotInstalled": "OpenBot, {address} adresinde kurulu değil.",
+  "server.settings.sharingInstall": "OpenBot’u kur",
+  "server.settings.sharingSignedOut": "OpenBot {address} adresinde var, ancak hesabınızda oturum açmamış.",
+  "server.settings.sharingSignIn": "Oturum aç",
+  "server.settings.sharingEditComputer": "{name} öğesini düzenle",
+  "server.settings.sharingIconOption": "Simge {number}",
+  "server.settings.sharingLookFailed": "Bilgisayar kaydedilemedi.",
+  "server.settings.sharingUnknownHost":
+    "Bu, {address} adresine ilk bağlantı. SSH anahtarı: {fingerprint}. Yalnızca bu senin bilgisayarınsa devam et.",
+  "server.settings.sharingChangedHost":
+    "{address} adresinin SSH anahtarı, bu bilgisayarın hatırladığı anahtar değil. Yeniden kurulumdan sonra bu normaldir. Yeniden kurmadıysan devam etme. Yeni anahtar: {fingerprint}.",
+  "server.settings.sharingTrust": "Güven ve bağlan",
+  "server.settings.sharingFromAccount": "Hesabından",
+  "server.settings.sharingRemoveTitle": "{name} kaldırılsın mı?",
+  "server.settings.sharingRemoveDescription":
+    "Orada çalışan ajanlar yeniden bu bilgisayarı kullanır. OpenBot’un kopyaladığı dosyalar {name} üzerinde kalır. Yeniden ekleyebilirsin.",
+  "server.settings.sharingOverSsh": "SSH ile bağlı",
+  "server.settings.sharingDirect": "Doğrudan bağlantı",
+  "server.settings.sharingRelayed": "OpenBot aktarıcısı üzerinden bağlı",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Doğrudan",
+  "server.settings.sharingMapRelay": "Aktarıcı",
 } as const satisfies PartialTranslation<typeof source>;

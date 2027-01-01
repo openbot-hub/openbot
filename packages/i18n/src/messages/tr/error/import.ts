@@ -98,6 +98,8 @@ export const messages = {
     "Bir aktarım dosyası 64 GB'tan ve 500.000 dosyadan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferHostUpdate":
     "Bu sunucu 2 GB'tan ve 50.000 dosyadan küçük aktarım dosyalarını kabul eder. Daha büyük bir dosya göndermek için sunucuyu güncelleyin.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Bu sunuculardan biri sohbet geçmişini kopyalayamıyor. O sunucuda OpenBot'u güncelleyin veya “Sohbet geçmişi” seçeneğini kapatın.",
   "error.import.transferMessagesHostUpdate":
     "Bu sunucuda sohbet ve kanal mesajlarını içe aktaramayan daha eski bir OpenBot sürümü çalışıyor. Mesajları korumak için bu dosyayı içe aktarmadan önce sunucuyu güncelleyin.",
   "error.import.transferAgentInvalid": "Dosyadaki {number}. ajan geçersiz, bu yüzden atlanıyor.",
@@ -157,6 +159,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
+  "error.import.transferMessagesMissing":
+    "{name}: bazı mesajlar dosyada yok veya okunamıyor. Diğer mesajlar içe aktarılır. Orijinali henüz silmeyin.",
+  "error.import.transferMessagesTooLarge": "{name}: bazı mesajlar taşınamayacak kadar büyük, bu yüzden dosyada değil.",
   "error.import.transferStalled":
     "Sunucu yanıt vermediği için yükleme durdu. Bağlantıyı kontrol edin, sonra tekrar deneyin.",
   "error.import.transferDiskFull":

@@ -36,8 +36,10 @@ export const messages = {
   "mobile.channel.task.failed": "Gagal",
   "mobile.channel.task.paused": "Dijeda",
   "mobile.channel.task.resume": "Lanjutkan",
-  "mobile.channel.task.reassign": "Alihkan tugas",
+  "mobile.channel.task.reassign": "Alihkan",
   "mobile.channel.task.cancel": "Batalkan tugas",
+  "mobile.channel.task.confirmRequest":
+    "Ini membatalkan seluruh permintaan, bukan hanya tugas ini. Agen yang masih mengerjakannya akan berhenti, dan Anda tidak dapat melanjutkannya. Untuk mempertahankan pekerjaan lain, lanjutkan atau alihkan tugas ini.",
   "mobile.channel.task.assignmentLoop":
     "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -59,6 +61,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Gagal memulihkan saluran ini. Coba lagi.",
   "mobile.channel.chat.fallbackName": "Saluran",
   "mobile.channel.chat.deletedNotice": "Saluran dihapus. Hanya pratinjau.",
+  "mobile.channel.threads.draftNote": "Pesan pertama Anda memulai utas baru. Obrolan utama {name} tidak berubah.",
+  "mobile.channel.threads.archivedNotice": "Utas diarsipkan. Pulihkan untuk menulis lagi.",
+  "mobile.channel.threads.empty": "Belum ada utas. Ketuk + untuk memulai utas di saluran ini.",
+  "mobile.channel.threads.loadFailed": "Tidak dapat memuat utas saluran ini.",
   "mobile.channel.chat.waitBusy": "Menunggu - {name} sedang bekerja di {channel}",
   "mobile.channel.chat.waitFull": "Menunggu - {name} mulai saat ada tugas yang selesai",
   "mobile.channel.chat.waitPlace": "Menunggu - {name} mulai saat ada tempat kosong. Sedang bekerja: {working}",

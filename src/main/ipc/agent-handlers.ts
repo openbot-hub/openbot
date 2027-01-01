@@ -13,6 +13,7 @@ import {
   CHANNEL_TASK_RETRY_CAPABILITY,
   type ClientAgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  decodeAgentCyberAccessModels,
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
@@ -59,11 +60,13 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   withAudioModels,
+  withCyberAccessPrograms,
   withFastServiceTiers,
   withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
+  withoutChannelVoiceRecording,
   withoutWorkflowBuilder,
   withSteeringModels,
   withUsageCredits,
@@ -86,6 +89,10 @@ import {
 } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
@@ -220,6 +227,7 @@ import {
   isFollowUpChange,
   isFollowUpInclusion,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import {
   decodeCreditsHoldResponse,
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
@@ -784,17 +792,37 @@ export function agentIpcHandlers({
                 VOICE_MESSAGE_AUDIO_ROUTES.models,
                 decodeAgentSteeringModels,
               );
-              const [options, fastModels, listed, steered, keptModels, modelInputs, audioModels, fixedModels] =
-                yield* Effect.all([models, fast, listings, steering, kept, inputs, hearing, fixedEfforts], {
+              const cyberAccess = listWith(
+                AGENT_CYBER_ACCESS_CAPABILITY,
+                AGENT_CYBER_ACCESS_ROUTES.models,
+                decodeAgentCyberAccessModels,
+              );
+              const [
+                options,
+                fastModels,
+                listed,
+                steered,
+                keptModels,
+                modelInputs,
+                audioModels,
+                fixedModels,
+                cyberModels,
+              ] = yield* Effect.all(
+                [models, fast, listings, steering, kept, inputs, hearing, fixedEfforts, cyberAccess],
+                {
                   concurrency: "unbounded",
-                });
+                },
+              );
               return withWorkspaceOnlyLimit(
                 withAudioModels(
                   withModelInputs(
                     withSteeringModels(
                       withKeptModels(
                         withModelListings(
-                          withFixedEffortModels(withFastServiceTiers(options, fastModels), fixedModels),
+                          withFixedEffortModels(
+                            withCyberAccessPrograms(withFastServiceTiers(options, fastModels), cyberModels),
+                            fixedModels,
+                          ),
                           listed,
                         ),
                         keptModels,
@@ -1128,8 +1156,11 @@ export function agentIpcHandlers({
           )
             throw new Error(sourceText("error.remote.channelsUnsupported"));
           if (input.type === "read") closeChatNotifications(serverId, { channelId: input.channelId });
+          const body = remoteServers.supportsCapability(serverId, LAYERED_VOICE_CAPABILITY)
+            ? input
+            : withoutChannelVoiceRecording(input);
           return runCauseEffect(
-            remoteServers.request(serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body: input }),
+            remoteServers.request(serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body }),
           );
         },
       }),
@@ -1410,7 +1441,7 @@ export function agentIpcHandlers({
           if (input.computerUse !== undefined) {
             throw new Error(sourceText("error.agent.computerUseLocalOnly"));
           }
-          if (input.allowAutomation !== undefined) {
+          if (input.allowAutomation !== undefined || input.automationLevel !== undefined) {
             throw new Error(sourceText("error.agent.automationLocalOnly"));
           }
           if (input.allowNewChat !== undefined) {
@@ -1422,6 +1453,7 @@ export function agentIpcHandlers({
           if (
             input.fastMode !== undefined ||
             input.ultrafast !== undefined ||
+            input.cyberAccessProgram !== undefined ||
             input.memory !== undefined ||
             input.autoContinue !== undefined ||
             input.compactChatsAt !== undefined
@@ -1913,39 +1945,46 @@ export function agentIpcHandlers({
           const requested = remoteServers.supportsCapability(serverId, AGENT_THREAD_REQUESTS_CAPABILITY);
           return runCauseEffect(
             Effect.gen(function* () {
-              let snapshot = yield* remoteServers.request(
-                serverId,
-                AGENT_TASKS_ROUTES.list,
-                decodeRemoteAgentTasks,
-                init,
+              const [listed, links] = yield* Effect.all(
+                [
+                  remoteServers.request(serverId, AGENT_TASKS_ROUTES.list, decodeRemoteAgentTasks, init),
+                  branched
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_BRANCHES_ROUTES.list,
+                        decodeRemoteAgentThreadBranches,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
               );
-              if (branched) {
-                const links = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_BRANCHES_ROUTES.list,
-                  decodeRemoteAgentThreadBranches,
-                  init,
-                );
-                snapshot = withAgentThreadBranches(snapshot, links.branches);
-              }
+              let snapshot = links ? withAgentThreadBranches(listed, links.branches) : listed;
               if (snapshot.readOnly) return snapshot;
-              if (requested) {
-                const requests = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_REQUESTS_ROUTES.list,
-                  decodeRemoteAgentThreadRequests,
-                  init,
-                );
-                snapshot = withAgentThreadRequests(snapshot, requests);
-              }
-              if (!queued) return snapshot;
-              const queues = yield* remoteServers.request(
-                serverId,
-                AGENT_THREAD_QUEUE_ROUTES.list,
-                decodeRemoteAgentThreadQueues,
-                init,
+              const [requests, queues] = yield* Effect.all(
+                [
+                  requested
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_REQUESTS_ROUTES.list,
+                        decodeRemoteAgentThreadRequests,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                  queued
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_QUEUE_ROUTES.list,
+                        decodeRemoteAgentThreadQueues,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
               );
-              return withAgentThreadQueues(snapshot, queues);
+              if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
+              if (queues) snapshot = withAgentThreadQueues(snapshot, queues);
+              return snapshot;
             }),
           );
         },

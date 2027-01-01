@@ -124,6 +124,7 @@ export const messages = {
   "agentSettings.groups.brain": "Mente",
   "agentSettings.groups.knows": "Cosa sa",
   "agentSettings.groups.does": "Cosa fa",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Regole",
   "agentSettings.saveFailed": "Impossibile salvare le impostazioni dell’agente.",
   "agentSettings.voice.title": "Voce",
@@ -169,6 +170,7 @@ export const messages = {
   "agentSettings.avatar.style": "Stile dell'avatar",
   "agentSettings.avatar.stylePlush": "Peluche",
   "agentSettings.avatar.styleFlat": "Piatto",
+  "agentSettings.avatar.styleGlow": "Luminoso",
   "agentSettings.avatar.shapes": "Forme dell’avatar",
   "agentSettings.avatar.shapeOption": "Forma {number}",
   "agentSettings.avatar.eyes": "Occhi",
@@ -291,6 +293,14 @@ export const messages = {
   "agentSettings.automation.title": "Script locali",
   "agentSettings.automation.description":
     "Consenti agli script sull’host di inviare messaggi, eseguire routine, rispondere alle domande e accettare o rifiutare le approvazioni",
+  "agentSettings.automation.levelOff": "Disattivato",
+  "agentSettings.automation.levelView": "Solo lettura",
+  "agentSettings.automation.levelFull": "Completo",
+  "agentSettings.automation.noteOff": "Gli script locali non possono vedere né controllare questo agente.",
+  "agentSettings.automation.noteView":
+    "Gli script locali possono leggere nome, avatar e stato di questo agente. Non possono inviare messaggi, avviare routine o accettare approvazioni.",
+  "agentSettings.automation.noteFull":
+    "Gli script locali possono leggere stato e avatar, inviare messaggi, avviare routine, rispondere alle domande e accettare o rifiutare approvazioni.",
   "agentSettings.agentNewChat.title": "L'agente avvia nuove chat",
   "agentSettings.agentNewChat.description":
     "L'agente può avviare una nuova chat quando la sua diventa lunga. Prima salva delle note. Anche altri agenti possono avviarla per lui.",
@@ -336,6 +346,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Inserisci un indirizzo server http:// o https://.",
   "agentSettings.memorySource.bankInvalid": "Inserisci un nome più corto per la banca memoria.",
   "agentSettings.memorySource.readFailed": "Impossibile leggere l'impostazione della memoria.",
+  "agentSettings.browserComputer.label": "Naviga tramite il mio computer",
+  "agentSettings.browserComputer.memberLabel": "Naviga tramite il computer di un membro",
+  "agentSettings.browserComputer.off":
+    "Gli agenti navigano dal server. Attiva l’opzione per far navigare tutti gli agenti di questo server tramite la connessione Internet di questo computer mentre OpenBot è aperto.",
+  "agentSettings.browserComputer.online":
+    "{computer} è online. Tutti gli agenti di questo server navigano tramite questo computer.",
+  "agentSettings.browserComputer.offline":
+    "{computer} è offline. Gli agenti navigano dal server finché non torna online.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Gli agenti navigano dal server. Per usare il tuo computer, attiva l’opzione nell’app desktop di OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Questo profilo del browser ha un proprio proxy, {proxy}. Non usa il computer.",
+  "agentSettings.browserComputer.failed": "Impossibile cambiare la connessione del browser.",
   "agentSettings.browserProfile.label": "Profilo del browser",
   "agentSettings.browserProfile.shared": "Condiviso",
   "agentSettings.browserProfile.agent": "Solo questo agente",

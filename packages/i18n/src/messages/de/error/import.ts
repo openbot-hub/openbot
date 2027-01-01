@@ -98,6 +98,8 @@ export const messages = {
     "Eine Übertragungsdatei muss kleiner als 64 GB sein und weniger als 500.000 Dateien enthalten. Deaktiviere die Dateien der Arbeitsbereiche oder exportiere weniger Agenten.",
   "error.import.transferHostUpdate":
     "Dieser Server nimmt Übertragungsdateien unter 2 GB und mit weniger als 50.000 Dateien an. Aktualisiere den Server, um eine größere Datei zu senden.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Einer dieser Server kann den Chatverlauf nicht kopieren. Aktualisiere OpenBot dort oder schalte „Chatverlauf“ aus.",
   "error.import.transferMessagesHostUpdate":
     "Auf diesem Server läuft eine ältere OpenBot-Version, die keine Chat- und Kanalnachrichten importieren kann. Um sie zu behalten, aktualisiere den Server, bevor du diese Datei importierst.",
   "error.import.transferAgentInvalid": "Agent {number} in der Datei ist ungültig und wird übersprungen.",
@@ -160,6 +162,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Einige Teile der Datei konnten nicht importiert werden. Die anderen Teile sind auf diesem Server, also importiere die Datei nicht noch einmal.",
+  "error.import.transferMessagesMissing":
+    "{name}: Einige Nachrichten fehlen in der Datei oder sind nicht lesbar. Die anderen Nachrichten werden importiert. Lösche das Original noch nicht.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: Einige Nachrichten sind zu groß für die Übertragung und daher nicht in der Datei.",
   "error.import.transferStalled":
     "Der Upload wurde angehalten, weil der Server nicht geantwortet hat. Prüfe die Verbindung und versuche es noch einmal.",
   "error.import.transferDiskFull":

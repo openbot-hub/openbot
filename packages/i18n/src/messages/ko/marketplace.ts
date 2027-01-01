@@ -164,11 +164,13 @@ export const messages = {
   "marketplace.app.access.noAgents": "에이전트 없음",
   "marketplace.app.access.agentsOf": "{name}을(를) 사용할 수 있는 에이전트",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. 에이전트 선택",
+  "marketplace.app.access.discardDescription": "{name}을(를) 사용할 수 있는 에이전트에 대한 변경 사항이 사라져요.",
   "marketplace.app.access.level": "{name}에 대한 {role}의 접근 권한",
   "marketplace.app.setup.account": "브라우저에서 {name} 계정으로 로그인해요.",
   "marketplace.app.setup.key": "{name} 계정의 API 키가 필요해요.",
   "marketplace.app.setup.keySaved": "{field}: {host}에 저장돼 있어요.",
   "marketplace.app.account.removeDescription": "OpenBot이 {host}에 있는 이 계정의 로그인 정보를 삭제해요.",
+  "marketplace.app.account.nameTaken": "다른 계정이 이미 {name} 이름을 쓰고 있어요. 다른 이름을 골라 주세요.",
   "marketplace.app.setup.desktop": "{name} 데스크톱 앱의 {address}에서 실행돼요.",
   "marketplace.app.setup.desktopConnected": "{address}에 연결됐어요.",
   "marketplace.app.setup.open": "로그인이나 키가 필요 없어요.",
@@ -291,6 +293,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "내 Hindsight 기억을 되돌아봐 주세요. 지난 한 달 동안 내 작업에서 어떤 패턴이 보이나요?",
   "marketplace.plugin.hindsight.hint.apiKey": "Hindsight Cloud의 Connect 페이지에서 키를 만드세요.",
+  "marketplace.plugin.opennoe.tagline": "OpenNoe: AI가 함께 쓰는 프로젝트 기억",
+  "marketplace.plugin.opennoe.description":
+    "OpenNöe는 여러 AI 에이전트가 함께 쓰는 프로젝트 기억 계층이에요. 새 스레드마다 지난번에 멈춘 곳에서 프로젝트를 이어 갈 수 있어요. 현재 상태, 열린 작업, 결정, 사실, 결과, 최신 핸드오프 노트를 그대로 이어받아요. 에이전트는 일하면서 결정, 작업, 결과를 기록하고, 프로젝트의 기록을 검색하고, 다음 세션을 위한 핸드오프를 남겨요. OpenNöe에 연결한 AI 앱은 모두 같은 프로젝트를 사용해요. 사용자는 각자 브라우저에서 자신의 OpenNöe 계정으로 로그인해요. 에이전트가 기록한 내용은 내 OpenNöe 계정에 저장돼요.",
+  "marketplace.plugin.opennoe.app":
+    "브라우저 로그인 방식의 OpenNöe MCP 서버로 프로젝트를 이어 가고, 결정, 작업, 사실, 결과, 핸드오프를 내 OpenNöe 계정에 기록해요.",
+  "marketplace.plugin.opennoe.prompt.resume": "내 프로젝트가 지금 어디까지 왔어? 상태, 열린 작업, 최근 결정을 보여 줘.",
+  "marketplace.plugin.opennoe.prompt.decision": "방금 합의한 결정을 내 OpenNöe 프로젝트에 기록해 줘.",
+  "marketplace.plugin.opennoe.prompt.handoff": "이 프로젝트의 다음 세션을 위한 핸드오프를 OpenNöe에 남겨 줘.",
   "marketplace.plugin.figma.tagline": "디자인 및 프로토타입",
   "marketplace.plugin.figma.description":
     "Figma를 사용하면 에이전트가 디자인 파일을 읽고, 컴포넌트, 스타일, 변수를 살펴보고, 개발자에게 제작 명세를 전달할 수 있어요. 이 컴퓨터의 Figma 데스크톱 앱에 있는 MCP 서버에 연결해요. 서버는 디자인을 읽기만 할 수 있고, 쓰기 지원은 준비 중이에요.",
@@ -1624,7 +1634,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "이번 달 거래 중 영수증이나 메모가 빠진 건 뭐야?",
   "marketplace.plugin.metaAds.tagline": "Facebook 및 Instagram 광고 캠페인",
   "marketplace.plugin.metaAds.description":
-    "Facebook에 “App inactive”가 표시되면 이 로그인 앱으로는 계정을 연결할 수 없어요. 조직에 승인된 Meta 앱이 있는지 서버 관리자에게 문의하세요. 액세스 권한이 있으면 에이전트가 내가 관리하는 광고 계정에서 캠페인, 광고 세트, 광고 결과를 읽고 캠페인 변경 초안을 쓸 수 있어요.",
+    "에이전트는 내가 관리하는 광고 계정에서 캠페인, 광고 세트, 광고 결과를 읽고 캠페인 변경 초안을 쓸 수 있어요.",
   "marketplace.plugin.metaAds.app": "캠페인 리포트와 캠페인 관리를 브라우저 로그인 방식의 Meta MCP 서버로 제공해요.",
   "marketplace.plugin.metaAds.prompt.performance": "지난주 내 캠페인 성과는 어땠어? 지출, 결과, 결과당 비용을 보여 줘.",
   "marketplace.plugin.metaAds.prompt.underperform": "이번 달에 결과당 비용이 가장 높은 광고 세트는 뭐야?",
@@ -2448,7 +2458,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "이 스킬을 스킬 라이브러리에서 삭제해요. 이 스킬이 있는 에이전트에서도 없어져요.",
   "marketplace.skills.library.confirmTitle": "'{name}'을(를) 삭제할까요?",
-  "marketplace.skills.library.confirmDescription": "스킬 라이브러리에서 스킬을 삭제해요. 되돌릴 수 없어요.",
+  "marketplace.skills.library.confirmDescription":
+    "스킬 라이브러리에서 스킬을 삭제해요. 워크플로 채팅에 있으면 거기에서도 삭제돼요. 되돌릴 수 없어요.",
   "marketplace.skills.library.confirm": "스킬 삭제",
   "marketplace.skills.library.removedFrom": { other: "에이전트 {count}개에서 제거" },
   "marketplace.skills.library.unused": "어떤 에이전트에도 없음",
@@ -2458,7 +2469,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "삭제할 스킬",
   "marketplace.skills.library.confirmManyTitle": { other: "스킬 {count}개를 삭제할까요?" },
   "marketplace.skills.library.confirmManyDescription":
-    "이 스킬이 있는 에이전트가 없어요. 스킬 라이브러리에서 삭제해요. 되돌릴 수 없어요.",
+    "이 스킬들을 스킬 라이브러리에서 삭제해요. 워크플로 채팅에 있는 스킬은 거기에서도 삭제돼요. 되돌릴 수 없어요.",
   "marketplace.skills.library.confirmMany": { other: "스킬 {count}개 삭제" },
   "marketplace.notice.agentAdded": "{name} 추가됨.",
   "marketplace.notice.agentUpdated": "{name} 업데이트됨.",
@@ -2502,12 +2513,91 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "내일 오후에 Outlook 캘린더에 30분짜리 프로젝트 동기화 회의를 잡아 줘.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "아직 응답하지 않은 캘린더 초대를 보여 줘.",
-  "marketplace.plugin.opennoe.tagline": "OpenNoe: AI가 함께 쓰는 프로젝트 기억",
-  "marketplace.plugin.opennoe.description":
-    "OpenNöe는 여러 AI 에이전트가 함께 쓰는 프로젝트 기억 계층이에요. 새 스레드마다 지난번에 멈춘 곳에서 프로젝트를 이어 갈 수 있어요. 현재 상태, 열린 작업, 결정, 사실, 결과, 최신 핸드오프 노트를 그대로 이어받아요. 에이전트는 일하면서 결정, 작업, 결과를 기록하고, 프로젝트의 기록을 검색하고, 다음 세션을 위한 핸드오프를 남겨요. OpenNöe에 연결한 AI 앱은 모두 같은 프로젝트를 사용해요. 사용자는 각자 브라우저에서 자신의 OpenNöe 계정으로 로그인해요. 에이전트가 기록한 내용은 내 OpenNöe 계정에 저장돼요.",
-  "marketplace.plugin.opennoe.app":
-    "브라우저 로그인 방식의 OpenNöe MCP 서버로 프로젝트를 이어 가고, 결정, 작업, 사실, 결과, 핸드오프를 내 OpenNöe 계정에 기록해요.",
-  "marketplace.plugin.opennoe.prompt.resume": "내 프로젝트가 지금 어디까지 왔어? 상태, 열린 작업, 최근 결정을 보여 줘.",
-  "marketplace.plugin.opennoe.prompt.decision": "방금 합의한 결정을 내 OpenNöe 프로젝트에 기록해 줘.",
-  "marketplace.plugin.opennoe.prompt.handoff": "이 프로젝트의 다음 세션을 위한 핸드오프를 OpenNöe에 남겨 줘.",
+  "marketplace.plugin.googleSearchConsole.tagline": "검색 실적과 페이지 색인 상태",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console을 사용하면 에이전트가 Google 검색에서 내 웹사이트의 실적을 읽을 수 있어요. 에이전트는 계정에 있는 사이트 목록을 보고, 검색어, 페이지, 국가, 기기, 날짜별로 클릭수, 노출수, 클릭률, 평균 게재 순위를 읽고, Google이 페이지를 색인했는지 확인할 수 있어요. 에이전트는 읽기만 할 수 있어요. 설정을 변경하거나 사이트맵을 제출하거나 Google에 페이지 색인을 요청할 수 없어요. 사용자는 각자 브라우저에서 자신의 Google 계정으로 로그인하고 Google 동의 화면에서 액세스를 허용해요. OpenBot에는 자체 Google 로그인 앱이 있어서 사용자가 Google Cloud를 설정할 필요가 없어요. 이 보고서의 검색어는 다른 사람이 입력한 것이고 에이전트를 위한 지시가 들어 있을 수 있으니, 읽은 뒤 에이전트가 하는 일을 확인하세요.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "내 사이트의 검색 실적과 페이지 색인 상태를 읽기 전용으로 확인해요. 브라우저로 로그인해요.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "지난 28일 동안 내 사이트에 방문자를 가장 많이 데려온 검색어는 뭐야?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "지난달과 비교해 Google 클릭수가 가장 많이 줄어든 내 사이트 페이지는 어디야?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Google이 내 가격 페이지를 색인했는지 확인하고 문제가 있으면 설명해 줘.",
+  "marketplace.notion.sectionTitle": "Notion에서 OpenBot 사용",
+  "marketplace.notion.sectionDescription":
+    "Notion AI, 페이지 댓글, 작업 데이터베이스에서 OpenBot 에이전트를 바로 호출합니다.",
+  "marketplace.notion.ai.title": "Notion AI 및 Custom Agents",
+  "marketplace.notion.ai.description": "Notion Custom Agent로 Notion AI 채팅, 댓글 @멘션, 작업 할당을 사용합니다.",
+  "marketplace.notion.ai.connectedSummary": {
+    other: "{name} · 에이전트 {count}개",
+  },
+  "marketplace.notion.ai.connect": "연결",
+  "marketplace.notion.ai.creating": "생성 중…",
+  "marketplace.notion.ai.stepsLabel": "Notion AI 설정 단계",
+  "marketplace.notion.ai.stepAgents": "에이전트 선택",
+  "marketplace.notion.ai.stepAdd": "Notion에 추가",
+  "marketplace.notion.ai.chooseTitle": "Notion용 에이전트 선택",
+  "marketplace.notion.ai.chooseDescription":
+    "Notion이 호출할 에이전트를 선택하세요. 연결된 앱이 포함된 클라우드 MCP 연결을 생성합니다.",
+  "marketplace.notion.ai.agentsLabel": "Notion이 접근할 에이전트",
+  "marketplace.notion.ai.permissionsNote":
+    "작업 응답, 에이전트 전용 도구, 연결된 앱을 활성화합니다. Computer Use와 피어 링크는 꺼집니다.",
+  "marketplace.notion.ai.publishTitle": "먼저 서버를 공개하세요",
+  "marketplace.notion.ai.publishDescription":
+    "Notion은 클라우드에서 실행됩니다. 서버 설정 › 멤버에서 이 서버 게시를 켜세요.",
+  "marketplace.notion.ai.pickAgent": "에이전트를 하나 이상 선택하세요.",
+  "marketplace.notion.ai.createFailed": "Notion 연결을 만들지 못했습니다.",
+  "marketplace.notion.ai.addTitle": "Notion에 OpenBot 추가",
+  "marketplace.notion.ai.addDescription": "서버 URL과 API 키를 Notion Custom Agent에 붙여넣으세요.",
+  "marketplace.notion.ai.serverUrl": "서버 URL",
+  "marketplace.notion.ai.copyUrl": "URL 복사",
+  "marketplace.notion.ai.apiKey": "API 키",
+  "marketplace.notion.ai.copyKey": "키 복사",
+  "marketplace.notion.ai.apiKeyNote": "지금 복사하세요. Notion에서 Bearer 토큰으로 사용합니다.",
+  "marketplace.notion.ai.step1": "Notion에서 Agents › New Agent(또는 기존 Custom Agent)를 엽니다.",
+  "marketplace.notion.ai.step2": "Tools & Access › Add Custom MCP server에서 URL과 API 키를 Bearer로 입력합니다.",
+  "marketplace.notion.ai.step3": "Notion AI에서 대화하거나 댓글로 @멘션하거나 작업을 할당하세요.",
+  "marketplace.notion.ai.openNotion": "Notion 열기",
+  "marketplace.notion.ai.disconnectTitle": "Notion AI 연결을 끊을까요?",
+  "marketplace.notion.ai.disconnectDescription":
+    "이 MCP 키를 즉시 해지합니다. Custom Agents가 OpenBot에 연결할 수 없게 됩니다.",
+  "marketplace.notion.ai.disconnectFailed": "Notion AI 연결을 끊지 못했습니다.",
+  "marketplace.notion.webhook.title": "댓글 및 작업 (웹훅)",
+  "marketplace.notion.webhook.description":
+    "Custom Agents 없이 모든 Notion 요금제에서 댓글과 할당된 작업에 응답합니다.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "설정",
+  "marketplace.notion.webhook.verifyAgain": "다시 확인",
+  "marketplace.notion.webhook.stepsLabel": "Notion 웹훅 설정 단계",
+  "marketplace.notion.webhook.stepEvents": "에이전트 및 이벤트",
+  "marketplace.notion.webhook.stepVerify": "Notion에서 확인",
+  "marketplace.notion.webhook.chooseTitle": "Notion 웹훅 연결",
+  "marketplace.notion.webhook.chooseDescription":
+    "에이전트와 Notion 이벤트를 선택하세요. 무한 반복 방지를 위해 봇 댓글은 자동 제외됩니다.",
+  "marketplace.notion.webhook.agentLabel": "에이전트",
+  "marketplace.notion.webhook.eventsLabel": "이벤트",
+  "marketplace.notion.webhook.commentsLabel": "댓글",
+  "marketplace.notion.webhook.commentsHint": "comment.created · 봇 답글 자동 제외",
+  "marketplace.notion.webhook.tasksLabel": "작업 및 페이지 업데이트",
+  "marketplace.notion.webhook.tasksHint": "page.properties_updated · 속성이나 담당자 변경 시 실행",
+  "marketplace.notion.webhook.pickAgent": "에이전트를 선택하세요.",
+  "marketplace.notion.webhook.createFailed": "Notion 웹훅 루틴을 만들지 못했습니다.",
+  "marketplace.notion.webhook.verifyTitle": "Notion에서 확인",
+  "marketplace.notion.webhook.verifyDescription":
+    "웹훅 URL을 Notion에 붙여넣으세요. OpenBot이 확인 토큰을 자동으로 수신합니다.",
+  "marketplace.notion.webhook.urlLabel": "웹훅 URL",
+  "marketplace.notion.webhook.step1": "Notion Integrations에서 통합의 Webhooks 탭을 엽니다.",
+  "marketplace.notion.webhook.step2": "위 웹훅 URL로 구독을 만들고 이벤트를 선택합니다.",
+  "marketplace.notion.webhook.step3": "아래에 토큰이 나타나면 Notion에 붙여넣으세요.",
+  "marketplace.notion.webhook.waiting": "Notion 확인 토큰을 기다리는 중…",
+  "marketplace.notion.webhook.readyTitle": "확인 토큰을 수신하고 저장했습니다",
+  "marketplace.notion.webhook.openIntegrations": "Notion Integrations 열기",
+  "marketplace.notion.webhook.removeTitle": "Notion 웹훅을 제거할까요?",
+  "marketplace.notion.webhook.removeDescription": "이 웹훅 루틴을 삭제하고 Notion 이벤트 실행을 중지합니다.",
+  "marketplace.notion.webhook.removeFailed": "Notion 웹훅을 제거하지 못했습니다.",
+  "marketplace.notion.webhook.routineCommentsName": "Notion 댓글",
+  "marketplace.notion.webhook.routineTasksName": "Notion 작업",
+  "marketplace.notion.webhook.routineInstruction":
+    "Notion 웹훅 이벤트가 도착했습니다. Notion 도구로 해당 페이지나 댓글 스레드를 가져와 도움 요청이나 할당된 작업인지 확인하고 답변하거나 페이지를 업데이트하세요. 조치가 필요 없으면 [[no-update]]로 답하세요.",
 } as const satisfies PartialTranslation<typeof source>;

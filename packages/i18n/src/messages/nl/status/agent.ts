@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.choiceLimit": { one: "Kies er maar {count}.", other: "Kies er maximaal {count}." },
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
   "status.agent.mcpConsentAllowAlways": "Altijd toestaan",
@@ -14,6 +15,9 @@ export const messages = {
     "Niet meer vragen voor deze tool. Andere tools van {name} kunnen nog steeds vragen.",
   "status.agent.mcpConsentDecline": "Niet toestaan",
   "status.agent.mcpConsentDeclineDetail": "De toegang blijft geblokkeerd.",
+  "status.agent.appConsentQuestion": "{name} toestaan de app {app} te gebruiken?",
+  "status.agent.appConsentAllowOnceDetail": "Alleen deze keer.",
+  "status.agent.appConsentDeclineDetail": "Het gebeurt niet.",
   "status.agent.claudeWriteOutside":
     "{path} schrijven, buiten de werkruimte van de agent, de gedeelde map en de tijdelijke mappen.",
   "status.agent.contextCleared": "Context gewist. Hier begint een nieuwe chat.",
@@ -39,6 +43,7 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedTooLate": "Overgeslagen: het volgende tijdstip kwam voordat deze uitvoering kon starten",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
   "status.agent.routineSkippedFailures":
     "Overgeslagen: de vorige uitvoeringen zijn mislukt, dus voert OpenBot deze routine minder vaak uit",
@@ -87,6 +92,8 @@ export const messages = {
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Je opgeslagen Gemini API-sleutel heeft geen tegoed meer. Overgeschakeld naar {model}. De sleutel wordt gebruikt in plaats van je Google-abonnement. Voeg tegoed toe aan de sleutel, of verwijder de sleutel in Instellingen om je Google-abonnement te gebruiken. Kies daarna opnieuw {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -112,6 +119,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Het resultaat verschijnt in het kanaal {channel}, en elk lid van deze server dat het kanaal leest, kan het zien.",
   "status.agent.creditsHoldBalance": "Dit gebruikt {credits} credits en het saldo is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Dit gebruikt {credits} credits en het saldo is {balance} credits. Gratis credits ({free}) gelden niet voor {model}.",
   "status.agent.creditsHoldAgentsOff": "Agents op deze server kunnen geen credits gebruiken.",
   "status.agent.screenCapturePermissionNext": "macOS kan je daarna vragen om schermopname toe te staan voor OpenBot.",
   "status.agent.screenCaptureDisplay":
@@ -161,6 +170,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} bestanden laten wijzigen in {folders}.",
   "status.agent.newAgentFolders": "De agent {agent} maken en bestanden laten wijzigen in {folders}.",
   "status.agent.feedbackSending": "Je feedback wordt naar het OpenBot-team gestuurd…",
+  "status.agent.workflowCreate": "Maak de workflow {title} met de vermelde stappen.",
+  "status.agent.workflowChange": "Wijzig de workflow {title} zoals vermeld.",
   "status.agent.workflowDelete": "Verwijder de workflow {title} met zijn runs en versies. Zijn open stappen stoppen.",
   "status.agent.deleteAgents": "Verwijder {agents} met hun chats en bestanden. Je kunt dit niet ongedaan maken.",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -201,6 +212,10 @@ export const messages = {
   "status.agent.meetStepOpen": "De vergadering wordt geopend.",
   "status.agent.meetStepName": "De gastnaam {guest} wordt ingevuld.",
   "status.agent.meetStepRequest": "Toegang tot Google Meet wordt gevraagd als {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet heeft de gast geweigerd zonder een reden te geven. Selecteer ‘Reconnect’ om het opnieuw te proberen.",
+  "status.agent.meetRecorded":
+    "Google Meet neemt dit gesprek op of transcribeert het, dus de agent kan niet deelnemen. Vraag de host om de opname of transcriptie te stoppen en selecteer daarna ‘Reconnect’.",
   "status.agent.meetNotStarted": "Het Google Meet-gesprek is niet gestart. Probeer het over een paar minuten opnieuw.",
   "status.agent.meetStoppedAt": "Google Meet is gestopt bij deze stap: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet is gestopt terwijl {guest} wachtte om deel te nemen.",
@@ -278,6 +293,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} heeft deze vraag beantwoord.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
   "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
+  "status.agent.emailNotSent": "OpenBot heeft deze e-mail niet verzonden. {reason}",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",
@@ -296,6 +312,9 @@ export const messages = {
   "status.agent.health.submit": "Versturen",
   "status.agent.health.shared": "Gezondheidsgegevens gedeeld",
   "status.agent.health.saved": "Opgeslagen in Gezondheid",
+  "status.agent.health.lateDenied": "Niet toegestaan in Gezondheid: {entries}",
+  "status.agent.health.lateFailed": "Niet opgeslagen in Gezondheid: {entries}",
+  "status.agent.health.lateTyped": "Ik heb een antwoord in de kaart getypt. Vraag me ernaar in deze chat.",
   "status.agent.vaultExpiryHint": "MM/JJ",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Gebruikersnaam of e-mail",
@@ -362,6 +381,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Niet versturen",
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
+  "status.agent.emailSend.signature": "Handtekening",
+  "status.agent.emailSend.noSignature": "Geen. Deze mailbox heeft geen standaardhandtekening.",
+  "status.agent.emailSend.signatureUnread": "Geen. OpenBot kon de handtekeningen niet lezen.",
+  "status.agent.emailSend.original": "Oorspronkelijk bericht",
+  "status.agent.emailSend.originalNewPeople": "Niet toegevoegd. Een ontvanger staat niet in de oorspronkelijke e-mail.",
+  "status.agent.emailSend.originalTooLong": "Niet toegevoegd. Er is geen ruimte voor.",
   "status.agent.questionLateSkipped": "Ik heb deze vraag overgeslagen.",
   "status.agent.channelAssignedTo": "Toegewezen aan {name}.",
   "status.agent.channelContinuedWith": "{name} gaat verder met het bestaande werk.",

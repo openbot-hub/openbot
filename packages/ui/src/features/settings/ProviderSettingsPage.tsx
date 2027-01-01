@@ -414,10 +414,17 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
   );
 }
 
-function NavRow(props: { logo: JSX.Element; name: string; summary: string; end?: JSX.Element; onOpen: () => void }) {
+function NavRow(props: {
+  logo: JSX.Element;
+  name: string;
+  summary: string;
+  end?: JSX.Element;
+  provider?: AgentProviderId;
+  onOpen: () => void;
+}) {
   const { t } = useText();
   return (
-    <Item class="settings-modal-row integrations-hub-row">
+    <Item class="settings-modal-row integrations-hub-row" data-provider-row={props.provider}>
       <Button
         type="button"
         variant="ghost"
@@ -451,6 +458,7 @@ function ProviderNavRow(props: { option: ProviderPickerOption; summary: string; 
       name={props.option.name}
       summary={props.summary}
       end={<RowStatus option={props.option} />}
+      provider={props.option.id}
       onOpen={() => props.onOpen(props.option.id)}
     />
   );
@@ -1656,7 +1664,7 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                   : providerCodeSignInText(t, props.option.id)}
               </Button>
             </Show>
-            <Show when={row().signingIn() && props.onCancelProviderSignIn}>
+            <Show when={row().cancelSignInOffered()}>
               <Button
                 type="button"
                 variant="outline"

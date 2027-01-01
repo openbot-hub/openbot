@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,16 +12,18 @@ import { Effect } from "effect";
 
 import {
   questionPromptMessageId,
-  questionWaitOf,
   reduceThreadWaits,
+  requestWaitOf,
 } from "../apps/mobile/src/features/workspace/model/thread-waits";
 import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
 import { API_KEY_FIELD_ID, API_KEY_SCOPE_AGENT, apiKeyFormSpec } from "../src/backend/agent/prompts";
+import { discoverTools, withCatalogTools } from "../src/backend/agent/tool-catalog";
 import { AgentApiKeys } from "../src/backend/agent-api-keys";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { requestApiKeyToolSchema } from "../src/backend/openbot-tools";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
+import { OPENBOT_DYNAMIC_TOOLS, requestApiKeyToolSchema } from "../src/backend/openbot-tools";
 import { PasswordVaultError } from "../src/backend/password-vault";
 import type { RequestId } from "../src/backend/protocol";
 import { decodeVaultSaveInput } from "../src/main/vault-inputs";
@@ -34,10 +36,13 @@ const runTool = promisify(execFile);
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-api-keys-e2e");
 const AGENT = "agent-1";
 const THREAD = "thread-1";
+const AGENT_IN_VAULT = { id: AGENT, name: "Coder" };
 const KEY = "e2e-key-value-4be1c0d7";
 const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
 const NEW_VAULT_KEY = "e2e-vault-key-changed-c3f8";
+const SHARED_KEY_NOTE =
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 const REVERSING_CIPHER = {
   encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
   decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
@@ -262,10 +267,15 @@ try {
   await step("a skip saves nothing and returns no value", async () => {
     const skipped = requestKey({ name: "STRIPE_API_KEY", title: "Stripe key" }, "turn-3");
     await answer(skipped.id, {});
-    assert.deepEqual(agentAnswer(client.answers.get(skipped.id)), {
-      status: "skipped",
-      blockId: `block-${skipped.id}`,
-    });
+    const result = agentAnswer(client.answers.get(skipped.id));
+    assert.deepEqual(Object.keys(result).sort(), ["blockId", "next", "status"]);
+    assert.equal(result.status, "skipped");
+    assert.equal(result.blockId, `block-${skipped.id}`);
+    assert.match(String(result.next), /Do not call request_api_key for this key again in this turn/);
+    assert.match(
+      String(result.next),
+      /In later turns, call it only after the user says that they want to give the key/,
+    );
     const names = (await Effect.runPromise(apiKeys.list(AGENT))).map((key) => key.name);
     assert.deepEqual(names, ["OPENAI_API_KEY"]);
   });
@@ -354,7 +364,7 @@ try {
       const listed = await Effect.runPromise(keys.list("agent-3"));
       assert.deepEqual(listed, [
         { name: "GITHUB_TOKEN", path: join(vaultFolder, "agent-3", "GITHUB_TOKEN"), source: "vault" },
-        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY") },
+        { name: "OPENAI_API_KEY", path: join(vaultFolder, "agent-3", "OPENAI_API_KEY"), note: SHARED_KEY_NOTE },
       ]);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "OPENAI_API_KEY"), "utf8"), KEY);
       assert.equal(await readFile(join(vaultFolder, "agent-3", "GITHUB_TOKEN"), "utf8"), VAULT_KEY);
@@ -492,6 +502,53 @@ try {
       await assert.rejects(stat(join(vaultFolder, "agent-3")));
     },
   );
+
+  await step("a key for chosen agents reaches each of them before they list their keys (#46826)", async () => {
+    const keyRoot = join(root, "chosen-api-keys");
+    const vault = await openVault("chosen");
+    const keys = new AgentApiKeys(keyRoot, vault.items);
+    let agentIds = ["agent-1", "agent-2", "agent-3"];
+    const folderOf = (agentId: string) => join(keyRoot, ".vault", agentId);
+    const fileOf = (agentId: string) => join(folderOf(agentId), "SERVICE_TOKEN");
+    const save = async (agents: string[] | null, key = VAULT_KEY) => {
+      const id = vault.state().items.find((item) => item.kind === "apiKey" && item.name === "SERVICE_TOKEN")?.id;
+      await Effect.runPromise(
+        vault.save({ kind: "apiKey", id: id ?? null, name: "SERVICE_TOKEN", notes: "", key, agents }),
+      );
+      await Effect.runPromise(keys.syncVault(agentIds));
+    };
+    await save(null);
+    await assert.rejects(stat(join(keyRoot, ".vault")), "a key for all agents made a key folder");
+    await save(["agent-1", "agent-2", "agent-gone"]);
+    for (const agentId of ["agent-1", "agent-2"]) {
+      assert.equal(await readFile(fileOf(agentId), "utf8"), VAULT_KEY);
+      if (process.platform !== "win32") assert.equal((await stat(fileOf(agentId))).mode & 0o777, 0o600);
+    }
+    await assert.rejects(stat(folderOf("agent-3")), "an agent that is not chosen has a key folder");
+    await assert.rejects(stat(folderOf("agent-gone")), "a deleted agent has a key folder");
+    await assert.rejects(stat(join(keyRoot, ".vault", "SERVICE_TOKEN")), "a chosen key is on the shared path");
+    await save(["agent-2", "agent-3"], NEW_VAULT_KEY);
+    await assert.rejects(stat(fileOf("agent-1")), "an agent that is no longer chosen keeps the key");
+    for (const agentId of ["agent-2", "agent-3"]) assert.equal(await readFile(fileOf(agentId), "utf8"), NEW_VAULT_KEY);
+
+    await rm(join(keyRoot, ".vault"), { recursive: true });
+    await mkdir(join(keyRoot, ".vault"));
+    await writeFile(folderOf("agent-2"), "a file blocks this key folder");
+    await Effect.runPromise(new AgentApiKeys(keyRoot, vault.items).syncVault(agentIds));
+    assert.equal(await readFile(fileOf("agent-3"), "utf8"), NEW_VAULT_KEY, "one failed agent stopped the others");
+    await rm(folderOf("agent-2"));
+
+    await Effect.runPromise(keys.removeAgent("agent-3"));
+    await Effect.runPromise(keys.syncVault(agentIds));
+    await assert.rejects(stat(folderOf("agent-3")), "a key folder came back while the agent was being deleted");
+    await Effect.runPromise(keys.keepAgent("agent-3"));
+    assert.equal(await readFile(fileOf("agent-3"), "utf8"), NEW_VAULT_KEY, "an agent that stays got no key file");
+    await Effect.runPromise(keys.removeAgent("agent-3"));
+    agentIds = ["agent-1", "agent-2"];
+    await Effect.runPromise(new AgentApiKeys(keyRoot, vault.items).syncVault(agentIds));
+    await assert.rejects(stat(folderOf("agent-3")), "a key folder of a deleted agent came back at start");
+    assert.equal(await readFile(fileOf("agent-2"), "utf8"), NEW_VAULT_KEY);
+  });
 
   await step("where the system refuses a link, a copy of the Vault key stays at the old path (#10240)", async () => {
     const keyRoot = join(root, "copied-api-keys");
@@ -895,6 +952,100 @@ try {
     await assert.rejects(stat(join(root, "private-api-keys", ".vault", "agent-4", "PRIVATE_TOKEN")));
   });
 
+  await step(
+    "list_api_keys shows the Vault keys when the older key folder or its index cannot be read (#34468)",
+    async () => {
+      const { vault, keys } = await vaultRegistry("unreadable");
+      await Effect.runPromise(vault.items.saveApiKey({ name: "VAULT_TOKEN", key: VAULT_KEY }, AGENT_IN_VAULT, true));
+      const vaultFolder = join(root, "unreadable-api-keys", ".vault", AGENT);
+      const oldFolder = join(root, "unreadable-api-keys", AGENT);
+      const index = join(oldFolder, ".openbot-keys");
+      const listed = async () => {
+        const listedKeys = await Effect.runPromise(keys.list(AGENT, "skip"));
+        for (const key of listedKeys) assert.equal(key.path, join(vaultFolder, key.name));
+        return listedKeys.map((key) => key.name);
+      };
+      const strictFails = () => assert.rejects(Effect.runPromise(keys.list(AGENT)));
+      assert.deepEqual(await listed(), ["VAULT_TOKEN"]);
+
+      const accessModesWork = process.platform !== "win32" && process.getuid?.() !== 0;
+      if (accessModesWork) {
+        await mkdir(oldFolder, { recursive: true });
+        await writeFile(join(oldFolder, "OLD_TOKEN"), KEY, { mode: 0o600 });
+        await chmod(oldFolder, 0o300);
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
+        await strictFails();
+        for (const blocked of [vaultFolder, join(vaultFolder, ".."), join(oldFolder, "..")]) {
+          await chmod(blocked, 0o000);
+          await assert.rejects(listed(), "a Vault key that cannot be listed: the list does not hide it");
+          await chmod(blocked, 0o700);
+        }
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "access to the Vault copies restored");
+        await chmod(oldFolder, 0o700);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
+        const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
+        assert.equal(moved?.value, KEY, "the older key moved into the Vault with its value");
+
+        await writeFile(index, "");
+        await chmod(index, 0o000);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "index with no read access");
+        await strictFails();
+        await chmod(index, 0o600);
+        await rm(oldFolder, { recursive: true, force: true });
+      }
+
+      await writeFile(oldFolder, "");
+      const shownKeys = accessModesWork ? ["OLD_TOKEN", "VAULT_TOKEN"] : ["VAULT_TOKEN"];
+      assert.deepEqual(await listed(), shownKeys, "file in place of the folder");
+      await strictFails();
+      const noVault = new AgentApiKeys(join(root, "unreadable-api-keys"));
+      await assert.rejects(Effect.runPromise(noVault.list(AGENT, "skip")), "no Vault: the list does not look empty");
+      await rm(oldFolder, { force: true });
+      return { accessModesWork, keys: await listed() };
+    },
+  );
+
+  await step("an agent learns what to do when its commands cannot see the key folder (#45938)", async () => {
+    const pathTools = ["list_api_keys", "request_api_key", "save_api_key"];
+    for (const provider of ["acp", "hermes", "claude", "codex"] as const)
+      for (const tool of pathTools) {
+        const found = discoverTools(
+          {
+            threadId: THREAD,
+            turnId: "turn-1",
+            callId: "call-1",
+            namespace: "openbot",
+            tool: "tool_describe",
+            arguments: { name: `openbot.${tool}` },
+          },
+          provider,
+        );
+        assert.ok(JSON.stringify(found.guidance).includes(MISSING_KEY_FOLDER_RULE), `${provider} ${tool}`);
+      }
+    const folderSearch = discoverTools(
+      {
+        threadId: THREAD,
+        turnId: "turn-1",
+        callId: "call-1",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query: "read file in folder" },
+      },
+      "claude",
+    );
+    assert.ok(
+      !folderSearch.tools.some(({ name }) => name === "openbot.list_api_keys"),
+      "a folder search finds the keys",
+    );
+    for (const provider of ["acp", "hermes"] as const) {
+      const listed = withCatalogTools([{ ...OPENBOT_DYNAMIC_TOOLS, tools: [] }], provider).flatMap(
+        ({ tools }) => tools,
+      );
+      const direct = listed.find((tool) => tool.name === "list_api_keys");
+      assert.ok(direct?.description?.includes(MISSING_KEY_FOLDER_RULE), `${provider} gets the tools with no guidance`);
+    }
+  });
+
   await step("a pasted SSH private key reaches the agent as a file that ssh accepts", async () => {
     const keyFolder = await mkdtemp(join(root, "ssh-key-"));
     const keyFile = join(keyFolder, "id_ed25519");
@@ -1184,7 +1335,7 @@ try {
     const [waitingItem] = needsYou();
     const asked = events.findLast((event) => event.type === "prompt");
     assert.ok(waitingItem && asked, "the open form is not in the Needs you list");
-    const wait = questionWaitOf(
+    const wait = requestWaitOf(
       reduceThreadWaits([], asked, () => false),
       waitingItem.id,
     );

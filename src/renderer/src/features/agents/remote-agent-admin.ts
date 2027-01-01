@@ -1,16 +1,19 @@
 import type {
   AgentAdminSettings,
   AgentAutoContinueSettings,
+  AgentAutomationLevel,
   AgentBackupModelSettings,
   AgentBackupModels,
   AgentBuiltinMemorySettings,
   AgentCompactionSizeSettings,
+  AgentCyberAccessSettings,
   AgentFastModeSettings,
   AgentHostSettings,
   AgentNewChatSettings,
   AgentPlanCardSettings,
   AgentUsageLimitReturn,
   BusyMessageMode,
+  CyberAccessProgram,
   ServerSummary,
   UpdateAgentAdminSettingsInput,
   UpdateAgentHostSettingsInput,
@@ -21,6 +24,7 @@ import { AGENT_AUTO_CONTINUE_CAPABILITY } from "@openbot/contracts/team-protocol
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COMPACTION_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
@@ -54,6 +58,8 @@ export type RemoteAgentAdminCalls = Pick<
   | "updateAgentBuiltinMemory"
   | "getAgentFastMode"
   | "updateAgentFastMode"
+  | "getAgentCyberAccess"
+  | "updateAgentCyberAccess"
 >;
 
 function serverCanAdministerAgents(server: ServerSummary | undefined): server is ServerSummary {
@@ -75,6 +81,7 @@ interface CachedAgentAdmin {
   compactionSize?: AgentCompactionSizeSettings;
   builtinMemory?: AgentBuiltinMemorySettings;
   fastMode?: AgentFastModeSettings;
+  cyberAccess?: AgentCyberAccessSettings;
 }
 
 interface RemoteAdminSelection {
@@ -93,6 +100,7 @@ interface RemoteAdminSelection {
   compactionSize: boolean;
   builtinMemory: boolean;
   fastMode: boolean;
+  cyberAccess: boolean;
 }
 
 function sameSelection(left: RemoteAdminSelection | null, right: RemoteAdminSelection | null): boolean {
@@ -111,7 +119,8 @@ function sameSelection(left: RemoteAdminSelection | null, right: RemoteAdminSele
     left.autoContinue === right.autoContinue &&
     left.compactionSize === right.compactionSize &&
     left.builtinMemory === right.builtinMemory &&
-    left.fastMode === right.fastMode
+    left.fastMode === right.fastMode &&
+    left.cyberAccess === right.cyberAccess
   );
 }
 
@@ -150,6 +159,7 @@ export function createRemoteAgentAdmin(
         compactionSize: serverCanAdminister(server, AGENT_COMPACTION_SIZE_CAPABILITY),
         builtinMemory: serverCanAdminister(server, AGENT_BUILTIN_MEMORY_CAPABILITY),
         fastMode: serverHasFastMode(server),
+        cyberAccess: serverSupportsCapability(server, AGENT_CYBER_ACCESS_CAPABILITY),
       };
     },
     { equals: sameSelection },
@@ -210,6 +220,7 @@ export function createRemoteAgentAdmin(
   let compactionSizeReadGeneration = 0;
   let builtinMemoryReadGeneration = 0;
   let fastModeReadGeneration = 0;
+  let cyberAccessReadGeneration = 0;
 
   const selectedApi = () => {
     const current = selection();
@@ -245,6 +256,7 @@ export function createRemoteAgentAdmin(
     const compactionSizeGen = ++compactionSizeReadGeneration;
     const builtinMemoryGen = ++builtinMemoryReadGeneration;
     const fastModeGen = ++fastModeReadGeneration;
+    const cyberAccessGen = ++cyberAccessReadGeneration;
 
     const needAdmin = current.admin;
     const needHost = current.host;
@@ -255,6 +267,7 @@ export function createRemoteAgentAdmin(
     const needCompactionSize = current.compactionSize;
     const needBuiltinMemory = current.builtinMemory && !(versionMatches && cached.builtinMemory !== undefined);
     const needFastMode = current.fastMode && !(versionMatches && cached.fastMode !== undefined);
+    const needCyberAccess = current.cyberAccess && !(versionMatches && cached.cyberAccess !== undefined);
 
     if (
       !needAdmin &&
@@ -265,7 +278,8 @@ export function createRemoteAgentAdmin(
       !needAutoContinue &&
       !needCompactionSize &&
       !needBuiltinMemory &&
-      !needFastMode
+      !needFastMode &&
+      !needCyberAccess
     )
       return;
 
@@ -282,6 +296,7 @@ export function createRemoteAgentAdmin(
       settled(needCompactionSize ? api.getAgentCompactionSize(agentId, serverId) : null),
       settled(needBuiltinMemory ? api.getAgentBuiltinMemory(agentId, serverId) : null),
       settled(needFastMode ? api.getAgentFastMode(agentId, serverId) : null),
+      settled(needCyberAccess ? api.getAgentCyberAccess(agentId, serverId) : null),
     ]).then(
       ([
         settings,
@@ -293,6 +308,7 @@ export function createRemoteAgentAdmin(
         compactionSize,
         builtinMemory,
         fastMode,
+        cyberAccess,
       ]) => {
         if (generation !== readGeneration) return;
         const prior = cache.get(requestKey);
@@ -300,7 +316,8 @@ export function createRemoteAgentAdmin(
         const versionComplete =
           (!needBackup || backupModels !== null || backupGen !== backupReadGeneration) &&
           (!needBuiltinMemory || builtinMemory !== null || builtinMemoryGen !== builtinMemoryReadGeneration) &&
-          (!needFastMode || fastMode !== null || fastModeGen !== fastModeReadGeneration);
+          (!needFastMode || fastMode !== null || fastModeGen !== fastModeReadGeneration) &&
+          (!needCyberAccess || cyberAccess !== null || cyberAccessGen !== cyberAccessReadGeneration);
         const nextUpdatedAt = versionComplete
           ? updatedAt
           : sameConnection && prior.updatedAt !== updatedAt
@@ -346,6 +363,10 @@ export function createRemoteAgentAdmin(
           if (!sameJson(entry.fastMode, fastMode)) changed = true;
           entry.fastMode = fastMode;
         }
+        if (cyberAccess !== null && cyberAccessGen === cyberAccessReadGeneration) {
+          if (!sameJson(entry.cyberAccess, cyberAccess)) changed = true;
+          entry.cyberAccess = cyberAccess;
+        }
         touchCache(requestKey, entry);
         if (changed) bumpCache();
       },
@@ -354,6 +375,7 @@ export function createRemoteAgentAdmin(
 
   return {
     automation: (): boolean | undefined => currentHostSettings()?.allowAutomation,
+    automationLevel: (): AgentAutomationLevel | undefined => currentHostSettings()?.automationLevel,
     computerUse: (): boolean | undefined => currentHostSettings()?.computerUse,
     busyMessageMode: (): BusyMessageMode | null | undefined => currentHostSettings()?.busyMessageMode,
     defaultBusyMessageMode: (): BusyMessageMode | undefined => currentHostSettings()?.defaultBusyMessageMode,
@@ -453,6 +475,16 @@ export function createRemoteAgentAdmin(
       if (selection()?.requestKey === JSON.stringify([server.id, agentId])) fastModeReadGeneration += 1;
       updateCachedField(server.id, agentId, "fastMode", settings);
     },
+    cyberAccessProgram: (): CyberAccessProgram | null | undefined =>
+      selection()?.cyberAccess ? activeEntry()?.cyberAccess?.cyberAccessProgram : undefined,
+    async updateCyberAccessProgram(agentId: string, cyberAccessProgram: CyberAccessProgram): Promise<void> {
+      const server = target()?.server;
+      if (server?.kind !== "remote" || !serverSupportsCapability(server, AGENT_CYBER_ACCESS_CAPABILITY))
+        throw new Error(currentText().t("error.agent.settingsLocalOnly"));
+      const settings = await calls().updateAgentCyberAccess({ agentId, cyberAccessProgram }, server.id);
+      if (selection()?.requestKey === JSON.stringify([server.id, agentId])) cyberAccessReadGeneration += 1;
+      updateCachedField(server.id, agentId, "cyberAccess", settings);
+    },
     settings: (): AgentAdminSettings | null => (selection()?.admin ? (activeEntry()?.settings ?? null) : null),
     autoApproves: (): boolean | undefined => {
       const settings = selection()?.admin ? (activeEntry()?.settings ?? null) : null;
@@ -481,6 +513,7 @@ export async function updateRemoteAgent(
     | "updateCompactionSize"
     | "updateBuiltinMemory"
     | "updateFastMode"
+    | "updateCyberAccessProgram"
   >,
   input: UpdateAgentInput,
   updateProfile: (input: UpdateAgentInput) => Promise<void>,
@@ -489,6 +522,7 @@ export async function updateRemoteAgent(
     access,
     computerUse,
     allowAutomation,
+    automationLevel,
     busyMessageMode,
     backupModels,
     allowNewChat,
@@ -498,18 +532,26 @@ export async function updateRemoteAgent(
     memory,
     fastMode,
     ultrafast,
+    cyberAccessProgram,
     agentId,
     ...fields
   } = input;
-  if (allowAutomation === null) throw new Error("A joined server has no default for Local scripts.");
+  if (allowAutomation === null || automationLevel === null)
+    throw new Error("A joined server has no default for Local scripts.");
   if (quickAcknowledgement === null) throw new Error("A joined server has no default for the plan card.");
   if (allowNewChat === null) throw new Error("A joined server has no default for new chats.");
   if (access !== undefined) await admin.update({ agentId, access });
-  if (computerUse !== undefined || allowAutomation !== undefined || busyMessageMode !== undefined)
+  if (
+    computerUse !== undefined ||
+    allowAutomation !== undefined ||
+    automationLevel !== undefined ||
+    busyMessageMode !== undefined
+  )
     await admin.updateHostSettings({
       agentId,
       ...(computerUse === undefined ? {} : { computerUse }),
       ...(allowAutomation === undefined ? {} : { allowAutomation }),
+      ...(automationLevel === undefined ? {} : { automationLevel }),
       ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     });
   if (backupModels !== undefined) await admin.updateBackupModels(agentId, backupModels);
@@ -519,6 +561,7 @@ export async function updateRemoteAgent(
   if (compactChatsAt !== undefined) await admin.updateCompactionSize(agentId, compactChatsAt);
   if (memory !== undefined) await admin.updateBuiltinMemory(agentId, memory);
   if (fastMode !== undefined) await admin.updateFastMode(agentId, fastMode, ultrafast === true);
+  if (cyberAccessProgram !== undefined) await admin.updateCyberAccessProgram(agentId, cyberAccessProgram);
   if (Object.keys(fields).length) await updateProfile({ agentId, ...fields });
 }
 
@@ -527,6 +570,7 @@ export type RemoteAgentAdmin = ReturnType<typeof createRemoteAgentAdmin>;
 export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAdmin): AgentProfile {
   const settings = admin.settings();
   const allowAutomation = admin.automation();
+  const automationLevel = admin.automationLevel();
   const busyMessageMode = admin.busyMessageMode();
   const backupModels = admin.backupModels();
   const usageLimitReturn = admin.usageLimitReturn();
@@ -536,12 +580,14 @@ export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAd
   const memory = admin.memory();
   const fastMode = admin.fastMode();
   const ultrafast = admin.ultrafast();
+  const cyberAccessProgram = admin.cyberAccessProgram();
   const computerUse = admin.computerUse();
   const allowNewChat = admin.allowNewChat();
   return {
     ...agent,
     ...(settings ? { access: settings.access } : {}),
     ...(allowAutomation === undefined ? {} : { allowAutomation }),
+    ...(automationLevel === undefined ? {} : { automationLevel }),
     ...(busyMessageMode ? { busyMessageMode } : {}),
     ...(backupModels ? { backupModels } : {}),
     ...(usageLimitReturn ? { usageLimitReturn } : {}),
@@ -550,6 +596,7 @@ export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAd
     ...(typeof compactChatsAt === "number" ? { compactChatsAt } : {}),
     ...(memory === undefined ? {} : { memory }),
     ...(typeof fastMode === "boolean" ? { fastMode, ultrafast } : {}),
+    ...(cyberAccessProgram && cyberAccessProgram !== "standard" ? { cyberAccessProgram } : {}),
     ...(computerUse === undefined ? {} : { computerUse }),
     ...(allowNewChat === undefined ? {} : { allowNewChat }),
   };

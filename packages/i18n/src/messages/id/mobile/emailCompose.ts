@@ -24,6 +24,7 @@ export const messages = {
   "mobile.emailCompose.previewShow": "Tampilkan pratinjau",
   "mobile.emailCompose.previewHide": "Sembunyikan pratinjau",
   "mobile.emailCompose.replyAll": "Balas semua",
+  "mobile.emailCompose.replyOnly": "Balas hanya {name}",
   "mobile.emailCompose.subject": "Subjek",
   "mobile.emailCompose.subjectPlaceholder": "Rapat hari Jumat",
   "mobile.emailCompose.message": "Pesan",
@@ -37,6 +38,13 @@ export const messages = {
   "mobile.emailCompose.senderReplaced": "Dikirim dari {address}",
   "mobile.emailCompose.senderReplacedHint":
     "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
+  "mobile.emailCompose.notInSent": "Tidak tersimpan di Terkirim",
+  "mobile.emailCompose.notInSentHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Salinannya ada di Arsip.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Draf terakhir yang tersimpan ada di Arsip.",
   "mobile.emailCompose.failed": "Gagal mengirim email.",
   "mobile.emailCompose.saving": "Menyimpan…",
   "mobile.emailCompose.saved": "Draf disimpan",

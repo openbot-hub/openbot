@@ -91,4 +91,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "ขอบคุณ เราอ่านทุกข้อความ",
   "mobile.app.rate.openFailed": "เปิดหน้าไม่สำเร็จ",
   "mobile.app.notification.unreadable": "คุณมีการแจ้งเตือนใหม่ เปิด OpenBot เพื่อดู",
+  "mobile.app.screenError.title": "เปิดหน้าจอนี้ไม่ได้",
 } as const satisfies PartialTranslation<typeof source>;

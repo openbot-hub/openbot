@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Você está editando uma mensagem na fila. Salve ou cancele a edição para permitir a execução.",
   "composer.queueEdit.cancel": "Cancelar edição",
+  "composer.queueEdit.discardBody":
+    "Você está editando outra mensagem na fila. As alterações não salvas dela serão perdidas.",
   "composer.feedbackFix.body":
     "Corrigindo o relato #{number}. Envie a solicitação ou cancele para manter o relato como está.",
   "composer.feedbackFix.cancel": "Cancelar",
@@ -86,13 +88,18 @@ export const messages = {
   "composer.voice.starting": "Iniciando a gravação de voz",
   "composer.voice.requesting": "Pedindo acesso ao microfone",
   "composer.voice.transcribing": "Transcrevendo comando de voz",
+  "composer.voice.transcribingPlaceholder": "Transcrevendo a gravação…",
+  "composer.voice.textAfterStop": "O texto aparece aqui quando você parar a gravação.",
   "composer.voice.start": "Criar comando por voz",
   "composer.voice.blocked":
     "O acesso ao microfone está bloqueado. Nas configurações do sistema, permita que o OpenBot use o microfone.",
-  "composer.voice.noMicrophone": "Não há nenhum microfone disponível.",
+  "composer.voice.noMicrophone":
+    "O OpenBot não encontrou nenhum microfone. Conecte um e escolha-o nas configurações de som. Se ele funciona em outros apps, permita o OpenBot no seu software de segurança e tente de novo.",
   "composer.voice.startFailed": "O OpenBot não pôde iniciar a gravação de voz.",
   "composer.voice.microphoneUnavailable":
     "O OpenBot não conseguiu abrir o microfone. Feche outros apps que o usam, confira se ele está conectado e permitido nas configurações do sistema e tente de novo.",
+  "composer.voice.microphoneDidNotStart":
+    "O microfone não iniciou. Feche outros apps que usam o microfone ou alteram o som deste computador e tente de novo.",
   "composer.voice.transcribeFailed": "O OpenBot não pôde transcrever esta gravação.",
   "composer.reply.toYou": "Em resposta à sua mensagem",
   "composer.reply.toAgent": "Em resposta ao agente",
@@ -137,8 +144,17 @@ export const messages = {
   "composer.voice.stopped.microphone": "O microfone parou.",
   "composer.voice.stopped.left": "A gravação parou porque você saiu da mensagem que estava ditando.",
   "composer.voice.languageNotice":
-    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, escolha seu idioma. O ditado então usa um modelo maior ({size}), e o texto aparece depois que você para.",
+    "O ditado instala inglês e o idioma escolhido por padrão. Selecione outro idioma para instalar o pacote pequeno ({size}) entre 65 idiomas ou mude para um modelo maior para outros idiomas.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
+  "composer.voice.liveLanguageNotice":
+    "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
+  "composer.voice.gptLiveNotice":
+    "Esta conversa por voz usa a voz deste computador. A voz ao vivo do GPT pode falar com você em tempo real com a sua sessão do ChatGPT. A sua voz, os seus pedidos e as respostas do agente vão então para a OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "A voz ao vivo do GPT está desativada. Ela fala com você em tempo real com a sessão do ChatGPT do servidor. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Usar a voz ao vivo do GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "A voz ao vivo do GPT está ativada. Ela começa na sua próxima conversa por voz.",
   "composer.send.saveQueued": "Salvar a mensagem da fila",
   "composer.send.voice": "Enviar a mensagem de voz",
   "composer.send.message": "Enviar a mensagem",
@@ -172,8 +188,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.notUnderstood": "Desculpe, não entendi. Fale de novo, por favor.",
   "composer.voice.otherLanguageOffer":
-    "O ditado conhece 25 idiomas europeus, como o inglês. Se você falou outro idioma, selecione-o. O ditado então usa um modelo maior ({size}).",
+    "O ditado instala inglês e o idioma escolhido por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",
@@ -192,6 +209,7 @@ export const messages = {
   "composer.error.changeModel": "Não foi possível trocar o modelo. Tente novamente.",
   "composer.error.changeEffort": "Falha ao alterar o esforço. Tente de novo.",
   "composer.error.changeFastMode": "Não foi possível alterar o modo rápido. Tente novamente.",
+  "composer.error.changeDaybreak": "Não foi possível alterar o Daybreak. Tente novamente.",
   "composer.fastMode.confirmTitle": "Ativar o modo rápido?",
   "composer.fastMode.confirmDescription":
     "O Claude responde mais rápido, mas cada token custa mais. Com uma assinatura do Claude, o modo rápido sempre usa créditos de uso, mesmo quando o seu plano ainda tem uso disponível.",
@@ -237,6 +255,15 @@ export const messages = {
   "composer.picker.section.tabs": "Abas do navegador",
   "composer.picker.section.threads": "Tópicos",
   "composer.picker.section.messages": "Nas mensagens",
+  "composer.runner.label": "Executa em",
+  "composer.runner.menu": "Computador deste chat",
+  "composer.runner.copying": "Copiando arquivos {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Precisa de atualização",
+  "composer.runner.off": "Não é um runner",
+  "composer.runner.noProvider": "Sem provedor de IA",
+  "composer.runner.removed": "Computador removido",
+  "composer.runner.changeFailed": "Não foi possível mudar o computador.",
   "composer.token.tab": "Aba do navegador {name}",
   "composer.token.thread": "Tópico {name}",
   "composer.token.unavailableTab": "Aba do navegador fechada {name}",

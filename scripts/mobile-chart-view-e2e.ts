@@ -10,14 +10,33 @@ import { buildChartViewDocument, CHART_VIEW_MODULE, chartViewModule } from "./bu
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-chart-view-e2e");
 const PHONE_CARD_WIDTH = 334;
+const WIDE_CARD_WIDTH = 1400;
+const DAILY_ROWS = 164;
+const DAILY_EMPTY_ROWS = 63;
 const CHART_HEIGHT = 280;
 const STILL_FRAMES = 10;
 const NARROW_WIDTHS = [1, 10, 40];
 const WAIT_MS = 15_000;
 const PHONE_HEIGHT = 700;
+const SMALL_CHART_HEIGHT = 200;
+const HOURS = 24;
+const MIN_BAR_WIDTH = 1;
+const HOURLY_COLUMNS = ["North", "East", "South", "West"] as const;
+const CROWDED_CHARTS = [
+  { name: "vertical", options: [], columns: HOURLY_COLUMNS, horizontal: false },
+  { name: "horizontal", options: ["horizontal: true"], columns: HOURLY_COLUMNS, horizontal: true },
+  { name: "three-series", options: [], columns: HOURLY_COLUMNS.slice(0, 3), horizontal: false },
+  {
+    name: "combined",
+    options: ["marks: bar bar bar bar line"],
+    columns: [...HOURLY_COLUMNS, "Average"],
+    horizontal: false,
+  },
+] as const;
 const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
+const STACK_LAST_VALUES = [30, 4, 3, 2, 1.5, 1, 0.7, 0.4, 0.1];
 const MESSAGE_SHIM =
   "<script>window.openbotTestMessages=[];window.ReactNativeWebView={postMessage:(message)=>window.openbotTestMessages.push(message)};</script>";
 
@@ -55,8 +74,27 @@ async function check(name: string, run: () => Promise<unknown> | unknown): Promi
   }
 }
 
+function dailyLineSource(): string {
+  const start = Date.UTC(2026, 4, 1);
+  const rows = Array.from({ length: DAILY_ROWS }, (_, index) => {
+    const day = new Date(start + index * 86_400_000).toISOString().slice(0, 10);
+    const second = index < DAILY_EMPTY_ROWS ? "" : String(40 + (index % 9));
+    return `${day},${100 + (index % 13)},${second}`;
+  });
+  return ["type: line", "day,Total,Second", ...rows].join("\n");
+}
+
 function chartType(source: string): string {
   return /^type: (.+)$/mu.exec(source)?.[1] ?? "";
+}
+
+function hourlySource(options: readonly string[], columns: readonly string[]): string {
+  const rows = Array.from({ length: HOURS }, (_, hour) =>
+    [`${String(hour).padStart(2, "0")}:00`, ...columns.map((_, slot) => 1 + ((hour * 7 + slot * 13) % 65) / 10)].join(
+      ",",
+    ),
+  );
+  return ["type: bar", ...options, `Hour,${columns.join(",")}`, ...rows].join("\n");
 }
 
 async function openDocument(page: Page, document: string): Promise<() => Promise<string[]>> {
@@ -132,6 +170,31 @@ async function tooltipInside(page: Page): Promise<boolean> {
       () => true,
       () => false,
     );
+}
+
+async function stackCornerInsets(page: Page, horizontal: boolean): Promise<number[]> {
+  return page.locator("path.openbot-chart-bar").evaluateAll((elements, sideways) => {
+    const paths = elements.filter((element) => element instanceof SVGPathElement);
+    const shapes = paths.map((path) => {
+      const box = path.getBBox();
+      return sideways
+        ? { path, cross: box.y, size: box.height, end: box.x + box.width }
+        : { path, cross: box.x, size: box.width, end: -box.y };
+    });
+    const center = (shape: (typeof shapes)[number]) => Math.round(shape.cross + shape.size / 2);
+    return [...new Set(shapes.map(center))].map((position) => {
+      const stack = shapes.filter((shape) => center(shape) === position);
+      const end = Math.max(...stack.map((shape) => shape.end)) - 0.4;
+      const cross = Math.min(...stack.map((shape) => shape.cross));
+      const covers = (offset: number) =>
+        stack.some(({ path }) =>
+          path.isPointInFill(sideways ? { x: end, y: cross + offset } : { x: cross + offset, y: -end }),
+        );
+      let inset = 0;
+      while (inset < 20 && !covers(inset)) inset += 0.1;
+      return Math.round(inset * 10) / 10;
+    });
+  }, horizontal);
 }
 
 async function main(): Promise<void> {
@@ -324,6 +387,41 @@ async function main(): Promise<void> {
     }
 
     for (const horizontal of [false, true]) {
+      await check(`${horizontal ? "horizontal" : "vertical"} stacks have the same round end`, async () => {
+        const page = await browser.newPage({
+          viewport: { width: PHONE_HEIGHT, height: PHONE_HEIGHT },
+          reducedMotion: "reduce",
+        });
+        try {
+          await openDocument(page, document);
+          await showChart(page, {
+            source: [
+              "type: bar",
+              "stacked: true",
+              `horizontal: ${horizontal}`,
+              "Row,Large,Middle,Last",
+              "One series,,55,",
+              ...STACK_LAST_VALUES.map((last) => `Last ${last},60,30,${last}`),
+            ].join("\n"),
+            title: "Round ends",
+            height: horizontal ? PHONE_HEIGHT - 100 : CHART_HEIGHT,
+            scheme: "light",
+          });
+          await waitForMessage(page, "shown");
+          await waitForStillChart(page);
+          const insets = await stackCornerInsets(page, horizontal);
+          await page.screenshot({ path: join(OUT, `stack-ends-${horizontal ? "horizontal" : "vertical"}.png`) });
+          assert.equal(insets.length, STACK_LAST_VALUES.length + 1);
+          assert.ok(Math.min(...insets) > 1, `a stack has a square end: ${insets.join(", ")}`);
+          assert.ok(Math.max(...insets) - Math.min(...insets) <= 0.3, `the ends differ: ${insets.join(", ")}`);
+          return insets;
+        } finally {
+          await page.close();
+        }
+      });
+    }
+
+    for (const horizontal of [false, true]) {
       await check(
         `a ${horizontal ? "horizontal" : "vertical"} bar chart with no header draws its first row`,
         async () => {
@@ -353,6 +451,48 @@ async function main(): Promise<void> {
           }
         },
       );
+    }
+
+    for (const { name, options, columns, horizontal } of CROWDED_CHARTS) {
+      await check(`a crowded ${name} bar chart draws each bar with no overlap`, async () => {
+        const height = horizontal ? CHART_HEIGHT : SMALL_CHART_HEIGHT;
+        const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: height + 40 } });
+        try {
+          await openDocument(page, document);
+          await showChart(page, {
+            source: hourlySource(options, columns),
+            title: "Load by hour",
+            height,
+            scheme: "dark",
+          });
+          await waitForMessage(page, "shown");
+          await waitForStillChart(page);
+          await page.screenshot({ path: join(OUT, `crowded-${name}.png`), animations: "disabled" });
+          const bars = await page.locator("path.openbot-chart-bar").evaluateAll(
+            (paths, sideways) =>
+              paths.map((path) => {
+                if (!(path instanceof SVGGraphicsElement)) throw new Error("a bar is not an SVG shape");
+                const { x, y, width, height } = path.getBBox();
+                return sideways ? { start: y, thickness: height } : { start: x, thickness: width };
+              }),
+            horizontal,
+          );
+          bars.sort((first, second) => first.start - second.start);
+          const thinnest = Math.min(...bars.map((bar) => bar.thickness));
+          const overlap = Math.max(
+            ...bars.slice(1).map((bar, index) => {
+              const previous = bars[index];
+              return previous ? previous.start + previous.thickness - bar.start : 0;
+            }),
+          );
+          assert.equal(bars.length, HOURS * (name === "combined" ? columns.length - 1 : columns.length));
+          if (!horizontal) assert.ok(thinnest >= MIN_BAR_WIDTH, `the thinnest bar is ${thinnest} px`);
+          assert.ok(overlap < 0.01, `two bars overlap by ${overlap} px`);
+          return { bars: bars.length, thinnest, overlap };
+        } finally {
+          await page.close();
+        }
+      });
     }
 
     await check("a chart shows a legend only when its series have names", async () => {
@@ -392,8 +532,10 @@ async function main(): Promise<void> {
       const funnel = MOCK_DASHBOARD_ALL_CHARTS.cards.find((card) => card.id === "funnel");
       assert.ok(funnel && funnel.body.kind === "chart");
       for (const [locale, formatLocale, label] of [
+        ["cs", "cs-CZ", "Z první fáze"],
         ["de", "de-DE", "Von erster Phase"],
         ["id", "id-ID", "Dari tahap pertama"],
+        ["uz", "uz-UZ", "Birinchi bosqichdan"],
       ] as const) {
         await showChart(page, {
           source: funnel.body.source,
@@ -456,6 +598,39 @@ async function main(): Promise<void> {
         assert.ok(cleared, "clear did not hide the tooltip");
       });
     }
+
+    await check("a long daily line chart draws solid lines and distinct date labels", async () => {
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+      await openDocument(page, document);
+      await showChart(page, {
+        source: dailyLineSource(),
+        title: "Daily totals",
+        height: CHART_HEIGHT,
+        locale: "en",
+        formatLocale: "en-US",
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      await page.evaluate(() =>
+        Promise.all(
+          (globalThis.document.querySelector(".openbot-chart-marks")?.getAnimations({ subtree: true }) ?? []).map(
+            (animation) => animation.finished,
+          ),
+        ),
+      );
+      const masked = await page.locator(".openbot-chart-marks[mask]").count();
+      const labels = await page
+        .locator(".openbot-chart-tick")
+        .allInnerTexts()
+        .then((texts) => texts.map((text) => text.trim()).filter((text) => /\p{L}/u.test(text)));
+      await page.screenshot({ path: join(OUT, "daily-line-wide.png") });
+      await page.close();
+      assert.equal(masked, 0, "the lines are drawn with a fade mask");
+      assert.ok(labels.length >= 2, "the date axis has no labels");
+      assert.equal(new Set(labels).size, labels.length, `the date axis repeats a label: ${labels.join(", ")}`);
+      return { labels };
+    });
 
     await check("the page reports the height of a chart with its legend below", async () => {
       const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "pie");

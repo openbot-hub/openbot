@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Kompakt",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Weit",
+  "settings.chatWidth.title": "Chatbreite",
+  "settings.chatWidth.description": "Wie viel Platz Nachrichten in einem breiten Fenster nutzen.",
+  "settings.chatWidth.narrow": "Schmal",
+  "settings.chatWidth.default": "Standard",
+  "settings.chatWidth.full": "Voll",
   "settings.motion.title": "Bewegung",
   "settings.backgroundBlur.title": "Hintergrundunschärfe",
   "settings.backgroundBlur.description":
@@ -189,11 +194,16 @@ export const messages = {
   "settings.busyMessage.title": "Agenten während der Arbeit steuern",
   "settings.busyMessage.description":
     "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",
+  "settings.agentAvatarStyle.description":
+    "Wenn alle Agenten denselben Stil haben, starten neue Agenten damit. Agenten mit eigenem Bild behalten ihr Bild.",
+  "settings.agentAvatarStyle.changed": "Avatar-Stil auf {style} geändert",
   "settings.agentDefaults.title": "Standardwerte",
   "settings.agentDefaults.description": "Agenten folgen diesen Standardwerten, außer du änderst sie für einen Agenten.",
   "settings.agentDefaults.value": "Standard: {value}",
   "settings.agentDefaults.on": "An",
   "settings.agentDefaults.off": "Aus",
+  "settings.agentDefaults.viewOnly": "Nur Ansicht",
+  "settings.agentDefaults.full": "Voll",
   "settings.agentDefaults.followDefault": "Standard ({value})",
   "settings.agentDefaults.count": "{on} von {total} an",
   "settings.agentDefaults.open": "{name} öffnen",
@@ -281,8 +291,6 @@ export const messages = {
   "settings.permissions.title": "Berechtigungen",
   "settings.notifications.whatYouHear": "Worüber du informiert wirst",
   "settings.notifications.allDevices": "Alle meine Geräte",
-  "settings.notifications.thisComputer": "Dieser Computer",
-  "settings.notifications.thisBrowser": "Dieser Browser",
   "settings.notificationMatrix.muteOptions": "Stummschaltung für {name}",
   "settings.notificationMatrix.levelsOf": "Benachrichtigungen von {name}",
   "settings.notificationMatrix.levelAll": "Alle",
@@ -297,93 +305,73 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Aktualisiere OpenBot auf diesem Server, um Agenten zu wählen",
   "settings.notificationMatrix.loading": "Agenten werden geladen…",
   "settings.notificationMatrix.loadFailed": "Die Agenten dieses Servers konnten nicht geladen werden.",
-  "settings.notificationRules.defaultsDescription":
-    "Schalte jede Art von Mitteilung ein, die du möchtest. Das gilt als Standard für alle Server, Agenten und Kanäle.",
+  "settings.notifications.soundAndPreview": "Ton und Vorschau",
+  "settings.notificationRules.notifyAbout": "Benachrichtigen bei",
+  "settings.notificationRules.notifyAboutDetail": "Das gilt für alles, auf allen deinen Geräten.",
+  "settings.notificationRules.pausedDetail": "{state}. Bis dahin kommt nichts an.",
+  "settings.notificationRules.levelAllDetail": "Antworten, Ergebnisse, Nachrichten und wenn ein Agent mich braucht",
+  "settings.notificationRules.levelNothingDetail": "Stumm, außer bei den Ausnahmen unten",
+  "settings.notificationRules.chooseKinds": "Arten auswählen",
+  "settings.notificationRules.chooseKindsDetail": "Jede Art von Benachrichtigung ein- oder ausschalten",
+  "settings.notificationRules.kindCount": "{on} von {total} Arten",
+  "settings.notificationRules.exceptionsDescription": "Nur für Server, Agenten oder Kanäle, die anders sein sollen.",
+  "settings.notificationRules.removeFor": "Ausnahme für {name} entfernen",
+  "settings.notificationRules.searchTargets": "Server, Agenten und Kanäle suchen",
+  "settings.notificationRules.updateForPause":
+    "Aktualisiere OpenBot auf {servers}. Bis dahin wirkt diese Auswahl dort nicht vollständig.",
+  "settings.notificationRules.phoneTitle": "Telefon und Uhr",
+  "settings.notificationRules.phoneDetail":
+    "Ton, Vorschau und Live-Aktivitäten des Telefons stellst du in der Telefon-App ein.",
+  "settings.notificationRules.phoneSend": "An mein Telefon und meine Uhr senden",
+  "settings.notificationRules.phoneAlways": "Immer",
+  "settings.notificationRules.phoneNever": "Nie",
+  "settings.notificationRules.phoneAfterSeconds": {
+    one: "Nach {count} Sekunde Abwesenheit",
+    other: "Nach {count} Sekunden Abwesenheit",
+  },
+  "settings.notificationRules.phoneAfterMinutes": {
+    one: "Nach {count} Minute Abwesenheit",
+    other: "Nach {count} Minuten Abwesenheit",
+  },
+  "settings.notificationRules.phoneAwayDetail":
+    "Still, solange du deinen Computer benutzt. Sie bekommen Benachrichtigungen, wenn du nicht dort bist.",
+  "settings.notificationRules.phoneAlwaysDetail": "Gleichzeitig mit deinem Computer.",
+  "settings.notificationRules.phoneNeverDetail": "Dein Telefon und deine Uhr bleiben still.",
+  "settings.desktopNotifications.off": "Auf diesem Computer aus.",
+  "settings.desktopNotifications.turnOn": "Einschalten",
+  "settings.notificationRules.showMore": { one: "{count} weitere zeigen", other: "{count} weitere zeigen" },
   "settings.notificationRules.groupNeedsMe": "Wenn ein Agent mich braucht",
   "settings.notificationRules.groupUpdates": "Neuigkeiten",
-  "settings.notificationRules.groupAgents": "Agenten",
   "settings.notificationRules.onlyMyAgents": "Nur meine Agenten",
   "settings.notificationRules.onlyMyAgentsDetail":
     "Agenten stummschalten, die eine Rolle nur anderen Mitgliedern gibt. Das schaltet auch ihre Fragen und Freigaben stumm.",
   "settings.notificationRules.kindInput": "Fragen",
-  "settings.notificationRules.kindInputDetail": "Ein Agent fragt dich etwas und wartet.",
   "settings.notificationRules.kindApproval": "Freigaben",
-  "settings.notificationRules.kindApprovalDetail": "Ein Agent wartet, bis du einen Befehl erlaubst.",
   "settings.notificationRules.kindSignIn": "Anmeldungen",
-  "settings.notificationRules.kindSignInDetail": "Ein Anbieter oder eine Website braucht deine Anmeldung.",
   "settings.notificationRules.kindBrowser": "Browser-Übergaben",
-  "settings.notificationRules.kindBrowserDetail": "Ein Agent gibt dir den Browser für einen Schritt.",
   "settings.notificationRules.kindReply": "Antworten auf Aufgaben",
-  "settings.notificationRules.kindReplyDetail": "Ein Agent beendet eine Aufgabe und antwortet.",
   "settings.notificationRules.kindFailed": "Fehler",
-  "settings.notificationRules.kindFailedDetail": "Eine Aufgabe stoppt wegen eines Fehlers.",
   "settings.notificationRules.kindWorkflow": "Routine-Ergebnisse",
-  "settings.notificationRules.kindWorkflowDetail": "Eine Routine oder ein Workflow ist fertig.",
   "settings.notificationRules.kindChannel": "Kanalnachrichten",
-  "settings.notificationRules.kindChannelDetail": "Eine neue Nachricht in einem Kanal, dem du beigetreten bist.",
   "settings.notificationRules.kindThread": "Thread-Antworten",
-  "settings.notificationRules.kindThreadDetail": "Eine Antwort in einem Neben-Thread, dem du folgst.",
   "settings.notificationRules.exceptions": "Ausnahmen",
-  "settings.notificationRules.exceptionsDescription":
-    "Server, Agenten und Kanäle mit eigenen Mitteilungen, Geräten oder Stummschaltung.",
-  "settings.notificationRules.editFor": "Mitteilungen für {name} bearbeiten",
   "settings.notificationRules.addException": "Ausnahme hinzufügen",
-  "settings.notificationRules.wholeServer": "Ganzer Server",
   "settings.notificationRules.offline": "Offline. Du kannst es ändern, wenn der Server wieder da ist.",
   "settings.notificationRules.loadFailed": "Die Mitteilungen dieses Servers konnten nicht geladen werden.",
   "settings.notificationRules.unknownAgent": "Entfernter Agent",
   "settings.notificationRules.unknownChannel": "Entfernter Kanal",
-  "settings.notificationRules.usesServer": "Nutzt {server}: {summary}",
   "settings.notificationRules.deviceOnly": "Nur {device}",
   "settings.notificationRules.noDevices": "Keine Geräte",
-  "settings.notificationRules.betweenDevices": "Zwischen Geräten",
-  "settings.notificationRules.phoneWhenAway": "Nur an mein Telefon senden, wenn ich weg bin",
-  "settings.notificationRules.phoneWhenAwayDetail":
-    "Solange du OpenBot an einem Computer nutzt, bleiben Telefon und Uhr still. Sie bekommen die Mitteilung, wenn du weg bist.",
-  "settings.notificationRules.awayAfter": "Weg nach",
-  "settings.notificationRules.awayAfterDetail": "Zeit ohne Tastatur- oder Mauseingabe am Computer.",
-  "settings.notificationRules.awaySeconds": "{seconds} s",
-  "settings.notificationRules.awayMinutes": "{minutes} Min.",
   "settings.notificationRules.kindServer": "Server",
-  "settings.notificationRules.kindAgentOn": "Agent auf {server}",
-  "settings.notificationRules.kindChannelOn": "Kanal auf {server}",
   "settings.notificationRules.notifications": "Mitteilungen",
   "settings.notificationRules.levelsOf": "Mitteilungen von {name}",
-  "settings.notificationRules.defaultFollows": "Der Standard folgt „Worüber du informiert wirst“.",
-  "settings.notificationRules.defaultUses": "Standard: nutzt {server}: {summary}.",
   "settings.notificationRules.useDefault": "Standard nutzen",
-  "settings.notificationRules.levelDefault": "Standard",
-  "settings.notificationRules.levelAll": "Alle",
-  "settings.notificationRules.levelNeedsMe": "Braucht mich",
   "settings.notificationRules.levelNeedsMeDetail": "Fragen, Freigaben, Anmeldungen und Browser-Übergaben",
-  "settings.notificationRules.levelNothing": "Nichts",
   "settings.notificationRules.levelCustom": "Eigene",
-  "settings.notificationRules.levelCustomDetail": "Jede Art einzeln wählen",
-  "settings.notificationRules.sendTo": "Senden an",
-  "settings.notificationRules.sendToServer": "Die Geräte, die Mitteilungen von diesem Server bekommen.",
-  "settings.notificationRules.sendToAgent": "Die Geräte, die Mitteilungen von diesem Agenten bekommen.",
-  "settings.notificationRules.sendToChannel": "Die Geräte, die Mitteilungen aus diesem Kanal bekommen.",
   "settings.notificationRules.deviceComputer": "Computer",
-  "settings.notificationRules.deviceComputerDetail": "Die Desktop-App und der Browser",
   "settings.notificationRules.devicePhone": "Telefon",
-  "settings.notificationRules.devicePhoneDetail": "Die Telefon-App und die Uhr",
-  "settings.notificationRules.mute": "Stumm",
-  "settings.notificationRules.muteFor": "{name} stummschalten",
-  "settings.notificationRules.muteServer":
-    "Stumm stoppt andere Mitteilungen von diesem Server auf allen Geräten für eine Zeit. Fragen und Freigaben erreichen dich weiter.",
-  "settings.notificationRules.muteAgent":
-    "Stumm stoppt andere Mitteilungen von diesem Agenten auf allen Geräten für eine Zeit. Fragen und Freigaben erreichen dich weiter.",
-  "settings.notificationRules.muteChannel":
-    "Stumm stoppt andere Mitteilungen aus diesem Kanal auf allen Geräten für eine Zeit. Fragen und Freigaben erreichen dich weiter.",
-  "settings.notificationRules.muteOff": "Aus",
-  "settings.notificationRules.muteUntilTomorrow": "Bis morgen",
-  "settings.notificationRules.noteServer": "Agenten auf diesem Server nutzen diese Wahl, wenn sie keine eigene haben.",
-  "settings.notificationRules.noteAgent": "Auch in den Einstellungen des Agenten.",
-  "settings.notificationRules.removeException": "Ausnahme entfernen",
   "settings.notificationRules.olderServers": "Diese Server brauchen ein OpenBot-Update für die Auswahl oben.",
   "settings.desktopNotifications.title": "Desktop-Benachrichtigungen",
-  "settings.desktopNotifications.description":
-    "Eine Benachrichtigung anzeigen, wenn ein Agent Aufmerksamkeit benötigt.",
   "settings.notificationPreview.title": "Nachrichtenvorschau anzeigen",
   "settings.notificationPreview.description":
     "Zeigt in Benachrichtigungen den Anfang der Antwort oder Frage des Agenten.",
@@ -433,7 +421,8 @@ export const messages = {
   "settings.notch.servers.description": "Server auswählen, deren Einträge die Insel anzeigt.",
   "settings.notch.servers.later": "Später hinzugefügte Server anzeigen",
   "settings.notch.size.title": "Größe",
-  "settings.notch.size.description": "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung.",
+  "settings.notch.size.description":
+    "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung. Bei der kleinsten Breite bleibt sie in der Aussparung und zeigt den Status erst, wenn du sie öffnest.",
   "settings.notch.size.reset": "Auf Standard zurücksetzen",
   "settings.notch.size.width": "Breite",
   "settings.notch.size.height": "Höhe",
@@ -474,6 +463,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ausblenden, wenn nicht benutzt",
   "settings.agentDock.autoHide.description":
     "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen. Mit der aktuellen Auswahl bei „Display“ blendet sich das Dock aus, solange das OpenBot-Fenster vorn ist, auch wenn dies ausgeschaltet ist.",
   "settings.agentDock.edgeStrip.title": "Streifen am Rand zeigen",
   "settings.agentDock.edgeStrip.description":
     "Ein schmaler Streifen bleibt dort, wo das Dock verschwindet. Beweg den Zeiger in seine Nähe, um das Dock zu zeigen. Wenn ein Agent dich etwas fragt, läuft eine Farbwelle über den Streifen.",
@@ -507,6 +498,102 @@ export const messages = {
   "settings.tab.computerUse.title": "PC-Steuerung",
   "settings.tab.computerUse.description":
     "Agenten im OpenBot dieses Computers dürfen seine Apps sehen und bedienen. Agenten auf einem anderen Server nutzen dessen Computer.",
+  "settings.tab.glide.description": "Legen Sie fest, wie Glide auf diesem Computer startet, antwortet und plant.",
+  "settings.glide.permissions.title": "Berechtigungen",
+  "settings.glide.permissions.description":
+    "Glide braucht diese, um den Bildschirm zu sehen, die Apps zu bedienen und Sie zu hören.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Glide kann Ihre gesprochenen Anfragen hören.",
+  "settings.glide.start.title": "Wenn Glide öffnet",
+  "settings.glide.talkKey.title": "Taste für Push-to-Talk",
+  "settings.glide.talkKey.description":
+    "Halte im Modus „Push-to-Talk“ die Taste auf Mac und Windows in jeder App gedrückt, solange Glide geöffnet ist, oder auf Linux, wenn Glide den Fokus hat. Lass sie los, um die Anfrage zu senden.",
+  "settings.glide.start.input.title": "Eingabemodus",
+  "settings.glide.start.input.description":
+    "Beim Tippen bleibt das Mikrofon aus. Im Modus „Push-to-Talk“ hältst du auf Mac und Windows in jeder App das Glide-Tastenkürzel gedrückt, um zu sprechen.",
+  "settings.glide.start.screen.title": "Bildschirm teilen",
+  "settings.glide.start.screen.description":
+    "Glide sieht und bedient den Bildschirm, sobald es geöffnet wird. Es fragt nicht jedes Mal.",
+  "settings.glide.voice.title": "Spracherkennung",
+  "settings.glide.voice.description": "Glide verwendet das Sprachmodell und die Sprachen aus den Spracheinstellungen.",
+  "settings.glide.reply.title": "Antworten auf dem Bildschirm",
+  "settings.glide.replySize.title": "Textgröße",
+  "settings.glide.replySize.description": "Glide nutzt diese Größe, wenn das Modell keine wählt.",
+  "settings.glide.replySize.small": "Klein",
+  "settings.glide.replySize.medium": "Mittel",
+  "settings.glide.replySize.large": "Groß",
+  "settings.glide.replySize.huge": "Sehr groß",
+  "settings.glide.replyColor.title": "Textfarbe",
+  "settings.glide.replyColor.description": "Glide nutzt diese Farbe, wenn das Modell keine wählt.",
+  "settings.glide.replyColor.automatic": "Automatisch",
+  "settings.glide.replyColor.white": "Weiß",
+  "settings.glide.replyColor.yellow": "Gelb",
+  "settings.glide.replyColor.blue": "Blau",
+  "settings.glide.replyColor.green": "Grün",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rosa",
+  "settings.glide.speakReplies.title": "Antworten vorlesen",
+  "settings.glide.speakReplies.description": "Kurze Glide-Antworten vorlesen und sofort stoppen, wenn du sprichst.",
+  "settings.glide.choice.title": "Modelleinstellungen",
+  "settings.glide.model.title": "Modell",
+  "settings.glide.model.description":
+    "Glide verwendet ein Modell auf dem aktiven Server. Du brauchst keinen Chat-Agenten.",
+  "settings.glide.model.automatic": "Automatisch",
+  "settings.glide.speed.title": "Geschwindigkeit",
+  "settings.glide.speed.description":
+    "Eine höhere Geschwindigkeit antwortet früher und verbraucht mehr Nutzung deines Plans.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Diktiere Text per Kurzbefehl in jede App auf diesem Computer.",
+  "settings.wisper.enable.title": "Wisper aktivieren",
+  "settings.wisper.enable.description":
+    "Halte oder drücke die Sprechtaste überall, um deine Stimme zu transkribieren und am Cursor einzufügen.",
+  "settings.wisper.talkKey.title": "Sprechtaste",
+  "settings.wisper.talkKey.description": "Globale Tastenkombination, die Wisper in jeder App startet.",
+  "settings.wisper.mode.title": "Aktivierungsmodus",
+  "settings.wisper.mode.description":
+    "Wähle, ob du die Taste beim Sprechen gedrückt hältst oder einmal zum Starten und Stoppen drückst.",
+  "settings.wisper.mode.hold": "Gedrückt halten",
+  "settings.wisper.mode.toggle": "Einmal drücken",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wähle, über welches Mikrofon Wisper aufnimmt.",
+  "settings.wisper.inputDevice.systemDefault": "Systemstandard",
+  "settings.wisper.inputDevice.unavailable": "Nicht verfügbares Mikrofon",
+  "settings.wisper.keepMicWarm.title": "Mikrofon warm halten",
+  "settings.wisper.keepMicWarm.description":
+    "Hält die Audioaufnahme mit kurzem Vorpuffer bereit, damit dein erstes Wort nie abgeschnitten wird.",
+  "settings.wisper.permissions.title": "Berechtigungen",
+  "settings.wisper.permissions.description":
+    "Wisper braucht diese, um dich zu hören und Text in die aktive App einzufügen.",
+  "settings.wisper.microphone.title": "Mikrofon",
+  "settings.wisper.microphone.description": "Erlaubt Wisper, deine Stimme zu hören.",
+  "settings.wisper.model.section": "Sprachmodell",
+  "settings.wisper.model.title": "Erkennungsmodell",
+  "settings.wisper.model.description": "Nutzt dein lokales oder Cloud-Sprachmodell aus den Spracheinstellungen.",
+  "settings.wisper.overlay.section": "Overlay und Einfügen",
+  "settings.wisper.overlayStyle.title": "Overlay-Stil",
+  "settings.wisper.overlayStyle.description": "Wähle, was die schwebende Leiste beim Diktieren zeigt.",
+  "settings.wisper.overlayStyle.full": "Vollständig",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "Im Leerlauf",
+  "settings.wisper.idleBehavior.description":
+    "Wähle, ob die Leiste mit einer ruhigen Welle sichtbar bleibt oder am unteren Rand verschwindet.",
+  "settings.wisper.idleBehavior.ambient": "Ruhige Welle",
+  "settings.wisper.idleBehavior.hide": "Ausblenden",
+  "settings.wisper.doneHold.title": "Anzeigedauer des Ergebnisses",
+  "settings.wisper.doneHold.description":
+    "Wie lange die Leiste nach dem Einfügen sichtbar bleibt, damit du die Geschwindigkeit lesen kannst.",
+  "settings.wisper.doneHold.seconds": "{seconds} s",
+  "settings.wisper.pressEnter.title": "Nach dem Einfügen Enter drücken",
+  "settings.wisper.pressEnter.description": "Sendet den eingefügten Text in Chat-Apps und Formularen sofort ab.",
+  "settings.wisper.keepInClipboard.title": "Text in Zwischenablage behalten",
+  "settings.wisper.keepInClipboard.description":
+    "Belässt den diktierten Text in der Zwischenablage, statt den vorherigen Inhalt wiederherzustellen.",
+  "settings.wisper.pill.sec": "Sek",
+  "settings.wisper.pill.wpm": "WPM",
+  "settings.wisper.error.microphone": "Zugriff auf das Mikrofon fehlgeschlagen.",
+  "settings.wisper.error.accessibility": "Erlaube Bedienungshilfen zum Einfügen.",
+  "settings.wisper.error.pasteFailed": "Konnte nicht in die aktive App einfügen.",
+  "settings.wisper.error.transcriptionFailed": "Sprache konnte nicht transkribiert werden.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Verwalte, wie du in OpenBot angezeigt wirst.",
   "settings.tab.mobileConnect.title": "Mobilverbindung",
@@ -739,6 +826,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Deine Anmeldungen auf allen Computern und Telefonen",
   "settings.profile.deletion.dialog.deletedServers":
     "Die Verbindung deiner Server zu OpenBot, deine Mitgliedschaften und deine offenen Einladungen",
+  "settings.profile.deletion.dialog.deletedSites": "Deine Websites und deine Apps in „Entdecken“",
   "settings.profile.deletion.dialog.kept": "Bleibt erhalten",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenten, Chats und Dateien auf deinen Computern und Servern. Sie haben diese nie verlassen.",
@@ -817,17 +905,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Alle angemeldeten Servermitglieder können ein Update anfordern, wenn dieser Computer inaktiv ist. Eigentümer und Administratoren können auch einen Neustart erzwingen.",
   "settings.hostedSites.title": "Veröffentlichte Websites",
+  "settings.hostedSites.edits": "Neue Änderungen",
+  "settings.hostedSites.paused": "Pausiert",
+  "settings.hostedSites.manage": "Verwalten",
+  "settings.hostedSites.manageLabel": "{title} verwalten",
+  "settings.hostedSites.delete": "Website löschen",
   "settings.hostedSites.unavailable": "Website-Hosting ist nicht verfügbar.",
   "settings.hostedSites.usage": {
     one: "{used} von {count} Website",
     other: "{used} von {count} Websites",
   },
-  "settings.hostedSites.expiryNote":
-    "Websites laufen 30 Tage nach der Veröffentlichung ab. Bitte einen Agenten, eine Website zu veröffentlichen oder zu aktualisieren.",
   "settings.hostedSites.empty":
     "Dieser Server hat noch keine gehostete Website. Bitte einen Agenten, eine zu veröffentlichen.",
-  "settings.hostedSites.expires": "Läuft am {date} ab",
-  "settings.hostedSites.expiryUnavailable": "Ablaufdatum nicht verfügbar",
+  "settings.hostedSites.limitSaveFailed": "Das Limit konnte nicht gespeichert werden.",
+  "settings.hostedSites.slotBuyFailed": "Der Website-Platz konnte nicht hinzugefügt werden.",
   "settings.hostedSites.blocked": "Gesperrt",
   "settings.hostedSites.unlinked": "Mit keinem Server verknüpft",
   "settings.hostedSites.openLabel": "{hostname} öffnen",
@@ -917,6 +1008,8 @@ export const messages = {
     "Langsamer. Etwa 100 Sprachen, und du kannst die gesprochene Sprache festlegen.",
   "settings.voice.model.cohere.description":
     "Langsamer. 14 Sprachen. Du legst die gesprochene Sprache fest. Braucht etwa 4 GB Arbeitsspeicher.",
+  "settings.voice.model.cohereNano.description":
+    "Schnell. 14 Sprachen. Du legst die gesprochene Sprache fest. Kleinerer Download als Cohere Transcribe.",
   "settings.voice.model.size": "Downloadgröße: {size}",
   "settings.voice.model.failed": "Der Download wurde unterbrochen. Prüfe die Verbindung und versuche es erneut.",
   "settings.voice.model.progressLabel": "{name} wird geladen",
@@ -930,15 +1023,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Englisch verwendet Parakeet Unified EN ({englishSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
+    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Englisch verwendet Parakeet Unified EN ({englishSize}). Thailändisch verwendet TinyASR ({thaiSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.englishOnly":
     "Bark erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified erkennt nur Englisch. „Automatisch“ verwendet Parakeet TDT ({automaticSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
+    "Parakeet Unified erkennt nur Englisch. „Automatisch“ verwendet Parakeet Ultra ({automaticSize}). Thailändisch verwendet TinyASR ({thaiSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.automatic": "Automatisch",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot erkennt auf diesem Computer, wann du fertig bist. Es kann deine Worte vor dem Ende der unten festgelegten Pause senden.",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
-    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex- und Gemini-Live-Sprache erkennen das Ende selbst.",
+    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. GPT- und Gemini-Live-Sprache erkennen das Ende selbst.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Eigene Zeit",
   "settings.voice.pause.range": "Gib einen Wert von {min} bis {max} Sekunden ein.",
@@ -960,19 +1056,26 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Der API-Schlüssel konnte nicht entfernt werden. Versuche es erneut.",
   "settings.voice.speech.section": "Gesprochene Antworten",
   "settings.voice.speech.model.description": "Liest Antworten auf diesem Computer vor, in 31 Sprachen.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Schnelle lokale Stimme in 14 Sprachen, darunter Chinesisch, Persisch und Arabisch.",
+  "settings.voice.speech.model.pokka.description":
+    "Hochwertigere lokale Stimme in 24 Sprachen, darunter Chinesisch, Kantonesisch, Persisch und Thailändisch.",
   "settings.voice.speech.readReplies.title": "Antworten vorlesen",
   "settings.voice.speech.readReplies.description":
     "Wenn du eine Nachricht diktierst, wird die Antwort vorgelesen. Diktiere erneut, um sie zu stoppen.",
-  "settings.voice.speech.codexLive.title": "Codex-Live-Sprache",
+  "settings.voice.speech.codexLive.title": "GPT-Live-Sprache",
   "settings.voice.speech.codexLive.description":
-    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit deiner Codex-Anmeldung. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit deiner ChatGPT-Anmeldung. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit der Codex-Anmeldung des Servers. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit der ChatGPT-Anmeldung des Servers. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
   "settings.voice.geminiLive.title": "Gemini-Live-Sprache",
   "settings.voice.geminiLive.description":
     "Sprachgespräche mit jedem Agenten nutzen Gemini 4 Live mit deinem Gemini-API-Schlüssel. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an Google.",
   "settings.voice.geminiLive.serverDescription":
     "Sprachgespräche mit jedem Agenten nutzen Gemini 4 Live mit dem Gemini-API-Schlüssel des Servers. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an Google.",
+  "settings.voice.layered.title": "Schnelle Sprache",
+  "settings.voice.layered.description":
+    "Ein schnelles Claude-, GPT- oder Gemini-Modell spricht mit dir, während der Agent arbeitet. Deine Worte und die Ergebnisse des Agenten gehen an den Anbieter dieses Modells. Funktioniert mit Claude-, GPT- und Gemini-Agenten.",
   "settings.voice.speech.speed.title": "Geschwindigkeit",
   "settings.voice.speech.voice.title": "Stimme",
   "settings.voice.speech.voice.description":
@@ -1010,13 +1113,13 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Feste Tastenkürzel",
   "settings.shortcuts.command.readSelection": "Ausgewählten Text vorlesen",
   "settings.shortcuts.readSelection.description":
-    "Markiere Text in einer App und klicke auf das Lautsprechersymbol. Mit dem Kurzbefehl kannst du das Vorlesen auch starten oder stoppen. OpenBot lädt bei Bedarf Supertonic 3 (145 MB) herunter.",
+    "Markiere Text in einer App und klicke auf das Lautsprechersymbol. Mit dem Kurzbefehl kannst du das Vorlesen auch starten oder stoppen. OpenBot lädt bei Bedarf das Sprachmodell herunter.",
   "settings.shortcuts.readSelection.permission":
     "Erlaube OpenBot den Zugriff unter Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen.",
   "settings.shortcuts.readSelection.empty":
     "Markiere Text in einer App, die Zugriff auf die Auswahl erlaubt. Versuche es dann erneut.",
   "settings.shortcuts.readSelection.tooLong": "Markiere höchstens 100.000 Zeichen auf einmal.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic kann diese Sprache nicht vorlesen.",
+  "settings.shortcuts.readSelection.unsupported": "Das Sprachmodell kann diese Sprache nicht vorlesen.",
   "settings.shortcuts.readSelection.failed": "Der ausgewählte Text konnte nicht vorgelesen werden.",
   "settings.shortcuts.command.newThread": "Neuer Thread",
   "settings.shortcuts.command.previousThread": "Vorheriger Thread",
@@ -1087,8 +1190,34 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Noch kein Modell hier kann diese Sprachen gut: {languages}.",
   "settings.voice.model.gradeHelp":
     "Die Noten sind OpenBots Einschätzung, wie gut ein Modell jede deiner Sprachen kann, von A (am besten) bis C. Bei 3 oder mehr Sprachen zeigt die Zeile die schwächste Note. Ein Strich bedeutet, dass das Modell die Sprache nicht unterstützt.",
+  "settings.voice.model.tinyasr.description":
+    "Am schnellsten. Kleiner Download pro Sprache, für 65 Sprachen. Erkennt die gesprochene Sprache selbst oder du legst eine fest.",
   "settings.voice.model.parakeetUltra.description":
     "Weniger Fehler als Parakeet TDT, in denselben 25 europäischen Sprachen. Erkennt die gesprochene Sprache selbst.",
+  "settings.voice.model.upgrade.newerTitle": "Auf {name} aktualisieren",
+  "settings.voice.model.upgrade.newerDescription": "Weniger Fehler in denselben 25 europäischen Sprachen ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Bereits auf diesem Computer. Weniger Fehler in denselben 25 europäischen Sprachen.",
+  "settings.voice.model.upgrade.betterTitle": "Bessere Genauigkeit mit {name}",
+  "settings.voice.model.upgrade.betterDescription": "Deutlich weniger Diktierfehler für deine Sprachen ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Bereits auf diesem Computer. Deutlich weniger Diktierfehler für deine Sprachen.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Für deine Sprachen zu {name} wechseln",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Dein aktuelles Modell unterstützt nicht alle deine Sprachen ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "Bereits auf diesem Computer. Unterstützt alle deine Sprachen.",
+  "settings.voice.model.upgrade.retiredTitle": "Vom veralteten Modell zu {name} wechseln",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Dein aktuelles Modell ist veraltet. {name} macht weniger Fehler ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Bereits auf diesem Computer. Dein aktuelles Modell ist veraltet.",
+  "settings.voice.autoUpdate.title": "Automatische Modellupdates",
+  "settings.voice.autoUpdate.description":
+    "Empfohlene Spracherkennungsmodelle und Sprachpakete automatisch herunterladen und aktualisieren, wenn du die Standardeinrichtung nutzt.",
+  "settings.voice.speech.autoUpdate.title": "Automatische Modellupdates",
+  "settings.voice.speech.autoUpdate.description":
+    "Das empfohlene Modell für die Antwortstimme automatisch herunterladen und aktualisieren, wenn du die Standardeinrichtung nutzt.",
   "settings.voice.model.qwen.description":
     "Langsamer. 30 Sprachen, auch Chinesisch gemischt mit Englisch. Erkennt die gesprochene Sprache selbst.",
   "settings.voice.model.senseVoice.description":
@@ -1102,11 +1231,14 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open erkennt nur Thai. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.languages.title": "Bevorzugte Sprachen",
+  "settings.voice.languages.tinyasrDescription":
+    "Wähle die Sprachen, die du sprichst. TinyASR installiert Englisch und ein kleines Paket für jede Sprache hier und erkennt sie automatisch.",
   "settings.voice.languages.description":
-    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
+    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
+  "settings.voice.languages.liveDescription": "Die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
   "settings.voice.languages.dialogDescription":
-    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
+    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.search": "Sprachen suchen",
   "settings.voice.languages.chosen": "Deine Sprachen",
   "settings.voice.languages.all": "Alle Sprachen",
@@ -1229,6 +1361,12 @@ export const messages = {
     "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.historyDescription":
+    "Die Chats, Nebenthreads und Kanalnachrichten mit ihren Dateien. Kanalnachrichten von nicht ausgewählten Agenten werden nicht kopiert. Das Kopieren kann länger dauern.",
   "settings.transfer.copy.submit": { one: "{count} Agenten kopieren", other: "{count} Agenten kopieren" },
   "settings.transfer.copy.duplicatesTitle": "Doppelte Agenten kopieren?",
   "settings.transfer.copy.duplicatesDescription":

@@ -2,8 +2,10 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Keyboard } from "react-native";
-import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import { ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import type { ComposerSendAnswer } from "@/features/voice/model/dictation";
 import { speechNative } from "@/features/voice/model/speech-native";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { type DictationPhase, noWordsNotice } from "../model/voice-dictation";
 import { modelCaptureAvailable, showNotice } from "./use-model-dictation";
 import { useVoiceDictation } from "./use-voice-dictation";
@@ -18,10 +20,16 @@ export interface ComposerDictation {
   start: () => boolean;
   finish: () => Promise<boolean>;
   finishDraft: () => Promise<string | null>;
+  registerSend?: (send: () => ComposerSendAnswer) => () => void;
 }
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const PRESENCE_MS = 220;
+export function showNoWordsNotice(): boolean {
+  if (AppState.currentState !== "active") return false;
+  showNotice(noWordsNotice);
+  return true;
+}
+
+export const PRESENCE_MS = 220;
 
 export function useComposerDictation({
   enabled,
@@ -92,9 +100,8 @@ export function useComposerDictation({
 
   const finish = useCallback(async () => {
     if (!recording.current?.active) return true;
-    if ((await endSession()) !== "empty" || sendWaits.current || AppState.currentState !== "active") return true;
-    showNotice(noWordsNotice);
-    return false;
+    if ((await endSession()) !== "empty" || sendWaits.current) return true;
+    return !showNoWordsNotice();
   }, [endSession]);
 
   const finishDraft = useCallback(async (): Promise<string | null> => {

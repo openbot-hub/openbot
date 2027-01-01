@@ -2,11 +2,14 @@ import type { HostedServerEntryPoint } from "@openbot/contracts/hosted-servers";
 import {
   type HostStatus,
   LOCAL_SERVER_ID,
+  NOTIFICATION_SERVER_SCOPE_ID,
   type ServerNotificationLevel,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
+import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { WAKE_RECONNECT_STATES } from "@openbot/team-client/hosted-server-wake";
+import type { ServerNotificationChange } from "@openbot/team-client/notification-rules";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { serverPlanDeletionDates } from "@openbot/ui/features/servers/ServerPlanEnd";
@@ -25,6 +28,7 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./server-capabilities";
+import { changeServerNotifications } from "./server-notification-change";
 import { checkServerUpdate, offerServerUpdate, type ServerUpdateTarget } from "./server-update-flow";
 import { claimServerVersionNotice } from "./server-version-notices";
 import { serversPort } from "./servers-port";
@@ -74,15 +78,23 @@ const Servers = createSimpleContext({
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
     const [joinServerOpen, setJoinServerOpen] = createSignal(false);
     const [recoveryAvailable, setRecoveryAvailable] = createSignal(false);
+    const [leftDefaultServer, setLeftDefaultServer] = createSignal(false);
     let recoveryRequest = 0;
-    function refreshRecovery(): void {
+    function refreshRecovery(listed = untrack(servers)): void {
       const request = ++recoveryRequest;
       setRecoveryAvailable(false);
-      if (untrack(servers).some((server) => server.kind === "local")) return;
+      setLeftDefaultServer(false);
+      if (listed.some((server) => server.kind === "local")) return;
       void serversPort()
         .localServers.recoveryAvailable()
         .then((available) => {
           if (request === recoveryRequest) setRecoveryAvailable(available);
+        })
+        .catch(() => undefined);
+      void serversPort()
+        .localServers.leftDefault()
+        .then((left) => {
+          if (request === recoveryRequest) setLeftDefaultServer(left);
         })
         .catch(() => undefined);
     }
@@ -247,7 +259,7 @@ const Servers = createSimpleContext({
       }
       showVersionNotices(value);
       setServers(value);
-      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery();
+      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery(value);
       if (!value.some((server) => server.kind === "remote") && untrack(localServerHidden)) setLocalServerHidden(false);
       moveLocalServerHiddenToAccount(value.find((server) => server.kind === "local"));
       const retryTarget = value.find(
@@ -458,6 +470,38 @@ const Servers = createSimpleContext({
       }
     }
 
+    async function changeNotifications(serverId: string, change: ServerNotificationChange): Promise<void> {
+      const server = servers().find((candidate) => candidate.id === serverId);
+      if (!server) return;
+      const port = serversPort();
+      try {
+        await changeServerNotifications(server, change, {
+          readRules: async () =>
+            server.state === "online" && serverSupportsCapability(server, NOTIFICATION_RULES_CAPABILITY)
+              ? port.agent.getNotificationRules(serverId)
+              : null,
+          setException: (exception) => port.agent.setNotificationException({ exception }, serverId),
+          removeException: () =>
+            port.agent.removeNotificationException({ scope: "server", id: NOTIFICATION_SERVER_SCOPE_ID }, serverId),
+          setLevel: async (level) => applyServerSummaries(await port.servers.setNotificationLevel({ serverId, level })),
+          setMuted: async (muted, durationMs) =>
+            applyServerSummaries(
+              await port.servers.setMuted(
+                durationMs === undefined ? { serverId, muted } : { serverId, muted, durationMs },
+              ),
+            ),
+        });
+        applyServerSummaries(await port.servers.list());
+      } catch (error) {
+        const text = currentText();
+        actionToast.error(text.t("server.notifications.changeFailedTitle"), {
+          error,
+          fallback: text.t("server.notifications.changeFailedDescription"),
+          report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+        });
+      }
+    }
+
     async function reorderServers(serverIds: string[]): Promise<void> {
       const previous = servers();
       const serversById = new Map(previous.map((server) => [server.id, server]));
@@ -499,6 +543,7 @@ const Servers = createSimpleContext({
       joinServerOpen,
       setJoinServerOpen,
       recoveryAvailable,
+      leftDefaultServer,
       refreshRecovery,
       createLocalServerOpen,
       setCreateLocalServerOpen,
@@ -517,6 +562,7 @@ const Servers = createSimpleContext({
       setLocalServerHidden,
       setServerHidden,
       setServerMuted,
+      changeNotifications,
       setServerNotificationLevel,
       retryServerConnection,
       serverLoadRequest,

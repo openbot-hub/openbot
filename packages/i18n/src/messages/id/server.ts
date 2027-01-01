@@ -23,6 +23,7 @@ export const messages = {
   "server.mcp.tasks": "Kirim tugas dan baca balasan",
   "server.mcp.control": "Hentikan, tutup, dan buka kembali tugas",
   "server.mcp.files": "File tugas",
+  "server.mcp.apps": "Gunakan aplikasi terhubung agen",
   "server.mcp.publish": "Publikasikan alat yang ditentukan",
   "server.mcp.delegate": "Delegasikan pekerjaan ke satu server lagi",
   "server.mcp.routines": "Rutinitas",
@@ -36,6 +37,7 @@ export const messages = {
   "server.mcp.admin": "Administrasi server",
   "server.mcp.tasksShort": "Tugas",
   "server.mcp.controlShort": "Kendali tugas",
+  "server.mcp.appsShort": "Aplikasi",
   "server.mcp.publishShort": "Alat yang ditentukan",
   "server.mcp.delegateShort": "Delegasikan",
   "server.mcp.adminShort": "Administrasi",
@@ -178,7 +180,7 @@ export const messages = {
   "server.add.use.work": "Kerja",
   "server.add.license.people": "Orang di tempat kerja",
   "server.add.license.minimum": {
-    other: "Saat ini {count} orang menggunakan server Anda. Anda tidak dapat memilih jumlah yang lebih sedikit.",
+    other: "Saat ini {count} lisensi sudah diberikan. Anda tidak dapat memilih jumlah yang lebih sedikit.",
   },
   "server.add.license.bundle": "Paket gabungan −{percent}%",
   "server.add.license.included": "Termasuk {license}",
@@ -208,6 +210,8 @@ export const messages = {
     "OpenBot menghentikan server dan memindahkan agen, obrolan, serta filenya ke tempat sampah.",
   "server.local.deleteDefaultDescription":
     "OpenBot dimulai ulang. OpenBot menyimpan basis data, obrolan, dan folder agen selama 30 hari, lalu memindahkannya ke tempat sampah sistem. File bersama, unduhan, dan server lain tetap di tempatnya.",
+  "server.local.deleteSharedDescription":
+    "OpenBot dimulai ulang dan menghapus server ini dari akun Anda. Akun lain di komputer ini masih menggunakannya, jadi agen, obrolan, dan file tetap ada di komputer ini.",
   "server.local.pairingHost": "Koneksi ponsel menggunakan {name}.",
   "server.local.pairingUnavailable": "Pilih server milik Anda untuk memasangkan ponsel atau masuk di ponsel Anda.",
   "server.local.deletedDefault": "Server lokal yang dihapus",
@@ -215,6 +219,10 @@ export const messages = {
   "server.local.restore": "Pulihkan server",
   "server.local.restoreDescription":
     "OpenBot memulihkan file lokal dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
+  "server.local.leftDescription":
+    "Akun lain di komputer ini masih menggunakan agen, obrolan, dan file server ini. Anda dapat menambahkan server ini ke akun Anda lagi.",
+  "server.local.rejoinDescription":
+    "OpenBot menampilkan server ini di akun Anda lagi dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
   "server.local.discard": "Pindahkan ke Tempat Sampah",
   "server.local.discardDescription":
     "OpenBot akan memindahkan file ke tempat sampah sistem sekarang. Anda tidak akan dapat memulihkan server ini lagi di OpenBot.",
@@ -293,14 +301,13 @@ export const messages = {
   "server.hosted.tryAgain": "Coba lagi",
   "server.role.admin": "Admin",
   "server.role.member": "Anggota",
-  "server.mute.for15Minutes": "Selama 15 menit",
-  "server.mute.for1Hour": "Selama 1 jam",
-  "server.mute.for3Hours": "Selama 3 jam",
-  "server.mute.for8Hours": "Selama 8 jam",
-  "server.mute.for24Hours": "Selama 24 jam",
-  "server.mute.untilTurnedOn": "Hingga saya aktifkan kembali",
-  "server.mute.muted": "Dibisukan",
-  "server.mute.mutedUntil": "Dibisukan hingga {time}",
+  "server.pause.pause": "Jeda",
+  "server.pause.for1Hour": "Jeda selama 1 jam",
+  "server.pause.untilTomorrow": "Jeda hingga besok",
+  "server.pause.resume": "Lanjutkan",
+  "server.pause.resumeNow": "Lanjutkan sekarang",
+  "server.pause.paused": "Dijeda",
+  "server.pause.pausedUntil": "Dijeda hingga {time}",
   "server.notificationLevel.all": "Semua aktivitas",
   "server.notificationLevel.needsMe": "Hanya saat perlu bantuan saya",
   "server.notificationLevel.nothing": "Tidak ada",
@@ -327,8 +334,6 @@ export const messages = {
   "server.rail.thisComputer": "di komputer ini",
   "server.rail.notificationsMuted": "notifikasi dibisukan",
   "server.rail.actions": "Tindakan server",
-  "server.rail.unmute": "Bunyikan server",
-  "server.rail.mute": "Bisukan server",
   "server.rail.notificationSettings": "Pengaturan notifikasi",
   "server.rail.settings": "Pengaturan server",
   "server.rail.remove": "Cabut pendaftaran server",
@@ -588,7 +593,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Gagal memuat batas utas server ini.",
   "server.settings.agentTaskLimit": "Utas paralel per agen",
   "server.settings.agentTaskLimitDescription":
-    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri.",
+    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri. Di atas 8, agen juga dapat memulai lebih banyak utas sendiri.",
   "server.settings.agentTaskLimitDefault": "Bawaan ({count})",
   "server.settings.agentLimit": "Agen di server ini",
   "server.settings.agentLimitDescription": {
@@ -781,6 +786,21 @@ export const messages = {
   "server.invite.description":
     "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa dan dapat digunakan siapa pun yang memilikinya.",
   "server.invite.method": "Metode undangan",
+  "server.organization.owner": "Server ini milik {name}",
+  "server.organization.access": "Hanya orang dengan lisensi yang dapat bergabung.",
+  "server.organization.inviteDescription":
+    "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa.",
+  "server.organization.emailHint":
+    "Hanya pemilik atau admin organisasi yang dapat mengundang orang tanpa lisensi. Mereka mendapat lisensi yang belum dipakai.",
+  "server.organization.linkHint":
+    "Hanya orang yang sudah punya lisensi yang dapat bergabung dengan tautan. Untuk memberi seseorang lisensi, undang lewat email.",
+  "server.organization.guest": "Tamu",
+  "server.organization.guestLicense": "Lisensi dari organisasi lain",
+  "server.organization.noLicense": "Tanpa lisensi",
+  "server.organization.unlicensed":
+    "Orang tanpa lisensi tetap memiliki akses. Beri mereka lisensi di bagian penagihan pada pengaturan.",
+  "server.organization.unlicensedAdmin":
+    "Orang tanpa lisensi tetap memiliki akses. Admin organisasi dapat memberi mereka lisensi.",
   "server.invite.email": "Email",
   "server.invite.link": "Tautan undangan",
   "server.invite.permaLink": "Tautan permanen",
@@ -806,12 +826,14 @@ export const messages = {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
   },
+  "server.invite.fullLicense": {
+    other:
+      "Server ini telah mencapai batas {count} anggota. Untuk mengundang lebih banyak orang, tambah lisensi di Pengaturan > Tagihan. Server Anda kemudian dapat memiliki satu orang untuk setiap lisensi.",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
   },
-  "server.invite.planFullLicense":
-    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",
@@ -1077,8 +1099,12 @@ export const messages = {
   "server.settings.computerAccess": "Bagikan komputer ini dengan agen",
   "server.settings.computerAccessDescription":
     "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, serta mengambil tangkapan layar di komputer ini. Fitur ini hanya dapat digunakan melalui pesan Anda sendiri dan hanya saat OpenBot terbuka di sini.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, serta mengambil tangkapan layar di komputer ini. Agen yang Anda izinkan di bawah juga dapat menggunakannya tanpa pesan Anda. Ini hanya berfungsi saat OpenBot terbuka di sini.",
   "server.settings.computerAccessComputerUseDescription":
     "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, mengambil tangkapan layar, serta menggunakan aplikasi Anda dengan mouse dan papan ketik melalui Kendali Komputer di komputer ini. Fitur ini hanya dapat digunakan melalui pesan Anda sendiri dan hanya saat OpenBot terbuka di sini.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Jika Anda memintanya, agen di server ini dapat menjalankan perintah, membaca dan menulis file, membuka halaman, mengambil tangkapan layar, serta menggunakan aplikasi Anda dengan mouse dan papan ketik melalui Kendali Komputer di komputer ini. Agen yang Anda izinkan di bawah juga dapat menggunakannya tanpa pesan Anda. Ini hanya berfungsi saat OpenBot terbuka di sini.",
   "server.settings.computerAccessMode": "Persetujuan",
   "server.settings.computerAccessAsk": "Tanya setiap kali",
   "server.settings.computerAccessFull": "Akses penuh",
@@ -1086,9 +1112,20 @@ export const messages = {
     "OpenBot meminta izin sebelum setiap tindakan. Anda dapat selalu mengizinkan agen hingga Anda menonaktifkan berbagi atau keluar dari OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Agen bertindak tanpa bertanya. Gunakan hanya di server yang Anda percayai. Orang yang mengendalikan server itu juga dapat mengendalikan komputer ini.",
+  "server.settings.computerUnattended": "Gunakan tanpa pesan saya",
+  "server.settings.computerUnattendedNone": "Tidak ada agen",
+  "server.settings.computerUnattendedChosen": "Agen yang dipilih",
+  "server.settings.computerUnattendedNoneDescription":
+    "Agen menggunakan komputer ini hanya saat Anda sendiri menulis kepada mereka.",
+  "server.settings.computerUnattendedOnDescription":
+    "Agen ini juga dapat menggunakan komputer ini dalam rutinitas, di saluran, dan saat agen lain memintanya. Setiap orang yang dapat memberi mereka pekerjaan dapat menggunakan komputer ini melalui mereka, dan anggota saluran dapat membaca hasilnya. Pekerjaan yang dimulai dari email, webhook, atau obrolan luar tetap diblokir.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot tetap meminta izin Anda sebelum setiap tindakan. Untuk pekerjaan saat Anda pergi, atur Persetujuan ke Akses penuh.",
   "server.settings.computerAccessLoadFailed": "Gagal memuat pengaturan berbagi komputer.",
   "server.computer.approve.title": "Agen ingin menggunakan komputer ini",
   "server.computer.approve.message": "{agent} di {server} ingin melakukan tindakan ini di komputer Anda:",
+  "server.computer.approve.messageUnattended":
+    "{agent} di {server} ingin melakukan tindakan ini di komputer Anda. Pekerjaan ini tidak dimulai dari pesan Anda:",
   "server.computer.approve.run": "Jalankan perintah di {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Baca file {path}",
   "server.computer.approve.writeFile": "Tulis ke file {path}:\n\n{text}",
@@ -1100,8 +1137,56 @@ export const messages = {
   "server.computer.approve.computerUse": "Gunakan mouse, papan ketik, dan layar komputer ini: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Tolak",
   "server.computer.approve.allow": "Izinkan",
-  "server.computer.approve.always": "Selalu izinkan agen ini",
+  "server.computer.approve.always": "Izinkan agen ini hingga Anda menonaktifkan berbagi",
   "server.settings.computerName": "Nama komputer",
   "server.settings.computerNameDescription":
     "Agen menggunakan nama ini untuk komputer ini. Semua server yang Anda izinkan mengakses komputer ini melihat nama yang sama. Kosongkan untuk menggunakan nama sistem.",
+  "server.install.sshAddress": "Alamat SSH",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot memasang dirinya di server Linux dengan kunci SSH Anda. Atau jalankan perintah ini di sana:",
+  "server.install.sshInstall": "Pasang lewat SSH",
+  "server.install.sshFailed": "OpenBot tidak dapat memasang dirinya lewat SSH.",
+  "server.install.sshChecking": "Memeriksa server…",
+  "server.install.sshInstalling": "Memasang OpenBot…",
+  "server.install.sshWaiting": "Menunggu server terhubung…",
+  "server.install.sshConnecting": "Menghubungkan lewat SSH…",
+  "server.settings.runnerSshConnected": "Terhubung ke {address}",
+  "server.settings.runnerSshConnecting": "Menghubungkan ke {address}…",
+  "server.settings.runnerSshConnect": "Hubungkan",
+  "server.settings.sharingTitle": "Berbagi",
+  "server.settings.sharingDescription": "Jalankan agen di komputer Anda yang lain.",
+  "server.settings.sharingExperimental":
+    "Menjalankan agen di komputer lain adalah fitur eksperimental. Fitur ini dapat berubah dan sebagian dapat gagal.",
+  "server.settings.sharingAddComputer": "Tambah komputer",
+  "server.settings.sharingHosts": "Dari pengaturan SSH Anda",
+  "server.settings.sharingComputers": "Komputer Anda",
+  "server.settings.sharingHost": "Alamat IP atau nama SSH",
+  "server.settings.sharingPort": "Port",
+  "server.settings.sharingUser": "Nama pengguna",
+  "server.settings.sharingSshHint": "OpenBot masuk dengan kunci SSH Anda dan mencari OpenBot di sana.",
+  "server.settings.sharingAdded": "{name} terhubung.",
+  "server.settings.sharingFailed": "OpenBot tidak dapat terhubung lewat SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot tidak terpasang di {address}.",
+  "server.settings.sharingInstall": "Pasang OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot ada di {address}, tetapi belum masuk ke akun Anda.",
+  "server.settings.sharingSignIn": "Masuk",
+  "server.settings.sharingEditComputer": "Edit {name}",
+  "server.settings.sharingIconOption": "Ikon {number}",
+  "server.settings.sharingLookFailed": "Komputer tidak dapat disimpan.",
+  "server.settings.sharingUnknownHost":
+    "Ini koneksi pertama ke {address}. Kunci SSH-nya {fingerprint}. Lanjutkan hanya jika ini komputer Anda.",
+  "server.settings.sharingChangedHost":
+    "Kunci SSH {address} bukan kunci yang diingat komputer ini. Ini normal setelah instalasi ulang. Jika Anda tidak menginstalnya ulang, jangan lanjutkan. Kunci barunya {fingerprint}.",
+  "server.settings.sharingTrust": "Percayai dan hubungkan",
+  "server.settings.sharingFromAccount": "Dari akun Anda",
+  "server.settings.sharingRemoveTitle": "Hapus {name}?",
+  "server.settings.sharingRemoveDescription":
+    "Agen yang berjalan di sana kembali memakai komputer ini. File yang disalin OpenBot tetap ada di {name}. Anda dapat menambahkannya lagi.",
+  "server.settings.sharingOverSsh": "Terhubung lewat SSH",
+  "server.settings.sharingDirect": "Koneksi langsung",
+  "server.settings.sharingRelayed": "Terhubung lewat relay OpenBot",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Langsung",
+  "server.settings.sharingMapRelay": "Relay",
 } as const satisfies PartialTranslation<typeof source>;

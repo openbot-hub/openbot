@@ -5,6 +5,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "你正在編輯一條排隊中的訊息。請儲存或取消編輯，讓它繼續執行。",
   "composer.queueEdit.cancel": "放棄編輯",
+  "composer.queueEdit.discardBody": "你正在編輯另一條排隊中的訊息。你對那條訊息未儲存的更改將會丟失。",
   "composer.feedbackFix.body": "正在更正報告 #{number}。傳送請求，或取消以保持報告不變。",
   "composer.feedbackFix.cancel": "取消",
   "composer.providerWait.offlineTitle": "無網路連線",
@@ -77,12 +78,16 @@ export const messages = {
   "composer.voice.starting": "正在開始語音錄製",
   "composer.voice.requesting": "正在申請麥克風權限",
   "composer.voice.transcribing": "正在轉寫語音指令",
+  "composer.voice.transcribingPlaceholder": "正在轉寫錄音…",
+  "composer.voice.textAfterStop": "停止錄音後，文字會顯示在這裡。",
   "composer.voice.start": "用語音建立指令",
   "composer.voice.blocked": "麥克風權限已被阻止。請在系統設定中允許 OpenBot 使用麥克風。",
-  "composer.voice.noMicrophone": "找不到可用的麥克風。",
+  "composer.voice.noMicrophone":
+    "OpenBot 找不到麥克風。請連線麥克風，並在聲音設定中選擇它。如果它在其他應用中可以使用，請在安全軟體中允許 OpenBot，然後重試。",
   "composer.voice.startFailed": "OpenBot 無法開始語音錄製。",
   "composer.voice.microphoneUnavailable":
     "OpenBot 無法開啟麥克風。請關閉正在使用麥克風的其他應用，確認麥克風已連線並在系統設定中允許使用，然後重試。",
+  "composer.voice.microphoneDidNotStart": "麥克風沒有啟動。請關閉正在使用麥克風或更改此電腦聲音的其他應用，然後重試。",
   "composer.voice.transcribeFailed": "OpenBot 無法轉寫此錄音。",
   "composer.reply.toYou": "正在回覆你的訊息",
   "composer.reply.toAgent": "正在回覆助手",
@@ -125,8 +130,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "麥克風已停止。",
   "composer.voice.stopped.left": "你離開了正在口述的訊息，錄音已停止。",
   "composer.voice.languageNotice":
-    "聽寫會在英語等 25 種歐洲語言中自動識別語言。如果你說其他語言，或者文字變成了錯誤的語言，請選擇你的語言。聽寫隨後會使用更大的模型（{size}），文字會在你停止後顯示。",
+    "聽寫預設安裝英語和您選擇的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
   "composer.voice.languageNotice.action": "我說其他語言",
+  "composer.voice.liveLanguageNotice":
+    "如果即時語音把你的話寫成了錯誤的語言，請選擇你說的語言。下次通話會按這種語言來聽。",
+  "composer.voice.gptLiveNotice":
+    "這次語音對話使用本機的聲音。GPT 即時語音可以透過你的 ChatGPT 登入與你即時對話。這時你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT 即時語音已關閉。它會透過伺服器的 ChatGPT 登入與你即時對話。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.action": "使用 GPT 即時語音",
+  "composer.voice.gptLiveNotice.saved": "GPT 即時語音已開啟。將從下一次語音對話開始使用。",
   "composer.send.saveQueued": "儲存排隊中的訊息",
   "composer.send.voice": "發出語音訊息",
   "composer.send.message": "發出訊息",
@@ -156,8 +169,9 @@ export const messages = {
   "composer.voice.prepareFailed": "無法準備語音模型。請重試。",
   "composer.voice.noSpeechRecorded": "未錄到語音。",
   "composer.voice.noSpeechDetected": "沒有聽到語音。",
+  "composer.voice.notUnderstood": "抱歉，我沒聽清。請再說一遍。",
   "composer.voice.otherLanguageOffer":
-    "聽寫支援英語等 25 種歐洲語言。如果你說的是其他語言，請選擇該語言。聽寫隨後會使用更大的模型（{size}）。",
+    "聽寫預設安裝英語和您選擇的語言。如果您說了其他語言，請選擇它以安裝語言包（{size}）。",
   "composer.voice.transcriptTooShort": "此錄音只轉寫了一小部分。",
   "composer.voice.silentMicrophone": "麥克風「{microphone}」沒有傳來聲音。",
   "composer.voice.silentMicrophoneUnnamed": "麥克風沒有傳來聲音。",
@@ -173,6 +187,7 @@ export const messages = {
   "composer.error.changeModel": "無法更改模型。請重試。",
   "composer.error.changeEffort": "無法更改推理強度。請重試。",
   "composer.error.changeFastMode": "無法更改快速模式。請重試。",
+  "composer.error.changeDaybreak": "無法更改 Daybreak。請重試。",
   "composer.fastMode.confirmTitle": "開啟快速模式？",
   "composer.fastMode.confirmDescription":
     "Claude 回答更快，但每個令牌的費用更高。使用 Claude 訂閱時，即使方案仍有剩餘用量，快速模式也始終使用用量額度。",
@@ -216,6 +231,15 @@ export const messages = {
   "composer.picker.section.tabs": "瀏覽器分頁",
   "composer.picker.section.threads": "討論串",
   "composer.picker.section.messages": "訊息中",
+  "composer.runner.label": "執行於",
+  "composer.runner.menu": "此聊天使用的電腦",
+  "composer.runner.copying": "正在複製檔案 {done}/{total}",
+  "composer.runner.offline": "離線",
+  "composer.runner.update": "需要更新",
+  "composer.runner.off": "不是執行器",
+  "composer.runner.noProvider": "沒有 AI 供應商",
+  "composer.runner.removed": "已移除的電腦",
+  "composer.runner.changeFailed": "無法更換電腦。",
   "composer.token.tab": "瀏覽器分頁 {name}",
   "composer.token.thread": "討論串 {name}",
   "composer.token.unavailableTab": "已關閉的瀏覽器分頁 {name}",

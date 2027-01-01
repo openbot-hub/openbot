@@ -74,6 +74,8 @@ export const messages = {
     "نموذج الوكيل المحدد «{model}» غير متاح: لا يُدرجه {provider}. استخدم إحدى هذه القيم التي يُدرجها {provider} لهذا النموذج: {models}.",
   "error.agent.modelProviderMismatch": "النموذج المحدد لا ينتمي إلى هذا المزوّد.",
   "error.agent.modelNotListed": "النموذج «{model}» غير متاح. النماذج المتاحة: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} الحسابات المتصلة التي يمكنها تشغيله: {accounts}. لاستخدام أحدها، استدعِ start_task مرة أخرى مع provider و providerAccountId الخاصين به.",
   "error.agent.modelEndpointLoading": "النموذج «{model}» غير متاح بعد. {reason} ثم حاول مرة أخرى.",
   "error.agent.endpointLoading": "يقرأ {runner} آخر تغيير لنقطة النهاية هذه عندما تنتهي مهمته الحالية.",
   "error.agent.endpointWaitsForAgents":
@@ -101,9 +103,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل بدء دردشة جديدة.",
   "error.agent.stopBeforeClearContext":
     "الوكيل يعمل الآن، أو توجد رسائل تنتظر في قائمة الانتظار. أوقف الوكيل واحذف الرسائل المنتظرة، أو انتظر حتى ينتهي. ثم ابدأ دردشة جديدة.",
+  "error.agent.compactWhileWorking": "الوكيل يعمل الآن. لضغط السياق، انتظر حتى ينتهي أو أوقفه.",
+  "error.agent.stopBeforeCompactContext":
+    "الوكيل يعمل أو يضغط سياقه الآن، أو توجد رسائل تنتظر في قائمة الانتظار. أوقف الوكيل واحذف الرسائل المنتظرة، أو انتظر حتى ينتهي. ثم اضغط السياق.",
   "error.agent.waitBeforeCompactContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل ضغط السياق.",
   "error.agent.waitBeforeDeleteHistory": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل حذف السجل.",
   "error.agent.compactContextUnavailable": "لا يستطيع هذا الوكيل ضغط سياقه الآن.",
+  "error.agent.compactProviderUnavailable": "مزوّد هذا الوكيل لا يعمل الآن. حدّث المزوّدين، ثم اضغط السياق مرة أخرى.",
   "error.agent.unknown": "وكيل غير معروف: {id}",
   "error.agent.onlyUserWidensSettings":
     "المستخدم وحده يمكنه منح الوكيل الوصول الكامل أو تشغيل التحكم في الحاسوب. اطلب من المستخدم تغيير ذلك في إعدادات الوكيل.",
@@ -140,6 +146,8 @@ export const messages = {
     "توقف الاتصال أثناء ضغط الوكيل لسياقه، لذلك توقفت المهمة. تحقق من اتصالك بالإنترنت، ثم أرسل رسالة للمتابعة.",
   "error.agent.compactionConnectionLostAddress":
     "توقف الاتصال أثناء ضغط الوكيل لسياقه، لذلك توقفت المهمة. تحقق من اتصالك بالإنترنت. وتأكد أيضًا أن {variable} ضمن المتغيرات في إعدادات {provider} هو عنوان API لخدمة النموذج لديك، وغالبًا ما ينتهي بـ /v1. ثم أرسل رسالة.",
+  "error.agent.offlineRunsAgain":
+    "لم يتمكن {provider} من الرد لأن هذا الكمبيوتر غير متصل بالإنترنت. ستُرسل الرسالة مرة أخرى عند عودة الاتصال.",
   "error.agent.compactionLoopStopped":
     "ضغط {provider} السياق مرارًا، وبقي ممتلئًا جدًا في كل مرة فلم يستطع المتابعة، لذلك أوقف OpenBot هذا الدور. اختر نموذجًا بنافذة سياق أكبر. إذا غيّرت أنت أو الوكيل وقت ضغط {provider}، فتراجع عن هذا التغيير.",
   "error.agent.compactionLoopFreshSession":
@@ -228,6 +236,7 @@ export const messages = {
     "{detail}\n\nلم يتولَّ أي نموذج احتياطي العمل: لا يتوفر أي منها الآن. تحقّق من «النماذج الاحتياطية» في إعدادات الوكيل.",
   "error.agent.taskLimitLocalOnly": "لا يمكن تعيين حد المهام إلا على الحاسوب الذي يشغّل الوكيل.",
   "error.agent.localScriptsOff": "لا يسمح هذا الوكيل بالسكربتات المحلية.",
+  "error.agent.localScriptsViewOnly": "يسمح هذا الوكيل للسكربتات المحلية بعرض اسمه وصورته وحالته فقط.",
   "error.agent.localScriptsRateLimited":
     "أرسلت السكربتات المحلية إلى هذا الوكيل {limit} طلب رسالة أو مهمة دورية في الساعة الأخيرة. أعد المحاولة لاحقًا.",
   "error.agent.automationOff": "لا يسمح هذا الوكيل للسكربتات المحلية بتشغيل مهامه الدورية.",
@@ -294,6 +303,8 @@ export const messages = {
     "المنطقة ليست داخل شاشة واحدة. استخدم نقاط سطح المكتب داخل حدود شاشة واحدة من list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "لا يملك OpenBot إذن «تسجيل الشاشة». اطلب من المستخدم فتح System Settings > Privacy & Security > Screen & System Audio Recording، وتشغيل OpenBot، ثم إنهاء OpenBot وفتحه مرة أخرى.",
+  "error.agent.screenPermissionForUser":
+    "اسمح لـ OpenBot بتسجيل الشاشة في إعدادات النظام. ثم أغلق OpenBot وافتحه من جديد.",
   "error.agent.screenCaptureListPermission":
     "لا يملك OpenBot إذن «تسجيل الشاشة» بعد، لذا لا يمكنه سرد النوافذ. لالتقاط شاشة، استدعِ capture_screen مع target screen. يوافق المستخدم على الالتقاط أولًا، ثم قد يطلب macOS من المستخدم الإذن.",
   "error.agent.screenCaptureEmptyWindows":
@@ -310,4 +321,9 @@ export const messages = {
   "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
+  "error.agent.subagentTimedOut": "انتهت مهلة الوكيل الفرعي.",
+  "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
+  "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
+  "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
+  "error.agent.subagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. ربما أنجز جزءًا من العمل بالفعل.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -7,7 +7,7 @@ import { isRpcMessage, type RpcMessage } from "./protocol";
 const MIB = 1024 * 1024;
 const NEWLINE = 0x0a;
 
-export const PROVIDER_LINE_LIMIT_BYTES = 256 * MIB;
+export const PROVIDER_LINE_LIMIT_BYTES = 128 * MIB;
 
 export class LineTooLongError extends Error {
   constructor(provider: string) {
@@ -31,17 +31,19 @@ export function limitLineLength(overflow: () => Error): Transform {
 
 export class LineSplitter {
   readonly #overflow: () => Error;
+  readonly #kept: number;
   #parts: Buffer[] = [];
   #held = 0;
 
-  constructor(overflow: () => Error) {
+  constructor(overflow: () => Error, options: { keepsNewline?: boolean } = {}) {
     this.#overflow = overflow;
+    this.#kept = options.keepsNewline ? 1 : 0;
   }
 
   *push(chunk: Buffer): Generator<Buffer, void> {
     let start = 0;
     for (let newline = chunk.indexOf(NEWLINE); newline >= 0; newline = chunk.indexOf(NEWLINE, start)) {
-      const line = this.#take(chunk.subarray(start, newline));
+      const line = this.#take(chunk.subarray(start, newline + this.#kept));
       start = newline + 1;
       yield line;
     }
@@ -50,9 +52,19 @@ export class LineSplitter {
     this.#parts.push(Buffer.from(chunk.subarray(start)));
   }
 
+  rest(): Buffer {
+    return this.#take(Buffer.alloc(0));
+  }
+
   #take(tail: Buffer): Buffer {
     this.#count(tail.length);
-    const line = this.#parts.length ? Buffer.concat([...this.#parts, tail]) : tail;
+    let line: Buffer;
+    if (this.#parts.length) {
+      this.#parts.push(tail);
+      line = Buffer.concat(this.#parts, this.#held);
+    } else {
+      line = tail;
+    }
     this.#clear();
     return line;
   }
@@ -89,7 +101,9 @@ export class JsonLineDecoder {
       : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length);
     const messages: RpcMessage[] = [];
     for (const lineBytes of this.#lines.push(bytes)) {
-      const line = lineBytes.toString("utf8").trim();
+      const trimmed = trimAsciiWhitespace(lineBytes);
+      if (trimmed.length === 0) continue;
+      const line = trimmed.toString("utf8");
       if (line) messages.push(this.#parseLine(line));
     }
     return messages;
@@ -109,4 +123,16 @@ export class JsonLineDecoder {
 
     return parsed;
   }
+}
+
+function isJsonWhitespaceByte(byte: number | undefined): boolean {
+  return byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d;
+}
+
+function trimAsciiWhitespace(buffer: Buffer): Buffer {
+  let start = 0;
+  let end = buffer.length;
+  while (start < end && isJsonWhitespaceByte(buffer[start])) start += 1;
+  while (end > start && isJsonWhitespaceByte(buffer[end - 1])) end -= 1;
+  return start === 0 && end === buffer.length ? buffer : buffer.subarray(start, end);
 }

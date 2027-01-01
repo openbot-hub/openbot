@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servers hebben credits",
   },
   "mobile.settings.credits.yours": "Persoonlijk account",
+  "mobile.settings.credits.activity.license": "Licentiecredits",
+  "mobile.settings.credits.activity.licenseExpired": "Licentiecredits verlopen",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} heeft {amount} credit",
     other: "{name} heeft {amount} credits",
@@ -92,6 +94,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Automatisch gebruikt de taal van het toetsenbord waarmee je typt, en anders de eerste ondersteunde taal uit de instellingen van je telefoon.",
   "mobile.settings.dictation.serviceFooter": "Bij Automatisch herkent de spraakdienst de taal zelf.",
+  "mobile.settings.dictation.modelFooter":
+    "Bij Automatisch herkent het model de taal zelf. Als je een taal kiest, kan spraak in andere talen ook in die taal worden geschreven.",
   "mobile.settings.dictation.automatic": "Automatisch",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} wordt gebruikt voor spraakherkenning. Het gebruikt de dicteertaal niet. Gebruik Phone recognizer om in deze taal te dicteren.",
@@ -226,14 +230,8 @@ export const messages = {
   "mobile.settings.notifications.level.all": "Alle activiteit",
   "mobile.settings.notifications.level.needsMe": "Alleen als het mij nodig heeft",
   "mobile.settings.notifications.level.nothing": "Niets",
-  "mobile.settings.notifications.mute": "Dempen",
   "mobile.settings.notifications.mute.off": "Uit",
-  "mobile.settings.notifications.mute.for15Minutes": "15 minuten",
   "mobile.settings.notifications.mute.for1Hour": "1 uur",
-  "mobile.settings.notifications.mute.for3Hours": "3 uur",
-  "mobile.settings.notifications.mute.for8Hours": "8 uur",
-  "mobile.settings.notifications.mute.for24Hours": "24 uur",
-  "mobile.settings.notifications.mute.untilTurnedOn": "Tot ik het weer aanzet",
   "mobile.settings.notifications.mute.until": "Tot {time}",
   "mobile.settings.notifications.serverFooter":
     "De gebeurtenissen van deze server die deze telefoon melden. De desktop-app heeft eigen instellingen.",
@@ -254,13 +252,44 @@ export const messages = {
   "mobile.settings.notifications.levelsFooter": "Tik nog eens op het niveau van een agent om de server te volgen.",
   "mobile.settings.notifications.agentsUnsupported": "Werk OpenBot bij op deze server om agents te kiezen.",
   "mobile.settings.notifications.agentsOffline": "Agents verschijnen als deze server online is.",
-  "mobile.settings.notifications.scopeFooter":
-    "Je keuzes gelden op al je apparaten. Dempen geldt alleen voor deze telefoon.",
   "mobile.settings.notifications.channel": "Agentmeldingen ({sound})",
   "mobile.settings.notifications.channelSilent": "Agentmeldingen (geen geluid)",
+  "mobile.settings.notifications.soundAndPreview": "Geluid en voorbeeld",
+  "mobile.settings.notifications.scopeFooter":
+    "Je keuzes gelden op al je apparaten. Een pauze geldt alleen voor deze telefoon.",
+  "mobile.settings.notificationRules.notifyAbout": "Melding geven bij",
+  "mobile.settings.notificationRules.notifyAboutFooter": "Dit geldt voor alles, op al je apparaten.",
+  "mobile.settings.notificationRules.level.allHint":
+    "Antwoorden, resultaten, berichten en als een agent mij nodig heeft",
+  "mobile.settings.notificationRules.level.nothingHint": "Stil, behalve de uitzonderingen hieronder",
+  "mobile.settings.notificationRules.chooseKinds": "Soorten kiezen",
+  "mobile.settings.notificationRules.chooseKindsHint": "Zet elke soort melding aan of uit",
+  "mobile.settings.notificationRules.kindCount": "{on} van {total} soorten",
+  "mobile.settings.notificationRules.pause": "Pauzeren",
+  "mobile.settings.notificationRules.paused": "Gepauzeerd",
+  "mobile.settings.notificationRules.pausedUntil": "Gepauzeerd tot {time}",
+  "mobile.settings.notificationRules.pausedFooter": "Tot dan komt er niets binnen.",
+  "mobile.settings.notificationRules.exceptionsFooter": "Alleen voor een server, agent of kanaal dat anders moet zijn.",
+  "mobile.settings.notificationRules.updateForPause":
+    "Werk OpenBot bij op {servers}. Tot dan werkt deze keuze daar niet volledig.",
+  "mobile.settings.notificationRules.phoneTitle": "Telefoon en horloge",
+  "mobile.settings.notificationRules.phoneSend": "Naar mijn telefoon en horloge sturen",
+  "mobile.settings.notificationRules.phoneAlways": "Altijd",
+  "mobile.settings.notificationRules.phoneNever": "Nooit",
+  "mobile.settings.notificationRules.phoneAfterSeconds": {
+    one: "Na {count} seconde afwezigheid",
+    other: "Na {count} seconden afwezigheid",
+  },
+  "mobile.settings.notificationRules.phoneAfterMinutes": {
+    one: "Na {count} minuut afwezigheid",
+    other: "Na {count} minuten afwezigheid",
+  },
+  "mobile.settings.notificationRules.phoneAwayDetail":
+    "Stil terwijl je je computer gebruikt. Ze krijgen meldingen als je er niet achter zit.",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "Tegelijk met je computer.",
+  "mobile.settings.notificationRules.phoneNeverDetail": "Je telefoon en horloge blijven stil.",
   "mobile.settings.notificationRules.needsTitle": "Als een agent me nodig heeft",
   "mobile.settings.notificationRules.updatesTitle": "Updates",
-  "mobile.settings.notificationRules.updatesFooter": "Je keuzes gelden op al je apparaten.",
   "mobile.settings.notificationRules.kind.input": "Vragen",
   "mobile.settings.notificationRules.kind.approval": "Goedkeuringen",
   "mobile.settings.notificationRules.kind.signIn": "Aanmeldverzoeken",
@@ -279,57 +308,20 @@ export const messages = {
   "mobile.settings.notificationRules.channels": "Kanalen",
   "mobile.settings.notificationRules.offline": "Offline",
   "mobile.settings.notificationRules.loadFailed": "Kan de meldingsinstellingen van {server} niet laden.",
-  "mobile.settings.notificationRules.devicesTitle": "Tussen apparaten",
-  "mobile.settings.notificationRules.awayOnly": "Alleen naar mijn telefoon sturen als ik weg ben",
-  "mobile.settings.notificationRules.awayAfter": "Weg na",
-  "mobile.settings.notificationRules.away.seconds30": "30 seconden",
-  "mobile.settings.notificationRules.away.minutes1": "1 minuut",
-  "mobile.settings.notificationRules.away.minutes2": "2 minuten",
-  "mobile.settings.notificationRules.away.minutes5": "5 minuten",
-  "mobile.settings.notificationRules.away.minutes10": "10 minuten",
   "mobile.settings.notificationRules.phoneMuteTitle": "Gedempt op deze telefoon",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Deze dempingen heb je eerder ingesteld. Ze gelden alleen voor deze telefoon. Stel een nieuwe demping in bij ‘Uitzonderingen’.",
+    "Deze dempingen heb je eerder ingesteld. Ze gelden alleen voor deze telefoon. Stel een nieuwe pauze in bij ‘Uitzonderingen’.",
   "mobile.settings.notificationRules.legacyTitle": "Oudere servers",
   "mobile.settings.notificationRules.head.agent": "Agent op {server}",
   "mobile.settings.notificationRules.head.server": "Server",
   "mobile.settings.notificationRules.head.channel": "Kanaal op {server}",
   "mobile.settings.notificationRules.level.default": "Standaard gebruiken",
-  "mobile.settings.notificationRules.level.all": "Alles",
-  "mobile.settings.notificationRules.level.needsMe": "Heeft me nodig",
   "mobile.settings.notificationRules.level.needsMeHint": "Vragen, goedkeuringen, aanmeldingen en browseroverdrachten",
-  "mobile.settings.notificationRules.level.nothing": "Niets",
-  "mobile.settings.notificationRules.level.custom": "Aangepast",
-  "mobile.settings.notificationRules.level.customHint": "Kies elke soort",
-  "mobile.settings.notificationRules.defaultFooter": "Standaard volgt je hoofdkeuzes voor meldingen.",
-  "mobile.settings.notificationRules.defaultFromServer": "Standaard volgt de uitzondering van deze server: {summary}.",
-  "mobile.settings.notificationRules.sendTo": "Sturen naar",
   "mobile.settings.notificationRules.computer": "Computer",
   "mobile.settings.notificationRules.phone": "Telefoon",
-  "mobile.settings.notificationRules.sendToFooter.agent":
-    "Alleen voor deze agent. Andere agents gebruiken de keuze bij ‘Tussen apparaten’.",
-  "mobile.settings.notificationRules.sendToFooter.server":
-    "Alleen voor deze server. Andere servers gebruiken de keuze bij ‘Tussen apparaten’.",
-  "mobile.settings.notificationRules.sendToFooter.channel":
-    "Alleen voor dit kanaal. Andere kanalen gebruiken de keuze bij ‘Tussen apparaten’.",
   "mobile.settings.notificationRules.mute.untilTomorrow": "Tot morgen",
-  "mobile.settings.notificationRules.muteFooter.agent":
-    "Dempen stopt een tijd lang meldingen van deze agent op al je apparaten.",
-  "mobile.settings.notificationRules.muteFooter.server":
-    "Dempen stopt een tijd lang meldingen van deze server op al je apparaten.",
-  "mobile.settings.notificationRules.muteFooter.channel":
-    "Dempen stopt een tijd lang meldingen van dit kanaal op al je apparaten.",
-  "mobile.settings.notificationRules.muteExempt": "Vragen en goedkeuringen bereiken je nog steeds.",
-  "mobile.settings.notificationRules.footerMutedUntil": "Gedempt tot {time}.",
-  "mobile.settings.notificationRules.footerMutedForever": "Gedempt tot je het weer aanzet.",
-  "mobile.settings.notificationRules.note.agent": "Ook in de instellingen van de agent.",
-  "mobile.settings.notificationRules.note.server":
-    "Agents op deze server gebruiken deze keuze, tenzij ze een eigen keuze hebben.",
   "mobile.settings.notificationRules.remove": "Uitzondering verwijderen",
   "mobile.settings.notificationRules.removeFooter": "{name} gebruikt weer de standaard.",
-  "mobile.settings.notificationRules.summary.more": "{kinds} +{more}",
-  "mobile.settings.notificationRules.summary.mutedUntil": "Gedempt tot {time}",
-  "mobile.settings.notificationRules.summary.mutedForever": "Gedempt tot je het weer aanzet",
   "mobile.settings.notificationRules.summary.onlyDevice": "Alleen {device}",
   "mobile.settings.notificationRules.summary.noDevices": "Geen apparaten",
   "mobile.settings.notificationRules.editorOffline":
@@ -449,6 +441,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Geen model hier kent al je talen goed.",
   "mobile.settings.voice.models.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT live voice staat aan. Als een server het ondersteunt, gebruiken spraakgesprekken met een agent GPT live voice en niet deze antwoordstem. Zet GPT live voice uit in Instellingen > Stem om daar de antwoordstem te gebruiken.",
   "mobile.settings.voice.models.gradeUnknown": "hangt af van de server",
   "mobile.settings.voice.models.notSupported": "niet ondersteund",
   "mobile.settings.voice.models.allLanguages": "Alle",
@@ -492,10 +486,13 @@ export const messages = {
     "Minder fouten dan Parakeet v3, in dezelfde 25 Europese talen.",
   "mobile.settings.voice.models.description.zipformerThai": "Alleen Thai. Klein en snel.",
   "mobile.settings.voice.models.description.lomasubOpen": "Alleen Thai. Minder fouten dan Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 talen met een kleine download per taal. Herkent de gesproken taal, of je kunt er een kiezen.",
   "mobile.settings.voice.models.description.senseVoice": "Chinees, Kantonees, Japans, Koreaans en Engels. Snel.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Meer dan 90 talen. Stuurt je spraak naar ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Draait op je eigen spraakserver, zoals Whisper.",
@@ -515,6 +512,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Standaarden",
   "mobile.settings.agents.on": "Aan",
   "mobile.settings.agents.off": "Uit",
+  "mobile.settings.agents.viewOnly": "Alleen lezen",
+  "mobile.settings.agents.full": "Volledig",
   "mobile.settings.agents.count": "{on} van {total} aan",
   "mobile.settings.agents.followDefault": "Standaard ({value})",
   "mobile.settings.agents.default": "Standaard",
@@ -600,6 +599,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} een bericht sturen",
   "mobile.settings.shortcuts.card.messagePrompt": "Bericht aan {name}",
   "mobile.settings.shortcuts.card.talk": "Met {name} praten",
+  "mobile.settings.shortcuts.card.dictate": "Dicteren aan {name}",
   "mobile.settings.shortcuts.changeAgent": "Agent wijzigen",
   "mobile.settings.shortcuts.chooseAgent": "Kies de agent die de opdrachten gebruiken.",
   "mobile.settings.shortcuts.unavailable": "Agent niet beschikbaar",
@@ -608,6 +608,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Praat met agent",
   "mobile.settings.shortcuts.talk.detail": "Start een spraakgesprek met {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Start een spraakgesprek",
+  "mobile.settings.shortcuts.dictate.title": "Dicteren aan agent",
+  "mobile.settings.shortcuts.dictate.detail": "Neemt een bericht voor {name} op. Druk nogmaals om te versturen.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Neemt een bericht op. Druk nogmaals om te versturen.",
   "mobile.settings.shortcuts.message.title": "Stuur bericht",
   "mobile.settings.shortcuts.message.detail": "Stuurt naar {name} zonder de app te openen",
   "mobile.settings.shortcuts.message.detailAny": "Stuurt een bericht zonder de app te openen",
@@ -618,6 +621,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Alle agents, met spraak- en berichtknoppen",
   "mobile.settings.shortcuts.talk.description":
     "Start een spraakgesprek met de agent die je in OpenBot koos bij Instellingen > Opdrachten.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Neemt een bericht op voor de agent die je hebt gekozen in OpenBot Instellingen > Opdrachten. Voer opnieuw uit om te stoppen en te versturen.",
   "mobile.settings.shortcuts.message.description":
     "Stuurt een bericht naar de agent die je in OpenBot koos bij Instellingen > Opdrachten. De app wordt niet geopend.",
   "mobile.settings.shortcuts.open.description":
@@ -641,6 +646,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Open chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot kon het spraakgesprek niet starten.",
   "mobile.settings.shortcuts.voice.noVoice": "Stel het spraakgesprek in via OpenBot Instellingen > Stem.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot kon het dicteren niet starten.",
+  "mobile.settings.shortcuts.dictate.inCall": "Beëindig eerst het spraakgesprek en dicteer dan.",
   "mobile.settings.invite.title": "Vrienden uitnodigen",
   "mobile.settings.invite.heading": "Eén ticket. Eén vriend.",
   "mobile.settings.invite.subtitle": "Scheur het strookje langs de lijn af om je uitnodiging te delen.",
@@ -701,7 +708,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Spraakgesprekken in {car} blijven uit tot je je stem opneemt met de automicrofoon. Die microfoon hoort je stem anders dan de telefoon, dus OpenBot bewaart een aparte opname voor de auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbind deze telefoon met {car} om op te nemen met de automicrofoon. Doe dit als de auto stilstaat.",
+    "Verbind deze telefoon met {car} en open OpenBot op het autoscherm. Neem daarna hier op met de automicrofoon terwijl de auto stilstaat.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Spraakgesprekken in {car} blijven uit tot je je stem opnieuw opneemt in de auto.",
 } as const satisfies PartialTranslation<typeof source>;

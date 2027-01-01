@@ -506,6 +506,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "これらの連絡先とグループは、エージェントに作業を依頼できます。",
   "connector.whatsapp.sendersEmpty": "書き込めるのはあなただけです。連絡先かグループを追加してください。",
   "connector.whatsapp.sendersLimit": "1 つの番号で許可できる連絡先とグループは最大 {count} 件です。",
+  "connector.whatsapp.sendersPaused":
+    "この番号は一時停止中です。グループを追加するには、先に「{action}」をクリックしてください。",
   "connector.whatsapp.senderGroup": "グループ",
   "connector.whatsapp.removeSender": "削除",
   "connector.whatsapp.senderAccess": "{name} のアクセス",
@@ -513,6 +515,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "読み取り専用",
   "connector.whatsapp.senderMentions": "メンションのみ",
   "connector.whatsapp.senderEveryMessage": "すべてのメッセージ",
+  "connector.whatsapp.everyMessageDetail":
+    "エージェントはすべてのメッセージを読み、依頼に応答します。あいさつ、お礼、メンバー同士の会話には応答しません。必ず応答がほしいときは、この番号をメンションしてください。",
   "connector.whatsapp.addContact": "連絡先を追加",
   "connector.whatsapp.addGroup": "グループを追加",
   "connector.whatsapp.contactTitle": "連絡先を追加",

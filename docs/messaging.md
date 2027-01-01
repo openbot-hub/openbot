@@ -62,6 +62,8 @@ browser. A joined server shows no Slack page.
   `@here`, `@everyone` or a user group.
 - An approval appears in the thread with **Approve** and **Deny**. Only the person who wrote the
   message can answer it there. The OpenBot host can always answer it.
+- When an approval is too long for one message, OpenBot posts the start of it with a note and only
+  **Deny**. The OpenBot host can read all of it and allow it in OpenBot. This applies to each chat app.
 - `stop` or `cancel` in the thread, or the **Stop** button, stops the request of the person who
   sends it.
 
@@ -194,9 +196,10 @@ What happens in the agent chat:
 
 - A message gets a read mark and a typing indicator. The answer is a new message: the API cannot edit
   or delete a message, so OpenBot posts no "Working on it…".
-- An approval ends with "Reply 1 to approve or 2 to deny."
+- An approval ends with "Reply 1 to approve or 2 to deny." When it is too long to show in full, it
+  ends with "Reply 2 to deny."
 - Text up to 4096 characters per message (longer answers are split), pictures up to 5 MB, other files
-  up to 16 MB. A voice message arrives as an audio file.
+  up to 16 MB. A voice message arrives as an audio file with its [text](#voice-messages-as-text).
 - WhatsApp keeps messages for 30 days. OpenBot answers messages up to one day old.
 - The messages are not end-to-end encrypted. See [PRIVACY.md](../PRIVACY.md#whatsapp-connections).
 - WhatsApp limits each key to 12 sends and 15 polls a minute.
@@ -237,6 +240,7 @@ this change deletes the agent with the last number, and the dialog says so.
 - A direct chat is one conversation. In a group, a mention of the number starts a conversation, and
   a reply to a message of it continues it without a mention. Other messages of the group start nothing.
   When you set the group to **Every message**, each message goes to the agent, also with no mention.
+  The agent answers requests and test messages. Greetings, thanks and chat between people get no answer.
 - The same rules apply to messages that you send in the group from the linked number. To give work in a
   group, reply to a message that OpenBot posted there, or set the group to **Every message**. In a
   **Mentions only** group, your reply to another person starts nothing.
@@ -249,13 +253,42 @@ this change deletes the agent with the last number, and the dialog says so.
   In a group, OpenBot finds the person in the member list, also when a Brazilian or Mexican number is
   written in its other form. A tag that does not match exactly one member is plain text and pings nobody. The
   result of `messaging_post` names these tags, so the agent can tell you.
-- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
-  person who wrote the request can answer it. `stop` stops the request.
+- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." When it
+  is too long to show in full, it ends with "Reply 2 to deny." Only the person who wrote the request
+  can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
-- Files up to 64 MB go both ways. A voice message arrives as an audio file.
+- Files up to 64 MB go both ways. A voice message arrives as an audio file with its
+  [text](#voice-messages-as-text). When an agent sends a mono
+  Opus file in an Ogg container (`.ogg`, `.oga` or `.opus`), WhatsApp shows it as a voice message. The
+  text of the post is then a message of its own. All other audio goes as a document. A voice message
+  shows bars that follow the sound. A recording longer than 10 minutes or larger than 4 MB, and one that
+  OpenBot cannot decode, shows a flat line.
 - A message that arrives while OpenBot is off waits on WhatsApp's servers and arrives when the number
   connects again. OpenBot answers messages up to one day old. It saves an older message and its
   files in the chat history, but does not answer it.
+
+## Voice messages as text
+
+This applies to a linked WhatsApp number and to a WhatsApp agent. The computer that runs OpenBot turns
+a voice message into text before the agent gets it (`src/main/voice-note-reader.ts`). The agent gets the
+text and the audio file. A voice message that the person replies to gets its text too.
+
+- Only a speech model that runs on that computer is used. The recording does not go to a cloud model, so
+  it costs nothing. OpenBot uses the model of Settings > Voice when it is a local model, else Parakeet TDT
+  0.6B v3 or Whisper when one of them is installed. It does not download a model for this. On a joined
+  server, this is the model of the server.
+- The language of Settings > Voice applies to the models that support it.
+- When there is no text, the agent gets the reason: no installed model, no words that the model understood, a file that OpenBot cannot
+  decode, or a failure.
+- OpenBot reads the first 10 minutes of a recording, for at most 2 minutes. The agent is told when a part is
+  missing. A recording larger than 4 MB gets no text.
+- Later messages of the same conversation wait for the text, so the agent gets them in order. `stop` does
+  not wait: it ends the transcription, and the agent gets neither the voice message nor the messages of the same
+  person that wait for it.
+- WhatsApp gives a message again after a crash until OpenBot has saved it: the journal entry of a linked number
+  and the saved position of a WhatsApp agent change only then.
+- The text goes to the agent only. `messaging_history` still shows the name and the path of the file. An audio
+  file that is not a voice message gets no text.
 
 ## Test Telegram locally
 
@@ -365,13 +398,18 @@ routine prompt, for example "post the summary to #bot-inflow on Discord".
   With `connection`, it lists the places OpenBot can post in: the Slack channels it is a member of,
   the Discord text and announcement channels and active threads that its permissions let it view
   and post in, or the Telegram chat itself.
+  Slack direct messages are never in the list, and its `note` says how to send one: `place` is then
+  the Slack member ID of the person (`U…`). The person does not have to write first. OpenBot opens the
+  direct message with `conversations.open` before the post.
 - `openbot.messaging_post` posts markdown as OpenBot to `place`. `replyTo` puts the post in a
   thread: a Slack thread ts, a Discord message ID, a Telegram message ID, or `t<topic ID>` for a
   Telegram forum topic. The text is redacted before it leaves this computer. A Slack or Discord
   `<@user ID>` or a Telegram `@username` notifies that person. A Telegram connection posts only in
   its own chat. The result has `messageId`, the ID of the first post, and for Discord a `url` to it.
 - A long text goes in more than one post. When a later part fails, the earlier parts stay posted.
-- A routine posts only when its run calls the tool. The scheduler does not post the run's answer.
+- A routine uses this tool only when its run calls it. OpenBot also sends the answer of a run to a chat
+  app when the user selects a chat in **Send answers to** in the routine settings. An agent cannot set
+  that field; the results of its routine tools say where the answers go.
 - A reply to the post reaches an agent only as usual: it must mention OpenBot, and it goes to the
   Orchestrator. One exception, on Slack: when the post pings a person with `<@user ID>`, that
   person's reply in the post's thread reaches the Slack Orchestrator without a mention. The
@@ -463,7 +501,10 @@ while this computer has no Signal connection is lost, except for a hosted server
 - WhatsApp is an unofficial client. WhatsApp can restrict or block a number that it sees as automated,
   and a protocol change of WhatsApp can stop the connection until OpenBot updates. Use a number only
   for OpenBot when you can.
-- WhatsApp removes a linked device after about 14 days without a connection. Link the number again.
+- WhatsApp removes a linked device that is not used for about 30 days, and a connection alone does not
+  count as use. One time a day, OpenBot shows the device as online for 5 seconds, so a number that is
+  connected stays linked. When OpenBot is off for that long, link the number again. WhatsApp also removes
+  the linked devices when the phone is not used for about 14 days.
 - WhatsApp gives a new linked device no history, so the agent sees only what this computer saw after
   the link, for 90 days. Disconnect deletes the saved messages and their files. A hosted server does not start for a WhatsApp message: WhatsApp keeps it until the
   server connects. A message older than one day gets no answer, but it goes into the saved history.
@@ -471,7 +512,7 @@ while this computer has no Signal connection is lost, except for a hosted server
   stops with "locked"; link it as its own device.
 - An owner or admin of a joined server links and manages the host's numbers from their own computer
   or the browser client (`whatsapp-connector-v1`). The host's session gets the QR code or the pairing
-  code, and the client shows it. The phone app shows no WhatsApp page.
+  code, and the client shows it. The phone app links with a pairing code only.
 
 ## Adding a platform
 

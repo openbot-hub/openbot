@@ -99,6 +99,8 @@ export const messages = {
     "Un fichier de transfert doit faire moins de 64 Go et contenir moins de 500 000 fichiers. Désactivez les fichiers des espaces de travail ou exportez moins d’agents.",
   "error.import.transferHostUpdate":
     "Ce serveur accepte les fichiers de transfert de moins de 2 Go et de moins de 50 000 fichiers. Mettez le serveur à jour pour envoyer un fichier plus grand.",
+  "error.import.transferCopyHistoryUnavailable":
+    "L’un de ces serveurs ne peut pas copier l’historique des discussions. Mettez OpenBot à jour sur ce serveur ou désactivez « Historique des discussions ».",
   "error.import.transferMessagesHostUpdate":
     "Ce serveur utilise une version plus ancienne d’OpenBot qui ne peut pas importer les messages des discussions et des canaux. Pour les conserver, mettez le serveur à jour avant d’importer ce fichier.",
   "error.import.transferAgentInvalid": "L’agent {number} du fichier n’est pas valide. Il est ignoré.",
@@ -162,6 +164,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Certaines parties du fichier n’ont pas pu être importées. Les autres parties sont sur ce serveur : n’importez pas le fichier une deuxième fois.",
+  "error.import.transferMessagesMissing":
+    "{name} : certains messages manquent dans le fichier ou sont illisibles. Les autres messages sont importés. Ne supprimez pas encore l’original.",
+  "error.import.transferMessagesTooLarge":
+    "{name} : certains messages sont trop volumineux pour être transférés et ne sont donc pas dans le fichier.",
   "error.import.transferStalled":
     "L’envoi s’est arrêté, car le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.",
   "error.import.transferDiskFull":

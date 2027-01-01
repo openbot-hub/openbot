@@ -79,6 +79,7 @@ import { Conversation } from "./Conversation";
 import { useConversationAppLinks } from "./conversation-app-links";
 import { useConversation } from "./conversation-context";
 import { useConversationController } from "./conversation-controller-context";
+import { conversationPort } from "./conversation-port";
 import type { ConversationThreads } from "./conversation-types";
 import { useDesktopMediaApproval } from "./desktop-media-approval";
 import { FirstChatPrompt } from "./FirstChatPrompt";
@@ -114,7 +115,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   } = useProviders();
   const connectFromComposer = async (provider: AgentProviderId) => {
     const server = activeServer();
-    if (isKeyOnlyProvider(provider) && server) openServerSettings(server.id, null, "providers");
+    if (isKeyOnlyProvider(provider) && server) openServerSettings(server.id, null, "providers", { provider });
     else await connection.connect(provider, "composer");
   };
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
@@ -164,6 +165,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     queues,
     channelTurns,
     workingAgentIds,
+    wholeApproval,
   } = useTurns();
 
   const {
@@ -223,7 +225,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const mediaApproval = useDesktopMediaApproval();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { selectAgent, openAgentMessage, messageFocusRequest } = useNavigation();
+  const { selectAgent, canOpenAgent, openAgentMessage, messageFocusRequest } = useNavigation();
   const channels = useChannels();
   const conversationController = useConversationController();
   const sendToChannel = () => {
@@ -497,7 +499,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       canManage: deletesAnyAgentMessage(agent.id),
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      agent: { id: agent.id, threadId: agent.threadId, updatedAt: agent.updatedAt ?? agent.time },
       tasks: agentTasks,
       tabs: agentThreads,
       approvals: approvals(),
@@ -640,7 +642,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onDownloadProvider={providerDownloads() ? downloadProviderRuntime : undefined}
         onCancelProviderDownload={providerDownloads() ? cancelProviderRuntimeDownload : undefined}
         onConnectProvider={localProviderDownloads() || providerAdminServerId() ? connectFromComposer : undefined}
-        canConnectProvider={(provider) => connection.connectKind(provider) !== null}
+        canConnectProvider={(provider) => isKeyOnlyProvider(provider) || connection.connectKind(provider) !== null}
         onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
         onSignInWithCodeProvider={composerCodeSignIn() ? signInWithCode : undefined}
         onManageProviders={manageProviders() ? openProviderSettings : undefined}
@@ -649,6 +651,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         agent={conversationAgent()}
         agents={agentList()}
         mentionAgents={agentList().filter((agent) => !userPausedAgentIds().has(agent.id))}
+        namedAgents={agents.allProfiles()}
+        canOpenAgent={canOpenAgent}
         availableRoutineIds={activeRoutineIds()}
         routines={activeRoutines()}
         modelOptions={agents.modelOptions()}
@@ -753,9 +757,17 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
             : Promise.resolve({ messageIds: [], total: 0 })
         }
         onSearchThreads={searchThreadsAction()}
-        onOpenSearchMessage={async (messageId) => {
+        onOpenSearchMessage={async (messageId, options) => {
           const agentId = activeAgent()?.id;
-          if (agentId) await openAgentMessage(agentId, messageId);
+          if (agentId) await openAgentMessage(agentId, messageId, options);
+        }}
+        onReadHistoryDates={async (agentId, messageId) => {
+          const page = await conversationPort().agent.readConversationPage({
+            agentId,
+            anchor: { type: "around", messageId },
+            limit: 1,
+          });
+          return page.pageInfo.dates;
         }}
         onTypingChange={setTeamTyping}
         onAnswerPrompt={(answers, options) => answerPrompt(answers, options, openThreadId())}
@@ -764,6 +776,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onAlwaysAllowApproval={alwaysAllowApproval()}
         onAllowForRequestApproval={allowForRequestApproval()}
         mediaApproval={mediaApproval}
+        wholeApproval={wholeApproval}
         agentAutoApproves={activeAgentAutoApproves()}
         remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
         backupModelCalls={remoteAgentAdmin.backupModelCalls()}

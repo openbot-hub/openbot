@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "エージェントの接続済みアプリを使う",
+  "server.mcp.appsShort": "アプリ",
   "server.mcp.place": "アプリの実行場所",
   "server.mcp.placeLocal": "このサーバーのコンピューター",
   "server.mcp.placeLocalHint": "ローカルアドレスを使用します。ほかのコンピューターからは接続できません。",
@@ -112,7 +114,9 @@ export const messages = {
   "server.add.use.personal": "個人",
   "server.add.use.work": "業務",
   "server.add.license.people": "業務で使う人数",
-  "server.add.license.minimum": { other: "現在 {count} 人がサーバーを使っているため、これより少なくは選べません。" },
+  "server.add.license.minimum": {
+    other: "現在 {count} 件のライセンスが割り当て済みのため、これより少なくは選べません。",
+  },
   "server.add.license.bundle": "セット −{percent}%",
   "server.add.license.included": "{license}付き",
   "server.add.license.includedTrial": "{license}付き（{date}まで無料）",
@@ -142,6 +146,8 @@ export const messages = {
     "OpenBot はサーバーを停止し、エージェント、チャット、ファイルをゴミ箱に移動します。",
   "server.local.deleteDefaultDescription":
     "OpenBot は再起動します。データベース、チャット、エージェントのフォルダは 30 日間保管した後、システムのゴミ箱に移動します。共有ファイル、ダウンロード、他のサーバーはそのまま残ります。",
+  "server.local.deleteSharedDescription":
+    "OpenBot は再起動し、このサーバーをあなたのアカウントから削除します。このコンピューターの別のアカウントがまだ使用しているため、エージェント、チャット、ファイルはこのコンピューターに残ります。",
   "server.local.pairingHost": "Mobile Connect は {name} を使用します。",
   "server.local.pairingUnavailable":
     "自分が所有するサーバーを選択してスマートフォンをペアリングするか、スマートフォンでサインインしてください。",
@@ -150,6 +156,10 @@ export const messages = {
   "server.local.restore": "サーバーを復元",
   "server.local.restoreDescription":
     "OpenBot はローカルファイルを復元して再起動します。メンバーの再招待が必要な場合があります。",
+  "server.local.leftDescription":
+    "このコンピューターの別のアカウントが、このサーバーのエージェント、チャット、ファイルをまだ使用しています。サーバーは自分のアカウントに再び追加できます。",
+  "server.local.rejoinDescription":
+    "OpenBot はこのサーバーをあなたのアカウントに再び表示し、再起動します。メンバーの再招待が必要な場合があります。",
   "server.local.discard": "ゴミ箱に移動",
   "server.local.discardDescription":
     "ファイルを今すぐシステムのゴミ箱に移動します。以後、OpenBot でこのサーバーを復元できなくなります。",
@@ -214,14 +224,13 @@ export const messages = {
   "server.hosted.tryAgain": "もう一度試す",
   "server.role.admin": "管理者",
   "server.role.member": "メンバー",
-  "server.mute.for15Minutes": "15 分間",
-  "server.mute.for1Hour": "1 時間",
-  "server.mute.for3Hours": "3 時間",
-  "server.mute.for8Hours": "8 時間",
-  "server.mute.for24Hours": "24 時間",
-  "server.mute.untilTurnedOn": "オンに戻すまで",
-  "server.mute.muted": "ミュート中",
-  "server.mute.mutedUntil": "{time} までミュート中",
+  "server.pause.pause": "一時停止",
+  "server.pause.for1Hour": "1時間一時停止",
+  "server.pause.untilTomorrow": "明日まで一時停止",
+  "server.pause.resume": "再開",
+  "server.pause.resumeNow": "今すぐ再開",
+  "server.pause.paused": "一時停止中",
+  "server.pause.pausedUntil": "{time}まで一時停止中",
   "server.notificationLevel.all": "すべてのアクティビティ",
   "server.notificationLevel.needsMe": "自分が必要なときのみ",
   "server.notificationLevel.nothing": "なし",
@@ -247,8 +256,6 @@ export const messages = {
   "server.rail.thisComputer": "このコンピューター上",
   "server.rail.notificationsMuted": "通知はミュート中",
   "server.rail.actions": "サーバーの操作",
-  "server.rail.unmute": "サーバーのミュートを解除",
-  "server.rail.mute": "サーバーをミュート",
   "server.rail.notificationSettings": "通知の設定",
   "server.rail.settings": "サーバーの設定",
   "server.rail.remove": "サーバーを削除",
@@ -472,7 +479,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのスレッド上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
-  "server.settings.agentTaskLimitDescription": "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+  "server.settings.agentTaskLimitDescription":
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "server.settings.agentLimit": "このサーバーのエージェント",
   "server.settings.agentLimitDescription": {
@@ -632,6 +640,21 @@ export const messages = {
   "server.invite.description":
     "1 回限りの招待は 24 時間後に期限切れになります。永続リンクは期限切れにならず、リンクを持つすべてのユーザーが使用できます。",
   "server.invite.method": "招待の方法",
+  "server.organization.owner": "このサーバーは {name} のものです",
+  "server.organization.access": "参加できるのは、ライセンスを持つ人だけです。",
+  "server.organization.inviteDescription":
+    "1 回限りの招待は 24 時間後に期限切れになります。固定リンクに期限はありません。",
+  "server.organization.emailHint":
+    "ライセンスのない人を招待できるのは、組織の所有者または管理者だけです。空いているライセンスが割り当てられます。",
+  "server.organization.linkHint":
+    "リンクで参加できるのは、すでにライセンスを持つ人だけです。ライセンスを渡すには、メールで招待してください。",
+  "server.organization.guest": "ゲスト",
+  "server.organization.guestLicense": "別の組織のライセンス",
+  "server.organization.noLicense": "ライセンスなし",
+  "server.organization.unlicensed":
+    "ライセンスのない人も引き続きアクセスできます。設定 > お支払い でライセンスを割り当ててください。",
+  "server.organization.unlicensedAdmin":
+    "ライセンスのない人も引き続きアクセスできます。組織の管理者がライセンスを割り当てられます。",
   "server.invite.email": "メール",
   "server.invite.link": "招待リンク",
   "server.invite.permaLink": "永続リンク",
@@ -657,12 +680,14 @@ export const messages = {
     other:
       "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、「お支払い」でプランを変更してください。",
   },
+  "server.invite.fullLicense": {
+    other:
+      "このサーバーのメンバーは上限の {count} 人です。さらに招待するには、設定 > お支払い でライセンスを追加してください。サーバーにはライセンス 1 件につき 1 人が参加できるようになります。",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
   },
-  "server.invite.planFullLicense":
-    "ライセンスのユーザーに空きがないため、新しい人を招待するとライセンスにもユーザーが 1 人追加されます。",
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
   "server.invite.accepted": "招待が承諾されました",
@@ -921,8 +946,12 @@ export const messages = {
   "server.settings.computerAccess": "このコンピューターをエージェントと共有",
   "server.settings.computerAccessDescription":
     "このサーバーのエージェントが、依頼に応じてこのコンピューターでコマンドの実行、ファイルの読み書き、ページを開く操作、スクリーンショットの撮影を行えるようになります。使えるのはあなた自身のメッセージだけで、このコンピューターで OpenBot が開いている間だけです。",
+  "server.settings.computerAccessUnattendedDescription":
+    "このサーバーのエージェントが、依頼に応じてこのコンピューターでコマンドの実行、ファイルの読み書き、ページを開く操作、スクリーンショットの撮影を行えるようになります。下で許可したエージェントは、あなたのメッセージなしでも使えます。このコンピューターで OpenBot が開いている間だけ動作します。",
   "server.settings.computerAccessComputerUseDescription":
     "このサーバーのエージェントは、あなたが頼んだときに、このコンピューターでコマンドの実行、ファイルの読み書き、ページを開く、スクリーンショットの撮影、そして Computer Use でマウスとキーボードによるアプリ操作ができます。使えるのはあなた自身のメッセージだけで、OpenBot がここで開いている間だけです。",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "このサーバーのエージェントは、あなたが頼んだときに、このコンピューターでコマンドの実行、ファイルの読み書き、ページを開く、スクリーンショットの撮影、そして Computer Use でマウスとキーボードによるアプリ操作ができます。下で許可したエージェントは、あなたのメッセージなしでも使えます。このコンピューターで OpenBot が開いている間だけ動作します。",
   "server.settings.computerAccessMode": "承認",
   "server.settings.computerAccessAsk": "毎回確認",
   "server.settings.computerAccessFull": "フルアクセス",
@@ -930,9 +959,20 @@ export const messages = {
     "OpenBot は操作のたびに確認します。共有をオフにするか OpenBot を終了するまで、エージェントを常に許可することもできます。",
   "server.settings.computerAccessFullDescription":
     "エージェントは確認なしで操作を行います。信頼できるサーバーでのみ使ってください。そのサーバーを管理する人が、このコンピューターも操作できるようになります。",
+  "server.settings.computerUnattended": "自分のメッセージなしで使用",
+  "server.settings.computerUnattendedNone": "エージェントなし",
+  "server.settings.computerUnattendedChosen": "選択したエージェント",
+  "server.settings.computerUnattendedNoneDescription":
+    "エージェントは、あなた自身がメッセージを送ったときだけこのコンピューターを使います。",
+  "server.settings.computerUnattendedOnDescription":
+    "これらのエージェントは、ルーティン、チャンネル、ほかのエージェントからの依頼でもこのコンピューターを使えます。これらのエージェントに作業を頼める人は誰でも、エージェントを通じてこのコンピューターを使えます。チャンネルのメンバーは結果を読めます。メール、Webhook、外部チャットから始まる作業は引き続きブロックされます。",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot は引き続き操作のたびに確認します。不在中も作業させるには、承認を「フルアクセス」にしてください。",
   "server.settings.computerAccessLoadFailed": "コンピューター共有の設定を読み込めませんでした。",
   "server.computer.approve.title": "エージェントがこのコンピューターを使おうとしています",
   "server.computer.approve.message": "{server} の {agent} が、このコンピューターで次の操作を求めています:",
+  "server.computer.approve.messageUnattended":
+    "{server} の {agent} が、このコンピューターで次の操作を求めています。この作業はあなたのメッセージから始まったものではありません:",
   "server.computer.approve.run": "{folder} でコマンドを実行する:\n\n{command}",
   "server.computer.approve.readFile": "ファイル {path} を読み取る",
   "server.computer.approve.writeFile": "ファイル {path} に書き込む:\n\n{text}",
@@ -944,8 +984,56 @@ export const messages = {
   "server.computer.approve.computerUse": "このコンピューターのマウス、キーボード、画面を使う: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "拒否",
   "server.computer.approve.allow": "許可",
-  "server.computer.approve.always": "このエージェントを常に許可",
+  "server.computer.approve.always": "共有をオフにするまでこのエージェントを許可",
   "server.settings.computerName": "コンピュータ名",
   "server.settings.computerNameDescription":
     "エージェントはこのコンピュータをこの名前で呼びます。共有しているすべてのサーバーで同じ名前が表示されます。空にするとシステム名を使います。",
+  "server.install.sshAddress": "SSH アドレス",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot は SSH キーを使って Linux サーバーに自動でインストールします。または、サーバーで次のコマンドを実行します:",
+  "server.install.sshInstall": "SSH でインストール",
+  "server.install.sshFailed": "SSH で OpenBot をインストールできませんでした。",
+  "server.install.sshChecking": "サーバーを確認中…",
+  "server.install.sshInstalling": "OpenBot をインストール中…",
+  "server.install.sshWaiting": "サーバーの接続を待っています…",
+  "server.install.sshConnecting": "SSH で接続中…",
+  "server.settings.runnerSshConnected": "{address} に接続済み",
+  "server.settings.runnerSshConnecting": "{address} に接続中…",
+  "server.settings.runnerSshConnect": "接続",
+  "server.settings.sharingTitle": "共有",
+  "server.settings.sharingDescription": "ほかのコンピュータでエージェントを実行します。",
+  "server.settings.sharingExperimental":
+    "別のコンピュータでのエージェントの実行は試験的な機能です。変更されることや、一部が動作しないことがあります。",
+  "server.settings.sharingAddComputer": "コンピュータを追加",
+  "server.settings.sharingHosts": "SSH 設定から",
+  "server.settings.sharingComputers": "あなたのコンピュータ",
+  "server.settings.sharingHost": "IP アドレスまたは SSH 名",
+  "server.settings.sharingPort": "ポート",
+  "server.settings.sharingUser": "ユーザー名",
+  "server.settings.sharingSshHint": "OpenBot は SSH キーでサインインし、そこに OpenBot があるか調べます。",
+  "server.settings.sharingAdded": "{name} に接続しました。",
+  "server.settings.sharingFailed": "OpenBot は SSH で接続できませんでした。",
+  "server.settings.sharingNotInstalled": "{address} に OpenBot はインストールされていません。",
+  "server.settings.sharingInstall": "OpenBot をインストール",
+  "server.settings.sharingSignedOut": "{address} に OpenBot はありますが、あなたのアカウントにサインインしていません。",
+  "server.settings.sharingSignIn": "サインイン",
+  "server.settings.sharingEditComputer": "{name} を編集",
+  "server.settings.sharingIconOption": "アイコン {number}",
+  "server.settings.sharingLookFailed": "コンピュータを保存できませんでした。",
+  "server.settings.sharingUnknownHost":
+    "{address} への初めての接続です。SSH キーは {fingerprint} です。自分のコンピュータの場合だけ続けてください。",
+  "server.settings.sharingChangedHost":
+    "{address} の SSH キーは、このコンピュータが記憶しているものと違います。再インストール後なら正常です。再インストールしていない場合は続けないでください。新しいキーは {fingerprint} です。",
+  "server.settings.sharingTrust": "信頼して接続",
+  "server.settings.sharingFromAccount": "アカウントから",
+  "server.settings.sharingRemoveTitle": "{name} を削除しますか？",
+  "server.settings.sharingRemoveDescription":
+    "そこで動くエージェントは、このコンピュータに戻ります。OpenBot がコピーしたファイルは {name} に残ります。もう一度追加できます。",
+  "server.settings.sharingOverSsh": "SSH で接続中",
+  "server.settings.sharingDirect": "直接接続",
+  "server.settings.sharingRelayed": "OpenBot リレー経由で接続中",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "直接",
+  "server.settings.sharingMapRelay": "リレー",
 } as const satisfies PartialTranslation<typeof source>;

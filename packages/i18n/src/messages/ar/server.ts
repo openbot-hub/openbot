@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "استخدام التطبيقات المتصلة للوكلاء",
+  "server.mcp.appsShort": "التطبيقات",
   "server.mcp.place": "مكان تشغيل التطبيق",
   "server.mcp.placeLocal": "على كمبيوتر هذا الخادم",
   "server.mcp.placeLocalHint": "يستخدم عنوانًا محليًا. لا يمكن لأجهزة الكمبيوتر الأخرى الاتصال.",
@@ -119,12 +121,12 @@ export const messages = {
   "server.add.use.work": "عمل",
   "server.add.license.people": "الأشخاص في العمل",
   "server.add.license.minimum": {
-    zero: "لا أحد يستخدم خوادمك الآن.",
-    one: "يستخدم شخص واحد خوادمك الآن، لذا لا يمكنك اختيار عدد أقل.",
-    two: "يستخدم شخصان خوادمك الآن، لذا لا يمكنك اختيار عدد أقل.",
-    few: "يستخدم {count} أشخاص خوادمك الآن، لذا لا يمكنك اختيار عدد أقل.",
-    many: "يستخدم {count} شخصًا خوادمك الآن، لذا لا يمكنك اختيار عدد أقل.",
-    other: "يستخدم {count} شخص خوادمك الآن، لذا لا يمكنك اختيار عدد أقل.",
+    zero: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
+    one: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
+    two: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
+    few: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
+    many: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
+    other: "التراخيص المخصصة الآن: {count}، لذا لا يمكنك اختيار عدد أقل.",
   },
   "server.add.license.bundle": "باقة −{percent}%",
   "server.add.license.included": "يشمل {license}",
@@ -151,12 +153,18 @@ export const messages = {
   "server.local.deleteConfirmDescription": "يوقف OpenBot الخادم وينقل وكلاءه ودردشاته وملفاته إلى سلة المهملات.",
   "server.local.deleteDefaultDescription":
     "يُعاد تشغيل OpenBot. يحتفظ بقاعدة البيانات والمحادثات ومجلدات الوكلاء لمدة 30 يومًا ثم ينقلها إلى سلة مهملات النظام. تبقى الملفات المشتركة والتنزيلات والخوادم الأخرى في مكانها.",
+  "server.local.deleteSharedDescription":
+    "يُعاد تشغيل OpenBot ويزيل هذا الخادم من حسابك. لا يزال حساب آخر على هذا الكمبيوتر يستخدمه، لذلك تبقى الوكلاء والمحادثات والملفات على هذا الكمبيوتر.",
   "server.local.pairingHost": "يستخدم Mobile Connect الخادم {name}.",
   "server.local.pairingUnavailable": "اختر خادمًا تملكه لإقران هاتف أو سجّل الدخول من هاتفك.",
   "server.local.deletedDefault": "الخادم المحلي المحذوف",
   "server.local.retention": "يمكنك استعادة هذا الخادم خلال 30 يومًا من حذفه.",
   "server.local.restore": "استعادة الخادم",
   "server.local.restoreDescription": "يستعيد OpenBot الملفات المحلية ثم يعيد التشغيل. قد تحتاج إلى دعوة الأعضاء مجددًا.",
+  "server.local.leftDescription":
+    "لا يزال حساب آخر على هذا الكمبيوتر يستخدم وكلاء هذا الخادم ومحادثاته وملفاته. يمكنك إضافة الخادم إلى حسابك مجددًا.",
+  "server.local.rejoinDescription":
+    "يعرض OpenBot هذا الخادم في حسابك مجددًا ثم يعيد التشغيل. قد تحتاج إلى دعوة الأعضاء مجددًا.",
   "server.local.discard": "نقل إلى المهملات",
   "server.local.discardDescription":
     "سينقل OpenBot الملفات الآن إلى سلة مهملات النظام. لن تتمكن بعد ذلك من استعادة هذا الخادم في OpenBot.",
@@ -251,14 +259,13 @@ export const messages = {
   "server.hosted.tryAgain": "إعادة المحاولة",
   "server.role.admin": "مسؤول",
   "server.role.member": "عضو",
-  "server.mute.for15Minutes": "لمدة 15 دقيقة",
-  "server.mute.for1Hour": "لمدة ساعة واحدة",
-  "server.mute.for3Hours": "لمدة 3 ساعات",
-  "server.mute.for8Hours": "لمدة 8 ساعات",
-  "server.mute.for24Hours": "لمدة 24 ساعة",
-  "server.mute.untilTurnedOn": "حتى أعيد تشغيله",
-  "server.mute.muted": "مكتوم",
-  "server.mute.mutedUntil": "مكتوم حتى {time}",
+  "server.pause.pause": "إيقاف مؤقت",
+  "server.pause.for1Hour": "إيقاف مؤقت لمدة ساعة",
+  "server.pause.untilTomorrow": "إيقاف مؤقت حتى الغد",
+  "server.pause.resume": "استئناف",
+  "server.pause.resumeNow": "استئناف الآن",
+  "server.pause.paused": "متوقفة مؤقتًا",
+  "server.pause.pausedUntil": "متوقفة مؤقتًا حتى {time}",
   "server.notificationLevel.all": "كل النشاط",
   "server.notificationLevel.needsMe": "فقط عندما يحتاج إليّ",
   "server.notificationLevel.nothing": "لا شيء",
@@ -284,8 +291,6 @@ export const messages = {
   "server.rail.thisComputer": "على هذا الحاسوب",
   "server.rail.notificationsMuted": "الإشعارات مكتومة",
   "server.rail.actions": "إجراءات الخادم",
-  "server.rail.unmute": "إلغاء كتم الخادم",
-  "server.rail.mute": "كتم الخادم",
   "server.rail.notificationSettings": "إعدادات الإشعارات",
   "server.rail.settings": "إعدادات الخادم",
   "server.rail.remove": "إزالة الخادم",
@@ -556,7 +561,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "بلا حد",
   "server.settings.turnLimitsLoadFailed": "تعذّر تحميل حدود السلاسل لهذا الخادم.",
   "server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
-  "server.settings.agentTaskLimitDescription": "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+  "server.settings.agentTaskLimitDescription":
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "server.settings.agentLimitDescription": {
@@ -802,6 +808,21 @@ export const messages = {
   "server.invite.description":
     "تنتهي صلاحية الدعوات أحادية الاستخدام بعد 24 ساعة. الرابط الدائم لا تنتهي صلاحيته ويعمل لأي شخص يملكه.",
   "server.invite.method": "طريقة الدعوة",
+  "server.organization.owner": "هذا الخادم تابع لـ {name}",
+  "server.organization.access": "لا يمكن الانضمام إلا للأشخاص الذين لديهم ترخيص.",
+  "server.organization.inviteDescription":
+    "تنتهي صلاحية الدعوات ذات الاستخدام الواحد بعد 24 ساعة. الرابط الدائم لا تنتهي صلاحيته أبدًا.",
+  "server.organization.emailHint":
+    "يمكن لمالك المؤسسة أو مسؤولها فقط دعوة شخص ليس لديه ترخيص، ويحصل على ترخيص غير مستخدم.",
+  "server.organization.linkHint":
+    "لا ينضم عبر الرابط إلا من لديه ترخيص بالفعل. لمنح شخص ترخيصًا، ادعه عبر البريد الإلكتروني.",
+  "server.organization.guest": "ضيف",
+  "server.organization.guestLicense": "ترخيص من مؤسسة أخرى",
+  "server.organization.noLicense": "بلا ترخيص",
+  "server.organization.unlicensed":
+    "يحتفظ الأشخاص الذين ليس لديهم ترخيص بوصولهم. امنحهم ترخيصًا من قسم الفوترة في الإعدادات.",
+  "server.organization.unlicensedAdmin":
+    "يحتفظ الأشخاص الذين ليس لديهم ترخيص بوصولهم. يمكن لمسؤول في المؤسسة منحهم ترخيصًا.",
   "server.invite.email": "البريد الإلكتروني",
   "server.invite.link": "رابط الدعوة",
   "server.invite.permaLink": "رابط دائم",
@@ -836,6 +857,15 @@ export const messages = {
     many: "تسمح خطة هذا الخادم بـ {count} عضوًا، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
     other: "تسمح خطة هذا الخادم بـ {count} عضو، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
   },
+  "server.invite.fullLicense": {
+    zero: "بلغ هذا الخادم الحد الأقصى من الأعضاء. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+    one: "بلغ هذا الخادم الحد الأقصى وهو عضو واحد. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+    two: "بلغ هذا الخادم الحد الأقصى وهو عضوان. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+    few: "بلغ هذا الخادم الحد الأقصى وهو {count} أعضاء. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+    many: "بلغ هذا الخادم الحد الأقصى وهو {count} عضوًا. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+    other:
+      "بلغ هذا الخادم الحد الأقصى وهو {count} عضو. لدعوة المزيد من الأشخاص، احصل على تراخيص إضافية من الإعدادات > الفوترة. يمكن لخادمك عندها أن يضم شخصًا واحدًا لكل ترخيص.",
+  },
   "server.invite.planFullAskOwner": {
     zero: "خطة هذا الخادم لا تسمح بأي أعضاء. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
     one: "تسمح خطة هذا الخادم بعضو واحد، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
@@ -844,7 +874,6 @@ export const messages = {
     many: "تسمح خطة هذا الخادم بـ {count} عضوًا، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
     other: "تسمح خطة هذا الخادم بـ {count} عضو، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
   },
-  "server.invite.planFullLicense": "لا يوجد مستخدم متاح في ترخيصك، لذا يضيف كل شخص جديد مستخدمًا واحدًا إلى ترخيصك أيضًا.",
   "server.invite.qrLabel": "رمز QR للدعوة",
   "server.invite.qrDescription": "امسح هذا الرمز في OpenBot Mobile للانضمام إلى هذا الخادم.",
   "server.invite.accepted": "تم قبول الدعوة",
@@ -1100,8 +1129,12 @@ export const messages = {
   "server.settings.computerAccess": "مشاركة هذا الحاسوب مع الوكلاء",
   "server.settings.computerAccessDescription":
     "عندها يمكن للوكلاء في هذا الخادم تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة على هذا الحاسوب عندما تطلب منهم ذلك. لا تستخدم هذه الميزة إلا رسائلك أنت، وفقط ما دام OpenBot مفتوحًا هنا.",
+  "server.settings.computerAccessUnattendedDescription":
+    "عندها يمكن للوكلاء في هذا الخادم تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة على هذا الحاسوب عندما تطلب منهم ذلك. ويمكن للوكلاء الذين تسمح لهم أدناه استخدامه أيضًا دون رسالة منك. يعمل ذلك فقط ما دام OpenBot مفتوحًا هنا.",
   "server.settings.computerAccessComputerUseDescription":
     "يمكن لوكلاء هذا الخادم عندها تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة واستخدام تطبيقاتك بالفأرة ولوحة المفاتيح عبر Computer Use على هذا الكمبيوتر عندما تطلب منهم ذلك. رسائلك أنت فقط يمكنها استخدام ذلك، وفقط أثناء فتح OpenBot هنا.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "يمكن لوكلاء هذا الخادم عندها تشغيل الأوامر وقراءة الملفات وكتابتها وفتح الصفحات والتقاط لقطات الشاشة واستخدام تطبيقاتك بالفأرة ولوحة المفاتيح عبر Computer Use على هذا الكمبيوتر عندما تطلب منهم ذلك. ويمكن للوكلاء الذين تسمح لهم أدناه استخدامه أيضًا دون رسالة منك. يعمل ذلك فقط ما دام OpenBot مفتوحًا هنا.",
   "server.settings.computerAccessMode": "الموافقة",
   "server.settings.computerAccessAsk": "السؤال في كل مرة",
   "server.settings.computerAccessFull": "وصول كامل",
@@ -1109,9 +1142,19 @@ export const messages = {
     "يسألك OpenBot قبل كل إجراء. يمكنك السماح دائمًا لوكيل حتى توقف المشاركة أو تُغلق OpenBot.",
   "server.settings.computerAccessFullDescription":
     "ينفّذ الوكلاء الإجراءات دون سؤال. لا تستخدم هذا الخيار إلا على خادم تثق به: فمن يتحكم فيه يمكنه عندها التحكم في هذا الحاسوب.",
+  "server.settings.computerUnattended": "الاستخدام دون رسالة مني",
+  "server.settings.computerUnattendedNone": "لا أحد من الوكلاء",
+  "server.settings.computerUnattendedChosen": "وكلاء مختارون",
+  "server.settings.computerUnattendedNoneDescription": "لا يستخدم الوكلاء هذا الحاسوب إلا عندما تكتب إليهم بنفسك.",
+  "server.settings.computerUnattendedOnDescription":
+    "يمكن لهؤلاء الوكلاء أيضًا استخدام هذا الحاسوب في المهام الدورية وفي القنوات وعندما يطلب منهم وكيل آخر ذلك. كل شخص يمكنه تكليفهم بعمل يمكنه استخدام هذا الحاسوب من خلالهم، ويمكن لأعضاء القناة قراءة النتائج. يبقى العمل الذي يبدأ من بريد إلكتروني أو Webhook أو محادثة خارجية محظورًا.",
+  "server.settings.computerUnattendedAskNote":
+    "يستمر OpenBot في سؤالك قبل كل إجراء. للعمل أثناء غيابك، اضبط الموافقة على «وصول كامل».",
   "server.settings.computerAccessLoadFailed": "تعذّر تحميل إعداد مشاركة الحاسوب.",
   "server.computer.approve.title": "وكيل يريد استخدام هذا الحاسوب",
   "server.computer.approve.message": "يريد {agent} على {server} تنفيذ ما يلي على حاسوبك:",
+  "server.computer.approve.messageUnattended":
+    "يريد {agent} على {server} تنفيذ ما يلي على حاسوبك. لم يبدأ هذا العمل برسالة منك:",
   "server.computer.approve.run": "تشغيل أمر في {folder}:\n\n{command}",
   "server.computer.approve.readFile": "قراءة الملف {path}",
   "server.computer.approve.writeFile": "كتابة الملف {path}:\n\n{text}",
@@ -1123,8 +1166,54 @@ export const messages = {
   "server.computer.approve.computerUse": "استخدام الماوس ولوحة المفاتيح وشاشة هذا الكمبيوتر: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "رفض",
   "server.computer.approve.allow": "سماح",
-  "server.computer.approve.always": "السماح دائمًا لهذا الوكيل",
+  "server.computer.approve.always": "السماح لهذا الوكيل حتى توقف المشاركة",
   "server.settings.computerName": "اسم الكمبيوتر",
   "server.settings.computerNameDescription":
     "يستخدم الوكلاء هذا الاسم لهذا الكمبيوتر. ترى كل الخوادم التي تشاركه معها الاسم نفسه. اتركه فارغًا لاستخدام اسم النظام.",
+  "server.install.sshAddress": "عنوان SSH",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint": "يثبّت OpenBot نفسه على خادم Linux بمفتاح SSH الخاص بك. أو شغّل هذا الأمر هناك:",
+  "server.install.sshInstall": "تثبيت عبر SSH",
+  "server.install.sshFailed": "تعذّر على OpenBot تثبيت نفسه عبر SSH.",
+  "server.install.sshChecking": "فحص الخادم…",
+  "server.install.sshInstalling": "تثبيت OpenBot…",
+  "server.install.sshWaiting": "في انتظار اتصال الخادم…",
+  "server.install.sshConnecting": "الاتصال عبر SSH…",
+  "server.settings.runnerSshConnected": "متصل بـ {address}",
+  "server.settings.runnerSshConnecting": "الاتصال بـ {address}…",
+  "server.settings.runnerSshConnect": "اتصال",
+  "server.settings.sharingTitle": "المشاركة",
+  "server.settings.sharingDescription": "شغّل الوكلاء على أجهزتك الأخرى.",
+  "server.settings.sharingExperimental": "تشغيل الوكلاء على كمبيوتر آخر ميزة تجريبية. قد تتغير، وقد تفشل بعض أجزائها.",
+  "server.settings.sharingAddComputer": "إضافة كمبيوتر",
+  "server.settings.sharingHosts": "من إعدادات SSH لديك",
+  "server.settings.sharingComputers": "أجهزتك",
+  "server.settings.sharingHost": "عنوان IP أو اسم SSH",
+  "server.settings.sharingPort": "المنفذ",
+  "server.settings.sharingUser": "اسم المستخدم",
+  "server.settings.sharingSshHint": "يسجّل OpenBot الدخول بمفتاح SSH الخاص بك ويبحث عن OpenBot هناك.",
+  "server.settings.sharingAdded": "تم الاتصال بـ {name}.",
+  "server.settings.sharingFailed": "تعذّر على OpenBot الاتصال عبر SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot غير مثبّت على {address}.",
+  "server.settings.sharingInstall": "تثبيت OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot موجود على {address}، لكنه غير مسجّل الدخول إلى حسابك.",
+  "server.settings.sharingSignIn": "تسجيل الدخول",
+  "server.settings.sharingEditComputer": "تعديل {name}",
+  "server.settings.sharingIconOption": "الأيقونة {number}",
+  "server.settings.sharingLookFailed": "تعذّر حفظ الكمبيوتر.",
+  "server.settings.sharingUnknownHost":
+    "هذا أول اتصال بـ {address}. مفتاح SSH الخاص به هو {fingerprint}. تابع فقط إذا كان هذا جهازك.",
+  "server.settings.sharingChangedHost":
+    "مفتاح SSH الخاص بـ {address} ليس المفتاح الذي يتذكره هذا الكمبيوتر. هذا طبيعي بعد إعادة التثبيت. إذا لم تُعد تثبيته فلا تتابع. المفتاح الجديد هو {fingerprint}.",
+  "server.settings.sharingTrust": "الوثوق والاتصال",
+  "server.settings.sharingFromAccount": "من حسابك",
+  "server.settings.sharingRemoveTitle": "هل تريد إزالة {name}؟",
+  "server.settings.sharingRemoveDescription":
+    "ستستخدم الوكلاء التي تعمل هناك هذا الكمبيوتر من جديد. تبقى الملفات التي نسخها OpenBot على {name}. يمكنك إضافته مرة أخرى.",
+  "server.settings.sharingOverSsh": "متصل عبر SSH",
+  "server.settings.sharingDirect": "اتصال مباشر",
+  "server.settings.sharingRelayed": "متصل عبر مرحّل OpenBot",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "مباشر",
+  "server.settings.sharingMapRelay": "مرحّل",
 } as const satisfies PartialTranslation<typeof source>;

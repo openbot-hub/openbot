@@ -90,6 +90,8 @@ export const messages = {
     "Il modello dell'agente selezionato «{model}» non è disponibile: {provider} non lo elenca. Usa uno di questi valori che {provider} elenca per questo modello: {models}.",
   "error.agent.modelProviderMismatch": "Il modello scelto non è di quel provider.",
   "error.agent.modelNotListed": "Il modello “{model}” non è disponibile. Modelli disponibili: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Account connessi che possono eseguirlo: {accounts}. Per usarne uno, chiama di nuovo start_task con il suo provider e il suo providerAccountId.",
   "error.agent.modelEndpointLoading": "Il modello “{model}” non è ancora disponibile. {reason} Poi riprova.",
   "error.agent.endpointLoading":
     "{runner} legge l’ultima modifica di questo endpoint quando finisce l’attività in corso.",
@@ -121,11 +123,17 @@ export const messages = {
     "Attendi che il turno attivo e la coda finiscano prima di iniziare una nuova chat.",
   "error.agent.stopBeforeClearContext":
     "L'agente sta lavorando o ci sono messaggi in attesa nella sua coda. Ferma l'agente e rimuovi i messaggi in attesa, oppure attendi che finisca. Poi inizia una nuova chat.",
+  "error.agent.compactWhileWorking":
+    "L'agente sta lavorando. Per compattare il contesto, attendi che finisca o fermalo.",
+  "error.agent.stopBeforeCompactContext":
+    "L'agente sta lavorando o compattando il suo contesto, o ci sono messaggi in attesa nella sua coda. Ferma l'agente e rimuovi i messaggi in attesa, oppure attendi che finisca. Poi compatta il contesto.",
   "error.agent.waitBeforeCompactContext":
     "Attendi la fine del turno attivo e della coda prima di compattare il contesto.",
   "error.agent.waitBeforeDeleteHistory":
     "Aspetta che il turno attivo e la coda finiscano prima di eliminare la cronologia.",
   "error.agent.compactContextUnavailable": "Questo agente non può compattare il suo contesto ora.",
+  "error.agent.compactProviderUnavailable":
+    "Il provider di questo agente non funziona ora. Aggiorna i provider, poi compatta di nuovo il contesto.",
   "error.agent.unknown": "Agente non riconosciuto: {id}",
   "error.agent.onlyUserWidensSettings":
     "Solo l’utente può dare a un agente l’Accesso completo o attivare il Controllo del computer. Chiedi all’utente di cambiarlo nelle impostazioni dell’agente.",
@@ -166,6 +174,8 @@ export const messages = {
     "La connessione si è interrotta mentre l'agente compattava il contesto, quindi l’attività si è fermata. Controlla la connessione a internet, poi invia un messaggio per continuare.",
   "error.agent.compactionConnectionLostAddress":
     "La connessione si è interrotta mentre l'agente compattava il contesto, quindi l’attività si è fermata. Controlla la connessione a internet e che {variable}, in Variabili nelle impostazioni di {provider}, sia l’indirizzo API del servizio di modelli (spesso finisce in /v1). Poi invia un messaggio.",
+  "error.agent.offlineRunsAgain":
+    "{provider} non ha potuto rispondere perché questo computer non ha una connessione a internet. Il messaggio riparte quando la connessione torna.",
   "error.agent.compactionLoopStopped":
     "{provider} ha compattato il contesto più e più volte, e ogni volta è rimasto troppo pieno per continuare, quindi OpenBot ha fermato questo turno. Scegli un modello con una finestra di contesto più grande. Se tu o l'agente avete cambiato quando {provider} compatta, annulla la modifica.",
   "error.agent.compactionLoopFreshSession":
@@ -261,6 +271,7 @@ export const messages = {
     "{detail}\n\nNessun modello di riserva è subentrato: al momento nessuno è disponibile. Controlla Modelli di riserva nelle impostazioni dell'agente.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",
   "error.agent.localScriptsOff": "Questo agente non consente script locali.",
+  "error.agent.localScriptsViewOnly": "Questo agente consente agli script locali solo di vedere nome, avatar e stato.",
   "error.agent.localScriptsRateLimited":
     "Nell’ultima ora gli script locali hanno inviato a questo agente {limit} messaggi o richieste di routine. Riprova più tardi.",
   "error.agent.automationOff": "Questo agente non permette agli script locali di avviare le sue routine.",
@@ -319,6 +330,8 @@ export const messages = {
     "L'area non è dentro un solo schermo. Usa punti del desktop entro i limiti di uno schermo indicato da list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot non ha il permesso Registrazione schermo. Chiedi all'utente di aprire Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio di sistema, attivare OpenBot, poi uscire e riaprire OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "In Impostazioni di Sistema, consenti a OpenBot di registrare lo schermo. Poi esci da OpenBot e riaprilo.",
   "error.agent.screenCaptureListPermission":
     "OpenBot non ha ancora il permesso Registrazione schermo, quindi non può elencare le finestre. Per catturare uno schermo, chiama capture_screen con target screen. L'utente approva prima la cattura, poi macOS può chiedergli il permesso.",
   "error.agent.screenCaptureEmptyWindows":
@@ -336,4 +349,9 @@ export const messages = {
   "error.agent.retryWorksAgain": "L’agente ha ripreso a lavorare. Il messaggio non è stato inviato di nuovo.",
   "error.agent.retryModelUnavailable": "Questo modello ora non è disponibile per questo agente.",
   "error.agent.memorySourceAccount": "Prima accedi all'app di memoria per questo agente.",
+  "error.agent.subagentTimedOut": "Il subagente è andato in timeout.",
+  "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
+  "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
+  "error.agent.subagentFailed": "Il subagente non è riuscito.",
+  "error.agent.subagentNoAnswer": "Il subagente è terminato senza risposta. Potrebbe aver già svolto parte del lavoro.",
 } as const satisfies PartialTranslation<typeof source>;

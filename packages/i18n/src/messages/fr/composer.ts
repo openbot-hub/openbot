@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Vous modifiez un message en attente. Enregistrez ou annulez la modification pour permettre son exécution.",
   "composer.queueEdit.cancel": "Annuler",
+  "composer.queueEdit.discardBody":
+    "Vous modifiez un autre message en attente. Vos modifications non enregistrées de ce message seront perdues.",
   "composer.feedbackFix.body":
     "Correction du rapport #{number}. Envoyez la demande, ou annulez pour garder le rapport tel quel.",
   "composer.feedbackFix.cancel": "Annuler",
@@ -88,13 +90,18 @@ export const messages = {
   "composer.voice.starting": "Démarrage de l’enregistrement vocal",
   "composer.voice.requesting": "Demande d’accès au microphone",
   "composer.voice.transcribing": "Transcription de la demande vocale",
+  "composer.voice.transcribingPlaceholder": "Transcription de l’enregistrement…",
+  "composer.voice.textAfterStop": "Le texte s’affiche ici quand vous arrêtez l’enregistrement.",
   "composer.voice.start": "Créer une demande à la voix",
   "composer.voice.blocked":
     "L’accès au microphone est bloqué. Autorisez OpenBot à utiliser le microphone dans les réglages du système.",
-  "composer.voice.noMicrophone": "Aucun microphone n’est disponible.",
+  "composer.voice.noMicrophone":
+    "OpenBot n’a trouvé aucun microphone. Branchez-en un et choisissez-le dans les réglages du son. S’il fonctionne dans d’autres apps, autorisez OpenBot dans votre logiciel de sécurité, puis réessayez.",
   "composer.voice.startFailed": "OpenBot n’a pas pu démarrer l’enregistrement vocal.",
   "composer.voice.microphoneUnavailable":
     "OpenBot n’a pas pu ouvrir le microphone. Fermez les autres apps qui l’utilisent, vérifiez qu’il est branché et autorisé dans les réglages du système, puis réessayez.",
+  "composer.voice.microphoneDidNotStart":
+    "Le microphone n’a pas démarré. Fermez les autres apps qui utilisent le microphone ou modifient le son de cet ordinateur, puis réessayez.",
   "composer.voice.transcribeFailed": "OpenBot n’a pas pu transcrire cet enregistrement.",
   "composer.reply.toYou": "Réponse à votre message",
   "composer.reply.toAgent": "Réponse à l’agent",
@@ -141,8 +148,17 @@ export const messages = {
   "composer.voice.stopped.microphone": "Le micro s’est arrêté.",
   "composer.voice.stopped.left": "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez.",
   "composer.voice.languageNotice":
-    "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, choisissez votre langue. La dictée utilise alors un modèle plus grand ({size}), et le texte s’affiche après l’arrêt.",
+    "La dictée installe l’anglais et votre langue choisie par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.liveLanguageNotice":
+    "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
+  "composer.voice.gptLiveNotice":
+    "Cette conversation vocale utilise la voix de cet ordinateur. La voix en direct GPT peut vous parler en temps réel avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont alors envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "La voix en direct GPT est désactivée. Elle vous parle en temps réel avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Utiliser la voix en direct GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "La voix en direct GPT est activée. Elle démarre lors de votre prochaine conversation vocale.",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
   "composer.send.message": "Envoyer le message",
@@ -176,8 +192,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.notUnderstood": "Pardon, je n’ai pas compris. Répétez, s’il vous plaît.",
   "composer.voice.otherLanguageOffer":
-    "La dictée connaît 25 langues européennes, comme l’anglais. Si vous avez parlé une autre langue, sélectionnez-la. La dictée utilise alors un modèle plus grand ({size}).",
+    "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",
@@ -197,6 +214,7 @@ export const messages = {
   "composer.error.changeModel": "Impossible de changer de modèle. Réessayez.",
   "composer.error.changeEffort": "Impossible de changer le niveau d’effort. Réessayez.",
   "composer.error.changeFastMode": "Impossible de changer le mode rapide. Réessayez.",
+  "composer.error.changeDaybreak": "Impossible de changer Daybreak. Réessayez.",
   "composer.fastMode.confirmTitle": "Activer le mode rapide ?",
   "composer.fastMode.confirmDescription":
     "Claude répond plus vite, mais chaque token coûte plus cher. Avec un abonnement Claude, le mode rapide utilise toujours des crédits d’utilisation, même s’il reste de l’utilisation dans votre forfait.",
@@ -242,6 +260,15 @@ export const messages = {
   "composer.picker.section.tabs": "Onglets du navigateur",
   "composer.picker.section.threads": "Fils",
   "composer.picker.section.messages": "Dans les messages",
+  "composer.runner.label": "S’exécute sur",
+  "composer.runner.menu": "Ordinateur de cette discussion",
+  "composer.runner.copying": "Copie des fichiers {done}/{total}",
+  "composer.runner.offline": "Hors ligne",
+  "composer.runner.update": "Mise à jour requise",
+  "composer.runner.off": "Pas un runner",
+  "composer.runner.noProvider": "Aucun fournisseur d’IA",
+  "composer.runner.removed": "Ordinateur supprimé",
+  "composer.runner.changeFailed": "Impossible de changer d’ordinateur.",
   "composer.token.tab": "Onglet du navigateur {name}",
   "composer.token.thread": "Fil {name}",
   "composer.token.unavailableTab": "Onglet du navigateur fermé {name}",

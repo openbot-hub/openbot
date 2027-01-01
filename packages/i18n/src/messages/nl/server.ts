@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Gekoppelde apps van agenten gebruiken",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Waar de app draait",
   "server.mcp.placeLocal": "Op de computer van deze server",
   "server.mcp.placeLocalHint": "Gebruikt een lokaal adres. Andere computers kunnen geen verbinding maken.",
@@ -113,6 +115,10 @@ export const messages = {
   "server.add.billing.monthly": "Maandelijks",
   "server.add.billing.yearly": "Jaarlijks",
   "server.add.billing.save": "Bespaar {percent}%",
+  "server.add.license.minimum": {
+    one: "Er is nu {count} licentie toegewezen, dus je kunt niet minder kiezen.",
+    other: "Er zijn nu {count} licenties toegewezen, dus je kunt niet minder kiezen.",
+  },
   "server.add.billedMonthly": "Maandelijks gefactureerd",
   "server.add.billedYearly": "{price} jaarlijks gefactureerd",
   "server.add.yearlySaving": "Bespaar {amount}",
@@ -139,6 +145,8 @@ export const messages = {
     "OpenBot stopt de server en verplaatst de agents, chats en bestanden ervan naar de prullenbak.",
   "server.local.deleteDefaultDescription":
     "OpenBot start opnieuw op. Na 30 dagen verplaatst OpenBot de database, chats en agentmappen naar de prullenbak van het systeem. Gedeelde bestanden, downloads en andere servers blijven staan.",
+  "server.local.deleteSharedDescription":
+    "OpenBot start opnieuw op en verwijdert deze server uit je account. Een ander account op deze computer gebruikt de server nog, dus de agents, chats en bestanden blijven op deze computer staan.",
   "server.local.pairingHost": "Mobile Connect gebruikt {name}.",
   "server.local.pairingUnavailable":
     "Selecteer een eigen server om een telefoon te koppelen of meld je aan op je telefoon.",
@@ -147,6 +155,10 @@ export const messages = {
   "server.local.restore": "Server herstellen",
   "server.local.restoreDescription":
     "OpenBot herstelt de lokale bestanden en start opnieuw op. Mogelijk moet je leden opnieuw uitnodigen.",
+  "server.local.leftDescription":
+    "Een ander account op deze computer gebruikt de agents, chats en bestanden van deze server nog. Je kunt de server weer aan je account toevoegen.",
+  "server.local.rejoinDescription":
+    "OpenBot toont deze server weer in je account en start opnieuw op. Mogelijk moet je leden opnieuw uitnodigen.",
   "server.local.discard": "Naar prullenbak",
   "server.local.discardDescription":
     "OpenBot verplaatst de bestanden nu naar de prullenbak van het systeem. Je kunt deze server daarna niet meer herstellen in OpenBot.",
@@ -230,14 +242,13 @@ export const messages = {
   "server.hosted.tryAgain": "Probeer opnieuw",
   "server.role.admin": "Beheerder",
   "server.role.member": "Lid",
-  "server.mute.for15Minutes": "15 minuten",
-  "server.mute.for1Hour": "1 uur",
-  "server.mute.for3Hours": "3 uur",
-  "server.mute.for8Hours": "8 uur",
-  "server.mute.for24Hours": "24 uur",
-  "server.mute.untilTurnedOn": "Tot ik het weer aanzet",
-  "server.mute.muted": "Gedempt",
-  "server.mute.mutedUntil": "Gedempt tot {time}",
+  "server.pause.pause": "Pauzeren",
+  "server.pause.for1Hour": "1 uur pauzeren",
+  "server.pause.untilTomorrow": "Tot morgen pauzeren",
+  "server.pause.resume": "Hervatten",
+  "server.pause.resumeNow": "Nu hervatten",
+  "server.pause.paused": "Gepauzeerd",
+  "server.pause.pausedUntil": "Gepauzeerd tot {time}",
   "server.notificationLevel.all": "Alle activiteit",
   "server.notificationLevel.needsMe": "Alleen als het mij nodig heeft",
   "server.notificationLevel.nothing": "Niets",
@@ -264,8 +275,6 @@ export const messages = {
   "server.rail.thisComputer": "op deze computer",
   "server.rail.notificationsMuted": "meldingen gedempt",
   "server.rail.actions": "Serveracties",
-  "server.rail.unmute": "Server niet meer dempen",
-  "server.rail.mute": "Server dempen",
   "server.rail.notificationSettings": "Meldingsinstellingen",
   "server.rail.settings": "Serverinstellingen",
   "server.rail.remove": "Server verwijderen",
@@ -498,7 +507,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "Geen limiet",
   "server.settings.turnLimitsLoadFailed": "Kan de threadlimieten van deze server niet laden.",
   "server.settings.agentTaskLimit": "Parallelle threads per agent",
-  "server.settings.agentTaskLimitDescription": "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien.",
+  "server.settings.agentTaskLimitDescription":
+    "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien. Boven 8 kan een agent ook zelf meer threads starten.",
   "server.settings.agentTaskLimitDefault": "Standaard ({count})",
   "server.settings.agentLimit": "Agents op deze server",
   "server.settings.agentLimitDescription": {
@@ -688,6 +698,21 @@ export const messages = {
   "server.invite.description":
     "Eenmalige uitnodigingen verlopen na 24 uur. Een permanente link verloopt nooit en werkt voor iedereen die hem heeft.",
   "server.invite.method": "Uitnodigingsmethode",
+  "server.organization.owner": "Deze server hoort bij {name}",
+  "server.organization.access": "Alleen personen met een licentie kunnen deelnemen.",
+  "server.organization.inviteDescription":
+    "Eenmalige uitnodigingen verlopen na 24 uur. Een permanente link verloopt nooit.",
+  "server.organization.emailHint":
+    "Alleen de eigenaar of een beheerder van de organisatie kan een persoon zonder licentie uitnodigen. Die krijgt een vrije licentie.",
+  "server.organization.linkHint":
+    "Met een link kunnen alleen personen deelnemen die al een licentie hebben. Nodig iemand per e-mail uit om die persoon een licentie te geven.",
+  "server.organization.guest": "Gast",
+  "server.organization.guestLicense": "Licentie van een andere organisatie",
+  "server.organization.noLicense": "Geen licentie",
+  "server.organization.unlicensed":
+    "Personen zonder licentie houden hun toegang. Geef ze een licentie bij de facturering in de instellingen.",
+  "server.organization.unlicensedAdmin":
+    "Personen zonder licentie houden hun toegang. Een beheerder van de organisatie kan ze een licentie geven.",
   "server.invite.email": "E-mail",
   "server.invite.link": "Uitnodigingslink",
   "server.invite.permaLink": "Vaste link",
@@ -715,13 +740,16 @@ export const messages = {
     other:
       "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
   },
+  "server.invite.fullLicense": {
+    one: "Deze server heeft het maximum van {count} lid. Neem meer licenties in Instellingen > Facturering om meer mensen uit te nodigen. Je server kan dan één persoon per licentie hebben.",
+    other:
+      "Deze server heeft het maximum van {count} leden. Neem meer licenties in Instellingen > Facturering om meer mensen uit te nodigen. Je server kan dan één persoon per licentie hebben.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
     other:
       "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
   },
-  "server.invite.planFullLicense":
-    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",
@@ -980,8 +1008,12 @@ export const messages = {
   "server.settings.computerAccess": "Deze computer delen met agents",
   "server.settings.computerAccessDescription":
     "Agents op deze server kunnen dan opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen en screenshots maken op deze computer als je dat vraagt. Alleen je eigen berichten kunnen dit gebruiken, en alleen zolang OpenBot hier open is.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Agents op deze server kunnen dan opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen en screenshots maken op deze computer als je dat vraagt. De agents die je hieronder toestaat, kunnen hem ook zonder jouw bericht gebruiken. Dit werkt alleen zolang OpenBot hier open is.",
   "server.settings.computerAccessComputerUseDescription":
     "Agents op deze server kunnen dan op deze computer opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen, schermafbeeldingen maken en je apps met muis en toetsenbord bedienen via Computer Use, als je dat vraagt. Alleen je eigen berichten kunnen dit gebruiken, en alleen zolang OpenBot hier open is.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Agents op deze server kunnen dan op deze computer opdrachten uitvoeren, bestanden lezen en schrijven, pagina's openen, schermafbeeldingen maken en je apps met muis en toetsenbord bedienen via Computer Use, als je dat vraagt. De agents die je hieronder toestaat, kunnen hem ook zonder jouw bericht gebruiken. Dit werkt alleen zolang OpenBot hier open is.",
   "server.settings.computerAccessMode": "Goedkeuring",
   "server.settings.computerAccessAsk": "Elke keer vragen",
   "server.settings.computerAccessFull": "Volledige toegang",
@@ -989,9 +1021,19 @@ export const messages = {
     "OpenBot vraagt het je voor elke actie. Je kunt een agent altijd toestaan tot je het delen uitzet of OpenBot afsluit.",
   "server.settings.computerAccessFullDescription":
     "Agents voeren acties uit zonder te vragen. Gebruik dit alleen op een server die je vertrouwt: wie die server beheert, kan dan ook deze computer besturen.",
+  "server.settings.computerUnattended": "Gebruiken zonder mijn bericht",
+  "server.settings.computerUnattendedNone": "Geen agents",
+  "server.settings.computerUnattendedChosen": "Gekozen agents",
+  "server.settings.computerUnattendedNoneDescription": "Agents gebruiken deze computer alleen als je ze zelf schrijft.",
+  "server.settings.computerUnattendedOnDescription":
+    "Deze agents kunnen deze computer ook gebruiken in routines, in kanalen en als een andere agent erom vraagt. Iedereen die ze werk kan geven, kan deze computer via hen gebruiken, en kanaalleden kunnen de resultaten lezen. Werk dat begint met een e-mail, een webhook of een externe chat blijft geblokkeerd.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot vraagt het je nog steeds voor elke actie. Zet Goedkeuring op Volledige toegang voor werk terwijl je weg bent.",
   "server.settings.computerAccessLoadFailed": "Kan de instelling voor het delen van de computer niet laden.",
   "server.computer.approve.title": "Agent wil deze computer gebruiken",
   "server.computer.approve.message": "{agent} op {server} wil dit doen op je computer:",
+  "server.computer.approve.messageUnattended":
+    "{agent} op {server} wil dit doen op je computer. Dit werk is niet begonnen met een bericht van jou:",
   "server.computer.approve.run": "Voer een opdracht uit in {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Lees het bestand {path}",
   "server.computer.approve.writeFile": "Schrijf het bestand {path}:\n\n{text}",
@@ -1004,8 +1046,56 @@ export const messages = {
     "Gebruik de muis, het toetsenbord en het scherm van deze computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Weigeren",
   "server.computer.approve.allow": "Toestaan",
-  "server.computer.approve.always": "Deze agent altijd toestaan",
+  "server.computer.approve.always": "Deze agent toestaan tot je het delen uitzet",
   "server.settings.computerName": "Computernaam",
   "server.settings.computerNameDescription":
     "Agents gebruiken deze naam voor deze computer. Alle servers waarmee je hem deelt, zien dezelfde naam. Laat het leeg om de systeemnaam te gebruiken.",
+  "server.install.sshAddress": "SSH-adres",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot installeert zichzelf op een Linux-server met je SSH-sleutel. Of voer daar deze opdracht uit:",
+  "server.install.sshInstall": "Installeren via SSH",
+  "server.install.sshFailed": "OpenBot kon zichzelf niet via SSH installeren.",
+  "server.install.sshChecking": "Server controleren…",
+  "server.install.sshInstalling": "OpenBot installeren…",
+  "server.install.sshWaiting": "Wachten tot de server verbinding maakt…",
+  "server.install.sshConnecting": "Verbinden via SSH…",
+  "server.settings.runnerSshConnected": "Verbonden met {address}",
+  "server.settings.runnerSshConnecting": "Verbinden met {address}…",
+  "server.settings.runnerSshConnect": "Verbinden",
+  "server.settings.sharingTitle": "Delen",
+  "server.settings.sharingDescription": "Voer agents uit op je andere computers.",
+  "server.settings.sharingExperimental":
+    "Agents uitvoeren op een andere computer is een experimentele functie. De functie kan veranderen en delen ervan kunnen mislukken.",
+  "server.settings.sharingAddComputer": "Computer toevoegen",
+  "server.settings.sharingHosts": "Uit je SSH-instellingen",
+  "server.settings.sharingComputers": "Je computers",
+  "server.settings.sharingHost": "IP-adres of SSH-naam",
+  "server.settings.sharingPort": "Poort",
+  "server.settings.sharingUser": "Gebruikersnaam",
+  "server.settings.sharingSshHint": "OpenBot meldt zich aan met je SSH-sleutel en zoekt daar naar OpenBot.",
+  "server.settings.sharingAdded": "{name} is verbonden.",
+  "server.settings.sharingFailed": "OpenBot kon geen verbinding maken via SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot is niet geïnstalleerd op {address}.",
+  "server.settings.sharingInstall": "OpenBot installeren",
+  "server.settings.sharingSignedOut": "OpenBot staat op {address}, maar is niet aangemeld bij je account.",
+  "server.settings.sharingSignIn": "Aanmelden",
+  "server.settings.sharingEditComputer": "{name} bewerken",
+  "server.settings.sharingIconOption": "Pictogram {number}",
+  "server.settings.sharingLookFailed": "De computer kon niet worden opgeslagen.",
+  "server.settings.sharingUnknownHost":
+    "Dit is de eerste verbinding met {address}. De SSH-sleutel is {fingerprint}. Ga alleen verder als dit jouw computer is.",
+  "server.settings.sharingChangedHost":
+    "De SSH-sleutel van {address} is niet de sleutel die deze computer kent. Dat is normaal na een nieuwe installatie. Heb je hem niet opnieuw geïnstalleerd, ga dan niet verder. De nieuwe sleutel is {fingerprint}.",
+  "server.settings.sharingTrust": "Vertrouwen en verbinden",
+  "server.settings.sharingFromAccount": "Uit je account",
+  "server.settings.sharingRemoveTitle": "{name} verwijderen?",
+  "server.settings.sharingRemoveDescription":
+    "Agents die daar draaien, gebruiken deze computer weer. De bestanden die OpenBot heeft gekopieerd, blijven op {name}. Je kunt hem opnieuw toevoegen.",
+  "server.settings.sharingOverSsh": "Verbonden via SSH",
+  "server.settings.sharingDirect": "Directe verbinding",
+  "server.settings.sharingRelayed": "Verbonden via het OpenBot-relay",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Direct",
+  "server.settings.sharingMapRelay": "Relay",
 } as const satisfies PartialTranslation<typeof source>;

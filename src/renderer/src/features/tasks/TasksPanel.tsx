@@ -10,7 +10,7 @@ import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import { remoteAgentError } from "../agents/agent-error-text";
+import { agentErrorForServer } from "../agents/agent-error-text";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { createAttachmentDownloads } from "../conversation/attachment-downloads";
@@ -39,8 +39,9 @@ interface TasksPanelProps {
 }
 
 export function TasksPanel(props: TasksPanelProps) {
-  const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines } = useTurns();
+  const { agentList, allProfiles } = useAgents();
+  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines, wholeApproval } =
+    useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -81,9 +82,11 @@ export function TasksPanel(props: TasksPanelProps) {
     <TasksView
       {...props}
       source={desktopTasksSource()}
-      failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
+      failureText={(text) => (props.serverId === LOCAL_SERVER_ID ? text : agentErrorForServer(text, server()))}
       agents={agentList()}
+      namedAgents={allProfiles()}
       mediaApproval={mediaApproval}
+      wholeApproval={wholeApproval}
       voice={createTasksVoice}
       onOpenLink={(url) => void appPort().openUrl(url)}
       onAttachmentAction={attachmentFiles.open}

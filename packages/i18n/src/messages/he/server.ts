@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "שימוש באפליקציות המחוברות של הסוכנים",
+  "server.mcp.appsShort": "אפליקציות",
   "server.mcp.place": "היכן האפליקציה פועלת",
   "server.mcp.placeLocal": "במחשב של השרת הזה",
   "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",
@@ -113,9 +115,9 @@ export const messages = {
   "server.add.use.work": "עבודה",
   "server.add.license.people": "אנשים בעבודה",
   "server.add.license.minimum": {
-    one: "אדם אחד משתמש בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
-    two: "שני אנשים משתמשים בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
-    other: "{count} אנשים משתמשים בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
+    one: "כרגע מוקצה רישיון אחד ({count}), ולכן אי אפשר לבחור פחות.",
+    two: "כרגע מוקצים {count} רישיונות, ולכן אי אפשר לבחור פחות.",
+    other: "כרגע מוקצים {count} רישיונות, ולכן אי אפשר לבחור פחות.",
   },
   "server.add.license.bundle": "חבילה −{percent}%",
   "server.add.license.included": "כולל {license}",
@@ -142,6 +144,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot עוצר את השרת ומעביר את הסוכנים, הצ'אטים והקבצים שלו לפח.",
   "server.local.deleteDefaultDescription":
     "OpenBot יופעל מחדש. מסד הנתונים, הצ׳אטים ותיקיות הסוכנים יישמרו למשך 30 יום ואז יועברו לסל המיחזור של המערכת. קבצים משותפים, הורדות ושרתים אחרים יישארו במקומם.",
+  "server.local.deleteSharedDescription":
+    "OpenBot יופעל מחדש ויסיר את השרת הזה מהחשבון שלך. חשבון אחר במחשב הזה עדיין משתמש בו, ולכן הסוכנים, הצ׳אטים והקבצים יישארו במחשב הזה.",
   "server.local.pairingHost": "Mobile Connect משתמש בשרת {name}.",
   "server.local.pairingUnavailable": "כדי לצמד טלפון, יש לבחור שרת בבעלותך או להיכנס לחשבון בטלפון.",
   "server.local.deletedDefault": "שרת מקומי שנמחק",
@@ -149,6 +153,10 @@ export const messages = {
   "server.local.restore": "שחזור השרת",
   "server.local.restoreDescription":
     "OpenBot ישחזר את הקבצים המקומיים ויופעל מחדש. ייתכן שיהיה צורך להזמין את החברים שוב.",
+  "server.local.leftDescription":
+    "חשבון אחר במחשב הזה עדיין משתמש בסוכנים, בצ׳אטים ובקבצים של השרת הזה. אפשר להוסיף את השרת לחשבון שלך שוב.",
+  "server.local.rejoinDescription":
+    "OpenBot יציג שוב את השרת הזה בחשבון שלך ויופעל מחדש. ייתכן שיהיה צורך להזמין את החברים שוב.",
   "server.local.discard": "העברה לסל המיחזור",
   "server.local.discardDescription":
     "OpenBot יעביר את הקבצים לסל המיחזור של המערכת כעת. לאחר מכן לא יהיה אפשר לשחזר שרת זה ב־OpenBot.",
@@ -232,14 +240,13 @@ export const messages = {
   "server.hosted.tryAgain": "ניסיון חוזר",
   "server.role.admin": "מנהל",
   "server.role.member": "חבר",
-  "server.mute.for15Minutes": "ל-15 דקות",
-  "server.mute.for1Hour": "לשעה",
-  "server.mute.for3Hours": "ל-3 שעות",
-  "server.mute.for8Hours": "ל-8 שעות",
-  "server.mute.for24Hours": "ל-24 שעות",
-  "server.mute.untilTurnedOn": "עד שאפעיל מחדש",
-  "server.mute.muted": "מושתק",
-  "server.mute.mutedUntil": "מושתק עד {time}",
+  "server.pause.pause": "השהיה",
+  "server.pause.for1Hour": "השהיה לשעה",
+  "server.pause.untilTomorrow": "השהיה עד מחר",
+  "server.pause.resume": "חידוש",
+  "server.pause.resumeNow": "חידוש עכשיו",
+  "server.pause.paused": "בהשהיה",
+  "server.pause.pausedUntil": "בהשהיה עד {time}",
   "server.notificationLevel.all": "כל הפעילות",
   "server.notificationLevel.needsMe": "רק כשצריכים אותי",
   "server.notificationLevel.nothing": "כלום",
@@ -265,8 +272,6 @@ export const messages = {
   "server.rail.thisComputer": "במחשב הזה",
   "server.rail.notificationsMuted": "ההתראות מושתקות",
   "server.rail.actions": "פעולות שרת",
-  "server.rail.unmute": "ביטול השתקת השרת",
-  "server.rail.mute": "השתקת השרת",
   "server.rail.notificationSettings": "הגדרות התראות",
   "server.rail.settings": "הגדרות השרת",
   "server.rail.remove": "הסרת השרת",
@@ -527,7 +532,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות השרשורים של השרת הזה.",
   "server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "server.settings.agentLimit": "סוכנים בשרת הזה",
   "server.settings.agentLimitDescription": {
@@ -719,6 +725,17 @@ export const messages = {
   "server.invite.title": "הזמנת אנשים",
   "server.invite.description": "הזמנות חד-פעמיות פגות אחרי 24 שעות. קישור קבוע לעולם אינו פג ופועל לכל מי שיש לו אותו.",
   "server.invite.method": "שיטת הזמנה",
+  "server.organization.owner": "השרת הזה שייך ל־{name}",
+  "server.organization.access": "רק אנשים עם רישיון יכולים להצטרף.",
+  "server.organization.inviteDescription": "הזמנות חד־פעמיות פגות אחרי 24 שעות. קישור קבוע לא פג אף פעם.",
+  "server.organization.emailHint": "רק הבעלים או מנהל של הארגון יכול להזמין אדם ללא רישיון. הוא מקבל רישיון פנוי.",
+  "server.organization.linkHint":
+    "רק אנשים שכבר יש להם רישיון יכולים להצטרף באמצעות קישור. כדי לתת לאדם רישיון, יש להזמין אותו באימייל.",
+  "server.organization.guest": "אורח",
+  "server.organization.guestLicense": "רישיון מארגון אחר",
+  "server.organization.noLicense": "ללא רישיון",
+  "server.organization.unlicensed": "אנשים ללא רישיון שומרים על הגישה שלהם. אפשר לתת להם רישיון באזור החיוב בהגדרות.",
+  "server.organization.unlicensedAdmin": "אנשים ללא רישיון שומרים על הגישה שלהם. מנהל של הארגון יכול לתת להם רישיון.",
   "server.invite.email": "אימייל",
   "server.invite.link": "קישור הזמנה",
   "server.invite.permaLink": "קישור קבוע",
@@ -748,13 +765,18 @@ export const messages = {
     other:
       "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
   },
+  "server.invite.fullLicense": {
+    one: "בשרת הזה יש את המספר המרבי של חבר אחד. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+    two: "בשרת הזה יש את המספר המרבי של שני חברים. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+    other:
+      "בשרת הזה יש את המספר המרבי של {count} חברים. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+  },
   "server.invite.planFullAskOwner": {
     one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
     two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
     other:
       "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
   },
-  "server.invite.planFullLicense": "אין ברישיון שלך משתמש פנוי, ולכן אדם חדש גם מוסיף משתמש אחד לרישיון שלך.",
   "server.invite.qrLabel": "קוד QR של ההזמנה",
   "server.invite.qrDescription": "יש לסרוק את הקוד הזה ב-OpenBot Mobile כדי להצטרף לשרת הזה.",
   "server.invite.accepted": "ההזמנה התקבלה",
@@ -1007,8 +1029,12 @@ export const messages = {
   "server.settings.computerAccess": "שיתוף המחשב הזה עם סוכנים",
   "server.settings.computerAccessDescription":
     "כך סוכנים בשרת הזה יוכלו להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים ולצלם את המסך במחשב הזה כשמבקשים מהם. רק ההודעות שלך יכולות להשתמש בזה, ורק כל עוד OpenBot פתוח כאן.",
+  "server.settings.computerAccessUnattendedDescription":
+    "כך סוכנים בשרת הזה יוכלו להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים ולצלם את המסך במחשב הזה כשמבקשים מהם. סוכנים שמאשרים למטה יכולים להשתמש בו גם בלי הודעה ממך. זה עובד רק כל עוד OpenBot פתוח כאן.",
   "server.settings.computerAccessComputerUseDescription":
     "סוכנים בשרת הזה יוכלו אז להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים, לצלם מסך ולהשתמש באפליקציות שלך עם העכבר והמקלדת דרך Computer Use במחשב הזה כשתבקש מהם. רק ההודעות שלך יכולות להשתמש בזה, ורק כל עוד OpenBot פתוח כאן.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "סוכנים בשרת הזה יוכלו אז להריץ פקודות, לקרוא ולכתוב קבצים, לפתוח דפים, לצלם מסך ולהשתמש באפליקציות שלך עם העכבר והמקלדת דרך Computer Use במחשב הזה כשתבקש מהם. סוכנים שמאשרים למטה יכולים להשתמש בו גם בלי הודעה ממך. זה עובד רק כל עוד OpenBot פתוח כאן.",
   "server.settings.computerAccessMode": "אישור פעולות",
   "server.settings.computerAccessAsk": "לשאול בכל פעם",
   "server.settings.computerAccessFull": "גישה מלאה",
@@ -1016,9 +1042,19 @@ export const messages = {
     "OpenBot שואל לפני כל פעולה. אפשר לאשר סוכן תמיד עד לכיבוי השיתוף או ליציאה מ-OpenBot.",
   "server.settings.computerAccessFullDescription":
     "סוכנים מבצעים פעולות בלי לשאול. יש להשתמש בזה רק בשרת מהימן: מי ששולט בו יוכל לשלוט גם במחשב הזה.",
+  "server.settings.computerUnattended": "שימוש בלי הודעה ממני",
+  "server.settings.computerUnattendedNone": "אף סוכן",
+  "server.settings.computerUnattendedChosen": "סוכנים נבחרים",
+  "server.settings.computerUnattendedNoneDescription": "סוכנים משתמשים במחשב הזה רק כשכותבים להם ישירות מהחשבון שלך.",
+  "server.settings.computerUnattendedOnDescription":
+    "הסוכנים האלה יכולים להשתמש במחשב הזה גם בשגרות, בערוצים וכשסוכן אחר מבקש מהם. כל מי שיכול לתת להם עבודה יכול להשתמש דרכם במחשב הזה, וחברי הערוץ יכולים לקרוא את התוצאות. עבודה שמתחילה מאימייל, מ-webhook או מצ'אט חיצוני נשארת חסומה.",
+  "server.settings.computerUnattendedAskNote":
+    'OpenBot עדיין שואל לפני כל פעולה. כדי שסוכנים יעבדו גם בהיעדרך, יש להגדיר את «אישור פעולות» ל"גישה מלאה".',
   "server.settings.computerAccessLoadFailed": "לא ניתן לטעון את הגדרת שיתוף המחשב.",
   "server.computer.approve.title": "סוכן רוצה להשתמש במחשב הזה",
   "server.computer.approve.message": "{agent} בשרת {server} רוצה לבצע את הפעולה הזו במחשב שלך:",
+  "server.computer.approve.messageUnattended":
+    "{agent} בשרת {server} רוצה לבצע את הפעולה הזו במחשב שלך. העבודה הזו לא התחילה מהודעה שלך:",
   "server.computer.approve.run": "הרצת פקודה בתיקייה {folder}:\n\n{command}",
   "server.computer.approve.readFile": "קריאת הקובץ {path}",
   "server.computer.approve.writeFile": "כתיבת הקובץ {path}:\n\n{text}",
@@ -1030,8 +1066,55 @@ export const messages = {
   "server.computer.approve.computerUse": "שימוש בעכבר, במקלדת ובמסך של המחשב הזה: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "דחייה",
   "server.computer.approve.allow": "אישור",
-  "server.computer.approve.always": "אישור תמיד לסוכן הזה",
+  "server.computer.approve.always": "לאשר את הסוכן הזה עד לכיבוי השיתוף",
   "server.settings.computerName": "שם המחשב",
   "server.settings.computerNameDescription":
     "הסוכנים משתמשים בשם הזה עבור המחשב הזה. כל השרתים שמשתפים איתם את המחשב רואים את אותו השם. אפשר להשאיר ריק כדי להשתמש בשם המערכת.",
+  "server.install.sshAddress": "כתובת SSH",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint": "OpenBot מתקין את עצמו על שרת Linux עם מפתח ה-SSH שלך. אפשר גם להריץ שם את הפקודה הזו:",
+  "server.install.sshInstall": "התקנה דרך SSH",
+  "server.install.sshFailed": "OpenBot לא הצליח להתקין את עצמו דרך SSH.",
+  "server.install.sshChecking": "בודק את השרת…",
+  "server.install.sshInstalling": "מתקין את OpenBot…",
+  "server.install.sshWaiting": "ממתין לחיבור השרת…",
+  "server.install.sshConnecting": "מתחבר דרך SSH…",
+  "server.settings.runnerSshConnected": "מחובר אל {address}",
+  "server.settings.runnerSshConnecting": "מתחבר אל {address}…",
+  "server.settings.runnerSshConnect": "חיבור",
+  "server.settings.sharingTitle": "שיתוף",
+  "server.settings.sharingDescription": "הרץ סוכנים על המחשבים האחרים שלך.",
+  "server.settings.sharingExperimental":
+    "הרצת סוכנים על מחשב אחר היא תכונה ניסיונית. היא עשויה להשתנות, וחלקים ממנה עלולים להיכשל.",
+  "server.settings.sharingAddComputer": "הוספת מחשב",
+  "server.settings.sharingHosts": "מהגדרות ה-SSH שלך",
+  "server.settings.sharingComputers": "המחשבים שלך",
+  "server.settings.sharingHost": "כתובת IP או שם SSH",
+  "server.settings.sharingPort": "יציאה",
+  "server.settings.sharingUser": "שם משתמש",
+  "server.settings.sharingSshHint": "OpenBot נכנס עם מפתח ה-SSH שלך ומחפש שם את OpenBot.",
+  "server.settings.sharingAdded": "{name} מחובר.",
+  "server.settings.sharingFailed": "OpenBot לא הצליח להתחבר דרך SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot לא מותקן ב-{address}.",
+  "server.settings.sharingInstall": "התקנת OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot נמצא ב-{address}, אבל הוא לא מחובר לחשבון שלך.",
+  "server.settings.sharingSignIn": "כניסה",
+  "server.settings.sharingEditComputer": "עריכת {name}",
+  "server.settings.sharingIconOption": "סמל {number}",
+  "server.settings.sharingLookFailed": "לא ניתן היה לשמור את המחשב.",
+  "server.settings.sharingUnknownHost":
+    "זה החיבור הראשון אל {address}. מפתח ה-SSH שלו הוא {fingerprint}. יש להמשיך רק אם זה המחשב שלך.",
+  "server.settings.sharingChangedHost":
+    "מפתח ה-SSH של {address} אינו המפתח שהמחשב הזה זוכר. זה תקין אחרי התקנה מחדש. אם לא התקנת אותו מחדש, אין להמשיך. המפתח החדש הוא {fingerprint}.",
+  "server.settings.sharingTrust": "מתן אמון וחיבור",
+  "server.settings.sharingFromAccount": "מהחשבון שלך",
+  "server.settings.sharingRemoveTitle": "להסיר את {name}?",
+  "server.settings.sharingRemoveDescription":
+    "סוכנים שפועלים שם ישתמשו שוב במחשב הזה. הקבצים ש-OpenBot העתיק נשארים ב-{name}. אפשר להוסיף אותו שוב.",
+  "server.settings.sharingOverSsh": "מחובר דרך SSH",
+  "server.settings.sharingDirect": "חיבור ישיר",
+  "server.settings.sharingRelayed": "מחובר דרך הממסר של OpenBot",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "ישיר",
+  "server.settings.sharingMapRelay": "ממסר",
 } as const satisfies PartialTranslation<typeof source>;

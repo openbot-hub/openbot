@@ -115,6 +115,7 @@ export const messages = {
   "agentSettings.groups.brain": "頭脳",
   "agentSettings.groups.knows": "知識",
   "agentSettings.groups.does": "実行",
+  "agentSettings.groups.browser": "ブラウザー",
   "agentSettings.groups.rules": "ルール",
   "agentSettings.saveFailed": "エージェントの設定を保存できませんでした。",
   "agentSettings.voice.title": "声",
@@ -160,6 +161,7 @@ export const messages = {
   "agentSettings.avatar.style": "アバターのスタイル",
   "agentSettings.avatar.stylePlush": "ぬいぐるみ",
   "agentSettings.avatar.styleFlat": "フラット",
+  "agentSettings.avatar.styleGlow": "グロー",
   "agentSettings.avatar.shapes": "アバターの形",
   "agentSettings.avatar.shapeOption": "形 {number}",
   "agentSettings.avatar.eyes": "目",
@@ -266,6 +268,14 @@ export const messages = {
   "agentSettings.automation.title": "ローカルスクリプト",
   "agentSettings.automation.description":
     "ホスト上のスクリプトが、メッセージの送信、ルーティンの実行、質問への回答、承認の許可や拒否を行えるようにします",
+  "agentSettings.automation.levelOff": "オフ",
+  "agentSettings.automation.levelView": "表示のみ",
+  "agentSettings.automation.levelFull": "フル",
+  "agentSettings.automation.noteOff": "ローカルスクリプトはこのエージェントを表示も操作もできません。",
+  "agentSettings.automation.noteView":
+    "ローカルスクリプトはこのエージェントの名前、アバター、状態だけを読み取れます。メッセージ送信、ルーティン実行、承認はできません。",
+  "agentSettings.automation.noteFull":
+    "ローカルスクリプトは状態とアバターの読み取り、メッセージ送信、ルーティン実行、質問への回答、承認の許可・拒否ができます。",
   "agentSettings.agentNewChat.title": "エージェントが新しいチャットを開始",
   "agentSettings.agentNewChat.description":
     "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",
@@ -311,6 +321,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "http:// または https:// で始まるサーバーアドレスを入力してください。",
   "agentSettings.memorySource.bankInvalid": "メモリーバンク名はもっと短く入力してください。",
   "agentSettings.memorySource.readFailed": "メモリー設定を読み込めませんでした。",
+  "agentSettings.browserComputer.label": "自分のコンピュータ経由で閲覧",
+  "agentSettings.browserComputer.memberLabel": "メンバーのコンピュータ経由で閲覧",
+  "agentSettings.browserComputer.off":
+    "エージェントはサーバーから閲覧します。オンにすると、OpenBot を開いている間、このサーバーのすべてのエージェントがこのコンピュータのインターネット接続を使って閲覧します。",
+  "agentSettings.browserComputer.online":
+    "{computer}はオンラインです。このサーバーのすべてのエージェントがこのコンピュータ経由で閲覧します。",
+  "agentSettings.browserComputer.offline":
+    "{computer}はオフラインです。オンラインに戻るまで、エージェントはサーバーから閲覧します。",
+  "agentSettings.browserComputer.desktopOnly":
+    "エージェントはサーバーから閲覧します。自分のコンピュータを使うには、OpenBot のデスクトップアプリでオンにしてください。",
+  "agentSettings.browserComputer.ownProxy":
+    "このブラウザープロファイルには専用のプロキシ {proxy} があります。コンピュータは使用しません。",
+  "agentSettings.browserComputer.failed": "ブラウザーの接続を変更できませんでした。",
   "agentSettings.browserProfile.label": "ブラウザープロファイル",
   "agentSettings.browserProfile.shared": "共有",
   "agentSettings.browserProfile.agent": "このエージェントのみ",

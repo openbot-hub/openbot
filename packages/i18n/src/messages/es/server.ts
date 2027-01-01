@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Usar apps conectadas de los agentes",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Dónde se ejecuta la app",
   "server.mcp.placeLocal": "En el ordenador de este servidor",
   "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",
@@ -116,8 +118,9 @@ export const messages = {
   "server.add.use.work": "Trabajo",
   "server.add.license.people": "Personas en el trabajo",
   "server.add.license.minimum": {
-    one: "{count} persona ya usa tus servidores, así que no puedes elegir menos.",
-    other: "{count} personas ya usan tus servidores, así que no puedes elegir menos.",
+    one: "Ahora hay {count} licencia asignada, así que no puedes elegir menos.",
+    many: "Ahora hay {count} licencias asignadas, así que no puedes elegir menos.",
+    other: "Ahora hay {count} licencias asignadas, así que no puedes elegir menos.",
   },
   "server.add.license.bundle": "Paquete −{percent}%",
   "server.add.license.included": "Incluye: {license}",
@@ -148,6 +151,8 @@ export const messages = {
     "OpenBot detiene el servidor y mueve sus agentes, chats y archivos a la papelera.",
   "server.local.deleteDefaultDescription":
     "OpenBot se reinicia. Conserva la base de datos, los chats y las carpetas de los agentes durante 30 días y luego los mueve a la papelera del sistema. Los archivos compartidos, las descargas y los demás servidores se conservan.",
+  "server.local.deleteSharedDescription":
+    "OpenBot se reinicia y quita este servidor de tu cuenta. Otra cuenta de este ordenador todavía lo usa, así que los agentes, los chats y los archivos se conservan en este ordenador.",
   "server.local.pairingHost": "Mobile Connect usa {name}.",
   "server.local.pairingUnavailable":
     "Selecciona un servidor de tu propiedad para vincular un teléfono o inicia sesión en el teléfono.",
@@ -156,6 +161,10 @@ export const messages = {
   "server.local.restore": "Restaurar servidor",
   "server.local.restoreDescription":
     "OpenBot restaurará los archivos locales y se reiniciará. Quizás tengas que volver a invitar a los miembros.",
+  "server.local.leftDescription":
+    "Otra cuenta de este ordenador todavía usa los agentes, los chats y los archivos de este servidor. Puedes volver a añadir el servidor a tu cuenta.",
+  "server.local.rejoinDescription":
+    "OpenBot volverá a mostrar este servidor en tu cuenta y se reiniciará. Quizás tengas que volver a invitar a los miembros.",
   "server.local.discard": "Mover a la papelera",
   "server.local.discardDescription":
     "OpenBot moverá los archivos a la papelera del sistema ahora. Ya no podrás restaurar este servidor en OpenBot.",
@@ -221,14 +230,13 @@ export const messages = {
   "server.hosted.tryAgain": "Reintentar",
   "server.role.admin": "Administrador",
   "server.role.member": "Miembro",
-  "server.mute.for15Minutes": "Durante 15 minutos",
-  "server.mute.for1Hour": "Durante 1 hora",
-  "server.mute.for3Hours": "Durante 3 horas",
-  "server.mute.for8Hours": "Durante 8 horas",
-  "server.mute.for24Hours": "Durante 24 horas",
-  "server.mute.untilTurnedOn": "Hasta que lo vuelva a activar",
-  "server.mute.muted": "Silenciado",
-  "server.mute.mutedUntil": "Silenciado hasta {time}",
+  "server.pause.pause": "Pausar",
+  "server.pause.for1Hour": "Pausar 1 hora",
+  "server.pause.untilTomorrow": "Pausar hasta mañana",
+  "server.pause.resume": "Reanudar",
+  "server.pause.resumeNow": "Reanudar ahora",
+  "server.pause.paused": "En pausa",
+  "server.pause.pausedUntil": "En pausa hasta {time}",
   "server.notificationLevel.all": "Toda la actividad",
   "server.notificationLevel.needsMe": "Solo cuando me necesite",
   "server.notificationLevel.nothing": "Nada",
@@ -255,8 +263,6 @@ export const messages = {
   "server.rail.thisComputer": "en este equipo",
   "server.rail.notificationsMuted": "notificaciones silenciadas",
   "server.rail.actions": "Acciones del servidor",
-  "server.rail.unmute": "Dejar de silenciar",
-  "server.rail.mute": "Silenciar",
   "server.rail.notificationSettings": "Ajustes de notificaciones",
   "server.rail.settings": "Ajustes del servidor",
   "server.rail.remove": "Eliminar servidor",
@@ -487,7 +493,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de hilos de este servidor.",
   "server.settings.agentTaskLimit": "Hilos en paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio. Con más de 8, un agente también puede iniciar más hilos por su cuenta.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "server.settings.agentLimit": "Agentes en este servidor",
   "server.settings.agentLimitDescription": {
@@ -656,6 +662,21 @@ export const messages = {
   "server.invite.description":
     "Las invitaciones de un solo uso caducan después de 24 horas. Un enlace permanente nunca caduca y funciona para cualquiera que lo tenga.",
   "server.invite.method": "Método de invitación",
+  "server.organization.owner": "Este servidor pertenece a {name}",
+  "server.organization.access": "Solo pueden unirse personas con licencia.",
+  "server.organization.inviteDescription":
+    "Las invitaciones de un solo uso caducan a las 24 horas. Un enlace permanente no caduca nunca.",
+  "server.organization.emailHint":
+    "Solo el propietario o un administrador de la organización puede invitar a una persona sin licencia. Recibe una licencia libre.",
+  "server.organization.linkHint":
+    "Con un enlace solo pueden unirse personas que ya tienen licencia. Para dar una licencia a una persona, invítala por correo.",
+  "server.organization.guest": "Invitado",
+  "server.organization.guestLicense": "Licencia de otra organización",
+  "server.organization.noLicense": "Sin licencia",
+  "server.organization.unlicensed":
+    "Las personas sin licencia conservan su acceso. Dales una licencia en la facturación de los ajustes.",
+  "server.organization.unlicensedAdmin":
+    "Las personas sin licencia conservan su acceso. Un administrador de la organización puede darles una licencia.",
   "server.invite.email": "Correo",
   "server.invite.link": "Enlace",
   "server.invite.permaLink": "Enlace fijo",
@@ -683,13 +704,17 @@ export const messages = {
     other:
       "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
   },
+  "server.invite.fullLicense": {
+    one: "Este servidor tiene el máximo de {count} miembro. Para invitar a más personas, consigue más licencias en Ajustes > Facturación. Tu servidor podrá tener entonces una persona por cada licencia.",
+    many: "Este servidor tiene el máximo de {count} de miembros. Para invitar a más personas, consigue más licencias en Ajustes > Facturación. Tu servidor podrá tener entonces una persona por cada licencia.",
+    other:
+      "Este servidor tiene el máximo de {count} miembros. Para invitar a más personas, consigue más licencias en Ajustes > Facturación. Tu servidor podrá tener entonces una persona por cada licencia.",
+  },
   "server.invite.planFullAskOwner": {
     one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
     other:
       "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
   },
-  "server.invite.planFullLicense":
-    "Tu licencia no tiene usuarios libres, así que una persona nueva también añade 1 usuario a tu licencia.",
   "server.invite.qrLabel": "Código QR de invitación",
   "server.invite.qrDescription": "Escanea este código en OpenBot Mobile para unirte a este servidor.",
   "server.invite.accepted": "Invitación aceptada",
@@ -950,8 +975,12 @@ export const messages = {
   "server.settings.computerAccess": "Compartir este equipo con los agentes",
   "server.settings.computerAccessDescription":
     "Así, los agentes de este servidor pueden ejecutar comandos, leer y escribir archivos, abrir páginas y hacer capturas de pantalla en este equipo cuando se lo pidas. Solo tus propios mensajes pueden usarlo, y solo mientras OpenBot esté abierto aquí.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Así, los agentes de este servidor pueden ejecutar comandos, leer y escribir archivos, abrir páginas y hacer capturas de pantalla en este equipo cuando se lo pidas. Los agentes que permitas abajo también pueden usarlo sin un mensaje tuyo. Solo funciona mientras OpenBot esté abierto aquí.",
   "server.settings.computerAccessComputerUseDescription":
     "Los agentes de este servidor podrán ejecutar comandos, leer y escribir archivos, abrir páginas, hacer capturas de pantalla y usar tus apps con el ratón y el teclado mediante Computer Use en este ordenador cuando se lo pidas. Solo tus propios mensajes pueden usarlo, y solo mientras OpenBot esté abierto aquí.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Los agentes de este servidor podrán ejecutar comandos, leer y escribir archivos, abrir páginas, hacer capturas de pantalla y usar tus apps con el ratón y el teclado mediante Computer Use en este ordenador cuando se lo pidas. Los agentes que permitas abajo también pueden usarlo sin un mensaje tuyo. Solo funciona mientras OpenBot esté abierto aquí.",
   "server.settings.computerAccessMode": "Aprobación",
   "server.settings.computerAccessAsk": "Preguntar cada vez",
   "server.settings.computerAccessFull": "Acceso total",
@@ -959,9 +988,19 @@ export const messages = {
     "OpenBot te pregunta antes de cada acción. Puedes permitir siempre a un agente hasta que desactives el uso compartido o cierres OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Los agentes realizan acciones sin preguntar. Úsalo solo en un servidor en el que confíes: quienes lo controlan podrán controlar también este equipo.",
+  "server.settings.computerUnattended": "Usar sin un mensaje mío",
+  "server.settings.computerUnattendedNone": "Ningún agente",
+  "server.settings.computerUnattendedChosen": "Agentes elegidos",
+  "server.settings.computerUnattendedNoneDescription": "Los agentes usan este equipo solo cuando les escribes tú.",
+  "server.settings.computerUnattendedOnDescription":
+    "Estos agentes también pueden usar este equipo en rutinas, en canales y cuando otro agente se lo pide. Cualquier persona que pueda darles trabajo puede usar este equipo a través de ellos, y los miembros del canal pueden leer los resultados. El trabajo que empieza con un correo, un webhook o un chat externo sigue bloqueado.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot te sigue preguntando antes de cada acción. Para que trabajen cuando no estás, pon la aprobación en Acceso total.",
   "server.settings.computerAccessLoadFailed": "No se pudo cargar el ajuste para compartir el equipo.",
   "server.computer.approve.title": "Un agente quiere usar este equipo",
   "server.computer.approve.message": "{agent} en {server} quiere hacer esto en tu equipo:",
+  "server.computer.approve.messageUnattended":
+    "{agent} en {server} quiere hacer esto en tu equipo. Este trabajo no empezó con un mensaje tuyo:",
   "server.computer.approve.run": "Ejecutar un comando en {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Leer el archivo {path}",
   "server.computer.approve.writeFile": "Escribir el archivo {path}:\n\n{text}",
@@ -974,8 +1013,55 @@ export const messages = {
     "Usar el ratón, el teclado y la pantalla de este ordenador: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Rechazar",
   "server.computer.approve.allow": "Permitir",
-  "server.computer.approve.always": "Permitir siempre a este agente",
+  "server.computer.approve.always": "Permitir a este agente hasta que dejes de compartir",
   "server.settings.computerName": "Nombre del ordenador",
   "server.settings.computerNameDescription":
     "Los agentes usan este nombre para este ordenador. Todos los servidores con los que lo compartes ven el mismo nombre. Déjalo vacío para usar el nombre del sistema.",
+  "server.install.sshAddress": "Dirección SSH",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint": "OpenBot se instala en un servidor Linux con tu clave SSH. O ejecuta allí este comando:",
+  "server.install.sshInstall": "Instalar por SSH",
+  "server.install.sshFailed": "OpenBot no se pudo instalar por SSH.",
+  "server.install.sshChecking": "Comprobando el servidor…",
+  "server.install.sshInstalling": "Instalando OpenBot…",
+  "server.install.sshWaiting": "Esperando a que se conecte el servidor…",
+  "server.install.sshConnecting": "Conectando por SSH…",
+  "server.settings.runnerSshConnected": "Conectado a {address}",
+  "server.settings.runnerSshConnecting": "Conectando a {address}…",
+  "server.settings.runnerSshConnect": "Conectar",
+  "server.settings.sharingTitle": "Compartir",
+  "server.settings.sharingDescription": "Ejecuta agentes en tus otros ordenadores.",
+  "server.settings.sharingExperimental":
+    "Ejecutar agentes en otro ordenador es una función experimental. Puede cambiar y algunas partes pueden fallar.",
+  "server.settings.sharingAddComputer": "Añadir ordenador",
+  "server.settings.sharingHosts": "De tu configuración SSH",
+  "server.settings.sharingComputers": "Tus ordenadores",
+  "server.settings.sharingHost": "Dirección IP o nombre SSH",
+  "server.settings.sharingPort": "Puerto",
+  "server.settings.sharingUser": "Usuario",
+  "server.settings.sharingSshHint": "OpenBot inicia sesión con tu clave SSH y busca OpenBot allí.",
+  "server.settings.sharingAdded": "{name} está conectado.",
+  "server.settings.sharingFailed": "OpenBot no pudo conectarse por SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot no está instalado en {address}.",
+  "server.settings.sharingInstall": "Instalar OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot está en {address}, pero no ha iniciado sesión en tu cuenta.",
+  "server.settings.sharingSignIn": "Iniciar sesión",
+  "server.settings.sharingEditComputer": "Editar {name}",
+  "server.settings.sharingIconOption": "Icono {number}",
+  "server.settings.sharingLookFailed": "No se pudo guardar el ordenador.",
+  "server.settings.sharingUnknownHost":
+    "Esta es la primera conexión a {address}. Su clave SSH es {fingerprint}. Continúa solo si es tu ordenador.",
+  "server.settings.sharingChangedHost":
+    "La clave SSH de {address} no es la que este ordenador recuerda. Es normal después de una reinstalación. Si no lo has reinstalado, no continúes. La clave nueva es {fingerprint}.",
+  "server.settings.sharingTrust": "Confiar y conectar",
+  "server.settings.sharingFromAccount": "De tu cuenta",
+  "server.settings.sharingRemoveTitle": "¿Quitar {name}?",
+  "server.settings.sharingRemoveDescription":
+    "Los agentes que se ejecutan allí volverán a usar este ordenador. Los archivos que copió OpenBot se quedan en {name}. Puedes añadirlo de nuevo.",
+  "server.settings.sharingOverSsh": "Conectado por SSH",
+  "server.settings.sharingDirect": "Conexión directa",
+  "server.settings.sharingRelayed": "Conectado a través del relé de OpenBot",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Directa",
+  "server.settings.sharingMapRelay": "Relé",
 } as const satisfies PartialTranslation<typeof source>;

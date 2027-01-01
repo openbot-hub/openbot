@@ -7,10 +7,12 @@ import {
   type AgentReasoningEffort,
   type AvatarColor,
   type AvatarHue,
+  type CyberAccessProgram,
   isAgentModel,
   isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
+  isCyberAccessProgram,
   isReasoningEffort,
 } from "./ipc-agent-identity";
 import type { AgentMemorySource } from "./ipc-agent-memory-source";
@@ -39,6 +41,7 @@ import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
+import { isWorkflowBuilderAgentId } from "./ipc-workflow-builder";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export {
@@ -72,9 +75,17 @@ export function isAgentCompactionSize(value: unknown): value is number {
   return value !== null && isClaudeCompactWindowTokens(value);
 }
 
+export const AGENT_AUTOMATION_LEVELS = ["off", "view", "full"] as const;
+export type AgentAutomationLevel = (typeof AGENT_AUTOMATION_LEVELS)[number];
+
+export function isAgentAutomationLevel(value: unknown): value is AgentAutomationLevel {
+  return isOneOf(AGENT_AUTOMATION_LEVELS, value);
+}
+
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
 export type AgentDefaultKey = (typeof AGENT_DEFAULT_KEYS)[number];
 export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
+  automationLevel?: AgentAutomationLevel;
   planStartAfterMs: number | null;
   automationRunsPerHour: number;
   commitCoAuthor: boolean;
@@ -123,17 +134,55 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
   return (
     isDynamicRecord(value) &&
     AGENT_DEFAULT_KEYS.every((key) => isBoolean(value[key])) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     isPlanStartAfterMs(value.planStartAfterMs) &&
     isAutomationRunsPerHour(value.automationRunsPerHour) &&
     isBoolean(value.commitCoAuthor)
   );
 }
 
+export function defaultAgentAutomationLevel(
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  return defaults.automationLevel ?? (defaults.allowAutomation ? "full" : "off");
+}
+
+export function ownAgentAutomationLevel(agent: {
+  allowAutomation?: boolean | undefined;
+  automationLevel?: AgentAutomationLevel | undefined;
+}): AgentAutomationLevel | undefined {
+  if (agent.automationLevel !== undefined) return agent.automationLevel;
+  if (agent.allowAutomation !== undefined) return agent.allowAutomation ? "full" : "off";
+  return undefined;
+}
+
+export function agentAutomationLevel(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  if (isWorkflowBuilderAgentId(agent.id)) return "off";
+  return ownAgentAutomationLevel(agent) ?? defaultAgentAutomationLevel(defaults);
+}
+
 export function agentAutomationAllowed(
-  agent: { allowAutomation?: boolean | undefined },
-  defaults: AgentDefaults,
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
 ): boolean {
-  return agent.allowAutomation ?? defaults.allowAutomation;
+  return agentAutomationLevel(agent, defaults) === "full";
+}
+
+export function agentAutomationViewAllowed(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): boolean {
+  return agentAutomationLevel(agent, defaults) !== "off";
+}
+
+export function automationLevelFields(level: AgentAutomationLevel): {
+  allowAutomation: boolean;
+  automationLevel: AgentAutomationLevel;
+} {
+  return { allowAutomation: level === "full", automationLevel: level };
 }
 
 export function agentNewChatAllowed(agent: { allowNewChat?: boolean | undefined }, defaults: AgentDefaults): boolean {
@@ -198,6 +247,7 @@ export interface AgentUsageLimitReturn extends AgentModelChoice {
   cause?: string | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
 }
 
 export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimitReturn {
@@ -207,7 +257,8 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
     isReasoningEffort(value.reasoningEffort) &&
     (value.cause === undefined || isString(value.cause)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
-    (value.ultrafast === undefined || isBoolean(value.ultrafast))
+    (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
+    (value.cyberAccessProgram === undefined || isCyberAccessProgram(value.cyberAccessProgram))
   );
 }
 
@@ -311,6 +362,7 @@ export interface AgentSummary {
   memory?: boolean;
   memorySource?: AgentMemorySource;
   allowAutomation?: boolean;
+  automationLevel?: AgentAutomationLevel;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
   autoContinue?: boolean;
@@ -319,9 +371,11 @@ export interface AgentSummary {
   browserProfileId?: string;
   fastMode?: boolean;
   ultrafast?: boolean;
+  cyberAccessProgram?: CyberAccessProgram;
   busyMessageMode?: BusyMessageMode;
   taskLimit?: number;
   providerAccountId?: string;
+  runnerId?: string;
   backupModels?: AgentBackupModels;
   usageLimitReturn?: AgentUsageLimitReturn;
   pendingRuntime?: AgentPendingRuntime;
@@ -376,6 +430,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.computerUse === undefined || isBoolean(value.computerUse)) &&
     (value.memory === undefined || isBoolean(value.memory)) &&
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
     (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
@@ -384,6 +439,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
+    (value.cyberAccessProgram === undefined || isCyberAccessProgram(value.cyberAccessProgram)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
@@ -442,12 +498,14 @@ export interface UpdateAgentInput {
   memory?: boolean;
   memorySource?: AgentMemorySource | null;
   allowAutomation?: boolean | null;
+  automationLevel?: AgentAutomationLevel | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
   autoContinue?: boolean;
   compactChatsAt?: number | null;
   fastMode?: boolean;
   ultrafast?: boolean;
+  cyberAccessProgram?: CyberAccessProgram;
   busyMessageMode?: BusyMessageMode | null;
   taskLimit?: number | null;
   providerAccountId?: string | null;

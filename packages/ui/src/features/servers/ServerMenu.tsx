@@ -144,7 +144,7 @@ let lastShown: { id: string | undefined; name: string } | undefined;
 
 export function ServerMenu(props: ServerMenuProps) {
   const { t, format } = useText();
-  const activeServerActions = omit(props, "onSetMuted", "onOpenNotificationSettings");
+  const activeServerActions = omit(props, "onChangeNotifications", "onOpenNotificationSettings");
   const [menuOpen, setMenuOpen] = createSignal(false);
   const rail = untrack(() => props.rail === true);
   let anchor: HTMLElement | undefined;
@@ -222,7 +222,9 @@ export function ServerMenu(props: ServerMenuProps) {
   );
   function changeMenuOpen(open: boolean): void {
     setMenuOpen(open);
-    if (open) props.credits?.onRefresh();
+    if (!open) return;
+    props.credits?.onRefresh();
+    props.accounts?.onOpen?.();
   }
   const planCount = () => {
     const first = props.view === "menu" ? planEnds()[0] : undefined;

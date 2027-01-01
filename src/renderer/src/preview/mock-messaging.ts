@@ -240,6 +240,8 @@ export function createMockMessaging(orchestrator: () => string): MessagingDeskto
         accounts: [...accounts.values()],
         keepsOrchestrator: true,
         noticeLanguageForAll: true,
+        noticeLanguageUz: true,
+        noticeLanguageCs: true,
       }),
     startWhatsAppLink: async (input) => {
       link = {

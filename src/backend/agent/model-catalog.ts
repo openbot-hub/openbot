@@ -21,6 +21,7 @@ import { isProviderTimeout } from "./provider-status";
 export type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
 
 const logger = createOpenBotLogger("provider-runtime");
+const FIRST_LIST_MS = 60_000;
 const MODEL_METADATA_FALLBACKS = [...FALLBACK_MODELS, ...OPENCODE_FREE_MODEL_FALLBACKS];
 
 function isOlderListing(
@@ -63,12 +64,28 @@ export interface ModelCatalogOptions {
 export class ModelCatalog {
   readonly #options: ModelCatalogOptions;
   #models = withPublicIds(structuredClone(FALLBACK_MODELS));
+  readonly #modelsByProvider = new Map<AgentProvider, Map<string, AgentModelOption>>();
   readonly #sources = new Map<AgentProvider, ProviderModelSource>();
   readonly #startSettings = new WeakMap<AgentClient, string>();
   readonly #listedProviders = new Set<AgentProvider>();
+  readonly #firstListedAt = new Map<AgentProvider, number>();
+  readonly #addedLater = new Map<AgentProvider, ReadonlyMap<string, number>>();
 
   constructor(options: ModelCatalogOptions) {
     this.#options = options;
+    this.#rebuildIndex();
+  }
+
+  #rebuildIndex(): void {
+    this.#modelsByProvider.clear();
+    for (const model of this.#models) {
+      let byId = this.#modelsByProvider.get(model.provider);
+      if (!byId) {
+        byId = new Map();
+        this.#modelsByProvider.set(model.provider, byId);
+      }
+      if (!byId.has(model.id)) byId.set(model.id, model);
+    }
   }
 
   list(): AgentModelOption[] {
@@ -76,11 +93,38 @@ export class ModelCatalog {
   }
 
   lists(provider: AgentProvider, id: string): boolean {
-    return this.find(provider, id) !== undefined;
+    return this.#modelsByProvider.get(provider)?.has(id) ?? false;
   }
 
   find(provider: AgentProvider, id: string): Readonly<AgentModelOption> | undefined {
-    return this.#models.find((model) => model.provider === provider && model.id === id);
+    return this.#modelsByProvider.get(provider)?.get(id);
+  }
+
+  providerModels(provider: AgentProvider): ReadonlyMap<string, Readonly<AgentModelOption>> | undefined {
+    return this.#modelsByProvider.get(provider);
+  }
+
+  idsListedBy(provider: AgentProvider, time: number): string[] {
+    const addedLater = this.#addedLater.get(provider);
+    return [...(this.#modelsByProvider.get(provider)?.keys() ?? [])].filter((id) => (addedLater?.get(id) ?? 0) <= time);
+  }
+
+  #noteListed(provider: AgentProvider, models: readonly AgentModelOption[]): void {
+    if (models.length === 0) return;
+    const now = Date.now();
+    const firstListedAt = this.#firstListedAt.get(provider) ?? now;
+    this.#firstListedAt.set(provider, firstListedAt);
+    const before = this.#addedLater.get(provider);
+    this.#addedLater.set(
+      provider,
+      new Map(
+        models.flatMap(({ id }) => {
+          const known = this.lists(provider, id) || now - firstListedAt <= FIRST_LIST_MS;
+          const addedAt = known ? before?.get(id) : now;
+          return addedAt === undefined ? [] : [[id, addedAt]];
+        }),
+      ),
+    );
   }
 
   source(provider: AgentProvider): ProviderModelSource | undefined {
@@ -185,6 +229,7 @@ export class ModelCatalog {
           : {}),
         ...(server.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
         ...(isOlderListing(server, serverModels) ? { listing: "older" as const } : {}),
+        ...(server.retired ? { listing: "kept" as const } : {}),
         ...(server.hearsAudio ? { hearsAudio: true } : {}),
         ...catalog.modelFields?.(server),
       });
@@ -330,6 +375,7 @@ export class ModelCatalog {
 
   #publish(provider: AgentProvider, models: AgentModelOption[]): void {
     this.#listedProviders.add(provider);
+    this.#noteListed(provider, models);
     this.#show(provider, models);
   }
 
@@ -344,11 +390,13 @@ export class ModelCatalog {
   }
 
   replaceProviderModels(provider: AgentProvider, models: AgentModelOption[]): void {
+    this.#noteListed(provider, models);
     const current = this.#models;
     this.#models = withPublicIds(
       BUILT_IN_PROVIDER_DRIVERS.flatMap(({ id }) =>
         id === provider ? models : current.filter((model) => model.provider === id),
       ),
     );
+    this.#rebuildIndex();
   }
 }

@@ -32,6 +32,7 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentAutomationLevel,
   isAgentBackupModelChoice,
   isAgentBackupModels,
   isAgentCompactionSize,
@@ -45,6 +46,7 @@ import {
   isAvatarSeed,
   isBusyMessageMode,
   isCodexLiveVoice,
+  isCyberAccessProgram,
   isFilePreviewPageUrl,
   isMessageReaction,
   isProviderAccountId,
@@ -896,6 +898,11 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
       throw new Error("Invalid automation value.");
     result.allowAutomation = value.allowAutomation;
   }
+  if (value.automationLevel !== undefined) {
+    if (value.automationLevel !== null && !isAgentAutomationLevel(value.automationLevel))
+      throw new Error("Invalid automation value.");
+    result.automationLevel = value.automationLevel;
+  }
   if (value.allowNewChat !== undefined) {
     if (value.allowNewChat !== null && !isBoolean(value.allowNewChat)) throw new Error("Invalid new chat value.");
     result.allowNewChat = value.allowNewChat;
@@ -925,6 +932,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.ultrafast !== undefined) {
     if (!isBoolean(value.ultrafast)) throw new Error("Invalid fast mode value.");
     result.ultrafast = value.ultrafast;
+  }
+  if (value.cyberAccessProgram !== undefined) {
+    if (!isCyberAccessProgram(value.cyberAccessProgram)) throw new Error("Invalid Daybreak setting.");
+    result.cyberAccessProgram = value.cyberAccessProgram;
   }
   if (value.providerAccountId !== undefined) {
     if (value.providerAccountId !== null && !isProviderAccountId(value.providerAccountId))

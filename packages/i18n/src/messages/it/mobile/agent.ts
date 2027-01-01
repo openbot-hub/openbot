@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Stile dell'avatar",
   "mobile.agent.appearance.stylePlush": "Peluche",
   "mobile.agent.appearance.styleFlat": "Piatto",
+  "mobile.agent.appearance.look": "Aspetto",
   "mobile.agent.appearance.styleHeading": "Stile",
   "mobile.agent.appearance.shape": "Forma",
   "mobile.agent.appearance.shapeOption": "Forma {number}",
@@ -82,6 +83,10 @@ export const messages = {
     one: "{count} file",
     other: "{count} file",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ file",
+    other: "{count}+ file",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} messaggio",
     many: "{count} di messaggi",
@@ -107,7 +112,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Non è stato possibile aprire questa foto. Prova di nuovo.",
   "mobile.agent.photo.change": "Sostituisci la foto",
   "mobile.agent.photo.add": "Aggiungi una foto",
-  "mobile.agent.photo.remove": "Togli la foto",
   "mobile.agent.usage.oneYear": "Un anno",
   "mobile.agent.usage.custom": "Su misura",
   "mobile.agent.usage.days": {
@@ -247,6 +251,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Secret di firma",
   "mobile.agent.webhook.secretHidden": "Secret di firma, nascosto",
   "mobile.agent.webhook.secretOnce": "Copia subito questo secret. Non verrà mostrato di nuovo.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot non riesce a leggere il secret di firma di questa routine, quindi rifiuta ogni richiesta. Rigenera il secret e dai quello nuovo al mittente.",
   "mobile.agent.webhook.copySecret": "Copia secret",
   "mobile.agent.webhook.secretUrl": "URL con segreto",
   "mobile.agent.webhook.copySecretUrl": "Copia l’URL con segreto",
@@ -274,6 +280,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Dai segreto",
   "mobile.agent.webhook.giveFailed": "Impossibile dare il segreto di firma all'agente. Riprova.",
   "mobile.agent.webhook.given": "{name} ha il nuovo segreto di firma.",
+  "mobile.agent.webhook.verifyNotion": "Verifica webhook di Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "In attesa di Notion… Crea la sottoscrizione webhook in Notion con l’endpoint sopra.",
+  "mobile.agent.webhook.notionReady":
+    "Incolla questo token in Notion per verificare. OpenBot lo ha salvato come segreto di firma.",
+  "mobile.agent.webhook.notionToken": "Token di verifica Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copia token di verifica",
+  "mobile.agent.webhook.notionFailed": "Impossibile avviare la verifica di Notion.",
+  "mobile.agent.webhook.notionExpired": "Verifica scaduta. Riavvia per attendere Notion.",
+  "mobile.agent.webhook.notionCancel": "Annulla verifica",
   "mobile.agent.webhook.activity": "Cronologia attività",
   "mobile.agent.webhook.activityFailed": "Impossibile caricare l’attività. Riprova.",
   "mobile.agent.webhook.activity.ignored": "Ignorato",
@@ -337,6 +353,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuto",
   "mobile.agent.record.timeZone": "Fuso orario",
   "mobile.agent.record.missedPolicy": "Se il server era spento all'ora pianificata",
+  "mobile.agent.record.missedPolicyBusy": "Se il server era spento o occupato all'ora pianificata",
   "mobile.agent.record.missedPolicy.skip": "Salta questa esecuzione",
   "mobile.agent.record.missedPolicy.runOnce": "Esegui una volta al ritorno del server",
   "mobile.agent.record.checkScript": "Script di controllo",
@@ -381,7 +398,9 @@ export const messages = {
   "mobile.agent.advanced.title": "Opzioni avanzate",
   "mobile.agent.runtime.unavailable": "Non disponibile",
   "mobile.agent.runtime.updateToUse": "Aggiorna OpenBot per usare {name}",
-  "mobile.agent.runtime.hostDefault": "Predefinito dell'host",
+  "mobile.agent.runtime.hostDefault": "Predefinito del server",
+  "mobile.agent.runtime.useHostDefault": "Usa il predefinito del server",
+  "mobile.agent.runtime.hostDefaultUnknown": "Aggiorna OpenBot sul server per vedere qui il suo valore predefinito.",
   "mobile.agent.runtime.provider": "Provider",
   "mobile.agent.runtime.customProvider": "Su misura",
   "mobile.agent.runtime.account": "Account",
@@ -443,6 +462,12 @@ export const messages = {
   "mobile.agent.host.automation": "Script locali",
   "mobile.agent.host.automationFooter":
     "Lascia che gli script sull'host inviino messaggi, eseguano routine, rispondano alle domande e accettino o rifiutino le approvazioni",
+  "mobile.agent.host.automationOff": "Disattivato",
+  "mobile.agent.host.automationView": "Solo lettura",
+  "mobile.agent.host.automationFull": "Completo",
+  "mobile.agent.host.automationFooterOff": "Gli script locali non possono vedere né controllare questo agente.",
+  "mobile.agent.host.automationFooterView":
+    "Gli script locali possono leggere nome, avatar e stato di questo agente. Non possono inviare messaggi, avviare routine o accettare approvazioni.",
   "mobile.agent.host.failed": "Questa impostazione non è stata modificata.",
   "mobile.agent.host.unsupported": "Da un dispositivo remoto questo host non permette di cambiare queste impostazioni.",
   "mobile.agent.backupModels.title": "Modelli di riserva",
@@ -501,6 +526,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Predefinito ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} esegue un turno alla volta. I thread di questo agente si aspettano a vicenda.",
+  "mobile.agent.browserComputer.label": "Naviga tramite il mio computer",
+  "mobile.agent.browserComputer.memberLabel": "Naviga tramite il computer di un membro",
+  "mobile.agent.browserComputer.online":
+    "{computer} è online. Tutti gli agenti di questo server navigano tramite questo computer.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} è offline. Gli agenti navigano dal server finché non torna online.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Gli agenti navigano dal server. Per usare il tuo computer, attiva l’opzione nell’app desktop di OpenBot.",
+  "mobile.agent.browserComputer.failed": "Impossibile cambiare la connessione del browser.",
   "mobile.agent.browserProfile.label": "Profilo del browser",
   "mobile.agent.browserProfile.shared": "Condiviso",
   "mobile.agent.browserProfile.own": "Solo questo agente",
@@ -744,7 +778,7 @@ export const messages = {
   "mobile.agent.add.create": "Crea l’agente",
   "mobile.agent.add.creating": "Sto creando…",
   "mobile.agent.form.name": "Nome",
-  "mobile.agent.add.namePlaceholder": "Scegli un nome per l’agente",
+  "mobile.agent.add.namePlaceholder": "Organizzatore di viaggi",
   "mobile.agent.add.descriptionLabel": "Con cosa deve aiutare questo agente?",
   "mobile.agent.add.descriptionPlaceholder": "Pianifica viaggi, confronta opzioni o aiuta nel lavoro di ogni giorno.",
   "mobile.agent.add.nameRequired": "Indica un nome per questo agente.",
@@ -801,7 +835,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Controlla che l’app desktop sia in esecuzione e riprova.",
   "mobile.agent.home.noServers": "Nessun server a disposizione",
   "mobile.agent.home.noServersBody":
-    "Apri OpenBot sul tuo computer con questo account e attiva Pubblica questo server in Impostazioni server → Membri. Oppure unisciti a un server remoto.",
+    "Apri OpenBot sul tuo computer con questo account e attiva «Pubblica il server» in Impostazioni server → Membri. Oppure unisciti a un server remoto.",
   "mobile.agent.home.chooseServer": "Seleziona un server",
   "mobile.agent.home.openServers": "Mostra i server",
   "mobile.agent.home.noChatOpen": "Nessuna chat aperta",
@@ -810,7 +844,7 @@ export const messages = {
   "mobile.agent.home.waiting": "In attesa di connessione",
   "mobile.agent.home.waitingBody": "L’elenco degli agenti si caricherà quando questo server sarà connesso.",
   "mobile.agent.home.waitingOwnerBody":
-    "Verifica che il computer di {name} sia acceso e che OpenBot sia aperto. Se questo server funziona nell'app desktop di OpenBot, verifica anche che Pubblica questo server sia attivo in Impostazioni server → Membri.",
+    "Verifica che il computer di {name} sia acceso e che OpenBot sia aperto. Se questo server funziona nell'app desktop di OpenBot, verifica anche che «Pubblica il server» sia attivo in Impostazioni server → Membri.",
   "mobile.agent.home.noAgents": "Su questo server non ci sono agenti",
   "mobile.agent.home.noAgentsBody": "Aggiungi un agente per cominciare a lavorare dal tuo telefono.",
   "mobile.agent.home.chatOptions": "Opzioni per la chat",
@@ -904,6 +938,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude risponde più velocemente, ma ogni token costa di più. Con un abbonamento Claude, la modalità veloce usa sempre i crediti di utilizzo, anche quando il tuo piano ha ancora utilizzo disponibile.",
   "mobile.agent.fastMode.confirm": "Attiva",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Usa OpenAI Daybreak sui modelli supportati per questo account. La modifica si applica dal turno successivo.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Compatta contesto",
   "mobile.agent.compact.compacting": "Avvio della compattazione…",
   "mobile.agent.compact.footer": "Il provider accorcia il contesto di questa chat. I messaggi restano.",

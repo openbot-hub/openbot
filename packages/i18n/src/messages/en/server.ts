@@ -22,6 +22,7 @@ export const messages = defineMessages("server", {
   "server.mcp.tasks": "Send tasks and read replies",
   "server.mcp.control": "Stop, close and reopen tasks",
   "server.mcp.files": "Task files",
+  "server.mcp.apps": "Use agents' connected apps",
   "server.mcp.publish": "Publish named tools",
   "server.mcp.delegate": "Delegate work to one more server",
   "server.mcp.routines": "Routines",
@@ -35,6 +36,7 @@ export const messages = defineMessages("server", {
   "server.mcp.admin": "Server administration",
   "server.mcp.tasksShort": "Tasks",
   "server.mcp.controlShort": "Task control",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.publishShort": "Named tools",
   "server.mcp.delegateShort": "Delegate",
   "server.mcp.adminShort": "Administration",
@@ -178,8 +180,8 @@ export const messages = defineMessages("server", {
   "server.add.use.work": "Work",
   "server.add.license.people": "People at work",
   "server.add.license.minimum": {
-    one: "{count} person uses your servers now, so you cannot choose fewer.",
-    other: "{count} people use your servers now, so you cannot choose fewer.",
+    one: "{count} license is assigned now, so you cannot choose fewer.",
+    other: "{count} licenses are assigned now, so you cannot choose fewer.",
   },
   "server.add.license.bundle": "Bundle −{percent}%",
   "server.add.license.included": "Includes {license}",
@@ -208,6 +210,8 @@ export const messages = defineMessages("server", {
     "OpenBot stops the server and moves its agents, chats and files to the trash.",
   "server.local.deleteDefaultDescription":
     "OpenBot restarts. It keeps the database, chats and agent folders for 30 days, then moves them to the system Trash. Shared files, downloads and other servers stay in place.",
+  "server.local.deleteSharedDescription":
+    "OpenBot restarts and removes this server from your account. Another account on this computer still uses it, so the agents, chats and files stay on this computer.",
   "server.local.pairingHost": "Mobile Connect uses {name}.",
   "server.local.pairingUnavailable": "Select a server you own to pair a phone, or sign in on your phone.",
   "server.local.deletedDefault": "Deleted local server",
@@ -215,6 +219,10 @@ export const messages = defineMessages("server", {
   "server.local.restore": "Restore server",
   "server.local.restoreDescription":
     "OpenBot restores the local files and restarts. You may need to invite members again.",
+  "server.local.leftDescription":
+    "Another account on this computer still uses the agents, chats and files of this server. You can add the server to your account again.",
+  "server.local.rejoinDescription":
+    "OpenBot shows this server in your account again and restarts. You may need to invite members again.",
   "server.local.discard": "Move to Trash",
   "server.local.discardDescription":
     "OpenBot will move the files to the system Trash now. You will no longer be able to restore this server in OpenBot.",
@@ -298,14 +306,13 @@ export const messages = defineMessages("server", {
   "server.hosted.tryAgain": "Try again",
   "server.role.admin": "Admin",
   "server.role.member": "Member",
-  "server.mute.for15Minutes": "For 15 minutes",
-  "server.mute.for1Hour": "For 1 hour",
-  "server.mute.for3Hours": "For 3 hours",
-  "server.mute.for8Hours": "For 8 hours",
-  "server.mute.for24Hours": "For 24 hours",
-  "server.mute.untilTurnedOn": "Until I turn it back on",
-  "server.mute.muted": "Muted",
-  "server.mute.mutedUntil": "Muted until {time}",
+  "server.pause.pause": "Pause",
+  "server.pause.for1Hour": "Pause for 1 hour",
+  "server.pause.untilTomorrow": "Pause until tomorrow",
+  "server.pause.resume": "Resume",
+  "server.pause.resumeNow": "Resume now",
+  "server.pause.paused": "Paused",
+  "server.pause.pausedUntil": "Paused until {time}",
   "server.notificationLevel.all": "All activity",
   "server.notificationLevel.needsMe": "Only when it needs me",
   "server.notificationLevel.nothing": "Nothing",
@@ -331,8 +338,6 @@ export const messages = defineMessages("server", {
   "server.rail.thisComputer": "on this computer",
   "server.rail.notificationsMuted": "notifications muted",
   "server.rail.actions": "Server actions",
-  "server.rail.unmute": "Unmute server",
-  "server.rail.mute": "Mute server",
   "server.rail.notificationSettings": "Notification settings",
   "server.rail.settings": "Server settings",
   "server.rail.remove": "Remove server",
@@ -598,7 +603,7 @@ export const messages = defineMessages("server", {
   "server.settings.turnLimitsLoadFailed": "Could not load the thread limits of this server.",
   "server.settings.agentTaskLimit": "Parallel threads per agent",
   "server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {
@@ -786,6 +791,21 @@ export const messages = defineMessages("server", {
   "server.invite.description":
     "Single-use invitations expire after 24 hours. A permanent link never expires and works for anyone who has it.",
   "server.invite.method": "Invitation method",
+  "server.organization.owner": "This server belongs to {name}",
+  "server.organization.access": "Only people with a license can join.",
+  "server.organization.inviteDescription":
+    "Single-use invitations expire after 24 hours. A permanent link never expires.",
+  "server.organization.emailHint":
+    "Only the owner or an admin of the organization can invite a person with no license. They get an unused license.",
+  "server.organization.linkHint":
+    "Only people who already have a license can join with a link. To give a person a license, invite them by email.",
+  "server.organization.guest": "Guest",
+  "server.organization.guestLicense": "License from another organization",
+  "server.organization.noLicense": "No license",
+  "server.organization.unlicensed":
+    "People with no license keep their access. Give them a license in Settings > Billing.",
+  "server.organization.unlicensedAdmin":
+    "People with no license keep their access. An admin of the organization can give them a license.",
   "server.invite.email": "Email",
   "server.invite.link": "Invite link",
   "server.invite.permaLink": "Perma link",
@@ -813,12 +833,16 @@ export const messages = defineMessages("server", {
     other:
       "This server's plan allows {count} members, including the owner. To invite more people, change the plan in Billing.",
   },
+  "server.invite.fullLicense": {
+    one: "This server has the maximum of {count} member. To invite more people, get more licenses in Settings > Billing. Your server can then have one person for each license.",
+    other:
+      "This server has the maximum of {count} members. To invite more people, get more licenses in Settings > Billing. Your server can then have one person for each license.",
+  },
   "server.invite.planFullAskOwner": {
     one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
     other:
       "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
   },
-  "server.invite.planFullLicense": "Your license has no free user, so a new person also adds 1 user to your license.",
   "server.invite.qrLabel": "Invitation QR code",
   "server.invite.qrDescription": "Scan this code in OpenBot Mobile to join this server.",
   "server.invite.accepted": "Invitation accepted",
@@ -1079,8 +1103,12 @@ export const messages = defineMessages("server", {
   "server.settings.computerAccess": "Share this computer with agents",
   "server.settings.computerAccessDescription":
     "Agents on this server can then run commands, read and write files, open pages and take screenshots on this computer when you ask them. Only your own messages can use it, and only while OpenBot is open here.",
+  "server.settings.computerAccessUnattendedDescription":
+    "Agents on this server can then run commands, read and write files, open pages and take screenshots on this computer when you ask them. The agents that you allow below can also use it without your message. It works only while OpenBot is open here.",
   "server.settings.computerAccessComputerUseDescription":
     "Agents on this server can then run commands, read and write files, open pages, take screenshots and use your apps with the mouse and keyboard through Computer Use on this computer when you ask them. Only your own messages can use it, and only while OpenBot is open here.",
+  "server.settings.computerAccessComputerUseUnattendedDescription":
+    "Agents on this server can then run commands, read and write files, open pages, take screenshots and use your apps with the mouse and keyboard through Computer Use on this computer when you ask them. The agents that you allow below can also use it without your message. It works only while OpenBot is open here.",
   "server.settings.computerAccessMode": "Approval",
   "server.settings.computerAccessAsk": "Ask each time",
   "server.settings.computerAccessFull": "Full access",
@@ -1088,9 +1116,19 @@ export const messages = defineMessages("server", {
     "OpenBot asks you before each action. You can always allow an agent until you turn sharing off or quit OpenBot.",
   "server.settings.computerAccessFullDescription":
     "Agents do actions without a question. Use this only on a server that you trust: the people who control it can then control this computer.",
+  "server.settings.computerUnattended": "Use without my message",
+  "server.settings.computerUnattendedNone": "No agents",
+  "server.settings.computerUnattendedChosen": "Chosen agents",
+  "server.settings.computerUnattendedNoneDescription": "Agents use this computer only when you write to them yourself.",
+  "server.settings.computerUnattendedOnDescription":
+    "These agents can also use this computer in routines, in channels and when another agent asks them. Each person who can give them work can use this computer through them, and channel members can read the results. Work that starts from an email, a webhook or an outside chat stays blocked.",
+  "server.settings.computerUnattendedAskNote":
+    "OpenBot still asks you before each action. For work while you are away, set Approval to Full access.",
   "server.settings.computerAccessLoadFailed": "Could not load the computer sharing setting.",
   "server.computer.approve.title": "Agent wants to use this computer",
   "server.computer.approve.message": "{agent} on {server} wants to do this on your computer:",
+  "server.computer.approve.messageUnattended":
+    "{agent} on {server} wants to do this on your computer. No message from you started this work:",
   "server.computer.approve.run": "Run a command in {folder}:\n\n{command}",
   "server.computer.approve.readFile": "Read the file {path}",
   "server.computer.approve.writeFile": "Write the file {path}:\n\n{text}",
@@ -1102,8 +1140,55 @@ export const messages = defineMessages("server", {
   "server.computer.approve.computerUse": "Use the mouse, keyboard and screen of this computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Deny",
   "server.computer.approve.allow": "Allow",
-  "server.computer.approve.always": "Always allow this agent",
+  "server.computer.approve.always": "Allow this agent until you stop sharing",
   "server.settings.computerName": "Computer name",
   "server.settings.computerNameDescription":
     "Agents use this name for this computer. All servers that you share it with see the same name. Leave it empty to use the system name.",
+  "server.install.sshAddress": "SSH address",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint": "OpenBot installs itself on a Linux server with your SSH key. Or run this command there:",
+  "server.install.sshInstall": "Install over SSH",
+  "server.install.sshFailed": "OpenBot could not install itself over SSH.",
+  "server.install.sshChecking": "Checking the server…",
+  "server.install.sshInstalling": "Installing OpenBot…",
+  "server.install.sshWaiting": "Waiting for the server to connect…",
+  "server.install.sshConnecting": "Connecting over SSH…",
+  "server.settings.runnerSshConnected": "Connected to {address}",
+  "server.settings.runnerSshConnecting": "Connecting to {address}…",
+  "server.settings.runnerSshConnect": "Connect",
+  "server.settings.sharingTitle": "Sharing",
+  "server.settings.sharingDescription": "Run agents on your other computers.",
+  "server.settings.sharingExperimental":
+    "Running agents on another computer is an experimental feature. It can change, and parts of it can fail.",
+  "server.settings.sharingAddComputer": "Add computer",
+  "server.settings.sharingHosts": "From your SSH settings",
+  "server.settings.sharingComputers": "Your computers",
+  "server.settings.sharingHost": "IP address or SSH name",
+  "server.settings.sharingPort": "Port",
+  "server.settings.sharingUser": "Username",
+  "server.settings.sharingSshHint": "OpenBot signs in with your SSH key and looks for OpenBot there.",
+  "server.settings.sharingAdded": "{name} is connected.",
+  "server.settings.sharingFailed": "OpenBot could not connect over SSH.",
+  "server.settings.sharingNotInstalled": "OpenBot is not installed on {address}.",
+  "server.settings.sharingInstall": "Install OpenBot",
+  "server.settings.sharingSignedOut": "OpenBot is on {address}, but it is not signed in to your account.",
+  "server.settings.sharingSignIn": "Sign it in",
+  "server.settings.sharingEditComputer": "Edit {name}",
+  "server.settings.sharingIconOption": "Icon {number}",
+  "server.settings.sharingLookFailed": "Could not save the computer.",
+  "server.settings.sharingUnknownHost":
+    "This is the first connection to {address}. Its SSH key is {fingerprint}. Continue only if this is your computer.",
+  "server.settings.sharingChangedHost":
+    "The SSH key of {address} is not the one this computer remembers. That is normal after a new installation. If you did not reinstall it, do not continue. The new key is {fingerprint}.",
+  "server.settings.sharingTrust": "Trust and connect",
+  "server.settings.sharingFromAccount": "From your account",
+  "server.settings.sharingRemoveTitle": "Remove {name}?",
+  "server.settings.sharingRemoveDescription":
+    "Agents that run there use this computer again. The files that OpenBot copied stay on {name}. You can add it again.",
+  "server.settings.sharingOverSsh": "Connected over SSH",
+  "server.settings.sharingDirect": "Direct connection",
+  "server.settings.sharingRelayed": "Connected through the OpenBot relay",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Direct",
+  "server.settings.sharingMapRelay": "Relay",
 });

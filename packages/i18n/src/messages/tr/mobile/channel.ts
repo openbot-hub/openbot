@@ -38,9 +38,11 @@ export const messages = {
   "mobile.channel.task.task": "Görev",
   "mobile.channel.task.failed": "Başarısız",
   "mobile.channel.task.paused": "Duraklatıldı",
-  "mobile.channel.task.resume": "Sürdür",
+  "mobile.channel.task.resume": "Devam et",
   "mobile.channel.task.reassign": "Yeniden ata",
   "mobile.channel.task.cancel": "Görevi iptal et",
+  "mobile.channel.task.confirmRequest":
+    "Bu işlem yalnızca bu görevi değil, isteğin tamamını iptal eder. Hâlâ üzerinde çalışan ajanlar durur ve isteğe devam edemezsiniz. Diğer işleri korumak için bu göreve devam edin veya görevi yeniden atayın.",
   "mobile.channel.task.assignmentLoop":
     "{names} bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -62,6 +64,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Bu kanal geri yüklenemedi. Tekrar deneyin.",
   "mobile.channel.chat.fallbackName": "Kanal",
   "mobile.channel.chat.deletedNotice": "Silinmiş kanal. Yalnızca önizleme.",
+  "mobile.channel.threads.draftNote":
+    "İlk mesajınız yeni bir mesaj dizisi başlatır. {name} kanalının ana sohbeti değişmez.",
+  "mobile.channel.threads.archivedNotice": "Arşivlenmiş dizi. Yeniden yazmak için geri yükleyin.",
+  "mobile.channel.threads.empty": "Henüz mesaj dizisi yok. Bu kanalda dizi başlatmak için + simgesine dokunun.",
+  "mobile.channel.threads.loadFailed": "Bu kanalın dizileri yüklenemedi.",
   "mobile.channel.chat.waitBusy": "Bekliyor - {name} {channel} kanalında çalışıyor",
   "mobile.channel.chat.waitFull": "Bekliyor - {name}, devam eden bir görev bitince başlayacak",
   "mobile.channel.chat.waitPlace": "Bekliyor - {name}, yer açılınca başlayacak. Şu an çalışanlar: {working}",

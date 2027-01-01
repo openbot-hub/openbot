@@ -2,6 +2,17 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Tutti gli agenti",
+  "vault.agents.some": "{chosen} di {total}",
+  "vault.agents.choose": "Scegli gli agenti per {name}: {agents}",
+  "vault.agents.list": "Agenti che possono usare {name}",
+  "vault.unreadableTitle": "OpenBot non riesce a leggere il Vault",
+  "vault.unreadableDescription":
+    "Il file del Vault esiste ancora, ma OpenBot non riesce a decifrarlo. Può succedere quando il portachiavi di sistema è bloccato o è cambiato. Sul computer che conserva questo Vault, sblocca il portachiavi, poi esci da OpenBot e riaprilo. Reimposta il Vault solo se non basta.",
+  "vault.reset": "Reimposta",
+  "vault.resetTitle": "Reimpostare il Vault?",
+  "vault.resetDescription":
+    "Prima di reimpostare, sblocca il portachiavi di sistema, poi esci da OpenBot e riaprilo. La reimpostazione elimina il file del Vault e tutti gli elementi al suo interno. Non puoi annullare questa operazione.",
   "vault.cardLimit.payment": "Limite per pagamento (USD)",
   "vault.cardLimit.day": "Limite al giorno (USD)",
   "vault.cardLimit.overDay": "È più del limite giornaliero.",
