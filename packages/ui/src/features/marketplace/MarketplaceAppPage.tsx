@@ -398,7 +398,7 @@ function AccountRow(props: {
             <DropdownMenu.Portal>
               <DropdownMenu.Content>
                 <Show when={props.account.renamable}>
-                  <DropdownMenu.Item onSelect={() => setRenaming(true)}>
+                  <DropdownMenu.Item onSelectAfterClose={() => setRenaming(true)}>
                     <Pencil aria-hidden="true" />
                     {t("common.rename")}
                   </DropdownMenu.Item>
