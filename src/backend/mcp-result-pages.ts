@@ -29,6 +29,7 @@ export const MAX_PENDING_MCP_RESULT_BYTES = 8 * 1024 * 1024;
 export const CLAUDE_RESULT_FILES_HEADER = "x-openbot-claude-result-files";
 export const MAX_CLAUDE_RESULT_FILE_BYTES = 16_000_000;
 const CLAUDE_RESULT_FILE_CHARS = 60_000;
+const MAX_RESULT_METADATA_BYTES = 4 * 1024;
 const MAX_BINARY_BLOCK_BYTES = 4 * 1024 * 1024;
 const PAGE_LIFETIME_MS = 5 * 60_000;
 const EVENT_END = /\r\n\r\n|\n\n|\r\r/u;
@@ -195,6 +196,23 @@ function textPayloadSize(result: CallToolResult): number {
     total += byteSize(block) + 1;
   }
   return total;
+}
+
+function withoutLargeMetadata<T extends Pick<ContentBlock, "_meta">>(item: T): T {
+  if (!item._meta || byteSize(item._meta) <= MAX_RESULT_METADATA_BYTES) return item;
+  return { ...item, _meta: undefined };
+}
+
+function largeResultWithoutMetadata(result: CallToolResult): CallToolResult {
+  const content = result.content.map((item) => {
+    const block = withoutLargeMetadata(item);
+    if (block.type !== "resource") return block;
+    const resource = withoutLargeMetadata(block.resource);
+    return resource === block.resource ? block : { ...block, resource };
+  });
+  const kept = withoutLargeMetadata(result);
+  if (kept === result && content.every((block, index) => block === result.content[index])) return result;
+  return textPayloadSize(result) > MCP_RESULT_BYTES ? { ...kept, content } : result;
 }
 
 function hasOversizedBinaryBlock(content: readonly ContentBlock[]): boolean {
@@ -388,7 +406,8 @@ export class McpResultPages {
     if (!Array.isArray(message.result.content)) return message;
     const decoded = CallToolResultSchema.safeParse(message.result);
     if (!decoded.success) return message;
-    const bounded = paginate ? this.first(decoded.data, scope, claudeFiles) : truncateWithoutCursor(decoded.data);
+    const result = largeResultWithoutMetadata(decoded.data);
+    const bounded = paginate ? this.first(result, scope, claudeFiles) : truncateWithoutCursor(result);
     if (bounded === decoded.data) return message;
     return { ...message, result: bounded };
   }
