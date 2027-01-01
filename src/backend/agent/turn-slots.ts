@@ -5,6 +5,7 @@ export interface SlotHead {
 
 export interface TurnSlotsOptions {
   limit(): number | null;
+  startsWaitForReading(): boolean;
   lanes(): readonly string[];
   isRunning(lane: string): boolean;
   isWaiting(lane: string): boolean;
@@ -65,6 +66,7 @@ export class TurnSlots {
   }
 
   #mayStart(lane: string, reads: RoundReads): boolean {
+    if (this.#options.startsWaitForReading() && this.#head(lane, reads)?.fromPerson === false) return false;
     const free = this.#freeSlots(reads);
     if (free === null) return true;
     if (free <= 0) return false;

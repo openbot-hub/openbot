@@ -2791,7 +2791,7 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
   const computerMemory =
-    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
+    hostMemory === null
       ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
       : null;
   if (computerMemory) {
@@ -2999,7 +2999,7 @@ export async function createApplicationServices({
   });
   const hostTurnLimits = new HostTurnLimitsPreferenceStore(
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
-    () => hostMemory?.turnLimit() ?? null,
+    () => activeMemory?.turnLimit() ?? null,
   );
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
@@ -3828,7 +3828,7 @@ export async function createApplicationServices({
         toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       }),
     screenCapture: hasSeparateAgentDisplay(process.platform) ? null : screenCapturer,
-    hostMemory: hostMemory ?? computerMemory,
+    hostMemory: activeMemory,
     hostTurnLimits,
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,
