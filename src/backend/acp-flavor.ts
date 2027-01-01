@@ -325,6 +325,7 @@ export interface AcpFlavor {
   openToolStallMs?: number;
   runsCommand?: (step: ThreadItem) => boolean;
   awaitedCommandStallMs?: number;
+  awaitsTimer?: (step: ThreadItem) => boolean;
   startsSubagent?: (update: SessionUpdate) => boolean;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;

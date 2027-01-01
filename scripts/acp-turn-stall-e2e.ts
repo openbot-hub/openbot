@@ -1276,17 +1276,37 @@ try {
     const turn = await timed(() => runTurn(awaited, awaitedThread, { text, timeoutMs: TOOL_MS * 10 }));
     return [text, { status: turn.value.status, error: turn.value.error, elapsedMs: turn.elapsedMs }];
   };
-  const [longCommand, hungCommands, otherSteps] = await Promise.all([
+  const [longCommand, longTimer, hungCommands, hungTimers, otherSteps] = await Promise.all([
     awaitedTurn("tool"),
+    awaitedTurn("timer"),
     Promise.all(["open-steps:command", "open-steps:daemon+command"].map(awaitedTurn)),
+    Promise.all(["open-steps:timer", "open-steps:command+timer"].map(awaitedTurn)),
     Promise.all(
-      ["open-steps:daemon", "open-steps:unstarted-command", "open-steps:app", "open-steps:command+app"].map(
-        awaitedTurn,
-      ),
+      [
+        "open-steps:daemon",
+        "open-steps:unstarted-command",
+        "open-steps:app",
+        "open-steps:command+app",
+        "open-steps:unstarted-timer",
+        "open-steps:daemon-timer",
+        "open-steps:app-schedule",
+        "open-steps:timer+app",
+      ].map(awaitedTurn),
     ),
   ]);
-  report.antigravityCommand = Object.fromEntries([longCommand, ...hungCommands, ...otherSteps]);
+  report.antigravityCommand = Object.fromEntries([
+    longCommand,
+    longTimer,
+    ...hungCommands,
+    ...hungTimers,
+    ...otherSteps,
+  ]);
   assert.equal(longCommand[1].status, "completed", "A Gemini command that runs past the open tool limit completes.");
+  assert.equal(longTimer[1].status, "completed", "A Gemini timer that fires after the open tool limit completes.");
+  for (const [name, turn] of hungTimers) {
+    assert.equal(turn.status, "failed", `A Gemini timer that never fires fails the turn (${name}).`);
+    assert.ok(turn.elapsedMs >= commandLimitMs, `The timer had the longer limit (${name}).`);
+  }
   for (const [name, turn] of hungCommands) {
     assert.equal(turn.status, "failed", `A Gemini command that never ends fails the turn (${name}).`);
     assert.equal(
@@ -1297,7 +1317,11 @@ try {
     assert.ok(turn.elapsedMs >= commandLimitMs, `The command had the longer limit (${name}).`);
   }
   for (const [name, turn] of otherSteps) {
-    assert.equal(turn.status, "failed", `A step that Gemini does not wait for as a command fails the turn (${name}).`);
+    assert.equal(
+      turn.status,
+      "failed",
+      `A step that Gemini does not wait for as a command or timer fails the turn (${name}).`,
+    );
     assert.ok(turn.elapsedMs < commandLimitMs, `The step kept the open tool limit (${name}).`);
   }
 

@@ -59,10 +59,12 @@ function openStep(
   title: string,
   kind: "execute" | "other",
   status: "pending" | "in_progress" = "in_progress",
-  rawInput: Readonly<Record<string, string | boolean>> = {},
+  rawInput: Readonly<Record<string, string | number | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
 }
+
+const TIMER = openStep("open-timer", "Run schedule", "other", "in_progress", { DurationSeconds: 3600 });
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   command: openStep("open-command", "backup.sh", "execute"),
@@ -72,6 +74,13 @@ const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
     code: 'return await tools.figma.get_file({ key: "design" })',
   }),
   app: openStep("open-app", "Read design file", "other"),
+  timer: TIMER,
+  "unstarted-timer": openStep("open-unstarted-timer", "Run schedule", "other", "pending", { DurationSeconds: 3600 }),
+  "daemon-timer": openStep("open-daemon-timer", "Run schedule", "other", "in_progress", {
+    CronExpression: "0 * * * *",
+    IsDaemon: true,
+  }),
+  "app-schedule": openStep("open-app-schedule", "schedule", "other", "in_progress", { ServerName: "calendar" }),
 };
 
 function sameStepInput(input: string, step: number): Readonly<Record<string, string>> {
@@ -380,6 +389,15 @@ serveFakeAcpAgent(
         setTimeout(() => {
           peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
           peer.say(sessionId, "tool done");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, toolMs);
+        return;
+      }
+      if (text === "timer") {
+        peer.update(sessionId, TIMER);
+        setTimeout(() => {
+          peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "open-timer", status: "completed" });
+          peer.say(sessionId, "timer done");
           peer.reply(request, { stopReason: "end_turn" });
         }, toolMs);
         return;

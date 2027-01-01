@@ -2,7 +2,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
 import {
@@ -33,7 +33,7 @@ import { readAntigravityLastStep } from "./antigravity-last-step";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
 import { matchAntigravityPrompt } from "./invented-prompt";
-import { getRecord, getString, isRecord } from "./protocol";
+import { getRecord, getString, isRecord, type ThreadItem } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
 const GEMINI_BARE_QUOTA_CHUNK =
@@ -633,6 +633,15 @@ function antigravitySubagentUsage(argv: readonly string[], sessionId: string): D
   return readAntigravitySubagentUsage(join(home, appData), sessionId).map((usage) => ({ ...usage }));
 }
 
+const TIMER_TOOL = /^(?:Run(?:ning)? )?schedule\??$/u;
+
+function isAntigravityTimer(step: ThreadItem): boolean {
+  const input = step.arguments;
+  if (step.toolKind !== "other" || !isString(step.name) || !TIMER_TOOL.test(step.name) || !isRecord(input))
+    return false;
+  return input.IsDaemon !== true && (input.DurationSeconds !== undefined || input.CronExpression !== undefined);
+}
+
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
@@ -705,6 +714,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   silentTurnLimitMs: 15 * 60_000,
   openToolStallMs: 30 * 60_000,
   awaitedCommandStallMs: ACP_WORK_HOLD_MAX_MS,
+  awaitsTimer: isAntigravityTimer,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,

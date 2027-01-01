@@ -8420,7 +8420,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
-    if (this.#flavor.awaitedCommandStallMs !== undefined && this.#onlyAwaitsCommands(turn))
+    if (this.#flavor.awaitedCommandStallMs !== undefined && this.#onlyAwaitsWork(turn))
       return Math.max(limit, this.#flavor.awaitedCommandStallMs);
     if ([...turn.toolItems.keys()].some((id) => turn.subagentSteps.has(id))) return Number.POSITIVE_INFINITY;
     return Math.max(limit, this.#flavor.openToolStallMs);
@@ -8434,11 +8434,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return open.length > 0 && open.every(runsCommand);
   }
 
-  #onlyAwaitsCommands(turn: AcpTurn): boolean {
+  #onlyAwaitsWork(turn: AcpTurn): boolean {
     const open = [...turn.toolItems.values()].filter((step) => step.status !== "failed");
+    const isTimer = (step: ThreadItem) => this.#flavor.awaitsTimer?.(step) === true;
     return (
-      this.#backgroundCommandIds(turn).length > 0 &&
-      open.every((step) => step.toolKind === "execute" && step.status === "in_progress")
+      (this.#backgroundCommandIds(turn).length > 0 || (this.#waitsForCommands(turn) && open.some(isTimer))) &&
+      open.every((step) => step.status === "in_progress" && (step.toolKind === "execute" || isTimer(step)))
     );
   }
 

@@ -3379,7 +3379,10 @@ only writes its answer as text still waits for its command.
 The CLI sends no update while a command runs, also when the command prints. A turn that waits for a command
 thus ends as failed only after 4 hours with no update (`AcpFlavor.awaitedCommandStallMs`, the same time as
 the hold after a turn), and not at the open-step limit of 30 minutes (#41152). This applies only while each open
-step is a started command and at least one is not a daemon. A daemon alone keeps the 30 minutes. An older CLI
+step is a started command and at least one is not a daemon. A daemon alone keeps the 30 minutes.
+An open `schedule` timer counts as such a command (`AcpFlavor.awaitsTimer`, #47091), alone or next to one. CLI 1.6.7
+still offers `schedule`, although `sessionMeta` asks it to leave the tool out. A timer with `IsDaemon` does not count. In
+the agent's own chat, a turn with an open timer stays open after the reply, so a queued message waits for the timer. An older CLI
 can end its prompt while the command runs. Its turn then ends as completed after `ACP_BACKGROUND_WATCH_MS` (30 minutes).
 `scripts/acp-turn-stall-e2e.ts` checks these limits.
 `scripts/antigravity-background-command-e2e.ts` checks a CLI that holds its prompt.
