@@ -1605,6 +1605,7 @@ a paused workflow.
   When that read finds nothing or has a temporary error, `email-arrivals.ts` opens the folder again and
   reads again, up to 7 times in 9 minutes. When the watcher's own connection does not return a new email, the
   watcher asks again at each check for about 10 minutes, and later emails do not wait.
+  Some mail servers (Coremail) do not send `UIDNEXT`. Then the watcher starts after the UID of the last email.
   The watcher gives only mail of the last 24 hours and skips mail
   from the mailbox's own addresses. It also skips automatic replies (`Auto-Submitted: auto-replied`,
   `Precedence: auto_reply`) and other automatic mail from a mailbox of the same server, so two

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
+import type { EmailErrorCode, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Scope } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -180,6 +180,7 @@ async function checkWatcher() {
     password: "test",
   };
   const found: string[] = [];
+  const states: (EmailErrorCode | null)[] = [];
   const watcher = new EmailWatcher({
     rules: () => [{ accountId: MAILBOX, address: "news@example.com", folderPath: "INBOX/News" }],
     domainRules: () => [],
@@ -188,7 +189,9 @@ async function checkWatcher() {
     onArrived: (arrivals) => {
       found.push(...arrivals.map((arrival) => `${arrival.subject} in ${arrival.folderPath}`));
     },
-    onState: () => undefined,
+    onState: (_accountId, error) => {
+      states.push(error);
+    },
     throttle: new EmailThrottle(() => undefined),
   });
   const until = async (ready: () => boolean) => {
@@ -271,6 +274,33 @@ async function checkWatcher() {
     await nextSearch(connect);
     await arrive("eight");
     check("a new inbox state forgets the missing email", foundOnly(["eight in INBOX"]), { found });
+
+    mail.sendUidNext = false;
+    mail.validity += 1;
+    mail.moved.length = 0;
+    await nextSearch(connect);
+    await arrive("nine");
+    mail.add("offer", "news@example.com");
+    await nextSearch(() => mail.signal());
+    await until(() => found.length > 1);
+    check(
+      "a mail server that does not send UIDNEXT gives only the new emails, and the sender rule moves its email",
+      foundOnly(["nine in INBOX", "offer in INBOX/News"]) && mail.moved.join() === "offer -> INBOX/News",
+      { found, moved: mail.moved, searches: mail.searches },
+    );
+
+    mail.validity += 1;
+    mail.refuseLastUid = true;
+    await connect();
+    await until(() => states.at(-1) === "server");
+    check("a refused request for the last email shows an error", states.at(-1) === "server", { states });
+    await nextSearch(connect);
+    await arrive("ten");
+    check(
+      "the next connection gives the new email and no old email",
+      foundOnly(["ten in INBOX"]) && states.at(-1) === null,
+      { found, states },
+    );
   } finally {
     await Effect.runPromise(watcher.stop());
     mail.close();

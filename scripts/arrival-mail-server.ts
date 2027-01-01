@@ -22,6 +22,8 @@ export class ArrivalMailServer {
   readonly hiddenFromSearch = new Set<number>();
   readonly hiddenFromFetch = new Set<number>();
   refuseSearch = false;
+  sendUidNext = true;
+  refuseLastUid = false;
   validity = 7;
   #mail: ServerMail[] = [];
   #nextUid = 1;
@@ -126,6 +128,15 @@ export class ArrivalMailServer {
       const found = this.#matching(rest[1] ?? "1:*").filter(({ uid }) => !this.hiddenFromSearch.has(uid));
       reply(`* SEARCH${found.map(({ uid }) => ` ${uid}`).join("")}`);
     }
+    if (command === "FETCH") {
+      const last = this.#mail[Number(rest[0]) - 1];
+      if (this.refuseLastUid) {
+        this.refuseLastUid = false;
+        reply(`${tag} NO fetch failed`);
+        return;
+      }
+      if (last) reply(`* ${rest[0]} FETCH (UID ${last.uid})`);
+    }
     if (command === "UID FETCH")
       for (const mail of this.#matching(rest[0] ?? ""))
         if (!this.hiddenFromFetch.has(mail.uid)) reply(this.#fetched(mail));
@@ -140,7 +151,7 @@ export class ArrivalMailServer {
       reply("* FLAGS (\\Seen)");
       reply(`* ${this.#mail.length} EXISTS`);
       reply(`* OK [UIDVALIDITY ${this.validity}] valid`);
-      reply(`* OK [UIDNEXT ${this.#nextUid}] next`);
+      if (this.sendUidNext) reply(`* OK [UIDNEXT ${this.#nextUid}] next`);
     }
     if (command === "LOGOUT") reply("* BYE bye");
     reply(`${tag} OK done`);
