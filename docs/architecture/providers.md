@@ -4095,7 +4095,7 @@ An account after the first whose check failed for a reason other than its sign-i
 provider could not be reached at the start of OpenBot, also stays in the usage with `readFailed`
 (`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. OpenBot checks it again by
 itself after 1, 2 and 4 minutes, then each 5 minutes (`#retryFailedCheck`), until the provider answers or refuses
-the sign-in. The account keeps its failed state during such a check, so **Settings** does not flicker (#46940).
+the sign-in. The account keeps its failed state during such a check, so the server settings do not flicker (#46940).
 **Refresh usage** checks it again, at most once a minute for each account, and waits for the check. A wake of the
 computer also checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
 plan usage, does not get this row.
