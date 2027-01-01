@@ -2,7 +2,7 @@
   "slug": "lemongraph",
   "name": "Lemongraph",
   "tagline": "Daily plan, tasks and agent inbox",
-  "description": "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions, and configure wakeup channels.",
+  "description": "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions (which can trigger external actions such as sending email), and configure wakeup channels.",
   "category": "productivity",
   "creatorName": "Lemongraph",
   "iconUrl": "https://www.lemongraph.dev/favicon-512.png",

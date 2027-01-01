@@ -605,9 +605,11 @@ The listing connects to Lemongraph's MCP server at `https://api.lemongraph.dev/m
 `initialize`, `tools/list`, and `events/list` with no credential so clients can discover tools.
 All tool calls require OAuth and answer 401 with a `Bearer` challenge. OpenBot reads protected
 resource metadata at `https://api.lemongraph.dev/.well-known/oauth-protected-resource/mcp` and
-signs in with PKCE (S256) using client ID metadata (`https://openbot.run/oauth/mcp-client.json`)
-or dynamic client registration, so the user types no key.
+signs in with PKCE (S256) using dynamic client registration (falling back to client ID metadata at
+`https://openbot.run/oauth/mcp-client.json` if registration is unavailable), so the user types no
+key.
 
 The agent works only on the signed-in Lemongraph account. It can read today's plan, task context,
-and inbox items, create, edit, assign, and complete tasks, approve pending suggestions, and
-configure wakeup channels (including OpenBot webhook routines).
+and inbox items, create, edit, assign, and complete tasks, approve pending suggestions (which can
+trigger external actions such as sending email), and configure wakeup channels (including OpenBot
+webhook routines).

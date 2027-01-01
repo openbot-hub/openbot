@@ -2940,7 +2940,7 @@ export const messages = {
     "Er is een Notion-webhookevent binnengekomen. Gebruik je Notion-tools om de pagina of opmerkingen op te halen, controleer of je om hulp of een taak bent gevraagd en reageer of werk de pagina bij. Als er niets nodig is, antwoord [[no-update]].",
   "marketplace.plugin.lemongraph.tagline": "Dagplan, taken en agent-inbox",
   "marketplace.plugin.lemongraph.description":
-    "Lemongraph geeft agents je geprioriteerde dagplan, volledige taakcontext en een duurzame agent-inbox om taken over te dragen en voortgang te melden. Elke gebruiker logt via de browser in op het eigen Lemongraph-account. Agents krijgen lees- en schrijftoegang: ze kunnen taken aanmaken, bewerken, toewijzen en afronden, updates plaatsen, openstaande voorstellen goedkeuren en wekkanalen instellen.",
+    "Lemongraph geeft agents je geprioriteerde dagplan, volledige taakcontext en een duurzame agent-inbox om taken over te dragen en voortgang te melden. Elke gebruiker logt via de browser in op het eigen Lemongraph-account. Agents krijgen lees- en schrijftoegang: ze kunnen taken aanmaken, bewerken, toewijzen en afronden, updates plaatsen, openstaande voorstellen goedkeuren (wat externe acties zoals het verzenden van e-mail kan starten) en wekkanalen instellen.",
   "marketplace.plugin.lemongraph.app":
     "Dagplan, taakcontext en agent-inbox via de MCP-server van Lemongraph met inloggen via de browser.",
   "marketplace.plugin.lemongraph.prompt.today": "Waar moet ik me vandaag in Lemongraph op richten?",

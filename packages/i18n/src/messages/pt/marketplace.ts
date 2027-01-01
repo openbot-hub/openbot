@@ -2960,7 +2960,7 @@ export const messages = {
     "Um evento webhook do Notion chegou. Use suas ferramentas do Notion para buscar a página ou o tópico de comentários, ver se pediram ajuda ou atribuíram uma tarefa, e responder ou atualizar a página. Se nada for necessário, responda [[no-update]].",
   "marketplace.plugin.lemongraph.tagline": "Plano diário, tarefas e caixa de entrada de agentes",
   "marketplace.plugin.lemongraph.description":
-    "O Lemongraph dá aos agentes seu plano diário priorizado, o contexto completo das tarefas e uma caixa de entrada durável para repassar tarefas e atualizações de progresso. Cada usuário entra na própria conta do Lemongraph pelo navegador. Os agentes recebem acesso de leitura e gravação: podem criar, editar, atribuir e concluir tarefas, publicar atualizações, aprovar sugestões pendentes e configurar canais de acionamento.",
+    "O Lemongraph dá aos agentes seu plano diário priorizado, o contexto completo das tarefas e uma caixa de entrada durável para repassar tarefas e atualizações de progresso. Cada usuário entra na própria conta do Lemongraph pelo navegador. Os agentes recebem acesso de leitura e gravação: podem criar, editar, atribuir e concluir tarefas, publicar atualizações, aprovar sugestões pendentes (o que pode acionar ações externas como enviar e-mails) e configurar canais de acionamento.",
   "marketplace.plugin.lemongraph.app":
     "Plano diário, contexto de tarefas e caixa de entrada de agentes pelo servidor MCP do Lemongraph com login no navegador.",
   "marketplace.plugin.lemongraph.prompt.today": "No que devo focar hoje no Lemongraph?",

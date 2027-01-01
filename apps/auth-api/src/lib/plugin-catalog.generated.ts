@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "8b08f408c1ee46893637720d8076c8e6e92ccbf2ce29fb866c58ff347b3f32b5",
+  catalogSha256: "19481f4bb99e4cf5130ede4657314f2a178a28b9f1c0ca505207c597274c90f7",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -28,7 +28,6 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "atlassian", version: "1.0.0", featured: false },
     { slug: "todoist", version: "1.0.0", featured: false },
     { slug: "ticktick", version: "1.0.0", featured: false },
-    { slug: "lemongraph", version: "1.0.0", featured: false },
     { slug: "trello", version: "1.0.0", featured: false },
     { slug: "gmail", version: "1.0.0", featured: false },
     { slug: "google-calendar", version: "1.0.0", featured: false },
@@ -188,6 +187,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "lark", version: "1.0.0", featured: false },
     { slug: "launchdarkly", version: "1.0.0", featured: false },
     { slug: "lemlist", version: "1.0.0", featured: false },
+    { slug: "lemongraph", version: "1.0.0", featured: false },
     { slug: "littlebird", version: "1.0.0", featured: false },
     { slug: "localmcp", version: "1.0.0", featured: false },
     { slug: "longbridge", version: "1.0.0", featured: false },
@@ -626,40 +626,6 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://ticktick.com",
     privacyPolicyUrl: "https://ticktick.com/privacy",
     termsUrl: "https://ticktick.com/tos",
-    skills: [],
-  },
-  lemongraph: {
-    slug: "lemongraph",
-    name: "Lemongraph",
-    tagline: "Daily plan, tasks and agent inbox",
-    description:
-      "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions, and configure wakeup channels.",
-    category: "productivity",
-    creatorName: "Lemongraph",
-    iconUrl: "https://www.lemongraph.dev/favicon-512.png",
-    version: "1.0.0",
-    prompts: [
-      { id: "prompt-today", text: "What should I focus on in Lemongraph today?" },
-      { id: "prompt-inbox", text: "Check my Lemongraph inbox and start the next assigned task." },
-      { id: "prompt-capture", text: "Add these action items to Lemongraph." },
-    ],
-    apps: [
-      {
-        id: "app-lemongraph-mcp",
-        name: "Lemongraph",
-        description: "Daily plan, task context, and agent inbox, over Lemongraph's MCP server with browser sign-in.",
-        iconUrl: "https://www.lemongraph.dev/favicon-512.png",
-        server: {
-          name: "lemongraph",
-          transport: "http",
-          url: "https://api.lemongraph.dev/mcp",
-          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
-        },
-      },
-    ],
-    websiteUrl: "https://www.lemongraph.dev",
-    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
-    termsUrl: "https://www.lemongraph.dev/terms",
     skills: [],
   },
   trello: {
@@ -6494,6 +6460,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.lemlist.com",
     privacyPolicyUrl: "https://www.lemlist.com/legal/privacy-policy",
     termsUrl: "https://www.lemlist.com/legal/terms",
+    skills: [],
+  },
+  lemongraph: {
+    slug: "lemongraph",
+    name: "Lemongraph",
+    tagline: "Daily plan, tasks and agent inbox",
+    description:
+      "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions (which can trigger external actions such as sending email), and configure wakeup channels.",
+    category: "productivity",
+    creatorName: "Lemongraph",
+    iconUrl: "https://www.lemongraph.dev/favicon-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "What should I focus on in Lemongraph today?" },
+      { id: "prompt-inbox", text: "Check my Lemongraph inbox and start the next assigned task." },
+      { id: "prompt-capture", text: "Add these action items to Lemongraph." },
+    ],
+    apps: [
+      {
+        id: "app-lemongraph-mcp",
+        name: "Lemongraph",
+        description: "Daily plan, task context, and agent inbox, over Lemongraph's MCP server with browser sign-in.",
+        iconUrl: "https://www.lemongraph.dev/favicon-512.png",
+        server: {
+          name: "lemongraph",
+          transport: "http",
+          url: "https://api.lemongraph.dev/mcp",
+          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://www.lemongraph.dev",
+    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
+    termsUrl: "https://www.lemongraph.dev/terms",
     skills: [],
   },
   littlebird: {

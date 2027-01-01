@@ -357,38 +357,6 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
-    slug: "lemongraph",
-    name: "Lemongraph",
-    tagline: "Daily plan, tasks and agent inbox",
-    description:
-      "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions, and configure wakeup channels.",
-    category: "productivity",
-    creatorName: "Lemongraph",
-    version: "1.0.0",
-    prompts: [
-      { id: "prompt-today", text: "What should I focus on in Lemongraph today?" },
-      { id: "prompt-inbox", text: "Check my Lemongraph inbox and start the next assigned task." },
-      { id: "prompt-capture", text: "Add these action items to Lemongraph." },
-    ],
-    websiteUrl: "https://www.lemongraph.dev",
-    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
-    termsUrl: "https://www.lemongraph.dev/terms",
-    featured: false,
-    apps: [
-      {
-        id: "app-lemongraph-mcp",
-        name: "Lemongraph",
-        description: "Daily plan, task context, and agent inbox, over Lemongraph's MCP server with browser sign-in.",
-        server: {
-          name: "lemongraph",
-          transport: "http",
-          url: "https://api.lemongraph.dev/mcp",
-          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
-        },
-      },
-    ],
-  },
-  {
     slug: "trello",
     name: "Trello",
     tagline: "Boards, lists and cards",
@@ -5855,6 +5823,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://app.lemlist.com/mcp",
           auth: [{ id: "lemlist-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "lemongraph",
+    name: "Lemongraph",
+    tagline: "Daily plan, tasks and agent inbox",
+    description:
+      "Lemongraph gives agents your prioritized daily plan, full task context, and a durable agent inbox for handing off tasks and progress updates. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access: they can create, edit, assign, and complete tasks, post updates, approve pending suggestions (which can trigger external actions such as sending email), and configure wakeup channels.",
+    category: "productivity",
+    creatorName: "Lemongraph",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "What should I focus on in Lemongraph today?" },
+      { id: "prompt-inbox", text: "Check my Lemongraph inbox and start the next assigned task." },
+      { id: "prompt-capture", text: "Add these action items to Lemongraph." },
+    ],
+    websiteUrl: "https://www.lemongraph.dev",
+    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
+    termsUrl: "https://www.lemongraph.dev/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-lemongraph-mcp",
+        name: "Lemongraph",
+        description: "Daily plan, task context, and agent inbox, over Lemongraph's MCP server with browser sign-in.",
+        server: {
+          name: "lemongraph",
+          transport: "http",
+          url: "https://api.lemongraph.dev/mcp",
+          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],
