@@ -12,6 +12,7 @@ import {
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { isScreenAssistantProvider } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger } from "@openbot/logging";
 import { type CauseCode, isCauseCode } from "@openbot/telemetry";
 import { Effect, Fiber, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
@@ -28,6 +29,8 @@ import {
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, reportedRetryAfter } from "./provider-diagnostics";
 import { readUsageLimitReset, USAGE_LIMIT_METHOD, type UsageLimitReset } from "./usage-limit-gate";
+
+const logger = createOpenBotLogger("profile-generation");
 
 const GENERATION_TIMEOUT_MS = 120_000;
 const MEDIA_GENERATION_TIMEOUT_MS = 600_000;
@@ -148,8 +151,9 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
       Effect.gen(function* () {
         const stopped = yield* Effect.result(stopToolless(client));
         const removed = ephemeral ? yield* Effect.result(removeToollessDirectory(cwd)) : Result.succeed(undefined);
+        if (Result.isFailure(removed))
+          logger.warn("A temporary generation folder was not removed.", { error: removed.failure.cause });
         if (Result.isFailure(stopped)) cleanupFailure = stopped.failure;
-        else if (Result.isFailure(removed)) cleanupFailure = removed.failure;
       }),
   );
   if (cleanupFailure) return yield* Effect.fail(cleanupFailure);
@@ -172,18 +176,21 @@ const cleanupProcessToollessDirectory = () => {
 
 export const ensureStableToollessDirectory = () =>
   profileIo(async () => {
-    if (processToollessDirectory) {
+    const existingPromise = processToollessDirectory;
+    if (existingPromise) {
       try {
-        const existing = await processToollessDirectory;
+        const existing = await existingPromise;
         await access(existing);
         return existing;
       } catch {
-        processToollessDirectory = null;
-        processToollessPath = null;
+        if (processToollessDirectory === existingPromise) {
+          processToollessDirectory = null;
+          processToollessPath = null;
+        }
       }
     }
     if (!processToollessDirectory) {
-      processToollessDirectory = mkdtemp(join(tmpdir(), "openbot-toolless-"))
+      const created = mkdtemp(join(tmpdir(), "openbot-toolless-"))
         .then((dir) => {
           processToollessPath = dir;
           if (!exitCleanupRegistered) {
@@ -193,10 +200,13 @@ export const ensureStableToollessDirectory = () =>
           return dir;
         })
         .catch((error) => {
-          processToollessDirectory = null;
-          processToollessPath = null;
+          if (processToollessDirectory === created) {
+            processToollessDirectory = null;
+            processToollessPath = null;
+          }
           throw error;
         });
+      processToollessDirectory = created;
     }
     return processToollessDirectory;
   });

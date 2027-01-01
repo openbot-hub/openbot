@@ -4879,7 +4879,8 @@ export class BrowserHost {
             latestSnapshot = undefined;
           },
           runStep: (step) => {
-            if (step.action === "evaluate" || !READING_STEPS.has(step.action)) didMutate = true;
+            if (step.action === "evaluate" || step.action === "wait_for" || !READING_STEPS.has(step.action))
+              didMutate = true;
             latestSnapshot = undefined;
             return crashed()
               ? Effect.succeed<BrowserStepOutcome>({ status: "page_crashed" })
