@@ -95,14 +95,10 @@ function contextOverflowReason(error: string): string | null {
   return isSafeProviderName(provider) ? error : sourceText("error.provider.contextOverflow");
 }
 
-export function unreachableChatText(provider: string, translate: typeof sourceText = sourceText): string {
-  return translate("error.provider.serviceUnreachableCheckComputer", { provider, detail: "" }).trimEnd();
-}
-
 function unreachableReason(error: string): string | null {
   const provider = sourceTextValues(error, "error.provider.serviceUnreachableCheckComputer")?.provider;
   if (provider === undefined) return null;
-  return isSafeProviderName(provider) ? unreachableChatText(provider) : sourceText("status.messaging.stalled");
+  return stallReason(sourceText("error.provider.serviceUnreachableTryAgain", { provider }));
 }
 
 function stallReason(error: string): string | null {
