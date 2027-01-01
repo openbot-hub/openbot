@@ -6478,7 +6478,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #idleReleaseMs(runtime: ThreadRuntime): number {
     if (runtime.awaitsResultTurn || runtime.unreadSteers.size > 0) return CLAUDE_THREAD_IDLE_RELEASE_MS;
     const cacheTtl = this.promptCacheTtlMs(runtime.id);
-    return cacheTtl !== null && cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
+    if (cacheTtl !== null)
+      return cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
+        ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS
+        : CLAUDE_THREAD_IDLE_RELEASE_MS;
+    return runtime.config.promptCache &&
+      (runtime.queryOptions.env?.ENABLE_PROMPT_CACHING_1H === "1" ||
+        runtime.flagEnvironment.ENABLE_PROMPT_CACHING_1H === "1")
       ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS
       : CLAUDE_THREAD_IDLE_RELEASE_MS;
   }
@@ -6997,7 +7003,7 @@ export function claudeOpenBotTools(
           !(definition.name === ROUTINE_NO_UPDATE_TOOL && directTools.routineNoUpdate === false);
         return claudeTool(definition, alwaysLoad ? { alwaysLoad: true } : undefined);
       }),
-    claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true }),
+    ...(directTools.routineNoUpdate === true ? [] : [claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true })]),
     ...channel.map((definition) => claudeTool(definition, { alwaysLoad: true })),
   ];
 }
@@ -7691,7 +7697,7 @@ function readDirectTools(params: unknown): DirectToolCapabilities {
   return {
     ...(value.memories === false ? { memories: false } : {}),
     ...(value.reaction === false ? { reaction: false } : {}),
-    ...(value.routineNoUpdate === false ? { routineNoUpdate: false } : {}),
+    ...(typeof value.routineNoUpdate === "boolean" ? { routineNoUpdate: value.routineNoUpdate } : {}),
     ...(value.savedLogins === false ? { savedLogins: false } : {}),
   };
 }
@@ -7705,6 +7711,9 @@ function readWriteAreas(params: unknown): string[] | null {
 function threadConfigKey({ writeAreas: _, ...config }: ThreadConfig, withModel: boolean): string {
   const fields = {
     ...config,
+    additionalDirectories: [...config.additionalDirectories].sort(),
+    excludedFolders: [...config.excludedFolders].sort(),
+    excludedInstructionFiles: [...config.excludedInstructionFiles].sort(),
     model: withModel ? (config.model ?? null) : null,
     effort: withModel ? (config.effort ?? null) : null,
   };

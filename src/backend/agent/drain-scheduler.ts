@@ -1389,7 +1389,7 @@ export class DrainScheduler {
     sessionStart: SessionStart | null,
     compactionKey: string | null,
   ): DeliveredTurnFraming | null {
-    if (sessionStart !== "loaded") return null;
+    if (sessionStart !== "loaded" && sessionStart !== "resumed" && sessionStart !== "reopened") return null;
     if (this.#threads.pendingHandoff(externalThreadId) !== undefined) return null;
     const previous = this.#deliveredFraming.get(externalThreadId);
     if (!previous || previous.agentId !== agentId || previous.compactionKey !== compactionKey) return null;

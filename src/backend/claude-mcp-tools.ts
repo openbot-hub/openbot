@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { resolveSettings, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
 import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -51,20 +51,41 @@ function unlessMissing<T>(read: () => Promise<T>, missing: T) {
 }
 
 const SERVER_RULES = /"(?:allowedMcpServers|deniedMcpServers|policyHelper)"/u;
+const GITDIR_LINE = /^gitdir:\s*(.+)$/mu;
+const NO_WORKTREE_ROOTS: readonly string[] = [];
+
+const gitWorktreeRoots = Effect.fn("gitWorktreeRoots")(function* (folder: string) {
+  const dotGit = join(folder, ".git");
+  const entry = yield* unlessMissing(() => lstat(dotGit), null);
+  if (entry === null || entry.isDirectory()) return NO_WORKTREE_ROOTS;
+  if (!entry.isFile()) return yield* Effect.fail(new Error("Unsupported .git entry."));
+  const text = yield* Effect.tryPromise(() => readFile(dotGit, "utf8"));
+  const target = GITDIR_LINE.exec(text)?.[1]?.trim();
+  if (!target) return yield* Effect.fail(new Error("Invalid .git file."));
+  const gitDir = resolve(folder, target);
+  const commonRef = yield* unlessMissing(() => readFile(join(gitDir, "commondir"), "utf8"), null);
+  const commonDir = commonRef?.trim()
+    ? resolve(gitDir, commonRef.trim())
+    : basename(dirname(gitDir)) === "worktrees"
+      ? dirname(dirname(gitDir))
+      : null;
+  if (!commonDir) return yield* Effect.fail(new Error("Unknown git common directory."));
+  const mainRoot = dirname(commonDir);
+  const realMainRoot = yield* Effect.tryPromise(() => realpath(mainRoot));
+  return [mainRoot, realMainRoot];
+});
 
 export const claudeHasMcpServerRules = Effect.fn("claudeHasMcpServerRules")(
   function* (cwd: string, configDirectory: string, settingSources: SettingSource[]) {
     const folders = settingSources.includes("local")
       ? [...new Set([cwd, yield* Effect.tryPromise(() => realpath(cwd))].flatMap(withParents))]
       : [];
-    const gitLinks = yield* Effect.forEach(folders, (folder) =>
-      unlessMissing(() => lstat(join(folder, ".git")).then((entry) => !entry.isDirectory()), false),
-    );
-    if (gitLinks.includes(true)) return true;
+    const worktreeRoots = yield* Effect.forEach(folders, gitWorktreeRoots);
+    const localFolders = [...new Set([...folders, ...worktreeRoots.flat().flatMap(withParents)])];
     const paths = [
       ...(settingSources.includes("user") ? [join(configDirectory, "settings.json")] : []),
       join(configDirectory, "remote-settings.json"),
-      ...folders.map((folder) => join(folder, ".claude", "settings.local.json")),
+      ...localFolders.map((folder) => join(folder, ".claude", "settings.local.json")),
     ];
     const files = yield* Effect.forEach(paths, (path) => unlessMissing(() => readFile(path, "utf8"), ""));
     const { sources } = yield* Effect.tryPromise(() => resolveSettings({ cwd, settingSources }));

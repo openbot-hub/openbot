@@ -9,7 +9,11 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  COMPUTER_USE_MCP_SERVER_NAME,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -150,6 +154,7 @@ interface MuseThread {
   cwd: string;
   instructions: string;
   instructionsSent: string | null;
+  instructionsConfirmed: boolean;
   roots: string[];
   dynamicToolsKey: string | null;
   mcp: LocalMcpSession;
@@ -745,7 +750,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       command: target?.command ?? app.command,
       args: target?.args ?? app.args,
       cwd: folder,
-      advertisePageTool: true,
+      advertisePageTool: app.name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
       env: mcpStdioEnvironment({
         ...(LANG ? { LANG } : {}),
         ...(TMPDIR ? { TMPDIR } : {}),
@@ -764,12 +769,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     this: MuseAgentClient,
     app: AcpMcpServer,
     accepts: McpToolFilter["accepts"] | undefined,
+    ownsPageTool: boolean,
     cwd: string,
     relays: AppRelays,
   ) {
-    const target = "type" in app ? app : yield* this.#relayStdioApp(app, cwd, relays);
-    if (!accepts) return target;
-    const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(
+    const isHttp = "type" in app;
+    const target = isHttp ? app : yield* this.#relayStdioApp(app, cwd, relays);
+    if (!accepts && (!isHttp || !ownsPageTool)) return target;
+    const relay = yield* startMcpToolFilterRelay(target, accepts, { ownsPageTool: isHttp && ownsPageTool }).pipe(
       Effect.tap(({ close }) => Effect.sync(() => relays.unshift(close))),
       Effect.uninterruptible,
     );
@@ -780,6 +787,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     this: MuseAgentClient,
     apps: readonly AcpMcpServer[],
     filters: readonly McpToolFilter[],
+    unproxiedHttp: ReadonlySet<string>,
     cwd: string,
     relays: AppRelays,
   ) {
@@ -787,8 +795,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const failed = new Set<string>();
     const relayed = yield* Effect.forEach(apps, (app) => {
       const accepts = acceptsOf.get(app.name);
-      if (!accepts && ("type" in app || app.cwd === undefined)) return Effect.succeed([app]);
-      return this.#relayApp(app, accepts, cwd, relays).pipe(
+      const ownsPageTool = "type" in app && unproxiedHttp.has(app.name);
+      const relayStdio =
+        !("type" in app) &&
+        (app.cwd !== undefined || (!this.#options.confine && app.name !== COMPUTER_USE_MCP_SERVER_NAME));
+      if (!accepts && !ownsPageTool && !relayStdio) return Effect.succeed([app]);
+      return this.#relayApp(app, accepts, ownsPageTool, cwd, relays).pipe(
         Effect.map((server) => [server]),
         Effect.catch((error) =>
           Effect.sync(() => {
@@ -855,10 +867,20 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         resolved,
         allServerNames,
         undefined,
-        this.#options.confine ? "confined" : "working-directory",
+        this.#options.confine ? "confined" : "non-computer-use",
       );
       const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
-      const { apps, failed } = yield* this.#relayApps(handoff.servers, handoff.filters, cwd, appRelays);
+      const unproxiedHttp = new Set(
+        resolved.flatMap((server) =>
+          server.error === undefined &&
+          server.config.transport === "http" &&
+          !server.proxied &&
+          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? [acpMcpServerName(server.config, allServerNames)]
+            : [],
+        ),
+      );
+      const { apps, failed } = yield* this.#relayApps(handoff.servers, handoff.filters, unproxiedHttp, cwd, appRelays);
       const failedNames = new Set(
         resolved.flatMap(({ config }) => (failed.has(acpMcpServerName(config, allServerNames)) ? [config.name] : [])),
       );
@@ -909,11 +931,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
               persisted.developerInstructions === turnContextDigest(instructions)
             ? instructions
             : null;
+      const instructionsConfirmed = held !== undefined ? held.instructionsConfirmed : instructionsSent !== null;
       const thread: MuseThread = {
         id,
         cwd,
         instructions,
         instructionsSent,
+        instructionsConfirmed,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
         dynamicToolsKey: nextToolsKey,
         mcp: bridge,
@@ -1083,6 +1107,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (sendInstructions) {
       input.unshift({ type: "text", text: thread.instructions });
       thread.instructionsSent = thread.instructions;
+      thread.instructionsConfirmed = false;
     }
     const workspaceRoots = compact ? [] : yield* museWorkspaceRoots([thread.cwd, ...thread.roots]);
     if (this.#stopping) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
@@ -1213,8 +1238,10 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const turn = thread.turn;
     if (!turn) return;
     thread.turn = null;
-    if (status === "failed" && !turn.compact) {
-      thread.instructionsSent = null;
+    if (status === "completed" && !turn.compact && thread.instructionsSent !== null)
+      thread.instructionsConfirmed = true;
+    else if (status === "failed" && !turn.compact) {
+      if (!thread.instructionsConfirmed) thread.instructionsSent = null;
       this.#turnContext.resend(thread.id);
     }
     for (const controller of thread.approvals.values()) controller.abort();
@@ -1334,6 +1361,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         yield* this.#checkBackgroundWork(thread);
       if (event.item.kind === "compaction" && event.item.status === "completed") {
         thread.instructionsSent = null;
+        thread.instructionsConfirmed = false;
         this.#turnContext.noteCompaction(thread.id);
         this.#emit("openbot/turn-context-reset", { threadId: thread.id });
       }

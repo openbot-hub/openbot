@@ -819,7 +819,8 @@ function listedTools(route: BridgeRoute): DynamicToolNamespace["tools"] {
   for (const member of route.members.toReversed())
     for (const tool of member.namespaces.get(route.namespace.name)?.tools ?? [])
       if (!tools.has(tool.name)) tools.set(tool.name, tool);
-  return tools.size > 0 ? [...tools.values()] : route.namespace.tools;
+  const list = tools.size > 0 ? [...tools.values()] : [...route.namespace.tools];
+  return list.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
 }
 
 function recordExchange(
