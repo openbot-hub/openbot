@@ -1731,7 +1731,14 @@ export class OpenBotToolRouter {
                       (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
-                    return this.#withChromeTabs(result, agentId, params.turnId, params.threadId, toolRequest.subagent);
+                    return this.#withChromeTabs(
+                      result,
+                      agentId,
+                      params.turnId,
+                      params.threadId,
+                      toolRequest.params.threadId,
+                      toolRequest.subagent,
+                    );
                   if (params.tool !== "screenshot") return result;
                   const workspacePath = () => this.#conversation.requireKnownAgent(agentId).workspacePath;
                   return yield* saveBrowserScreenshot(workspacePath, params.arguments, result);
@@ -5783,13 +5790,14 @@ export class OpenBotToolRouter {
     agentId: string,
     turnId: string,
     threadId: string,
+    noteThreadId: string,
     fromSubagent = false,
   ): DynamicToolResult {
     const { requesters, chrome, fromApp, answersOthers, selfStarted } = this.#chromeTurn(agentId, turnId, threadId);
     const includeNote = (note: string) => {
       if (fromSubagent) return true;
-      if (this.#chromeNoteGiven.get(threadId) === note) return false;
-      rememberNewestEntry(this.#chromeNoteGiven, threadId, note, REMEMBERED_THREAD_LIMIT);
+      if (this.#chromeNoteGiven.get(noteThreadId) === note) return false;
+      rememberNewestEntry(this.#chromeNoteGiven, noteThreadId, note, REMEMBERED_THREAD_LIMIT);
       return true;
     };
     if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters, chrome, includeNote);

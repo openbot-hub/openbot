@@ -519,7 +519,15 @@ function withCursor(page: CallToolResult, id: string, next: number): CallToolRes
 
 const EXTERNAL_SCHEMA_NOISE_KEYS = new Set(["$schema", "$comment", "title", "examples", "readOnly", "writeOnly"]);
 
-const EXTERNAL_SCHEMA_MAPS = new Set(["properties", "patternProperties", "definitions", "$defs"]);
+const EXTERNAL_SCHEMA_MAPS = new Set([
+  "properties",
+  "patternProperties",
+  "definitions",
+  "$defs",
+  "dependentSchemas",
+  "dependentRequired",
+  "dependencies",
+]);
 const EXTERNAL_SCHEMA_VALUES = new Set(["const", "enum", "default"]);
 
 function schemaHasRef(value: unknown): boolean {
