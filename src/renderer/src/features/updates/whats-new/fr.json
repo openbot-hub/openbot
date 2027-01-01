@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Laissez un agent travailler sur un autre de vos ordinateurs. Cette fonction est expérimentale. Ajoutez un VPS, un PC ou un ordinateur portable dans Réglages du serveur › Partage, puis sélectionnez-le dans le sélecteur de modèle d’un agent Claude ou ChatGPT. Le travail se poursuit lorsque cet ordinateur se met en veille.",
+          "Laissez un agent travailler sur un autre de vos ordinateurs. Cette fonction est expérimentale. Ajoutez un VPS, un PC ou un ordinateur portable dans Réglages du serveur › Partage › Ajouter un ordinateur, puis sélectionnez-le dans le sélecteur de modèle d’un agent Claude ou ChatGPT. Seul le premier serveur de votre liste, celui de cet ordinateur, propose Partage. Les serveurs rejoints ne l’ont pas. Le travail se poursuit lorsque cet ordinateur se met en veille.",
           "Parlez avec les agents Claude, GPT et Gemini en « Voix rapide ». Un modèle rapide répond tout de suite pendant que votre agent fait le travail. Activez-la dans Réglages › Voix.",
           "Laissez les agents d’un serveur rejoint naviguer via votre ordinateur. Activez « Naviguer via mon ordinateur » dans les réglages d’un agent. Cela s’applique à tous les agents de ce serveur.",
           "Accédez à une date plus ancienne dans une longue discussion avec un agent. Cliquez sur un repère de date sur le côté de la discussion.",

@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Let an agent work on another of your computers. This is experimental. Add a VPS, a PC or a laptop in Server settings > Sharing, then select it in the model picker of a Claude or ChatGPT agent. The work continues when this computer sleeps.",
+          "Let an agent work on another of your computers. This is experimental. Add a VPS, a PC or a laptop in Server settings > Sharing > Add computer, then select it in the model picker of a Claude or ChatGPT agent. Only the first server in your list, the one on this computer, has Sharing. Joined servers do not. The work continues when this computer sleeps.",
           "Talk with Claude, GPT and Gemini agents in Fast voice. A quick model answers in a moment while your agent does the work. Turn it on in Settings > Voice.",
           "Let agents on a joined server browse through your computer. Turn on \"Browse through my computer\" in the settings of an agent. It applies to all agents on that server.",
           "Jump to an older date in a long agent chat. Click a date marker at the side of the chat.",

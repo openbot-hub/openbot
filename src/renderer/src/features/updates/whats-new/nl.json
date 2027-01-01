@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Laat een agent werken op een andere van je computers. Dit is experimenteel. Voeg een VPS, een pc of een laptop toe in Serverinstellingen › Delen en selecteer die daarna in de modelkiezer van een Claude- of ChatGPT-agent. Het werk gaat door wanneer deze computer slaapt.",
+          "Laat een agent werken op een andere van je computers. Dit is experimenteel. Voeg een VPS, een pc of een laptop toe in Serverinstellingen › Delen › Computer toevoegen en selecteer die daarna in de modelkiezer van een Claude- of ChatGPT-agent. Alleen de eerste server in je lijst, die op deze computer, heeft Delen. Aangesloten servers hebben dit niet. Het werk gaat door wanneer deze computer slaapt.",
           "Praat met Claude-, GPT- en Gemini-agents in Snelle spraak. Een snel model antwoordt direct terwijl je agent het werk doet. Zet het aan in Instellingen › Spraak.",
           "Laat agents op een aangesloten server via je computer browsen. Zet “Via mijn computer browsen” aan in de instellingen van een agent. Dit geldt voor alle agents op die server.",
           "Spring naar een oudere datum in een lange agentchat. Klik op een datummarkering aan de zijkant van de chat.",

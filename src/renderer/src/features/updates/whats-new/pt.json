@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Deixe um agente trabalhar em outro dos seus computadores. Isto é experimental. Adicione um VPS, um PC ou um notebook em Configurações de servidor › Compartilhamento e, depois, selecione-o no seletor de modelo de um agente Claude ou ChatGPT. O trabalho continua quando este computador entra em suspensão.",
+          "Deixe um agente trabalhar em outro dos seus computadores. Isto é experimental. Adicione um VPS, um PC ou um notebook em Configurações de servidor › Compartilhamento › Adicionar computador e, depois, selecione-o no seletor de modelo de um agente Claude ou ChatGPT. Só o primeiro servidor da sua lista, o deste computador, tem Compartilhamento. Os servidores em que você entrou não têm. O trabalho continua quando este computador entra em suspensão.",
           "Converse com agentes Claude, GPT e Gemini com “Voz rápida”. Um modelo rápido responde em instantes enquanto seu agente faz o trabalho. Ative em Configurações › Voz.",
           "Permita que agentes em um servidor em que você entrou naveguem pelo seu computador. Ative “Navegar pelo meu computador” nas configurações de um agente. Isso vale para todos os agentes desse servidor.",
           "Volte a uma data anterior em um chat longo com um agente. Clique em um marcador de data na lateral do chat.",

@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Pozwól agentowi pracować na innym ze swoich komputerów. To funkcja eksperymentalna. Dodaj VPS, PC lub laptop w Ustawienia serwera › Udostępnianie, a potem wybierz go w wyborze modelu agenta Claude lub ChatGPT. Praca trwa dalej, gdy ten komputer śpi.",
+          "Pozwól agentowi pracować na innym ze swoich komputerów. To funkcja eksperymentalna. Dodaj VPS, PC lub laptop w Ustawienia serwera › Udostępnianie › Dodaj komputer, a potem wybierz go w wyborze modelu agenta Claude lub ChatGPT. Udostępnianie ma tylko pierwszy serwer na liście, ten na tym komputerze. Dołączone serwery go nie mają. Praca trwa dalej, gdy ten komputer śpi.",
           "Rozmawiaj z agentami Claude, GPT i Gemini w trybie Szybki głos. Szybki model odpowiada po krótkiej chwili, a agent wykonuje pracę. Włącz to w Ustawienia › Głos.",
           "Pozwól agentom na dołączonym serwerze przeglądać internet przez twój komputer. Włącz „Przeglądaj przez mój komputer” w ustawieniach agenta. Dotyczy to wszystkich agentów na tym serwerze.",
           "Przejdź do starszej daty w długim czacie z agentem. Kliknij znacznik daty z boku czatu.",

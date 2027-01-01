@@ -27,7 +27,9 @@ All notable changes to OpenBot will be documented here. The project follows
   your agents have.
 - Pause all notifications on all your devices for 1 hour or until tomorrow.
 - Experimental: agents can now run on another of your computers. Add a VPS, a PC or a laptop
-  that you own in Server Settings > Sharing, then select the computer under Effort in the model picker of a chat. Claude
+  that you own in Server Settings > Sharing, then select the computer under Effort in the model picker of a chat. Only
+  the first server in the server menu of the desktop app, the one on this computer, has Sharing. Joined servers do not. To
+  open it, select the arrow next to that server, then Server settings > Sharing > Add computer. Claude
   or ChatGPT then works on that computer, with its own shell and AI sign-in. The choice in the main chat
   also applies to the threads, routines and channels of the agent, and a thread can have its own. Both computers need this version of OpenBot.
 - Work on another computer continues when your computer sleeps, loses its connection or closes OpenBot.
@@ -36,16 +38,16 @@ All notable changes to OpenBot will be documented here. The project follows
 - OpenBot can install itself on your VPS over SSH. Select "New server on another computer", write an address
   such as `root@203.0.113.7`, and select "Install over SSH". It uses your SSH key. Agents then reach
   the VPS over SSH, and over the usual connection when SSH does not answer. For a computer that
-  you already have, open Server Settings > Sharing and select "Add computer". Pick a computer from your SSH
-  settings, or write its IP address, username and port. OpenBot looks for OpenBot there, connects it, and
+  you already have, open Server Settings > Sharing of the server on this computer and select "Add computer".
+  Pick a computer from your SSH settings, or write its IP address, username and port. OpenBot looks for OpenBot there, connects it, and
   installs nothing until you ask for it. You need no terminal: OpenBot checks the SSH
   key of your runner by itself, and asks you one time to trust a new computer.
-- Server Settings > Sharing lists the computers that you added and how each one is connected. A map
-  shows them around this computer. Remove a computer to
+- Server Settings > Sharing of the server on this computer lists the computers that you added and how each
+  one is connected. A map shows them around this computer. Remove a computer to
   bring its agents back, and add it again at any time, over SSH or from your account. The copied files, and
   an OpenBot that you installed there, stay on that computer until you delete them.
-- Give each of your computers its own name and icon in Server Settings > Sharing. Select one of 20 icons
-  or upload an image. The model picker shows them.
+- Give each of your computers its own name and icon in Server Settings > Sharing of the server on this computer. Select
+  one of 20 icons or upload an image. The model picker shows them.
 - Memories, chats and channels stay on one computer, so all agents share the same knowledge. The
   files of the agent and the shared folder are copied between the two computers, with no need for
   Git. A file over 20 MB is copied only when the agent needs it; the agent knows that it exists and gets it by itself.

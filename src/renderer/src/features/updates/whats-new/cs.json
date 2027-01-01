@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Nechte agenta pracovat na jiném z vašich počítačů. Tato funkce je experimentální. Přidejte VPS, PC nebo notebook v Nastavení serveru › Sdílení a pak ho vyberte ve výběru modelů u agenta Claude nebo ChatGPT. Práce pokračuje, i když tento počítač usne.",
+          "Nechte agenta pracovat na jiném z vašich počítačů. Tato funkce je experimentální. Přidejte VPS, PC nebo notebook v Nastavení serveru › Sdílení › Přidat počítač a pak ho vyberte ve výběru modelů u agenta Claude nebo ChatGPT. Sdílení má jen první server v seznamu, ten na tomto počítači. Připojené servery ho nemají. Práce pokračuje, i když tento počítač usne.",
           "Mluvte s agenty Claude, GPT a Gemini v režimu Rychlý hlas. Rychlý model odpoví za chvíli, zatímco váš agent pracuje. Zapněte ho v Nastavení › Hlas.",
           "Nechte agenty na připojeném serveru procházet web přes váš počítač. Zapněte „Procházet přes můj počítač“ v nastavení agenta. Platí pro všechny agenty na tomto serveru.",
           "V dlouhém chatu s agentem přejděte na starší datum. Klikněte na značku data na okraji chatu.",

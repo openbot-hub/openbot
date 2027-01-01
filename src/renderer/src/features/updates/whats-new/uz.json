@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Agentga boshqa kompyuteringizda ishlashga ruxsat bering. Bu tajribaviy funksiya. Server sozlamalari > Ulashish boʻlimida VPS, shaxsiy kompyuter yoki noutbuk qoʻshing, soʻng uni Claude yoki ChatGPT agentining model tanlagichida tanlang. Bu kompyuter uxlaganda ham ish davom etadi.",
+          "Agentga boshqa kompyuteringizda ishlashga ruxsat bering. Bu tajribaviy funksiya. Server sozlamalari > Ulashish > Kompyuter qoʻshish boʻlimida VPS, shaxsiy kompyuter yoki noutbuk qoʻshing, soʻng uni Claude yoki ChatGPT agentining model tanlagichida tanlang. Ulashish faqat roʻyxatingizdagi birinchi serverda, yaʼni bu kompyuterdagi serverda bor. Ulangan serverlarda yoʻq. Bu kompyuter uxlaganda ham ish davom etadi.",
           "Claude, GPT va Gemini agentlari bilan “Tezkor ovoz” orqali gaplashing. Agent ishni bajarayotgan paytda tez model bir zumda javob beradi. Buni Sozlamalar > Ovoz boʻlimida yoqing.",
           "Ulangan serverdagi agentlarga kompyuteringiz orqali koʻrish ruxsatini bering. Agent sozlamalarida “Mening kompyuterim orqali koʻrish”ni yoqing. Bu shu serverdagi barcha agentlarga taalluqli boʻladi.",
           "Uzun agent chatida eski sanaga oʻting. Chatning yon tomonidagi sana belgisini bosing.",

@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Lass einen Agenten auf einem anderen deiner Computer arbeiten. Das ist experimentell. Füge unter Servereinstellungen › Freigabe einen VPS, einen PC oder einen Laptop hinzu und wähle ihn dann in der Modellauswahl eines Claude- oder ChatGPT-Agenten aus. Die Arbeit läuft weiter, wenn dieser Computer in den Ruhemodus wechselt.",
+          "Lass einen Agenten auf einem anderen deiner Computer arbeiten. Das ist experimentell. Füge unter Servereinstellungen › Freigabe › Computer hinzufügen einen VPS, einen PC oder einen Laptop hinzu und wähle ihn dann in der Modellauswahl eines Claude- oder ChatGPT-Agenten aus. Nur der erste Server in deiner Liste, der auf diesem Computer, hat die Freigabe. Beigetretene Server haben sie nicht. Die Arbeit läuft weiter, wenn dieser Computer in den Ruhemodus wechselt.",
           "Sprich mit Claude-, GPT- und Gemini-Agenten über „Schnelle Sprache“. Ein schnelles Modell antwortet im Handumdrehen, während dein Agent die Arbeit erledigt. Aktiviere sie unter Einstellungen › Diktat.",
           "Lass Agenten auf einem beigetretenen Server über deinen Computer surfen. Aktiviere „Über meinen Computer surfen“ in den Einstellungen eines Agenten. Die Option gilt für alle Agenten auf diesem Server.",
           "Springe in einem langen Chat mit einem Agenten zu einem älteren Datum. Klicke dazu auf eine Datumsmarkierung am Rand des Chats.",

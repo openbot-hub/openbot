@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Bir ajanın diğer bilgisayarlarınızdan birinde çalışmasına izin verin. Bu özellik deneyseldir. Sunucunun ayarları › Paylaşım bölümünden bir VPS, PC veya dizüstü bilgisayar ekleyin, ardından bir Claude veya ChatGPT ajanının model seçicisinden onu seçin. Bu bilgisayar uyku moduna geçtiğinde de iş devam eder.",
+          "Bir ajanın diğer bilgisayarlarınızdan birinde çalışmasına izin verin. Bu özellik deneyseldir. Sunucunun ayarları › Paylaşım › Bilgisayar ekle bölümünden bir VPS, PC veya dizüstü bilgisayar ekleyin, ardından bir Claude veya ChatGPT ajanının model seçicisinden onu seçin. Paylaşım yalnızca listenizdeki ilk sunucuda, yani bu bilgisayardaki sunucuda vardır. Katıldığınız sunucularda yoktur. Bu bilgisayar uyku moduna geçtiğinde de iş devam eder.",
           "Claude, GPT ve Gemini ajanlarıyla “Hızlı ses” ile konuşun. Hızlı bir model kısa sürede yanıt verirken ajanınız işi yapar. Ayarlar › Ses bölümünden açın.",
           "Katıldığınız sunucudaki ajanların bilgisayarınız üzerinden gezinmesine izin verin. Bir ajanın ayarlarında “Bilgisayarım üzerinden gezin” seçeneğini açın. Bu ayar o sunucudaki tüm ajanlar için geçerlidir.",
           "Uzun bir ajan sohbetinde daha eski bir tarihe geçin. Sohbetin yanındaki tarih işaretine tıklayın.",

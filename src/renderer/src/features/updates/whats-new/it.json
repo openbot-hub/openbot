@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Lascia che un agente lavori su un altro dei tuoi computer. Questa funzione è sperimentale. Aggiungi un VPS, un PC o un portatile in Impostazioni server › Condivisione, poi selezionalo nel selettore dei modelli di un agente Claude o ChatGPT. Il lavoro continua quando questo computer va in sospensione.",
+          "Lascia che un agente lavori su un altro dei tuoi computer. Questa funzione è sperimentale. Aggiungi un VPS, un PC o un portatile in Impostazioni server › Condivisione › Aggiungi computer, poi selezionalo nel selettore dei modelli di un agente Claude o ChatGPT. Solo il primo server del tuo elenco, quello su questo computer, ha Condivisione. I server a cui ti sei unito non ce l’hanno. Il lavoro continua quando questo computer va in sospensione.",
           "Parla con gli agenti Claude, GPT e Gemini in “Voce rapida”. Un modello veloce risponde in un attimo mentre il tuo agente fa il lavoro. Attivala in Impostazioni › Voce.",
           "Lascia che gli agenti su un server a cui ti sei unito navighino tramite il tuo computer. Attiva “Naviga tramite il mio computer” nelle impostazioni di un agente. Vale per tutti gli agenti su quel server.",
           "Salta a una data precedente in una chat lunga con un agente. Clicca su un indicatore di data sul lato della chat.",

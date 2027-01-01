@@ -10,7 +10,7 @@
       {
         "type": "added",
         "items": [
-          "Biarkan agen bekerja di komputer Anda yang lain. Fitur ini eksperimental. Tambahkan VPS, PC, atau laptop di Pengaturan server > Berbagi, lalu pilih di pemilih model agen Claude atau ChatGPT. Pekerjaan tetap berjalan saat komputer ini tidur.",
+          "Biarkan agen bekerja di komputer Anda yang lain. Fitur ini eksperimental. Tambahkan VPS, PC, atau laptop di Pengaturan server > Berbagi > Tambah komputer, lalu pilih di pemilih model agen Claude atau ChatGPT. Hanya server pertama di daftar Anda, yaitu yang ada di komputer ini, yang memiliki Berbagi. Server yang Anda ikuti tidak memilikinya. Pekerjaan tetap berjalan saat komputer ini tidur.",
           "Bicaralah dengan agen Claude, GPT, dan Gemini lewat Suara cepat. Model cepat menjawab dalam sekejap sementara agen Anda mengerjakan tugasnya. Aktifkan di Pengaturan > Suara.",
           "Biarkan agen di server yang Anda ikuti menjelajah lewat komputer Anda. Aktifkan “Jelajahi lewat komputer saya” di pengaturan agen. Ini berlaku untuk semua agen di server itu.",
           "Lompat ke tanggal sebelumnya di obrolan agen yang panjang. Klik penanda tanggal di samping obrolan.",
