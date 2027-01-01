@@ -942,6 +942,10 @@ export function describedNames(params: DynamicToolCallParams): string[] {
   return [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
 }
 
+export function isValidToolSearch(params: DynamicToolCallParams): boolean {
+  return searchTerms(params) !== null;
+}
+
 export function searchAppTools(params: DynamicToolCallParams, tools: readonly ListedMcpTool[]) {
   const search = searchTerms(params);
   if (!search) return [];

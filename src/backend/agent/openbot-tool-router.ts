@@ -123,7 +123,7 @@ import {
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import {
@@ -515,6 +515,7 @@ import {
   discoverTools,
   GROK_DEFERRED_MCP_NOTE,
   givesBrowserSchemas,
+  isValidToolSearch,
   mayNameMcpTool,
   namesInSearch,
   OPENCODE_DEFERRED_MCP_NOTE,
@@ -1356,21 +1357,24 @@ export class OpenBotToolRouter {
                     Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
                 : null;
+            const place = this.#threadChannel(caller, params.threadId) === null ? "thread" : "channel";
+            const refusalOf = (asked: DynamicToolCallParams) =>
+              this.#linkedTaskAccess(mcpSenders, params.threadId).pipe(
+                Effect.map((access) =>
+                  linkedTaskToolRefusal(access, asked, describedToolNames(asked, client.provider), place),
+                ),
+              );
+            const appTools = call && !delegated ? yield* this.#linkedAppTools(client, caller, call, refusalOf) : null;
             const refusal = !call
               ? this.#runsLinkedAppTool(client, caller, params)
                 ? null
                 : (deferredCallArgumentsError(params, client.provider) ?? sourceText("error.agent.toolRequestInvalid"))
               : this.#inMcpTask(params.threadId)
-                ? linkedTaskToolRefusal(
-                    delegated ? null : yield* this.#linkedTaskAccess(mcpSenders, params.threadId),
-                    call,
-                    describedToolNames(call, client.provider),
-                    this.#threadChannel(caller, params.threadId) === null ? "thread" : "channel",
-                  )
+                ? yield* refusalOf(call)
                 : linkedChatToolRefusal(yield* readLinkedTaskAccess(this.#store.mcpRoot, mcpSenders));
             if (request.signal?.aborted || !client.running) return;
-            if (delegated || refusal) {
-              client.respond(request.id, delegated ?? openBotToolFailure(refusal ?? ""));
+            if (delegated || appTools || refusal) {
+              client.respond(request.id, delegated ?? appTools ?? openBotToolFailure(refusal ?? ""));
               return;
             }
           }
@@ -1387,14 +1391,7 @@ export class OpenBotToolRouter {
               if (request.signal?.aborted || !client.running) return;
               const missingAppTools = apps?.missing ?? [];
               if (apps?.onlyApps) {
-                client.respond(
-                  request.id,
-                  openBotToolResult({
-                    mcpTools: RUNNER_DEFERRED_MCP_NOTE,
-                    ...apps.found,
-                    ...(missingAppTools.length > 0 ? { notFound: missingAppTools } : {}),
-                  }),
-                );
+                client.respond(request.id, appToolsResult(apps));
                 return;
               }
               let result: ReturnType<typeof discoverTools>;
@@ -2065,20 +2062,25 @@ export class OpenBotToolRouter {
   }
 
   #mcpSearchNote(client: AgentClient, threadId: string): string | null {
-    if (!appsWorkAsUsual(this.#threadApps(threadId))) return null;
+    const apps = this.#threadApps(threadId);
+    if (!appsWorkAsUsual(apps)) return null;
+    const agentId = this.#conversation.agentForThread(threadId);
+    const agent = agentId === undefined ? null : this.#store.get(agentId);
+    const servers =
+      apps === "linked" && agent
+        ? threadMcpServers(this.#hooks.enabledMcpServers(agent.id), agentComputerUseEnabled(agent), apps)
+        : this.#mcpServers.list();
     if (client.onRunner) {
-      const agentId = this.#conversation.agentForThread(threadId);
       return agentId && this.#serversAtHome(agentId, threadId).length > 0 ? RUNNER_DEFERRED_MCP_NOTE : null;
     }
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
-      return openCodeMcpServers(this.#mcpServers.list()).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
+      return openCodeMcpServers(servers).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
     if (this.#runsHiddenMcpTools(client, threadId)) {
-      const agentId = this.#conversation.agentForThread(threadId);
-      return agentId && this.#mcpServers.forAgent(agentId).length > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
+      return agentId && this.#threadServers(agentId, threadId).length > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
     }
     if (client.provider !== "codex" && client.provider !== "grok") return null;
-    if (searchableMcpServers(this.#mcpServers.list()).length === 0) return null;
+    if (searchableMcpServers(servers).length === 0) return null;
     return client.provider === "grok" ? GROK_DEFERRED_MCP_NOTE : CODEX_DEFERRED_MCP_NOTE;
   }
 
@@ -2139,6 +2141,25 @@ export class OpenBotToolRouter {
       params: params.tool === "tool_describe" ? { ...params, arguments: { names: builtIn } } : params,
       found: { appTools, ...(unavailableApps.length > 0 ? { unavailableApps } : {}) },
     };
+  });
+
+  readonly #linkedAppTools = Effect.fn("OpenBotToolRouter.linkedAppTools")(function* (
+    this: OpenBotToolRouter,
+    client: AgentClient,
+    agentId: string,
+    params: DynamicToolCallParams,
+    refusalOf: (params: DynamicToolCallParams) => Effect.Effect<string | null>,
+  ) {
+    const discovers = params.namespace === "openbot" && ["tool_search", "tool_describe"].includes(params.tool);
+    if (!discovers || this.#threadApps(params.threadId) !== "linked") return null;
+    const apps = yield* this.#appToolsAtHome(client, agentId, params);
+    if (!apps || this.#threadApps(params.threadId) !== "linked") return null;
+    if (params.tool === "tool_search" && !isValidToolSearch(params))
+      return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (params.tool === "tool_search" || apps.onlyApps) return appToolsResult(apps);
+    return (yield* refusalOf(apps.params)) === null
+      ? appToolsResult({ ...apps, found: { ...discoverTools(apps.params, client.provider), ...apps.found } })
+      : null;
   });
 
   #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
@@ -3968,16 +3989,13 @@ export class OpenBotToolRouter {
       const workingAgentIds = this.#hooks.workingAgentIds();
       const openWaits = this.#waits.countByAgent();
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
-      const requesterIds = this.#teammateRequesters(
-        senderAgentId,
-        params.turnId,
-        this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId),
-      );
+      const mcpSenders = this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId);
+      const requesterIds = this.#teammateRequesters(senderAgentId, params.turnId, mcpSenders);
       const storedActivity = this.#hooks.storedActivity();
       const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
-      const computers = this.#hooks.agentComputers?.() ?? new Map<string, string>();
+      const computers = (mcpSenders.length === 0 && this.#hooks.agentComputers?.()) || new Map<string, string>();
       const agents = reachable.map((agent) => {
         const awaited = awaitedTeammates.get(agent.id);
         const waitingForAgents = [...(awaited ?? [])].filter((id) => reachableIds.has(id));
@@ -7149,6 +7167,14 @@ const QUIET_MARKER_NOTE = `This turn ends without a message or a notification. E
 
 const STATIC_PAGE_NOTE =
   "Remote content is off on this server, so the user sees the page without scripts and remote files until they click Run page. If the page needs them, tell the user to click Run page.";
+
+function appToolsResult({ found, missing }: { found: DynamicRecord; missing: readonly string[] }): OpenBotToolResponse {
+  return openBotToolResult({
+    mcpTools: RUNNER_DEFERRED_MCP_NOTE,
+    ...found,
+    ...(missing.length > 0 ? { notFound: missing } : {}),
+  });
+}
 
 const LINKED_CHANNEL_TOOLS: ReadonlySet<string> = new Set(["update_channel", "send_to_channel"]);
 

@@ -98,6 +98,7 @@ import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
 import { linkedChatNote, linkedTaskNote, linkedWorkStartRefusal, readLinkedTaskAccess } from "./mcp-link-tools";
 import { isMcpTaskSender, permitsMcpTasks, personWritesInMcpTask, readMcpTaskGrant } from "./mcp-task-access";
+import { mcpFallbackRunsServer } from "./mcp-tools";
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
@@ -1571,9 +1572,10 @@ export class DrainScheduler {
     this: DrainScheduler,
     senderIds: readonly string[],
     place: "thread" | "channel" | null,
+    appsAtHome: boolean,
   ) {
     const access = place === null ? null : yield* readLinkedTaskAccess(this.#store.mcpRoot, senderIds);
-    return access && place && linkedTaskNote(access, place);
+    return access && place && linkedTaskNote(access, place, appsAtHome);
   });
 
   personInMcpTask(delivery: DeliveryContext["delivery"], publicThreadId: string | null): boolean | "apps" {
@@ -1907,6 +1909,10 @@ export class DrainScheduler {
       const linkedNote = yield* this.#linkedTaskNote(
         mcpSenders,
         channelDelivery ? "channel" : taskId === null ? null : "thread",
+        client.onRunner === true &&
+          (yield* this.#threads.delegatedMcpServers(agent, this.#conversation.publicThreadId(agent.id, threadId))).some(
+            (config) => mcpFallbackRunsServer(config, agent),
+          ),
       );
       const agentNames = agentNamesById(this.#store.list());
       const tags = this.#hooks.tagReferences(agent.id, this.#conversation.publicThreadId(agent.id, threadId));

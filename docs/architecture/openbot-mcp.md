@@ -42,6 +42,8 @@ so the origin of the work does not get lost on a third server. It reads the file
 synchronously (`linkedAppsPermitted`), because a session start builds its settings in one step. Two linked servers behind one
 thread, a revoked grant and an unreadable file mean no apps. `ThreadLifecycle` compares the answer with the last one at the start
 of each turn and opens the session again when it changed.
+When the agent runs on another computer, its app tools stay on the OpenBot computer. For `linked` work there, `tool_search` returns
+only the tools of these servers, and `tool_describe` accepts their names beside the permitted OpenBot tools.
 The channel service checks the permission again inside the write queue of the channel, directly before each save.
 
 ## Decision

@@ -197,13 +197,19 @@ export function linkedTaskToolRefusal(
     : sourceText("error.agent.linkedTaskToolNotPermitted", { server: access.server, tools: permitted.join(", ") });
 }
 
-export function linkedTaskNote(access: LinkedTaskAccess, place: ToolPlace): string | null {
+export function linkedTaskNote(access: LinkedTaskAccess, place: ToolPlace, appsAtHome = false): string | null {
   const permitted = permittedToolNames(access, place);
   if (permitted.length === 0) return null;
   const inThread = place === "thread";
+  const searchesApps = appsAtHome && access.tools.has(APPS);
   return [
     `This work comes from the linked server ${JSON.stringify(access.server)}. An administrator of this server permits only these OpenBot tools for it now: ${permitted.join(", ")}. ${access.tools.has(APPS) ? "Every other OpenBot tool refuses here. Do not try them. The tools of your apps are not OpenBot tools: use the ones that you have as usual." : "Every other OpenBot tool, your apps and Computer Use refuse here. Do not try them."}`,
     "When a tool is not in your tool list, run it with openbot.tool_call. openbot.tool_describe gives the schemas of these tools only.",
+    ...(searchesApps
+      ? [
+          "openbot.tool_search finds only the tools of your apps here. openbot.tool_describe also gives their schemas. Run them with openbot.tool_call.",
+        ]
+      : []),
     ...(inThread && access.tools.has("agents")
       ? [
           "Send openbot.send_message to one agent at a time. New work always runs in its own thread of that agent, with the same limits, and the result starts a new turn here.",
