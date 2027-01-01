@@ -4,7 +4,15 @@ import type { EmailServer } from "@openbot/contracts/ipc";
 import { type Cause, Effect } from "effect";
 import type { ImapFlow, ImapFlowOptions, MailboxObject } from "imapflow";
 import type { StoredEmailAccount } from "./email-account-store";
-import { emailError, imapReplyLogger, type MailFailureContext, mailFailure, requestRefused } from "./email-errors";
+import {
+  emailError,
+  imapReplyLogger,
+  logConnectionFailure,
+  logConnectionLoss,
+  type MailFailureContext,
+  mailFailure,
+  requestRefused,
+} from "./email-errors";
 import type { MailTokens } from "./email-microsoft";
 import type { EmailError } from "./email-operations";
 import { isLoopbackHost, isMicrosoftHost, presetById, presetForHost } from "./email-presets";
@@ -19,10 +27,18 @@ export type MailAccess =
   | { account: StoredEmailAccount; password: string }
   | { account: StoredEmailAccount; tokens: MailTokens };
 
+function timedOut(context: MailFailureContext, step: string): Effect.Effect<never, EmailError> {
+  return Effect.suspend(() => {
+    logConnectionFailure("timeout", context, new Error(step));
+    return Effect.fail(emailError("timeout"));
+  });
+}
+
 export function failureContext(account: StoredEmailAccount, throttle?: EmailThrottle): MailFailureContext {
   const preset = presetById(account.providerId) ?? presetForHost(account.imap.host);
   return {
     auth: preset?.auth ?? "password",
+    accountId: account.id,
     microsoft: account.providerId === "outlook" || isMicrosoftHost(account.imap.host),
     ...(throttle ? { throttled: (hintMs: number) => throttle.hit(account.id, hintMs) } : {}),
   };
@@ -74,9 +90,12 @@ export const connectImap = Effect.fn("EmailImap.connect")(function* (
     try: () => new ImapFlow(imapOptions(access.account, auth, watcher, context)),
     catch: (cause) => mailFailure(cause, context),
   });
-  client.on("error", () => undefined);
+  client.on("error", (cause) => logConnectionLoss(cause, context));
   yield* Effect.tryPromise({ try: () => client.connect(), catch: (cause) => mailFailure(cause, context) }).pipe(
-    Effect.timeoutOrElse({ duration: CONNECT_TIMEOUT_MS + 5_000, orElse: () => Effect.fail(emailError("timeout")) }),
+    Effect.timeoutOrElse({
+      duration: CONNECT_TIMEOUT_MS + 5_000,
+      orElse: () => timedOut(context, "No connection in time"),
+    }),
     Effect.onError(() => Effect.sync(() => client.close())),
   );
   return client;
@@ -171,7 +190,7 @@ export class ImapPool {
           const client = pooled.client;
           const expire = Effect.sleep(OPERATION_TIMEOUT_MS).pipe(
             Effect.andThen(Effect.sync(() => this.#drop(clients, pooled))),
-            Effect.andThen(Effect.fail(emailError("timeout"))),
+            Effect.andThen(timedOut(context, "No answer to a mail request in time")),
           );
           return Effect.raceFirst(operation(imapSession(client, context)), expire).pipe(
             Effect.tap(() => Effect.sync(() => this.#throttle.passed(access.account.id))),

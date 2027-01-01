@@ -13,6 +13,7 @@ import type {
   EmailDraftResult,
   EmailEnhanceInput,
   EmailEnhanceResult,
+  EmailErrorCode,
   EmailListInput,
   EmailListPage,
   EmailLocateInput,
@@ -179,6 +180,9 @@ export type EmailWorkflowSendResult = EmailSendResult | { ok: false; heldForSecr
 export interface EmailService extends EmailOperations {
   followUpMailboxes(): FollowUpMailbox[] | null;
   checkFollowUp(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, EmailError>;
+  listProblem(
+    input: Pick<EmailListInput, "accountId" | "folderPath" | "tagId" | "flag">,
+  ): Effect.Effect<EmailErrorCode | null, EmailError>;
   setArrivalListener(listener: EmailArrivalListener | null): void;
   receiveArrivals(arrivals: readonly EmailArrival[], delivery: EmailArrivalDelivery): Effect.Effect<void>;
   conversationRefs(

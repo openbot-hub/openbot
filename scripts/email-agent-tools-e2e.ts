@@ -194,12 +194,14 @@ const live: {
   staleTotals: boolean;
   requestedByAdministrator: boolean;
   mailboxErrors: Map<string, EmailErrorCode>;
+  folderErrors: Map<string, EmailErrorCode>;
   listRecovers: boolean;
   unsearchable: Set<string>;
   conversationFails: boolean;
 } = {
   enabled: true,
   mailboxErrors: new Map(),
+  folderErrors: new Map(),
   listRecovers: false,
   unsearchable: new Set(),
   sendError: null,
@@ -393,6 +395,8 @@ const findStored = (accountId: string, ref: EmailMessageRef) =>
 
 const mail: AgentEmail = {
   settings: () => Effect.succeed({ enabled: live.enabled }),
+  listProblem: ({ accountId, folderPath }) =>
+    Effect.sync(() => live.folderErrors.get(folderPath) ?? live.mailboxErrors.get(accountId) ?? null),
   overview: () => Effect.succeed(overview()),
   list: (input) =>
     Effect.suspend(() => {
@@ -869,7 +873,7 @@ try {
     return { pages, threads: seen.length, listCalls: calls.list };
   });
 
-  await step("email_find names a mailbox that it can only list from the saved copy", async () => {
+  await step("email_find names a mailbox only when the listed folder comes from an old saved copy", async () => {
     const problems = (json: unknown) => z.object({ problems: z.array(z.string()).optional() }).parse(json).problems;
     const one = { mailbox: SUPPORT.address, limit: PAGE };
     assert.equal(problems((await call("email_find", one)).json), undefined);
@@ -895,11 +899,19 @@ try {
       const unreachable = problems((await call("email_find", one)).json)?.[0] ?? "";
       assert.match(unreachable, /could not refresh this mailbox/u);
       assert.ok(!unreachable.includes("sign-in"), unreachable);
+      live.mailboxErrors.clear();
+      live.folderErrors.set("INBOX", "timeout");
+      assert.match(problems((await call("email_find", one)).json)?.[0] ?? "", /could not refresh this mailbox/u);
+      assert.equal(problems((await call("email_find", { ...one, folder: "archive" })).json), undefined);
+      assert.equal(problems((await call("email_find", { ...one, cursor: found(saved.json).next })).json), undefined);
+      live.folderErrors.clear();
+      live.mailboxErrors.set(SUPPORT.id, "network");
       live.listRecovers = true;
       assert.equal(problems((await call("email_find", one)).json), undefined);
       return { refusal, unreachable };
     } finally {
       live.mailboxErrors.clear();
+      live.folderErrors.clear();
       live.listRecovers = false;
     }
   });

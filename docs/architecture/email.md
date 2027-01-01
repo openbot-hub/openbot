@@ -274,8 +274,10 @@ adapter: Graph only sends, and only when SMTP is off.
   know. A reply that also names the credentials, such as "invalid credentials or IMAP is disabled" from
   Yandex, gets no reason. A new `EmailErrorCode` is not possible here: released clients refuse a result
   with an unknown code.
-- Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
-  or the log.
+- Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user.
+  The log gets it only after `redactText`.
+- A `network`, `tls` or `timeout` failure writes "mail connection failed" with the mailbox id, the kind
+  and the reason (`logConnectionFailure`), at most one time in 15 minutes for each mailbox and kind.
 - A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
   the server refused. It blames the From address or a recipient only when the reply gives evidence.
   The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
@@ -942,10 +944,12 @@ and no capability or client change is needed. `application-services.ts` gives th
   the next page of a mailbox only when that mailbox has no item left, so no newer item is skipped.
   `next` is a cursor of one position per mailbox (page and offset). A mailbox that fails is in
   `failed`; the others still answer. The first page comes from the saved copy, also while the mail
-  server refuses the sign-in. After a list without `query`, the tool reads the mailbox states again
-  and names each mailbox that still has an error in `problems`, with the hint that new mail can be
-  missing. A good live load clears the error first. Directly after a start, the state is not known
-  until the first connection fails, so the first answer can be without the hint.
+  server refuses the sign-in. After a list without `query`, the tool asks `listProblem` for each saved
+  first page and names the mailbox in `problems`, with the hint that new mail can be missing. A page
+  has a problem when its load, the folder list or the watcher connection failed after the page was last
+  known to be current, or when the server refuses the sign-in. A page is current when it loads, and when
+  a later folder list shows the same folder version. Another folder that loads or fails does not change it. `email_mailboxes` still shows the state of the whole mailbox. Directly after a start, or
+  in the first minutes of an outage, no failure is known yet, so the answer can be without the hint.
 - `email_read` reads up to 5 conversations. Each shows the newest 6 messages without quoted text,
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not

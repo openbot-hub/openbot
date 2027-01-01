@@ -4,7 +4,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Result, Scope } from "effect";
 import type { FetchMessageObject, ImapFlow, MailboxObject } from "imapflow";
 import { refsByFolder } from "./email-apply";
-import { emailError } from "./email-errors";
+import { emailError, logConnectionFailure } from "./email-errors";
 import { closeImap, connectImap, failureContext, type ImapSession, imapSession, type MailAccess } from "./email-imap";
 import { messageTime, person } from "./email-list";
 import type { EmailError } from "./email-operations";
@@ -299,7 +299,8 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
     connectImap(access, true, options.throttle),
     (client) =>
       Effect.gen(function* () {
-        const session = imapSession(client, failureContext(access.account, options.throttle));
+        const context = failureContext(access.account, options.throttle);
+        const session = imapSession(client, context);
         const signals = listen(client);
         options.onState(accountId, null);
         const pass = (): InboxPass => ({
@@ -335,6 +336,7 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
           if (arrived) yield* check();
           options.onMail(accountId);
         }
+        logConnectionFailure("network", context, new Error("The mail server closed the connection"));
         return yield* Effect.fail<EmailError>(emailError("network"));
       }),
     (client) => closeImap(client),

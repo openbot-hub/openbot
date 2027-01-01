@@ -10,8 +10,10 @@ import { EmailError } from "./email-operations";
 
 const logger = createOpenBotLogger("email");
 const REPLY_LOG_LIMIT = 300;
+const CONNECTION_LOG_PAUSE_MS = 15 * 60_000;
 const loggedReplies = new WeakSet<object>();
 const countedThrottles = new WeakSet<object>();
+const connectionLoggedAt = new Map<string, number>();
 export const SMTP_OFF_REASON = "smtp-off";
 const LOGGED_IMAP_LEVELS: ReadonlySet<string> = new Set(["warn", "error", "fatal"]);
 
@@ -49,8 +51,11 @@ export function saveFailedError(): EmailError {
 export interface MailFailureContext {
   auth: EmailAuthKind;
   microsoft: boolean;
+  accountId?: string;
   throttled?: (hintMs: number) => void;
 }
+
+const CONNECTION_FAILURES: ReadonlySet<EmailErrorCode> = new Set(["network", "tls", "timeout"]);
 
 const NETWORK_CODES = new Set([
   "ENOTFOUND",
@@ -112,6 +117,7 @@ interface FailureRecord {
   responseStatus: string;
   authenticationFailed: boolean;
   tlsFailed: boolean;
+  closeReason: string;
   throttleReset: number;
   cause: unknown;
 }
@@ -132,6 +138,7 @@ function failureRecord(value: DynamicRecord): FailureRecord {
     responseStatus: fieldText(value.responseStatus),
     authenticationFailed: value.authenticationFailed === true,
     tlsFailed: value.tlsFailed === true,
+    closeReason: fieldText(value.reason),
     throttleReset:
       typeof value.throttleReset === "number" && Number.isFinite(value.throttleReset) ? value.throttleReset : 0,
     cause: value.cause,
@@ -226,7 +233,9 @@ function classifyMailFailure(cause: unknown, context: MailFailureContext): Email
 }
 
 function serverReply(record: FailureRecord): string {
-  const reply = record.responseText || record.response || record.message;
+  const reply = [record.responseText || record.response || record.message, record.closeReason]
+    .filter(Boolean)
+    .join(": ");
   return redactText(reply).slice(0, REPLY_LOG_LIMIT);
 }
 
@@ -282,8 +291,33 @@ function logUnexplainedFailure(cause: unknown): void {
   });
 }
 
+export function logConnectionFailure(
+  code: EmailErrorCode,
+  { accountId = "" }: MailFailureContext,
+  cause: unknown,
+): void {
+  const key = `${accountId}\n${code}`;
+  const now = Date.now();
+  if (now - (connectionLoggedAt.get(key) ?? Number.NEGATIVE_INFINITY) < CONNECTION_LOG_PAUSE_MS) return;
+  connectionLoggedAt.set(key, now);
+  const [record] = causeChain(cause);
+  logger.warn("mail connection failed", {
+    accountId,
+    kind: code,
+    code: redactText(record?.code ?? ""),
+    reason: record ? serverReply(record) : "",
+  });
+}
+
+export function logConnectionLoss(cause: unknown, context: MailFailureContext): void {
+  if (throttleHint(causeChain(cause)) !== null) return;
+  const code = classifyMailFailure(cause, context);
+  if (CONNECTION_FAILURES.has(code)) logConnectionFailure(code, context, cause);
+}
+
 export function mailFailure(cause: unknown, context: MailFailureContext): EmailError {
   const code = classifyMailFailure(cause, context);
+  if (CONNECTION_FAILURES.has(code) && !(cause instanceof EmailError)) logConnectionFailure(code, context, cause);
   if (code === "server" && !(cause instanceof EmailError)) logUnexplainedFailure(cause);
   if (code === "oauth-only" && causeChain(cause).some(isSmtpOffRefusal))
     return new EmailError({ code, message: sourceText(EMAIL_ERROR_KEYS[code]), reason: SMTP_OFF_REASON });

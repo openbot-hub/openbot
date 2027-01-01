@@ -1,4 +1,4 @@
-import type { EmailFolderRole, EmailListInput } from "@openbot/contracts/ipc";
+import type { EmailErrorCode, EmailFolderRole, EmailListInput } from "@openbot/contracts/ipc";
 import { Deferred, Effect, Exit, Scope } from "effect";
 import type { FolderList } from "./email-folders";
 import type { ListedPage } from "./email-list";
@@ -24,9 +24,15 @@ interface Fresh<A> {
   readonly version: string | null;
 }
 
+export interface LoadFailure {
+  readonly code: EmailErrorCode;
+  readonly at: number;
+}
+
 class FreshCache<A> {
   readonly #entries = new Map<string, Fresh<A>>();
   readonly #runs = new Map<string, Deferred.Deferred<A, EmailError>>();
+  readonly #failures = new Map<string, LoadFailure>();
   readonly #limit: number;
   readonly #scope: Scope.Scope;
   #revision = 0;
@@ -38,6 +44,10 @@ class FreshCache<A> {
 
   peek(key: string): Fresh<A> | undefined {
     return this.#entries.get(key);
+  }
+
+  failure(key: string): LoadFailure | undefined {
+    return this.#failures.get(key);
   }
 
   revision(): number {
@@ -70,6 +80,11 @@ class FreshCache<A> {
             if (owned()) this.#store(key, { value, at: Date.now(), version });
           }),
         ),
+        Effect.tapError(({ code }) =>
+          Effect.sync(() => {
+            if (owned()) this.#failures.set(key, { code, at: Date.now() });
+          }),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             if (owned()) this.#runs.delete(key);
@@ -89,15 +104,18 @@ class FreshCache<A> {
   drop(matches: (key: string) => boolean): void {
     for (const key of [...this.#entries.keys()]) if (matches(key) && this.#entries.delete(key)) this.#revision += 1;
     for (const key of [...this.#runs.keys()]) if (matches(key)) this.#runs.delete(key);
+    for (const key of [...this.#failures.keys()]) if (matches(key)) this.#failures.delete(key);
   }
 
   clear(): void {
     this.#entries.clear();
     this.#runs.clear();
+    this.#failures.clear();
     this.#revision += 1;
   }
 
   #store(key: string, entry: Fresh<A>): void {
+    this.#failures.delete(key);
     const previous = this.#entries.get(key);
     if (!previous || previous.version !== entry.version || !same(previous.value, entry.value)) this.#revision += 1;
     this.#entries.delete(key);
@@ -164,6 +182,7 @@ export interface EmailSync {
   cachedFolders: (accountId: string) => FolderList | undefined;
   putFolders: (accountId: string, list: FolderList) => void;
   page: (input: EmailPageInput) => Effect.Effect<ListedPage, EmailError>;
+  pageProblem: (input: EmailPageInput, lost: LoadFailure | undefined) => EmailErrorCode | null;
   edited: (accountId: string, paths: readonly string[] | null) => void;
   forget: (accountId: string) => void;
   kick: (accountId: string) => void;
@@ -424,6 +443,15 @@ export function createEmailSync(options: EmailSyncOptions, scope: Scope.Scope): 
         refreshLater(input.accountId, pages, key, cached, loadPage(input));
         return Effect.succeed(cached.value);
       }),
+    pageProblem: (input, lost) => {
+      const key = pageKey(input);
+      const page = pages.peek(key);
+      const list = folderLists.peek(input.accountId);
+      const unchanged = page?.version && page.version === versionOf(input);
+      const currentAt = Math.max(page?.at ?? 0, unchanged ? (list?.at ?? 0) : 0);
+      const failures = [pages.failure(key), folderLists.failure(input.accountId), lost];
+      return failures.find((failure) => failure && failure.at > currentAt)?.code ?? null;
+    },
     edited: (accountId, paths) => {
       const prefix = accountPrefix(accountId);
       const matches = (key: string) =>

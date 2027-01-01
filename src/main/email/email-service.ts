@@ -189,7 +189,13 @@ import {
 } from "./email-send";
 import { EmailSnapshotFile } from "./email-snapshot";
 import { suggestReplies } from "./email-suggest";
-import { createEmailSync, type EmailPageInput, type EmailSync, type EmailSyncSnapshot } from "./email-sync";
+import {
+  createEmailSync,
+  type EmailPageInput,
+  type EmailSync,
+  type EmailSyncSnapshot,
+  type LoadFailure,
+} from "./email-sync";
 import { EmailTemplateStore } from "./email-template-store";
 import { hasReplyPrefix } from "./email-text";
 import {
@@ -221,14 +227,8 @@ const PREFETCH_THREADS = 20;
 const MORE_PAGE_CACHE_SIZE = 60;
 const LISTED_ID_CACHE_SIZE = 2_000;
 const MORE_PAGE_FRESH_MS = 60_000;
-const CONNECTION_CODES: ReadonlySet<EmailErrorCode> = new Set([
-  "auth",
-  "app-password",
-  "oauth-only",
-  "network",
-  "tls",
-  "timeout",
-]);
+const SIGN_IN_CODES: ReadonlySet<EmailErrorCode> = new Set(["auth", "app-password", "oauth-only"]);
+const CONNECTION_CODES: ReadonlySet<EmailErrorCode> = new Set([...SIGN_IN_CODES, "network", "tls", "timeout"]);
 
 function nextHue(accounts: readonly StoredEmailAccount[]): number {
   const used = new Set(accounts.map((account) => account.hue));
@@ -432,6 +432,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   let threadSaveQueued = false;
   const background = Scope.makeUnsafe("parallel");
   const states = new Map<string, EmailErrorCode | null>();
+  const lostConnections = new Map<string, LoadFailure>();
   const serverFilesSent = new Map<string, boolean>();
   const sentDrafts = new Set<string>();
   const missingCopies = new Map<EmailMissingCopy, number>();
@@ -498,6 +499,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     },
     onState: (accountId, error) => {
       if (error === "oauth-only") microsoftTokens.drop(accountId);
+      if (error) lostConnections.set(accountId, { code: error, at: Date.now() });
+      else lostConnections.delete(accountId);
       if (states.get(accountId) === error) return;
       states.set(accountId, error);
       options.onChanged();
@@ -712,6 +715,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       throttle.forget(accountId);
       microsoftTokens.drop(accountId);
       states.delete(accountId);
+      lostConnections.delete(accountId);
       serverFilesSent.delete(accountId);
       listings.dropAccount(accountId);
       messages.dropAccount(accountId);
@@ -1078,6 +1082,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       ...(page.unsearchable ? { unsearchable: true } : {}),
     } satisfies EmailListPage;
   });
+
+  function listProblem(input: EmailPageInput): Effect.Effect<EmailErrorCode | null> {
+    return Effect.sync(() => {
+      const state = states.get(input.accountId);
+      if (state && SIGN_IN_CODES.has(state)) return state;
+      return sync.pageProblem(input, lostConnections.get(input.accountId));
+    });
+  }
 
   const checkText = Effect.fn("EmailService.checkText")(function* <A>(
     input: EmailListInput,
@@ -2398,6 +2410,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     updateAccount: gated(updateAccount),
     removeAccount: gated(removeAccount),
     list: gated(list),
+    listProblem: gated(listProblem),
     thread: gated(thread),
     apply: gated(apply),
     conversationRefs: gated(conversationRefs),

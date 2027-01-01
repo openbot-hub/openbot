@@ -96,10 +96,15 @@ const SENT_COPY_NOTES = {
     "The email is sent. Do not send it again. It is not confirmed yet that the Sent folder has a copy. Check Sent before you say that it is there.",
 } as const;
 
+type ListFilters = Pick<EmailListInput, "query" | "tagId" | "flag">;
+
 export interface AgentEmail {
   settings(): Effect.Effect<EmailSettings, AgentEmailFailure>;
   overview(): Effect.Effect<EmailOverview, AgentEmailFailure>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, AgentEmailFailure>;
+  listProblem(
+    input: Pick<EmailListInput, "accountId" | "folderPath"> & ListFilters,
+  ): Effect.Effect<EmailErrorCode | null, AgentEmailFailure>;
   thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, AgentEmailFailure>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, AgentEmailFailure>;
   conversationRefs(
@@ -408,6 +413,7 @@ interface Stream {
   start: number;
   threads: EmailThreadSummary[] | null;
   next: number | null;
+  savedPage?: boolean;
   unsearchable?: boolean;
 }
 
@@ -661,7 +667,7 @@ export class AgentEmailTools {
       });
       const flag = input.unread ? "unread" : input.starred ? "starred" : undefined;
       const keep = (thread: EmailThreadSummary) => !(input.unread && input.starred && !thread.starred);
-      const filters: Pick<EmailListInput, "query" | "tagId" | "flag"> = {
+      const filters: ListFilters = {
         ...(input.query ? { query: input.query } : {}),
         ...(tagId ? { tagId } : {}),
         ...(flag ? { flag } : {}),
@@ -714,8 +720,7 @@ export class AgentEmailTools {
       const many = overview.accounts.length > 1;
       const threads = shown.map(({ thread }) => handles.#listed(overview, thread, many));
       const cursor = next.length > 0 ? writeCursor(next) : null;
-      const answered = live.map((stream) => stream.scope.account);
-      const problems = input.query ? [] : yield* savedCopyProblems(email, answered);
+      const problems = input.query ? [] : yield* savedCopyProblems(email, live, filters);
       const unsearchable = streams
         .filter((stream) => stream.unsearchable)
         .map((stream) => stream.scope.account.address);
@@ -1231,7 +1236,7 @@ function sendErrorText(code: EmailErrorCode): string {
   }
 }
 
-function savedCopyReason(code: EmailErrorCode | null) {
+function savedCopyReason(code: EmailErrorCode) {
   switch (code) {
     case "auth":
     case "app-password":
@@ -1244,17 +1249,19 @@ function savedCopyReason(code: EmailErrorCode | null) {
 
 const savedCopyProblems = Effect.fn("AgentEmailTools.savedCopyProblems")(function* (
   email: AgentEmail,
-  answered: readonly EmailAccount[],
+  streams: readonly Stream[],
+  filters: ListFilters,
 ) {
-  if (answered.every((account) => account.state === "ok")) return [];
-  const ids = new Set(answered.map((account) => account.id));
-  const current = yield* email.overview();
-  return current.accounts
-    .filter((account) => ids.has(account.id) && account.state === "error")
-    .map(
-      (account) =>
-        `${account.address}: ${savedCopyReason(account.errorCode)} This list can be an old saved copy without new mail. Tell the user.`,
-    );
+  const problems: string[] = [];
+  for (const { scope, savedPage } of streams) {
+    if (!savedPage) continue;
+    const code = yield* email.listProblem({ accountId: scope.account.id, folderPath: scope.folderPath, ...filters });
+    if (code)
+      problems.push(
+        `${scope.account.address}: ${savedCopyReason(code)} This list can be an old saved copy without new mail. Tell the user.`,
+      );
+  }
+  return problems;
 });
 
 function pickAccount(overview: EmailOverview, wanted: string) {
@@ -1319,7 +1326,7 @@ function loadPage(
   email: AgentEmail,
   stream: Stream,
   keep: (thread: EmailThreadSummary) => boolean,
-  filters: Pick<EmailListInput, "query" | "tagId" | "flag">,
+  filters: ListFilters,
 ) {
   if (stream.threads !== null) {
     stream.before = stream.next;
@@ -1338,6 +1345,7 @@ function loadPage(
         Effect.sync(() => {
           stream.threads = page.threads.filter(keep);
           stream.next = page.next;
+          stream.savedPage ||= before === null;
           stream.unsearchable = page.unsearchable === true;
         }),
       ),
