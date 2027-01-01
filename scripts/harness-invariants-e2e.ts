@@ -72,6 +72,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { boundPlacesResult } from "../src/backend/messaging/messaging-threads";
 import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
@@ -2218,6 +2219,18 @@ const CASES: readonly CheckCase[] = [
         "ui/resourceUri": "ui://legacy",
         "openai/outputTemplate": "tmpl://card",
       });
+
+      const manyPlaces = Array.from({ length: 600 }, (_, i) => ({
+        id: `C${String(i).padStart(5, "0")}`,
+        name: `channel-name-number-${i}-with-extra-description`,
+        kind: "channel" as const,
+        ...(i === 599 ? { readOnly: true as const } : {}),
+      }));
+      const boundedPlaces = boundPlacesResult({ places: manyPlaces });
+      assert.equal(boundedPlaces.truncated, true);
+      assert.ok(boundedPlaces.places.length > 0 && boundedPlaces.places.length < 600);
+      assert.equal(boundedPlaces.places.length + (boundedPlaces.omittedPlaces?.length ?? 0), 600);
+      assert.equal(boundedPlaces.omittedPlaces?.at(-1)?.readOnly, true);
     },
   },
 ];

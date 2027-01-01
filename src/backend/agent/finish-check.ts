@@ -356,11 +356,12 @@ export function routineListSummary(tool: string | null, input: string | null, re
     const lines = routines
       .slice(0, shown)
       .map(({ state, text }, index) => (routines[index - 1]?.state === state ? text : `${state}: ${text}`));
-    const activeLeft = Math.max(0, active.length - shown) + omittedCount;
-    const inactiveLeft = routines.length - shown - Math.max(0, active.length - shown);
+    const activeLeft = Math.max(0, active.length - shown);
+    const inactiveLeft = routines.length - shown - activeLeft;
     const rest = [
       ...(inactiveLeft > 0 ? [`${inactiveLeft} more not active`] : []),
       ...(activeLeft > 0 ? [`${activeLeft} ${ROUTINES_LEFT_OUT}`] : []),
+      ...(omittedCount > 0 ? [`${omittedCount} omitted from list`] : []),
     ];
     return [`${scope}, ${totalCount} in total`, ...lines, ...rest].join("; ");
   };
