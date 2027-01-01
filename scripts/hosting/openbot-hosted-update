@@ -598,7 +598,7 @@ remove_dbus_x11() {
   if self_hosted || restoring || ! installed_package dbus-x11 || ! installed_package dbus-user-session || apt_busy; then
     return 0
   fi
-  dpkg --remove dbus-x11 >/dev/null 2>&1 || true
+  dpkg --remove dbus-x11 >/dev/null 2>&1
 }
 
 stage() {

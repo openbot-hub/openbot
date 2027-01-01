@@ -464,7 +464,7 @@ function runRemoveDbusX11Step(
     aptBusy?: boolean;
     dpkgStatus?: number;
   },
-): string[] {
+): { status: number | null; events: string[] } {
   const work = mkdtempSync(join(directory, "dbus-x11-"));
   const install = join(work, "install");
   const events = join(work, "events");
@@ -485,26 +485,41 @@ function runRemoveDbusX11Step(
       },
     },
   );
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  return readFileSync(events, "utf8").trim().split("\n").filter(Boolean);
+  return {
+    status: result.status,
+    events: readFileSync(events, "utf8").trim().split("\n").filter(Boolean),
+  };
 }
 
 function removeDbusX11Scenario(directory: string) {
   const work = join(directory, "remove-dbus-x11");
   mkdirSync(work, { recursive: true });
   const hostedRemoved = runRemoveDbusX11Step(work, { installed: true });
-  assert.deepEqual(hostedRemoved, ["dpkg --remove dbus-x11"]);
+  assert.equal(hostedRemoved.status, 0);
+  assert.deepEqual(hostedRemoved.events, ["dpkg --remove dbus-x11"]);
   const notInstalled = runRemoveDbusX11Step(work, { installed: false });
-  assert.deepEqual(notInstalled, []);
+  assert.equal(notInstalled.status, 0);
+  assert.deepEqual(notInstalled.events, []);
   const withoutUserSession = runRemoveDbusX11Step(work, { installed: true, userSessionInstalled: false });
-  assert.deepEqual(withoutUserSession, []);
+  assert.equal(withoutUserSession.status, 0);
+  assert.deepEqual(withoutUserSession.events, []);
   const selfHosted = runRemoveDbusX11Step(work, { installed: true, selfHosted: true });
-  assert.deepEqual(selfHosted, []);
+  assert.equal(selfHosted.status, 0);
+  assert.deepEqual(selfHosted.events, []);
   const busy = runRemoveDbusX11Step(work, { installed: true, aptBusy: true });
-  assert.deepEqual(busy, []);
+  assert.equal(busy.status, 0);
+  assert.deepEqual(busy.events, []);
   const dependencyRefused = runRemoveDbusX11Step(work, { installed: true, dpkgStatus: 1 });
-  assert.deepEqual(dependencyRefused, ["dpkg --remove dbus-x11"]);
-  return { hostedRemoved, notInstalled, withoutUserSession, selfHosted, busy, dependencyRefused };
+  assert.equal(dependencyRefused.status, 1);
+  assert.deepEqual(dependencyRefused.events, ["dpkg --remove dbus-x11"]);
+  return {
+    hostedRemoved: hostedRemoved.events,
+    notInstalled: notInstalled.events,
+    withoutUserSession: withoutUserSession.events,
+    selfHosted: selfHosted.events,
+    busy: busy.events,
+    dependencyRefused: dependencyRefused.events,
+  };
 }
 
 rmSync(OUT, { recursive: true, force: true });

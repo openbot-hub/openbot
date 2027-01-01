@@ -35,17 +35,6 @@ user_namespace_hint() {
   esac
 }
 
-if [ "${1:-}" != --in-session ]; then
-  [ "$(id -u)" -ne 0 ] || fail "Run the OpenBot image as its own user, not as root."
-  [ -w "$HOME" ] || fail "User $(id -u) cannot write to $HOME. Give the data volume to that user: chown -R $(id -u):$(id -g) <folder>"
-  user_namespace_error=$(unshare --user --map-root-user true 2>&1) ||
-    fail "OpenBot cannot make a user namespace for the Electron sandbox (${user_namespace_error:-no error text}). $(user_namespace_hint "$user_namespace_error") Do not use seccomp=unconfined, --privileged or --no-sandbox. See https://github.com/openbot-hub/openbot/blob/main/docs/docker.md#user-namespace-check"
-  mkdir -p "$XDG_RUNTIME_DIR"
-  chmod 0700 "$XDG_RUNTIME_DIR"
-  rm -f "$XDG_RUNTIME_DIR/control.sock"
-  exec dbus-run-session -- "$0" --in-session
-fi
-
 app_umask=077
 if [[ ${OPENBOT_UMASK:-} =~ ^0?0[0-7][2367]$ ]]; then
   app_umask=$OPENBOT_UMASK
@@ -53,6 +42,16 @@ elif [ -n "${OPENBOT_UMASK:-}" ]; then
   echo "OPENBOT_UMASK is not a file mask such as 027 that gives the owner all access and other users no write access. New files are readable only by the user of OpenBot." >&2
 fi
 
+[ "$(id -u)" -ne 0 ] || fail "Run the OpenBot image as its own user, not as root."
+[ -w "$HOME" ] || fail "User $(id -u) cannot write to $HOME. Give the data volume to that user: chown -R $(id -u):$(id -g) <folder>"
+user_namespace_error=$(unshare --user --map-root-user true 2>&1) ||
+  fail "OpenBot cannot make a user namespace for the Electron sandbox (${user_namespace_error:-no error text}). $(user_namespace_hint "$user_namespace_error") Do not use seccomp=unconfined, --privileged or --no-sandbox. See https://github.com/openbot-hub/openbot/blob/main/docs/docker.md#user-namespace-check"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 0700 "$XDG_RUNTIME_DIR"
+rm -f "$XDG_RUNTIME_DIR/control.sock"
+
+DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)
+export DBUS_SESSION_BUS_ADDRESS
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 /tmp/.X1-lock /tmp/.X11-unix/X1
 (Xvfb :0 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
 (Xvfb :1 -screen 0 "$(display_size "${OPENBOT_DISPLAY_SIZE:-}")x24" -nolisten tcp -wr -noreset >/dev/null 2>&1 &)
