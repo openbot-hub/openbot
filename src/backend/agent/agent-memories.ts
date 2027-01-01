@@ -13,7 +13,7 @@ import type {
   SetAgentMemoryInclusionInput,
   UpdateAgentMemoryInput,
 } from "@openbot/contracts/ipc";
-import { isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
 import { z } from "zod";
@@ -384,7 +384,7 @@ export class AgentMemories {
         redact,
       );
       this.#emitRecallProgress(params, senderAgentId, result.count);
-      return result.response;
+      return compactRecallResponse(result.response);
     }
     if (params.tool === "list_memories") {
       const parsed = listMemoriesInput.safeParse(params.arguments);
@@ -398,7 +398,7 @@ export class AgentMemories {
         redact,
       );
       this.#emitRecallProgress(params, senderAgentId, result.count);
-      return result.response;
+      return compactRecallResponse(result.response);
     }
     if (SELECTION_WRITE_TOOLS.has(params.tool)) this.#memories.restoreMissingSelections(senderAgentId);
     if (params.tool === "set_memory_inclusion") {
@@ -1004,6 +1004,48 @@ function addChanges(
 ): void {
   if (added.length === 0) return;
   changes.set(agentId, [...(changes.get(agentId) ?? []), ...added]);
+}
+
+function compactRecallMemory(memory: DynamicRecord): DynamicRecord {
+  const {
+    agentId: _agentId,
+    sourceTurnId: _sourceTurnId,
+    createdAt: _createdAt,
+    updatedAt,
+    origin,
+    userControlled,
+    ...rest
+  } = memory;
+  const updated = isString(updatedAt) && updatedAt.length >= 10 ? updatedAt.slice(0, 10) : undefined;
+  return {
+    ...rest,
+    ...(updated !== undefined ? { updatedAt: updated } : {}),
+    ...(origin !== undefined && origin !== "automatic" ? { origin } : {}),
+    ...(userControlled === true ? { userControlled: true } : {}),
+  };
+}
+
+function compactRecallResponse(response: OpenBotToolResponse): OpenBotToolResponse {
+  const [first, ...rest] = response.contentItems;
+  if (!first || rest.length > 0) return response;
+  try {
+    const parsed = JSON.parse(first.text);
+    if (!isDynamicRecord(parsed) || !Array.isArray(parsed.memories)) return response;
+    return {
+      ...response,
+      contentItems: [
+        {
+          type: "inputText",
+          text: JSON.stringify({
+            ...parsed,
+            memories: parsed.memories.map((item) => (isDynamicRecord(item) ? compactRecallMemory(item) : item)),
+          }),
+        },
+      ],
+    };
+  } catch {
+    return response;
+  }
 }
 
 function reviewSite(site: string | null | undefined): { site?: string } {

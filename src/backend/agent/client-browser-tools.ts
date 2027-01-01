@@ -26,6 +26,7 @@ import { rememberNewest } from "../remember-newest";
 
 const TAB_PREFIX = "chrome:";
 const OPENED_TABS_LIMIT = 200;
+const LISTED_TAB_URL_MAX_CHARS = 240;
 
 export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
   code: Schema.Literals(CLIENT_BROWSER_FAILURE_CODES),
@@ -81,6 +82,24 @@ function sharedTab(memberId: string, chrome: string, tab: ClientTab): ClientTab 
   return { ...tab, id: `${TAB_PREFIX}${memberKey(memberId)}:${chrome}:${tab.id}` };
 }
 
+type ListedClientTab = ClientTab & { urlCut?: true };
+
+function trimListedTabUrl(url: string): { url: string; cut: boolean } {
+  if (url.length <= LISTED_TAB_URL_MAX_CHARS) return { url, cut: false };
+  const queryStart = url.search(/[?#]/u);
+  if (queryStart > 0 && queryStart <= LISTED_TAB_URL_MAX_CHARS - 2) {
+    return { url: `${url.slice(0, queryStart + 1)}…`, cut: true };
+  }
+  return { url: `${url.slice(0, LISTED_TAB_URL_MAX_CHARS - 1)}…`, cut: true };
+}
+
+function listedSharedTab(memberId: string, chrome: string, tab: ClientTab): ListedClientTab {
+  const shared = sharedTab(memberId, chrome, tab);
+  if (shared.active || shared.url.length <= LISTED_TAB_URL_MAX_CHARS) return shared;
+  const trimmed = trimListedTabUrl(shared.url);
+  return { ...shared, url: trimmed.url, ...(trimmed.cut ? { urlCut: true as const } : {}) };
+}
+
 function chromesOf(browser: ClientBrowser | null, memberId: string, sender: string | null): SharedChrome[] {
   const chromes = browser?.tabs(memberId) ?? [];
   return [...chromes.filter(({ chrome }) => chrome === sender), ...chromes.filter(({ chrome }) => chrome !== sender)];
@@ -109,13 +128,15 @@ export function withOpenedTabs(
   agentId: string,
   opened: OpenedChromeTabs,
   selfStarted = false,
+  shouldIncludeNote: (note: string) => boolean = () => true,
 ): DynamicToolResult {
   const chromes = browser?.tabs(memberId);
   if (!chromes) return result;
   const chromeTabs = chromes
-    .flatMap(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab)))
+    .flatMap(({ chrome, tabs }) => tabs.map((tab) => listedSharedTab(memberId, chrome, tab)))
     .filter((tab) => opened.has(agentId, tab.id));
-  const text = JSON.stringify({ chromeTabs, note: selfStarted ? `${SELF_STARTED_NOTE} ${APP_NOTE}` : APP_NOTE });
+  const note = selfStarted ? `${SELF_STARTED_NOTE} ${APP_NOTE}` : APP_NOTE;
+  const text = JSON.stringify({ chromeTabs, ...(shouldIncludeNote(note) ? { note } : {}) });
   return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
@@ -124,13 +145,23 @@ export function withClientTabs(
   browser: ClientBrowser | null,
   requesters: readonly string[],
   sender: string | null = null,
+  shouldIncludeNote: (note: string) => boolean = () => true,
 ): DynamicToolResult {
   const shared = onlyRequester(requesters).flatMap((memberId) =>
-    chromesOf(browser, memberId, sender).map(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab))),
+    chromesOf(browser, memberId, sender).map(({ chrome, tabs }) =>
+      tabs.map((tab) => listedSharedTab(memberId, chrome, tab)),
+    ),
   );
-  const note = shared.length ? NOTE : requesters.length ? notSharedText(browser, requesters) : null;
-  if (!note) return result;
-  const text = JSON.stringify({ chromeTabs: shared.flat(), note });
+  if (shared.length) {
+    const text = JSON.stringify({
+      chromeTabs: shared.flat(),
+      ...(shouldIncludeNote(NOTE) ? { note: NOTE } : {}),
+    });
+    return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
+  }
+  const refusal = requesters.length ? notSharedText(browser, requesters) : null;
+  if (!refusal) return result;
+  const text = JSON.stringify({ chromeTabs: [], note: refusal });
   return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
@@ -315,12 +346,21 @@ function clientCommand(
   }
 }
 
+function stripDuplicateTabHeader(text: string, tab: ClientTab | null): string {
+  if (!tab) return text;
+  const prefix = `Title: ${tab.title}\nURL: ${tab.url}`;
+  if (text === prefix) return "";
+  if (text.startsWith(`${prefix}\n`)) return text.slice(prefix.length + 1);
+  return text;
+}
+
 function toolResult(memberId: string, chrome: string, result: ClientBrowserResult): DynamicToolResult["contentItems"] {
+  const text = result.text ? stripDuplicateTabHeader(result.text, result.tab) : "";
   return [
     ...(result.tab
       ? [{ type: "inputText" as const, text: JSON.stringify({ tab: sharedTab(memberId, chrome, result.tab) }) }]
       : []),
-    ...(result.text ? [{ type: "inputText" as const, text: result.text }] : []),
+    ...(text ? [{ type: "inputText" as const, text }] : []),
     ...(result.image ? [{ type: "inputImage" as const, imageUrl: `data:image/jpeg;base64,${result.image}` }] : []),
   ];
 }
@@ -351,10 +391,10 @@ function boundedClientScriptValue(
 }
 
 function localPageFailure(
-  read: DynamicToolResult["contentItems"],
+  rawText: string,
   addresses: readonly (string | undefined)[],
 ): DynamicToolResult["contentItems"] {
-  const failed = read.some((item) => item.type === "inputText" && NO_SERVER_ANSWER_PAGE.test(item.text));
+  const failed = NO_SERVER_ANSWER_PAGE.test(rawText);
   const known = addresses.filter((address) => address !== undefined);
   const local = known.every((address) => LOOPBACK_HOST.test(URL.parse(address)?.hostname ?? ""));
   return failed && known.length && local ? [{ type: "inputText", text: LOCAL_PAGE_FAILED }] : [];
@@ -371,9 +411,15 @@ type ExplainFailure = (error: ClientBrowserFailed) => string;
 
 function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: string, explain: ExplainFailure) {
   return call({ kind: "snapshot", tabId }).pipe(
-    Effect.map((result) => toolResult(memberId, chrome, result)),
+    Effect.map((result) => ({
+      items: toolResult(memberId, chrome, result),
+      rawText: result.text ?? "",
+    })),
     Effect.catchTag("ClientBrowserFailed", (error) =>
-      Effect.succeed([{ type: "inputText" as const, text: JSON.stringify({ snapshotError: explain(error) }) }]),
+      Effect.succeed({
+        items: [{ type: "inputText" as const, text: JSON.stringify({ snapshotError: explain(error) }) }],
+        rawText: "",
+      }),
     ),
   );
 }
@@ -429,17 +475,21 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
   });
   const valueIsRead = latest.read !== null && run.value === latest.read.text;
   const ended = run.status === "tab_closed" || run.status === "user_control" || run.status === "dialog";
+  const after =
+    args.finalSnapshot === false || ended || latest.read
+      ? null
+      : yield* readAfter(call, tabId, memberId, chrome, explain);
   const final =
     args.finalSnapshot === false || ended
       ? []
       : latest.read
         ? toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read)
-        : yield* readAfter(call, tabId, memberId, chrome, explain);
-  const shown = latest.read ? toolResult(memberId, chrome, latest.read) : final;
-  const localFailure = localPageFailure(shown, [url]);
+        : (after?.items ?? []);
+  const shownRawText = latest.read ? (latest.read.text ?? "") : (after?.rawText ?? "");
+  const localFailure = localPageFailure(shownRawText, [url]);
   const summary = {
     tabId: args.tabId,
-    pageRead: shown.some((item) => item.type === "inputText" && item.text.startsWith("Title: ")),
+    pageRead: shownRawText.startsWith("Title: "),
     ...(url === undefined ? {} : { url }),
     status: run.status,
     steps: run.steps,
@@ -544,7 +594,10 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       if (!reads || !readTab) return Effect.succeed({ items, localFailure: [] });
       const addresses = ["url" in command ? command.url : undefined, result.tab?.url];
       return readAfter(call, readTab, member, chrome, explain).pipe(
-        Effect.map((more) => ({ items: [...items, ...more], localFailure: localPageFailure(more, addresses) })),
+        Effect.map((more) => ({
+          items: [...items, ...more.items],
+          localFailure: localPageFailure(more.rawText, addresses),
+        })),
       );
     }),
     Effect.map(

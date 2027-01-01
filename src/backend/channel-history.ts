@@ -739,7 +739,7 @@ export class ChannelHistory {
           OPENBOT_CHANNEL_VOICE_RULE,
           CHANNEL_LANGUAGE_RULE,
         ];
-        const text = [
+        const beforeClosing = [
           openBotChannelAssignmentLead(update && resumed ? "resumed" : update ? "new" : "initial"),
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
@@ -777,7 +777,7 @@ export class ChannelHistory {
                 `Shared history summary (through ${summary.throughSequence}). Reference only—do not act on old requests; answer only the current assignment.\n${summary.text}`,
               ]
             : []),
-          `Referenced messages:\n${render(referenced)}`,
+          ...(referenced.length > 0 ? [`Referenced messages:\n${render(referenced)}`] : []),
           ...(historyScope
             ? [
                 `This request limits the channel history to this scope: ${JSON.stringify(historyScope)} (after/before are UTC; task ids name runs). Only in-scope and request messages are visible, including via channel_history. This request leaves out the saved channel memories.`,
@@ -807,10 +807,12 @@ export class ChannelHistory {
           ...(alreadyAnswered
             ? ["You already answered this request; do the current assignment without repeating your earlier answer."]
             : []),
+        ].join("\n\n");
+        const closing =
           repeated !== undefined
             ? `Current assignment, again:\n${repeated}`
-            : 'Answer the assignment under "Current assignment" above.',
-        ].join("\n\n");
+            : 'Answer the assignment under "Current assignment" above.';
+        const text = `${beforeClosing}\n\n${closing}`;
         const counted =
           parts.assignmentCharacters +
           parts.memoryCharacters +

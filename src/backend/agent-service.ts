@@ -2400,6 +2400,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       compacted: (threadId) => {
         this.#threads.forgetRoutineSource(threadId);
         this.#drain.forgetThreadFraming(threadId);
+        this.#tools.contextCompacted(threadId);
         Effect.runFork(
           this.#threads
             .forgetDeliveredTurnContext(threadId)
@@ -3805,6 +3806,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         restoreHandoff: (externalThreadId, sent, note) => this.#threads.restoreHandoff(externalThreadId, sent, note),
         contextRemoved: (externalThreadId) => {
           this.#drain.forgetThreadFraming(externalThreadId);
+          this.#tools.contextCompacted(externalThreadId);
           this.channels.contextRemoved(externalThreadId);
           this.messaging.contextCompacted(externalThreadId);
           this.#browser.contextCompacted?.(externalThreadId);
@@ -3867,6 +3869,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#threads.noteTurnContextDelivered(externalThreadId, promptsSinceInstructions),
         forgetDeliveredTurnContext: (externalThreadId) => {
           this.#drain.forgetThreadFraming(externalThreadId);
+          this.#tools.contextCompacted(externalThreadId);
           return this.#threads.forgetDeliveredTurnContext(externalThreadId);
         },
         noteMcpKeyAnswer: (provider, externalThreadId, toolName, refused) =>

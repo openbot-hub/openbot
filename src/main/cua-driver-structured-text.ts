@@ -13,7 +13,7 @@ const FAILED_ACTION_LINE = "ERROR (action): ";
 
 const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for clients that show only text:";
 
-const MAX_STRUCTURED_TEXT_CHARS = 65_536;
+const MAX_STRUCTURED_TEXT_CHARS = 24_576;
 
 const ELEMENT_ADDRESS_NOTE =
   "To act on an element, send element_token as snapshot_id:row, with this snapshot_id and the row number that the tree in the result text shows.";
@@ -499,12 +499,33 @@ function textItems(content: readonly unknown[]): string[] {
   );
 }
 
+function compactCopyArray(items: readonly unknown[], texts: readonly string[]): readonly unknown[] {
+  return items.map((item) =>
+    isRepeatedText(item, texts)
+      ? "[the same text is in the result text above]"
+      : Array.isArray(item)
+        ? compactCopyArray(item, texts)
+        : isDynamicRecord(item)
+          ? compactCopy(item, texts)
+          : item,
+  );
+}
+
 function compactCopy(structured: DynamicRecord, texts: readonly string[]): DynamicRecord {
   const elements = structured.elements;
   const hasElements = Array.isArray(elements);
-  const fields = Object.entries(structured)
-    .filter(([key]) => !(hasElements && (key === "elements" || key === "_note")))
-    .map(([key, value]) => [key, isRepeatedText(value, texts) ? "[the same text is in the result text above]" : value]);
+  const fields: Array<[string, unknown]> = [];
+  for (const [key, rawValue] of Object.entries(structured)) {
+    if (hasElements && (key === "elements" || key === "_note")) continue;
+    const value = isRepeatedText(rawValue, texts)
+      ? "[the same text is in the result text above]"
+      : Array.isArray(rawValue)
+        ? compactCopyArray(rawValue, texts)
+        : isDynamicRecord(rawValue)
+          ? compactCopy(rawValue, texts)
+          : rawValue;
+    fields.push([key, value]);
+  }
   const address = hasElements && elements.length > 0 ? elementAddress(elements, structured.snapshot_id) : {};
   return { ...Object.fromEntries(fields), ...address };
 }

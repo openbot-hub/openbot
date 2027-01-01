@@ -1156,6 +1156,14 @@ export class OpenBotToolRouter {
   readonly #interruptTool: AgentInterruptTool;
   readonly #teammateQuestions: TeammateQuestionRelay;
   readonly #browserSchemasGiven = new Set<string>();
+  readonly #deferredMcpNoteGiven = new Map<string, string>();
+  readonly #chromeNoteGiven = new Map<string, string>();
+
+  contextCompacted(threadId: string): void {
+    this.#browserSchemasGiven.delete(threadId);
+    this.#deferredMcpNoteGiven.delete(threadId);
+    this.#chromeNoteGiven.delete(threadId);
+  }
 
   constructor(options: OpenBotToolRouterOptions) {
     this.#history = new HistoryTools({
@@ -1362,10 +1370,11 @@ export class OpenBotToolRouter {
               if (request.signal?.aborted || !client.running) return;
               const missingAppTools = apps?.missing ?? [];
               if (apps?.onlyApps) {
+                const runnerNote = this.#deferredMcpNoteOnce(threadId, RUNNER_DEFERRED_MCP_NOTE);
                 client.respond(
                   request.id,
                   openBotToolResult({
-                    mcpTools: RUNNER_DEFERRED_MCP_NOTE,
+                    ...(runnerNote ? { mcpTools: runnerNote } : {}),
                     ...apps.found,
                     ...(missingAppTools.length > 0 ? { notFound: missingAppTools } : {}),
                   }),
@@ -1405,11 +1414,15 @@ export class OpenBotToolRouter {
                 rememberNewest(this.#browserSchemasGiven, params.threadId, REMEMBERED_THREAD_LIMIT);
               const signIns = yield* this.#searchSignIns(params);
               if (request.signal?.aborted || !client.running) return;
-              const deferredMcp =
-                params.tool === "tool_search" ||
-                ("notFound" in result && Array.isArray(result.notFound) && mayNameMcpTool(result.notFound))
+              const hasMissingMcpName =
+                "notFound" in result && Array.isArray(result.notFound) && mayNameMcpTool(result.notFound);
+              const rawDeferredMcp =
+                params.tool === "tool_search" || hasMissingMcpName
                   ? this.#deferredMcpNote(client, threadId, params.turnId)
                   : null;
+              const deferredMcp = hasMissingMcpName
+                ? rawDeferredMcp
+                : this.#deferredMcpNoteOnce(threadId, rawDeferredMcp);
               const notFound = "notFound" in result && Array.isArray(result.notFound) ? result.notFound : [];
               const found = {
                 ...result,
@@ -1628,7 +1641,10 @@ export class OpenBotToolRouter {
                 Effect.raceFirst(requestAborted(signal)),
               );
               if (signal?.aborted || !client.running) return;
-              client.respond(toolRequest.id, this.#withBrowserPrimer(toolRequest.params.threadId, result));
+              client.respond(
+                toolRequest.id,
+                this.#withBrowserPrimer(toolRequest.params.threadId, toolRequest.params.tool, result),
+              );
               return;
             }
             if (this.#vaultItems && VAULT_ITEM_TOOLS.has(toolRequest.params.tool)) yield* this.#vaultItems.reload();
@@ -1726,7 +1742,10 @@ export class OpenBotToolRouter {
               Effect.onInterrupt(() => Effect.sync(() => this.#browser.endControl(params.threadId, params.turnId))),
             );
             if (signal?.aborted || !client.running) return;
-            client.respond(toolRequest.id, this.#withBrowserPrimer(toolRequest.params.threadId, result));
+            client.respond(
+              toolRequest.id,
+              this.#withBrowserPrimer(toolRequest.params.threadId, toolRequest.params.tool, result),
+            );
             return;
           }
           if (toolRequest.params.namespace === "openbot") {
@@ -1944,6 +1963,12 @@ export class OpenBotToolRouter {
     if (!this.#tasks.isMcpTaskThread(publicThreadId)) return Effect.succeed(false);
     const agent = this.#store.get(agentId);
     return agent ? this.#mcpTaskAppsAllowed(agent, publicThreadId) : Effect.succeed(false);
+  }
+
+  #deferredMcpNoteOnce(threadId: string, note: string | null): string | null {
+    if (note === null || this.#deferredMcpNoteGiven.get(threadId) === note) return null;
+    rememberNewestEntry(this.#deferredMcpNoteGiven, threadId, note, REMEMBERED_THREAD_LIMIT);
+    return note;
   }
 
   #deferredMcpNote(client: AgentClient, threadId: string, turnId: string, called?: string): string | null {
@@ -4488,10 +4513,11 @@ export class OpenBotToolRouter {
             app: args.app,
             next: X_MARKETPLACE_APP_NEXT,
           });
+        const available = appIds.filter((appId) => !this.#marketplaceAppNeedsMac(appId));
         return openBotToolResult({
           status: "not_found",
           app: args.app,
-          apps: appIds.filter((appId) => !this.#marketplaceAppNeedsMac(appId)),
+          apps: topMatchingMarketplaceApps(args.app, available),
           next: "Marketplace has no app with this name. Call this again only with a listed name for the same service, such as brave-search for Brave. Otherwise say that Marketplace has no app for it, and do not mention a card or an install.",
         });
       }
@@ -5601,8 +5627,8 @@ export class OpenBotToolRouter {
       : "agent_thread";
   }
 
-  #withBrowserPrimer(threadId: string, result: DynamicToolResult): DynamicToolResult {
-    if (this.#browserSchemasGiven.has(threadId)) return result;
+  #withBrowserPrimer(threadId: string, tool: string, result: DynamicToolResult): DynamicToolResult {
+    if (tool === "list_logins" || this.#browserSchemasGiven.has(threadId)) return result;
     rememberNewest(this.#browserSchemasGiven, threadId, REMEMBERED_THREAD_LIMIT);
     return {
       ...result,
@@ -5751,11 +5777,24 @@ export class OpenBotToolRouter {
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
     const { requesters, chrome, fromApp, answersOthers, selfStarted } = this.#chromeTurn(agentId, turnId, threadId);
-    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters, chrome);
+    const includeNote = (note: string) => {
+      if (this.#chromeNoteGiven.get(threadId) === note) return false;
+      rememberNewestEntry(this.#chromeNoteGiven, threadId, note, REMEMBERED_THREAD_LIMIT);
+      return true;
+    };
+    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters, chrome, includeNote);
     const [requester, ...others] = requesters;
     return requester === undefined || others.length || answersOthers
       ? result
-      : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs, selfStarted);
+      : withOpenedTabs(
+          result,
+          this.#clientBrowser,
+          requester,
+          agentId,
+          this.#openedChromeTabs,
+          selfStarted,
+          includeNote,
+        );
   }
 
   #turnRequestContext(agentId: string, turnId: string, threadId: string) {
@@ -6064,6 +6103,11 @@ export class OpenBotToolRouter {
       eventType: "response.attachments-added",
       detail: () => ({ turnId: params.turnId, messageId, attachmentCount: 1 }),
     });
+    const fitted = this.#fitImage?.(image.png);
+    const imageUrl =
+      fitted && typeof fitted === "object"
+        ? fitted.dataUrl
+        : `data:image/png;base64,${Buffer.from(image.png).toString("base64")}`;
     const result: DynamicToolResult = {
       success: true,
       contentItems: [
@@ -6077,7 +6121,7 @@ export class OpenBotToolRouter {
             height: image.height,
           }),
         },
-        { type: "inputImage", imageUrl: `data:image/png;base64,${Buffer.from(image.png).toString("base64")}` },
+        { type: "inputImage", imageUrl },
       ],
     };
     return result;
@@ -7088,4 +7132,32 @@ function sentDelivery(
       note: providerWaitNote(providerWait),
     };
   return { ...delivery, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
+}
+
+const MAX_MARKETPLACE_SUGGESTIONS = 8;
+
+function topMatchingMarketplaceApps(
+  query: string,
+  appIds: readonly string[],
+  limit = MAX_MARKETPLACE_SUGGESTIONS,
+): string[] {
+  if (appIds.length <= limit) return [...appIds];
+  const normalized = query.trim().toLowerCase();
+  const queryTokens = normalized.split(/[^a-z0-9]+/u).filter(Boolean);
+  const scored = appIds.map((appId, index) => {
+    const lower = appId.toLowerCase();
+    const appTokens = lower.split(/[^a-z0-9]+/u).filter(Boolean);
+    let score = 0;
+    if (normalized && lower === normalized) score += 6;
+    for (const token of queryTokens) {
+      if (appTokens.includes(token)) score += 3;
+    }
+    return { appId, index, score };
+  });
+  const matching = scored.filter((entry) => entry.score >= 3);
+  if (matching.length === 0) return [...appIds];
+  return matching
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, limit)
+    .map((entry) => entry.appId);
 }

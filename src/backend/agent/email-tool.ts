@@ -140,9 +140,7 @@ const FULL_SHOWN_MESSAGES = 30;
 const MESSAGE_CHARS = 4_000;
 const FULL_MESSAGE_CHARS = 20_000;
 const READ_CHARS = 24_000;
-const FULL_READ_CHARS = 48_000;
-const HTML_READ_CHARS = 20_000;
-const FULL_HTML_READ_CHARS = 24_000;
+const FULL_READ_CHARS = 40_000;
 const OLDER_CHARS = 160;
 const OLDER_SUMMARIES_MAX = 40;
 const PREVIEW_CHARS = 160;
@@ -780,7 +778,6 @@ export class AgentEmailTools {
       if (unknown.length > 0) return openBotToolFailure(`${UNKNOWN_ID} Unknown: ${unknown.join(", ")}.`);
       const budget = {
         left: input.full ? FULL_READ_CHARS : READ_CHARS,
-        htmlLeft: input.full ? FULL_HTML_READ_CHARS : HTML_READ_CHARS,
         files: SAVED_FILES,
         bytes: SAVED_BYTES,
         pictureLoads: PICTURE_LOADS,
@@ -796,11 +793,9 @@ export class AgentEmailTools {
             const account = overview.accounts.find((entry) => entry.id === handle.accountId);
             const remaining = input.ids.length - index;
             const shareLeft = Math.floor(budget.left / remaining);
-            const shareHtmlLeft = Math.floor(budget.htmlLeft / remaining);
-            const share = { left: shareLeft, htmlLeft: shareHtmlLeft };
+            const share = { left: shareLeft };
             const view = conversationView(thread.messages, input.full === true, share);
             budget.left = Math.max(0, budget.left - (shareLeft - share.left));
-            budget.htmlLeft = Math.max(0, budget.htmlLeft - (shareHtmlLeft - share.htmlLeft));
             threads.set(id, { accountId: handle.accountId, messages: thread.messages });
             const saved = input.saveFiles
               ? yield* saveFiles(email, handle.accountId, thread.messages, context.workspacePath, budget)
@@ -1421,26 +1416,28 @@ function plainText(message: EmailMessage): string {
   return message.outgoing ? message.text : withoutLeadingMimeHeaders(message.text);
 }
 
-function conversationView(
-  messages: readonly EmailMessage[],
-  full: boolean,
-  budget: { left: number; htmlLeft: number },
-) {
+function conversationView(messages: readonly EmailMessage[], full: boolean, budget: { left: number }) {
   const readable = (text: string) => (full ? text.trim() : newText(text));
   const shownCount = full ? FULL_SHOWN_MESSAGES : SHOWN_MESSAGES;
   const limit = full ? FULL_MESSAGE_CHARS : MESSAGE_CHARS;
   const older = messages.slice(0, Math.max(0, messages.length - shownCount));
   const recent = messages.slice(older.length);
-  const shown = [...recent]
-    .reverse()
-    .map((message) => {
+  const reversed = [...recent].reverse();
+  const minPerMessage = reversed.length > 1 ? Math.min(2_000, Math.floor(budget.left / reversed.length)) : 0;
+  const shown = reversed
+    .map((message, index) => {
+      const remainingAfter = reversed.length - index - 1;
+      const reservedForRest = remainingAfter * minPerMessage;
+      const availableForMessage = Math.max(minPerMessage, budget.left - reservedForRest);
       const plain = plainText(message);
       const body = readable(plain);
-      const clipped = clip(body, Math.max(0, Math.min(limit, budget.left)));
+      const clipped = clip(body, Math.max(0, Math.min(limit, availableForMessage)));
       budget.left = Math.max(0, budget.left - clipped.text.length);
+      const htmlAvailable = Math.max(0, Math.min(limit, availableForMessage - clipped.text.length, budget.left));
       const richer = message.outgoing || !message.html ? null : richerHtmlText(plain, message.html, readable);
-      const html = richer === null ? null : clip(richer, Math.max(0, Math.min(limit, budget.htmlLeft)));
-      if (html) budget.htmlLeft = Math.max(0, budget.htmlLeft - html.text.length);
+      const html = richer === null || htmlAvailable === 0 ? null : clip(richer, htmlAvailable);
+      const htmlCut = html?.cut === true || (richer !== null && htmlAvailable === 0);
+      if (html) budget.left = Math.max(0, budget.left - html.text.length);
       const files = message.attachments.map((file) => ({ name: file.name, size: file.size }));
       const pictures = inlinePictures(message).length;
       return {
@@ -1453,7 +1450,7 @@ function conversationView(
         ...(message.unread ? { unread: true } : {}),
         text: clipped.text,
         ...(html ? { htmlText: html.text } : {}),
-        ...(clipped.cut || html?.cut || message.truncated ? { cut: true } : {}),
+        ...(clipped.cut || htmlCut || message.truncated ? { cut: true } : {}),
         ...(files.length > 0 ? { files } : {}),
         ...(pictures > 0 ? { pictures } : {}),
       };
