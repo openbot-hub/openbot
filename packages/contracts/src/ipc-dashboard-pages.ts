@@ -33,6 +33,23 @@ export function isDashboardPageIcon(value: unknown): value is DashboardPageIcon 
   return DASHBOARD_PAGE_ICONS.some((icon) => icon === value);
 }
 
+export const DASHBOARD_PAGE_REVISION_PREFIX = "rev-";
+export const DASHBOARD_PAGE_INITIAL_REVISION = "rev-000000";
+const DASHBOARD_PAGE_REVISION_PATTERN = /^rev-[0-9]{1,24}$/u;
+
+/** Whether a value is a per-page revision token. Only ASCII digits are accepted. */
+export function isDashboardPageRevision(value: unknown): value is string {
+  return typeof value === "string" && DASHBOARD_PAGE_REVISION_PATTERN.test(value);
+}
+
+/** The next token for a page. Tokens increase monotonically and never repeat after a revert. */
+export function nextDashboardPageRevision(current: string): string {
+  if (!isDashboardPageRevision(current)) throw new Error("Invalid Dashboard page revision.");
+  const next = BigInt(current.slice(DASHBOARD_PAGE_REVISION_PREFIX.length)) + 1n;
+  const token = `${DASHBOARD_PAGE_REVISION_PREFIX}${next.toString().padStart(6, "0")}`;
+  if (!isDashboardPageRevision(token)) throw new Error("Dashboard page revision overflow.");
+  return token;
+}
 export const DASHBOARD_PAGE_ACTION_SCHEME = "action:";
 
 export const DASHBOARD_PAGE_LINK_SCHEME = "dashboard:";
@@ -85,6 +102,7 @@ export interface DashboardPage extends DashboardPageContent {
   id: string;
   agentId: string;
   title: string;
+  revision: string;
   icon?: DashboardPageIcon;
   sources?: string[];
   routineId?: string;
@@ -114,7 +132,10 @@ export interface DashboardPageSummary {
   updatedAt: string;
 }
 
-export interface DashboardPageView extends Omit<DashboardPageSummary, "html">, DashboardPageContent {}
+export interface DashboardPageView extends Omit<DashboardPageSummary, "html">, DashboardPageContent {
+  /** Present on views produced by this host; optional only for mixed-version wire compatibility. */
+  revision?: string;
+}
 
 export interface DashboardPageList {
   revision: number;
@@ -153,7 +174,13 @@ export interface DashboardPageDraft extends DashboardPageContent {
 
 export type DashboardPageChange =
   | DashboardPageStoreAction
-  | { type: "write"; page: DashboardPageDraft; edit?: { title: boolean; content: boolean; replacedIn?: string } }
+  | {
+      type: "write";
+      page: DashboardPageDraft;
+      /** Refuse with "changed" unless the stored page still has this revision token. */
+      ifRevision?: string;
+      edit?: { title: boolean; content: boolean; replacedIn?: string };
+    }
   | { type: "set-publication"; pageId: string; publication: DashboardPagePublication | null };
 
 export function isDashboardPageStoreAction(action: DashboardPageAction): action is DashboardPageStoreAction {
@@ -298,7 +325,12 @@ function checkedContent(draft: DashboardPageContent): DashboardPageContent {
   return { markdown: draft.markdown };
 }
 
-function writtenPage(draft: DashboardPageDraft, existing: DashboardPage | undefined, now: string): DashboardPage {
+function writtenPage(
+  draft: DashboardPageDraft,
+  existing: DashboardPage | undefined,
+  now: string,
+  revision: string,
+): DashboardPage {
   if (!isIdentifier(draft.id) || !isIdentifier(draft.agentId)) refuse("content");
   if (!fitsText(draft.title, DASHBOARD_PAGE_LIMITS.title)) refuse("content");
   const content = checkedContent(draft);
@@ -311,6 +343,7 @@ function writtenPage(draft: DashboardPageDraft, existing: DashboardPage | undefi
     id: draft.id,
     agentId: existing?.agentId ?? draft.agentId,
     title: draft.title.trim(),
+    revision,
     ...(icon === undefined ? {} : { icon }),
     ...content,
     ...(sources === undefined ? {} : { sources }),
@@ -331,10 +364,6 @@ function withMainPage(pages: DashboardPage[], mainPageId: string | undefined): s
 function snapshotOf(revision: number, pages: DashboardPage[], mainPageId: string | undefined): DashboardPagesSnapshot {
   const main = withMainPage(pages, mainPageId);
   return main === undefined ? { revision, pages } : { revision, pages, mainPageId: main };
-}
-
-function samePage(left: DashboardPage, right: DashboardPage): boolean {
-  return left.icon === right.icon && sameContent(left, right);
 }
 
 function sameContent(left: DashboardPage, right: DashboardPage): boolean {
@@ -369,16 +398,20 @@ export function applyDashboardPageChange(
       if (change.icon !== null && !isDashboardPageIcon(change.icon)) refuse("content");
       if (existing.icon === (change.icon ?? undefined)) return current;
       const { icon: _previous, ...rest } = existing;
-      const page: DashboardPage = change.icon === null ? rest : { ...rest, icon: change.icon };
+      const revision = nextDashboardPageRevision(existing.revision);
+      const page: DashboardPage =
+        change.icon === null ? { ...rest, revision } : { ...rest, icon: change.icon, revision };
       const pages = current.pages.map((candidate) => (candidate.id === page.id ? page : candidate));
       return snapshotOf(current.revision + 1, pages, current.mainPageId);
     }
     case "write": {
       const index = current.pages.findIndex((page) => page.id === change.page.id);
       const existing = index === -1 ? undefined : current.pages[index];
-      if (!existing && current.pages.length >= DASHBOARD_PAGE_LIMITS.pages) refuse("page-limit");
       if (change.edit && !existing) refuse("unknown-page");
       if (existing && existing.agentId !== change.page.agentId) refuse("unknown-page");
+      if (change.ifRevision !== undefined && (existing === undefined || existing.revision !== change.ifRevision))
+        refuse("changed");
+      if (!existing && current.pages.length >= DASHBOARD_PAGE_LIMITS.pages) refuse("page-limit");
       const draft = { ...change.page };
       if (change.edit && existing) {
         const { replacedIn } = change.edit;
@@ -391,8 +424,12 @@ export function applyDashboardPageChange(
           else draft.markdown = existing.markdown ?? "";
         }
       }
-      const written = writtenPage(draft, existing, now);
-      if (existing && samePage(existing, written)) return current;
+      const written = writtenPage(
+        draft,
+        existing,
+        now,
+        nextDashboardPageRevision(existing?.revision ?? DASHBOARD_PAGE_INITIAL_REVISION),
+      );
       const page = existing && sameContent(existing, written) ? { ...written, updatedAt: existing.updatedAt } : written;
       const pages = existing
         ? current.pages.map((candidate) => (candidate.id === page.id ? page : candidate))
@@ -404,7 +441,9 @@ export function applyDashboardPageChange(
       if (!existing) refuse("unknown-page");
       if (samePublication(existing.published, change.publication ?? undefined)) return current;
       const { published: _previous, ...rest } = existing;
-      const page: DashboardPage = change.publication === null ? rest : { ...rest, published: change.publication };
+      const revision = nextDashboardPageRevision(existing.revision);
+      const page: DashboardPage =
+        change.publication === null ? { ...rest, revision } : { ...rest, published: change.publication, revision };
       const pages = current.pages.map((candidate) => (candidate.id === page.id ? page : candidate));
       return snapshotOf(current.revision + 1, pages, current.mainPageId);
     }
@@ -470,7 +509,9 @@ export function dashboardPageSummary(page: DashboardPage, nextRefreshAt: string 
 
 export function dashboardPageView(page: DashboardPage, nextRefreshAt: string | undefined): DashboardPageView {
   const { html: _kind, ...summary } = dashboardPageSummary(page, nextRefreshAt);
-  return page.html === undefined ? { ...summary, markdown: page.markdown ?? "" } : { ...summary, html: page.html };
+  return page.html === undefined
+    ? { ...summary, revision: page.revision, markdown: page.markdown ?? "" }
+    : { ...summary, revision: page.revision, html: page.html };
 }
 
 function decodeSources(value: unknown): string[] {
@@ -565,6 +606,7 @@ function decodeStoredPage(value: unknown): DashboardPage {
       "published",
       "createdAt",
       "updatedAt",
+      "revision",
     ],
     "dashboard page",
   );
@@ -572,6 +614,14 @@ function decodeStoredPage(value: unknown): DashboardPage {
     id: decodeIdentifier(input.id, "dashboard page"),
     agentId: decodeIdentifier(input.agentId, "dashboard page agent"),
     title: decodeBoundedText(input.title, DASHBOARD_PAGE_LIMITS.title, "dashboard page title"),
+    // Snapshots written before per-page tokens existed start at the initial token. The next accepted
+    // write persists the incremented token in the same atomic snapshot commit as the page content.
+    revision:
+      input.revision === undefined
+        ? DASHBOARD_PAGE_INITIAL_REVISION
+        : isDashboardPageRevision(input.revision)
+          ? input.revision
+          : invalid("dashboard page revision"),
     ...decodeContent(input),
     createdAt: decodeTime(input.createdAt, "dashboard page time"),
     updatedAt: decodeTime(input.updatedAt, "dashboard page time"),
@@ -658,8 +708,11 @@ export function decodeOptionalDashboardPageList(value: unknown): DashboardPageLi
 }
 
 export function decodeDashboardPageView(value: unknown): DashboardPageView {
-  const input = decodeExactRecord(value, [...VIEW_FIELDS, "markdown", "html"], "dashboard page");
-  return { ...decodeViewFields(input), ...decodeContent(input) };
+  const input = decodeExactRecord(value, [...VIEW_FIELDS, "markdown", "html", "revision"], "dashboard page");
+  const page: DashboardPageView = { ...decodeViewFields(input), ...decodeContent(input) };
+  if (input.revision === undefined) return page;
+  if (!isDashboardPageRevision(input.revision)) invalid("dashboard page revision");
+  return { ...page, revision: input.revision };
 }
 
 export function decodeOptionalDashboardPageView(value: unknown): DashboardPageView | null {
