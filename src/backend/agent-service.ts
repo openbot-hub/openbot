@@ -12338,7 +12338,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     readerId?: string,
   ): ConversationSnapshot {
     this.#deltas.saveAgent(agentId);
-    const snapshot = structuredClone(this.#conversation.publishedWindow(this.#tasks.read(agentId, taskId)));
+    const live = this.#tasks.read(agentId, taskId);
+    this.#mailboxSync.showEndedDeliveries(live.messages);
+    const snapshot = structuredClone(this.#conversation.publishedWindow(live));
     if (purpose === "chat") {
       this.#checkFeedback(snapshot);
       if (
@@ -12367,6 +12369,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...exclusions,
       history: "cursor",
     });
+    this.#mailboxSync.showEndedDeliveries(page.messages);
     return {
       conversation: {
         agentId: input.agentId,
@@ -12390,6 +12393,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       input.limit,
       { ...exclusions, history: "cursor" },
     );
+    this.#mailboxSync.showEndedDeliveries(page.messages);
     const last = page.messages.at(-1);
     return {
       conversation: {

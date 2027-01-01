@@ -3313,6 +3313,20 @@ export class DrainScheduler {
     return { routineName: run.delivery.sender.routineName, task: run.delivery.text };
   }
 
+  #showSettledInThreads(agentId: string, deliveryIds: readonly string[]): void {
+    for (const deliveryId of deliveryIds) {
+      const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+      const threadId = taskId === null ? null : this.#tasks.threadId(taskId);
+      if (!threadId) continue;
+      this.#mailboxSync.refreshOrRetry(() => {
+        this.#conversation.registerTaskThread(agentId, threadId);
+        const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+        this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+        this.#conversation.emitConversation(snapshot);
+      });
+    }
+  }
+
   readonly #settleUnstarted = Effect.fn("DrainScheduler.settleUnstarted")(
     function* (
       this: DrainScheduler,
@@ -3336,6 +3350,7 @@ export class DrainScheduler {
         settled = true;
       }
       if (!settled) return;
+      this.#showSettledInThreads(agentId, deliveryIds);
       if (transientRoutineId) yield* this.#threads.closeRoutineThread(transientRoutineId);
       releaseReservation();
       this.#mailboxSync.emitQueue(agentId);
@@ -3533,6 +3548,7 @@ export class DrainScheduler {
         this.#messaging?.deliverySettled(id, "interrupted");
       }
       releaseReservation();
+      this.#showSettledInThreads(agentId, deliveryIds);
       this.#mailboxSync.emitQueue(agentId);
       this.scheduleDrain(agentId);
     },

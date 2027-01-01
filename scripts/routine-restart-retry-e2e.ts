@@ -545,6 +545,18 @@ try {
       stopNotices[0]?.turnId === skipTurnId,
     JSON.stringify(stopNotices.map(({ text, turnId }) => ({ text, turnId }))),
   );
+  const skipDeliveryId = skipped.deliveryId ?? "";
+  service.database.connection
+    .prepare(
+      `UPDATE projection_thread_messages SET message_json = json_set(message_json, '$.delivery.status', 'starting')
+       WHERE thread_id = ? AND message_id = ?`,
+    )
+    .run(skipThread.threadId, skipDeliveryId);
+  const jumpTarget = { agentId: mail.id, taskId: skipThread.id, messageId: skipDeliveryId, limit: 10 };
+  const shownStatus = service.agents
+    .readTaskAround(jumpTarget)
+    .conversation.messages.find((message) => message.id === skipDeliveryId)?.delivery?.status;
+  pass("A row that was saved as starting shows that its run ended", shownStatus === "interrupted", shownStatus);
   pass("The cut-off one-time routine run finishes after the restart", reminderDone.status === "succeeded");
   pass(
     "The one-time routine runs one more time, with the note",
