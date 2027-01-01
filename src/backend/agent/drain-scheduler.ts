@@ -38,7 +38,7 @@ import {
   ProviderSettingsConflictError,
   ProviderSignInUnreachableError,
   ProviderStoppedError,
-  ProviderToolWaitEndedError,
+  ProviderToolsNotLoadedError,
   ProviderTurnActiveError,
   RetryableSessionSetupError,
 } from "../agent-client";
@@ -1750,6 +1750,11 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
+      if (client.endToolWait && Deferred.isDoneUnsafe(attempt.mcpServerWaitEnded)) {
+        for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        this.#mailboxSync.emitQueue(agent.id);
+        return;
+      }
       attempt.endToolWait = () => client.endToolWait?.(agent.id, execution?.threadId ?? agent.threadId);
       if (taskThreadId) this.#conversation.registerTaskThread(agent.id, taskThreadId);
       const channelId = laneChannelId(laneId);
@@ -2414,7 +2419,7 @@ export class DrainScheduler {
             if (ref) this.#hooks.reminderFailed(ref);
             return;
           }
-          if (error instanceof ProviderToolWaitEndedError && Deferred.isDoneUnsafe(attempt.mcpServerWaitEnded)) {
+          if (error instanceof ProviderToolsNotLoadedError && Deferred.isDoneUnsafe(attempt.mcpServerWaitEnded)) {
             for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             return;
