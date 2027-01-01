@@ -325,5 +325,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "הפעלת השרשור של תת-הסוכן נכשלה.",
   "error.agent.subagentDisconnected": "הספק של תת-הסוכן התנתק.",
   "error.agent.subagentFailed": "תת-הסוכן נכשל.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} לא יכול לבצע משימה לקריאה בלבד עם כלים במחשב הזה. אפשר להשתמש במודל של ChatGPT או Claude לתת-הסוכן, להפעיל אותו בלי כלים, או לתת לסוכן לבצע את המשימה בעצמו.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} לא יכול לבצע משימה לקריאה בלבד עם כלים במחשב הזה. אפשר להשתמש במודל של ChatGPT או Claude לתת-הסוכן, או לתת לסוכן לבצע את המשימה בעצמו.",
   "error.agent.subagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. ייתכן שחלק מהעבודה כבר בוצע.",
 } as const satisfies PartialTranslation<typeof source>;

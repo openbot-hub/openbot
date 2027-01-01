@@ -128,7 +128,7 @@ export const messages = {
   "vault.near.disconnectTitle": "暗号資産ウォレットの接続を解除しますか?",
   "vault.near.disconnectDescription":
     "エージェントはこのウォレットから支払えなくなり、OpenBot はこのウォレットの情報を消去します。資金は NEAR Intents 上のウォレットに残ります。",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} を支払う",
   "vault.near.overLimit": "1 日の上限を超えています",
   "vault.near.approve": "承認",
   "vault.near.reject": "拒否",

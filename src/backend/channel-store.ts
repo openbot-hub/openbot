@@ -1290,6 +1290,19 @@ export class ChannelStore {
     );
   }
 
+  runningSubagentCards(channelId: string): ChannelMessage[] {
+    const ids = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT message_id FROM projection_channel_messages
+          WHERE channel_id = ? AND message_id IN (
+            SELECT message_id FROM projection_channel_messages WHERE channel_id = ? AND instr(message_id, ':subagents') > 0
+          ) AND instr(message_json, '"status":"running"') > 0`,
+      ).all(channelId, channelId),
+    ).map((row) => requiredStringColumn(row, "message_id"));
+    return this.messagesById(channelId, ids);
+  }
+
   message(channelId: string, messageId: string): ChannelMessage | null {
     const row = databaseRow(
       cachedStatement(

@@ -354,5 +354,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
   "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
   "error.agent.subagentFailed": "Il subagente non è riuscito.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} non può svolgere un’attività di sola lettura con strumenti su questo computer. Usa un modello ChatGPT o Claude per il subagente, avvialo senza strumenti o lascia che l’agente svolga l’attività da solo.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} non può svolgere un’attività di sola lettura con strumenti su questo computer. Usa un modello ChatGPT o Claude per il subagente o lascia che l’agente svolga l’attività da solo.",
   "error.agent.subagentNoAnswer": "Il subagente è terminato senza risposta. Potrebbe aver già svolto parte del lavoro.",
 } as const satisfies PartialTranslation<typeof source>;

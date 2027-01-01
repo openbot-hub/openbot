@@ -697,7 +697,8 @@ The local host also records how the agents are used:
   starts in 30 minutes, and at most one is sent in 6 hours.
 - **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
   one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
-  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
+  `oom`), its exit number, the kind of window from a fixed list (such as `app` or `connection`) and
+  whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   app code was loaded and set up, with the time to read the system certificates; until the
   window could show, until the services were ready, and until the workspace loaded; the name of the

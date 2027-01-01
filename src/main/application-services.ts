@@ -2786,20 +2786,10 @@ export async function createApplicationServices({
     ...certificateEnvironment,
     ...wslOutputEnvironment(process.platform, process.env),
   };
-  if (hostMemory) {
-    hostMemory.start();
-    teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
-  }
-  const computerMemory =
-    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
-      ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
-      : null;
-  if (computerMemory) {
-    computerMemory.start();
-    teardown.push(TEARDOWN_ORDER.serverMemory, "the computer memory reading", () =>
-      Effect.runPromise(computerMemory.stop()),
-    );
-  }
+  const activeMemory =
+    hostMemory ?? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) });
+  activeMemory.start();
+  teardown.push(TEARDOWN_ORDER.serverMemory, "the memory reading", () => Effect.runPromise(activeMemory.stop()));
   const browserProfileStore = new BrowserProfileStore(store.database);
   const browserProxyStore = new BrowserProxyStore(store.database);
   const siteMemoryStore = new AgentMemoryStore(store.database);
@@ -2817,22 +2807,21 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
-  const activeMemory = hostMemory ?? computerMemory;
   const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
   macWindowRepair.start();
   teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
   const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
-    memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
-    memoryCritical: () => activeMemory?.level() === "critical",
-    ...(activeMemory ? { memoryHost: activeMemory.host } : {}),
+    memoryLow: () => activeMemory.level() !== "ok",
+    memoryCritical: () => activeMemory.level() === "critical",
+    memoryHost: activeMemory.host,
     repairNetworkService: repairStalledNetworkService,
     ...(hostMemory
       ? { tabLimit: () => hostMemory.browserTabLimit() }
       : {
-          idleMemoryLow: computerMemory
-            ? Effect.suspend(() => (computerMemory.level() !== "ok" ? Effect.succeed(true) : desktopMemoryLow))
-            : desktopMemoryLow,
+          idleMemoryLow: Effect.suspend(() =>
+            activeMemory.level() !== "ok" ? Effect.succeed(true) : desktopMemoryLow,
+          ),
         }),
     ...(process.platform === "linux" ? { processLimit: new CgroupProcessLimit() } : {}),
     browserProfile: (agentId) => {
@@ -2999,7 +2988,7 @@ export async function createApplicationServices({
   });
   const hostTurnLimits = new HostTurnLimitsPreferenceStore(
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
-    () => hostMemory?.turnLimit() ?? null,
+    () => activeMemory.turnLimit(),
   );
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
@@ -3828,7 +3817,7 @@ export async function createApplicationServices({
         toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       }),
     screenCapture: hasSeparateAgentDisplay(process.platform) ? null : screenCapturer,
-    hostMemory: hostMemory ?? computerMemory,
+    hostMemory: activeMemory,
     hostTurnLimits,
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,

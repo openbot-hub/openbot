@@ -2421,7 +2421,8 @@ desktop does not use that list.
 
 `host-turn-limits-v1` reads and sets the turn limits of the host (`openbot-host-turn-limits-v1.json`).
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
-the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
+the memory of a server, or one turn for each 1 GiB of memory on a desktop computer, at least 4, without the turns on runners.
+`automaticTurnLimit` gives that value; a desktop host before this rule gives `null`, no limit. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
 agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
 number of unfinished threads that an agent can start (#20682). A save starts the turns that a

@@ -143,7 +143,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Отключить криптокошелёк?",
   "vault.near.disconnectDescription":
     "Агенты больше не смогут платить из этого кошелька, и OpenBot забудет его. Средства останутся в кошельке на NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Оплатить {amount} {symbol}",
   "vault.near.overLimit": "Сверх дневного лимита",
   "vault.near.approve": "Одобрить",
   "vault.near.reject": "Отклонить",

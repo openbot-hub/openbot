@@ -306,5 +306,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
   "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
   "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} ทำงานแบบอ่านอย่างเดียวที่ใช้เครื่องมือบนคอมพิวเตอร์เครื่องนี้ไม่ได้ ใช้โมเดล ChatGPT หรือ Claude กับเอเจนต์ย่อย เริ่มเอเจนต์ย่อยโดยไม่ใช้เครื่องมือ หรือให้เอเจนต์ทำงานนั้นเอง",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} ทำงานแบบอ่านอย่างเดียวที่ใช้เครื่องมือบนคอมพิวเตอร์เครื่องนี้ไม่ได้ ใช้โมเดล ChatGPT หรือ Claude กับเอเจนต์ย่อย หรือให้เอเจนต์ทำงานนั้นเอง",
   "error.agent.subagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ งานบางส่วนอาจทำเสร็จไปแล้ว",
 } as const satisfies PartialTranslation<typeof source>;

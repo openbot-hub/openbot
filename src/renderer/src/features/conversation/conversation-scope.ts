@@ -242,7 +242,8 @@ const SENT_MESSAGE_PIN_MS = 400;
 const SENT_MESSAGE_CHECK_DELAYS_MS = [3_000, 10_000] as const;
 const NEW_ROWS_LIMIT = 8;
 const ANSWER_START_GAP_PX = 16;
-const WAITING_QUESTION_CARD = '.question-prompt-bubble:not([data-state="done"])';
+const WAITING_QUESTION_CARD =
+  ':is(.question-prompt-bubble:not([data-state="done"]), .app-consent-card[data-status="pending"])';
 
 interface BesideFocusRequest {
   draftKey: string | null;

@@ -137,7 +137,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Krypto-Wallet trennen?",
   "vault.near.disconnectDescription":
     "Agenten können nicht mehr aus dieser Wallet zahlen, und OpenBot vergisst sie. Das Guthaben bleibt in der Wallet auf NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} zahlen",
   "vault.near.overLimit": "Über dem Tageslimit",
   "vault.near.approve": "Genehmigen",
   "vault.near.reject": "Ablehnen",

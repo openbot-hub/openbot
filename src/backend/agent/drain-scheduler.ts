@@ -404,6 +404,8 @@ export class DrainScheduler {
     this.#messaging = options.messaging;
     this.#slots = new TurnSlots({
       limit: () => this.#memory.turnLimit(),
+      takesSlot: (key) => !this.#memory.limitsOwnTurnsOnly() || !this.#onRunner(key),
+      startsWaitForReading: (key) => this.#memory.startsWaitForReading() && !this.#onRunner(key),
       lanes: () =>
         this.#store
           .agentIds()
@@ -726,7 +728,9 @@ export class DrainScheduler {
     )
       this.#hooks.signInWait(lane.agentId, provider);
     const reported =
-      reason === "machine" ? `machine:${this.#memory.mayDrain()}:${this.#memory.turnLimitChosen()}` : reason;
+      reason === "machine"
+        ? `machine:${this.#memory.mayDrain()}:${this.#memory.turnLimitChosen()}:${this.#waitsForReadingOnly()}`
+        : reason;
     const previous = this.#reportedHolds.get(key);
     if (!waits || previous === reported) return;
     this.#reportedHolds.set(key, reported);
@@ -861,7 +865,8 @@ export class DrainScheduler {
 
   laneHold(agentId: string, taskId: string | null): string | null {
     const lane = { agentId, taskId };
-    const heldByMachine = !this.#memory.mayDrain() || this.#slotWaiters.has(laneKey(lane));
+    const heldByMachine =
+      !this.#memory.mayDrain() || (this.#slotWaiters.has(laneKey(lane)) && !this.#waitsForReadingOnly());
     return this.#heldBy(lane) ?? this.#providerHold(lane) ?? (heldByMachine ? "machine" : null);
   }
 
@@ -1138,11 +1143,15 @@ export class DrainScheduler {
     }
     this.#slots.round(() => {
       const free = this.#slots.freeSlots();
-      if (free === 0) return;
+      if (free === 0) {
+        for (const key of [...this.#slotWaiters])
+          if (this.#reportedHolds.get(key)?.startsWith("machine:")) this.#reportHold(laneOf(key), "machine");
+        return;
+      }
       this.#wakingSlotWaiters = true;
       try {
         if (free === null) {
-          const waiters = [...this.#slotWaiters];
+          const waiters = this.#slots.prioritizedWaiters(this.#slotWaiters);
           this.#slotWaiters.clear();
           for (const key of waiters) this.#scheduleLane(laneOf(key));
           return;
@@ -1334,6 +1343,15 @@ export class DrainScheduler {
     this.#pendingRuntimeAfterDrain.clear();
   }
 
+  #onRunner(key: string): boolean {
+    const { agentId, taskId } = laneOf(key);
+    return this.laneOnRunner(agentId, taskId);
+  }
+
+  #waitsForReadingOnly(): boolean {
+    return this.#memory.startsWaitForReading() && this.#slots.freeSlots() !== 0;
+  }
+
   #heldByMachine(lane: Lane): boolean {
     if (!this.#memory.mayDrain()) {
       if (this.#mailbox.nextQueued(lane.agentId, lane.taskId))
@@ -1410,6 +1428,7 @@ export class DrainScheduler {
         else if (channelId !== null) yield* this.#hooks.startRequestedChannelContext(agentId, channelId);
         return;
       }
+      if (!this.#onRunner(key)) this.#memory.turnStarting();
       const stoppedRun =
         context.planContinuation?.queued &&
         context.delivery.sender.kind === "routine" &&

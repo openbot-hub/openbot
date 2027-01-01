@@ -792,10 +792,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes. On a Mac or Windows desktop only critical memory pressure does this
-  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows, critical
-  is less than 400 MiB of free memory, and it ends at 1000 MiB, or after 30 seconds above 400 MiB. On both,
-  the next message of a Claude chat also tells the agent which background work stopped
+  10 minutes. On a desktop only critical memory pressure does this
+  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows and Linux,
+  critical is less than 400 MiB of free memory (`MemAvailable` on Linux), and it ends at 1000 MiB, or after
+  30 seconds above 400 MiB. On each desktop, the next message of a Claude chat also tells the agent which background work stopped
   (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session

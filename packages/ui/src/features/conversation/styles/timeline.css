@@ -64,7 +64,7 @@
     article:has(> :is(.ui-block-card, .result-wave-stack, .task-list, .subagents-group, .meet-transcript-card))
   ),
 .conversation-live[data-authors] > :is(.ui-block-card, .result-wave-stack) {
-  max-width: calc(100% - var(--message-author-column) - var(--openbot-space-2));
+  max-width: min(var(--ui-card-max-width, 100%), calc(100% - var(--message-author-column) - var(--openbot-space-2)));
   margin-inline-start: calc(var(--message-author-column) + var(--openbot-space-2));
 }
 

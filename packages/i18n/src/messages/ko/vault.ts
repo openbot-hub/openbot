@@ -127,7 +127,7 @@ export const messages = {
   "vault.near.disconnectTitle": "암호화폐 지갑 연결을 해제할까요?",
   "vault.near.disconnectDescription":
     "에이전트가 더 이상 이 지갑으로 결제할 수 없고, OpenBot은 이 지갑을 잊어요. 자금은 NEAR Intents의 지갑에 그대로 남아요.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} 결제",
   "vault.near.overLimit": "일일 한도 초과",
   "vault.near.approve": "승인",
   "vault.near.reject": "거절",

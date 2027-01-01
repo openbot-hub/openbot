@@ -129,7 +129,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Kripto cüzdanın bağlantısı kesilsin mi?",
   "vault.near.disconnectDescription":
     "Ajanlar artık bu cüzdandan ödeme yapamaz ve OpenBot onu unutur. Fonlar NEAR Intents'teki cüzdanda kalır.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} öde",
   "vault.near.overLimit": "Günlük limitin üzerinde",
   "vault.near.approve": "Onayla",
   "vault.near.reject": "Reddet",
