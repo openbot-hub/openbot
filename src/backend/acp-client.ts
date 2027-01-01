@@ -3550,22 +3550,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
     resume: boolean,
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
+    const wait: ToolWait = {
+      agentId: mcpAgentParam(params),
+      chatThreadId: getString(params, "toolWaitThreadId") ?? chatThreadParam(params),
+      ended: Deferred.makeUnsafe<void>(),
+    };
+    this.#toolWaits.add(wait);
     return this.#openThreadUntilModels(params, resume).pipe(
       Effect.catchIf(
         (failure) => failure.cause instanceof SessionToolsNotListedError,
         () => {
           const waits = this.#confirmsToolLists && this.#openingAgainListsTools && !readsHistory(params);
-          const wait: ToolWait = {
-            agentId: mcpAgentParam(params),
-            chatThreadId: getString(params, "toolWaitThreadId") ?? chatThreadParam(params),
-            ended: Deferred.makeUnsafe<void>(),
-          };
-          this.#toolWaits.add(wait);
-          return this.#openThreadUntilTools(params, resume, wait, waits ? SESSION_TOOLS_RETRY_DELAYS_MS : [0]).pipe(
-            Effect.ensuring(Effect.sync(() => this.#toolWaits.delete(wait))),
-          );
+          return this.#openThreadUntilTools(params, resume, wait, waits ? SESSION_TOOLS_RETRY_DELAYS_MS : [0]);
         },
       ),
+      Effect.ensuring(Effect.sync(() => this.#toolWaits.delete(wait))),
     );
   }
 
