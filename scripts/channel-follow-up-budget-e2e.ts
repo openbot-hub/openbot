@@ -10,7 +10,10 @@ import {
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   type ChannelMessage,
   type ChannelTask,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationSnapshot,
+  type ConversationSubagent,
+  conversationSubagentsText,
   isChannelHandoff,
   parseChannelCommand,
 } from "@openbot/contracts/ipc";
@@ -56,6 +59,8 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
+  subagentCards?: Record<string, { whileRunning: string[]; atTurnEnd: string[]; readAgain: boolean }>;
+  repairedCards?: { before: string[]; after: string[] };
   agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
   crowdedRouting?: Record<string, { owner: string | null; error: string | null; prompt: number; listed: number }>;
   memberWork?: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
@@ -1327,6 +1332,106 @@ try {
       whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
       atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
     },
+  });
+
+  const subagent = (id: string, status: "running" | "completed"): ConversationSubagent => ({
+    id,
+    title: id,
+    agentType: null,
+    prompt: null,
+    status,
+    startedAt: new Date(0).toISOString(),
+    endedAt: status === "running" ? null : new Date(60_000).toISOString(),
+    steps: [],
+    error: null,
+  });
+  const subagentCards = (channelId: string) =>
+    service.store
+      .messages(channelId)
+      .flatMap(({ message }) =>
+        message.subagents ? [message.subagents.map(({ id, status }) => `${id} ${status}`).join(", ")] : [],
+      );
+  const steerSubagents = async (name: string, followUps: number, later: readonly string[], joins = true) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const { threadId } = service.store.context(channelId, lead.id);
+    const show = (subagents: ConversationSubagent[], running = true) =>
+      service.event({
+        type: "conversation",
+        snapshot: {
+          agentId: lead.id,
+          threadId,
+          activeTurnId: running ? turnId : null,
+          revision: 1,
+          messages: [
+            {
+              id: `${turnId}:subagents`,
+              turnId,
+              author: "assistant",
+              text: conversationSubagentsText(subagents),
+              createdAt: new Date().toISOString(),
+              status: "completed",
+              itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+              subagents,
+            },
+          ],
+        },
+      });
+    show([subagent("first", "running")]);
+    for (let count = 0; count < followUps; count += 1) {
+      await send(channelId, "Keep it short.", root.requestMessageId);
+      if (joins) await startLead(channelId, root.id, turnId);
+      show([{ ...subagent("first", "running"), background: true }]);
+    }
+    const changes = service.store.completedMessageChanges(channelId);
+    const ids = ["first", ...later];
+    show(ids.map((id) => subagent(id, "running")));
+    const whileRunning = subagentCards(channelId);
+    show(
+      ids.map((id) => subagent(id, "completed")),
+      false,
+    );
+    const readAgain = service.store.completedMessageChanges(channelId) !== changes;
+    settle(channelId);
+    return { channelId, cards: { whileRunning, atTurnEnd: subagentCards(channelId), readAgain } };
+  };
+  const oneFollowUp = await steerSubagents("A subagent and a follow-up", 1, []);
+  report.subagentCards = {
+    oneFollowUp: oneFollowUp.cards,
+    twoFollowUps: (await steerSubagents("A subagent and two follow-ups", 2, [])).cards,
+    laterSubagent: (await steerSubagents("A later subagent", 1, ["second"])).cards,
+    followUpWaits: (await steerSubagents("A follow-up that waits for its own turn", 1, [], false)).cards,
+  };
+  const oneCard = { whileRunning: ["first running"], atTurnEnd: ["first completed"], readAgain: false };
+  assert.deepEqual(report.subagentCards, {
+    oneFollowUp: oneCard,
+    twoFollowUps: oneCard,
+    laterSubagent: {
+      whileRunning: ["first running, second running"],
+      atTurnEnd: ["first completed, second completed"],
+      readAgain: false,
+    },
+    followUpWaits: oneCard,
+  });
+
+  const { channelId: stuckChannelId } = oneFollowUp;
+  const shownCard = service.store.messages(stuckChannelId).find(({ message }) => message.subagents);
+  assert.ok(shownCard);
+  const stuckSubagents = [subagent("first", "running")];
+  const stuck = (id: string): ChannelMessage => ({
+    ...shownCard,
+    id,
+    message: { ...shownCard.message, subagents: stuckSubagents },
+  });
+  service.store.update(service.store.get(stuckChannelId), {
+    messages: [stuck(shownCard.id), stuck(`${shownCard.id}-revision-1`)],
+  });
+  const before = subagentCards(stuckChannelId);
+  await runCauseEffect(service.recover());
+  report.repairedCards = { before, after: subagentCards(stuckChannelId) };
+  assert.deepEqual(report.repairedCards, {
+    before: ["first running", "first running"],
+    after: ["first stopped", "first stopped"],
   });
 
   const returns = new ChannelRequestReturns(service, mailbox, {

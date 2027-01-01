@@ -3210,6 +3210,7 @@ export class ChannelService {
       channelAssignments.set(context.channelId, assignments);
       yield* channelSync(() => this.#captureAfterRestart(context, assignments));
     }
+    yield* channelSync(() => this.#repairSubagentCards());
     const archived = yield* channelSync(() => this.store.archivedIds());
     for (const channelId of yield* channelSync(() => this.store.ids())) {
       for (let assignment of (yield* channelSync(() => this.store.assignments(channelId))).filter(activeAssignment)) {
@@ -3625,6 +3626,29 @@ export class ChannelService {
     return task?.state === "completed" && task.revision === assignment.taskRevision ? assignment : undefined;
   }
 
+  #repairSubagentCards(): void {
+    const now = new Date().toISOString();
+    const contexts = this.store.executionThreads();
+    for (const channelId of this.store.ids()) {
+      const messages = this.store.runningSubagentCards(channelId).flatMap((card) => {
+        const { author, message } = card;
+        const context = contexts.find((item) => item.channelId === channelId && item.id === author.id);
+        const [source] = this.store.database.readConversationMessages(author.id, context?.threadId ?? null, [
+          message.id,
+        ]);
+        const subagents = message.subagents?.map((shown) => {
+          const saved = source?.subagents?.find(({ id }) => id === shown.id);
+          if (saved || shown.status !== "running") return saved ?? shown;
+          return { ...shown, status: "stopped" as const, endedAt: now };
+        });
+        return JSON.stringify(subagents) === JSON.stringify(message.subagents)
+          ? []
+          : [{ ...card, message: { ...message, subagents } }];
+      });
+      if (messages.length) this.store.update(this.store.get(channelId), { messages });
+    }
+  }
+
   #captureAfterRestart(context: { id: string; threadId: string }, assignments: ChannelAssignment[]): void {
     const own = assignments.filter((assignment) => assignment.agentId === context.id);
     if (own.some(activeAssignment)) {
@@ -3816,7 +3840,7 @@ export class ChannelService {
         message = { ...message, replyToMessageId: task.requestMessageId };
       if (entryId !== message.id) message = { ...message, id: entryId };
       const messageId =
-        original?.superseded && task?.revision === assignment.taskRevision
+        original?.superseded && !message.subagents && task?.revision === assignment.taskRevision
           ? `${entryId}-revision-${task.revision}`
           : entryId;
       if (original && answer && messageId !== entryId && !existing(messageId)) {
