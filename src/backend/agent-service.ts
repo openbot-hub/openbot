@@ -898,7 +898,7 @@ export interface AgentServiceOptions {
   installedCliProviders?: readonly AgentProvider[];
   saveInstalledCliChoice?: (provider: AgentProvider, installed: boolean) => Effect.Effect<void, AgentLifecycleFailed>;
   codexWithoutToolHost?: string | null;
-  saveCodexWithoutToolHost?: (identity: string) => Effect.Effect<void, AgentLifecycleFailed>;
+  saveCodexWithoutToolHost?: (identity: string | null) => Effect.Effect<void, AgentLifecycleFailed>;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   reviewSkills?: ((agentId: string) => Effect.Effect<readonly ReviewSkill[], unknown>) | undefined;
   geminiLiveKey?: (() => string | null) | undefined;

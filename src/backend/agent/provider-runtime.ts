@@ -772,7 +772,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     installed: boolean,
   ) => Effect.Effect<void, ProviderOperationFailed>;
-  readonly #saveCodexWithoutToolHost: (identity: string) => Effect.Effect<void, ProviderOperationFailed>;
+  readonly #saveCodexWithoutToolHost: (identity: string | null) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #providerAccounts: ProviderAccounts | null;
 
   constructor(options: {
@@ -784,7 +784,7 @@ export class ProviderRuntime implements ProviderPort {
       installed: boolean,
     ) => Effect.Effect<void, ProviderOperationFailed>;
     codexWithoutToolHost?: string | null;
-    saveCodexWithoutToolHost?: (identity: string) => Effect.Effect<void, ProviderOperationFailed>;
+    saveCodexWithoutToolHost?: (identity: string | null) => Effect.Effect<void, ProviderOperationFailed>;
     conversation: ConversationRuntime;
     hooks: ProviderHooks;
     emit: (event: AgentEvent) => void;
@@ -5219,6 +5219,10 @@ export class ProviderRuntime implements ProviderPort {
     if (installed) this.#copyChosen.delete(provider);
     else if (provider === "opencode") this.#copyChosen.add(provider);
     if (installed !== this.#installedChosen.has(provider)) {
+      if (installed && provider === "codex") {
+        yield* this.#saveCodexWithoutToolHost(null);
+        noteCodexWithoutToolHost(null);
+      }
       yield* this.#saveInstalledChoice(provider, installed);
       if (installed) this.#installedChosen.add(provider);
       else this.#installedChosen.delete(provider);

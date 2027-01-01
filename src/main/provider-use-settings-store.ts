@@ -72,7 +72,7 @@ export class ProviderUseSettingsStore {
 
   readonly setCodexWithoutToolHost = Effect.fn("ProviderUseSettings.setCodexWithoutToolHost")(function* (
     this: ProviderUseSettingsStore,
-    identity: string,
+    identity: string | null,
   ) {
     return yield* this.#writes.withPermit(
       Effect.gen({ self: this }, function* () {

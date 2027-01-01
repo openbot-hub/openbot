@@ -267,7 +267,7 @@ const hasCodeModeHost = Effect.fn("Cli.hasCodeModeHost")((executable: string) =>
 
 let codexWithoutToolHost: string | null = null;
 
-export function noteCodexWithoutToolHost(identity: string): void {
+export function noteCodexWithoutToolHost(identity: string | null): void {
   codexWithoutToolHost = identity;
 }
 
