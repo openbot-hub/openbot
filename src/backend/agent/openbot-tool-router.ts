@@ -1370,7 +1370,9 @@ export class OpenBotToolRouter {
               if (request.signal?.aborted || !client.running) return;
               const missingAppTools = apps?.missing ?? [];
               if (apps?.onlyApps) {
-                const runnerNote = this.#deferredMcpNoteOnce(threadId, RUNNER_DEFERRED_MCP_NOTE);
+                const runnerNote = fromSubagent
+                  ? RUNNER_DEFERRED_MCP_NOTE
+                  : this.#deferredMcpNoteOnce(threadId, RUNNER_DEFERRED_MCP_NOTE);
                 client.respond(
                   request.id,
                   openBotToolResult({
@@ -1420,9 +1422,10 @@ export class OpenBotToolRouter {
                 params.tool === "tool_search" || hasMissingMcpName
                   ? this.#deferredMcpNote(client, threadId, params.turnId)
                   : null;
-              const deferredMcp = hasMissingMcpName
-                ? rawDeferredMcp
-                : this.#deferredMcpNoteOnce(threadId, rawDeferredMcp);
+              const deferredMcp =
+                hasMissingMcpName || fromSubagent
+                  ? rawDeferredMcp
+                  : this.#deferredMcpNoteOnce(threadId, rawDeferredMcp);
               const notFound = "notFound" in result && Array.isArray(result.notFound) ? result.notFound : [];
               const found = {
                 ...result,
@@ -1728,7 +1731,7 @@ export class OpenBotToolRouter {
                       (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
-                    return this.#withChromeTabs(result, agentId, params.turnId, params.threadId);
+                    return this.#withChromeTabs(result, agentId, params.turnId, params.threadId, toolRequest.subagent);
                   if (params.tool !== "screenshot") return result;
                   const workspacePath = () => this.#conversation.requireKnownAgent(agentId).workspacePath;
                   return yield* saveBrowserScreenshot(workspacePath, params.arguments, result);
@@ -5775,9 +5778,16 @@ export class OpenBotToolRouter {
     return { requesters, chrome, fromApp: true, answersOthers, selfStarted };
   }
 
-  #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
+  #withChromeTabs(
+    result: DynamicToolResult,
+    agentId: string,
+    turnId: string,
+    threadId: string,
+    fromSubagent = false,
+  ): DynamicToolResult {
     const { requesters, chrome, fromApp, answersOthers, selfStarted } = this.#chromeTurn(agentId, turnId, threadId);
     const includeNote = (note: string) => {
+      if (fromSubagent) return true;
       if (this.#chromeNoteGiven.get(threadId) === note) return false;
       rememberNewestEntry(this.#chromeNoteGiven, threadId, note, REMEMBERED_THREAD_LIMIT);
       return true;

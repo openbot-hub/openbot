@@ -240,6 +240,7 @@ function exceedsPageBinaryCap(content: readonly ContentBlock[]): boolean {
 function isDuplicateStructuredBlock(block: ContentBlock, structuredContent: DynamicRecord, json: string): boolean {
   if (block.type !== "text") return false;
   if (block.text === json) return true;
+  if (/(?<![\d.])\d{16,}(?![\d.])/u.test(block.text)) return false;
   try {
     return isDeepStrictEqual(JSON.parse(block.text), structuredContent);
   } catch {
@@ -533,7 +534,9 @@ function schemaHasRef(value: unknown): boolean {
 
 function capDescription(text: string, limit: number): string {
   if (text.length <= limit) return text;
-  return `${text.slice(0, limit - 1).trimEnd()}…`;
+  let cut = limit - 1;
+  if (cut > 0 && text.charCodeAt(cut - 1) >= 0xd800 && text.charCodeAt(cut - 1) <= 0xdbff) cut -= 1;
+  return `${text.slice(0, cut).trimEnd()}…`;
 }
 
 function isUnrestrictedAdditionalProps(key: string, value: unknown): boolean {
@@ -577,10 +580,11 @@ function compactExternalSchemaMap(map: DynamicRecord, keepIds: boolean): Dynamic
 function compactExternalSchema(value: DynamicRecord, keepIds: boolean): DynamicRecord {
   let changed = false;
   const dropUnrestricted = hasNonEmptyProperties(value);
+  const keepTitle = "const" in value || "enum" in value;
   const entries: Array<[string, unknown]> = [];
   for (const [key, item] of Object.entries(value)) {
     if (
-      EXTERNAL_SCHEMA_NOISE_KEYS.has(key) ||
+      (EXTERNAL_SCHEMA_NOISE_KEYS.has(key) && !(keepTitle && key === "title")) ||
       (!keepIds && key === "$id") ||
       (dropUnrestricted && isUnrestrictedAdditionalProps(key, item)) ||
       (!EXTERNAL_SCHEMA_VALUES.has(key) && (item === Number.MAX_SAFE_INTEGER || item === Number.MIN_SAFE_INTEGER))

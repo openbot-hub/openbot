@@ -1987,6 +1987,7 @@ const CASES: readonly CheckCase[] = [
                 },
                 properties: {
                   limit: { type: "integer", minimum: 1, maximum: 100, title: "Limit" },
+                  kind: { oneOf: [{ const: "bug", title: "Bug report" }] },
                   tag: { $ref: "#/definitions/tag" },
                 },
                 required: ["limit"],
@@ -2011,6 +2012,39 @@ const CASES: readonly CheckCase[] = [
       assert.equal(limitProp.minimum, 1);
       assert.equal(limitProp.maximum, 100);
       assert.equal("title" in limitProp, false);
+      assert.ok(isDynamicRecord(schema.properties.kind) && Array.isArray(schema.properties.kind.oneOf));
+      assert.equal(
+        isDynamicRecord(schema.properties.kind.oneOf[0]) && schema.properties.kind.oneOf[0].title,
+        "Bug report",
+      );
+
+      const pager = new McpResultPages();
+      const bigPadding = "x".repeat(20_000);
+      const unsafeIntReply: CallToolResult = {
+        content: [{ type: "text", text: `{"id": 1234567890123456789, "body": "${bigPadding}"}` }],
+        structuredContent: { id: 1234567890123456800, body: bigPadding },
+      };
+      const pagedUnsafe = pager.first(unsafeIntReply, "scope-unsafe-int", false);
+      const cursorNote = pagedUnsafe.content.find(
+        (block) => block.type === "text" && /[a-f0-9-]{36}\.[1-9]\d*/u.test(block.text),
+      );
+      const cursorMatch = cursorNote?.type === "text" ? /[a-f0-9-]{36}\.[1-9]\d*/u.exec(cursorNote.text) : null;
+      assert.ok(cursorMatch);
+      const secondPage = pager.read(cursorMatch[0], "scope-unsafe-int");
+      assert.equal(
+        secondPage.content.some((block) => block.type === "text" && block.text.includes("1234567890123456789")),
+        true,
+      );
+      const safeDupReply: CallToolResult = {
+        content: [{ type: "text", text: `{\n  "id": 42,\n  "body": "${bigPadding}"\n}` }],
+        structuredContent: { id: 42, body: bigPadding },
+      };
+      const deduped = pager.first(safeDupReply, "scope-safe-dup", false);
+      assert.equal(deduped.structuredContent, undefined);
+      assert.equal(
+        deduped.content.some((block) => block.type === "text" && /[a-f0-9-]{36}\.[1-9]\d*/u.test(block.text)),
+        false,
+      );
 
       const bigImage = "A".repeat(3_500_000);
       const multiImage: CallToolResult = {
@@ -2022,7 +2056,6 @@ const CASES: readonly CheckCase[] = [
           { type: "image", mimeType: "image/jpeg", data: bigImage },
         ],
       };
-      const pager = new McpResultPages();
       const firstPage = pager.first(multiImage, "scope-img", false);
       assert.equal(firstPage.isError, undefined);
       assert.equal(

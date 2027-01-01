@@ -1422,19 +1422,24 @@ function conversationView(messages: readonly EmailMessage[], full: boolean, budg
   const limit = full ? FULL_MESSAGE_CHARS : MESSAGE_CHARS;
   const older = messages.slice(0, Math.max(0, messages.length - shownCount));
   const recent = messages.slice(older.length);
-  const reversed = [...recent].reverse();
-  const minPerMessage = reversed.length > 1 ? Math.min(2_000, Math.floor(budget.left / reversed.length)) : 0;
-  const shown = reversed
-    .map((message, index) => {
-      const remainingAfter = reversed.length - index - 1;
-      const reservedForRest = remainingAfter * minPerMessage;
+  const entries = [...recent].reverse().map((message) => {
+    const plain = plainText(message);
+    const body = readable(plain);
+    const richer = message.outgoing || !message.html ? null : richerHtmlText(plain, message.html, readable);
+    const needed = Math.min(limit, body.length) + (richer === null ? 0 : Math.min(limit, richer.length));
+    return { message, body, richer, needed };
+  });
+  const minPerMessage = entries.length > 1 ? Math.min(2_000, Math.floor(budget.left / entries.length)) : 0;
+  const shown = entries
+    .map(({ message, body, richer }, index) => {
+      let reservedForRest = 0;
+      for (let next = index + 1; next < entries.length; next++)
+        reservedForRest += Math.min(minPerMessage, entries[next]?.needed ?? 0);
+      if (index === 0) reservedForRest = Math.min(reservedForRest, Math.floor(budget.left / 2));
       const availableForMessage = Math.max(minPerMessage, budget.left - reservedForRest);
-      const plain = plainText(message);
-      const body = readable(plain);
       const clipped = clip(body, Math.max(0, Math.min(limit, availableForMessage)));
       budget.left = Math.max(0, budget.left - clipped.text.length);
       const htmlAvailable = Math.max(0, Math.min(limit, availableForMessage - clipped.text.length, budget.left));
-      const richer = message.outgoing || !message.html ? null : richerHtmlText(plain, message.html, readable);
       const html = richer === null || htmlAvailable === 0 ? null : clip(richer, htmlAvailable);
       const htmlCut = html?.cut === true || (richer !== null && htmlAvailable === 0);
       if (html) budget.left = Math.max(0, budget.left - html.text.length);
