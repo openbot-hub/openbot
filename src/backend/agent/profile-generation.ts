@@ -154,6 +154,7 @@ export const removeToollessDirectory = (cwd: string) =>
   profileIo(() => rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 export const startToolless = Effect.fnUntraced(function* (client: AgentClient) {
+  yield* client.prepareStart?.() ?? Effect.void;
   yield* Effect.try({ try: () => client.start(), catch: (cause) => new ProfileGenerationFailed({ cause }) });
   yield* client
     .request(

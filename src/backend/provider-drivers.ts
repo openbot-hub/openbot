@@ -152,6 +152,7 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { OPENCODE_DISCOVERED_MODELS_PLUGIN } from "./opencode-discovered-models-plugin";
+import { openCodeFileWatcherStart } from "./opencode-file-watcher";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import type { OpenCodeHost } from "./opencode-host";
 import {
@@ -1278,7 +1279,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     },
     createClient: (cli, timeout, context, confinement) => {
       context.openCodeHost?.toolLists.startOnce({ ...process.env, ...context.agentEnvironment?.() });
+      const fileWatcher = openCodeFileWatcherStart(context);
       return new AcpAgentClient(cli, timeout, {
+        prepareStart: fileWatcher.prepare,
         ...acpAgentOptions(context),
         endsQuietWithCallText: context.endsQuietWithCallText,
         judgeUnfinishedReply: context.judgeUnfinishedReply,
@@ -1327,6 +1330,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               },
             ),
             ...keyEnv,
+            ...fileWatcher.env(),
             ...(confinement ? OPENCODE_CONFINED_ENV : {}),
           };
         },
@@ -1420,9 +1424,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ),
       });
     },
-    createProfileClient: (cli, timeout, context) =>
-      new AcpAgentClient(cli, timeout, {
+    createProfileClient: (cli, timeout, context) => {
+      const fileWatcher = openCodeFileWatcherStart(context);
+      return new AcpAgentClient(cli, timeout, {
         ...acpProfileOptions(context),
+        prepareStart: fileWatcher.prepare,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],
@@ -1432,6 +1438,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         redactValues: openCodeSecrets(context),
         extraEnv: () => ({
           ...opencodeEnv(cli),
+          ...fileWatcher.env(),
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
             goKey: savedGoKeyPlugin(cli, context),
             thinkingLimit: thinkingLimitPlugin(cli, context),
@@ -1445,7 +1452,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         }),
         signInMessage: openCodeSignInMessage(openCodeEndpoints(context)().length),
         modelName: (id, name) => openCodeModelName(id, name, openCodeEndpoints(context)),
-      }),
+      });
+    },
     authState: (account) => ({ kind: "opencode", email: account?.email ?? null }),
   },
   {

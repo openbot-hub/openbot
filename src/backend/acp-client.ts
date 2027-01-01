@@ -1186,6 +1186,7 @@ export interface AcpProviderOptions {
   mediaGeneration?: boolean;
   argv: readonly string[];
   env: Record<string, string>;
+  prepareStart?: () => Effect.Effect<void>;
   extraEnv?: () => Record<string, string>;
   confine?(target: SpawnTarget): SpawnTarget;
   causeLine?: AcpConnectionOptions["causeLine"];
@@ -1702,6 +1703,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #notRunning(): ProviderStoppedError {
     return new ProviderStoppedError(this.#label, "ACP client is not running.");
+  }
+
+  prepareStart(): Effect.Effect<void> {
+    return this.options.prepareStart?.() ?? Effect.void;
   }
 
   start(): void {
@@ -2981,6 +2986,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       Math.max(this.#startTimeoutMs ?? this.#requestTimeoutMs, ACP_SESSION_PROCESS_START_TIMEOUT_MS),
     );
     yield* Effect.gen({ self: this }, function* () {
+      yield* this.prepareStart();
       yield* providerSync(() => {
         if (!this.running) throw this.#notRunning();
         transport.start();

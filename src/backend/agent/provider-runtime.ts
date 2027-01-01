@@ -2789,7 +2789,11 @@ export class ProviderRuntime implements ProviderPort {
           ? this.#clientFactory(provider, cli)
           : requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, this.#credentials),
       ),
-      (client) => providerStep(() => client.start()).pipe(Effect.andThen(use(client))),
+      (client) =>
+        (client.prepareStart?.() ?? Effect.void).pipe(
+          Effect.andThen(providerStep(() => client.start())),
+          Effect.andThen(use(client)),
+        ),
       (client) => client.stop().pipe(Effect.ignore),
     );
   }
@@ -5723,6 +5727,7 @@ export class ProviderRuntime implements ProviderPort {
         ),
         (client) =>
           Effect.gen({ self: this }, function* () {
+            yield* client.prepareStart?.() ?? Effect.void;
             yield* providerStep(() => {
               this.#bindClient(client);
               client.start();
@@ -6423,6 +6428,7 @@ export class ProviderRuntime implements ProviderPort {
               : driver.createClient(resolvedCli, this.#requestTimeoutMs, this.#credentials),
           );
           client = candidate;
+          yield* candidate.prepareStart?.() ?? Effect.void;
           yield* providerStep(() => {
             this.#bindClient(candidate);
             candidate.start();
