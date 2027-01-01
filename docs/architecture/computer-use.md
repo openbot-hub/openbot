@@ -286,8 +286,9 @@ independent actions. If the next action depends on a change, Glide needs a new p
 - When the driver refuses an action, `driverRefusal` decides if the input was sent, was possibly sent
   or was not sent. The model gets this and a fixed advice text, and never the text of the driver.
 - After input, `#settle` compares small areas of the screen. Glide continues before the end of the
-  planned wait when a large part changed and then stayed the same for 350 ms. It never waits longer
-  than the plan says.
+  planned wait when a large part changed and then stayed the same for 350 ms. It compares with a
+  picture from just before the input, so a change while the model thinks does not count. It can pass
+  the planned end only by the time of one picture.
 - The client refuses password managers, terminals, System Settings and OpenBot as input targets.
   It then tells the user that it cannot control these apps and that the user must do the step.
   The prompt tells the model about these apps before it plans, and also when the front app is one
@@ -440,8 +441,8 @@ On Linux, the global shortcut opens and closes Glide.
 
 Windows and X11 send a global shortcut again and again while the user holds the keys. Without a
 guard, Glide opened and closed many times in one press. `DesktopShortcut` counts a held shortcut one
-time. On Windows, it reads the key state until the release. On Linux, it cannot read the keys, so it
-ignores events for 700 ms after the press and for 120 ms after each repeat.
+time. On Windows, it reads the key state until the release. When it cannot read the key, which is always
+the case on Linux, it ignores events for 700 ms after the press and for 120 ms after each repeat.
 
 With an open microphone, an AudioWorklet supplies `voice-tap.ts` with up to 20 seconds of mono
 audio at 16 kHz in memory. The local Silero detector checks for speech and can extend a turn for

@@ -963,6 +963,25 @@ async function checkRefusals() {
   const unknown = await afterRefusal("The pipe has ended. Private document name", button);
   assert.match(unknown, /may have reached the app/u);
   assert.doesNotMatch(unknown, /Private document name/u);
+  const second = async (plan: DynamicRecord | null, reason: string, request: string) => {
+    const at = received.length;
+    events.once("action", () => refusals.push(reason));
+    const result = await turn(request, ...(plan ? [plan, done] : [done]));
+    assert.equal(result.error, null);
+    assert.equal(received.length, at + 1);
+    assert.equal(refusals.length, 0);
+    return requests.at(-1) ?? "";
+  };
+  const undo = await second(null, behind, "Undo twice.");
+  assert.match(undo, /after earlier inputs may have reached the app/u);
+  assert.doesNotMatch(undo, /nothing reached the app/u);
+  const form = actions("Write the name", { kind: "type", text: "Ada" }, { kind: "click", x: 400, y: 220 });
+  assert.match(
+    await second(form, covered, "Finish this form."),
+    /Glide sent the click of the last step.*do not re-type text/u,
+  );
+  const opened = await second(actions("Open Sketch", { kind: "launch", app: "Sketch" }), behind, "Show me the sketch.");
+  assert.doesNotMatch(opened, /nothing reached the app/u);
   checked("The model gets the reason of a refused step in fixed words, and never the text of the driver");
   const recovering = async (refused: number) => {
     plans.push(...Array.from({ length: refused }, () => [step, step]).flat(), done);
@@ -1035,9 +1054,12 @@ async function checkShortcutRepeats() {
     await delay(250);
     windows.fire();
     assert.equal(windows.count(), 2, "A second press must count.");
-    await delay(200);
+    await delay(400);
     windows.fire();
-    assert.equal(windows.count(), 3, "A quick tap must not block the next press.");
+    assert.equal(windows.count(), 2, "A repeat must not count when Windows cannot read the key.");
+    await delay(400);
+    windows.fire();
+    assert.equal(windows.count(), 3, "A later press must count.");
     windows.shortcut.destroy();
 
     const linux = shortcutOn("linux", () => null);
@@ -1065,26 +1087,39 @@ async function checkWaits() {
     mode: "continue",
     nextMs: 2000,
   };
-  const waitAfterInput = async (change: boolean) => {
+  const waitAfterInput = async (changeAfterMs: number | null, step: DynamicRecord = slow, banner = false) => {
     fixedFrame = 30;
     let sentAt = 0;
     let askedAt = 0;
+    if (banner)
+      events.once("request", () => {
+        fixedFrame = 32;
+      });
     events.once("action", () => {
-      if (change) fixedFrame = 31;
+      if (changeAfterMs === 0) fixedFrame = 31;
+      else if (changeAfterMs !== null)
+        setTimeout(() => {
+          fixedFrame = 31;
+        }, changeAfterMs);
       sentAt = performance.now();
       events.once("request", () => {
         askedAt = performance.now();
       });
     });
-    const result = await turn("Open the results and read them.", slow, { mode: "done", reply: "Two results." });
+    const result = await turn("Open the results and read them.", step, { mode: "done", reply: "Two results." });
     assert.equal(result.error, null);
     return askedAt - sentAt;
   };
-  const early = await waitAfterInput(true);
+  const early = await waitAfterInput(0);
   assert.ok(early >= 350 && early < 1500, `${early} ms`);
-  const full = await waitAfterInput(false);
+  const full = await waitAfterInput(null);
   assert.ok(full >= 2000, `${full} ms`);
   assert.match(requests.at(-1) ?? "", /looks exactly the same as before that input/u);
+  const late = await waitAfterInput(1000, slow, true);
+  assert.ok(late >= 1350, `${late} ms`);
+  assert.doesNotMatch(requests.at(-1) ?? "", /looks exactly the same/u);
+  await waitAfterInput(900, { ...slow, nextMs: 700 });
+  assert.doesNotMatch(requests.at(-1) ?? "", /looks exactly the same/u);
   fixedFrame = frameBefore;
   checked("Glide looks again when the screen is ready, and waits the full time when nothing changes");
 }

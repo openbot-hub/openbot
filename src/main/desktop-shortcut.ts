@@ -114,11 +114,12 @@ export class DesktopShortcut {
       return;
     }
     const held = this.#options.watchKeyDown(code);
-    if (held?.()) this.#keyRelease = setInterval(() => this.#checkKeyRelease(held), KEY_RELEASE_CHECK_MS);
+    const readable = held?.() === true;
+    if (held && readable) this.#keyRelease = setInterval(() => this.#checkKeyRelease(held), KEY_RELEASE_CHECK_MS);
     try {
       this.#activate();
     } finally {
-      this.#ignoreRepeatsFor(held ? KEY_REPEAT_GAP_MS : FIRST_KEY_REPEAT_MS);
+      this.#ignoreRepeatsFor(readable ? KEY_REPEAT_GAP_MS : FIRST_KEY_REPEAT_MS);
     }
   }
 

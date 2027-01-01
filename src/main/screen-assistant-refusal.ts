@@ -23,7 +23,7 @@ const INPUT_TOOLS: ReadonlySet<string> = new Set([
 
 const SENT = /\bthe click was sent\b|\bafter the click\b/iu;
 const POSSIBLE =
-  /\bmay have (?:worked|taken effect|reached)\b|\bdelivered \d+ of\b|\binput interrupted\b|\bclicks were sent\b|\bmay still\b/iu;
+  /\bmay have (?:worked|taken effect|reached)\b|\bdelivered \d+ of\b|\binput interrupted\b|\bclicks were sent\b|\bfocus left\b|\bmay still\b/iu;
 const NOT_SENT =
   /^(?:background_uipi_blocked|background_unavailable|display_asleep|element_disabled|element_not_visible|foreground_unavailable|menu_path_unavailable|screen_locked|stale_element_token|target_occluded|user_busy|window_minimized|window_pid_mismatch):|\bno (?:\w+ )?input was sent\b|\bnothing was (?:sent|done|changed)\b|\brefus(?:es|ed|ing)\b|\bstale\b/iu;
 

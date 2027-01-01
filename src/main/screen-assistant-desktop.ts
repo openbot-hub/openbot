@@ -663,7 +663,13 @@ export class ScreenAssistantDesktop {
       const here = all.find((window) => this.#onDisplay(window) && matches(window));
       const match = here ?? all.find(matches);
       if (match) {
-        yield* this.#call("bring_to_front", { pid: match.pid, window_id: match.windowId });
+        yield* this.#call("bring_to_front", { pid: match.pid, window_id: match.windowId }).pipe(
+          Effect.mapError((error) =>
+            launch && error instanceof DriverRefusal
+              ? new DriverRefusal(error.message, "possible", error.advice)
+              : error,
+          ),
+        );
         if (!here) this.#appOnOtherDisplay = { appName: match.appName, bounds: match.bounds };
         return;
       }

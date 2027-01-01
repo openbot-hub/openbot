@@ -17,7 +17,7 @@ import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
-import { Cause, Deferred, Effect, Fiber, Result } from "effect";
+import { Cause, Deferred, Effect, Fiber, Option, Result } from "effect";
 import type { Point } from "electron";
 import type {
   GlideApprovalDecision,
@@ -259,11 +259,12 @@ const WINDOW_CHANGED =
 const INPUT_REFUSED =
   "The computer did not accept the last step before sending input, so nothing reached the app. Inspect this fresh picture and continue the request with another safe method.";
 const CLICK_SENT =
-  "Glide sent the click of the last step, and then another window came to the front. The click probably worked. Inspect this fresh picture and continue the request. Do not repeat the click when its result shows.";
+  "Glide sent the click of the last step, and then another window came to the front. The click probably worked. Inputs of that step before the click were sent, and inputs after it were not. Inspect this fresh picture and continue the request. Do not repeat the click when its result shows.";
 const INPUT_PARTIAL =
   "The computer stopped mid-step after earlier inputs may have reached the app. Inspect this fresh picture before repeating any action.";
 const INPUT_PARTIAL_TYPED =
   "The computer stopped mid-step while typing. Some text may already be in the field. Inspect this fresh picture and do not re-type text that already appears.";
+const TYPED_BEFORE = "Some text may already be in the field; do not re-type text that already appears.";
 const STEP_REFUSED = "Glide sent no input.";
 const APPROVAL_NOT_POSSIBLE =
   "Glide sent no input, because an approval needs one final action in a visible window. In one short sentence, tell the user what is ready and ask them to do the final step or to open the right window. No more inputs.";
@@ -284,7 +285,7 @@ const DRAWING_STOPPED =
   "Glide drew only a part of the drawing. In one short sentence, say what is drawn now and ask the user if you should draw the rest. No more inputs.";
 const DRAWING_REPAIRS = 1;
 const EFFECT_WAITS_MS = [0, 150, 250, 300];
-const EFFECT_WAIT_MS = EFFECT_WAITS_MS.reduce((sum, wait) => sum + wait, 0);
+const NO_EFFECT_AFTER_MS = 2 * EFFECT_WAITS_MS.reduce((sum, wait) => sum + wait, 0);
 const SETTLE_POLL_MS = 90;
 const SETTLED_MS = 350;
 const SETTLED_SHARE = 0.08;
@@ -530,6 +531,7 @@ export class ScreenAssistant {
   #metrics: RequestMetrics | null = null;
   #lastActionEndedAt: number | null = null;
   #sentTyped = false;
+  #sentEarlier: "input" | "typed" | null = null;
   #progressed = false;
   #lockedApp: { pid: number; appName: string } | null = null;
   #sourceBeforeUpdate: "voice" | "typed" | null = null;
@@ -1188,17 +1190,16 @@ export class ScreenAssistant {
   }
 
   #interrupted(refusal: DriverRefusal | null, stepAdvice: string | null): string {
-    if (refusal?.input === "sent") return CLICK_SENT;
-    const partial = this.#sentTyped
+    const typed = this.#sentTyped || this.#sentEarlier === "typed";
+    if (refusal?.input === "sent") return typed ? `${CLICK_SENT} ${TYPED_BEFORE}` : CLICK_SENT;
+    const partial = typed
       ? INPUT_PARTIAL_TYPED
-      : this.#sentInputs > 0 || refusal?.input === "possible"
+      : this.#sentInputs > 0 || this.#sentEarlier || refusal?.input === "possible"
         ? INPUT_PARTIAL
         : null;
     if (stepAdvice) return `${partial ?? STEP_REFUSED} ${stepAdvice}`;
     if (refusal) return `${partial ?? INPUT_REFUSED}${refusal.advice ? ` ${refusal.advice}` : ""}`;
-    return this.#sentTyped
-      ? `${WINDOW_CHANGED} Some text may already be in the field; do not re-type text that already appears.`
-      : WINDOW_CHANGED;
+    return typed ? `${WINDOW_CHANGED} ${TYPED_BEFORE}` : WINDOW_CHANGED;
   }
 
   #resetTaskState(): void {
@@ -1208,6 +1209,7 @@ export class ScreenAssistant {
     this.#undrawn = "";
     this.#sentInputs = 0;
     this.#sentTyped = false;
+    this.#sentEarlier = null;
     this.#progressed = false;
     this.#raise = { used: false };
   }
@@ -1559,7 +1561,11 @@ export class ScreenAssistant {
       if (rest <= 0) break;
       yield* Effect.sleep(Math.min(SETTLE_POLL_MS, rest));
       if (!sharing() || desktop.stopped()) return false;
-      const now = yield* this.#withFrame((frame) => screenTiles(frame, tiles.fullRes), tiles.fullRes);
+      const frame = yield* this.#withFrame((image) => screenTiles(image, tiles.fullRes), tiles.fullRes).pipe(
+        Effect.option,
+      );
+      if (Option.isNone(frame)) continue;
+      const now = frame.value;
       const at = performance.now();
       if (!sameRegion(last, now, WHOLE_SCREEN)) stableFrom = at;
       last = now;
@@ -1570,7 +1576,7 @@ export class ScreenAssistant {
       )
         break;
     }
-    return !changed && waitMs >= EFFECT_WAIT_MS;
+    return !changed && performance.now() - started >= NO_EFFECT_AFTER_MS;
   });
 
   readonly #withoutEffect = Effect.fn("ScreenAssistant.withoutEffect")(function* (
@@ -1802,6 +1808,7 @@ export class ScreenAssistant {
     for (let step = 0; step < MAX_STEPS; step++) {
       this.#sentInputs = 0;
       this.#sentTyped = false;
+      this.#sentEarlier = null;
       if (desktop.stopped()) return yield* Effect.fail(stoppedByUser());
       const began = performance.now();
       if (sent && !verify) {
@@ -2327,6 +2334,12 @@ export class ScreenAssistant {
           tiles,
         };
       }
+      const waitMs = Math.max(plan.actions ? 60 : 350, plan.nextMs ?? 250);
+      const settles =
+        plan.mode === "continue" && waitMs > SETTLED_MS && !!target && !!tiles && !!plan.actions?.some(changesWindow);
+      const before = settles
+        ? yield* this.#withFrame((frame) => screenTiles(frame, tiles?.fullRes), tiles?.fullRes).pipe(Effect.option)
+        : Option.none();
       const executedAt = performance.now();
       const range = started ? { from: started.sent, to: planned.length } : undefined;
       const outcome =
@@ -2467,11 +2480,13 @@ export class ScreenAssistant {
       this.#result = `${result}${this.#undrawn}`;
       if (verify || plan.mode !== "continue") return;
       if (!screen) return yield* Effect.fail(new Error(sourceText("error.computerUse.enable")));
-      const input = plan.actions?.some(changesWindow) && target && tiles ? { target, tiles } : null;
+      const input =
+        plan.actions?.some(changesWindow) && target && tiles
+          ? { target, tiles: Option.getOrElse(before, () => tiles) }
+          : null;
       this.#steer = "update";
-      const waitMs = Math.max(plan.actions ? 60 : 350, plan.nextMs ?? 250);
       let waited = false;
-      if (input && waitMs > SETTLED_MS) waited = yield* this.#settle(input, waitMs);
+      if (input && Option.isSome(before)) waited = yield* this.#settle(input, waitMs);
       else yield* Effect.sleep(waitMs);
       if (input && !check) sent = { ...input, waited };
     }
@@ -2503,8 +2518,12 @@ export class ScreenAssistant {
     const from = range?.from ?? 0;
     const to = range?.to ?? actions.length;
     const batch = actions.slice(from, to);
+    if (from === 0) {
+      if (this.#sentTyped) this.#sentEarlier = "typed";
+      else if (this.#sentInputs > 0) this.#sentEarlier ??= "input";
+      this.#sentTyped = false;
+    }
     this.#sentInputs = from;
-    if (from === 0) this.#sentTyped = false;
     const usesPointer = (action: AssistantAction) =>
       action.kind === "click" || action.kind === "scroll" || action.kind === "drag";
     let prepared: PreparedClick | undefined;
