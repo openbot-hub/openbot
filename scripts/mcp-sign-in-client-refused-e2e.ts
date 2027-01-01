@@ -2046,6 +2046,12 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const shopify = {
+      mcpUrl: "https://setup.shopify.com/mcp",
+      issuer: "https://setup.shopify.com/auth",
+      registers: false,
+      asksOffer: true,
+    };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
@@ -2060,6 +2066,12 @@ async function main(): Promise<void> {
       {
         name: "atlas-web-client-opens-no-page",
         options: { ...atlas, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
+      },
+      { name: "shopify-new-client-opens-no-page", options: shopify },
+      { name: "shopify-document-client-opens-no-page", options: { ...shopify, stored: "document" as const } },
+      {
+        name: "shopify-web-client-opens-no-page",
+        options: { ...shopify, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
       },
     ]) {
       const entry = await heyGenCase(name, options);
@@ -2076,6 +2088,7 @@ async function main(): Promise<void> {
       { name: "godaddy-sign-in-app-signs-in", options: { ...goDaddy, stored: "app" as const } },
       { name: "xero-sign-in-app-signs-in", options: { ...xero, stored: "app" as const } },
       { name: "atlas-sign-in-app-signs-in", options: { ...atlas, stored: "app" as const } },
+      { name: "shopify-sign-in-app-signs-in", options: { ...shopify, stored: "app" as const } },
       {
         name: "godaddy-address-with-another-sign-in-server-signs-in",
         options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },

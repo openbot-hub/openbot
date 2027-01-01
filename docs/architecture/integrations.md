@@ -529,6 +529,12 @@ sign-in "works only with AI clients that MongoDB registers in advance". Its page
 `This authorization request is invalid` and does not send the browser back. Remove the entry when
 MongoDB registers OpenBot's document.
 
+Shopify (#47094, `https://setup.shopify.com/mcp`) is in the same list. It lists its tools with no
+sign-in, as GoDaddy does, has no registration endpoint and lists support for client documents, but
+accepts the documents of known apps only. Its page answers `{"error":"unauthorized_client"}` to
+OpenBot's document and does not send the browser back. Remove the entry when
+`https://setup.shopify.com/oauth/authorize` accepts OpenBot's document.
+
 The list is in [`known-apps-only-mcp.ts`](../../packages/contracts/src/known-apps-only-mcp.ts),
 because the settings page of the desktop and the web client reads it too. For a listed address, the
 page shows the refusal and does not ask for a sign-in app, and a new server can still be saved. The

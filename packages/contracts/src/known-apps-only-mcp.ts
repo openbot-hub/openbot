@@ -7,6 +7,7 @@ export const KNOWN_APPS_ONLY_MCP_SERVERS: readonly KnownAppsOnlyMcpServer[] = [
   { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
   { resource: "https://mcp.xero.com/mcp", issuer: "https://mcp.xero.com/" },
   { resource: "https://mcp.mongodb.com", issuer: "https://authorize.mongodb.com" },
+  { resource: "https://setup.shopify.com/mcp", issuer: "https://setup.shopify.com/auth" },
 ];
 
 function addressWithoutQuery(address: string): string | null {
