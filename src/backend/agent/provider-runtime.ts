@@ -898,6 +898,7 @@ export class ProviderRuntime implements ProviderPort {
     });
     this.#providerAccounts = options.accounts
       ? new ProviderAccounts(options.accounts, {
+          failedCheckRetryMaxMs: this.#unreachableRetryMs,
           scope: () => this.#scope,
           cli: (provider) =>
             this.#clients.has(provider) || this.#released.has(provider) ? this.#cli.get(provider) : undefined,

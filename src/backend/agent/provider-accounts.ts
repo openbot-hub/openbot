@@ -79,6 +79,7 @@ const keyCheckLogger = createOpenBotLogger("provider-key-check");
 
 const ACCOUNT_CHECK_TTL_MS = 5 * 60_000;
 const ACCOUNT_CLI_CONCURRENCY = 4;
+const FAILED_CHECK_RETRY_MS = 60_000;
 
 function accountProcess(
   executable: string,
@@ -146,6 +147,7 @@ interface AccountState {
 type SignedInAccount = NonNullable<AccountReadResult["account"]>;
 
 export interface ProviderAccountsHost {
+  readonly failedCheckRetryMaxMs: number;
   scope(): Scope.Scope;
   cli(provider: AgentProviderId): AgentCliInfo | undefined;
   defaultLogin(provider: AgentProviderId): AccountLogin | null;
@@ -205,6 +207,7 @@ export class ProviderAccounts {
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
+  readonly #checkRetries = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #askedRechecks = new Map<string, number>();
   readonly #agentGenerations = new Map<string, number>();
@@ -1088,10 +1091,10 @@ export class ProviderAccounts {
     });
   }
 
-  #startCheck(account: StoredProviderAccount): Effect.Effect<void> {
+  #startCheck(account: StoredProviderAccount, retry = false): Effect.Effect<void> {
     const provider = account.provider;
     return Effect.gen({ self: this }, function* () {
-      const check = this.#checkPermits.withPermit(this.#check(account)).pipe(
+      const check = this.#checkPermits.withPermit(this.#check(account, false, false, retry)).pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
@@ -1104,6 +1107,7 @@ export class ProviderAccounts {
               this.#setSignedOut(account, this.#signedOutMessage(account));
               return;
             }
+            if (retry && !this.#states.get(account.id)?.checkFailed) return;
             this.#keepFailedCheck(account, this.#message(provider, error));
           }),
         ),
@@ -1179,8 +1183,36 @@ export class ProviderAccounts {
 
   #keepFailedCheck(account: StoredProviderAccount, message: string): void {
     this.#checkedCliVersions.delete(account.id);
-    this.#setState(account.provider, account.id, { state: "error", message, checkFailed: true });
-    this.#noteFailedCheck(account);
+    const current = this.#states.get(account.id);
+    if (!current?.checkFailed || current.message !== message) {
+      this.#setState(account.provider, account.id, { state: "error", message, checkFailed: true });
+      this.#noteFailedCheck(account);
+    }
+    this.#retryFailedCheck(account);
+  }
+
+  #retryFailedCheck(account: StoredProviderAccount): void {
+    if (this.#checkRetries.has(account.id)) return;
+    const maxMs = this.#host.failedCheckRetryMaxMs;
+    const retries = Effect.gen({ self: this }, function* () {
+      for (let delayMs = Math.min(FAILED_CHECK_RETRY_MS, maxMs); ; delayMs = Math.min(delayMs * 2, maxMs)) {
+        yield* Effect.sleep(delayMs);
+        if (!this.#states.get(account.id)?.checkFailed) return;
+        if (!this.#canRecheck(account) || !this.#host.cli(account.provider)) continue;
+        yield* this.#startCheck(account, true);
+        const check = this.#checks.get(account.id);
+        if (check) yield* Fiber.await(check);
+        if (!this.#states.get(account.id)?.checkFailed) return;
+      }
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#checkRetries.get(account.id) === fiber) this.#checkRetries.delete(account.id);
+        }),
+      ),
+    );
+    const fiber: Fiber.Fiber<void> = Effect.runSync(retries.pipe(Effect.forkIn(this.#host.scope())));
+    this.#checkRetries.set(account.id, fiber);
   }
 
   #noteFailedCheck(account: StoredProviderAccount): void {
@@ -1440,6 +1472,7 @@ export class ProviderAccounts {
     account: StoredProviderAccount,
     afterSignIn = false,
     addedFromBrowserAccount = false,
+    retry = false,
   ) {
     const provider = account.provider;
     if (afterSignIn) this.#outdateAgents(account.id);
@@ -1449,7 +1482,7 @@ export class ProviderAccounts {
         sourceText("error.provider.accountNeedsConnection", { provider: agentProviderName(provider) }),
       );
     this.#checkedCliVersions.set(account.id, cli.version);
-    if (this.#states.get(account.id)?.state !== "connecting")
+    if (!retry && this.#states.get(account.id)?.state !== "connecting")
       this.#setState(provider, account.id, { state: "checking", message: null });
     const support = ProviderAccounts.support(provider);
     const ownKey = this.#ownKey(account);
@@ -1995,10 +2028,12 @@ export class ProviderAccounts {
     const fibers = [
       this.#signIns.get(accountId),
       this.#checks.get(accountId),
+      this.#checkRetries.get(accountId),
       this.#modelRechecks.get(accountId),
     ].filter((fiber) => fiber !== undefined);
     this.#signIns.delete(accountId);
     this.#checks.delete(accountId);
+    this.#checkRetries.delete(accountId);
     this.#modelRechecks.delete(accountId);
     return Fiber.interruptAll(fibers);
   }
