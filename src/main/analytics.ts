@@ -88,6 +88,7 @@ import {
   RESOURCE_ENUMS,
   RESOURCE_PROPERTY_NAMES,
   type ResourceProperties,
+  WINDOW_PAGES,
 } from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
@@ -570,7 +571,7 @@ const HOST_ALLOWLIST = {
   ],
   system_main_loop_profile: MAIN_LOOP_PROFILE_PROPERTY_NAMES,
   system_renderer_profile: RENDERER_PROFILE_PROPERTY_NAMES,
-  system_window_gone: ["reason", "host_kind"],
+  system_window_gone: ["reason", "page", "exit_code", "host_kind"],
   system_remote_connect: [
     "outcome",
     "connection",
@@ -962,9 +963,9 @@ export class HostAnalytics {
     this.#track("system_renderer_profile", properties);
   }
 
-  handleWindowGone({ reason, hostKind }: WindowGone): void {
+  handleWindowGone({ reason, page, exitCode, hostKind }: WindowGone): void {
     if (this.#closed) return;
-    this.#track("system_window_gone", { reason, host_kind: hostKind });
+    this.#track("system_window_gone", { reason, page, exit_code: exitCode, host_kind: hostKind });
   }
 
   handleRemoteConnect(summary: RemoteConnectSummary): void {
@@ -1842,6 +1843,8 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     return isNumber(value) && value >= 0 && value <= 100 ? value : undefined;
   }
   if (name === "system_window_gone") {
+    if (key === "page") return isOneOf(WINDOW_PAGES, value) ? value : undefined;
+    if (key === "exit_code") return isNumber(value) && Number.isInteger(value) ? value : undefined;
     return isOneOf(key === "reason" ? GONE_REASONS : RESOURCE_ENUMS.host_kind, value) ? value : undefined;
   }
   if (name === "system_unclean_exit") {
