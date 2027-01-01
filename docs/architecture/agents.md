@@ -2154,7 +2154,7 @@ provider, or of the agent's own process after an MCP server change, waits for th
 account has older settings gets `agent-busy`, because it waits for the agent's own work (#41521). The server-wide `TurnSlots` limit is
 separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
-automatic value: 2, 8 or 16 by the memory of a server, or one turn for each 2 GiB of memory on a desktop
+automatic value: 2, 8 or 16 by the memory of a server, or one turn for each 1 GiB of memory on a desktop
 computer, at least 4 (`DesktopMemory.turnLimit`). Low memory still holds a new turn. A desktop computer also
 starts at most 4 turns between two memory readings (5 seconds), with every limit, so a batch of agents
 does not fill the memory before a reading shows it (`MemoryHold.startsWaitForReading`). The next message of a

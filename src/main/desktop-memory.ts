@@ -17,7 +17,7 @@ const PRESSURE_CRITICAL = 4;
 const MIB = 1024 * 1024;
 const FREE_CRITICAL_BYTES = 400 * MIB;
 const FREE_NORMAL_BYTES = 1000 * MIB;
-const BYTES_PER_TURN = 2048 * MIB;
+const BYTES_PER_TURN = 1024 * MIB;
 const TURN_LIMIT_MIN = 4;
 
 interface DesktopMemoryOptions {

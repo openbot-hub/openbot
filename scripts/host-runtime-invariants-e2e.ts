@@ -1024,10 +1024,10 @@ async function testDesktopPacesAgentStarts(): Promise<void> {
       });
     assert.deepEqual(
       [4, 8, 16, 48, 512].map((gib) => memoryOf(gib * GIB).turnLimit()),
-      [4, 4, 8, 24, 128],
+      [4, 8, 16, 48, 128],
       "more memory lets more turns run",
     );
-    const memory = memoryOf(16 * GIB);
+    const memory = memoryOf(8 * GIB);
     const read = async (next: number | null, secondsLater = 5) => {
       pressure = next;
       clock += secondsLater * 1_000;
