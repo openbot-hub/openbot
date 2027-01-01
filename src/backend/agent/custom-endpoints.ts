@@ -517,7 +517,9 @@ export class CustomEndpoints {
   ): readonly AgentModelOption[] | null {
     const offered = (list: readonly AgentModelOption[]) =>
       list.filter((model) => this.#offered(provider, agent, model));
-    if (!this.#providers.hasProviderAccount(provider, agent.providerAccountId ?? "")) return offered(models);
+    const accountId = agent.providerAccountId ?? "";
+    if (!this.#providers.hasProviderAccount(provider, accountId)) return offered(models);
+    if (this.#providers.accountWaitsForSavedList(accountId)) return null;
     const own = this.#providers.listedAccountModels(provider, agent.providerAccountId);
     if (!own?.length) return null;
     return offered([...models, ...own.filter((model) => !models.some((listed) => listed.id === model.id))]);

@@ -3868,6 +3868,10 @@ export class ProviderRuntime implements ProviderPort {
     return this.#providerAccounts?.listedModels(provider, accountId) ?? [];
   }
 
+  accountWaitsForSavedList(accountId: string): boolean {
+    return this.#providerAccounts?.waitsForSavedList(accountId) ?? false;
+  }
+
   agentListedAccountModels(accountId: string): boolean {
     return this.#providerAccounts?.agentListedModels(accountId) ?? false;
   }

@@ -219,6 +219,7 @@ export class ProviderAccounts {
   readonly #checkedModels = new Map<string, AgentModelOption[]>();
   readonly #modelsListedAt = new Map<string, number>();
   readonly #waitsForLateList = new Set<string>();
+  readonly #waitsForSavedList = new Set<string>();
   readonly #checkedCliVersions = new Map<string, string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
@@ -368,6 +369,10 @@ export class ProviderAccounts {
 
   modelsRevision(): number {
     return this.#modelsRevision;
+  }
+
+  waitsForSavedList(accountId: string): boolean {
+    return this.#waitsForSavedList.has(accountId);
   }
 
   listedModels(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] | null {
@@ -1573,6 +1578,7 @@ export class ProviderAccounts {
           if (!models) this.#checkedCliVersions.delete(account.id);
           refresh = client.savedModelsRefresh?.() ?? null;
           if (client.lateModelsWaitMs?.() || refresh) this.#waitsForLateList.add(account.id);
+          if (refresh) this.#waitsForSavedList.add(account.id);
           yield* this.#storeModels(account, models, refresh !== null);
         }),
       ({ client }, exit) =>
@@ -1612,6 +1618,7 @@ export class ProviderAccounts {
           refresh ?? Effect.as(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS), true),
         ),
         Effect.flatMap((mayRead) => (mayRead ? this.#host.readModels(client) : Effect.succeed(null))),
+        Effect.tap(() => Effect.sync(() => this.#waitsForSavedList.delete(account.id))),
         Effect.flatMap((models) =>
           this.#storeModels(account, accountListsFollowCli(account.provider) && !models?.length ? null : models),
         ),
@@ -1619,6 +1626,7 @@ export class ProviderAccounts {
           this.#host.stopClient(client).pipe(
             Effect.andThen(
               Effect.sync(() => {
+                this.#waitsForSavedList.delete(account.id);
                 if (this.#waitsForLateList.delete(account.id)) this.#host.changed(account.provider);
                 if (this.#modelRechecks.get(account.id) === fiber) this.#modelRechecks.delete(account.id);
               }),
@@ -2067,6 +2075,7 @@ export class ProviderAccounts {
     this.#checkedModels.delete(accountId);
     this.#modelsListedAt.delete(accountId);
     this.#waitsForLateList.delete(accountId);
+    this.#waitsForSavedList.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 

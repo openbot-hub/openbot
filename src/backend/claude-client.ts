@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, realpath as realpathByLinks, rmSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -178,8 +178,8 @@ import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
   findClaudeConfigFolderProblem,
-  readClaudeOrganizationId,
   readClaudeSavedKeySignIn,
+  readClaudeSavedModelsFile,
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
 import { ClaudeTaskNoticeFilter, withoutClaudeTaskNotices } from "./claude-task-notice";
@@ -1276,27 +1276,15 @@ export const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(functi
   return record;
 });
 
-const readClaudeSavedModelsAge = Effect.fn("readClaudeSavedModelsAge")(function* (
-  configDirectory: string,
-  environment: NodeJS.ProcessEnv,
-) {
-  const folder = join(configDirectory, "cache", "model-catalog");
-  const names = yield* Effect.tryPromise(() => readdir(folder)).pipe(Effect.orElseSucceed((): string[] => []));
-  const lists = names.filter((name) => name.endsWith("-cc.json"));
-  if (lists.length === 0) return null;
-  const organizationId = yield* readClaudeOrganizationId(environment);
-  if (!organizationId) return null;
-  const ages = yield* Effect.forEach(
-    lists.filter((name) => name.startsWith(`${organizationId}-`)),
-    (name) =>
-      Effect.tryPromise(async (): Promise<unknown> => JSON.parse(await readFile(join(folder, name), "utf8"))).pipe(
-        Effect.map((saved) => (isDynamicRecord(saved) && isNumber(saved.staleAt) ? saved.staleAt : null)),
-        Effect.orElseSucceed(() => null),
-      ),
-  );
-  const known = ages.filter((staleAt) => staleAt !== null);
-  if (known.length === 0) return null;
-  return Math.max(...known) <= Date.now() ? "old" : "fresh";
+const decodeClaudeSavedModels = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ staleAt: Schema.Finite })),
+);
+
+const readClaudeSavedModelsAge = Effect.fn("readClaudeSavedModelsAge")(function* (file: string) {
+  const text = yield* Effect.tryPromise(() => readFile(file, "utf8")).pipe(Effect.option);
+  const saved = Option.flatMap(text, decodeClaudeSavedModels);
+  if (Option.isNone(saved)) return null;
+  return saved.value.staleAt <= Date.now() ? "old" : "fresh";
 });
 
 interface ClaudeHomeSetup {
@@ -2539,17 +2527,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return this.#savedModelsRefresh ? Deferred.await(this.#savedModelsRefresh) : null;
   }
 
-  #savedModelsAge(environment: Options["env"]): Effect.Effect<"old" | "fresh" | null> {
-    return this.onRunner
-      ? Effect.succeed(null)
-      : readClaudeSavedModelsAge(this.#configDirectory(), environment ?? process.env);
-  }
-
-  #followSavedModels(shown: unknown[], environment: Options["env"]): Effect.Effect<void> {
+  #followSavedModels(shown: unknown[], file: string): Effect.Effect<void> {
     return Effect.suspend(() => {
       const refresh = Deferred.makeUnsafe<boolean>();
       this.#savedModelsRefresh = refresh;
-      return this.#readRefreshedModels(shown, environment).pipe(
+      return this.#readRefreshedModels(shown, file).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
             queryLogger.warn("Claude did not list its models again after a refresh.", { error: error.cause });
@@ -2570,10 +2552,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #readRefreshedModels = Effect.fn("ClaudeAgentClient.readRefreshedModels")(function* (
     this: ClaudeAgentClient,
     shown: unknown[],
-    environment: Options["env"],
+    file: string,
   ): Effect.fn.Return<boolean, ProviderClientOperationError> {
     let waitedMs = 0;
-    while ((yield* this.#savedModelsAge(environment)) !== "fresh") {
+    while ((yield* readClaudeSavedModelsAge(file)) !== "fresh") {
       if (waitedMs >= CLAUDE_SAVED_MODELS_REFRESH_MS) return false;
       yield* Effect.sleep(CLAUDE_SAVED_MODELS_CHECK_MS);
       waitedMs += CLAUDE_SAVED_MODELS_CHECK_MS;
@@ -2625,7 +2607,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const options = yield* this.#probeOptionsEffect(stderr);
     const startedAt = Date.now();
-    const savedModelsAge = afterRefresh ? null : yield* this.#savedModelsAge(options.env);
+    const savedModelsFile =
+      afterRefresh || this.onRunner ? null : yield* readClaudeSavedModelsFile(options.env ?? process.env);
+    const savedModelsAge = savedModelsFile ? yield* readClaudeSavedModelsAge(savedModelsFile) : null;
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* Effect.acquireRelease(
       providerSync(() =>
@@ -2699,8 +2683,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const waitMs = claudeQuery.reinitialize ? yield* this.#gatewayListWaitMs(options.env) : 0;
     this.#lateModelsWaitMs = waitMs;
     if (waitMs === 0) {
-      const follows = savedModelsAge === "old" && !this.#savedModelsRefresh && this.#refreshedModels?.models !== models;
-      return { models, late: follows ? this.#followSavedModels(models, options.env) : null };
+      if (!savedModelsFile || savedModelsAge !== "old") return { models, late: null };
+      const onPlan = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
+        Effect.map(isClaudePlanSignIn),
+        Effect.orElseSucceed(() => false),
+      );
+      const follows = onPlan && !this.#savedModelsRefresh && this.#refreshedModels?.models !== models;
+      return { models, late: follows ? this.#followSavedModels(models, savedModelsFile) : null };
     }
     const late = Effect.sleep(waitMs).pipe(
       Effect.andThen(read(async () => (await claudeQuery.reinitialize?.())?.models ?? [])),
@@ -7356,6 +7345,14 @@ function claudeSignedInEmail(initialization: unknown): string | undefined {
   if (!isDynamicRecord(initialization) || !isDynamicRecord(initialization.account)) return undefined;
   const { email } = initialization.account;
   return isString(email) && email.length > 0 ? email : undefined;
+}
+
+function isClaudePlanSignIn(initialization: unknown): boolean {
+  return (
+    isDynamicRecord(initialization) &&
+    isDynamicRecord(initialization.account) &&
+    isString(initialization.account.subscriptionType)
+  );
 }
 
 function isClaudePlanWithOpus(initialization: unknown): boolean {

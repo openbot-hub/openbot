@@ -1263,6 +1263,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   >();
   readonly #requestedChannelContexts = new Map<string, Map<string, string>>();
   readonly #listedAfterStart = new WeakSet<AgentClient>();
+  readonly #heldModelMoves = new Set<AgentProvider>();
   #slotRetryQueued = false;
   readonly #queuedLimitLeaves = new Set<string>();
   readonly #queuedModelDeadlines = new Map<string, { choice: string; expired: boolean }>();
@@ -2168,6 +2169,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.gen({ self: this }, function* () {
             if (this.#listPendingAtStart(provider)) return;
             if (!(yield* this.#providers.confirmSavedModels(provider))) return;
+            if (this.#heldModelMoves.delete(provider))
+              yield* this.#endpoints.runExclusive(() => this.#endpoints.moveAgentsOffUnlistedModels(provider));
             yield* this.#releaseUnlistedModels(provider);
             this.#returnToListedModels(provider);
           }),
@@ -2186,9 +2189,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             const catalog = requireProviderDriver(provider).catalog;
             const recheck =
               catalog?.partialListAtStart && (catalog.relistAfterStart || this.#endpoints.hasAgentsOffList(provider));
-            const listConfirmed =
-              (!recheck || (yield* this.#confirmStartupModels(provider))) &&
-              (yield* this.#providers.confirmSavedModels(provider));
+            const startConfirmed = !recheck || (yield* this.#confirmStartupModels(provider));
+            const savedConfirmed = yield* this.#providers.confirmSavedModels(provider);
+            if (savedConfirmed) this.#heldModelMoves.delete(provider);
+            else this.#heldModelMoves.add(provider);
+            const listConfirmed = startConfirmed && savedConfirmed;
             yield* this.#endpoints.runExclusive(() =>
               Effect.gen({ self: this }, function* () {
                 if (isCustomProviderHarness(provider)) yield* this.#endpoints.moveAgentsToHarness(provider);
