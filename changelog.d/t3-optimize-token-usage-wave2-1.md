@@ -1,5 +1,6 @@
 ### Changed
 
-- Keep 1-hour prompt caches warm across idle Claude and Pi sessions, reuse framing on resumed and
-  reopened sessions, resolve git worktree MCP config paths, filter unproxied Muse MCP tools, and
-  keep tool and agent-context ordering deterministic.
+- Reduce token usage during resumed and idle chats by keeping 1-hour Claude and Pi prompt caches
+  warm longer and reusing session framing across resumes.
+- Keep tool lists and agent context ordering stable so provider prompt caches stay valid across
+  turns and git worktrees.

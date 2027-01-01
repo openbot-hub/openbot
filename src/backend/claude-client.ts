@@ -7003,7 +7003,7 @@ export function claudeOpenBotTools(
           !(definition.name === ROUTINE_NO_UPDATE_TOOL && directTools.routineNoUpdate === false);
         return claudeTool(definition, alwaysLoad ? { alwaysLoad: true } : undefined);
       }),
-    ...(directTools.routineNoUpdate === true ? [] : [claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true })]),
+    claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true }),
     ...channel.map((definition) => claudeTool(definition, { alwaysLoad: true })),
   ];
 }
