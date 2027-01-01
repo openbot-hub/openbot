@@ -15126,6 +15126,7 @@ const MODEL_SWITCH_CAUSES = [
   ["error.agent.turnStalled", "status.agent.modelSwitchCauseStalled"],
   ["error.provider.acpServerLost", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.serviceUnreachableTryAgain", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.serviceUnreachableCheckComputer", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.antigravityNetwork", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.antigravityConnectionLost", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.antigravityRateLimited", "status.agent.modelSwitchCauseGeminiLimit"],

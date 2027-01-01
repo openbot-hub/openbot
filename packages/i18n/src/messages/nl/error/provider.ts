@@ -239,6 +239,8 @@ export const messages = {
     "{provider} kan geen verbinding maken met zijn service. Controleer je internetverbinding en vernieuw daarna de aanbieders.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} kan geen verbinding maken met zijn service. Controleer je internetverbinding en probeer het daarna opnieuw.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} kan geen verbinding maken met zijn service. Controleer de internetverbinding van de computer waarop deze agent draait, en de VPN, proxy of firewall daarop. Probeer het daarna opnieuw.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} was niet binnen {seconds} s klaar met starten. De computer is misschien bezet.",
   "error.provider.acpModelsTimedOut":

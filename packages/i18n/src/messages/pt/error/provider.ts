@@ -244,6 +244,8 @@ export const messages = {
     "{provider} não consegue se conectar ao serviço dele. Verifique sua conexão com a internet e depois atualize os provedores.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} não consegue se conectar ao serviço dele. Verifique sua conexão com a internet e tente de novo.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} não consegue se conectar ao serviço dele. Verifique a conexão com a internet do computador que executa este agente e a VPN, o proxy ou o firewall dele, se houver. Depois, tente novamente.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} não terminou de iniciar em {seconds} s. O computador pode estar ocupado.",
   "error.provider.acpModelsTimedOut":

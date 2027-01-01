@@ -237,6 +237,8 @@ export const messages = {
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету, затем обновите провайдеров.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету, затем повторите попытку.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету компьютера, на котором работает этот агент, и его VPN, прокси или брандмауэр, если они используются. Затем повторите попытку.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} не завершил запуск за {seconds} с. Возможно, компьютер занят.",
   "error.provider.acpModelsTimedOut": "{provider} не вывел список моделей за {seconds} с. Возможно, компьютер занят.",
   "error.provider.acpChatUnsupported":

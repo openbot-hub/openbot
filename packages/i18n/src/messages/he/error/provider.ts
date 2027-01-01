@@ -225,6 +225,8 @@ export const messages = {
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לרענן את הספקים.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לנסות שוב.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} לא מצליח להתחבר לשירות שלו. בדקו את החיבור לאינטרנט של המחשב שמריץ את הסוכן הזה, ואת ה-VPN, שרת ה-Proxy או חומת האש שבו, אם יש. ואז נסו שוב.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} לא סיים להתחיל תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpModelsTimedOut": "{provider} לא הציג את המודלים שלו תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpChatUnsupported":

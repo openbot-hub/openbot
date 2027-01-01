@@ -206,6 +206,8 @@ export const messages = {
   "error.provider.serviceUnreachable": "{provider} 無法連線到其服務。請檢查網路連線。OpenBot 將重試。",
   "error.provider.serviceUnreachableRefresh": "{provider} 無法連線到其服務。請檢查網路連線，然後重新整理供應商。",
   "error.provider.serviceUnreachableTryAgain": "{provider} 無法連線到其服務。請檢查網路連線，然後重試。",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} 無法連線到其服務。請檢查執行此助手的電腦的網際網路連線，以及該電腦上的 VPN、代理或防火牆。然後重試。\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒內完成啟動。電腦可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒內列出它的模型。電腦可能正忙。",
   "error.provider.acpChatUnsupported":

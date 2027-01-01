@@ -239,6 +239,8 @@ export const messages = {
     "{provider} hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından sağlayıcıları yenileyin.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından tekrar deneyin.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} hizmetine bağlanamıyor. Bu ajanı çalıştıran bilgisayarın internet bağlantısını ve kullanıyorsa VPN'ini, proxy'sini veya güvenlik duvarını kontrol edin. Ardından tekrar deneyin.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} {seconds} sn içinde başlatmayı tamamlamadı. Bilgisayar meşgul olabilir.",
   "error.provider.acpModelsTimedOut":

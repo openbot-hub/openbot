@@ -421,6 +421,27 @@ try {
     assert.equal(appCalls.length, calls, "the app ran after Stop");
   });
 
+  await step("a Claude subagent that cannot connect says what to check in the result and in the chat", async () => {
+    const address = process.env.ANTHROPIC_BASE_URL;
+    Object.assign(process.env, { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", CLAUDE_CODE_MAX_RETRIES: "0" });
+    const run = await (await send(auto, "claude", "test")).finish().finally(() => {
+      process.env.ANTHROPIC_BASE_URL = address;
+      delete process.env.CLAUDE_CODE_MAX_RETRIES;
+    });
+    const { messages } = await runCauseEffect(agents.readConversation(auto));
+    const row = messages.flatMap(({ subagents }) => subagents ?? []).at(-1);
+    const text = sourceText("error.provider.serviceUnreachableCheckComputer", {
+      provider: "Claude",
+      detail: "",
+    }).trim();
+    assert.equal(row?.status, "failed");
+    for (const shown of [row?.error ?? "", run.result]) {
+      assert.ok(shown.includes(text), shown);
+      assert.ok(shown.includes("(ECONNREFUSED)"), shown);
+    }
+    return { run, row };
+  });
+
   await step("a subagent gets no app that its agent cannot use", async () => {
     closedAgents.add(auto);
     const offers = [];

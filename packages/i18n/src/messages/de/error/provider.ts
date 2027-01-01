@@ -248,6 +248,8 @@ export const messages = {
     "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und aktualisiere dann die Anbieter.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und versuche es dann erneut.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe die Internetverbindung des Computers, auf dem dieser Agent läuft, und gegebenenfalls VPN, Proxy oder Firewall. Versuche es dann erneut.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} wurde nicht innerhalb von {seconds} s fertig gestartet. Der Computer ist möglicherweise ausgelastet.",
   "error.provider.acpModelsTimedOut":

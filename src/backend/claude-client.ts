@@ -55,6 +55,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
+import { shownFailureDetail } from "./acp-flavor";
 import { UsageReadFailed } from "./agent/account-usage";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { CREDIT_MEDIA_TOOL_NAMES } from "./agent/credit-media-tools";
@@ -6992,6 +6993,9 @@ const CLAUDE_NOT_LOGGED_IN = /\bnot logged in\b\s*·\s*please run \/login\b/iu;
 const CLAUDE_ACCESS_DENIED = /\bAPI Error: 403\b/u;
 const CLAUDE_EXTERNAL_KEY_REFUSED = /\binvalid api key\b\s*·\s*fix external api key\b/iu;
 
+const CLAUDE_CONNECTION_NOT_OPENED =
+  /^API Error: (?:Unable to connect to API|Connection refused|Can't reach the API server|Couldn't connect through your proxy)\b[^\n(]*\((?:E(?!RR_)[A-Z_]+|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|ERR_PROXY_TUNNEL)\)/u;
+
 const CLAUDE_CLOUDFLARE_BLOCK =
   /\b403\b[\s\S]*(?:attention required!? \| cloudflare|sorry, you have been blocked|cf-browser-verification|__cf_chl|cdn-cgi\/challenge-platform)/iu;
 
@@ -7033,6 +7037,11 @@ function claudeTurnError(
   if (CLAUDE_CLOUDFLARE_BLOCK.test(text)) return sourceText("error.provider.claudeServiceBlocked");
   if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
+  if (CLAUDE_CONNECTION_NOT_OPENED.test(text))
+    return sourceText("error.provider.serviceUnreachableCheckComputer", {
+      provider: agentProviderName("claude"),
+      detail: shownFailureDetail(redactText(text)),
+    });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
 }
 

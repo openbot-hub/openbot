@@ -64,7 +64,7 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
   if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
-  return goRefusalReason(error) ?? contextOverflowReason(error) ?? stallReason(error);
+  return goRefusalReason(error) ?? contextOverflowReason(error) ?? unreachableReason(error) ?? stallReason(error);
 }
 
 const GO_KEY_REFUSED =
@@ -93,6 +93,16 @@ function contextOverflowReason(error: string): string | null {
   const provider = sourceTextValues(error, "error.provider.customEndpointContextOverflow")?.provider;
   if (provider === undefined) return null;
   return isSafeProviderName(provider) ? error : sourceText("error.provider.contextOverflow");
+}
+
+export function unreachableChatText(provider: string, translate: typeof sourceText = sourceText): string {
+  return translate("error.provider.serviceUnreachableCheckComputer", { provider, detail: "" }).trimEnd();
+}
+
+function unreachableReason(error: string): string | null {
+  const provider = sourceTextValues(error, "error.provider.serviceUnreachableCheckComputer")?.provider;
+  if (provider === undefined) return null;
+  return isSafeProviderName(provider) ? unreachableChatText(provider) : sourceText("status.messaging.stalled");
 }
 
 function stallReason(error: string): string | null {

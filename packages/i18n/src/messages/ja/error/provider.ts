@@ -249,6 +249,8 @@ export const messages = {
     "{provider} がサービスに接続できません。インターネット接続を確認してから、プロバイダーを更新してください。",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} がサービスに接続できません。インターネット接続を確認してから、もう一度お試しください。",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} がサービスに接続できません。このエージェントを実行しているコンピューターのインターネット接続と、VPN、プロキシ、ファイアウォールを使っている場合はその設定を確認してから、もう一度お試しください。\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} の起動が {seconds} 秒以内に完了しませんでした。コンピューターの負荷が高い可能性があります。",
   "error.provider.acpModelsTimedOut":

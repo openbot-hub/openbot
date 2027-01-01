@@ -242,6 +242,8 @@ export const messages = {
     "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet Anda, lalu segarkan daftar penyedia.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet Anda, lalu coba lagi.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet komputer yang menjalankan agen ini, serta VPN, proksi, atau firewall di komputer itu jika ada. Lalu coba lagi.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} belum selesai dimulai dalam {seconds} detik. Komputer mungkin sibuk.",
   "error.provider.acpModelsTimedOut":
     "{provider} tidak menampilkan daftar model dalam {seconds} detik. Komputer mungkin sibuk.",

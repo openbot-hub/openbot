@@ -239,6 +239,8 @@ export const messages = {
     "{provider}이(가) 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 제공자를 새로 고쳐 주세요.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider}이(가) 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 다시 시도해 주세요.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider}이(가) 서비스에 연결할 수 없어요. 이 에이전트를 실행하는 컴퓨터의 인터넷 연결을 확인하고, VPN, 프록시 또는 방화벽을 사용한다면 그것도 확인하세요. 그런 다음 다시 시도하세요.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider}이(가) {seconds}초 안에 시작을 마치지 못했어요. 컴퓨터가 바쁜 것 같아요.",
   "error.provider.acpModelsTimedOut":

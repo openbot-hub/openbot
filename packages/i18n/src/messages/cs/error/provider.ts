@@ -239,6 +239,8 @@ export const messages = {
     "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu a obnovte poskytovatele.",
   "error.provider.serviceUnreachableTryAgain":
     "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu a zkuste to znovu.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "Poskytovatel {provider} se nemůže připojit ke své službě. Zkontrolujte připojení k internetu v počítači, na kterém tento agent běží, a případně jeho VPN, proxy nebo firewall. Pak to zkuste znovu.\n{detail}",
   "error.provider.acpStartTimedOut":
     "Poskytovatel {provider} se nespustil do {seconds} s. Počítač může být zaneprázdněný.",
   "error.provider.acpModelsTimedOut":

@@ -232,6 +232,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} cannot connect to its service. Check your internet connection, then refresh the providers.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} cannot connect to its service. Check your internet connection, then try again.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} cannot connect to its service. Check the internet connection of the computer that runs this agent, and any VPN, proxy or firewall on it. Then try again.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} did not finish starting within {seconds} s. The computer may be busy.",
   "error.provider.acpModelsTimedOut":
     "{provider} did not list its models within {seconds} s. The computer may be busy.",

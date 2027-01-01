@@ -251,6 +251,8 @@ export const messages = {
     "{provider} oʻz xizmatiga ulana olmayapti. Internet aloqangizni tekshiring, soʻng provayderlarni yangilang.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} oʻz xizmatiga ulana olmayapti. Internet aloqangizni tekshiring, soʻng qayta urinib koʻring.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} oʻz xizmatiga ulana olmayapti. Bu agent ishlayotgan kompyuterning internet aloqasini hamda undagi VPN, proksi yoki brandmauerni tekshiring. Soʻng qayta urinib koʻring.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} {seconds} soniya ichida ishga tushmadi. Kompyuter band boʻlishi mumkin.",
   "error.provider.acpModelsTimedOut":

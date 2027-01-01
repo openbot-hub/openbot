@@ -257,6 +257,8 @@ export const messages = {
     "{provider} ne parvient pas à se connecter à son service. Vérifiez votre connexion internet, puis actualisez les fournisseurs.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} ne parvient pas à se connecter à son service. Vérifiez votre connexion internet, puis réessayez.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} ne parvient pas à se connecter à son service. Vérifiez la connexion internet de l’ordinateur qui exécute cet agent, ainsi que son VPN, son proxy ou son pare-feu s’il en utilise. Puis réessayez.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} n’a pas fini de démarrer en {seconds} s. L’ordinateur est peut-être occupé.",
   "error.provider.acpModelsTimedOut":
