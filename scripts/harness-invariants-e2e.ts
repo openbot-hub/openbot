@@ -52,6 +52,7 @@ import {
   TurnContext,
 } from "../src/backend/agent/turn-context";
 import { unclearMessageCheckPrompt } from "../src/backend/agent/unclear-message-check";
+import { BrowserDiagnostics } from "../src/backend/browser-diagnostics";
 import {
   type DeliveredSnapshotPayload,
   deliverSnapshot,
@@ -2092,6 +2093,55 @@ const CASES: readonly CheckCase[] = [
       assert.equal("note" in many && typeof many.note === "string" && many.note.includes("extra_one"), true);
       const described = discoverTools(toolCallParams("tool_describe", { name: "openbot.channel_history" }), "claude");
       assert.equal("guidance" in described, false);
+    },
+  },
+  {
+    name: "deliverSnapshot diff reports focus clearing to null and BrowserDiagnostics collapses 3+ repeats",
+    run: () => {
+      const baseSnap = browserSnapshot({
+        tabId: "t1",
+        url: "https://example.com",
+        title: "Example",
+        revision: 1,
+        focus: { tag: "input", role: "textbox", name: "Email", editable: true, inFrame: false },
+        text: "Hello world",
+        elements: [browserElement({ ref: "1:e1", tag: "input", role: "textbox", name: "Email" })],
+        diagnostics: [],
+      });
+      const nextSnap: BrowserSnapshot = { ...baseSnap, revision: 2, focus: null };
+      const first = deliverSnapshot(
+        baseSnap,
+        undefined,
+        { threadId: "th1", turnId: "tu1", full: false },
+        1,
+        () => true,
+      );
+      const diff = deliverSnapshot(
+        nextSnap,
+        first.delivered,
+        { threadId: "th1", turnId: "tu1", full: false },
+        1,
+        () => true,
+      );
+      assert.equal("diff" in diff.payload, true);
+      assert.equal("focus" in diff.payload && diff.payload.focus === null, true);
+
+      const thirdSnap: BrowserSnapshot = { ...nextSnap, revision: 3, focus: null };
+      const diffUnchanged = deliverSnapshot(
+        thirdSnap,
+        diff.delivered,
+        { threadId: "th1", turnId: "tu1", full: false },
+        1,
+        () => true,
+      );
+      assert.equal("focus" in diffUnchanged.payload, false);
+
+      const diagnostics = new BrowserDiagnostics();
+      for (let i = 0; i < 6; i++)
+        diagnostics.add({ kind: "console", level: "error", message: "404 Not Found", url: "https://example.com" });
+      const snap = diagnostics.snapshot();
+      assert.equal(snap.diagnostics.length, 1);
+      assert.equal(snap.diagnostics[0]?.message, "404 Not Found (x6)");
     },
   },
 ];

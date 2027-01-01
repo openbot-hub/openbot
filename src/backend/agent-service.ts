@@ -2920,7 +2920,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               memberModel: selected.model,
             });
           const turnModel = background
-            ? withBackgroundEffort(model)
+            ? withBackgroundEffort(model, "none")
             : model.id === selected.model
               ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
               : model;
@@ -5953,6 +5953,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       routineRestCheckPrompt(input),
       () => true,
+      "none",
     );
     if (!answer) return false;
     const result = yield* decodeRoutineRestCheckResult(answer.json);
@@ -5973,6 +5974,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       unclearMessageCheckPrompt(input),
       () => true,
+      "none",
     );
     if (!answer) return null;
     const result = yield* decodeUnclearMessageCheckResult(answer.json);
@@ -5992,6 +5994,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "routine-report-check",
       routineReportCheckPrompt(input),
       () => true,
+      "none",
     );
     if (!answer) return null;
     const result = yield* decodeRoutineReportCheckResult(answer.json);
@@ -6022,8 +6025,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     taskId: string,
     request: string,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, taskId, "thread-title", threadTitlePrompt(request), () =>
-      this.#tasks.isNaming(taskId),
+    const answer = yield* this.#backgroundJson(
+      agentId,
+      taskId,
+      "thread-title",
+      threadTitlePrompt(request),
+      () => this.#tasks.isNaming(taskId),
+      "none",
     );
     if (!answer) return null;
     const result = yield* decodeThreadTitleResult(answer.json);
@@ -6037,6 +6045,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     kind: "finish-check" | "routine-report-check" | "thread-title",
     prompt: string,
     stillWanted: () => boolean,
+    minimum: "none" | "minimal" = "minimal",
   ) {
     const agent = this.#sideRequestAgent(agentId, taskId);
     if (!agent || this.#stopping) return null;
@@ -6048,12 +6057,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
     );
     if (this.#stopping || !stillWanted()) return null;
-    const answer = yield* this.#warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
-      accountId: agent.providerAccountId,
-      cancelled: () => this.#stopping || !stillWanted(),
-      hooks: sideSessionUsageObserver(kind, this.#store.database.usage, agent.id, agent.provider, model.id),
-      promptCache: true,
-    });
+    const answer = yield* this.#warmGenerations.generateWith(
+      agent.provider,
+      withBackgroundEffort(model, minimum),
+      prompt,
+      {
+        accountId: agent.providerAccountId,
+        cancelled: () => this.#stopping || !stillWanted(),
+        hooks: sideSessionUsageObserver(kind, this.#store.database.usage, agent.id, agent.provider, model.id),
+        promptCache: true,
+      },
+    );
     const json = yield* Effect.try(() => extractJsonObject(answer));
     return { json, modelId: model.id };
   }).bind(this);

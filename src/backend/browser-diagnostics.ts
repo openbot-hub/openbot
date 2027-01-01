@@ -7,6 +7,7 @@ const SNAPSHOT_DIAGNOSTICS = 20;
 const SNAPSHOT_ACTIONS = 10;
 const STATUS_ERRORS = 5;
 const MAX_ENTRY_TEXT = 500;
+const MIN_DEDUPE_REPEATS = 3;
 
 export class BrowserDiagnostics {
   readonly #diagnostics: BrowserDiagnosticEntry[] = [];
@@ -47,9 +48,11 @@ export class BrowserDiagnostics {
     cursor: BrowserHistoryCursor;
   } {
     return {
-      diagnostics: newest(this.#diagnostics, this.#addedDiagnostics - this.#deliveredDiagnostics)
-        .filter((entry) => entry.kind !== "network" || entry.level !== "info")
-        .slice(-SNAPSHOT_DIAGNOSTICS),
+      diagnostics: deduplicateDiagnostics(
+        newest(this.#diagnostics, this.#addedDiagnostics - this.#deliveredDiagnostics).filter(
+          (entry) => entry.kind !== "network" || entry.level !== "info",
+        ),
+      ).slice(-SNAPSHOT_DIAGNOSTICS),
       actions: newest(this.#actions, this.#addedActions - this.#deliveredActions)
         .filter((entry) => entry.outcome !== "success" || entry.detail)
         .slice(-SNAPSHOT_ACTIONS),
@@ -60,9 +63,9 @@ export class BrowserDiagnostics {
   takeStatusErrors(): BrowserDiagnosticEntry[] {
     const undelivered = this.#addedDiagnostics - Math.max(this.#deliveredDiagnostics, this.#statusDiagnostics);
     this.#statusDiagnostics = this.#addedDiagnostics;
-    return newest(this.#diagnostics, undelivered)
-      .filter((entry) => entry.level === "error")
-      .slice(-STATUS_ERRORS);
+    return deduplicateDiagnostics(
+      newest(this.#diagnostics, undelivered).filter((entry) => entry.level === "error"),
+    ).slice(-STATUS_ERRORS);
   }
 
   delivered(cursor: BrowserHistoryCursor): void {
@@ -101,4 +104,36 @@ function boundedText(value: string): string {
 function pushRing<T>(entries: T[], entry: T, limit: number): void {
   entries.push(entry);
   if (entries.length > limit) entries.splice(0, entries.length - limit);
+}
+
+function diagnosticKey(entry: BrowserDiagnosticEntry): string {
+  return `${entry.kind}\0${entry.level}\0${entry.url ?? ""}\0${entry.message}`;
+}
+
+function deduplicateDiagnostics(entries: readonly BrowserDiagnosticEntry[]): BrowserDiagnosticEntry[] {
+  if (entries.length < MIN_DEDUPE_REPEATS) return [...entries];
+  const counts = new Map<string, number>();
+  const lastIndex = new Map<string, number>();
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (!entry) continue;
+    const key = diagnosticKey(entry);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    lastIndex.set(key, index);
+  }
+  const result: BrowserDiagnosticEntry[] = [];
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (!entry) continue;
+    const key = diagnosticKey(entry);
+    const count = counts.get(key) ?? 1;
+    if (count < MIN_DEDUPE_REPEATS) {
+      result.push(entry);
+      continue;
+    }
+    if (lastIndex.get(key) === index) {
+      result.push({ ...entry, message: `${entry.message} (x${count})` });
+    }
+  }
+  return result;
 }

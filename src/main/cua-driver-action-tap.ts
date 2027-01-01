@@ -648,7 +648,7 @@ type CompactScreenshot = (png: Buffer) => Buffer | null;
 
 type AnswerCorrection = (answer: DynamicRecord) => DynamicRecord | null;
 
-const MIN_COMPACTED_BASE64_CHARS = 262_144;
+const MIN_COMPACTED_BASE64_CHARS = 65_536;
 
 function withCompactImages(answer: DynamicRecord, compact: CompactScreenshot): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
@@ -1155,13 +1155,22 @@ class V1AnswerLines extends AnswerLines {
       const corrected = this.correction(call)?.(synthetic) ?? null;
       const answer = corrected ?? synthetic;
       this.readScreenshot(call, answer);
-      const rewrittenText = rewriteCallAnswer(answer, call.tool, call.atPoint, call.waylandShell, call.onWindows);
+      const { compact } = this.handlers;
+      const pngCompact = compact && line.includes('"image/png"') ? compact : null;
+      const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
+      const rewrittenText = rewriteCallAnswer(
+        compacted ?? answer,
+        call.tool,
+        call.atPoint,
+        call.waylandShell,
+        call.onWindows,
+      );
       const rewritten = rewrittenText !== null ? parseAnswerLine(rewrittenText) : null;
       const nextResult =
         rewritten && rewritten.ok === true && isDynamicRecord(rewritten.result)
           ? rewritten.result
-          : corrected && corrected.ok === true && isDynamicRecord(corrected.result)
-            ? corrected.result
+          : compacted && compacted.ok === true && isDynamicRecord(compacted.result)
+            ? compacted.result
             : reply.result;
       this.#emit({ ...parsed, reply: { ...reply, result: nextResult } });
     } else {

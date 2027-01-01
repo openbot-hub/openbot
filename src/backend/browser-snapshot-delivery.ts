@@ -33,6 +33,7 @@ export interface DeliveredSnapshot {
   turnId: string;
   revision: number;
   url: string;
+  focus: BrowserSnapshot["focus"];
   elements: ReadonlyMap<string, DeliveredElement>;
   text: string;
 }
@@ -54,8 +55,14 @@ interface SnapshotDiff {
 
 type CompactSnapshotBase = Omit<BrowserSnapshot, "elements">;
 
+type DiffSnapshotBase = Omit<CompactSnapshotBase, "text" | "truncated" | "focus" | "diagnostics"> & {
+  truncated?: true;
+  focus?: BrowserSnapshot["focus"];
+  diagnostics?: BrowserSnapshot["diagnostics"];
+};
+
 export type FullSnapshotPayload = CompactSnapshotBase & { elements: string[] };
-type DiffSnapshotPayload = Omit<CompactSnapshotBase, "text"> & { text?: string; diff: SnapshotDiff };
+type DiffSnapshotPayload = DiffSnapshotBase & { text?: string; diff: SnapshotDiff };
 export type DeliveredSnapshotPayload = FullSnapshotPayload | DiffSnapshotPayload;
 
 const ROLE_TAGS: Readonly<Record<string, readonly string[]>> = {
@@ -252,6 +259,7 @@ function deliveredState(
     turnId: reader.turnId,
     revision: snapshot.revision,
     url: snapshot.url,
+    focus: snapshot.focus,
     elements,
     text: deliveredText,
   };
@@ -301,7 +309,13 @@ export function deliverSnapshot(
   const textChanges = full.text === base.text ? [] : textEdits(base.text, full.text);
   const fullText =
     textChanges === null || (textChanges.length > 0 && JSON.stringify(textChanges).length >= full.text.length);
-  const { text: _text, ...rest } = compactSnapshotBase(snapshot, {
+  const {
+    text: _text,
+    truncated,
+    focus,
+    diagnostics,
+    ...rest
+  } = compactSnapshotBase(snapshot, {
     truncated: full.truncated === true,
     diagnostics: full.diagnostics ?? [],
     actions: full.actions ?? [],
@@ -314,7 +328,15 @@ export function deliverSnapshot(
     ...(removed.length > 0 ? { removed } : {}),
     ...(!fullText && textChanges && textChanges.length > 0 ? { textChanges } : {}),
   };
-  const payload: DiffSnapshotPayload = { ...rest, ...(fullText ? { text: full.text } : {}), diff };
+  const focusChanged = JSON.stringify(focus) !== JSON.stringify(base.focus);
+  const payload: DiffSnapshotPayload = {
+    ...rest,
+    ...(truncated ? { truncated: true as const } : {}),
+    ...(focus !== null || focusChanged ? { focus } : {}),
+    ...(diagnostics.length > 0 ? { diagnostics } : {}),
+    ...(fullText ? { text: full.text } : {}),
+    diff,
+  };
   if (payloadBytes(payload) >= payloadBytes(full))
     return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text) };
   return { payload, delivered: deliveredState(snapshot, reader, full.elements, full.text, knownRefs) };

@@ -292,7 +292,7 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "C
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
 const PHOTO_CAPTURE_JPEG_QUALITY = 85;
-const PHOTO_CAPTURE_MIN_PNG_TO_JPEG_BYTES = 3;
+const PHOTO_CAPTURE_MIN_PNG_TO_JPEG_BYTES = 1.5;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
 const PREVIEW_STALE_AFTER_MS = 1_000;
 const PAGE_CHANGE_INTERVAL_MS = 250;
@@ -874,7 +874,13 @@ function otherChatTabsNote(count: number, listsTabsUnderAt: boolean): string {
     : `${unavailable} The user cannot give a tab to this chat. When the user gave the address, open it in this chat now. Otherwise, offer to open the page again in this chat, or to continue in your own chat in OpenBot. A page that you open again starts fresh: unsaved text and an unfinished sign-in stay in the other tab.`;
 }
 
-type ToolTab = BrowserTab & { chat: string; otherChatWorking?: true };
+type ToolTab = Omit<BrowserTab, "loading" | "recording" | "diagnosticErrorCount"> & {
+  loading?: true;
+  recording?: true;
+  diagnosticErrorCount?: number;
+  chat: string;
+  otherChatWorking?: true;
+};
 
 export interface BrowserAgentChat {
   agentId: string;
@@ -5106,7 +5112,7 @@ export class BrowserHost {
     const tabs = allTabs
       .filter((tab) => this.#canUseToolTab(params, tab, chatOf))
       .map((listed): ToolTab => {
-        const { elementNotes: _userNotes, ...tab } = listed;
+        const { elementNotes: _userNotes, loading, recording, diagnosticErrorCount, ...tab } = listed;
         const hostTab = this.#tabs.get(tab.id);
         const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
         const engine = hostTab?.engine;
@@ -5121,7 +5127,10 @@ export class BrowserHost {
             now - lastChat.at < OTHER_CHAT_WORKING_MS);
         return {
           ...scrubbed,
-          chat: this.#tabChat(params, tab, chatOf),
+          ...(loading ? { loading: true as const } : {}),
+          ...(recording ? { recording: true as const } : {}),
+          ...(diagnosticErrorCount !== undefined && diagnosticErrorCount > 0 ? { diagnosticErrorCount } : {}),
+          chat: this.#tabChat(params, listed, chatOf),
           ...(working ? { otherChatWorking: true as const } : {}),
         };
       });

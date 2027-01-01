@@ -738,7 +738,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   const textParts: string[] = [];
   let textLength = 0;
   let hasVisualSurface = false;
-  let hasFrame = captures.length > 1;
+  let hasFrame = !includeText && captures.length > 1;
   let hasRoot = true;
   let truncated = false;
   let controlsIncomplete = false;
@@ -948,6 +948,15 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         ${SCAN_STATE}
         let hasVisualSurface = document.contentType.startsWith('image/');
         let hasFrame = false;
+        const isMeaningfulInView = element => {
+          if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ checkOpacity: ${pass === "strict"}, checkVisibilityCSS: true })) return false;
+          const view = element.ownerDocument.defaultView;
+          const width = view?.innerWidth ?? 0;
+          const height = view?.innerHeight ?? 0;
+          if (width <= 0 || height <= 0) return false;
+          const rect = element.getBoundingClientRect();
+          return rect.width >= 100 && rect.height >= 60 && rect.bottom > 0 && rect.right > 0 && rect.top < height && rect.left < width;
+        };
         const range = document.createRange();
         const visibleRects = node => {
           const targetRange = node.ownerDocument === document ? range : node.ownerDocument.createRange();
@@ -988,9 +997,9 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
           if (node.nodeType !== 1) return;
           if (!inViewOnly) visitedElements.add(node);
           const tag = node.localName;
-          if (tag === 'canvas' || tag === 'video') hasVisualSurface = true;
+          if ((tag === 'canvas' || tag === 'video') && isMeaningfulInView(node)) hasVisualSurface = true;
           if (tag === 'iframe' || tag === 'frame') {
-            hasFrame = true;
+            if (isMeaningfulInView(node)) hasFrame = true;
             try { if (node.contentDocument) queue.push(node.contentDocument); } catch {}
           }
           if (node.shadowRoot) queue.push(node.shadowRoot);
