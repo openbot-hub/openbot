@@ -295,12 +295,13 @@ const ANTIGRAVITY_SCREEN_INSTRUCTIONS = {
 };
 
 function turnInstructions(provider: AgentClient["provider"], mode: ToollessMode, structured: boolean) {
+  const structuredTool = structured && provider === "claude";
   if (mode === "voice")
     return provider === "claude" || provider === "antigravity"
       ? { ...VOICE_LAYER_INSTRUCTIONS, developer: `${VOICE_LAYER_INSTRUCTIONS.developer}\n${MINIMAL_THINKING}` }
       : VOICE_LAYER_INSTRUCTIONS;
-  if (mode !== "screen") return structured ? STRUCTURED_INSTRUCTIONS : TURN_INSTRUCTIONS[mode];
-  if (structured) return STRUCTURED_SCREEN_INSTRUCTIONS;
+  if (mode !== "screen") return structuredTool ? STRUCTURED_INSTRUCTIONS : TURN_INSTRUCTIONS[mode];
+  if (structuredTool) return STRUCTURED_SCREEN_INSTRUCTIONS;
   if (provider === "claude") return CLAUDE_SCREEN_INSTRUCTIONS;
   if (provider === "antigravity") return ANTIGRAVITY_SCREEN_INSTRUCTIONS;
   return TURN_INSTRUCTIONS.text;
@@ -393,6 +394,36 @@ const threadSettings = Effect.fnUntraced(function* (
 const structuredSchema = (client: AgentClient, outputSchema: DynamicRecord | null) =>
   client.structuredOutput === true ? outputSchema : null;
 
+const NON_SCHEMA_REJECTION =
+  /\b(?:context[_\s-]?length|maximum context|too many tokens|token limit|invalid[_\s-]?api[_\s-]?key|unauthorized|authentication|model[_\s-]?not[_\s-]?found|rate[_\s-]?limit|insufficient[_\s-]?quota|credit balance|billing)/iu;
+const SCHEMA_REJECTION_SUBJECT =
+  /\b(?:output[_\s-]?format|output[_\s-]?config|json[_\s-]?schema|response[_\s-]?format|response[_\s-]?schema|structured[_\s-]?outputs?|responseJsonSchema|responseMimeType|response_mime_type|text\.format|grammar|maxLength|minLength|maxItems|minItems|additionalProperties|anyOf|too many states|schema (?:is )?too complex|constraint that has too many)\b/iu;
+const SCHEMA_REJECTION_REASON =
+  /\b(?:invalid|unsupported|not supported|too complex|too many|reject(?:ed)?|cannot|failed|exceed(?:s|ed)?|limit|unknown|unexpected|unrecognized|disallowed|error|400|422)\b/iu;
+
+function errorMessages(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    if (current instanceof Error) {
+      if (current.message) parts.push(current.message);
+      current = current.cause;
+    } else if (isRecord(current) && "cause" in current) {
+      current = current.cause;
+    } else {
+      break;
+    }
+  }
+  return parts.join(" ");
+}
+
+function isStructuredOutputRejection(error: ProfileGenerationFailed | GenerationUsageLimitError): boolean {
+  if (!(error instanceof ProfileGenerationFailed)) return false;
+  const text = errorMessages(error);
+  if (!text || NON_SCHEMA_REJECTION.test(text)) return false;
+  return SCHEMA_REJECTION_SUBJECT.test(text) && SCHEMA_REJECTION_REASON.test(text);
+}
+
 export const prepareFastThread = Effect.fnUntraced(function* (
   client: AgentClient,
   cwd: string,
@@ -427,90 +458,130 @@ export const toollessTurn = Effect.fnUntraced(function* (
     activeThread: warm && isScreenAssistantProvider(client.provider) ? (existingThread ?? "") : null,
   };
   const structured = structuredSchema(client, outputSchema);
+  const observe = typeof hooks === "function" ? hooks : hooks?.observe;
+  let beforeStarted = false;
   let turnId: string | null = null;
-  return yield* Effect.gen(function* () {
-    const observe = typeof hooks === "function" ? hooks : hooks?.observe;
-    const completion = yield* Effect.forkChild(profileCompletion(client, provider, observe), {
-      startImmediately: true,
-    });
-    yield* prepare;
-    const settings = existingThread
-      ? null
-      : yield* threadSettings(client, cwd, model, mode, structured, claudeSettingsFolder, promptCache, cachedConfig);
-    const prepareNext =
-      settings !== null &&
-      !keepThread &&
-      warm !== undefined &&
-      isFastMode(mode) &&
-      isScreenAssistantProvider(client.provider) &&
-      (client.provider !== "antigravity" || mode === "voice") &&
-      !!client.releaseThread;
-    const prepared = settings === null ? null : warm?.prepared;
-    if (settings !== null && warm) warm.prepared = null;
-    const matching =
-      settings !== null &&
-      warm !== undefined &&
-      isFastMode(mode) &&
-      isScreenAssistantProvider(client.provider) &&
-      !!client.releaseThread &&
-      prepared &&
-      isDeepStrictEqual(prepared.settings, settings);
-    if (settings !== null && warm && prepared && !matching) yield* warm.release(prepared.id);
-    const threadId =
-      settings === null ? existingThread : matching ? prepared.id : yield* startToollessThread(client, settings);
-    if (!threadId)
-      return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.profileNotStarted")) });
-    if (cancelled?.() || warm?.current?.() === false)
-      return yield* new ProfileGenerationFailed({ cause: new Error(CANCELLED_MESSAGE) });
-    if (provider.activeThread !== null) provider.activeThread = threadId;
-    if (mode !== "media" && images.length > 0 && client.imageInput?.(threadId) !== true)
-      return yield* new ProfileGenerationFailed({
-        cause: new Error(sourceText("error.workflow.modelImageUnsupported")),
+  let activeThreadId: string | null = null;
+  const runOnce = (
+    activeSchema: DynamicRecord | null,
+    runPrepare: Effect.Effect<void, ProfileGenerationFailed>,
+    runBeforeStart: boolean,
+  ) =>
+    Effect.gen(function* () {
+      provider.last = null;
+      provider.causeCode = null;
+      provider.reported = undefined;
+      turnId = null;
+      const completion = yield* Effect.forkChild(profileCompletion(client, provider, observe), {
+        startImmediately: true,
       });
-    if (hooks && typeof hooks !== "function" && !hooks.beforeStart())
-      return yield* new ProfileGenerationFailed({ cause: new Error(CANCELLED_MESSAGE) });
-    const serviceTier = isFastMode(mode) && client.provider === "codex" ? (model.fastServiceTier ?? null) : null;
-    const started = yield* client
-      .request(
-        "turn/start",
-        {
-          threadId,
-          input: [
-            { type: "text", text: prompt.replaceAll("\0", "") },
-            ...images.map((path) => ({ type: "localImage", path })),
-          ],
-          model: model.id,
-          effort: model.defaultReasoningEffort,
-          ...(serviceTier ? { serviceTierForTurn: serviceTier } : {}),
-        },
-        decodeRecordResponse,
-      )
-      .pipe(toProfileGenerationFailed);
-    turnId = getString(getRecord(started, "turn"), "id") ?? null;
-    const next =
-      prepareNext && !warm.stale
-        ? yield* startToollessThread(client, settings).pipe(
-            Effect.tap((id) =>
-              Effect.suspend(() => {
-                if (id === threadId || !isFastMode(mode)) return Effect.void;
-                if (mode === "voice" && (warm.prepared || warm.stale)) return warm.release(id);
-                warm.prepared = { id, mode, settings };
-                return Effect.void;
-              }),
-            ),
-            Effect.ignore,
-            mode === "voice"
-              ? Effect.forkDetach({ startImmediately: true })
-              : Effect.forkChild({ startImmediately: true }),
+      return yield* Effect.gen(function* () {
+        yield* runPrepare;
+        const settings = existingThread
+          ? null
+          : yield* threadSettings(
+              client,
+              cwd,
+              model,
+              mode,
+              activeSchema,
+              claudeSettingsFolder,
+              promptCache,
+              cachedConfig,
+            );
+        const prepareNext =
+          settings !== null &&
+          !keepThread &&
+          warm !== undefined &&
+          isFastMode(mode) &&
+          isScreenAssistantProvider(client.provider) &&
+          (client.provider !== "antigravity" || mode === "voice") &&
+          !!client.releaseThread;
+        const prepared = settings === null ? null : warm?.prepared;
+        if (settings !== null && warm) warm.prepared = null;
+        const matching =
+          settings !== null &&
+          warm !== undefined &&
+          isFastMode(mode) &&
+          isScreenAssistantProvider(client.provider) &&
+          !!client.releaseThread &&
+          prepared &&
+          isDeepStrictEqual(prepared.settings, settings);
+        if (settings !== null && warm && prepared && !matching) yield* warm.release(prepared.id);
+        const threadId =
+          settings === null ? existingThread : matching ? prepared.id : yield* startToollessThread(client, settings);
+        if (!threadId)
+          return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.profileNotStarted")) });
+        activeThreadId = threadId;
+        if (cancelled?.() || warm?.current?.() === false)
+          return yield* new ProfileGenerationFailed({ cause: new Error(CANCELLED_MESSAGE) });
+        if (provider.activeThread !== null) provider.activeThread = threadId;
+        if (mode !== "media" && images.length > 0 && client.imageInput?.(threadId) !== true)
+          return yield* new ProfileGenerationFailed({
+            cause: new Error(sourceText("error.workflow.modelImageUnsupported")),
+          });
+        if (runBeforeStart && hooks && typeof hooks !== "function") {
+          if (!hooks.beforeStart()) return yield* new ProfileGenerationFailed({ cause: new Error(CANCELLED_MESSAGE) });
+          beforeStarted = true;
+        }
+        const serviceTier = isFastMode(mode) && client.provider === "codex" ? (model.fastServiceTier ?? null) : null;
+        const started = yield* client
+          .request(
+            "turn/start",
+            {
+              threadId,
+              input: [
+                { type: "text", text: prompt.replaceAll("\0", "") },
+                ...images.map((path) => ({ type: "localImage", path })),
+              ],
+              model: model.id,
+              effort: model.defaultReasoningEffort,
+              ...(serviceTier ? { serviceTierForTurn: serviceTier } : {}),
+            },
+            decodeRecordResponse,
           )
-        : null;
-    const text = yield* Fiber.join(completion);
-    if (next && warm && !warm.prepared && mode !== "voice") {
-      warm.stale = true;
-      yield* Fiber.interrupt(next);
-    }
-    return { text, threadId };
-  }).pipe(
+          .pipe(toProfileGenerationFailed);
+        turnId = getString(getRecord(started, "turn"), "id") ?? null;
+        const next =
+          prepareNext && !warm.stale
+            ? yield* startToollessThread(client, settings).pipe(
+                Effect.tap((id) =>
+                  Effect.suspend(() => {
+                    if (id === threadId || !isFastMode(mode)) return Effect.void;
+                    if (mode === "voice" && (warm.prepared || warm.stale)) return warm.release(id);
+                    warm.prepared = { id, mode, settings };
+                    return Effect.void;
+                  }),
+                ),
+                Effect.ignore,
+                mode === "voice"
+                  ? Effect.forkDetach({ startImmediately: true })
+                  : Effect.forkChild({ startImmediately: true }),
+              )
+            : null;
+        const text = yield* Fiber.join(completion);
+        if (next && warm && !warm.prepared && mode !== "voice") {
+          warm.stale = true;
+          yield* Fiber.interrupt(next);
+        }
+        return { text, threadId };
+      }).pipe(Effect.ensuring(Fiber.interrupt(completion)));
+    });
+  return yield* runOnce(structured, prepare, true).pipe(
+    Effect.catch((failure) => {
+      if (
+        structured === null ||
+        existingThread !== undefined ||
+        cancelled?.() ||
+        warm?.current?.() === false ||
+        !client.running ||
+        !isStructuredOutputRejection(failure)
+      )
+        return Effect.fail(failure);
+      const release =
+        activeThreadId && client.releaseThread ? client.releaseThread(activeThreadId).pipe(Effect.ignore) : Effect.void;
+      return release.pipe(Effect.andThen(runOnce(null, Effect.void, !beforeStarted)));
+    }),
     Effect.timeoutOrElse({
       duration: mode === "media" ? MEDIA_GENERATION_TIMEOUT_MS : GENERATION_TIMEOUT_MS,
       orElse: () =>

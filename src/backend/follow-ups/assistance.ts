@@ -1,4 +1,5 @@
 import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   type AssistanceChange,
   type AssistanceChoice,
@@ -98,6 +99,7 @@ interface Question<T> {
   choice: AssistanceChoice;
   key: string;
   body: string;
+  outputSchema?: DynamicRecord | null | undefined;
   investigation: boolean;
   besideWork?: boolean | undefined;
   current(): boolean;
@@ -139,8 +141,20 @@ export class Assistance {
 
   readonly ask = Effect.fn("Assistance.ask")(function* <T>(this: Assistance, question: Question<T>) {
     const { options, store, host } = this;
-    const { memberId, revision, agent, saved, choice, key, body, investigation, besideWork, current, decode } =
-      question;
+    const {
+      memberId,
+      revision,
+      agent,
+      saved,
+      choice,
+      key,
+      body,
+      outputSchema,
+      investigation,
+      besideWork,
+      current,
+      decode,
+    } = question;
     const model = options.assistance;
     if (!model?.available(agent, choice.model)) return "provider" as const;
     if (!options.spare(agent.id, besideWork)) return "capacity" as const;
@@ -169,6 +183,7 @@ export class Assistance {
         start,
         investigation,
         prompt: body,
+        outputSchema,
         current,
       }).pipe(
         Effect.mapError((error) => (isUnusableAnswer(error) ? ("failed" as const) : ("unfinished" as const))),
@@ -723,7 +738,7 @@ export class Assistance {
         : null;
     };
     const tries = offer.held?.tries ?? 0;
-    const { body, decode } = stillOpenCheck(plan, offer, rows, redact);
+    const { body, decode, outputSchema } = stillOpenCheck(plan, offer, rows, redact);
     const answer = yield* this.ask({
       memberId,
       revision: state.revision,
@@ -732,6 +747,7 @@ export class Assistance {
       choice,
       key: fingerprint("still-open", offer.id, offer.version, last, tries),
       body,
+      outputSchema,
       investigation: false,
       current: () => !!latest(),
       decode,

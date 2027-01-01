@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentModelOption, AgentSummary } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   FOLLOW_UP_LIMITS,
   FOLLOW_UP_TOPICS,
@@ -52,6 +53,72 @@ export const Review = Schema.Struct({
     Schema.Struct({ ...Quote, id: text(64), outcome: Schema.Literals(["done", "dismissed"]) }),
   ).check(Schema.isMaxLength(12)),
 });
+
+export function boundedTextSchema(maxLength: number): DynamicRecord {
+  return { type: "string", minLength: 1, maxLength };
+}
+
+export function nullableSchema(schema: DynamicRecord): DynamicRecord {
+  return { anyOf: [schema, { type: "null" }] };
+}
+
+export function strictObjectSchema(properties: DynamicRecord): DynamicRecord {
+  return {
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+
+const QUOTE_SCHEMA_PROPERTIES: DynamicRecord = {
+  source: { type: "integer" },
+  evidence: boundedTextSchema(limits.evidence),
+  match: nullableSchema(boundedTextSchema(100)),
+};
+
+const PROPOSAL_SCHEMA_PROPERTIES: DynamicRecord = {
+  ...QUOTE_SCHEMA_PROPERTIES,
+  topic: { type: "string", enum: [...FOLLOW_UP_TOPICS] },
+  title: boundedTextSchema(limits.title),
+  reason: boundedTextSchema(limits.reason),
+  draft: nullableSchema(boundedTextSchema(limits.draft)),
+  due: nullableSchema(boundedTextSchema(16)),
+  dateQuote: nullableSchema(boundedTextSchema(80)),
+};
+
+const REPLY_CONDITION_OUTPUT_SCHEMA = strictObjectSchema({
+  person: boundedTextSchema(60),
+  subject: boundedTextSchema(80),
+  kind: { type: "string", enum: ["approval", "reply"] },
+  beforeDay: { type: "boolean" },
+});
+
+export const REVIEW_SCHEMA_FIELDS: DynamicRecord = {
+  items: {
+    type: "array",
+    maxItems: 6,
+    items: strictObjectSchema({
+      ...PROPOSAL_SCHEMA_PROPERTIES,
+      wait: nullableSchema(REPLY_CONDITION_OUTPUT_SCHEMA),
+      earlier: nullableSchema(strictObjectSchema(PROPOSAL_SCHEMA_PROPERTIES)),
+      replaces: nullableSchema(boundedTextSchema(64)),
+      reminder: nullableSchema({ type: "boolean" }),
+      change: nullableSchema({ type: "string", enum: ["reschedule", "handoff", "update", "unschedule"] }),
+    }),
+  },
+  resolved: {
+    type: "array",
+    maxItems: 12,
+    items: strictObjectSchema({
+      ...QUOTE_SCHEMA_PROPERTIES,
+      id: boundedTextSchema(64),
+      outcome: { type: "string", enum: ["done", "dismissed"] },
+    }),
+  },
+};
+
+export const REVIEW_OUTPUT_SCHEMA = strictObjectSchema(REVIEW_SCHEMA_FIELDS);
 
 export interface FollowUpModel
   extends Pick<MemoryReviewOptions, "profileClients" | "warmGenerations" | "models" | "redact"> {
@@ -242,6 +309,7 @@ export function followUpReviewer(options: FollowUpModel): Reviewer {
         accountId: agent.providerAccountId,
         cancelled: () => !input.current(),
         hooks,
+        outputSchema: REVIEW_OUTPUT_SCHEMA,
         promptCache: true,
       },
     );

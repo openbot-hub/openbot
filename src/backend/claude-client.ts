@@ -275,6 +275,7 @@ import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { isCompactCommand, slashCommandName } from "./slash-command";
 import { startInOwnTurn } from "./start-gate";
+import { portableOutputSchema } from "./structured-output";
 import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 
 const execFileAsync = promisify(execFile);
@@ -3439,7 +3440,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             excludeDynamicSections: true,
           },
       ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
-      ...(config.outputSchema ? { outputFormat: { type: "json_schema", schema: config.outputSchema } } : {}),
+      ...(config.outputSchema
+        ? { outputFormat: { type: "json_schema", schema: portableOutputSchema(config.outputSchema) } }
+        : {}),
       ...(suggestsPrompts(config) ? { promptSuggestions: true } : {}),
       ...(config.profileGeneration
         ? { tools: [] }

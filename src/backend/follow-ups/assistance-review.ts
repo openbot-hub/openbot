@@ -1,5 +1,5 @@
 import { type AgentSummary, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { FollowUpItem } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { type AssistanceChoice, OFFER_KINDS } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Schema } from "effect";
@@ -13,7 +13,16 @@ import { conflictPlans, conflictSource, type EventEvidence } from "./assistance-
 import type { Opportunity } from "./assistance-evidence";
 import { conflictInstruction } from "./assistance-language";
 import { fingerprint, type MeasuredUsage, type SavedOffer } from "./assistance-store";
-import { type FollowUpModel, prompt, Review, type ReviewInput } from "./review";
+import {
+  boundedTextSchema,
+  type FollowUpModel,
+  nullableSchema,
+  prompt,
+  REVIEW_SCHEMA_FIELDS,
+  Review,
+  type ReviewInput,
+  strictObjectSchema,
+} from "./review";
 import type { ChatRow } from "./sources";
 
 const STILL_OPEN_ROWS = 40;
@@ -43,6 +52,42 @@ const Result = Schema.Struct({
     ),
   ),
 });
+const DRAFT_OUTPUT_SCHEMA = strictObjectSchema({
+  message: boundedTextSchema(480),
+  draft: boundedTextSchema(1200),
+});
+
+export const CONFLICT_DECISION_OUTPUT_SCHEMA = strictObjectSchema({
+  conflict: nullableSchema(DRAFT_OUTPUT_SCHEMA),
+});
+
+export const ASSISTANCE_RESULT_OUTPUT_SCHEMA = strictObjectSchema({
+  ...REVIEW_SCHEMA_FIELDS,
+  offer: nullableSchema(
+    strictObjectSchema({
+      kind: { type: "string", enum: [...OFFER_KINDS] },
+      source: { type: "integer" },
+      evidence: boundedTextSchema(240),
+      earlier: nullableSchema(boundedTextSchema(240)),
+      message: boundedTextSchema(480),
+      draft: boundedTextSchema(1200),
+    }),
+  ),
+  need: nullableSchema(
+    strictObjectSchema({
+      plan: boundedTextSchema(2),
+      fact: { type: "string", enum: ["recipient", "condition", "time"] },
+    }),
+  ),
+});
+
+export const STILL_OPEN_OUTPUT_SCHEMA = strictObjectSchema({
+  userStep: nullableSchema({ type: "string" }),
+  state: { type: "string", enum: ["open", "finished", "stopped"] },
+  outdated: nullableSchema({ type: "boolean" }),
+  quote: nullableSchema({ type: "string" }),
+});
+
 export type AssistanceReview = typeof Result.Type;
 export type Proposal = NonNullable<AssistanceReview["offer"]>;
 
@@ -52,6 +97,7 @@ export interface AssistanceRequest {
   start(): string | null;
   investigation: boolean;
   prompt: string;
+  outputSchema?: DynamicRecord | null | undefined;
   current(): boolean;
 }
 
@@ -129,6 +175,7 @@ export function assistanceModel(
           accountId: agent.providerAccountId,
           cancelled: () => !request.current(),
           hooks,
+          outputSchema: request.outputSchema ?? null,
           promptCache: true,
         },
       );
@@ -215,7 +262,7 @@ export function stillOpenCheck(
       return yield* Effect.fail("invalid");
     return { over, outdated: !!over || outdated === true };
   });
-  return { body, decode };
+  return { body, decode, outputSchema: STILL_OPEN_OUTPUT_SCHEMA };
 }
 
 export function conflictReview(input: ReviewInput, opportunity: Opportunity, redact: (value: string) => string) {
