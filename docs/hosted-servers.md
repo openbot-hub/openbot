@@ -1557,6 +1557,20 @@ more, and one message when a run is good again. When a signal stops the moves, i
 once. The daily `sync` stays on the computer of an operator.
 The two can run at the same time: `move_started_at` lets only one of them move a server.
 
+`moves --apply` moves at most 3 servers at the same time, each in its own process (`--server=<server ID>`).
+Each line that such a process writes starts with the first 8 characters of the server ID. The order is:
+
+1. A move that started before and did not end.
+2. A move that the customer requested, with the oldest request first.
+3. A server that nobody asked to move. These use at most 2 of the 3 places, and do not start in the first
+   2 minutes of a requested move, so that the requested move takes its machine first.
+
+While a move runs, the run reads the queue again when a move ends and at least each 2 minutes, so a new
+request does not wait for the end of a long copy. It tries a server again 2 minutes after a try that ended,
+but only while the first try of another server runs. A move takes its machine with one update of
+`assign_token_hash`, so two moves cannot take the same machine. `sync`, `moves` without `--apply`, and
+`moves --server=<server ID>` handle the servers one after the other.
+
 The user `pool-operator` has root access to each pool machine, because its public key is in the operator
 list. It has no root access to the core server, which also runs customer containers:
 
@@ -1608,7 +1622,7 @@ that it had.
 | ⚠️ Move failed | The move stopped. It tells whether the server runs again on the old machine, stays there, or can be offline. |
 | ⚠️ Move check | The server is on the new machine, but a person must examine something, such as an old machine that is not erased. |
 | ⏳ Move waits | A move that the customer requested cannot start: no ready machine, ready machines that the move cannot use (with the reason for each one), or data that the move does not copy. |
-| 🔴 Move crashed | A signal stopped the pool operator during its run. |
+| 🔴 Move crashed | A signal stopped the move of one server (the message has its ID and its old machine; the other moves continue), or the full run of the pool operator. |
 | 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request, or at the limit of the move (`move_due_at`, at the earliest 60 minutes after the start). `Move not finished` tells how long after the limit it is and whether the server still runs. It covers a computer that died. |
 
 Each message except `Moved` tags the backend team role, as the message of a new custom server does.

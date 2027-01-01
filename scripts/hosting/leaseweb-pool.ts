@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { BILLING_PLAN_IDS, type BillingPlanId } from "@openbot/contracts/billing";
 import { parseConfiguredServer } from "@openbot/contracts/configured-server";
@@ -130,6 +131,9 @@ const DIRECT_MOVE_LEASE_MS = 6 * 60 * 60_000;
 const MOVE_ALERT_REPEAT_MS = 6 * 60 * 60_000;
 const MOVE_ALERT_REFUSALS = 5;
 const MOVE_ALERTS_FILE = "move-alerts.json";
+const MOVES_AT_ONCE = 3;
+const MOVE_QUEUE_INTERVAL_MS = 2 * 60_000;
+const OUTPUT_AFTER_EXIT_MS = 1_000;
 const moveAlertsSchema = z.record(z.string(), z.number());
 const RESTORE_WAIT_MS = 30 * 60_000;
 export const LEASEWEB_ACCOUNTS = ["NL", "DE", "US", "AU", "SG", "JP"];
@@ -1087,7 +1091,8 @@ class Pool {
            OR COALESCE(h.last_active_at, 0) <= ${literal(Date.now() - MOVE_AFTER_NO_USE_MS)})))
          AND NOT EXISTS(SELECT 1 FROM hosted_server_archives a WHERE a.server_id = h.server_id
            AND a.deleted_at IS NULL AND a.restored_at IS NULL AND a.plan_ended_at IS NOT h.move_started_at)
-       ORDER BY COALESCE(h.move_started_at, h.updated_at)`,
+       ORDER BY h.move_started_at IS NULL, h.move_started_at, h.move_requested_at IS NULL, h.move_requested_at,
+         h.updated_at`,
       planMoveRowSchema.omit({ email: true }).extend({ owner_user_id: z.string() }),
     );
     return this.#withEmails(rows);
@@ -1369,16 +1374,97 @@ class Pool {
 
   async moves(serverId?: string) {
     let failed = 0;
-    for (const row of this.#planMoves(serverId)) {
-      try {
-        await this.#moveAndReport(row);
-      } catch (error) {
-        failed += 1;
-        logger.error(`The move of server ${row.server_id} from ${row.operator_host} failed.`, toLogValue(error));
+    if (this.#apply && serverId === undefined) {
+      failed = await this.#movesAtOnce();
+    } else {
+      for (const row of this.#planMoves(serverId)) {
+        try {
+          await this.#moveAndReport(row);
+        } catch (error) {
+          failed += 1;
+          logger.error(`The move of server ${row.server_id} from ${row.operator_host} failed.`, toLogValue(error));
+        }
       }
     }
     if (this.#hasArchiveKeys()) failed += await this.#checkMoves(serverId);
     if (failed > 0) throw new Error(`${failed} moves failed. Run moves again.`);
+  }
+
+  async #movesAtOnce() {
+    const interval = Number(this.#environment.POOL_MOVES_INTERVAL_MS) || MOVE_QUEUE_INTERVAL_MS;
+    const active = new Map<string, { move: Promise<void>; urgent: boolean; startedAt: number }>();
+    const ended = new Map<string, number>();
+    let failed = 0;
+    while (true) {
+      const firstTryRuns = [...active.keys()].some((id) => !ended.has(id));
+      const mayStart = (id: string) => {
+        const last = ended.get(id);
+        return !active.has(id) && (last === undefined || (firstTryRuns && last <= Date.now() - interval));
+      };
+      for (const row of this.#moveQueue(active.size > 0)) {
+        const urgent = row.move_started_at !== null || row.move_requested_at !== null;
+        const urgentTakesMachine = [...active.values()].some(
+          (other) => other.urgent && other.startedAt > Date.now() - interval,
+        );
+        if (!mayStart(row.server_id) || active.size >= (urgent ? MOVES_AT_ONCE : MOVES_AT_ONCE - 1)) continue;
+        if (!urgent && urgentTakesMachine) continue;
+        const move = this.#moveInChild(row).then((succeeded) => {
+          active.delete(row.server_id);
+          ended.set(row.server_id, Date.now());
+          if (!succeeded) failed += 1;
+        });
+        active.set(row.server_id, { move, urgent, startedAt: Date.now() });
+      }
+      if (active.size === 0) return failed;
+      const moves = [...active.values()].map(({ move }) => move);
+      await Promise.race([...moves, delay(interval, undefined, { ref: false })]);
+    }
+  }
+
+  #moveQueue(movesRun: boolean) {
+    try {
+      return this.#planMoves();
+    } catch (error) {
+      if (!movesRun) throw error;
+      logger.warn("The queue of the moves is not known now. The moves that run continue.", toLogValue(error));
+      return [];
+    }
+  }
+
+  async #moveInChild(row: PlanMoveRow) {
+    const name = row.server_id.slice(0, 8);
+    const [, script = "", ...args] = process.argv;
+    const child = spawn(process.execPath, [...process.execArgv, script, ...args, `--server=${row.server_id}`], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    createInterface({ input: child.stdout }).on("line", (line) => process.stdout.write(`${name} ${line}\n`));
+    createInterface({ input: child.stderr }).on("line", (line) => process.stderr.write(`${name} ${line}\n`));
+    child.once("exit", () => {
+      setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }, OUTPUT_AFTER_EXIT_MS).unref();
+    });
+    const end = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done) => {
+      child.once("error", (error) => {
+        logger.error(`The move of server ${row.server_id} did not start.`, toLogValue(error));
+        done({ code: 1, signal: null });
+      });
+      child.once("close", (code, signal) => done({ code, signal }));
+    });
+    if (end.signal !== null) {
+      logger.error(`The signal ${end.signal} stopped the move of server ${row.server_id}.`);
+      await this.#alert(
+        [
+          `🔴 **Move crashed** · ${row.plan} server · ${row.email === null ? "unknown account" : alertCode(row.email)}`,
+          name,
+          `${row.product} → ${PRODUCT_OF_PLAN[row.plan]}`,
+          `signal ${end.signal} stopped its move · the server can be offline · examine ${row.operator_host} now`,
+        ].join(" · "),
+        BACKEND_TEAM_ROLE_ID,
+      );
+    }
+    return end.code === 0;
   }
 
   async #prepareFreeLeaseweb() {
@@ -1725,8 +1811,8 @@ exit "$started"`,
     const file = join(folder, MOVE_ALERTS_FILE);
     const key = `${row.server_id} ${kind}`;
     const now = Date.now();
-    const sent = Object.entries(readMoveAlerts(file)).filter(([, at]) => at > now - MOVE_ALERT_REPEAT_MS);
-    if (sent.some(([name]) => name === key)) return;
+    const sent = () => Object.entries(readMoveAlerts(file)).filter(([, at]) => at > now - MOVE_ALERT_REPEAT_MS);
+    if (sent().some(([name]) => name === key)) return;
     const delivered = await this.#alert(
       [
         `${title} · ${row.plan} server · ${row.email === null ? "unknown account" : alertCode(row.email)}`,
@@ -1739,7 +1825,9 @@ exit "$started"`,
     if (!delivered) return;
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
-      writeFileSync(file, JSON.stringify(Object.fromEntries([...sent, [key, now]])), { mode: 0o600 });
+      const next = `${file}.${process.pid}`;
+      writeFileSync(next, JSON.stringify(Object.fromEntries([...sent(), [key, now]])), { mode: 0o600 });
+      renameSync(next, file);
     } catch (error) {
       logger.warn("The time of the alert is not saved, so the next run sends it again.", toLogValue(error));
     }
@@ -1952,8 +2040,12 @@ exit "$started"`,
     if (!prepared) {
       release();
       logger.warn(`No ready ${product} can take server ${row.server_id} now. It moves at a later run.`);
+      if (refusals.length === 0) {
+        await this.#alertMoveWaits(row, `no ready ${product} in the pool`);
+        return;
+      }
       await this.#alertMoveWaits(row, `no ready ${product} can take the server`, [
-        `${candidates.length} ready ${product}, but the move can use none of them`,
+        `${refusals.length} ready ${product}, but the move can use none of them`,
         ...refusals.slice(0, MOVE_ALERT_REFUSALS),
         ...(refusals.length > MOVE_ALERT_REFUSALS ? [`${refusals.length - MOVE_ALERT_REFUSALS} more`] : []),
       ]);
@@ -2245,7 +2337,10 @@ nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice 
       try {
         target = withServerHostKey(await this.#freeMachine(id, product), serverId);
         if (!target.address) throw new Error(`${id} has no public IPv4 address.`);
-        this.#withdrawOffer(id);
+        if (!this.#takeOffer(id)) {
+          logger.info(`Another move or a new server got ${id} first.`);
+          continue;
+        }
         this.#forgetHostKeys(target);
       } catch (error) {
         logger.warn(`${id} is not usable for the move.`, toLogValue(error));
@@ -2857,6 +2952,15 @@ ${compress ? INSTALL_ZSTD : ""}
         z.object({ host_id: z.string() }),
       ).length > 0
     );
+  }
+
+  #takeOffer(id: string) {
+    const host = literal(id, HOST_ID_PATTERN);
+    const changes = this.#write(
+      `UPDATE operator_hosts SET assign_token_hash = NULL, seen_at = NULL, prepare_requested_at = NULL
+       WHERE host_id = ${host} AND assign_token_hash IS NOT NULL AND NOT EXISTS(${hostAssignments(host)})`,
+    );
+    return changes === 1;
   }
 
   #withdrawOffer(id: string) {
