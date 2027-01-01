@@ -4009,6 +4009,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       showModels(++modelsRequest, list);
     },
   );
+  function openAgentOrThread(id: string, tabId?: string): void {
+    if (tabId !== undefined && !isStudioAgent(id)) agentThreads()?.tabs.open(id, tabId);
+    setMobilePane("conversation");
+    void select(id);
+  }
   function select(id: string) {
     if (openStudioProject(id)) return Promise.resolve();
     userOpensChat("agent", id);
@@ -5680,6 +5685,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         setMobilePane("conversation");
                         void select(task.agentId);
                       }}
+                      onSelectAgent={openAgentOrThread}
                       sendShortcut={deviceSendShortcut()}
                     />
                   </LatePage>
@@ -5985,11 +5991,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   threadApprovals={view.approvals()}
                   threadApprovalsComplete={view.approvalsComplete()}
                   browserTakeover={browserTakeover()}
-                  onSelectAgent={(id, tabId) => {
-                    if (tabId !== undefined && !isStudioAgent(id)) agentThreads()?.tabs.open(id, tabId);
-                    setMobilePane("conversation");
-                    void select(id);
-                  }}
+                  onSelectAgent={openAgentOrThread}
                   agentWaits={agentWaits()}
                   teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}

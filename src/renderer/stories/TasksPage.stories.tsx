@@ -214,6 +214,7 @@ function TasksPageStory(props: {
             onRespondApproval={fn(async () => true)}
             waitsForAnswer={props.waitsForAnswer}
             onOpenInChat={fn()}
+            onSelectAgent={fn()}
           />
         </div>
       </ConversationControllerProvider>

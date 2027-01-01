@@ -60,6 +60,7 @@ function ThreadSteps(props: ThreadStepsArgs) {
         onDraftChange={noAction}
         onSend={async () => true}
         onStop={noAction}
+        onSelectAgent={noAction}
         onOpenLink={noAction}
         onPreview={noAction}
         onAttachmentAction={noAction}

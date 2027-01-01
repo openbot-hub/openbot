@@ -104,6 +104,7 @@ export function TasksPanel(props: TasksPanelProps) {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);
       }}
+      onSelectAgent={selectAgent}
       sendShortcut={deviceSendShortcut(platform.appInfo()?.platform)}
       responseStyle={responseStyle()}
       turnStepLines={turnStepLines()}

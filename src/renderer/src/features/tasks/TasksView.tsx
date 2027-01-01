@@ -127,6 +127,7 @@ interface TasksViewProps {
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
   compactingThread?: ((threadId: string) => boolean) | undefined;
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
+  onSelectAgent: (agentId: string, tabId?: string) => void;
   sendShortcut?: SendShortcut | undefined;
   ownChatColor?: AvatarColor | undefined;
   responseStyle?: ResponseStyle | undefined;
@@ -830,7 +831,7 @@ export function TasksView(props: TasksViewProps) {
     );
     const questionCard = createThreadQuestionCard({
       agents: () => props.agents,
-      onSelectAgent: () => undefined,
+      onSelectAgent: (agentId) => props.onSelectAgent(agentId),
       onOpenLink: (url) => props.onOpenLink(url),
     });
     const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages(), hosted()?.activeTurnId));
@@ -932,6 +933,7 @@ export function TasksView(props: TasksViewProps) {
               agents={props.agents}
               namedAgents={props.namedAgents}
               canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
+              onSelectAgent={props.onSelectAgent}
               messages={shownMessages()}
               draft={textOf(taskId)}
               draftAttachments={filesOf(taskId)}
