@@ -5,6 +5,7 @@ import { type Cause, Effect } from "effect";
 import type { ImapFlow, ImapFlowOptions, MailboxObject } from "imapflow";
 import type { StoredEmailAccount } from "./email-account-store";
 import {
+  CONNECTION_FAILURES,
   emailError,
   imapReplyLogger,
   logConnectionFailure,
@@ -75,13 +76,23 @@ function imapOptions(
   };
 }
 
+function mailToken(tokens: MailTokens, context: MailFailureContext): Effect.Effect<string, EmailError> {
+  return Effect.tapError(tokens.mail, ({ code }) =>
+    Effect.sync(() => {
+      if (CONNECTION_FAILURES.has(code))
+        logConnectionFailure(code, context, new Error("No access token from Microsoft"));
+    }),
+  );
+}
+
 export const connectImap = Effect.fn("EmailImap.connect")(function* (
   access: MailAccess,
   watcher: boolean,
   throttle?: EmailThrottle,
 ) {
   const context = failureContext(access.account, throttle);
-  const auth = "tokens" in access ? { accessToken: yield* access.tokens.mail } : { pass: access.password };
+  const auth =
+    "tokens" in access ? { accessToken: yield* mailToken(access.tokens, context) } : { pass: access.password };
   const { ImapFlow } = yield* Effect.tryPromise({
     try: () => import("imapflow"),
     catch: (cause) => mailFailure(cause, context),

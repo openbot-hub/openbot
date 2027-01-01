@@ -55,7 +55,7 @@ export interface MailFailureContext {
   throttled?: (hintMs: number) => void;
 }
 
-const CONNECTION_FAILURES: ReadonlySet<EmailErrorCode> = new Set(["network", "tls", "timeout"]);
+export const CONNECTION_FAILURES: ReadonlySet<EmailErrorCode> = new Set(["network", "tls", "timeout"]);
 
 const NETWORK_CODES = new Set([
   "ENOTFOUND",
@@ -300,7 +300,8 @@ export function logConnectionFailure(
   const now = Date.now();
   if (now - (connectionLoggedAt.get(key) ?? Number.NEGATIVE_INFINITY) < CONNECTION_LOG_PAUSE_MS) return;
   connectionLoggedAt.set(key, now);
-  const [record] = causeChain(cause);
+  const chain = causeChain(cause);
+  const record = chain.find((entry) => entry.code) ?? chain[0];
   logger.warn("mail connection failed", {
     accountId,
     kind: code,
