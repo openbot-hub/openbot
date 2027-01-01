@@ -174,7 +174,7 @@ const cleanupProcessToollessDirectory = () => {
   processToollessDirectory = null;
 };
 
-export const ensureStableToollessDirectory = () =>
+const ensureStableToollessDirectory = () =>
   profileIo(async () => {
     const existingPromise = processToollessDirectory;
     if (existingPromise) {

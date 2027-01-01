@@ -4876,6 +4876,7 @@ export class BrowserHost {
           timeoutMs: args.timeoutMs ?? BROWSER_SCRIPT_DEFAULT_TIMEOUT_MS,
           maxSteps: BROWSER_SCRIPT_MAX_STEPS,
           onSleep: () => {
+            didMutate = true;
             latestSnapshot = undefined;
           },
           runStep: (step) => {
@@ -4923,9 +4924,11 @@ export class BrowserHost {
           run.status !== "dialog";
         const heldByUser = wantsFinalSnapshot && this.#userControlTabIds.has(tabId);
         if (heldByUser) result = { ...run, status: "user_control", error: BROWSER_SCRIPT_USER_CONTROL_ERROR };
+        const boundedValue = boundedScriptValue(result.value);
         const returnedSnapshot =
           latestSnapshot !== undefined &&
           run.status === "completed" &&
+          boundedValue.valueCut === undefined &&
           isDynamicRecord(run.value) &&
           run.value.tabId === tabId &&
           run.value.revision === latestSnapshot.revision &&
@@ -4933,6 +4936,7 @@ export class BrowserHost {
         const skipDefaultFinalSnapshot =
           args.finalSnapshot === undefined &&
           run.status === "completed" &&
+          boundedValue.valueCut === undefined &&
           (returnedSnapshot || (run.steps > 0 && !didMutate && run.value !== undefined));
         let snapshot: BrowserSnapshot | undefined;
         let snapshotError: string | undefined;
@@ -4956,7 +4960,7 @@ export class BrowserHost {
             ...snapshotTextResult(this.#snapshotReader(params), {
               tabId,
               ...result,
-              ...boundedScriptValue(result.value),
+              ...boundedValue,
               ...(result.error === undefined ? {} : { error: redactText(result.error) }),
               ...(snapshotError === undefined ? {} : { snapshotError }),
               ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),

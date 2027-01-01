@@ -21,7 +21,7 @@ export interface SnapshotReader {
 
 interface ElementBodyOptions {
   mainUrl?: string;
-  hoistedFrames?: Readonly<Record<string, string>>;
+  hoistedFrames?: Readonly<Record<string, string>> | undefined;
   maxNameChars?: number;
   maxValueChars?: number;
   maxDescriptionChars?: number;

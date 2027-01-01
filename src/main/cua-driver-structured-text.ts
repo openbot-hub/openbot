@@ -517,33 +517,8 @@ function compactCopyArray(items: readonly unknown[], texts: readonly string[]): 
   });
 }
 
-function compactRunStepRecord(step: DynamicRecord, texts: readonly string[]): DynamicRecord {
-  const compacted = compactCopy(step, texts, false);
-  if (compacted.ok !== true) return compacted;
-  const fields: Array<[string, unknown]> = [];
-  for (const [key, value] of Object.entries(compacted)) {
-    if (
-      (key === "message" || key === "tool") &&
-      typeof value === "string" &&
-      value.length >= REPEATED_TEXT_MIN_CHARS &&
-      isInTexts(value, texts)
-    )
-      continue;
-    fields.push([key, value]);
-  }
-  return Object.fromEntries(fields);
-}
-
 function compactRunSteps(steps: readonly unknown[], texts: readonly string[]): readonly unknown[] | null {
-  const compacted = steps.map((step) =>
-    isDynamicRecord(step)
-      ? compactRunStepRecord(step, texts)
-      : isRepeatedText(step, texts)
-        ? "[see above]"
-        : Array.isArray(step)
-          ? compactCopyArray(step, texts)
-          : step,
-  );
+  const compacted = compactCopyArray(steps, texts);
   const summarized = texts.some((text) => /\bsteps?\b|\bok\b/u.test(text));
   if (
     summarized &&

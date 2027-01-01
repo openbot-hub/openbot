@@ -360,7 +360,8 @@ export function sideSessionUsageObserver(
     | "meet-reply"
     | "screen-assistant"
     | "channel-routing"
-    | "channel-summary",
+    | "channel-summary"
+    | "side-question",
   usage: AgentUsage,
   agentId: string,
   provider: ProviderSession["provider"],
