@@ -90,6 +90,8 @@ export const messages = {
   "marketplace.app.connect": "Hubungkan",
   "marketplace.app.reconnect": "Hubungkan kembali",
   "marketplace.app.connectNamed": "Hubungkan {name}",
+  "marketplace.app.showCode": "Tampilkan kode",
+  "marketplace.app.showCodeNamed": "Tampilkan kode untuk {name}",
   "marketplace.app.reconnectNamed": "Hubungkan kembali {name}",
   "marketplace.app.addAgent": "Tambah agen",
   "marketplace.app.addAgentNamed": "Tambah agen untuk {name}",

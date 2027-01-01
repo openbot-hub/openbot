@@ -105,6 +105,8 @@ export const messages = {
   "marketplace.app.connect": "Ulash",
   "marketplace.app.reconnect": "Qayta ulash",
   "marketplace.app.connectNamed": "{name} ni ulash",
+  "marketplace.app.showCode": "Kodni koʻrsatish",
+  "marketplace.app.showCodeNamed": "{name} uchun kodni koʻrsatish",
   "marketplace.app.reconnectNamed": "{name} ni qayta ulash",
   "marketplace.app.addAgent": "Agent qoʻshish",
   "marketplace.app.addAgentNamed": "{name} uchun agent qoʻshish",

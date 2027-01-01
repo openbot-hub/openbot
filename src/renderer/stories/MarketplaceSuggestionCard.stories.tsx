@@ -46,7 +46,10 @@ const meta = {
   },
   argTypes: {
     kind: { control: "inline-radio", options: ["app", "skill"] },
-    state: { control: "select", options: ["available", "busy", "connected", "attention", "agent", "unavailable"] },
+    state: {
+      control: "select",
+      options: ["available", "busy", "code", "connected", "attention", "agent", "unavailable"],
+    },
   },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof MarketplaceSuggestionCard>;
@@ -57,6 +60,8 @@ type Story = StoryObj<typeof meta>;
 export const Available: Story = {};
 
 export const Connecting: Story = { args: { state: "busy" } };
+
+export const ShowCode: Story = { args: { name: "GitHub", state: "code" } };
 
 export const Connected: Story = { args: { state: "connected" } };
 

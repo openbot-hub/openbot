@@ -90,6 +90,8 @@ export const messages = {
   "marketplace.app.connect": "Conectar",
   "marketplace.app.reconnect": "Reconectar",
   "marketplace.app.connectNamed": "Conectar {name}",
+  "marketplace.app.showCode": "Mostrar código",
+  "marketplace.app.showCodeNamed": "Mostrar código para {name}",
   "marketplace.app.reconnectNamed": "Volver a conectar {name}",
   "marketplace.app.addAgent": "Añadir agente",
   "marketplace.app.addAgentNamed": "Añadir agente para {name}",

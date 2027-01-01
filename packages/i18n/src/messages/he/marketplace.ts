@@ -111,6 +111,8 @@ export const messages = {
   "marketplace.app.connect": "חיבור",
   "marketplace.app.reconnect": "חיבור מחדש",
   "marketplace.app.connectNamed": "חיבור {name}",
+  "marketplace.app.showCode": "הצגת הקוד",
+  "marketplace.app.showCodeNamed": "הצגת הקוד עבור {name}",
   "marketplace.app.reconnectNamed": "חיבור מחדש של {name}",
   "marketplace.app.addAgent": "הוספת סוכן",
   "marketplace.app.addAgentNamed": "הוספת סוכן ל-{name}",

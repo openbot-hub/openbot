@@ -77,6 +77,8 @@ export const messages = {
   "marketplace.app.connect": "연결",
   "marketplace.app.reconnect": "다시 연결",
   "marketplace.app.connectNamed": "{name} 연결",
+  "marketplace.app.showCode": "코드 표시",
+  "marketplace.app.showCodeNamed": "{name}용 코드 표시",
   "marketplace.app.reconnectNamed": "{name} 다시 연결",
   "marketplace.app.addAgent": "에이전트 추가",
   "marketplace.app.addAgentNamed": "{name} 에이전트 추가",

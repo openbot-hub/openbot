@@ -9,7 +9,14 @@ export type MarketplaceSuggestionKind = "app" | "skill";
 
 export type MarketplaceSuggestionSkillAction = "install" | "save" | "update";
 
-export type MarketplaceSuggestionState = "available" | "busy" | "connected" | "attention" | "agent" | "unavailable";
+export type MarketplaceSuggestionState =
+  | "available"
+  | "busy"
+  | "code"
+  | "connected"
+  | "attention"
+  | "agent"
+  | "unavailable";
 
 export interface MarketplaceSuggestionCardProps {
   kind: MarketplaceSuggestionKind;
@@ -147,6 +154,7 @@ function suggestionTitle(t: ReturnType<typeof useText>["t"], props: MarketplaceS
     return t("chat.suggestion.installNamed", name);
   }
   if (props.state === "agent") return t("marketplace.app.addAgentNamed", name);
+  if (props.state === "code") return t("marketplace.app.showCodeNamed", name);
   return props.state === "attention"
     ? t("marketplace.app.reconnectNamed", name)
     : t("marketplace.app.connectNamed", name);
@@ -157,7 +165,8 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
   const app = () => props.kind === "app";
   const done = () => props.state === "connected";
   const busy = () => props.state === "busy";
-  const startable = () => props.state === "available" || props.state === "attention" || props.state === "agent";
+  const startable = () =>
+    props.state === "available" || props.state === "attention" || props.state === "agent" || props.state === "code";
   const skillAction = () => props.skillAction ?? "install";
   const label = () => {
     if (done()) return undefined;
@@ -171,6 +180,7 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
       return t("chat.suggestion.install");
     }
     if (props.state === "agent") return t("marketplace.app.addAgent");
+    if (props.state === "code") return t("marketplace.app.showCode");
     return props.state === "attention" ? t("marketplace.app.reconnect") : t("marketplace.app.connect");
   };
   const [widths, setWidths] = createStore({ start: 0, done: 0 });

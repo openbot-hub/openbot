@@ -113,7 +113,7 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
         state={state()}
         unavailableText={unavailableText()}
         dismissed={marketplaceSuggestionDismissed(props.messageId)}
-        onConnect={props.onOpenMarketplaceApp ? () => open(true) : undefined}
+        onConnect={props.onOpenMarketplaceApp ? () => open(state() !== "code") : undefined}
         onOpenDetails={props.onOpenMarketplaceApp && state() !== "unavailable" ? () => open(false) : undefined}
         onDismiss={() => dismissMarketplaceSuggestion(props.messageId, true)}
         onRestore={() => dismissMarketplaceSuggestion(props.messageId, false)}

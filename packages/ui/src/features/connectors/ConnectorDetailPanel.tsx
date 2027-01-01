@@ -211,6 +211,10 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
   }
 }
 
+export function connectorShowsCode(detail: ConnectorDetail): boolean {
+  return detail.id === "github" && detail.props.status.state === "pending" && detail.props.status.userCode !== null;
+}
+
 export function connectorNeedsAgent(detail: ConnectorDetail): boolean {
   switch (detail.id) {
     case "slack":

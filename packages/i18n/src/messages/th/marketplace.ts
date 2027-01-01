@@ -90,6 +90,8 @@ export const messages = {
   "marketplace.app.connect": "เชื่อมต่อ",
   "marketplace.app.reconnect": "เชื่อมต่อใหม่",
   "marketplace.app.connectNamed": "เชื่อมต่อ {name}",
+  "marketplace.app.showCode": "แสดงโค้ด",
+  "marketplace.app.showCodeNamed": "แสดงโค้ดสำหรับ {name}",
   "marketplace.app.reconnectNamed": "เชื่อมต่อ {name} ใหม่",
   "marketplace.app.addAgent": "เพิ่มเอเจนต์",
   "marketplace.app.addAgentNamed": "เพิ่มเอเจนต์สำหรับ {name}",

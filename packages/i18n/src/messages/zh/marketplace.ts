@@ -86,6 +86,8 @@ export const messages = {
   "marketplace.app.connect": "接入",
   "marketplace.app.reconnect": "重新接入",
   "marketplace.app.connectNamed": "接入 {name}",
+  "marketplace.app.showCode": "显示验证码",
+  "marketplace.app.showCodeNamed": "显示 {name} 的验证码",
   "marketplace.app.reconnectNamed": "重新接入 {name}",
   "marketplace.app.addAgent": "添加助手",
   "marketplace.app.addAgentNamed": "为 {name} 添加助手",

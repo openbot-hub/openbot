@@ -36,7 +36,7 @@ import {
   UserAvatar,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import { GitHubTile } from "./brand-marks";
 import {
@@ -121,7 +121,9 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
   createEffect(
     () => props.status.state,
     (state) => {
-      if (state === "pending") setConnectOpen(true);
+      if (state !== "pending") return;
+      setKnownAccounts(untrack(accounts));
+      setConnectOpen(true);
     },
   );
   const header = () => GITHUB_STATUS[props.status.state];
@@ -500,6 +502,21 @@ function ConnectDialog(
     () => props.status.state,
     (state) => {
       if (state === "pending") setSignInStarted(true);
+    },
+  );
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) return;
+      const closeOnEscape = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+        if (event.target instanceof Element && event.target.closest("[role=dialog]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onClose();
+      };
+      document.addEventListener("keydown", closeOnEscape, true);
+      return () => document.removeEventListener("keydown", closeOnEscape, true);
     },
   );
   const adding = () => (props.knownAccounts?.length ?? 0) > 0;

@@ -131,6 +131,8 @@ export const messages = {
   "marketplace.app.connect": "Připojit",
   "marketplace.app.reconnect": "Znovu připojit",
   "marketplace.app.connectNamed": "Připojit {name}",
+  "marketplace.app.showCode": "Zobrazit kód",
+  "marketplace.app.showCodeNamed": "Zobrazit kód pro {name}",
   "marketplace.app.reconnectNamed": "Znovu připojit {name}",
   "marketplace.app.addAgent": "Přidat agenta",
   "marketplace.app.addAgentNamed": "Přidat agenta pro {name}",

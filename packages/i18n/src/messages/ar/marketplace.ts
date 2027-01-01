@@ -118,6 +118,8 @@ export const messages = {
   "marketplace.app.connect": "ربط",
   "marketplace.app.reconnect": "إعادة الربط",
   "marketplace.app.connectNamed": "ربط {name}",
+  "marketplace.app.showCode": "عرض الرمز",
+  "marketplace.app.showCodeNamed": "عرض الرمز لـ {name}",
   "marketplace.app.reconnectNamed": "إعادة ربط {name}",
   "marketplace.app.addAgent": "إضافة وكيل",
   "marketplace.app.addAgentNamed": "إضافة وكيل لـ {name}",

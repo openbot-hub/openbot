@@ -1,6 +1,7 @@
 import { Button, Plus, TriangleAlert } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
+import { connectorShowsCode } from "../connectors/ConnectorDetailPanel";
 import { AppLogo, Done } from "./MarketplaceParts";
 import { customServerOff, customServerStatus, type MarketplaceApp, pluginNeedsMac } from "./marketplace-model";
 import { connectorOpensSetup, type MarketplaceScope, openAppSetup } from "./marketplace-view";
@@ -26,7 +27,13 @@ export function AppAction(props: {
     const app = props.app;
     return app.kind === "plugin" ? app.plugin.apps.find((entry) => app.connections[entry.id]?.signInNeeded) : undefined;
   };
+  const showsCode = () => {
+    const connector = props.app.kind === "connector" ? model().connector(props.app.connector) : undefined;
+    return connector !== undefined && connectorShowsCode(connector.detail);
+  };
+  const connecting = () => props.app.status === "connecting" && !showsCode();
   const label = () => {
+    if (showsCode()) return t("marketplace.app.showCodeNamed", { name: props.app.name });
     const app = refused();
     if (app) return t("marketplace.app.signInTitle", { name: app.name });
     return attention()
@@ -34,6 +41,7 @@ export function AppAction(props: {
       : t("marketplace.app.connectNamed", { name: props.app.name });
   };
   const shortLabel = () => {
+    if (showsCode()) return t("marketplace.app.showCode");
     if (refused()) return t("provider.account.signInAgain");
     return attention() ? t("marketplace.app.reconnect") : t("marketplace.app.connect");
   };
@@ -93,7 +101,7 @@ export function AppAction(props: {
           size={props.size}
           class={list() ? "marketplace-app-action" : undefined}
           data-status={props.app.status}
-          loading={model().appBusy(props.app.id) || props.app.status === "connecting" || checking()}
+          loading={model().appBusy(props.app.id) || connecting() || checking()}
           aria-label={label()}
           onClick={connect}
         >
