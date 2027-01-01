@@ -1725,22 +1725,25 @@ export class ProviderAccounts {
     if (!mayRead(client)) return true;
     if (!models?.length) return false;
     this.#modelsListedAt.set(accountId, Date.now());
+    if (!isDeepStrictEqual(this.#models.get(accountId), models)) {
+      this.#checkedModels.set(accountId, models);
+      this.#modelsRevision += 1;
+      this.#models.set(accountId, models);
+      this.#host.changed(provider);
+    }
+    if (!this.#waitsForSavedList.has(accountId)) return true;
     const refresh = client.savedModelsRefresh?.();
-    if (!refresh) this.#waitsForSavedList.delete(accountId);
-    else
+    if (refresh)
       yield* refresh.pipe(
-        Effect.tap((refreshed) =>
-          Effect.sync(() => {
-            if (refreshed && mayRead(client)) this.#waitsForSavedList.delete(accountId);
-          }),
+        Effect.flatMap((refreshed) =>
+          refreshed ? this.readAgentModels(provider, accountId, client) : Effect.succeed(false),
         ),
         Effect.forkIn(this.#host.scope()),
       );
-    if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
-    this.#checkedModels.set(accountId, models);
-    this.#modelsRevision += 1;
-    this.#models.set(accountId, models);
-    this.#host.changed(provider);
+    else {
+      this.#waitsForSavedList.delete(accountId);
+      yield* this.#host.modelsListed(provider, accountId);
+    }
     return true;
   });
 

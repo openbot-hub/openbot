@@ -2130,6 +2130,27 @@ async function oldSavedModelList() {
     Date.now = realNow;
     await service.close();
 
+    saveModelList(older);
+    saveModelList(older, addedHome);
+    refreshTo(null);
+    service = await open("saved-list");
+    await runCauseEffect(service.agents.initialize());
+    await service.send(other, "SAVED-HELD");
+    await pause(11_500);
+    pass("An added account keeps its agent after a failed refresh", models()[1] === accountModel, models());
+    writeFileSync(
+      servedFile,
+      JSON.stringify({
+        answer: { account },
+        refresh: { afterMs: 400, addedAfterMs: 400, models: servedModels(older), added: servedModels(older) },
+      }),
+    );
+    Date.now = () => realNow() + 11 * 60_000;
+    await waitFor("the added agent to leave its removed model", () => models()[1] === OLDER_OPUS).catch(() => {});
+    pass("The agent of an added account then leaves a removed model", models()[1] === OLDER_OPUS, models());
+    Date.now = realNow;
+    await service.close();
+
     saveModelList([OPUS, SONNET, HAIKU]);
     refreshTo(null, 400, FIRST_PARTY_ACCOUNT);
     service = await open("saved-list");
