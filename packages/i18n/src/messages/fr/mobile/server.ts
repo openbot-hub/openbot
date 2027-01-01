@@ -1319,6 +1319,8 @@ export const messages = {
     "C’est le dernier numéro : le WhatsApp Orchestrator et ses conversations sont supprimés d’OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Rester associé",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un numéro peut autoriser jusqu’à {count} contacts et groupes.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Ce numéro est en pause. Pour ajouter un groupe, activez d’abord « {setting} ».",
   "mobile.server.connectors.whatsapp.senderGroup": "Groupe",
   "mobile.server.connectors.whatsapp.removeSender": "Retirer",
   "mobile.server.connectors.whatsapp.addContact": "Ajouter un contact",
@@ -1760,6 +1762,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Aucun fournisseur n’a encore indiqué ses limites.",
   "mobile.server.planLimits.notReported": "Aucune donnée d’utilisation",
   "mobile.server.planLimits.readFailed": "Impossible de lire l’utilisation",
+  "mobile.server.planLimits.verifyAccount": "Google doit vérifier ce compte. Vérifiez-le dans un navigateur.",
   "mobile.server.planLimits.sameAccount": "Même compte que {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "D’autres personnes peuvent ouvrir cette discussion, certains comptes ne sont donc pas affichés ici. « Limites du forfait », au-dessus de la liste des agents, montre tous les comptes que vous pouvez voir.",

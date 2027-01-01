@@ -5,6 +5,8 @@ import {
   type BrowserProfileSummary,
   type BrowserProxyComputer,
   type BrowserProxySummary,
+  type BrowserServerComputer,
+  type BrowserServerComputerState,
   type ClientAgentModelOption,
   type ClientAgentSummary,
   type HostStatus,
@@ -38,6 +40,7 @@ import {
   STORY_SHARED_SITES,
 } from "../src/preview/fixtures";
 import { createMockOpenBot } from "../src/preview/mock-openbot";
+import { createMockRunners } from "../src/preview/mock-runners";
 import { MANY_AGENTS } from "./marketplace-story-support";
 import {
   ServerSettingsStory,
@@ -144,6 +147,10 @@ export const EmailSetting: Story = {
   args: { initialSection: "general", email: desktopEmailHost(STORY_LOCAL_SERVER.id) },
 };
 
+export const Sharing: Story = {
+  args: { initialSection: "sharing", runner: createMockRunners() },
+};
+
 export const ActionError: Story = {
   args: {
     loadError: "The server did not respond. Check the connection and try again.",
@@ -233,10 +240,18 @@ interface StoryComputers {
   sharing: boolean;
 }
 
+const STORY_SERVER_COMPUTER: BrowserServerComputer = {
+  memberId: "member-you",
+  name: "You",
+  online: true,
+  mine: true,
+};
+
 function storyBrowserProfiles(
   initial: readonly BrowserProfileSummary[],
   initialProxies: readonly BrowserProxySummary[] = [],
   initialComputers?: StoryComputers,
+  initialServerComputer?: BrowserServerComputerState,
 ): ServerBrowserProfilesOptions {
   const [state, setState] = createStore<{
     profiles: BrowserProfileSummary[] | undefined;
@@ -244,6 +259,7 @@ function storyBrowserProfiles(
     proxies: BrowserProxySummary[] | undefined;
     computers: BrowserProxyComputer[] | undefined;
     sharing: boolean | undefined;
+    serverComputer: BrowserServerComputerState | undefined;
   }>({
     profiles: initial.map((profile) => ({ ...profile, agentIds: [...profile.agentIds] })),
     proxies: initialProxies.map((proxy) => ({ ...proxy, profileIds: [...proxy.profileIds] })),
@@ -252,6 +268,7 @@ function storyBrowserProfiles(
       profileIds: [...computer.profileIds],
     })),
     sharing: initialComputers?.sharing,
+    serverComputer: initialServerComputer,
     sharedAgentIds: ["chief", "research", "sales", "writer", "support"].filter(
       (agentId) => !initial.some((profile) => profile.agentIds.includes(agentId)),
     ),
@@ -334,6 +351,10 @@ function storyBrowserProfiles(
           draft.computers = draft.computers?.filter((computer) => computer.id !== proxyId);
         }),
       setProfileProxy: async (profileId, proxyId) => setState((draft) => assignStoryProxy(draft, profileId, proxyId)),
+      setServerComputer: async (on) =>
+        setState((draft) => {
+          draft.serverComputer = { computer: on ? { ...STORY_SERVER_COMPUTER } : null };
+        }),
       setSharing: async (sharing, assignTo) =>
         setState((draft) => {
           draft.sharing = sharing;
@@ -426,6 +447,40 @@ export const BrowserProfilesWithComputers: Story = {
           computers: STORY_BROWSER_COMPUTERS,
           sharing: false,
         }),
+      }}
+    />
+  ),
+};
+
+export const BrowserProfilesAllAgentsOff: Story = {
+  args: { initialSection: "browser-profiles", server: STORY_REMOTE_SERVER },
+  render: (args) => (
+    <ServerSettingsStory
+      settings={{
+        ...args,
+        browserProfiles: storyBrowserProfiles(
+          STORY_BROWSER_PROFILES,
+          STORY_BROWSER_PROXIES,
+          { computers: [], sharing: false },
+          { computer: null },
+        ),
+      }}
+    />
+  ),
+};
+
+export const BrowserProfilesAllAgentsOn: Story = {
+  args: { initialSection: "browser-profiles", server: STORY_REMOTE_SERVER },
+  render: (args) => (
+    <ServerSettingsStory
+      settings={{
+        ...args,
+        browserProfiles: storyBrowserProfiles(
+          STORY_BROWSER_PROFILES,
+          STORY_BROWSER_PROXIES,
+          { computers: STORY_BROWSER_COMPUTERS, sharing: true },
+          { computer: STORY_SERVER_COMPUTER },
+        ),
       }}
     />
   ),

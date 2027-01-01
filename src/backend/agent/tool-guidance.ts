@@ -74,7 +74,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "delete_site":
       return "Use for OpenBot static hosting; never ChatGPT Sites.";
     case DELEGATE_TASK_TOOL:
-      return "Pass a self-contained task with no secrets (no chat history) and a short task title. Use role research or review for read-only work, or tools: false for pure reasoning.";
+      return "Pass a self-contained task (no secrets, no chat history) and a short title. Use role research or review only to read, also in apps; tools: false for pure reasoning.";
     case "create_agent":
     case "update_profile":
     case "update_agents":

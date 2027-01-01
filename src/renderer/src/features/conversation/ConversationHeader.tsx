@@ -5,6 +5,7 @@ import {
   type AgentReasoningEffort,
   agentNextProviderAccountId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  LOCAL_SERVER_ID,
   providerDisplayName,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -15,6 +16,8 @@ import { ThreadHeader } from "@openbot/ui/features/conversation/threads/ThreadHe
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { createChatRunner, mayChooseRunner } from "./chat-runner";
+import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { createThreadModelPicker } from "./thread-model-picker";
 
@@ -38,6 +41,8 @@ export function ConversationHeader() {
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     pendingAccountPick,
     props,
     runningTurnRuntime,
@@ -182,8 +187,21 @@ export function ConversationHeader() {
   });
   const { ownModel, shownChoice, shownEffort } = threadPicker;
   const shownPendingModel = () => (ownModel() || accountPick()?.saving ? undefined : pendingModel());
+  const chatRunner = createChatRunner(() => {
+    const { runners } = conversationRuntime(props);
+    const { agent, server } = props;
+    const taskId = viewTaskId() ?? null;
+    if (channel || !runners || !agent || taskId === DRAFT_THREAD_ID || !mayChooseRunner(server)) return undefined;
+    return {
+      calls: runners,
+      serverId: server?.id ?? LOCAL_SERVER_ID,
+      agentId: agent.id,
+      taskId,
+    };
+  });
   const pickerLabel = () => (threadModel() ? t("provider.picker.threadModel") : undefined);
   const pickerFastModeChange = () => (threadModel() ? undefined : fastModeChange());
+  const pickerCyberAccessChange = () => (threadModel() ? undefined : cyberAccessProgramChange());
   const shownForeignProvider = () => (props.agent && !ownModel() ? foreignProvider(props.agent.provider) : undefined);
   return (
     <SharedConversationHeader
@@ -212,6 +230,7 @@ export function ConversationHeader() {
         reasoningEffort: shownEffort(),
         ariaLabel: pickerLabel(),
         scope: threadPicker.scope(),
+        runner: chatRunner(),
         disabled: threadPicker.readOnly(),
         modelOptions: props.modelOptions,
         agentStatus: props.agentStatus,
@@ -234,6 +253,8 @@ export function ConversationHeader() {
         fastMode: fastMode(),
         ultrafast: ultrafast(),
         onFastModeChange: pickerFastModeChange(),
+        cyberAccessProgram: cyberAccessProgram(),
+        onCyberAccessProgramChange: pickerCyberAccessChange(),
       }}
       remoteControl={
         props.remoteDesktopEnabled !== false && props.server?.kind === "remote" && !props.server.thisComputer

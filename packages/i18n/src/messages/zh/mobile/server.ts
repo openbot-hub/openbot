@@ -1201,6 +1201,7 @@ export const messages = {
     "这是最后一个号码，因此 WhatsApp 调度助手及其对话将从 OpenBot 中删除。",
   "mobile.server.connectors.whatsapp.keep": "保持关联",
   "mobile.server.connectors.whatsapp.sendersLimit": "一个号码最多可允许 {count} 个联系人和群组。",
+  "mobile.server.connectors.whatsapp.sendersPaused": "此号码已暂停。要添加群组，请先开启“{setting}”。",
   "mobile.server.connectors.whatsapp.senderGroup": "群组",
   "mobile.server.connectors.whatsapp.removeSender": "移除",
   "mobile.server.connectors.whatsapp.addContact": "添加联系人",
@@ -1609,6 +1610,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "目前没有服务商上报额度。",
   "mobile.server.planLimits.notReported": "无用量数据",
   "mobile.server.planLimits.readFailed": "无法读取用量",
+  "mobile.server.planLimits.verifyAccount": "Google 需要验证此账号。请在浏览器中验证。",
   "mobile.server.planLimits.sameAccount": "与 {name} 是同一账户",
   "mobile.server.planLimits.accountsLeftOut":
     "其他人也可以打开此聊天，因此这里没有显示部分账户。智能体列表上方的“套餐用量上限”会显示你可以查看的所有账户。",

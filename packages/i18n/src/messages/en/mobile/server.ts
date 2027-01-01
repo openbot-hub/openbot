@@ -1523,6 +1523,8 @@ export const messages = defineMessages("mobile.server", {
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
   "mobile.server.connectors.whatsapp.sendersLimit": "A number can allow up to {count} contacts and groups.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "This number is paused. To add a group, turn on “{setting}” first.",
   "mobile.server.connectors.whatsapp.senderGroup": "Group",
   "mobile.server.connectors.whatsapp.removeSender": "Remove",
   "mobile.server.connectors.whatsapp.addContact": "Add contact",
@@ -2125,6 +2127,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.empty": "No provider has reported its limits yet.",
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
+  "mobile.server.planLimits.verifyAccount": "Google must verify this account. Verify it in a browser.",
   "mobile.server.planLimits.sameAccount": "Same account as {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Other people can open this chat, so some accounts are not shown here. Plan limits above the agent list shows each account you can see.",

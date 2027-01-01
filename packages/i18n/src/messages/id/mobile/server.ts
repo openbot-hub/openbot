@@ -1528,6 +1528,8 @@ export const messages = {
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",
   "mobile.server.connectors.whatsapp.sendersLimit": "Satu nomor dapat mengizinkan hingga {count} kontak dan grup.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Nomor ini dijeda. Untuk menambah grup, aktifkan “{setting}” dulu.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Hapus",
   "mobile.server.connectors.whatsapp.addContact": "Tambah kontak",
@@ -2143,6 +2145,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Belum ada penyedia yang melaporkan batasnya.",
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
+  "mobile.server.planLimits.verifyAccount": "Google harus memverifikasi akun ini. Lakukan verifikasi di browser.",
   "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. “Batas paket” di atas daftar agen menampilkan semua akun yang dapat Anda lihat.",

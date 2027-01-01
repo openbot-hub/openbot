@@ -532,6 +532,7 @@ async function main(): Promise<void> {
       const funnel = MOCK_DASHBOARD_ALL_CHARTS.cards.find((card) => card.id === "funnel");
       assert.ok(funnel && funnel.body.kind === "chart");
       for (const [locale, formatLocale, label] of [
+        ["cs", "cs-CZ", "Z první fáze"],
         ["de", "de-DE", "Von erster Phase"],
         ["id", "id-ID", "Dari tahap pertama"],
         ["uz", "uz-UZ", "Birinchi bosqichdan"],

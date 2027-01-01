@@ -18,6 +18,8 @@ export const GPU_CRASH_LIMIT = 6;
 export const GPU_CRASH_WINDOW_MS = 10 * 60_000;
 export const GPU_RESTART_LOOP_LIMIT = 10;
 export const GPU_RESTART_LOOP_WINDOW_MS = 60_000;
+export const GPU_CONTEXT_LOSS_LIMIT = 3;
+export const GPU_CONTEXT_LOSS_WINDOW_MS = 60_000;
 export const GPU_FAILURE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 const logger = createOpenBotLogger("linux-gpu");
@@ -112,6 +114,7 @@ function pruneWindow(timestamps: number[], now: number, windowMs: number): void 
 export function createGpuFailureTracker() {
   const crashExits: number[] = [];
   const loopExits: number[] = [];
+  const contextLosses: number[] = [];
   let fallbackPersisted = false;
   let failureSeen = false;
 
@@ -139,6 +142,10 @@ export function createGpuFailureTracker() {
         };
       }
       return { action: "recover", crashCount: crashExits.length, firstPersist: false };
+    },
+    recordContextLoss(now: number): number {
+      pruneWindow(contextLosses, now, GPU_CONTEXT_LOSS_WINDOW_MS);
+      return contextLosses.push(now);
     },
     hasFailures(): boolean {
       return failureSeen;
@@ -300,8 +307,27 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
     stop();
     clearStart();
   });
+  let crashLimitReturned = false;
+  const returnCrashLimit = () => {
+    if (crashLimitReturned) return;
+    crashLimitReturned = true;
+    returnCrashLimitUntilLastFallback();
+  };
   app.on("child-process-gone", (_, details) => {
-    if (stopping || !isUnexpectedGpuExit(details)) return;
+    if (stopping) return;
+    if (isGpuContextLoss(details)) {
+      const losses = tracker.recordContextLoss(performance.now());
+      if (losses < GPU_CONTEXT_LOSS_LIMIT || crashLimitReturned) {
+        logger.warn("The GPU process lost its context. It starts again.");
+        return;
+      }
+      returnCrashLimit();
+      logger.warn(
+        `The GPU process lost its context ${losses} times in ${GPU_CONTEXT_LOSS_WINDOW_MS / 1000} s. If it stops again, this run uses software rendering.`,
+      );
+      return;
+    }
+    if (!isUnexpectedGpuExit(details)) return;
     const countsAsCrash = isGpuFailure(details);
     const result = tracker.record(performance.now(), countsAsCrash);
     const stopped = `GPU failure: ${details.reason} (exit code ${details.exitCode}).`;
@@ -320,7 +346,7 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
     }
     if (result.action === "quit-loop") {
       stopping = true;
-      app.commandLine.removeSwitch(CRASH_LIMIT_OFF);
+      returnCrashLimit();
       logger.error(
         `${stopped} The GPU process stopped ${GPU_RESTART_LOOP_LIMIT} times in ${GPU_RESTART_LOOP_WINDOW_MS / 1000} s, so OpenBot quits.`,
       );
@@ -328,7 +354,7 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
       return;
     }
     if (result.firstPersist) {
-      app.commandLine.removeSwitch(CRASH_LIMIT_OFF);
+      returnCrashLimit();
       logger.warn(
         `${stopped} It stopped ${GPU_CRASH_LIMIT} times in ${GPU_CRASH_WINDOW_MS / 60_000} min, so OpenBot falls back to software rendering.`,
       );
@@ -336,6 +362,18 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
       logger.warn(`${stopped} Software rendering is already scheduled for the next start.`);
     }
   });
+}
+
+function returnCrashLimitUntilLastFallback(): void {
+  app.commandLine.removeSwitch(CRASH_LIMIT_OFF);
+  const keepAppOpen = (_event: unknown, { type }: Details) => {
+    if (type !== "GPU") return;
+    app.getGPUInfo("basic").catch(() => {
+      app.off("child-process-gone", keepAppOpen);
+      app.commandLine.appendSwitch(CRASH_LIMIT_OFF);
+    });
+  };
+  app.on("child-process-gone", keepAppOpen);
 }
 
 export function recordGpuCrash(
@@ -364,9 +402,13 @@ function windowPlatform(): GpuFailurePlatform {
   return usesX11Windows() ? "x11" : "wayland";
 }
 
-export function isUnexpectedGpuExit({ type, reason, exitCode }: Details): boolean {
-  if (type !== "GPU" || reason === "clean-exit") return false;
-  return !(reason === "abnormal-exit" && exitCode === GPU_EXIT_ON_CONTEXT_LOST);
+function isGpuContextLoss({ type, reason, exitCode }: Details): boolean {
+  return type === "GPU" && reason === "abnormal-exit" && exitCode === GPU_EXIT_ON_CONTEXT_LOST;
+}
+
+export function isUnexpectedGpuExit(details: Details): boolean {
+  if (details.type !== "GPU" || details.reason === "clean-exit") return false;
+  return !isGpuContextLoss(details);
 }
 
 export function isGpuFailure({ type, reason, exitCode }: Details): boolean {

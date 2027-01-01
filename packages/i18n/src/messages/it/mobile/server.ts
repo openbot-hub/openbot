@@ -1320,6 +1320,8 @@ export const messages = {
     "È l'ultimo numero, quindi il WhatsApp Orchestrator e le sue conversazioni vengono eliminati da OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Resta collegato",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un numero può autorizzare al massimo {count} contatti e gruppi.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Questo numero è in pausa. Per aggiungere un gruppo, attiva prima “{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "Gruppo",
   "mobile.server.connectors.whatsapp.removeSender": "Rimuovi",
   "mobile.server.connectors.whatsapp.addContact": "Aggiungi contatto",
@@ -1758,6 +1760,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nessun provider ha ancora indicato i suoi limiti.",
   "mobile.server.planLimits.notReported": "Nessuna lettura dell'utilizzo",
   "mobile.server.planLimits.readFailed": "Impossibile leggere l’utilizzo",
+  "mobile.server.planLimits.verifyAccount": "Google deve verificare questo account. Verificalo in un browser.",
   "mobile.server.planLimits.sameAccount": "Stesso account di {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Altre persone possono aprire questa chat, quindi alcuni account non sono mostrati qui. “Limiti del piano”, sopra l’elenco degli agenti, mostra tutti gli account che puoi vedere.",

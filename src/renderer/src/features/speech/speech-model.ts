@@ -1,7 +1,7 @@
 import {
-  cloudSpeechModel,
   isLocalSpeechModelId,
   type LocalSpeechModelId,
+  type SpeechModelId,
   type SpeechModelStatus,
 } from "@openbot/contracts/ipc";
 import { createSignal } from "solid-js";
@@ -29,8 +29,12 @@ function speechModelStatus(): SpeechModelStatus | null {
   return status();
 }
 
+export function speechModelId(): SpeechModelId | undefined {
+  return speechModelStatus()?.modelId;
+}
+
 export function activeLocalSpeechModelId(): LocalSpeechModelId | null {
-  const modelId = speechModelStatus()?.modelId;
+  const modelId = speechModelId();
   return isLocalSpeechModelId(modelId) ? modelId : null;
 }
 
@@ -54,9 +58,4 @@ export function speechModelMissing(): boolean {
 
 export function speechModelMessage(): string | null {
   return speechModelStatus()?.message ?? null;
-}
-
-export function speechModelFindsLanguage(): boolean {
-  const modelId = speechModelStatus()?.modelId;
-  return modelId !== undefined && cloudSpeechModel(modelId) !== undefined;
 }

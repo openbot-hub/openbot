@@ -4,6 +4,7 @@ import { Context, Deferred, Effect, Fiber, Option, Result } from "effect";
 import type { WebContents } from "electron";
 import type { BrowserDialog, BrowserDialogOwner, BrowserPageStatus, SnapshotReadResult } from "./browser-cdp";
 import {
+  type BrowserConnection,
   CHALLENGE_CLICK_WAIT_MS,
   CHALLENGE_POLL_MS,
   CHALLENGE_WAIT_MS,
@@ -71,6 +72,11 @@ export const BrowserDialogTurn = Context.Reference<BrowserDialogOwner | undefine
 export const BrowserSiteMemories = Context.Reference<
   { turnId: string; recall: (hostname: string) => BrowserSiteMemory[] } | undefined
 >("openbot/BrowserSiteMemories", { defaultValue: () => undefined });
+
+export const BrowserTabConnection = Context.Reference<(tab: BrowserHostTab) => BrowserConnection | null>(
+  "openbot/BrowserTabConnection",
+  { defaultValue: () => () => null },
+);
 
 export interface DialogTabResult {
   tabId: string;
@@ -224,6 +230,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
 ) {
   const heldByUser = yield* BrowserToolHold;
   const siteMemories = yield* BrowserSiteMemories;
+  const tabConnection = yield* BrowserTabConnection;
   const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
   const read = (readRevision: number) =>
     Effect.gen(function* () {
@@ -320,6 +327,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       checking,
       clickOnce,
       afterTakeover,
+      tabConnection(tab),
     );
     if (!result.challenge) tab.triedCheckOrigin = undefined;
     else if (result.challenge.answered) tab.triedCheckOrigin = origin;

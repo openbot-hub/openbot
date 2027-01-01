@@ -1,6 +1,7 @@
 import {
   DEFAULT_SPEECH_SETTINGS,
   type DraftAttachment,
+  type SpeechDefaults,
   type SpeechModelStatus,
   type VoiceModelStatus,
   type VoiceSettings,
@@ -18,6 +19,9 @@ import {
   parseGeminiLiveKey,
   parseGeminiLiveStart,
   parseGeminiLiveStop,
+  parseLayeredVoiceAsk,
+  parseLayeredVoiceStart,
+  parseLayeredVoiceStop,
   parseOptionalSpeechModelRequest,
   parseSpeechApiKey,
   parseSpeechInput,
@@ -100,6 +104,7 @@ function registerVoice(
     cancelStream: payloadHandler(parseVoiceStream, () => undefined),
     getSpeechSettings: handler(() => DEFAULT_SPEECH_SETTINGS),
     setSpeechSettings: payloadHandler(parseSpeechSettings, (settings) => settings),
+    getSpeechDefaults: handler((): SpeechDefaults => ({ modelId: "supertonic-3", recommendedModelId: "supertonic-3" })),
     getSpeechModelStatus: handler(() => SPEECH_READY),
     getSpeechModelStatuses: handler(() => [SPEECH_READY]),
     setSpeechApiKey: payloadHandler(parseSpeechApiKey, () => SPEECH_READY),
@@ -124,6 +129,9 @@ function registerVoice(
     })),
     askGeminiLive: payloadHandler(parseGeminiLiveAsk, () => undefined),
     stopGeminiLive: payloadHandler(parseGeminiLiveStop, () => undefined),
+    startLayeredVoice: payloadHandler(agentRequest(parseLayeredVoiceStart), () => ({ sessionId: "layered-1" })),
+    askLayeredVoice: payloadHandler(parseLayeredVoiceAsk, () => undefined),
+    stopLayeredVoice: payloadHandler(parseLayeredVoiceStop, () => undefined),
   });
 }
 

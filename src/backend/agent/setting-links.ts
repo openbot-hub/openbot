@@ -155,16 +155,17 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "notifications.rules": {
     title: "Notification rules",
-    place: `Desktop app: ${APP} > Notifications > What you hear about. ${WEB_PREFS} > Notifications. On the phone app: Settings > Notifications.`,
+    place: `Desktop app: ${APP} > Notifications > Notify me about. ${WEB_PREFS} > Notifications. On the phone app: Settings > Notifications.`,
     about:
-      "Synced across all devices. Choose what sends notifications (questions, approvals, sign-in requests, browser handoffs, task replies, failures, routines, channel messages, thread replies), turn on Only my agents, add per-server/agent/channel Exceptions with mute or device filters, and under Between devices choose Send to my phone only when I am away with an Away after idle time.",
-    words: "what you hear exceptions between devices away phone mute only my agents approvals channel thread rules",
+      "Synced across all devices. Under Notify me about choose all activity, only when an agent needs me, nothing, or Choose kinds (questions, approvals, sign-in requests, browser handoffs, task replies, failures, routines, channel messages, thread replies). Pause everything for 1 hour or until tomorrow, turn on Only my agents, and add per-server/agent/channel Exceptions. Under Phone and watch choose when to send there: always, after some time away from the computer, or never.",
+    words:
+      "what you hear exceptions between devices away phone watch mute pause nothing only my agents approvals channel thread rules",
   },
   "notifications.desktop": {
     title: "Desktop notifications",
     place: `Desktop app only: ${APP} > Notifications.`,
     about:
-      "Show a system notification when an agent needs attention or finishes. Also has Test notification and Open system settings.",
+      "System notifications when an agent needs attention or finishes. When they are off on this computer, Notifications shows Desktop notifications with Turn on. Also has Test notification and Open system settings.",
     words: "alerts notify popup banner test",
   },
   "notifications.preview": {
@@ -511,8 +512,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Glide model and replies",
     place: `Desktop app only (main window): ${APP} > Glide.`,
     about:
-      "Choose which AI model Glide uses on the active server (Automatic or specific model), Codex Fast mode, Speak replies aloud, and reply Text size and Text color.",
-    words: "glide model fast mode speak replies text size color",
+      "Choose which AI model Glide uses on the active server (Automatic or specific model), Codex Speed (Standard, Fast or Ultrafast), Speak replies aloud, and reply Text size and Text color.",
+    words: "glide model speed fast ultrafast mode speak replies text size color",
   },
   "wisper.enable": {
     title: "Wisper",
@@ -667,10 +668,18 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "agent.browser-profile": {
     title: "Browser profile",
-    place: `${AGENT} > Advanced. On a joined server, only the owner or an admin can change this.`,
+    place: `${AGENT} > Browser. On the phone app: Agent info > Advanced > Browser profile. On a joined server, only the owner or an admin can change this.`,
     about:
       "Which browser profile (Shared, Only this agent, or a named profile with its own sign-ins and proxy) this agent uses.",
     words: "browser cookies sign in logins profile chrome",
+  },
+  "agent.browser-computer": {
+    title: "Browse through my computer",
+    place: `${AGENT} > Browser, and Server settings > Browser profiles. Joined server only. The user turns it on in the OpenBot desktop app on the computer to use; the web and phone apps show it and can turn it off. Only the owner or an admin can change this.`,
+    about:
+      "When on, all agents on the server browse through the internet connection of the computer of the person who turned it on, while OpenBot is open there, and from the server when it is offline. It can help when a site refuses the connection of the server. A browser profile with its own proxy keeps that proxy.",
+    words:
+      "browser my computer internet connection proxy home ip address residential datacenter site blocked blocks refuses access denied captcha country region vpn",
   },
   "agent.new-chat": {
     title: "New chat",
@@ -1640,9 +1649,9 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
     title: "Browser proxy",
     section: BROWSER_PROFILES_SECTION,
-    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address (such as http://127.0.0.1:8080 or socks5://user:password@host:1080), or choose Use your computer… (desktop app on a remote server) to route that profile through a member's own computer connection. On the phone app: Server settings > Browser profiles > Add profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when asked.`,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address (such as http://127.0.0.1:8080 or socks5://user:password@host:1080), or choose Use your computer… (desktop app on a remote server) to route that profile through a member's own computer connection. On the phone app: Server settings > Browser profiles > Add profile > Proxy. Last, select that profile in the agent's settings > Browser > Browser profile (on the phone app: Agent info > Advanced > Browser profile), or move the agent with set_browser_profile when asked.`,
     about:
-      "Only the owner or an admin; a member asks them (a member shares their own computer from the desktop app). The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+      "Only the owner or an admin; a member asks them (a member shares their own computer from the desktop app). The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. To send every profile without its own proxy through a person's own computer, use the switch Browse through my computer at the top of Browser profiles or in the agent's settings > Browser (joined server, turned on in the desktop app). HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
     words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
     matchesQuery: (query) =>
       query.some((term) => PROXY_WORDS.includes(term)) ||
@@ -1658,10 +1667,11 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
     title: "Share this computer with agents",
     section: GENERAL_SECTION,
-    place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents (and Computer name when on). The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
+    place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents (when on: Approval, Use without my message and Computer name). The desktop app and that server must be version 0.90.0 or later. Use without my message needs a newer version of both, and does not show when that server is older. The web app at openbot.run/app and the phone app do not have it.`,
     about:
-      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. In Ask each time, the choice Allow this agent until you stop sharing stops the questions for that agent. To get the questions again, the user turns Share this computer with agents off and on again, or quits OpenBot on that computer and opens it again. This applies to all agents: no control does it for one agent. The server of this computer does not show it: its agents already run on this computer.",
-    words: "sharing shared let allow use connected user approval ask always undo reset revoke computer name",
+      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. Without more, an agent uses it only for a direct chat message of that member. Use without my message (No agents, Chosen agents or All agents; off by default) also lets those agents use it in routines, in channels, for other agents and for other members. Work that starts from an email, a webhook, an outside chat, a script or a connected MCP app never uses it, and no setting changes that. For work with nobody at the computer, Approval must be Full access, because Ask each time opens a question on that screen. In Ask each time, the choice Allow this agent until you stop sharing stops the questions for that agent. To get the questions again, the user turns Share this computer with agents off and on again, or quits OpenBot on that computer and opens it again. This applies to all agents: no control does it for one agent. The server of this computer does not show it: its agents already run on this computer.",
+    words:
+      "sharing shared let allow use connected user approval ask always undo reset revoke computer name without message routine channel unattended automatic",
     matchesQuery: (query) =>
       query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
       query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&

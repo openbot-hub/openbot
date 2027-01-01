@@ -86,11 +86,13 @@ import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
+import { repairSilentPage } from "./silent-page-repair";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { StartWindowState } from "./unattended-update-policy";
 import type { UpdateService } from "./update-service";
 import { followNativeFrameTheme, followWindowGlass, glassWindowOptions } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
+import { onceReadyToShow } from "./window-ready";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#0b0d0e";
 const logger = createOpenBotLogger("main-window");
@@ -400,7 +402,7 @@ export function createMainWindowController({
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
     followNativeFrameTheme(window);
 
-    window.once("ready-to-show", async () => {
+    onceReadyToShow(window, async () => {
       await earlyEntryHold?.released;
       if (window.isDestroyed()) return;
       performance.mark("openbot:window-ready");
@@ -469,6 +471,7 @@ export function createMainWindowController({
       rendererReloadTimes.push(now);
       reloadStoppedRenderer(window);
     });
+    if (!server) repairSilentPage(window, () => firstLoadPending || isQuitting());
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
     if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
@@ -588,7 +591,7 @@ export function createMainWindowController({
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
     followNativeFrameTheme(window);
-    window.once("ready-to-show", () => window.show());
+    onceReadyToShow(window, () => window.show());
     window.on("closed", options.onClosed);
     keepDockWhileWindowShows(window);
     window.webContents.on("render-process-gone", () => {

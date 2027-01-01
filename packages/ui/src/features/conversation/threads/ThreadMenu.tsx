@@ -11,6 +11,7 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { RenameThreadDialog, type ThreadRename } from "./RenameThreadDialog";
 import { ThreadArchiveMenu } from "./ThreadArchiveMenu";
 import {
   ThreadStatusBadge,
@@ -103,7 +104,12 @@ function isContextMenuKey(event: KeyboardEvent): boolean {
 }
 
 function ThreadMenuTrigger(
-  props: ThreadHeaderProps & { mode: ThreadRowMode; onActions: (clientX: number, clientY: number) => void },
+  props: ThreadHeaderProps & {
+    mode: ThreadRowMode;
+    switcherRef: (element: HTMLElement) => void;
+    onActions: (clientX: number, clientY: number) => void;
+    onStartRename: (() => void) | undefined;
+  },
 ) {
   const { t } = useText();
   const active = () => props.tabs.find((thread) => thread.id === props.activeId);
@@ -166,17 +172,23 @@ function ThreadMenuTrigger(
     >
       {(thread) => (
         <DropdownMenu.Trigger
+          ref={props.switcherRef}
           class={buttonVariants({ variant: "ghost", size: "sm", class: "agent-threads-switcher no-drag" })}
           data-attention={threadAttention(thread().status)}
           title={withHiddenBusy(thread().title)}
           aria-label={t("conversation.threads.current", { title: thread().title })}
           aria-description={switcherDescription()}
-          aria-keyshortcuts="Shift+F10"
+          aria-keyshortcuts={props.onStartRename ? "Shift+F10 F2" : "Shift+F10"}
           onContextMenu={(event: MouseEvent) => {
             event.preventDefault();
             props.onActions(event.clientX, event.clientY);
           }}
           onKeyDown={(event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+            if (event.key === "F2" && props.onStartRename) {
+              event.preventDefault();
+              props.onStartRename();
+              return;
+            }
             if (!isContextMenuKey(event)) return;
             event.preventDefault();
             const bounds = event.currentTarget.getBoundingClientRect();
@@ -211,26 +223,47 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
   const hasArchived = () => props.archived.length > 0 || props.olderArchived !== undefined;
   let archivedMenu: HTMLDivElement | undefined;
   let actionsAnchor: HTMLElement | undefined;
+  let switcher: HTMLElement | undefined;
   const [listOpen, setListOpen] = createSignal(false);
   const [actionsId, setActionsId] = createSignal("");
+  const [fromSwitcher, setFromSwitcher] = createSignal(false);
+  const [renaming, setRenaming] = createSignal<ThreadRename | null>(null);
   const [preview, setPreview] = createSignal<ReadonlySet<string> | null>(null);
   const changeListOpen = (open: boolean) => {
     setListOpen(open);
     if (!open) setPreview(null);
   };
   const openRowActions: OpenThreadActions = (id, clientX, clientY) => {
-    if (props.onArchive || props.onDelete || props.chatLinks || props.tabs.some((thread) => thread.id === id))
+    if (props.onArchive || props.onDelete || props.chatLinks || props.tabs.some((thread) => thread.id === id)) {
+      setFromSwitcher(false);
       openActions(id, clientX, clientY);
+    }
   };
   const openActions: OpenThreadActions = (id, clientX, clientY) => {
     changeListOpen(false);
     setActionsId(id);
     actionsAnchor?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
   };
+  const renameOf = (id: string) => {
+    const thread = props.tabs.find((tab) => tab.id === id);
+    const rename = props.onRename;
+    if (thread?.kind !== "side" || !rename) return undefined;
+    return () => setRenaming({ title: thread.title, save: (title) => rename(id, title) });
+  };
   return (
     <>
       <DropdownMenu.Root open={listOpen()} onOpenChange={changeListOpen} placement="bottom-start" gutter={4}>
-        <ThreadMenuTrigger {...props} onActions={(x, y) => openActions(props.activeId, x, y)} />
+        <ThreadMenuTrigger
+          {...props}
+          switcherRef={(element) => {
+            switcher = element;
+          }}
+          onActions={(x, y) => {
+            setFromSwitcher(true);
+            openActions(props.activeId, x, y);
+          }}
+          onStartRename={renameOf(props.activeId)}
+        />
         <DropdownMenu.Portal>
           <DropdownMenu.Content class="agent-threads-menu">
             <DropdownMenu.Item disabled={!props.canStartNew} onSelectAfterClose={props.onNew}>
@@ -303,10 +336,24 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
             class="agent-threads-tab-menu"
             aria-label={props.tabText?.actions ?? t("conversation.threads.actions")}
           >
-            <ThreadTabMenuItems header={props} threadId={actionsId()} />
+            <ThreadTabMenuItems
+              header={props}
+              threadId={actionsId()}
+              onRename={fromSwitcher() ? renameOf(actionsId()) : undefined}
+            />
           </ContextMenu.Content>
         </ContextMenu.Portal>
       </ContextMenu.Root>
+      <Show when={renaming()} keyed>
+        {(rename) => (
+          <RenameThreadDialog
+            rename={rename}
+            text={props.tabText}
+            opener={switcher}
+            onClose={() => setRenaming(null)}
+          />
+        )}
+      </Show>
     </>
   );
 }

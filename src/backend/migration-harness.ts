@@ -158,8 +158,16 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
     count: 2,
     values: (row) =>
       row === 0
-        ? { kind: "address", scheme: "socks5", host: "proxy.example", port: 1080, member_id: null }
-        : { kind: "computer", scheme: null, host: null, port: null, username: null, password: null },
+        ? { kind: "address", scheme: "socks5", host: "proxy.example", port: 1080, member_id: null, every_profile: 0 }
+        : {
+            kind: "computer",
+            scheme: null,
+            host: null,
+            port: null,
+            username: null,
+            password: null,
+            every_profile: 1,
+          },
   },
   workflow_nodes: { count: 2, values: () => ({ workflow_id: "workflow_id-0" }) },
   crm_sources: { count: 1, values: () => ({}) },

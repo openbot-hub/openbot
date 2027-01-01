@@ -37,8 +37,11 @@ if (!process.versions.electron) {
 
 const { app } = await import("electron");
 const {
+  configureLinuxGpu,
   confirmHealthyGpuStart,
   createGpuFailureTracker,
+  GPU_CONTEXT_LOSS_LIMIT,
+  GPU_CONTEXT_LOSS_WINDOW_MS,
   GPU_CRASH_LIMIT,
   GPU_CRASH_WINDOW_MS,
   GPU_FAILURE_TTL_MS,
@@ -259,6 +262,32 @@ try {
   assert.equal(isUnexpectedGpuExit(gpuDetails({ type: "GPU", reason: "clean-exit", exitCode: 0 })), false);
   assert.equal(isUnexpectedGpuExit(gpuDetails({ type: "Utility", reason: "killed", exitCode: 9 })), false);
   checks.push("GPU failure and unexpected-exit classification ignore context loss and clean exits");
+
+  {
+    const tracker = createGpuFailureTracker();
+    for (let index = 0; index < GPU_CONTEXT_LOSS_LIMIT * 2; index += 1) {
+      assert.ok(tracker.recordContextLoss((index * GPU_CONTEXT_LOSS_WINDOW_MS) / 2) < GPU_CONTEXT_LOSS_LIMIT);
+    }
+    assert.equal(tracker.hasFailures(), false);
+
+    checks.push("context losses spread over time stay below the limit and count as no failure");
+  }
+
+  if (process.platform === "linux") {
+    const userDataPath = join(root, "context-loss");
+    const crashLimitOff = () => app.commandLine.hasSwitch("disable-gpu-process-crash-limit");
+    const loseContext = () => {
+      app.emit("child-process-gone", {}, gpuDetails({ type: "GPU", reason: "abnormal-exit", exitCode: 34 << 8 }));
+    };
+    process.env.OPENBOT_DISABLE_GPU = "0";
+    configureLinuxGpu({ userDataPath, server: false, ownsInstance: true, movedForSoftwareRendering: false });
+    for (let index = 1; index < GPU_CONTEXT_LOSS_LIMIT; index += 1) loseContext();
+    assert.equal(crashLimitOff(), true);
+    loseContext();
+    assert.equal(crashLimitOff(), false);
+    assert.equal(existsSync(join(userDataPath, GPU_CRASH_FILE)), false);
+    checks.push("repeated context losses give the Chromium crash limit back and save no GPU crash record");
+  }
 
   {
     const dir = join(root, "ttl-and-version");

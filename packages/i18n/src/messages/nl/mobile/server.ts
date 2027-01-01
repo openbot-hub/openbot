@@ -1280,6 +1280,8 @@ export const messages = {
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.keep": "Gekoppeld houden",
   "mobile.server.connectors.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Dit nummer is gepauzeerd. Zet eerst ‘{setting}’ aan om een groep toe te voegen.",
   "mobile.server.connectors.whatsapp.senderGroup": "Groep",
   "mobile.server.connectors.whatsapp.removeSender": "Verwijderen",
   "mobile.server.connectors.whatsapp.addContact": "Contact toevoegen",
@@ -1715,6 +1717,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nog geen aanbieder heeft zijn limieten gemeld.",
   "mobile.server.planLimits.notReported": "Geen gebruiksgegevens",
   "mobile.server.planLimits.readFailed": "Gebruik niet leesbaar",
+  "mobile.server.planLimits.verifyAccount": "Google moet dit account verifiëren. Verifieer het in een browser.",
   "mobile.server.planLimits.sameAccount": "Zelfde account als {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Andere mensen kunnen deze chat openen, dus sommige accounts staan hier niet. ‘Abonnementslimieten’ boven de agentenlijst toont alle accounts die je kunt zien.",

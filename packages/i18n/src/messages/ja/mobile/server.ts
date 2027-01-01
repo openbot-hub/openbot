@@ -1271,6 +1271,8 @@ export const messages = {
     "これが最後の番号のため、WhatsApp Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.keep": "リンクを維持",
   "mobile.server.connectors.whatsapp.sendersLimit": "1 つの番号で許可できる連絡先とグループは最大 {count} 件です。",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "この番号は一時停止中です。グループを追加するには、先に「{setting}」をオンにしてください。",
   "mobile.server.connectors.whatsapp.senderGroup": "グループ",
   "mobile.server.connectors.whatsapp.removeSender": "削除",
   "mobile.server.connectors.whatsapp.addContact": "連絡先を追加",
@@ -1706,6 +1708,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "上限を報告したプロバイダーはまだありません。",
   "mobile.server.planLimits.notReported": "使用量データなし",
   "mobile.server.planLimits.readFailed": "使用量を読み取れません",
+  "mobile.server.planLimits.verifyAccount": "Google によるこのアカウントの確認が必要です。ブラウザで確認してください。",
   "mobile.server.planLimits.sameAccount": "{name} と同じアカウント",
   "mobile.server.planLimits.accountsLeftOut":
     "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。エージェント一覧の上の「プランの上限」には、あなたが見られるすべてのアカウントが表示されます。",

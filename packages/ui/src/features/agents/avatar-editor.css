@@ -300,3 +300,23 @@
   font-weight: 600;
   line-height: 1;
 }
+
+.runner-look-editor {
+  --runner-icon-size: 20px;
+}
+
+.runner-look-name {
+  padding: 4px 10px 12px;
+}
+
+.runner-icon-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.runner-icon-grid .avatar-face-choice {
+  height: 40px;
+}
+
+.runner-look-editor .avatar-image-upload-preview {
+  --runner-icon-size: 100%;
+}

@@ -81,7 +81,8 @@ on Wayland (see below). A start that stops with no crash, for example a kill or 
 more try with the GPU; a second stop in a row turns it off. An update with a new Chromium version tries
 the GPU again. OpenBot ignores these files when OpenBot 0.75.0 or earlier wrote them: those versions could write them by
 mistake after a reboot or a GPU reset. A GPU process restart after a lost GPU context, for example
-after suspend, does not count. A GPU process that stops while OpenBot quits or the computer shuts down
+after suspend, does not count. After 3 lost contexts in a minute, OpenBot renders on the CPU until it
+closes, writes no file, and tries the GPU again at the next start. A GPU process that stops while OpenBot quits or the computer shuts down
 or restarts does not count either. A server (`OPENBOT_SERVER=1` or a hosted server) always renders on the
 CPU, and its browser runs WebGL on the CPU (SwiftShader) for sites such as the Figma editor. Its GPU
 process starts on SwiftShader at once and does not try a GPU first: a virtual display has none. If the

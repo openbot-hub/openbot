@@ -1,11 +1,17 @@
 import type { AppInfo, SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { AgentSettingLinkId } from "@openbot/ui/features/conversation/agent-setting-links";
+import type { SpotlightOptions } from "@openbot/ui/spotlight";
 import { navItem, type SettingsTab, settingsRowShown, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
 
 export type AppSettingLinkId = Exclude<SettingLinkId, AgentSettingLinkId | CreditsSettingLinkId>;
+
+export type AppSettingOpener = (
+  settingId: AppSettingLinkId,
+  suggestedBy?: SpotlightOptions,
+) => (() => void) | undefined;
 
 export interface AppSettingLinkTarget {
   tab: SettingsTab;
@@ -31,8 +37,8 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "appearance.chat-backdrop": { tab: "appearance", row: "settings.chatBackdrop.title" },
   "appearance.logo-color": { tab: "appearance", row: "settings.logoColor.title" },
   "proactivity.enabled": { tab: "proactivity", row: "followUps.title" },
-  "notifications.rules": { tab: "notifications", row: "settings.notifications.whatYouHear" },
-  "notifications.desktop": { tab: "notifications", row: "settings.desktopNotifications.title" },
+  "notifications.rules": { tab: "notifications", row: "settings.notificationRules.notifyAbout" },
+  "notifications.desktop": { tab: "notifications", row: "settings.notificationRules.notifyAbout" },
   "notifications.preview": { tab: "notifications", row: "settings.notificationPreview.title" },
   "notifications.task-sound": { tab: "notifications", row: "settings.taskSound.title" },
   "notifications.action-sounds": { tab: "notifications", row: "settings.soundFeedback.title" },
@@ -108,15 +114,17 @@ export function appSettingRowOpener(
     meetEnabled?: boolean | undefined;
     networkRoute?: boolean;
   },
-  openRow: (tab: SettingsTab, row: AppTextKey) => void,
-): (settingId: AppSettingLinkId) => (() => void) | undefined {
-  return (settingId) => {
+  openRow: (tab: SettingsTab, row: AppTextKey, suggestedBy?: SpotlightOptions) => void,
+): AppSettingOpener {
+  return (settingId, suggestedBy) => {
     const current = surface();
     if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
     if (settingId === "phones.network-route" && current.networkRoute === false) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
     const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
     const rowShown = row === undefined || settingsRowShown(row, current.platform, current.meetEnabled);
-    return settingsTabShown(target.tab, current) && rowShown ? () => openRow(target.tab, target.row) : undefined;
+    return settingsTabShown(target.tab, current) && rowShown
+      ? () => openRow(target.tab, target.row, suggestedBy)
+      : undefined;
   };
 }

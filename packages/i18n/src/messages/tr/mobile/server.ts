@@ -1299,6 +1299,8 @@ export const messages = {
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "mobile.server.connectors.whatsapp.keep": "Bağlı tut",
   "mobile.server.connectors.whatsapp.sendersLimit": "Bir numara en fazla {count} kişiye ve gruba izin verebilir.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Bu numara duraklatıldı. Grup eklemek için önce “{setting}” ayarını açın.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Kaldır",
   "mobile.server.connectors.whatsapp.addContact": "Kişi ekle",
@@ -1730,6 +1732,8 @@ export const messages = {
   "mobile.server.planLimits.empty": "Henüz hiçbir sağlayıcı limitlerini bildirmedi.",
   "mobile.server.planLimits.notReported": "Kullanım verisi yok",
   "mobile.server.planLimits.readFailed": "Kullanım okunamadı",
+  "mobile.server.planLimits.verifyAccount":
+    "Google'ın bu hesabı doğrulaması gerekiyor. Hesabı bir tarayıcıda doğrulayın.",
   "mobile.server.planLimits.sameAccount": "{name} ile aynı hesap",
   "mobile.server.planLimits.accountsLeftOut":
     "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ajan listesinin üstündeki “Plan limitleri” görebildiğin tüm hesapları gösterir.",

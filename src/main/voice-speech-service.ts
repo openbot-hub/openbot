@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   cloudSpeechModel,
   type ElevenLabsSpeechVoice,
@@ -14,6 +15,7 @@ import {
   SPEECH_MODEL_ID,
   SPEECH_VOICES,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechInput,
   type SpeechKeyProvider,
   type SpeechModelStatus,
@@ -23,11 +25,12 @@ import {
   speechVoiceGender,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceGender,
+  voiceAutoUpdateEnabled,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Semaphore } from "effect";
+import { Effect, Exit, Scope, Semaphore } from "effect";
 import type { SpeechPreferenceStore } from "./speech-preference-store";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import { type CloudSpeechRequest, type SpeechFetch, speakInCloud } from "./voice-cloud-speech";
@@ -110,6 +113,10 @@ interface VoiceSpeechServiceOptions {
   spawnHost: () => VoiceSpeechHostProcess;
   apiKeys: { elevenlabs: VoiceApiKeyStore; xai: VoiceApiKeyStore };
   modelFetch?: SpeechFetch;
+  autoInstall?: {
+    enabled: () => boolean;
+    suppressedPath?: string;
+  };
 }
 
 class HostFailure extends Error {
@@ -135,6 +142,9 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   readonly #preferences: SpeechPreferenceStore;
   readonly #spawnHost: () => VoiceSpeechHostProcess;
   readonly #apiKeys: VoiceSpeechServiceOptions["apiKeys"];
+  readonly #autoInstallEnabled: (() => boolean) | undefined;
+  readonly #autoInstallSuppressedPath: string | undefined;
+  readonly #scope = Scope.makeUnsafe();
   readonly #requests = Semaphore.makeUnsafe(1);
   #host: VoiceSpeechHostProcess | null = null;
   #pending: PendingRequest | null = null;
@@ -147,6 +157,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   #idleTimer: NodeJS.Timeout | null = null;
   #restoreKeptTimer: NodeJS.Timeout | null = null;
   #keptModelId: LocalSpeechModelId | null = null;
+  #callId: string | null = null;
+  #autoInstallArmed = false;
+  #autoInstallSuppressed = false;
+  #shuttingDown = false;
   readonly #modelReady: Record<LocalSpeechModelId, boolean> = {
     [SPEECH_MODEL_ID]: false,
     [POKKA_MINI_SPEECH_MODEL_ID]: false,
@@ -163,18 +177,24 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#preferences = options.preferences;
     this.#spawnHost = options.spawnHost;
     this.#apiKeys = options.apiKeys;
+    this.#autoInstallEnabled = options.autoInstall?.enabled;
+    this.#autoInstallSuppressedPath = options.autoInstall?.suppressedPath;
+    this.#autoInstallSuppressed = Boolean(
+      this.#autoInstallSuppressedPath && existsSync(this.#autoInstallSuppressedPath),
+    );
     const createModel = (modelId: LocalSpeechModelId) => {
       const service = new VoiceModelService<LocalSpeechModelId>({
         modelId,
         directory: options.modelDirectories[modelId],
         fetch: options.modelFetch,
+        autoUpdateEnabled: () => voiceAutoUpdateEnabled(this.#preferences.get()),
       });
       service.on("status", (status) => {
         this.emit("localModelStatus", status);
         if (this.#preferences.get().modelId === modelId) this.emit("modelStatus", status);
         const becameReady = status.phase === "ready" && !this.#modelReady[modelId];
         this.#modelReady[modelId] = status.phase === "ready";
-        if (becameReady && this.#keptModelId === modelId) this.#loadIfKept();
+        if (becameReady && this.#kept() === modelId) this.#loadIfKept();
       });
       return service;
     };
@@ -197,19 +217,42 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     else if (!this.#pending) this.#scheduleIdleStop();
   }
 
+  callStarted(callId: string): void {
+    this.#callId = callId;
+    this.#loadIfKept();
+  }
+
+  callEnded(callId: string): void {
+    if (this.#callId !== callId) return;
+    const during = this.#kept();
+    this.#callId = null;
+    if (this.#kept() && this.#kept() !== during) this.#loadIfKept();
+    else if (!this.#pending) this.#scheduleIdleStop();
+  }
+
   getSettings(): SpeechSettings {
     return this.#preferences.get();
+  }
+
+  getDefaults(): SpeechDefaults {
+    return this.#preferences.defaults();
   }
 
   readonly setSettings = Effect.fn("VoiceSpeech.setSettings")(function* (
     this: VoiceSpeechService,
     settings: SpeechSettings,
   ) {
-    const before = this.#preferences.get().modelId;
+    const previous = this.#preferences.get();
     const saved = yield* this.#preferences.set(settings);
-    if (saved.modelId !== before) {
-      if (isLocalSpeechModelId(before) && !this.#localModelRequests[before]) yield* this.#models[before].cancel();
+    if (saved.modelId !== previous.modelId) {
+      if (isLocalSpeechModelId(previous.modelId) && !this.#localModelRequests[previous.modelId])
+        yield* this.#models[previous.modelId].cancel();
       yield* this.announceStatus();
+      if (this.#callId !== null) this.#loadIfKept();
+    }
+    if (this.#autoInstallModelId() && !voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
+      yield* this.#clearAutoInstallSuppression();
+      if (this.#autoInstallArmed) yield* this.ensureDefaultModel();
     }
     return saved;
   }).bind(this);
@@ -268,6 +311,27 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     return status.phase === "ready" ? ("ready" as const) : ("model" as const);
   }).bind(this);
 
+  readonly ensureDefaultModel = Effect.fn("VoiceSpeech.ensureDefaultModel")(function* (this: VoiceSpeechService) {
+    this.#autoInstallArmed = true;
+    const settings = this.#preferences.get();
+    const modelId = this.#autoInstallModelId();
+    if (
+      this.#shuttingDown ||
+      !this.#autoInstallEnabled?.() ||
+      this.#autoInstallSuppressed ||
+      !voiceAutoUpdateEnabled(settings) ||
+      !settings.readReplies ||
+      modelId === null ||
+      this.#runtimeMissing(modelId) !== null
+    )
+      return;
+    yield* this.#models[modelId].prepare({ background: true }).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.forkIn(this.#scope, { startImmediately: true }),
+      Effect.asVoid,
+    );
+  }).bind(this);
+
   readonly downloadModel = Effect.fn("VoiceSpeech.downloadModel")(function* (
     this: VoiceSpeechService,
     requestedModelId?: LocalSpeechModelId,
@@ -277,7 +341,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       if (cloud) return cloud;
     }
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
-    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].prepare());
+    const missing = this.#runtimeMissing(modelId);
+    if (missing) return missing;
+    if (modelId === this.#autoInstallModelId()) yield* this.#clearAutoInstallSuppression();
+    return yield* this.#models[modelId].prepare();
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceSpeech.cancelModelDownload")(function* (
@@ -289,7 +356,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       if (cloud) return cloud;
     }
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
-    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].cancel());
+    const missing = this.#runtimeMissing(modelId);
+    if (missing) return missing;
+    if (modelId === this.#autoInstallModelId()) yield* this.#suppressAutoInstall();
+    return yield* this.#models[modelId].cancel();
   }).bind(this);
 
   readonly removeModel = Effect.fn("VoiceSpeech.removeModel")(function* (
@@ -301,10 +371,11 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       if (cloud) return cloud;
     }
     const modelId = requestedModelId ?? this.#selectedLocalModelId();
+    if (modelId === this.#autoInstallModelId()) yield* this.#suppressAutoInstall();
     const removed = yield* this.#requests.withPermit(
       this.#models[modelId].remove(Effect.suspend(() => this.#endHost())),
     );
-    if (this.#keptModelId && this.#keptModelId !== modelId) this.#loadIfKept();
+    if (this.#kept() && this.#kept() !== modelId) this.#loadIfKept();
     return requestedModelId ? removed : (this.#cloudStatus() ?? removed);
   }).bind(this);
 
@@ -393,7 +464,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
       ),
       Effect.ensuring(
         Effect.sync(() => {
-          if (this.#keptModelId && this.#keptModelId !== modelId) this.#scheduleRestoreKept();
+          if (this.#kept() && this.#kept() !== modelId) this.#scheduleRestoreKept();
         }),
       ),
     );
@@ -423,15 +494,42 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   }).bind(this);
 
   readonly shutdown = Effect.fn("VoiceSpeech.shutdown")(function* (this: VoiceSpeechService) {
+    this.#shuttingDown = true;
     this.#keptModelId = null;
+    this.#callId = null;
     this.#cancelRestoreKept();
     this.#stopHost();
+    yield* Scope.close(this.#scope, Exit.void);
     for (const modelId of LOCAL_SPEECH_MODEL_IDS) yield* this.#models[modelId].shutdown();
   }, Effect.uninterruptible).bind(this);
 
   #selectedLocalModelId(): LocalSpeechModelId {
     const { modelId } = this.#preferences.get();
     return isLocalSpeechModelId(modelId) ? modelId : SPEECH_MODEL_ID;
+  }
+
+  #autoInstallModelId(): LocalSpeechModelId | null {
+    const { modelId } = this.#preferences.get();
+    if (!isLocalSpeechModelId(modelId)) return null;
+    return modelId === SPEECH_MODEL_ID || modelId === this.#preferences.defaults().modelId ? modelId : null;
+  }
+
+  #suppressAutoInstall(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = true;
+    const path = this.#autoInstallSuppressedPath;
+    if (!path) return Effect.void;
+    return Effect.promise(() =>
+      mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        .then(() => writeFile(path, "1\n", { mode: 0o600 }))
+        .catch(() => undefined),
+    );
+  }
+
+  #clearAutoInstallSuppression(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = false;
+    const path = this.#autoInstallSuppressedPath;
+    if (!path) return Effect.void;
+    return Effect.promise(() => rm(path, { force: true }).catch(() => undefined));
   }
 
   #cloudStatus(): SpeechModelStatus | null {
@@ -550,7 +648,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #scheduleIdleStop(): void {
     this.#cancelIdleStop();
-    if (!this.#host || this.#keptModelId) return;
+    if (!this.#host || this.#kept()) return;
     this.#idleTimer = setTimeout(() => this.#stopHost(), this.#usedOften() ? FREQUENT_USE_IDLE_MS : HOST_IDLE_MS);
     this.#idleTimer.unref();
   }
@@ -562,7 +660,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #scheduleRestoreKept(): void {
     this.#cancelRestoreKept();
-    if (!this.#keptModelId) return;
+    if (!this.#kept()) return;
     this.#restoreKeptTimer = setTimeout(() => {
       this.#restoreKeptTimer = null;
       this.#loadIfKept();
@@ -577,7 +675,13 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
 
   #loadIfKept(): void {
     this.#cancelRestoreKept();
-    if (this.#keptModelId) void Effect.runPromise(this.#load(this.#keptModelId)).catch(() => undefined);
+    const modelId = this.#kept();
+    if (modelId) void Effect.runPromise(this.#load(modelId)).catch(() => undefined);
+  }
+
+  #kept(): LocalSpeechModelId | null {
+    const { modelId } = this.#preferences.get();
+    return this.#callId !== null && isLocalSpeechModelId(modelId) ? modelId : this.#keptModelId;
   }
 
   #cancelIdleStop(): void {

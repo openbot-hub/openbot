@@ -4,6 +4,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { z } from "zod";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
+import type { ListedMcpTool } from "../mcp-probe";
 import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
 import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
@@ -450,6 +451,9 @@ export const OPENCODE_DEFERRED_MCP_NOTE =
 export const ANTIGRAVITY_DEFERRED_MCP_NOTE =
   'The tools of your MCP servers are not in this catalog. When one is not in your tool list, read its schema in <appDataDir>/mcp/<server>/<tool>.json and run it with openbot.tool_call: {"name":"<server>.<tool>","arguments":{...}}. When arguments have a list of objects or a key with a space, colon or parenthesis, send them as a JSON string.';
 
+export const RUNNER_DEFERRED_MCP_NOTE =
+  "The tools of your MCP servers run on the OpenBot computer. openbot.tool_search and openbot.tool_describe give them in appTools, with their input schemas. Run one with openbot.tool_call {name, arguments}.";
+
 function words(text: string): string[] {
   return text
     .toLowerCase()
@@ -489,16 +493,18 @@ function searchText(text: string): SearchText {
 }
 
 function searchIndex(catalog: typeof BUILTIN_TOOL_CATALOG): SearchIndex {
-  const cached = searchIndexes.get(catalog);
-  if (cached) return cached;
-  const fields = catalog.map((entry) => ({ name: searchText(entry.name), description: searchText(entry.description) }));
+  const index = searchIndexes.get(catalog) ?? indexTools(catalog);
+  searchIndexes.set(catalog, index);
+  return index;
+}
+
+function indexTools(tools: readonly { readonly name: string; readonly description: string }[]): SearchIndex {
+  const fields = tools.map((entry) => ({ name: searchText(entry.name), description: searchText(entry.description) }));
   const documents = new Map<string, number>();
   for (const { name, description } of fields)
     for (const term of new Set([...name.stems, ...description.stems]))
       documents.set(term, (documents.get(term) ?? 0) + 1);
-  const index = { fields, documents };
-  searchIndexes.set(catalog, index);
-  return index;
+  return { fields, documents };
 }
 
 function termWeight(index: SearchIndex, term: string): number {
@@ -906,9 +912,9 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
       ? result
       : { ...result, note: BROWSER_SEARCH_NOTE };
   }
-  const parsed = describeSchema.safeParse(params.arguments);
-  if (!parsed.success) throw new Error(sourceText("error.agent.toolRequestInvalid"));
-  const names = [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+  if (!describeSchema.safeParse(params.arguments).success)
+    throw new Error(sourceText("error.agent.toolRequestInvalid"));
+  const names = describedNames(params);
   const entries = new Set<(typeof catalog)[number]>();
   const notFound: string[] = [];
   for (const name of names) {
@@ -923,6 +929,29 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     guidance: toolGuidanceFor([...entries]),
     ...(notFound.length > 0 ? { notFound, note: unknownToolNamesText(notFound) } : {}),
   };
+}
+
+export function describedNames(params: DynamicToolCallParams): string[] {
+  const parsed = params.tool === "tool_describe" ? describeSchema.safeParse(params.arguments) : null;
+  if (!parsed?.success) return [];
+  return [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+}
+
+export function searchAppTools(params: DynamicToolCallParams, tools: readonly ListedMcpTool[]) {
+  const search = searchTerms(params);
+  if (!search) return [];
+  const index = indexTools(tools);
+  return index.fields
+    .flatMap((fields, position) => {
+      const tool = tools[position];
+      const score = searchScore(index, fields, search.terms);
+      return tool && score > 0 ? [{ tool, score }] : [];
+    })
+    .sort((left, right) => right.score - left.score)
+    .slice(0, search.limit ?? 5)
+    .map(({ tool }, position) =>
+      position < READY_SEARCH_RESULTS ? tool : { name: tool.name, description: tool.description.slice(0, 180) },
+    );
 }
 
 function isDiscoveryTool(name: string): boolean {

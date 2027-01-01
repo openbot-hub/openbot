@@ -17,6 +17,7 @@ import type {
   BrowserTab,
   BusyMessageMode,
   ClientAgentModelOption,
+  ConversationHistoryDate,
   ConversationSnapshot,
   CustomAgentSummary,
   CustomProviderRestart,
@@ -65,7 +66,7 @@ import type { TeammateThreads } from "../../awaiting-replies";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { FirstTask } from "../onboarding/first-run-specialist-tasks";
 import type { HostGoogleAppsUsageCalls } from "../servers/google-apps-usage-store";
-import type { AppSettingLinkId } from "../settings/setting-link-targets";
+import type { AppSettingOpener } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
@@ -166,6 +167,16 @@ export interface QueueEditDiscard {
   discard: () => void;
 }
 
+export interface MessageFocusOptions {
+  quiet?: boolean;
+}
+
+export interface MessageFocusRequest extends MessageFocusOptions {
+  ownerId: string;
+  messageId: string;
+  nonce: number;
+}
+
 export interface ConversationProps {
   firstChat?: (() => JSX.Element) | undefined;
   firstTasks?: readonly FirstTask[] | undefined;
@@ -177,7 +188,7 @@ export interface ConversationProps {
   onOpenMarketplace?: (() => void) | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
   onOpenMarketplaceApp?: ((request: { appId: string; connect: boolean }) => void) | undefined;
-  appSettingOpener?: ((settingId: AppSettingLinkId) => (() => void) | undefined) | undefined;
+  appSettingOpener?: AppSettingOpener | undefined;
   onOpenDashboardPage?: ((pageId: string, trigger: HTMLElement | null) => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   onOpenMcpSignIn?: ((mcpServerId: string, trigger: HTMLElement | null) => void) | undefined;
@@ -236,7 +247,7 @@ export interface ConversationProps {
   skillsMarketplaceOpen?: boolean | undefined;
   globalOverlayOpen: boolean;
   settingsRequest: AgentSettingsRequest | null;
-  messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
+  messageFocusRequest: MessageFocusRequest | null;
   queue: QueueSnapshot | undefined;
   channelWork?: { channelId: string; channelName: string } | null | undefined;
   waits?: readonly AgentWait[] | undefined;
@@ -303,7 +314,10 @@ export interface ConversationProps {
     | undefined;
   onSearchMessages?: ((query: string) => Promise<{ messageIds: string[]; total: number }>) | undefined;
   onSearchThreads?: ((query: string) => Promise<ComposerThreadMessageMatch[]>) | undefined;
-  onOpenSearchMessage?: ((messageId: string) => Promise<void>) | undefined;
+  onOpenSearchMessage?: ((messageId: string, options?: MessageFocusOptions) => Promise<void>) | undefined;
+  onReadHistoryDates?:
+    | ((agentId: string, messageId: string) => Promise<readonly ConversationHistoryDate[] | undefined>)
+    | undefined;
   onTypingChange: (agentId: string, typing: boolean) => void;
   onAnswerPrompt: PromptAnswer;
   onPromptResolutionPresented?: ((agentId: string, turnId: string, requestId: string | number) => void) | undefined;

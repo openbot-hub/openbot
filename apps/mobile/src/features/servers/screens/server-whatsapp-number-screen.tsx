@@ -135,7 +135,9 @@ function NumberPage({ server, query, overview, connection, account }: WhatsAppNu
   const notices = account?.failureNotices;
   const showsStatusMessages = Boolean(statusMessages.query.data) || statusMessages.query.isError;
   const languages = APP_LANGUAGE_OPTIONS.filter(
-    ({ id }) => id !== "uz" || overview.noticeLanguageUz === true || notices?.language === "uz",
+    ({ id }) =>
+      (id !== "uz" || overview.noticeLanguageUz === true || notices?.language === "uz") &&
+      (id !== "cs" || overview.noticeLanguageCs === true || notices?.language === "cs"),
   ).map(({ id, label }) => ({ value: id, label: id === "system" ? t("mobile.settings.language.system") : label }));
 
   return (
@@ -202,6 +204,7 @@ function NumberPage({ server, query, overview, connection, account }: WhatsAppNu
         <SendersSection
           serverId={serverId}
           account={account}
+          paused={kind === "paused"}
           busy={action.busy}
           dark={dark}
           onOwnNumberChange={(ownNumber) => void run(() => setWhatsAppOwnNumber({ workspaceId, ownNumber }, serverId))}
@@ -349,12 +352,14 @@ function RequestsSection({
 function SendersSection({
   serverId,
   account,
+  paused,
   busy,
   dark,
   onOwnNumberChange,
 }: {
   serverId: string;
   account: WhatsAppAccount;
+  paused: boolean;
   busy: boolean;
   dark: boolean;
   onOwnNumberChange: (ownNumber: boolean) => void;
@@ -364,6 +369,7 @@ function SendersSection({
   const params = { serverId, workspaceId };
   const atCap = senders.length >= MESSAGING_LIMITS.allowedSenders;
   const addDisabled = busy || atCap;
+  const groupDisabled = addDisabled || paused;
   const addLabel = t("mobile.server.connectors.whatsapp.addSender");
   const otherPeople = t("mobile.server.connectors.whatsapp.otherPeople");
   return (
@@ -372,7 +378,11 @@ function SendersSection({
       footer={
         atCap
           ? t("mobile.server.connectors.whatsapp.sendersLimit", { count: MESSAGING_LIMITS.allowedSenders })
-          : t("mobile.server.connectors.whatsapp.note")
+          : paused
+            ? t("mobile.server.connectors.whatsapp.sendersPaused", {
+                setting: t("mobile.server.connectors.answerMessages"),
+              })
+            : t("mobile.server.connectors.whatsapp.note")
       }
     >
       {senders
@@ -410,14 +420,14 @@ function SendersSection({
           {
             id: "group",
             title: t("mobile.server.connectors.whatsapp.addGroup"),
-            attributes: { disabled: addDisabled },
+            attributes: { disabled: groupDisabled },
           },
         ]}
         onPressAction={({ nativeEvent }) => {
-          if (addDisabled) return;
+          const group = nativeEvent.event === "group";
+          if (group ? groupDisabled : addDisabled) return;
           router.push({
-            pathname:
-              nativeEvent.event === "group" ? "/server-settings/whatsapp-group" : "/server-settings/whatsapp-contact",
+            pathname: group ? "/server-settings/whatsapp-group" : "/server-settings/whatsapp-contact",
             params,
           });
         }}

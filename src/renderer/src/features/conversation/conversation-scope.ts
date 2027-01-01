@@ -7,11 +7,12 @@ import {
   limitedQuoteText,
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
-import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
   type AttachmentImportEvent,
+  type ConversationMessageSender,
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
@@ -22,8 +23,10 @@ import {
   voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
+import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { dialogShown, toast } from "@openbot/ui";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
@@ -34,6 +37,7 @@ import {
 } from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
 import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
+import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
 import {
   CHAT_ROOM_RELEASE_DELAY_MS,
@@ -48,6 +52,7 @@ import {
   createWaitingCardHold,
   type WaitingCardHold,
 } from "@openbot/ui/features/conversation/waiting-card-hold";
+import { teamMemberName, teamMemberPicture } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -240,7 +245,8 @@ const SENT_MESSAGE_PIN_MS = 400;
 const SENT_MESSAGE_CHECK_DELAYS_MS = [3_000, 10_000] as const;
 const NEW_ROWS_LIMIT = 8;
 const ANSWER_START_GAP_PX = 16;
-const WAITING_QUESTION_CARD = '.question-prompt-bubble:not([data-state="done"])';
+const WAITING_QUESTION_CARD =
+  ':is(.question-prompt-bubble:not([data-state="done"]), .app-consent-card[data-status="pending"])';
 
 interface BesideFocusRequest {
   draftKey: string | null;
@@ -401,6 +407,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     rightPanels,
     setRightPanels,
+    sidePanelShown,
     panels: sidePanels,
     setPanels: setSidePanels,
     setBrowserPipBounds,
@@ -1030,9 +1037,19 @@ export function createConversationViewScope(props: ConversationProps) {
   const viewIsMounted = createScopeGuard();
   let attachmentPicker: HTMLInputElement | undefined;
   const ownMessagesBefore = new Map<string, ReadonlySet<string>>();
+  const readerListed = createMemo(() => props.presence.members.some((member) => props.isOwnSender(member.id)));
+  const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
+    const member = props.presence.members.find((candidate) => candidate.id === sender.id);
+    return {
+      kind: "member",
+      name: (member ? teamMemberName(member) : sender.name.trim()) || currentText().t("chat.message.memberFallback"),
+      avatarSeed: sender.id,
+      chatColor: member?.chatColor,
+      ...(channel ? { inChannel: readerListed(), picture: teamMemberPicture(member, sender.id) } : {}),
+    };
+  };
   const readerKnown = () =>
-    (props.presence.serverId === null || props.presence.serverId === props.server?.id) &&
-    props.presence.members.some((member) => props.isOwnSender(member.id));
+    (props.presence.serverId === null || props.presence.serverId === props.server?.id) && readerListed();
   const ownMessage = (message: AgentMessage) =>
     channel
       ? channel.ownMessage(message)
@@ -1311,7 +1328,9 @@ export function createConversationViewScope(props: ConversationProps) {
     covered: sideThreadOpen,
     messageFocusPending: () => {
       const request = props.messageFocusRequest;
-      return request !== null && request.agentId === props.agent?.id && !handledMessageFocusRequests.has(request);
+      return (
+        request !== null && request.ownerId === conversationOwnerId(props) && !handledMessageFocusRequests.has(request)
+      );
     },
     unreadBoundaryMessageId,
     scrollElement: () => scrollElement,
@@ -1709,7 +1728,11 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     const { t, errorMessage } = currentText();
     try {
-      await updateSpeechSettings(speechPort().voice, { codexLive: true, geminiLive: false });
+      await updateSpeechSettings(speechPort().voice, {
+        codexLive: true,
+        geminiLive: false,
+        layeredVoice: false,
+      });
       toast.success(t("composer.voice.gptLiveNotice.saved"));
     } catch (error) {
       setConversationError(offered, errorMessage(error, t("settings.voice.saveFailed")));
@@ -1733,8 +1756,14 @@ export function createConversationViewScope(props: ConversationProps) {
     let replaced: VoiceSettings;
     try {
       replaced = await voice.getSettings();
-      const { preferredLanguages } = replaced;
-      if (!inVoiceConversation) await voice.setSettings({ modelId, language, preferredLanguages });
+      const { preferredLanguages, autoUpdateModel } = replaced;
+      if (!inVoiceConversation)
+        await voice.setSettings({
+          modelId,
+          language,
+          preferredLanguages,
+          ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+        });
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
       return;
@@ -1755,8 +1784,13 @@ export function createConversationViewScope(props: ConversationProps) {
     try {
       const current = await voice.getSettings();
       if (current.modelId === replaced.modelId && current.language === replaced.language) {
-        const { preferredLanguages } = current;
-        await voice.setSettings({ modelId, language, preferredLanguages });
+        const { preferredLanguages, autoUpdateModel } = current;
+        await voice.setSettings({
+          modelId,
+          language,
+          preferredLanguages,
+          ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+        });
         announceVoiceSettings();
       }
       markVoiceLanguageNoticeShown();
@@ -2310,6 +2344,36 @@ export function createConversationViewScope(props: ConversationProps) {
     setFastModeDraft(undefined);
     if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
   }
+  const [cyberAccessDraft, setCyberAccessDraft] = createSignal<{
+    agentId: string;
+    cyberAccessProgram: NonNullable<UpdateAgentInput["cyberAccessProgram"]>;
+  }>();
+  const cyberAccessProgram = () => {
+    const draft = cyberAccessDraft();
+    return draft && draft.agentId === props.agent?.id ? draft.cyberAccessProgram : props.agent?.cyberAccessProgram;
+  };
+  const cyberAccessProgramChange = () =>
+    props.server?.kind === "local" || serverSupportsCapability(props.server, AGENT_CYBER_ACCESS_CAPABILITY)
+      ? (next: NonNullable<UpdateAgentInput["cyberAccessProgram"]>) => void changeCyberAccessProgram(next)
+      : undefined;
+  async function changeCyberAccessProgram(next: NonNullable<UpdateAgentInput["cyberAccessProgram"]>): Promise<void> {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    const draft = { agentId, cyberAccessProgram: next };
+    setCyberAccessDraft(draft);
+    setScopedComposerError(null);
+    const { t, errorMessage } = currentText();
+    let saved = false;
+    let failure = t("composer.error.changeDaybreak");
+    try {
+      saved = await saveAgentPatch({ cyberAccessProgram: next }, agentId);
+    } catch (error) {
+      failure = errorMessage(error, failure);
+    }
+    if (cyberAccessDraft() !== draft) return;
+    setCyberAccessDraft(undefined);
+    if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
+  }
 
   const [keyboardDocument, setKeyboardDocument] = createSignal<Document | null>(null);
   const shortcutOptions = {
@@ -2584,13 +2648,13 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => ({
       request: props.messageFocusRequest,
-      agentId: props.agent?.id,
+      ownerId: conversationOwnerId(props),
       loaded: props.loaded,
       messageIds: props.messageFocusRequest ? props.messages.map((message) => message.id).join("\u0000") : "",
       index: props.messageFocusRequest ? timelineIndexById().get(props.messageFocusRequest.messageId) : undefined,
     }),
-    ({ request, agentId, loaded }) => {
-      if (!request || request.agentId !== agentId || !loaded || handledMessageFocusRequests.has(request)) return;
+    ({ request, ownerId, loaded }) => {
+      if (!request || request.ownerId !== ownerId || !loaded || handledMessageFocusRequests.has(request)) return;
       openFoldedReport(request.messageId);
       if (takeUnreadJump(request.messageId)) unreadJumpFocusRequests.add(request);
       const focus = (frame: number) =>
@@ -2638,6 +2702,7 @@ export function createConversationViewScope(props: ConversationProps) {
             place();
             updateScrollFade();
             updateUnreadDividerVisibility();
+            if (!request.quiet) replyJump.mark(request.messageId);
           });
         });
       focus(0);
@@ -2932,7 +2997,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function spokenInLiveCall(row: AgentMessage): boolean {
     const ownerId = conversationOwnerId(props);
     const call = ownerId ? controller.voiceSessions.running({ agentId: ownerId, taskId: null }) : null;
-    if (call !== "codex-live" && call !== "gemini-live") return false;
+    if (call !== "codex-live" && call !== "gemini-live" && call !== "layered") return false;
     const typed = row.id.startsWith(PENDING_SEND_ID_PREFIX) || handedOverRowKeys().has(row.id);
     const spokenBeforeStop = answerStop?.waitingIds.has(row.id) === true;
     return ownMessage(row) && !typed && !spokenBeforeStop && !row.routine && !row.exchange && !row.actionMarker;
@@ -3143,6 +3208,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (agentId !== lastPanelAgentId) {
         const reset = resetPanelsForAgent(agentId, panel);
         if (!settingsRequested) keepSidePanelShown(agentId, reset);
+        panels.setSettledPanelOwner(agentId);
         if (agentId && !channel && !settingsRequested && !usesTouchLayout())
           setComposerFocusRequest((value) => value + 1);
       } else if (panel === "none" || isSidePanelMode(panel)) setSidePanelShown(isSidePanelMode(panel));
@@ -3925,7 +3991,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, words));
   }
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = (chat: VoiceChat, startMuted: boolean) => {
+  const startVoiceConversation = (chat: VoiceChat, startMuted: boolean, layered = false) => {
     const { agentId, taskId } = chat;
     const serverId = props.server?.id ?? "local";
     const callAgent = () =>
@@ -3958,8 +4024,13 @@ export function createConversationViewScope(props: ConversationProps) {
       submit: (draft, target, submittedSnapshot, voice) =>
         taskId === null ? actions.submitMessage(draft, target, submittedSnapshot, voice) : speakInThread(draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
-      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, callProvider()),
-      keepsRecording: !channel && taskId === null,
+      progressUpdate: (message) => !channel && isNarrationItemId(message.id, callProvider()),
+      layered,
+      keepsRecording:
+        taskId === null &&
+        (!channel ||
+          serverId === "local" ||
+          props.server?.compatibility?.capabilities.includes(LAYERED_VOICE_CAPABILITY) === true),
       inChannel: Boolean(channel),
       agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
       end: () => endVoiceChat(chat),
@@ -4139,6 +4210,7 @@ export function createConversationViewScope(props: ConversationProps) {
     panelTeammateThread,
     shownSubagentId,
     shownTeammateThread,
+    memberAuthor,
     toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,
@@ -4279,6 +4351,8 @@ export function createConversationViewScope(props: ConversationProps) {
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     fastModeConfirmationOpen,
     editDiscardOpen,
     confirmEditDiscard,

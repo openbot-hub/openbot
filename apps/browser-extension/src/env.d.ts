@@ -18,3 +18,10 @@ declare var openbotControlQueue: string[] | undefined;
 declare var openbotControlWake: (() => void) | undefined;
 declare var openbotControlListening: boolean | undefined;
 declare var openbotAgentPress: { x: number; y: number; until: number } | undefined;
+declare var openbotAsked: WeakRef<Element> | undefined;
+declare var openbotAskFrame:
+  | {
+      leave: () => void;
+      move: (box: { x: number; y: number; width: number; height: number } | null) => void;
+    }
+  | undefined;

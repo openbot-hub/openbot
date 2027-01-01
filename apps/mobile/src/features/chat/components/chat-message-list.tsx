@@ -11,6 +11,7 @@ import {
   type AttachmentSummary,
   agentProviderName,
   type BrowserTakeoverRequest,
+  promptQuestionText,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { markdownCopyText, markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
@@ -2813,9 +2814,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (!questionForm?.question || !promptId || announcedPromptId.current === promptId) return;
     announcedPromptId.current = promptId;
     AccessibilityInfo.announceForAccessibility(
-      t("mobile.chat.question.inputRequired", { question: markdownInlinePlainText(questionForm.question.question) }),
+      t("mobile.chat.question.inputRequired", {
+        question: markdownInlinePlainText(promptQuestionText(questionForm.question, sourceText)),
+      }),
     );
-  }, [questionForm?.messageId, questionForm?.question, t]);
+  }, [questionForm?.messageId, questionForm?.question, sourceText, t]);
   const announcedApprovals = useRef(new Set<string>());
   useEffect(() => {
     for (const approval of approvals) {

@@ -626,6 +626,8 @@ const {
   forwardVoiceStreamTranscript,
   forwardVoiceLiveEvent,
   forwardGeminiLiveEvent,
+  forwardLayeredVoiceEvent,
+  forwardSpokenReply,
   forwardSpeechModelStatus,
   forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
@@ -634,6 +636,8 @@ const {
   forwardGitHubConnectorStatus,
   forwardLinkAccountStatus,
   forwardNearWalletStatus,
+  forwardRunnersChanged,
+  forwardRunnerSshProgress,
   forwardOnePasswordConnectorStatus,
   forwardBitwardenConnectorStatus,
   forwardPasswordManagerStatus,
@@ -996,6 +1000,9 @@ async function registerIpcHandlers(
     githubConnector,
     linkAccount,
     nearWallet,
+    runnerChoices,
+    runnerSsh,
+    runnerChanged,
     onePasswordConnector,
     bitwardenConnector,
     passwordManagers,
@@ -1116,6 +1123,7 @@ async function registerIpcHandlers(
     memoryIpcHandlers,
     messagingIpcHandlers,
     nearWalletIpcHandlers,
+    runnerIpcHandlers,
     notificationIpcHandlers,
     onePasswordConnectorIpcHandlers,
     passwordManagersIpcHandlers,
@@ -1269,6 +1277,7 @@ async function registerIpcHandlers(
       forwardLiveEvent: forwardVoiceLiveEvent,
       geminiLive,
       forwardGeminiLiveEvent,
+      forwardLayeredVoiceEvent,
     }),
     ...accountIpcHandlers({
       centralAuth,
@@ -1295,6 +1304,12 @@ async function registerIpcHandlers(
     ...hostedSiteIpcHandlers({ hostedSites, remoteServers }),
     ...githubConnectorIpcHandlers({ githubConnector, remoteServers, openExternal: openLink }),
     ...linkAccountIpcHandlers({ linkAccount }),
+    ...runnerIpcHandlers({
+      choices: runnerChoices,
+      ssh: runnerSsh,
+      runnerChanged,
+      remoteServers,
+    }),
     ...nearWalletIpcHandlers({
       nearWallet,
       remoteServers,
@@ -2283,6 +2298,10 @@ if (!hasSingleInstanceLock) {
       if (!runsAsServer) {
         service.on("liveVoice", forwardVoiceLiveEvent);
         service.on("geminiLive", forwardGeminiLiveEvent);
+        service.on("layeredVoice", forwardLayeredVoiceEvent);
+        service.on("spokenReply", (event, memberId) => {
+          if (memberId === null) forwardSpokenReply(LOCAL_SERVER_ID, event);
+        });
         sidebarLayout.on("changed", (layout) => forwardAgentEvent("local", { type: "sidebar-layout-changed", layout }));
         built.sidebarPins.subscribe((key) => {
           if (key === OWNER_PIN_KEY)
@@ -2322,6 +2341,9 @@ if (!hasSingleInstanceLock) {
         built.githubConnector.onChanged(forwardGitHubConnectorStatus);
         built.linkAccount.onChanged(forwardLinkAccountStatus);
         built.nearWallet.onChanged(forwardNearWalletStatus);
+        built.onRunnersChanged(forwardRunnersChanged);
+        built.runnerSsh?.onChanged(forwardRunnersChanged);
+        built.runnerSsh?.onProgress(forwardRunnerSshProgress);
         built.onePasswordConnector.onChanged(forwardOnePasswordConnectorStatus);
         built.bitwardenConnector.onChanged(forwardBitwardenConnectorStatus);
         built.passwordManagers.onChanged(forwardPasswordManagerStatus);
@@ -2334,6 +2356,7 @@ if (!hasSingleInstanceLock) {
           remoteServers.on("changed", forwardRemoteChatContentOfOlderServers);
           forwardOwnerTransferReloads(remoteServers, built.centralAuth, forwardOwnerTransfersChanged);
           remoteServers.on("agent", forwardAgentEvent);
+          remoteServers.on("spokenReply", forwardSpokenReply);
           remoteServers.on("receivedRuntimeSnapshot", withdrawSettledNotifications);
           remoteServers.on("presence", forwardTeamPresence);
           remoteServers.on("syncChanged", forwardSyncChanged);

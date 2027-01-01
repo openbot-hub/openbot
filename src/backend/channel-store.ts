@@ -1233,8 +1233,8 @@ export class ChannelStore {
     }));
   }
 
-  messagesAfter(channelId: string, sequence: number): ChannelMessage[] {
-    return this.#messagesWhere(channelId, "sequence > ?", [sequence]);
+  messagesAfter(channelId: string, sequence: number, limit?: number): ChannelMessage[] {
+    return this.#messagesWhere(channelId, "sequence > ?", [sequence], limit);
   }
 
   messagesMentioning(channelId: string, afterSequence: number, values: readonly string[]): ChannelMessage[] {
@@ -1273,16 +1273,34 @@ export class ChannelStore {
     });
   }
 
-  #messagesWhere(channelId: string, condition: string, parameters: readonly (string | number)[]): ChannelMessage[] {
+  #messagesWhere(
+    channelId: string,
+    condition: string,
+    parameters: readonly (string | number)[],
+    limit = -1,
+  ): ChannelMessage[] {
     return this.#readableMessages(
       channelId,
       databaseRows(
         cachedStatement(
           this.database.connection,
-          `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND ${condition} AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence, message_id`,
-        ).all(channelId, ...parameters),
+          `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND ${condition} AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence, message_id LIMIT ?`,
+        ).all(channelId, ...parameters, limit),
       ),
     );
+  }
+
+  runningSubagentCards(channelId: string): ChannelMessage[] {
+    const ids = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT message_id FROM projection_channel_messages
+          WHERE channel_id = ? AND message_id IN (
+            SELECT message_id FROM projection_channel_messages WHERE channel_id = ? AND instr(message_id, ':subagents') > 0
+          ) AND instr(message_json, '"status":"running"') > 0`,
+      ).all(channelId, channelId),
+    ).map((row) => requiredStringColumn(row, "message_id"));
+    return this.messagesById(channelId, ids);
   }
 
   message(channelId: string, messageId: string): ChannelMessage | null {
@@ -2271,30 +2289,49 @@ export class ChannelStore {
     const row = databaseRow(
       cachedStatement(
         this.database.connection,
-        "SELECT * FROM projection_channel_contexts WHERE channel_id = ? AND agent_id = ?",
+        `SELECT contexts.*, threads.thread_id IS NOT NULL AS has_thread FROM projection_channel_contexts AS contexts
+         LEFT JOIN projection_threads AS threads ON threads.thread_id = contexts.thread_id
+         WHERE contexts.channel_id = ? AND contexts.agent_id = ?`,
       ).get(channelId, agentId),
     );
-    if (row)
+    if (row?.has_thread)
       return {
         threadId: requiredStringColumn(row, "thread_id"),
         sessionId: isString(row.session_id) ? row.session_id : null,
         throughSequence: requiredNumberColumn(row, "through_sequence"),
         summaryVersion: requiredNumberColumn(row, "summary_version"),
       };
-    const threadId = `openbot-thread-${randomUUID()}`;
+    const commandId = `channel-context:${channelId}:${agentId}`;
+    const saved = row ? { threadId: row.thread_id } : this.database.commandResult(commandId);
+    let savedThreadId = isDynamicRecord(saved) && isString(saved.threadId) ? saved.threadId : null;
+    if (
+      savedThreadId &&
+      this.database.connection.prepare("SELECT 1 FROM projection_agents WHERE thread_id = ?").get(savedThreadId)
+    ) {
+      this.database.deleteEventsAndReceipt(commandId);
+      savedThreadId = null;
+    }
+    const threadId = savedThreadId ?? `openbot-thread-${randomUUID()}`;
+    if (savedThreadId)
+      logger.warn("The saved records of a channel conversation are missing. OpenBot restores them.", {
+        channelId,
+        agentId,
+      });
     return this.database.dispatch(
-      `channel-context:${channelId}:${agentId}`,
-      [
-        {
-          aggregateType: "channel",
-          aggregateId: channelId,
-          eventType: "channel.context-created",
-          payload: { agentId, threadId },
-        },
-      ],
+      savedThreadId ? `channel-context-restored:${randomUUID()}` : commandId,
+      savedThreadId
+        ? []
+        : [
+            {
+              aggregateType: "channel",
+              aggregateId: channelId,
+              eventType: "channel.context-created",
+              payload: { agentId, threadId },
+            },
+          ],
       (db, sequences) => {
         const now = new Date().toISOString();
-        db.prepare("INSERT INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
+        db.prepare("INSERT OR IGNORE INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
           threadId,
           agentId,
           this.get(channelId).name,
@@ -2302,11 +2339,11 @@ export class ChannelStore {
           now,
           sequences[0] ?? 0,
         );
-        db.prepare("INSERT INTO projection_channel_contexts(channel_id, agent_id, thread_id) VALUES (?, ?, ?)").run(
-          channelId,
-          agentId,
-          threadId,
-        );
+        db.prepare(
+          `INSERT INTO projection_channel_contexts(channel_id, agent_id, thread_id) VALUES (?, ?, ?)
+           ON CONFLICT(channel_id, agent_id) DO UPDATE
+           SET thread_id = excluded.thread_id, session_id = NULL, through_sequence = 0, summary_version = 0`,
+        ).run(channelId, agentId, threadId);
         return { threadId, sessionId: null, throughSequence: 0, summaryVersion: 0 };
       },
     );

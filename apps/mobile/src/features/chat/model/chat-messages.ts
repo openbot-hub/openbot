@@ -1,4 +1,5 @@
 import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import { BUILT_IN_MCP_PLUGINS } from "@openbot/contracts/built-in-mcp-plugins";
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
 import {
   claudeAsideNotesWithLaterNote,
@@ -77,7 +78,6 @@ import {
   type UsageReading,
   usageReadingEvent,
 } from "@openbot/contracts/ipc";
-import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import {
   AGENT_FILES_ITEM_TYPE,
   answersAboveOlderFiles,
@@ -525,7 +525,7 @@ function suggestedApp(message: ConversationMessage): string | null {
   if (!appId) return null;
   return isMobileConnectorId(appId) ||
     MOBILE_PLUGINS.some((plugin) => plugin.slug === appId) ||
-    OUTLOOK_MCP_PLUGINS.some((plugin) => plugin.slug === appId)
+    BUILT_IN_MCP_PLUGINS.some((plugin) => plugin.slug === appId)
     ? appId
     : null;
 }
