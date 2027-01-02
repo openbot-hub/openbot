@@ -127,9 +127,8 @@ function UiConfirmPreview(props: { children: JSX.Element }) {
         id={previewId}
         class="ui-block-preview"
         data-expanded={expanded() ? "true" : undefined}
-        data-clamped={clamped() && !expanded() ? "true" : undefined}
         aria-label={t("uiBlock.confirm.previewLabel")}
-        tabindex={clamped() && !expanded() ? undefined : "0"}
+        tabindex="0"
         onFocusIn={revealFocus}
       >
         {props.children}
