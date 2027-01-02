@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Historie chatů",
   "files.group.downloads": "Stažené soubory",
   "files.group.app": "Data aplikace",
+  "files.group.other": "Ostatní soubory",
   "files.type.all": "Vše",
   "files.type.images": "Obrázky",
   "files.type.documents": "Dokumenty",
@@ -207,6 +208,9 @@ export const messages = {
   "files.storage.measuringFolder": "Měření složky OpenBot…",
   "files.storage.measured": "Změřeno {time}",
   "files.storage.free": "{size} volných na tomto disku",
+  "files.storage.freeInPlan": "{size} volných v tarifu",
+  "files.storage.otherDescription":
+    "Ostatní soubory serveru jsou mimo složky OpenBotu, například koš, data poskytovatelů a dočasné soubory.",
   "files.storage.justNow": "právě teď",
   "files.storage.minutesAgo": "před {minutes} min",
   "files.storage.hoursAgo": "před {hours} h",

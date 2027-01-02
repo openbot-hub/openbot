@@ -80,8 +80,13 @@ export class UserFilesBytes {
     const running = this.#running?.epoch === this.#epoch ? this.#running.fiber : null;
     const fiber = running ?? (yield* this.#start());
     if (last) return last.bytes;
-    return Option.getOrNull(yield* Fiber.join(fiber).pipe(Effect.timeoutOption(FIRST_ANSWER_WAIT_MS)));
+    const answer = yield* Fiber.join(fiber).pipe(Effect.timeoutOption(FIRST_ANSWER_WAIT_MS));
+    return Option.getOrElse(answer, () => this.#last?.bytes ?? null);
   }).bind(this);
+
+  refresh(): void {
+    if (this.#running?.epoch !== this.#epoch) this.forget();
+  }
 
   forget(): void {
     this.#epoch += 1;

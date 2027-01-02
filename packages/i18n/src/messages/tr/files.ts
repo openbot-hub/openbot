@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Sohbet kayıtları",
   "files.group.downloads": "İndirmeler",
   "files.group.app": "Uygulama verisi",
+  "files.group.other": "Diğer dosyalar",
   "files.type.all": "Hepsi",
   "files.type.images": "Resimler",
   "files.type.documents": "Dokümanlar",
@@ -157,6 +158,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot klasörünün boyutu hesaplanıyor…",
   "files.storage.measured": "Ölçüm: {time}",
   "files.storage.free": "Bu diskte {size} boş",
+  "files.storage.freeInPlan": "Planda {size} boş",
+  "files.storage.otherDescription":
+    "Diğer sunucu dosyaları OpenBot klasörlerinin dışındadır; örneğin çöp kutusu, sağlayıcı verileri ve geçici dosyalar.",
   "files.storage.justNow": "şimdi",
   "files.storage.minutesAgo": "{minutes} dakika önce",
   "files.storage.hoursAgo": "{hours} saat önce",

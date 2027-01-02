@@ -1,4 +1,4 @@
-import { hostedPlanDisk } from "@openbot/contracts/hosted-servers";
+import { hostedOtherFilesBytes, hostedPlanDisk } from "@openbot/contracts/hosted-servers";
 import {
   CLEARABLE_STORAGE_CATEGORIES,
   type ClearableStorageCategory,
@@ -48,6 +48,7 @@ const GROUP_LABELS: Record<StorageGroup, MobileTextKey> = {
   downloads: "mobile.server.storage.group.downloads",
   runtimes: "mobile.server.storage.category.runtimes",
   app: "mobile.server.storage.group.app",
+  other: "mobile.server.storage.group.other",
 };
 const CLEARABLE_LABELS: Record<ClearableStorageCategory, MobileTextKey> = {
   caches: "mobile.server.storage.category.caches",
@@ -142,14 +143,16 @@ export function ServerStorageScreen() {
       </SettingsContent>
     );
 
-  const total = usage.breakdown.reduce((sum, entry) => sum + entry.bytes, 0);
+  const plan = planGb !== null && disk.data ? { disk: disk.data, storageGb: planGb } : null;
+  const otherBytes = plan ? hostedOtherFilesBytes(plan.disk, usage.breakdown) : 0;
+  const total = usage.breakdown.reduce((sum, entry) => sum + entry.bytes, otherBytes);
   const groups = STORAGE_GROUPS.map((group) => ({
     key: group,
     label: t(GROUP_LABELS[group]),
     color: groupColor[group],
     bytes: usage.breakdown
       .filter((entry) => STORAGE_GROUP_OF[entry.category] === group)
-      .reduce((sum, entry) => sum + entry.bytes, 0),
+      .reduce((sum, entry) => sum + entry.bytes, group === "other" ? otherBytes : 0),
   })).filter((group) => group.bytes > 0);
   const selected = groups.find((group) => group.key === selectedGroup);
   const agentRows = [...usage.agents].sort((left, right) => right.bytes - left.bytes);
@@ -165,20 +168,26 @@ export function ServerStorageScreen() {
       )
     : [];
   const removableBytes = removable.reduce((sum, entry) => sum + entry.bytes, 0);
-  const freeBytes = planGb !== null && disk.data ? hostedPlanDisk(disk.data, planGb).freeBytes : usage.freeBytes;
+  const freeBytes = plan ? hostedPlanDisk(plan.disk, plan.storageGb).freeBytes : usage.freeBytes;
+  const notes = [
+    ...(freeBytes === null
+      ? []
+      : [
+          plan
+            ? t("mobile.server.storage.freeInPlan", { size: format.fileSize(freeBytes) })
+            : t("mobile.server.storage.free", { size: format.diskSize(freeBytes) }),
+        ]),
+    ...(otherBytes > 0 ? [t("mobile.server.storage.otherDescription")] : []),
+  ];
 
   return (
     <SettingsContent>
       {measureAction}
       <SettingsSection
-        title={t("mobile.server.storage.total", { name: server.name })}
-        footer={
-          freeBytes !== null
-            ? t("mobile.server.storage.free", {
-                size: planGb !== null ? format.fileSize(freeBytes) : format.diskSize(freeBytes),
-              })
-            : undefined
-        }
+        title={t(otherBytes > 0 ? "mobile.server.storage.usedOn" : "mobile.server.storage.total", {
+          name: server.name,
+        })}
+        footer={notes.length ? notes.join("\n") : undefined}
       >
         {groups.length ? (
           <StorageRing
@@ -315,6 +324,7 @@ function useStorageGroupColors(): Record<StorageGroup, string> {
     downloads: String(useCSSVariable("--openbot-chart-storage-downloads")),
     runtimes: String(useCSSVariable("--openbot-chart-storage-runtimes")),
     app: String(useCSSVariable("--openbot-chart-storage-app")),
+    other: String(useCSSVariable("--openbot-chart-series-other")),
   };
 }
 

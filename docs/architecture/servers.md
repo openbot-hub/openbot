@@ -11,8 +11,8 @@ Settings can be open for a server that is not the selected one.
 come from the mailbox state in memory, with their chat from paged read-only queries in
 `database/storage-usage-queries.ts`; a file's status comes from `lstat`, not from
 `resolveAttachment`, which hashes the file. Workspaces, shared files, downloads, caches, logs and
-runtimes are measured by a bounded walk: `lstat`, no symlinks followed, a stop at 100,000 entries,
-and a yield between pages, because `DatabaseSync` and the walk run on the main thread. A result is
+runtimes are measured by a full walk in a worker thread, at most two at a time: `lstat`, no symlinks
+followed. The database reads yield between pages, because `DatabaseSync` runs on the main thread. A result is
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
 every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
@@ -110,12 +110,18 @@ only) adds `POST /v1/storage/user-files`. It answers the same free and total byt
 the bytes that the home folder and the temporary folders of the server's user use on that disk. The
 frozen `storage-disk-v1` reply cannot get a new field, so this is a new route. Only a hosted server
 measures it (`src/backend/user-files-bytes.ts`, `nice -n 19 du -s -x -c`), at most each 10 minutes,
-in the background after the first value. It is null on another host, and on a machine with Docker,
+in the background after the first value, and again after a delete, a clear or a forced scan. It is null on another host, and on a machine with Docker,
 because `du` cannot read the Docker folder. The clients count the plan storage that is left
 (`hostedPlanDisk` in `@openbot/contracts/hosted-servers`) from `userBytes`. When it is null or the
 host does not have the capability, they subtract `HOSTED_SERVER_BASE_IMAGE_GB` for the system, which
 is correct only for a boat sandbox. Every member can read it. The desktop, the web client and mobile
 prefer this route and use `storage-disk-v1` with an older host.
+
+Server Settings > Storage of a hosted server shows "Other server files": `userBytes` minus the breakdown
+(`hostedOtherFilesBytes`), never below 0, so the rows add up to the plan use. It has no row when `userBytes` is
+null or missing. It is not a category on the wire, and it cannot be cleared. "Measure again" (a forced `host`
+scan) also makes the host measure `userBytes` again. When `du` needs more than 15 seconds, the host answers
+the last value that it has.
 
 The optional `library-folders-v1` capability (`team-protocol/library-folders-v1.ts`, protocol 9 only)
 adds `POST /v1/library-folders` and `POST /v1/library-folders/actions` for the folders of the Library

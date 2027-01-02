@@ -48,6 +48,7 @@ export interface StorageOverviewProps {
   breakdown: readonly StorageBreakdown[];
   freeBytes?: number | null;
   hostedPlan?: boolean;
+  otherBytes?: number;
   agents: readonly AgentProfile[] | undefined;
   agentUsage: readonly AgentStorageRow[];
   conversations: readonly ConversationStorageRow[];
@@ -77,8 +78,8 @@ export function StorageOverview(props: StorageOverviewProps) {
   const { t, format } = useText();
   const headingId = `storage-${createUniqueId()}`;
   const [showFiles, setShowFiles] = createSignal(false);
-  const total = createMemo(() => storageTotal(props.breakdown));
-  const groups = createMemo(() => storageGroupTotals(props.breakdown, t));
+  const total = createMemo(() => storageTotal(props.breakdown) + (props.otherBytes ?? 0));
+  const groups = createMemo(() => storageGroupTotals(props.breakdown, t, props.otherBytes));
   const removable = createMemo((): CleanupEntry[] => [
     ...props.breakdown.flatMap((entry) =>
       entry.removable && entry.bytes > 0 && isOneOf(CLEARABLE_STORAGE_CATEGORIES, entry.category)
@@ -166,7 +167,9 @@ export function StorageOverview(props: StorageOverviewProps) {
           <div class="storage-summary-heading">
             <div>
               <h3 id={`${headingId}-summary`} class="storage-summary-label">
-                {t("files.storage.openBotOn", { host: props.hostName })}
+                {props.otherBytes
+                  ? t("sidebar.storage.meterLabel", { server: props.hostName })
+                  : t("files.storage.openBotOn", { host: props.hostName })}
               </h3>
               <Show
                 when={props.state !== "scanning" || total() > 0}
@@ -214,6 +217,9 @@ export function StorageOverview(props: StorageOverviewProps) {
 
           <Show when={groups().length > 0}>
             <StorageUsageBar groups={groups()} label={t("files.storage.byType")} />
+          </Show>
+          <Show when={props.otherBytes}>
+            <p class="storage-summary-caption">{t("files.storage.otherDescription")}</p>
           </Show>
           <Show when={props.state === "ready" && total() === 0}>
             <div class="storage-message">
@@ -417,8 +423,11 @@ function StorageCaption(props: {
         t("files.storage.measured", { time: relativeTime(props.scannedAt, props.now ?? new Date(), t, format) }),
       );
     if (props.freeBytes != null) {
-      const size = props.hostedPlan ? format.fileSize(props.freeBytes) : format.diskSize(props.freeBytes);
-      result.push(t("files.storage.free", { size }));
+      result.push(
+        props.hostedPlan
+          ? t("files.storage.freeInPlan", { size: format.fileSize(props.freeBytes) })
+          : t("files.storage.free", { size: format.diskSize(props.freeBytes) }),
+      );
     }
     return result.join(" · ");
   };

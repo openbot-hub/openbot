@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "سجل الدردشات",
   "files.group.downloads": "التنزيلات",
   "files.group.app": "بيانات التطبيق",
+  "files.group.other": "ملفات الخادم الأخرى",
   "files.type.all": "الكل",
   "files.type.images": "الصور",
   "files.type.documents": "المستندات",
@@ -233,6 +234,9 @@ export const messages = {
   "files.storage.measuringFolder": "جارٍ قياس مجلد OpenBot…",
   "files.storage.measured": "تم القياس {time}",
   "files.storage.free": "{size} متاحة على هذا القرص",
+  "files.storage.freeInPlan": "{size} متاحة في الخطة",
+  "files.storage.otherDescription":
+    "ملفات الخادم الأخرى موجودة خارج مجلدات OpenBot، مثل سلة المهملات وبيانات المزوّدين والملفات المؤقتة.",
   "files.storage.justNow": "الآن",
   "files.storage.minutesAgo": "منذ {minutes} د",
   "files.storage.hoursAgo": "منذ {hours} س",

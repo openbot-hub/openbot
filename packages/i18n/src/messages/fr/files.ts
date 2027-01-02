@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Historique des discussions",
   "files.group.downloads": "Téléchargements",
   "files.group.app": "Données de l’app",
+  "files.group.other": "Autres fichiers",
   "files.type.all": "Tous",
   "files.type.images": "Images",
   "files.type.documents": "Documents",
@@ -152,6 +153,9 @@ export const messages = {
   "files.storage.measuringFolder": "Mesure du dossier OpenBot…",
   "files.storage.measured": "Mesuré {time}",
   "files.storage.free": "{size} libres sur ce disque",
+  "files.storage.freeInPlan": "{size} libres dans le forfait",
+  "files.storage.otherDescription":
+    "Les autres fichiers du serveur sont hors des dossiers d’OpenBot, par exemple la corbeille, les données des fournisseurs et les fichiers temporaires.",
   "files.storage.justNow": "à l’instant",
   "files.storage.minutesAgo": "il y a {minutes} min",
   "files.storage.hoursAgo": "il y a {hours} h",

@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "チャット履歴",
   "files.group.downloads": "ダウンロード",
   "files.group.app": "アプリのデータ",
+  "files.group.other": "その他のサーバーファイル",
   "files.type.all": "すべて",
   "files.type.images": "画像",
   "files.type.documents": "ドキュメント",
@@ -141,6 +142,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot フォルダーを計測しています…",
   "files.storage.measured": "{time}に計測",
   "files.storage.free": "このディスクの空き容量 {size}",
+  "files.storage.freeInPlan": "プランの空き容量 {size}",
+  "files.storage.otherDescription":
+    "その他のサーバーファイルは OpenBot のフォルダー以外にあるファイルです。たとえば、ゴミ箱、プロバイダーのデータ、一時ファイルなどです。",
   "files.storage.justNow": "たった今",
   "files.storage.minutesAgo": "{minutes} 分前",
   "files.storage.hoursAgo": "{hours} 時間前",

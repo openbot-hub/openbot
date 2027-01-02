@@ -1,10 +1,5 @@
-import { hostedPlanDisk } from "@openbot/contracts/hosted-servers";
-import {
-  LOCAL_SERVER_ID,
-  type RemovableRuntimes,
-  type StorageDisk,
-  type TeamMemberSummary,
-} from "@openbot/contracts/ipc";
+import { hostedOtherFilesBytes, hostedPlanDisk } from "@openbot/contracts/hosted-servers";
+import { LOCAL_SERVER_ID, type RemovableRuntimes, type TeamMemberSummary } from "@openbot/contracts/ipc";
 import { leavesFilesOut } from "@openbot/team-client/stored-files";
 import { MachineResources } from "@openbot/ui/features/files/MachineResources";
 import { RetentionLoadError, RetentionSection } from "@openbot/ui/features/files/RetentionSection";
@@ -12,6 +7,7 @@ import { StorageOverview } from "@openbot/ui/features/files/StorageOverview";
 import { BackgroundProcessesSection } from "@openbot/ui/features/settings/BackgroundProcessesSection";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { type FilesPort, filesPort } from "./files-port";
+import { createHostedPlanDisk } from "./hosted-plan-disk";
 import { createMachineResources } from "./machine-resources";
 import { createServerBackgroundProcesses } from "./server-background-processes";
 import { createServerRetention, type RetentionDraft } from "./server-retention";
@@ -118,36 +114,33 @@ export function ServerStoragePanel(
     }
   }
 
-  const [disk, setDisk] = createSignal<{ scan: string; disk: StorageDisk } | null>(null);
-  readAfterScan(
-    () => (props.storageGb ? calls().storage.getDisk : undefined),
-    async (getDisk, scan) => {
-      const answer = await getDisk(props.serverId);
-      return answer ? { scan, disk: answer } : null;
-    },
-    setDisk,
-    null,
+  const usage = () => storage.state.usage;
+  const plan = createHostedPlanDisk(
+    () => ({ serverId: props.serverId, shown: Boolean(props.storageGb), scan: usage()?.scannedAt }),
+    calls,
   );
   const freeBytes = () => {
-    const scan = storage.state.usage;
-    const read = disk();
-    if (!scan) return null;
-    return props.storageGb && read?.scan === scan.scannedAt
-      ? hostedPlanDisk(read.disk, props.storageGb).freeBytes
-      : scan.freeBytes;
+    const disk = plan.disk();
+    if (props.storageGb && disk) return hostedPlanDisk(disk, props.storageGb).freeBytes;
+    return plan.reading() ? null : (usage()?.freeBytes ?? null);
   };
-
-  const usage = () => storage.state.usage;
+  const otherBytes = () => {
+    const disk = plan.disk();
+    const scan = usage();
+    return disk && scan ? hostedOtherFilesBytes(disk, scan.breakdown) : 0;
+  };
+  const scanState = () => (storage.scanState() === "ready" && plan.reading() ? "scanning" : storage.scanState());
 
   return (
     <StorageOverview
       hostName={props.hostName}
-      state={storage.scanState()}
+      state={scanState()}
       error={storage.error()}
       scannedAt={usage()?.scannedAt ?? null}
       breakdown={usage()?.breakdown ?? []}
       freeBytes={freeBytes()}
-      hostedPlan={Boolean(props.storageGb)}
+      hostedPlan={plan.disk() !== null}
+      otherBytes={otherBytes()}
       agents={agents()}
       agentUsage={usage()?.agents ?? []}
       conversations={usage()?.conversations ?? []}
@@ -156,7 +149,7 @@ export function ServerStoragePanel(
       canManage={props.canManage}
       onRescan={() => {
         reloadAgents();
-        void storage.refresh(true);
+        void plan.readAgain(() => storage.refresh(true));
       }}
       opensApps={props.opensApps}
       onOpenAgent={props.onOpenAgent}

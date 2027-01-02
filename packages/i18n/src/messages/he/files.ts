@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "היסטוריית צ'אטים",
   "files.group.downloads": "הורדות",
   "files.group.app": "נתוני האפליקציה",
+  "files.group.other": "קבצים אחרים",
   "files.type.all": "הכול",
   "files.type.images": "תמונות",
   "files.type.documents": "מסמכים",
@@ -155,6 +156,9 @@ export const messages = {
   "files.storage.measuringFolder": "מודד את תיקיית OpenBot…",
   "files.storage.measured": "נמדד {time}",
   "files.storage.free": "{size} פנויים בדיסק הזה",
+  "files.storage.freeInPlan": "{size} פנויים בתוכנית",
+  "files.storage.otherDescription":
+    "קבצים אחרים בשרת נמצאים מחוץ לתיקיות של OpenBot, למשל האשפה, נתוני הספקים וקבצים זמניים.",
   "files.storage.justNow": "הרגע",
   "files.storage.minutesAgo": "לפני {minutes} דק'",
   "files.storage.hoursAgo": "לפני {hours} שע'",

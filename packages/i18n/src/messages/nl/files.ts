@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Chatgeschiedenis",
   "files.group.downloads": "Downloads",
   "files.group.app": "Appgegevens",
+  "files.group.other": "Andere bestanden",
   "files.type.all": "Alle",
   "files.type.images": "Afbeeldingen",
   "files.type.documents": "Documenten",
@@ -152,6 +153,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot-map meten…",
   "files.storage.measured": "Gemeten {time}",
   "files.storage.free": "{size} vrij op deze schijf",
+  "files.storage.freeInPlan": "{size} vrij in het abonnement",
+  "files.storage.otherDescription":
+    "Andere serverbestanden staan buiten de OpenBot-mappen, bijvoorbeeld de prullenbak, providergegevens en tijdelijke bestanden.",
   "files.storage.justNow": "zojuist",
   "files.storage.minutesAgo": "{minutes} min geleden",
   "files.storage.hoursAgo": "{hours} u geleden",

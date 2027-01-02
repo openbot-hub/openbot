@@ -17,7 +17,7 @@ import { parseConfiguredServer } from "./configured-server";
 import { INPUT_LIMITS } from "./input-limits";
 import type { ConversationMessage } from "./ipc-conversation-messages";
 import type { MachineMetrics } from "./ipc-machine-resources";
-import type { StorageDisk } from "./ipc-storage";
+import type { StorageBreakdown, StorageDisk } from "./ipc-storage";
 import { type LicenseOrder, parseLicenseOrder } from "./license";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { serverNameIssue, slugifyTeamServerName } from "./validation";
@@ -64,6 +64,10 @@ export function hostedPlanDisk(disk: StorageDisk, storageGb: number): StorageDis
   const planBytes = storageGb * GB;
   const userBytes = disk.userBytes ?? Math.max(0, totalBytes - freeBytes - HOSTED_SERVER_BASE_IMAGE_GB * GB);
   return { freeBytes: Math.max(0, Math.min(freeBytes, planBytes - userBytes)), totalBytes: planBytes };
+}
+
+export function hostedOtherFilesBytes(disk: StorageDisk, breakdown: readonly StorageBreakdown[]): number {
+  return breakdown.reduce((left, entry) => Math.max(0, left - entry.bytes), disk.userBytes ?? 0);
 }
 
 export function hostedPlanMachineMetrics(
