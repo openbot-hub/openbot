@@ -1375,6 +1375,48 @@ async function unreadPageBelowLiveText() {
   check("old window: a chat at its newest page still reads again when the user asks", !attached.showLatest(AGENT));
 }
 
+function incomingExchangeImages() {
+  const incoming: ConversationMessage = {
+    id: "delivery-images",
+    author: "agent",
+    source: "agent",
+    text: "Here are the images.",
+    createdAt: CREATED_AT,
+    status: "completed",
+    replyToMessageId: "internal-request",
+    exchange: {
+      direction: "incoming",
+      messageId: "reply-images",
+      senderAgentId: "agent-2",
+      recipientAgentIds: [AGENT],
+      replyToMessageId: "internal-request",
+      deliveries: [],
+    },
+    attachments: ["one", "two"].map((id) => ({
+      id,
+      name: `${id}.png`,
+      size: 128,
+      kind: "image",
+      mimeType: "image/png",
+      previewKind: "image",
+      previewUrl: null,
+    })),
+  };
+  const rows = projectChatMessages([incoming, { ...userMessage, replyToMessageId: incoming.id }]);
+  const marker = rows.find((row) => row.kind === "exchange");
+  const images = rows.find((row) => row.id === incoming.id);
+  const reply = rows.find((row) => row.id === userMessage.id);
+  check("The exchange keeps its internal reply", marker?.exchange.replyToMessageId === "internal-request");
+  check(
+    "The image bubble does not quote the internal request",
+    images?.kind === "message" && images.attachments?.length === 2 && !images.replyToMessageId,
+  );
+  check(
+    "A normal reply still quotes the image bubble",
+    reply?.kind === "message" && reply.replyToMessageId === incoming.id,
+  );
+}
+
 function answeredRequestAtAnOlderMessage() {
   const store = new MobileConversationStore(createFrames().schedule);
   const unsubscribe = store.subscribe(AGENT, () => {});
@@ -1753,6 +1795,7 @@ async function run() {
   sentMessageStaysVisible();
   await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
+  incomingExchangeImages();
   answeredRequestAtAnOlderMessage();
   await unreadPageBelowLiveText();
   closedCardAtAnOlderMessage();

@@ -1248,7 +1248,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
       ...visualReply(message),
       imageGeneration: message.imageGeneration,
       videoGeneration: message.videoGeneration,
-      replyToMessageId: message.replyToMessageId,
+      replyToMessageId: message.exchange ? undefined : message.replyToMessageId,
       createdAt: message.createdAt,
       ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
       reactions: messageReactions(message),
