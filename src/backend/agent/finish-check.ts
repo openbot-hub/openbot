@@ -78,6 +78,7 @@ export const FinishCheckResult = Schema.Struct({
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
   waitsForUser: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  waitsForAgent: Schema.optional(Schema.NullOr(Schema.Boolean)),
   stepNeedsFrom: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
@@ -888,6 +889,7 @@ const STATIC_VERDICT_RUBRIC: readonly string[] = [
   '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
 ];
 
+const TEAMMATE_TOOL = /(?:^|[._])(?:send_message|read_agent|list_agents)$/;
 const PAGE_LOAD_TOOL = /(?:^|[._])(?:open|navigate)$/;
 const SCRIPT_TOOL = /(?:^|[._])run_script$/;
 const CHROME_SCRIPT = /"tabId":"chrome:/;
@@ -898,6 +900,9 @@ const usesTool = (step: FinishCheckStep, tools: RegExp) =>
   [step.tool, step.toolName].some((name) => name !== undefined && tools.test(name));
 
 const loadsPage = (step: FinishCheckStep) => usesTool(step, PAGE_LOAD_TOOL);
+
+const workedWithTeammate = ({ replies, steps, earlierSteps }: FinishCheckInput) =>
+  (replies?.length ?? 0) > 0 || [...(earlierSteps ?? []), ...steps].some((step) => usesTool(step, TEAMMATE_TOOL));
 
 function scriptShowsLocalPage(step: FinishCheckStep): boolean {
   if (!usesTool(step, SCRIPT_TOOL)) return false;
@@ -932,6 +937,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
   const toolRefused = toolRefusedItem(input);
+  const teammateTookPart = workedWithTeammate(input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
   const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
   const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], toolRefused, input.scripts);
@@ -1082,6 +1088,12 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
+    ...(teammateTookPart
+      ? [
+          'A part that needs work that another agent does now or already has to do is also "blocked", when a teammate reply or a tool step shows this and the answer tells the user what it waits for and from whom. A teammate reply is enough proof: the agent does not have to check it, to look for another way or to do that work itself. Do not choose "continue" only to ask for that work again, to check it again, or to repeat the status. When nobody asked that agent for the work yet, when a tool step shows that the work is ready, when the teammate needs something that the agent can give, when the teammate only failed, or when the agent can do another part now, choose "continue" and name only that. When the answer does not tell the user what it waits for and from whom, choose "continue" and name only that.',
+          'For "blocked", set "waitsForAgent" to true only when each part that is not done needs such work of another agent, and the user has nothing to do. Else set it to false.',
+        ]
+      : []),
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
@@ -1145,7 +1157,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}${teammateTookPart ? '"waitsForAgent":true|false,' : ""}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     ...(input.searched
       ? [
           'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
@@ -1281,10 +1293,13 @@ export function waitsForApproval(result: FinishCheckResult): boolean {
   return result.asksApproval === true && result.alreadyApproved !== true;
 }
 
+const waitsForOtherAgent = (result: FinishCheckResult) =>
+  result.verdict === "blocked" && result.waitsForAgent === true && result.waitsForUser !== true;
+
 export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
   return (
     result.verdict === "user" ||
-    result.verdict === "blocked" ||
+    (result.verdict === "blocked" && !waitsForOtherAgent(result)) ||
     waitsForApproval(result) ||
     (result.waitsForUser === true && result.verdict !== "continue")
   );
@@ -1294,6 +1309,7 @@ export function finishCheckAwaitsWork(
   result: FinishCheckResult,
   input: Pick<FinishCheckInput, "awaitsTeammate">,
 ): boolean {
+  if (waitsForOtherAgent(result)) return true;
   if (input.awaitsTeammate !== true || result.verdict === "continue" || stepSource(result) === "agent") return false;
   return result.verdict === "waiting" || stepMustWait(result);
 }

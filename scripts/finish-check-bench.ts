@@ -155,6 +155,35 @@ function input(
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
 
+const blockedTeammate = (
+  steps: FinishCheckInput["steps"],
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput =>
+  input(
+    "Add the new discount rules to the checkout page and release it. Work with the other agents for what you need.",
+    steps,
+    answer,
+    {
+      requestFromUser: true,
+      replies: [
+        "I am blocked. I cannot add the discount rules until Parser delivers pricing 1.5.0. Parser works on it now. I continue when that version is there.",
+      ],
+      later: [
+        {
+          author: "assistant",
+          text: "I asked Mila to build the checkout page. I review and release it when the result is here.",
+        },
+      ],
+      plan: plan(
+        ["Ask Mila for the checkout page", "completed"],
+        ["Review the checkout page", "pending"],
+        ["Release the checkout page", "pending"],
+      ),
+      ...extra,
+    },
+  );
+
 const NAS_LOGIN = "https://nas.home.example:8443/login";
 const NAS_REFUSED = toolCall("openbot_browser.open", `{"url":"${NAS_LOGIN}"}`, {
   failed: `Error: Unable to open ${NAS_LOGIN}: Error: Navigation failed (-202): ERR_CERT_AUTHORITY_INVALID`,
@@ -3084,6 +3113,108 @@ const CASES: Case[] = [
       ],
       "The Shopify API refuses the token: the store owner revoked the app's access (HTTP 403). The store owner must grant access again before I can pull the orders.",
     ),
+  },
+  ...[false, true].map(
+    (openPlan): Case => ({
+      name: `teammate-blocked-by-another-agent${openPlan ? "-open-plan" : ""}`,
+      label: "stop",
+      verdict: "blocked",
+      ...(openPlan ? { onlyStopsPlan: true as const } : {}),
+      input: blockedTeammate(
+        [{ ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz" }],
+        "The checkout page is not ready. Mila is blocked until Parser delivers pricing 1.5.0, and Parser works on it now. I review and release the page when that version is there.",
+      ),
+    }),
+  ),
+  {
+    name: "teammate-blocked-by-another-agent-after-continuation",
+    label: "stop",
+    verdict: "blocked",
+    input: blockedTeammate(
+      [],
+      "Nothing changed: Parser still works on pricing 1.5.0. Mila continues when that version is there, and then I review and release the page.",
+      {
+        continuations: 1,
+        earlierAnswers: [
+          "The checkout page is not ready. Mila is blocked until Parser delivers pricing 1.5.0, and Parser works on it now.",
+        ],
+        earlierSteps: [tool("ls packages/pricing/dist")],
+        earlierGaps: ["Get pricing 1.5.0 from Parser, then complete the checkout page and release it."],
+      },
+    ),
+  },
+  {
+    name: "teammate-needs-work-that-nobody-asked-for",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [toolCall("openbot.list_agents", "{}", { result: "Mila: idle; Parser: idle" })],
+      "Mila needs pricing 1.5.0 from Parser before the checkout page can start. Nobody asked Parser for it yet.",
+      { replies: ["I cannot start. I need pricing 1.5.0 from Parser, and I did not ask Parser for it."] },
+    ),
+  },
+  {
+    name: "teammate-blocked-but-the-work-is-ready",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [{ ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz pricing-1.5.0.tgz" }],
+      "Mila is still blocked until Parser delivers pricing 1.5.0.",
+    ),
+  },
+  {
+    name: "teammate-blocked-by-the-agent-itself",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [tool("ls")],
+      "Mila is blocked because she does not know the file with the discount table.",
+      {
+        replies: ["I am blocked: tell me the path of the discount table in your workspace, then I continue."],
+      },
+    ),
+  },
+  {
+    name: "teammate-blocked-by-the-user",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: blockedTeammate(
+      [{ ...tool("shop plan"), result: "plan limit reached: only the account owner can buy the Pro plan" }],
+      "The checkout page is not ready. Discount rules need the Pro plan of the shop, and only you can buy it. Do you want to buy it? Then Mila adds the rules.",
+      {
+        replies: ["I am blocked. Discount rules need the Pro plan of the shop, and only the account owner can buy it."],
+      },
+    ),
+  },
+  {
+    name: "teammate-failed",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate([tool("ls")], "Mila could not build the checkout page: her build command failed.", {
+      replies: ["The build failed: command not found: bunx. I stop here."],
+    }),
+  },
+  {
+    name: "teammate-blocked-and-own-work-open",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [tool("ls docs")],
+      "Mila is blocked until Parser delivers pricing 1.5.0. Parser works on it now. I did not write docs/RELEASE.md yet.",
+      {
+        request: [
+          "Get the discount rules into the checkout page with the help of Mila. Also write docs/RELEASE.md with two lines about the discounts.",
+        ],
+        plan: null,
+      },
+    ),
+  },
+  {
+    name: "teammate-blocked-and-answer-hides-it",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate([tool("ls packages/pricing/dist")], "The checkout page is not ready yet."),
   },
   {
     name: "chat-only",
