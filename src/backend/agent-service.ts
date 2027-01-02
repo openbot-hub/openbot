@@ -14968,6 +14968,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "runtime-snapshot", snapshot });
   }
 
+  hasRunningSubagents(agentId: string): boolean {
+    return this.#turn.runsSubagents(agentId);
+  }
+
   readTransferHistory(agentId: string): HistoryThread[] {
     const agent = this.#store.get(agentId);
     if (!agent) return [];

@@ -3412,11 +3412,10 @@ export async function createApplicationServices({
   const remoteComputerUse = new RemoteComputerUse({
     listAddress: () => (cuaDriver.mcpServerForProviders() ? cuaDriver.tapAddress() : null),
     addressFor: (tapId) => cuaDriver.computerUseAddress(tapId),
-    turnStarted: (tapId, threadId) => cuaDriver.agentTurnStarted(tapId, threadId),
+    turnStarted: (tapId, threadId) => cuaDriver.agentTurnStarted(tapId, threadId, false),
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
     releaseAgent: (tapId) => cuaDriver.releaseComputerUseAgent(tapId),
-    resetFoldState: (tapId) => cuaDriver.resetComputerUseFoldState(tapId),
     encodeImage: encodeComputerUseImage,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
@@ -4666,6 +4665,7 @@ export async function createApplicationServices({
       Effect.exit,
     ),
   );
+  cuaDriver.setComputerUseSubagentCheck((agentId) => service.hasRunningSubagents(agentId));
   agentEventHandlers.push((event) => {
     if (event.type === "turn-started") {
       cuaDriver.agentTurnStarted(event.agentId, event.threadId);
@@ -4674,6 +4674,11 @@ export async function createApplicationServices({
     if (event.type === "turn-completed" && !event.continues) {
       computerUseDisplayAwake.turnEnded();
       cuaDriver.agentTurnEnded(event.agentId, event.threadId);
+    }
+    if (event.type === "runtime-snapshot") {
+      for (const agent of service.listAgents()) {
+        cuaDriver.setComputerUseSubagentActive(agent.id, service.hasRunningSubagents(agent.id));
+      }
     }
   });
   service.on("contextCompaction", (report) => {

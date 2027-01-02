@@ -1467,6 +1467,9 @@ export class CuaDriverActionTap {
   readonly #runningThreadIds = new Map<string, Set<string>>();
   readonly #turnEpochs = new Map<string, number>();
   readonly #foldStates = new Map<string, Map<string, SessionFoldState>>();
+  readonly #foldDisabledAgents = new Set<string>();
+  readonly #subagentActiveAgents = new Set<string>();
+  #isSubagentActive: ((agentId: string) => boolean) | null = null;
   readonly #sessionListeners = new Set<(sessions: readonly ComputerUseAgentSession[]) => void>();
   #announcedSessions = "";
   #sessionExpiry: ReturnType<typeof setTimeout> | null = null;
@@ -1595,6 +1598,8 @@ export class CuaDriverActionTap {
     this.#stoppedThreads.delete(agentId);
     this.#resetFoldState(agentId);
     this.#turnEpochs.delete(agentId);
+    this.#foldDisabledAgents.delete(agentId);
+    this.#subagentActiveAgents.delete(agentId);
     const agent = this.#agents.get(agentId);
     if (!agent) return;
     this.#agents.delete(agentId);
@@ -1638,6 +1643,17 @@ export class CuaDriverActionTap {
     this.#resetFoldState(agentId);
   }
 
+  setSubagentActive(agentId: string, active: boolean): void {
+    const wasActive = this.#subagentActiveAgents.has(agentId);
+    if (active) this.#subagentActiveAgents.add(agentId);
+    else this.#subagentActiveAgents.delete(agentId);
+    if (wasActive !== active) this.#resetFoldState(agentId);
+  }
+
+  setSubagentCheck(check: (agentId: string) => boolean): void {
+    this.#isSubagentActive = check;
+  }
+
   stopAgent = Effect.fn("CuaDriverActionTap.stopAgent")(function* (this: CuaDriverActionTap, agentId: string) {
     this.#resetFoldState(agentId);
     const stopped = this.#stoppedThreads.get(agentId);
@@ -1662,10 +1678,12 @@ export class CuaDriverActionTap {
     yield* this.#endDriverSessions(upstream, sessions);
   });
 
-  turnStarted(agentId: string, threadId: string): void {
+  turnStarted(agentId: string, threadId: string, allowFold = true): void {
     const running = this.#runningThreadIds.get(agentId) ?? new Set<string>();
     running.add(threadId);
     this.#runningThreadIds.set(agentId, running);
+    if (allowFold) this.#foldDisabledAgents.delete(agentId);
+    else this.#foldDisabledAgents.add(agentId);
     this.#resetFoldState(agentId);
   }
 
@@ -2204,7 +2222,11 @@ export class CuaDriverActionTap {
           : undefined;
       const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
       const foldContext: FoldContext | undefined =
-        agent && (this.#runningThreadIds.get(agent.agentId)?.size ?? 0) > 0
+        agent &&
+        this.#runningThreadIds.get(agent.agentId)?.size === 1 &&
+        !this.#foldDisabledAgents.has(agent.agentId) &&
+        !this.#subagentActiveAgents.has(agent.agentId) &&
+        this.#isSubagentActive?.(agent.agentId) !== true
           ? {
               agentId: agent.agentId,
               turnEpoch: this.#turnEpochs.get(agent.agentId) ?? 0,

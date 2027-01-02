@@ -70,7 +70,6 @@ export interface RemoteComputerUseDriver {
   turnEnded(tapId: string, threadId: string): void;
   stopAgent(tapId: string): Effect.Effect<void>;
   releaseAgent?(tapId: string): void;
-  resetFoldState?(tapId: string): void;
   encodeImage(data: Buffer): ComputerUseImage | null;
 }
 
@@ -199,7 +198,6 @@ export class RemoteComputerUse {
   }
 
   finishActions(tapId: string): void {
-    this.#driver.resetFoldState?.(tapId);
     const session = this.#sessions.get(tapId);
     if (!session) return;
     clearTimeout(session.idle);
