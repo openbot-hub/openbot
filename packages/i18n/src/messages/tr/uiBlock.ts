@@ -5,6 +5,7 @@ export const messages = {
   "uiBlock.status.waiting": "Sizi bekliyor",
   "uiBlock.outcome.autoAllowed": "{outcome} (izin verildiği gibi sormadan)",
   "uiBlock.confirm.autoActionClock": "{action} · {time}",
+  "uiBlock.form.secretTooLong": "Bu değer kaydedilemeyecek kadar uzun. En fazla {limit} karakterlik bir değer girin.",
   "uiBlock.health.summary": "Sağlık · {types}",
   "uiBlock.health.onPhoneRead": "Bu verileri paylaşmak için bu sohbeti iPhone’undaki OpenBot’ta aç.",
   "uiBlock.health.onPhoneWrite": "Bu kayıtları kaydetmek için bu sohbeti iPhone’undaki OpenBot’ta aç.",

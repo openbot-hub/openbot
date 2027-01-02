@@ -21,6 +21,7 @@ export const messages = {
   "uiBlock.quick.label": "Szybkie odpowiedzi",
   "uiBlock.form.submit": "Prześlij",
   "uiBlock.form.required": "To pole jest wymagane",
+  "uiBlock.form.secretTooLong": "Ta wartość jest za długa, aby ją zapisać. Wpisz wartość o długości do {limit} znaków.",
   "uiBlock.form.choose": "Wybierz opcję",
   "uiBlock.form.notSet": "Nie ustawiono",
   "uiBlock.form.invalid": "Niektóre odpowiedzi są nieprawidłowe. Sprawdź je i spróbuj ponownie.",

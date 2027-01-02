@@ -20,6 +20,7 @@ export const messages = defineMessages("uiBlock", {
   "uiBlock.quick.label": "Quick replies",
   "uiBlock.form.submit": "Submit",
   "uiBlock.form.required": "This field is required",
+  "uiBlock.form.secretTooLong": "This value is too long to save. Enter a value of {limit} characters or less.",
   "uiBlock.form.choose": "Choose an option",
   "uiBlock.form.notSet": "Not set",
   "uiBlock.form.invalid": "Some answers are not correct. Check them and try again.",

@@ -141,7 +141,12 @@ export function UiFormBlock(props: FormProps) {
     if (!summarized() || !asksSecret()) return state().outcome;
     return format.list(answerRows().flatMap(({ label, value }) => (value === undefined ? [] : [`${label}: ${value}`])));
   };
-  const errorOf = ({ id }: UiFormField) => (draft.missing.includes(id) ? t("uiBlock.form.required") : undefined);
+  const tooLong = (field: UiFormField) =>
+    isSecretFormField(field) && currentValue(field).length > UI_BLOCK_LIMITS.fieldValue;
+  const errorOf = (field: UiFormField) => {
+    if (tooLong(field)) return t("uiBlock.form.secretTooLong", { limit: format.number(UI_BLOCK_LIMITS.fieldValue) });
+    return draft.missing.includes(field.id) ? t("uiBlock.form.required") : undefined;
+  };
   const cardError = () => (draft.invalid ? t("uiBlock.form.invalid") : props.error);
   const register = (element: HTMLElement) => {
     setCardElement(element);
@@ -228,6 +233,7 @@ export function UiFormBlock(props: FormProps) {
     const emptyOption = () => t(field.required ? "uiBlock.form.choose" : "uiBlock.form.notSet");
     const type = () => (isSecretFormField(field) ? "password" : "text");
     const autocomplete = () => (isSecretFormField(field) ? ("off" as const) : undefined);
+    const maxlength = () => (isSecretFormField(field) ? undefined : UI_BLOCK_LIMITS.fieldValue);
     switch (field.kind) {
       case "textarea":
         return <Textarea {...input} placeholder={placeholder()} maxlength={UI_BLOCK_LIMITS.fieldValue} />;
@@ -253,7 +259,7 @@ export function UiFormBlock(props: FormProps) {
             type={type()}
             autocomplete={autocomplete()}
             placeholder={placeholder()}
-            maxlength={UI_BLOCK_LIMITS.fieldValue}
+            maxlength={maxlength()}
           />
         );
       case "segmented":
@@ -269,7 +275,7 @@ export function UiFormBlock(props: FormProps) {
       outcome={outcome()}
       elementRef={register}
       actions={
-        <Button form={formId} disabled={locked()} size="sm" type="submit">
+        <Button form={formId} disabled={locked() || props.spec.fields.some(tooLong)} size="sm" type="submit">
           {props.spec.submit ?? t("uiBlock.form.submit")}
         </Button>
       }

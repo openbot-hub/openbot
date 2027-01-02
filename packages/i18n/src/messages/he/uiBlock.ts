@@ -21,6 +21,7 @@ export const messages = {
   "uiBlock.quick.label": "תשובות מהירות",
   "uiBlock.form.submit": "שליחה",
   "uiBlock.form.required": "שדה חובה",
+  "uiBlock.form.secretTooLong": "הערך הזה ארוך מדי לשמירה. יש להזין ערך של עד {limit} תווים.",
   "uiBlock.form.choose": "יש לבחור אפשרות",
   "uiBlock.form.notSet": "לא הוגדר",
   "uiBlock.form.invalid": "חלק מהתשובות אינן תקינות. יש לבדוק אותן ולנסות שוב.",

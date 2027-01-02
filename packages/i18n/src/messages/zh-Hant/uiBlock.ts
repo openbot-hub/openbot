@@ -22,6 +22,7 @@ export const messages = {
   "uiBlock.quick.label": "快速回復",
   "uiBlock.form.submit": "提交",
   "uiBlock.form.required": "此欄位為必填項",
+  "uiBlock.form.secretTooLong": "此值過長，無法儲存。請輸入不超過 {limit} 個字元的值。",
   "uiBlock.form.choose": "選擇一個選項",
   "uiBlock.form.notSet": "尚未設定",
   "uiBlock.form.invalid": "有些回答不正確。請檢查後重試。",

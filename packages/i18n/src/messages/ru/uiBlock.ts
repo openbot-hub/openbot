@@ -21,6 +21,8 @@ export const messages = {
   "uiBlock.quick.label": "Быстрые ответы",
   "uiBlock.form.submit": "Отправить",
   "uiBlock.form.required": "Заполните это поле",
+  "uiBlock.form.secretTooLong":
+    "Это значение слишком длинное, его нельзя сохранить. Введите значение длиной не более {limit} символов.",
   "uiBlock.form.choose": "Выберите вариант",
   "uiBlock.form.notSet": "Не указано",
   "uiBlock.form.invalid": "Некоторые ответы указаны неверно. Проверьте их и попробуйте снова.",

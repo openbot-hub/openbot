@@ -21,6 +21,7 @@ export const messages = {
   "uiBlock.quick.label": "ردود سريعة",
   "uiBlock.form.submit": "إرسال",
   "uiBlock.form.required": "هذا الحقل مطلوب",
+  "uiBlock.form.secretTooLong": "هذه القيمة أطول من أن تُحفَظ. أدخل قيمة لا تتجاوز {limit} حرف.",
   "uiBlock.form.choose": "اختر خيارًا",
   "uiBlock.form.notSet": "غير محدد",
   "uiBlock.form.invalid": "بعض الإجابات غير صحيحة. تحقّق منها وأعد المحاولة.",

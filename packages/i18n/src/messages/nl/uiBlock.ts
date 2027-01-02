@@ -22,6 +22,8 @@ export const messages = {
   "uiBlock.quick.label": "Snelle antwoorden",
   "uiBlock.form.submit": "Versturen",
   "uiBlock.form.required": "Dit veld is verplicht",
+  "uiBlock.form.secretTooLong":
+    "Deze waarde is te lang om op te slaan. Voer een waarde van maximaal {limit} tekens in.",
   "uiBlock.form.choose": "Kies een optie",
   "uiBlock.form.notSet": "Niet ingesteld",
   "uiBlock.form.invalid": "Sommige antwoorden kloppen niet. Controleer ze en probeer het opnieuw.",

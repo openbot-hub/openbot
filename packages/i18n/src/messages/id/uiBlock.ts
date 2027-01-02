@@ -21,6 +21,8 @@ export const messages = {
   "uiBlock.quick.label": "Balasan cepat",
   "uiBlock.form.submit": "Kirim",
   "uiBlock.form.required": "Kolom ini wajib diisi",
+  "uiBlock.form.secretTooLong":
+    "Nilai ini terlalu panjang untuk disimpan. Masukkan nilai paling banyak {limit} karakter.",
   "uiBlock.form.choose": "Pilih opsi",
   "uiBlock.form.notSet": "Belum diatur",
   "uiBlock.form.invalid": "Beberapa jawaban belum benar. Periksa dan coba lagi.",

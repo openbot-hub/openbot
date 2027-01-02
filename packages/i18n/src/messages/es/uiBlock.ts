@@ -5,6 +5,8 @@ export const messages = {
   "uiBlock.status.waiting": "Esperándote",
   "uiBlock.outcome.autoAllowed": "{outcome} (sin preguntar, como se permitió)",
   "uiBlock.confirm.autoActionClock": "{action} · {time}",
+  "uiBlock.form.secretTooLong":
+    "Este valor es demasiado largo para guardarlo. Introduce un valor de {limit} caracteres o menos.",
   "uiBlock.health.summary": "Salud · {types}",
   "uiBlock.health.onPhoneRead": "Para compartir estos datos, abre este chat en OpenBot en tu iPhone.",
   "uiBlock.health.onPhoneWrite": "Para guardar estos registros, abre este chat en OpenBot en tu iPhone.",

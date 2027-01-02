@@ -21,6 +21,7 @@ export const messages = {
   "uiBlock.quick.label": "빠른 답장",
   "uiBlock.form.submit": "제출",
   "uiBlock.form.required": "필수 항목이에요",
+  "uiBlock.form.secretTooLong": "값이 너무 길어 저장할 수 없어요. {limit}자 이내의 값을 입력해 주세요.",
   "uiBlock.form.choose": "옵션을 선택하세요",
   "uiBlock.form.notSet": "설정 안 됨",
   "uiBlock.form.invalid": "올바르지 않은 답변이 있어요. 확인한 다음 다시 시도해 주세요.",
