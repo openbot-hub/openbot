@@ -12,7 +12,7 @@ import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
-import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurHeader, AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -62,12 +62,11 @@ export function SheetScrollView({
   const headerShown = useContext(HeaderShownContext);
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const columnWidth = useColumnWidth();
+  const splitShown = useSplitLayout() !== null;
   const [sheetWidth, setSheetWidth] = useState<number | null>(null);
   const covered = useCoveredSheetPage();
   const sideInsets = sheetWidth === null || sheetWidth >= windowWidth - 1;
-  const fillsColumn = sheetWidth === null || Math.abs(sheetWidth - columnWidth) <= 1;
-  const sheetGap = fillsColumn ? 0 : Math.max(0, (windowWidth - sheetWidth) / 2);
+  const sheetGap = sheetWidth === null ? 0 : Math.max(0, (windowWidth - sheetWidth) / 2);
   const androidCustomHeader = isAndroid && headerShown && !header && headerOverlaysContent && !androidNativeHeader;
   const androidBlurHeader = ANDROID_BLUR && androidCustomHeader;
   const blurTarget = useRef<ViewInstance>(null);
@@ -128,7 +127,7 @@ export function SheetScrollView({
           automaticallyAdjustKeyboardInsets={false}
           style={[
             { flex: 1 },
-            nativeInsets
+            nativeInsets && (sideInsets || !splitShown)
               ? { marginLeft: Math.max(0, insets.left - sheetGap), marginRight: Math.max(0, insets.right - sheetGap) }
               : null,
           ]}
