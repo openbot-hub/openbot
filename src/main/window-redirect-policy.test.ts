@@ -39,6 +39,7 @@ vi.mock("electron", async () => {
     setVisibleOnAllWorkspaces = vi.fn();
     setIgnoreMouseEvents = vi.fn();
     setBackgroundColor = vi.fn();
+    setTitle = vi.fn();
     setFocusable = vi.fn();
     setContentProtection = vi.fn();
     getBounds = () => ({ x: 0, y: 0, width: 800, height: 600 });
@@ -75,6 +76,7 @@ vi.mock("electron", async () => {
   }
   return {
     app: {
+      name: "OpenBot",
       isPackaged: true,
       commandLine: { getSwitchValue: () => "" },
       dock: { show: vi.fn(), hide: vi.fn() },
