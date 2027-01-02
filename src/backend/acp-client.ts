@@ -1894,7 +1894,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   askBeforeEdits(asks: (threadId: string) => boolean): void {
     for (const id of this.#threads.ids()) {
       const thread = this.#threads.get(id);
-      if (!thread || !this.#configuration.editsUnasked(thread) || !asks(id)) continue;
+      if (!thread || !(this.#configuration.editsUnasked(thread) || this.#openingTurns.has(id)) || !asks(id)) continue;
       thread.askBeforeEditsDue = true;
       this.#askBeforeDueEdits(thread);
     }
@@ -4887,6 +4887,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
   ): Effect.fn.Return<{ turn: { id: string; status: string } }, ProviderClientOperationError> {
     this.#openingTurns.set(threadId, (this.#openingTurns.get(threadId) ?? 0) + 1);
+    const opening = this.#threads.get(threadId);
+    if (opening && isRecord(params) && params.acceptsEdits === true) opening.askBeforeEditsDue = false;
     return yield* this.#prepareTurn(threadId, params).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -5002,7 +5004,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       requireModel,
     );
     const acceptsEdits = isRecord(params) ? params.acceptsEdits : undefined;
-    if (typeof acceptsEdits === "boolean") yield* this.#configuration.setEditApproval(thread, acceptsEdits);
+    if (typeof acceptsEdits === "boolean") {
+      yield* this.#configuration.setEditApproval(thread, acceptsEdits && !thread.askBeforeEditsDue);
+      if (thread.askBeforeEditsDue) {
+        yield* this.#configuration.setEditApproval(thread, false);
+        thread.askBeforeEditsDue = false;
+      }
+    }
     const overrides = getRecord(params, "sessionSettings");
     for (const [configId, value] of Object.entries(overrides ?? {})) {
       if (typeof value !== "boolean" && typeof value !== "string")

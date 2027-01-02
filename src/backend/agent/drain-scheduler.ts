@@ -2626,7 +2626,14 @@ export class DrainScheduler {
               decodeTurnResponse,
               reminder ? () => ({ ...params, input: inputForThread(providerThreadId) }) : undefined,
             )
-            .pipe(toDeliveryStartFailed);
+            .pipe(
+              toDeliveryStartFailed,
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (!this.#hooks.acceptsEdits(agent.id)) client.askBeforeEdits?.((id) => id === providerThreadId);
+                }),
+              ),
+            );
         });
       if (isStudioProject(agent) && inOwnChat(threadId)) {
         this.#hooks.prepareGame(agent);

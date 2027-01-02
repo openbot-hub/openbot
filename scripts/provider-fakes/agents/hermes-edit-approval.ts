@@ -41,7 +41,7 @@ serveFakeAcpAgent({
       models: { availableModels: [{ modelId: "scripted", name: "Scripted" }], currentModelId: "scripted" },
       configOptions: configOptions(),
     }),
-  "session/set_config_option": (request, peer) => {
+  "session/set_config_option": async (request, peer) => {
     const value = String(request.params.value);
     const busy = value === "ask" && busySets > 0;
     const lost = value === "ask" && lostTurn !== undefined && !existsSync(lostTurn);
@@ -54,6 +54,7 @@ serveFakeAcpAgent({
       return;
     }
     logEntry({ event: "set", text: value });
+    if (value === "session") await new Promise((next) => setTimeout(next, Number(process.env.FAKE_SET_MS ?? 0)));
     current = value;
     peer.reply(request, { configOptions: configOptions() });
   },
