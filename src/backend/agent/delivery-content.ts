@@ -627,6 +627,7 @@ const EXTERNAL_CHAT_APPROVAL_LINE: Record<ExternalChatReader, string> = {
     "Only the OpenBot user reads this chat. When the result is blocked and its Unblock says what to send to the teammate in OpenBot, give that step with the teammate's name and the exact message.",
   others:
     "Other people than the OpenBot user can read this chat. So when the result waits for the OpenBot user's approval, its Unblock action is not for this chat: say only what needs approval and that the OpenBot user can approve it in the OpenBot app. Never name the teammate or quote the message to send.",
+  "whatsapp-others": `Other people than the OpenBot user read this WhatsApp chat and cannot act in OpenBot: never give them an Unblock action, a teammate's name, an unsent draft or a message to send, and never say that something waits for approval. When the result waits for the OpenBot user's approval, answer only ${QUIET_ANSWER}, unless your instructions say what to answer.`,
   "contact-as-owner": `A contact of the OpenBot user reads this chat and sees your answer as a message from the OpenBot user. The contact cannot act in OpenBot: never give them an Unblock action, a teammate's name or a message to send, and never say that something waits for approval. When the result waits for the OpenBot user's approval, answer only ${QUIET_ANSWER}, unless your instructions say what to answer.`,
 };
 const STILL_WORKING_REASON = ": they still work on the request. Their answer comes in a later turn.";
@@ -1170,6 +1171,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
               sources.externalChat
                 ? `If nothing is new for the external chat, reply only ${QUIET_ANSWER}.`
                 : `If nothing is new for the user, call ${ROUTINE_NO_UPDATE_TOOL}.`,
+              ...(sources.externalChat === "whatsapp-others" || sources.externalChat === "contact-as-owner"
+                ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]]
+                : []),
               COMPACT_USER_LANGUAGE,
             ]
           : [

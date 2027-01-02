@@ -1066,7 +1066,8 @@ export class MessagingThreads {
     const link = this.store.link(origin.linkId);
     if (!link) return "others";
     if (this.#fromOwner(link, origin)) return "owner";
-    return link.isDirect && this.#ownerPosts?.(link) === true ? "contact-as-owner" : "others";
+    if (link.isDirect && this.#ownerPosts?.(link) === true) return "contact-as-owner";
+    return this.store.connection(link.connectionId)?.platform === "whatsapp" ? "whatsapp-others" : "others";
   }
 
   #fromOwner(link: MessagingLink, origin: MessagingOrigin): boolean {

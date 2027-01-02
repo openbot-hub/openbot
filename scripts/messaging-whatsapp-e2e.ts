@@ -1263,6 +1263,8 @@ async function run() {
         await postAs(agents, sales.id, OWNER_JID, ownQuestion);
         const ownChat = await promptFor(OWNER_JID, message({ chat: OWNER_JID, fromMe: true, text: "Yes, send it." }));
         assert.ok(ownChat.includes(teammatePost(ownQuestion)), "The owner's own chat lost the teammate's question.");
+        const saysToolApproval = "say what needs approval in the OpenBot app";
+        assert.ok(ownChat.includes(saysToolApproval), "The owner's own chat lost the step for an approval.");
 
         const third = "Shall I call the lead today?";
         await postAs(agents, sales.id, OWNER_JID, third);
@@ -1347,6 +1349,15 @@ async function run() {
           clockOffset = 0;
         }
         assert.ok(late.includes(teammatePost(oldQuestion)), "A reply after 8 days lost the teammate's question.");
+        assert.equal(late.includes(saysToolApproval), false, "A contact's chat asks the agent to name an approval.");
+        for (const rule of [
+          "When an answer or an action waits for the OpenBot user's approval",
+          "reply only NO_REPLY, unless your instructions say what to answer",
+          "never mention the approval or a note about it",
+          "Other answers still go out",
+        ])
+          assert.ok(late.includes(rule), `A contact's first turn lost the approval rule: ${rule}`);
+        assert.equal(ownChat.includes("never mention the approval"), false, "The owner's own chat got the quiet rule.");
         const updatedJid = `${UPDATED_LEAD}@s.whatsapp.net`;
         const askedBefore = "Is this number still yours?";
         await postAs(agents, sales.id, `+${UPDATED_LEAD}`, askedBefore);
@@ -3087,7 +3098,7 @@ async function run() {
     );
 
     await reactionStep(
-      "blocked teammate result: only the owner's own chat gets the teammate's step (#24724)",
+      "blocked teammate result: the owner's own chat gets the teammate's step, other chats stay quiet (#24724, #46890)",
       async () => {
         const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
         const helper = await runCauseEffect(
@@ -3101,7 +3112,7 @@ async function run() {
         const contact = `${MENU_CONTACT}@s.whatsapp.net`;
         const agentId = agents.messaging.store.linkByKey(connectionId(agents), contact, "dm")?.agentId;
         assert.ok(agentId, "The contact has no conversation.");
-        const resultPrompt = async (chat: string, authorId: string, isDirect: boolean) => {
+        const resultPrompt = async (chat: string, authorId: string, isDirect: boolean, laterUpdate = false) => {
           const link = agents.messaging.store.ensureLink({
             connectionId: connectionId(agents),
             agentId,
@@ -3144,6 +3155,7 @@ async function run() {
               snapshot: database.readConversation(agentId, link.threadId),
               routineRun: null,
               externalChat: agents.messaging.chatReader(delivery.id),
+              followsUpOwnAnswer: laterUpdate,
             },
           );
           for (const { id } of [...asked.deliveries, ...answered.deliveries]) {
@@ -3164,14 +3176,21 @@ async function run() {
             results[`${number}, own chat`] = rules(await resultPrompt(OWNER_JID, OWNER, true));
             results[`${number}, contact`] = rules(await resultPrompt(contact, MENU_CONTACT, true));
             results[`${number}, group`] = rules(await resultPrompt(HANDOFF_GROUP, OWNER, false));
+            const updates = [
+              await resultPrompt(contact, MENU_CONTACT, true, true),
+              await resultPrompt(HANDOFF_GROUP, OWNER, false, true),
+            ];
+            results[`${number}, later updates`] = updates.flatMap(rules);
           }
           assert.deepEqual(results, {
             "separate number, own chat": [givesStep],
-            "separate number, contact": [saysApproval],
-            "separate number, group": [saysApproval],
+            "separate number, contact": [staysQuiet],
+            "separate number, group": [staysQuiet],
+            "separate number, later updates": [staysQuiet, staysQuiet],
             "personal number, own chat": [givesStep],
             "personal number, contact": [staysQuiet],
-            "personal number, group": [saysApproval],
+            "personal number, group": [staysQuiet],
+            "personal number, later updates": [staysQuiet, staysQuiet],
           });
           return results;
         } finally {

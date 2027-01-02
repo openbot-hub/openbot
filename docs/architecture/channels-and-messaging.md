@@ -1372,7 +1372,12 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   message needs no answer. In WhatsApp chats it does so when the agent must not answer, for example
   when its instructions say not to answer a contact. On a personal number it also does so when a
   contact asks for a human. In each WhatsApp chat with another person, the prompt says that a post to the
-  "Message yourself" chat does not alert the owner, so the agent says only that it left a note. The
+  "Message yourself" chat does not alert the owner, so the agent says only that it left a note. When a
+  teammate's result waits for the owner's approval, the agent answers `NO_REPLY` in each of these chats and
+  never mentions the approval (`EXTERNAL_CHAT_APPROVAL_LINE`, #46890). The guidance gives the same rule for the
+  first turn, because the agent can know that an approval is necessary before the result comes, for example from
+  the description of the teammate. In Slack, Discord and Telegram it says
+  that the owner can approve it in the app. The
   routine marker `[[no-update]]` works the same way here (`isQuietLine`), because users put it in the
   instructions of an agent, and `messaging_post` refuses a text that is only one of these tokens.
   A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP

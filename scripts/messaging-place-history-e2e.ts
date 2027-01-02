@@ -625,6 +625,17 @@ try {
       );
       const delivery = receipt.deliveries[0];
       assert.ok(delivery, "The request made no delivery.");
+      const answer = await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "agent", agentId: AGENT },
+          recipientAgentIds: ["agent-orchestrator-e2e"],
+          text: "Status: blocked",
+          replyToMessageId: receipt.messageId,
+          expectsReply: false,
+        }),
+      );
+      const reader = threads.chatReader(answer.deliveries[0]?.id ?? "");
+      assert.equal(reader, "others", "A Discord chat got the approval rule of WhatsApp.");
       await runCauseEffect(mailbox.markStarting(delivery.id));
       await runCauseEffect(mailbox.markRunning(delivery.id, "turn-teammate-e2e"));
       const teammateTurn = { threadId: "thread-teammate-own-chat", turnId: "turn-teammate-e2e" };
