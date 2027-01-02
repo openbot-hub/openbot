@@ -86,3 +86,16 @@ export const channelMessages: ChartRow[] = [
   { channel: "#design", messages: 540 },
   { channel: "#random", messages: 310 },
 ];
+
+export const revenueAgainstPlan: ChartRow[] = MONTHS.map((month, index) => ({
+  month,
+  revenue: [42, 47.8, 55.2, 61.4, 60.2, 57.9, 59.8, 68.7, 78.4, 84.1, 88.9, 97.3][index],
+  plan: [45, 48, 51, 54.5, 58, 61.5, 65, 68, 71.5, 75, 79, 83][index],
+}));
+
+export const closedDeals: ChartRow[] = [
+  { team: "North", closed: 128, goal: 110 },
+  { team: "South", closed: 94, goal: 120 },
+  { team: "East", closed: 156, goal: 140 },
+  { team: "West", closed: 71, goal: 90 },
+];

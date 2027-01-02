@@ -37,11 +37,12 @@ Sort time rows from oldest to newest. Use YYYY-MM-DD for dates. Leave a missing 
 
 ## Match the request
 
-- “Actuals against plan” can mean one fixed goal or a plan that changes each month. Use `target` for one goal. Use `marks: bar line` with actual and plan columns for a changing plan.
+- “Actuals against plan” can mean one fixed goal or a plan that changes each month. Use `target: 90 | Goal` for one goal. For a plan that changes with time, use a line with `variant: gap`. For a different goal on each row, use bars with `variant: target`.
 - “Show the usual range” needs two limits. Use `range` for fixed limits or a `band` for limits that change with time. State how the source defines the limits. Use a box plot to compare distributions across groups.
 - “Show the change” can mean a difference, a rate or a balance. Use a number with `change` for two readings, a line for a series, or a waterfall for contributions to a balance. Do not give a percentage change from zero.
 - “Live” needs a current data source and an update method. A chart block shows one set of readings. Give its time. For a Dashboard card, set the requested interval, or one that fits how often the source changes, and verify that the command can read the source again.
-- For a map, a hierarchy that opens on click or a custom control, use a custom view if the interaction matters. Use a ranked bar chart or table when the user only needs a comparison. Never invent a chart type or option.
+- “Where does the total go?” with groups and parts needs a treemap. The reader clicks a group to open it.
+- For a map or a custom control, use a custom view if the interaction matters. Use a ranked bar chart or table when the user only needs a comparison. Never invent a chart type or option.
 
 ## Add only what helps
 
@@ -63,7 +64,21 @@ day,Deliveries
 2026-04-04,95
 ```
 
-For lines and areas use `curve: step` for values held until the next change, `curve: linear` for straight segments, `labels: true` for end values or `brush: true` to select a time range in a long series. A single profit and loss series can use `variant: profit-loss` to split the colors at zero.
+For lines and areas use `curve: step` for values held until the next change, `curve: linear` for straight segments, `labels: true` for end values or `brush: true` to select a time range in a long series. A single profit and loss series can use `variant: profit-loss` on lines, areas and bars. Values above zero are green and values below zero are red. The reader can drag across a line or area to see the change between two dates. This needs no option.
+
+To show when an actual value is ahead of or behind a plan, use `variant: gap` on a line chart with exactly two numeric columns: first the actual value, then the plan. The space between the lines is green while the actual value is higher and red while it is lower. Add `better: lower` for costs, delays and other values where less is better.
+
+```chart
+type: line
+variant: gap
+title: Revenue against plan
+unit: USD
+month,Revenue,Plan
+2026-01-01,42000,45000
+2026-02-01,47800,48000
+2026-03-01,55200,51000
+2026-04-01,61400,54500
+```
 
 For a fitted straight line use `trend: true` on a line, area or unstacked bar chart. A fit describes observations. For a forecast use actual estimates from a source or a stated model. Set `forecastAfter` to the last observed label. Only the later points are dashed. Name the forecast period in the title so it stays clear in a table.
 
@@ -109,6 +124,18 @@ Direct,513
 Partners,207
 ```
 
+When each row has its own goal, use `variant: target` with two numeric columns: the value, then the goal. Each bar gets a mark at its goal.
+
+```chart
+type: bar
+variant: target
+title: Closed deals by team
+team,Closed,Goal
+North,128,110
+South,94,120
+East,156,140
+```
+
 For a combination chart give one mark per numeric column, separated by spaces. Mix bars with lines or areas in one unit. Use evenly spaced categories.
 
 ```chart
@@ -123,6 +150,23 @@ Apr,62,60
 ```
 
 Use `variant: rings` on a bar chart for up to 8 independent goals that use the same unit. The center shows the sum of the values. Give name, value and positive limit. Use `variant: radial` with a label and one nonnegative value for a cycle of up to 48 intervals. Keep both vertical. Use one variant at a time. Do not stack variants or mixed marks.
+
+### Parts of a total
+
+Use a donut or pie for up to about 6 parts. For more parts, or for parts in groups, use `variant: treemap` on a pie. The area of each box shows its value. Write a group and its part as `Group / Part` in the first column. Each value must be positive. Give the parts only, not a row with the group total. Keep all rows in one unit.
+
+```chart
+type: pie
+variant: treemap
+title: Costs by team
+unit: USD
+Department,Cost
+Engineering / Salaries,182000
+Engineering / Cloud,64000
+Marketing / Ads,92000
+Marketing / Events,31000
+Office / Rent,38000
+```
 
 ### Running totals and distributions
 

@@ -572,6 +572,7 @@ export class ClientComputerClient {
       ...this.#sent.keys(),
       ...this.#allowed.keys(),
       ...[...this.#running.values()].map((run) => run.serverId),
+      ...(this.#computerUse?.chromeServerIds() ?? []),
     ];
     for (const serverId of new Set(known)) {
       if (shared.has(serverId)) continue;

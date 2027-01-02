@@ -1,3 +1,4 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
@@ -250,10 +251,14 @@ export function FunnelChart(props: FunnelChartProps) {
                     style={segment().labelStyle}
                   >
                     <span class="openbot-chart-funnel-slot is-value">
-                      <span class="openbot-chart-funnel-value">{segment().value}</span>
+                      <span class="openbot-chart-funnel-value">
+                        <RollingNumber value={segment().value} />
+                      </span>
                     </span>
                     <span class="openbot-chart-funnel-slot is-percent">
-                      <span class="openbot-chart-funnel-percent">{segment().percent}</span>
+                      <span class="openbot-chart-funnel-percent">
+                        <RollingNumber value={segment().percent} />
+                      </span>
                     </span>
                     <span class="openbot-chart-funnel-slot is-name">
                       <span class="openbot-chart-funnel-name">{segment().label}</span>

@@ -433,6 +433,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Ten serwer wymaga zalogowania. Wybierz „Zaloguj się”, aby kontynuować w przeglądarce.",
   "error.backend.mcpSignInOnHost": "Ten serwer wymaga zalogowania. Zaloguj się do niego w OpenBot na komputerze hosta.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot nie mógł teraz odnowić logowania do tego serwera, ponieważ jego usługa logowania zwróciła błąd. Nadal jesteś zalogowany. Spróbuj ponownie za kilka minut.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot nie mógł teraz odnowić logowania do tego serwera, ponieważ jego usługa logowania nie odpowiedziała. Nadal jesteś zalogowany. Spróbuj ponownie za kilka minut.",
   "error.backend.mcpSignInNeedsHttps":

@@ -9,13 +9,20 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord, isValueArray } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { ClientComputerClient } from "../src/main/client-computer-client";
+import { RemoteComputerUse } from "../src/main/client-computer-use";
 import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/computer-use-chrome");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const CHROME =
+  process.env.OPENBOT_E2E_CHROME ??
+  (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : null);
+const DRIVER_IDLE_ENV = "CUA_DRIVER_RS_SESSION_IDLE_TTL_SECS";
+const PAUSE_TIMING = { idleMs: 1_500, chromeMs: 8_000, refreshMs: 500 };
+const SHARED_AGENT = { serverId: "server-vps", agentId: "agent-ada", agentName: "Ada", agentColor: null };
 const TITLE = "OpenBot profile fixture";
 const MEMBER = "Signed in as Test Member";
 const SESSION = "profile-check";
@@ -118,7 +125,103 @@ async function checkProfile(directory: string, pid: number) {
   }
 }
 
-if (process.platform !== "darwin") throw new Error("This check uses Chrome on macOS.");
+async function until(ready: () => boolean) {
+  const deadline = Date.now() + 15000;
+  while (!ready()) {
+    assert(Date.now() < deadline, "The expected state did not come.");
+    await delay(50);
+  }
+}
+
+async function checkSharedPause(directory: string, pid: number) {
+  const before = process.env[DRIVER_IDLE_ENV];
+  process.env[DRIVER_IDLE_ENV] = "2";
+  const driver = runtime(directory);
+  const shared = new RemoteComputerUse(
+    {
+      listAddress: () => (driver.mcpServerForProviders() ? driver.tapAddress() : null),
+      addressFor: (id) => driver.computerUseAddress(id),
+      turnStarted: (id, thread) => driver.agentTurnStarted(id, thread, false),
+      turnEnded: (id, thread) => driver.agentTurnEnded(id, thread),
+      stopAgent: (id) => driver.stopAgentComputerUse(id),
+      refreshSession: (connectionId, label) => driver.refreshComputerUseSession(connectionId, label),
+      encodeImage: () => null,
+    },
+    PAUSE_TIMING,
+  );
+  const use = (tool: string, args: DynamicRecord) =>
+    Effect.runPromise(
+      shared.call(SHARED_AGENT, tool, { ...args, session: "shared-check" }).pipe(
+        Effect.map(({ text }) => text),
+        Effect.catch(({ message }) => Effect.succeed(message)),
+      ),
+    );
+  const sharing = { on: true };
+  const computer = new ClientComputerClient(
+    {
+      computerId: () => "machine-bob",
+      computerName: () => "bob",
+      renameComputer: () => Effect.void,
+      sharedServerIds: () => (sharing.on ? [SHARED_AGENT.serverId] : []),
+      access: () => (sharing.on ? "full" : null),
+      unattended: () => null,
+      computerUseHost: () => true,
+      serverName: () => "Team VPS",
+      post: () => Effect.fail(new Error("The server is offline.")),
+    },
+    {
+      approve: async () => "deny",
+      screenshot: () => Effect.fail(new Error("This check takes no screenshot.")),
+      imageFile: async () => null,
+      open: async () => undefined,
+    },
+    { platform: process.platform, home: directory, shell: process.env.SHELL, environment: process.env },
+    shared,
+  );
+  const reads = new CuaDriverDaemonClient(() => driver.socketPath(), "openbot-e2e-windows");
+  const attach = async () => {
+    const window = await fixtureWindow(reads, pid);
+    const text = await use("browser_prepare", { ...window, strategy: { kind: "existing_profile" } });
+    const target = /"target_id":"([^"]+)"/u.exec(text)?.[1];
+    const tab = /"tab_id":"([^"]+)"/u.exec(text)?.[1];
+    assert(target && tab, text);
+    return () => use("browser_cdp", { target_id: target, tab_id: tab, method: "Runtime.evaluate", params: READ_PAGE });
+  };
+  try {
+    assert.equal((await Effect.runPromise(driver.state())).status, "ready");
+    const read = await attach();
+    await until(() => !shared.active());
+    await delay(4000);
+    assert.equal(shared.chromeAgents().length, 1);
+    assert((await read()).includes(MEMBER));
+    await until(() => !shared.active());
+    const [agentId = ""] = shared.chromeAgents();
+    assert.equal(await Effect.runPromise(shared.stop(agentId)), true);
+    assert.deepEqual(shared.chromeAgents(), []);
+    assert((await read()).includes("is not bound in this session"));
+    const readAgain = await attach();
+    await until(() => shared.chromeAgents().length === 0);
+    assert((await readAgain()).includes("is not bound in this session"));
+    const readOffline = await attach();
+    computer.reconcile();
+    await delay(200);
+    assert.equal(shared.chromeAgents().length, 1);
+    sharing.on = false;
+    computer.reconcile();
+    assert.deepEqual(shared.chromeAgents(), []);
+    assert((await readOffline()).includes("is not bound in this session"));
+    return { keptInPause: true, endedByStop: true, endedByTime: true, endedBySharingOffWhileOffline: true };
+  } finally {
+    if (before === undefined) delete process.env[DRIVER_IDLE_ENV];
+    else process.env[DRIVER_IDLE_ENV] = before;
+    computer.dispose();
+    shared.dispose();
+    await Effect.runPromise(reads.close());
+    await Effect.runPromise(driver.stop());
+  }
+}
+
+if (CHROME === null) throw new Error("Set OPENBOT_E2E_CHROME to a Chrome or Chromium program.");
 const directory = await mkdtemp(join(tmpdir(), "ob-cu-"));
 const server = createServer((request, response) => {
   if (request.url === "/login") {
@@ -149,7 +252,10 @@ try {
   await once(chrome, "spawn");
   try {
     assert(chrome.pid);
-    const report = await checkProfile(directory, chrome.pid);
+    const report = {
+      ...(await checkProfile(directory, chrome.pid)),
+      shared: await checkSharedPause(directory, chrome.pid),
+    };
     await mkdir(OUT, { recursive: true });
     await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
     process.stdout.write(`PASS ${join(OUT, "report.json")}\n`);

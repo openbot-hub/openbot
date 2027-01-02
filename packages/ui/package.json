@@ -55,6 +55,7 @@
     "./components/provider-model-options": "./src/components/provider-model-options.ts",
     "./data": "./src/data.ts",
     "./digit-roll": "./src/digit-roll.ts",
+    "./rolling-number": "./src/rolling-number.tsx",
     "./rolling-price": "./src/rolling-price.tsx",
     "./features/account/AccountBrand": "./src/features/account/AccountBrand.tsx",
     "./features/account/AccountLogin": "./src/features/account/AccountLogin.tsx",

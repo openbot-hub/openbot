@@ -433,6 +433,8 @@ export const messages = {
   "error.backend.mcpSignInRequired": "Tento server vyžaduje přihlášení. Zvolte Přihlásit se a pokračujte v prohlížeči.",
   "error.backend.mcpSignInOnHost":
     "Tento server vyžaduje přihlášení. Přihlaste se k němu v OpenBot na hostitelském počítači.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot nyní nemohl obnovit přihlášení k tomuto serveru, protože jeho přihlašovací služba vrátila chybu. Stále jste přihlášeni. Zkuste to znovu za několik minut.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot nyní nemohl obnovit přihlášení k tomuto serveru, protože jeho přihlašovací služba neodpověděla. Stále jste přihlášeni. Zkuste to znovu za několik minut.",
   "error.backend.mcpSignInNeedsHttps":

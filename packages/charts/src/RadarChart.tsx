@@ -20,6 +20,7 @@ import {
   plotStyle,
   showLegend,
   sidePlacement,
+  type TooltipPlacement,
   type TooltipState,
 } from "./chart-parts";
 import { estimateLabelWidth } from "./chart-scales";
@@ -28,14 +29,17 @@ import { createElementSize } from "./chart-size";
 import type { ChartFrameProps } from "./chart-types";
 import "./matrix-charts.css";
 
-const MARGIN = 60;
+const LABEL_LINE = 16;
+const LABEL_SHARE_MAX = 0.26;
+const LABEL_REACH = 10;
 const DEFAULT_LEVELS = 5;
 const DEFAULT_ASPECT = "3 / 2";
-const LABEL_OFFSET = 24;
+const HIT_SLACK = 24;
 const TOOLTIP_CHROME_HEIGHT = 48;
 const TOOLTIP_ROW_HEIGHT = 24;
-const POINT_RADIUS = 4;
-const ACTIVE_POINT_RADIUS = 6;
+const TOOLTIP_ROOM = 210;
+const POINT_RADIUS = 3;
+const ACTIVE_POINT_RADIUS = 5;
 const RING_STAGGER = 80;
 const SPOKE_STAGGER = 50;
 const LEVEL_LABEL_STAGGER = 60;
@@ -52,6 +56,7 @@ const SKELETON_RINGS = [0.36, 0.68, 1];
 const SKELETON_SIDES = 5;
 const SKELETON_RADIUS = 40;
 const FULL_TURN = Math.PI * 2;
+const FLAT = 0.01;
 
 export type RadarChartProps = ChartFrameProps &
   Readonly<{
@@ -68,6 +73,8 @@ type Polygon = Readonly<{ key: string; color: string; index: number; points: rea
 type Spoke = Readonly<{ index: number; x: number; y: number }>;
 
 type RadarLabel = Readonly<{ index: number; text: string; x: number; y: number; opacity: number }>;
+
+type MetricLabel = RadarLabel & Readonly<{ shift: string }>;
 
 const SKELETON_POLYGONS = SKELETON_RINGS.map((share) =>
   Array.from({ length: SKELETON_SIDES }, (_, index) => {
@@ -90,12 +97,29 @@ export function RadarChart(props: RadarChartProps) {
 
   const layout = createMemo(() => {
     const { width, height } = size();
+    const labelMax = width * LABEL_SHARE_MAX;
+    const labelWidths = props.data.map((row) => Math.min(labelMax, estimateLabelWidth([formatMetric(row)])));
+    let radius = Math.min(width, height);
+    let above = 0;
+    let below = 0;
+    labelWidths.forEach((labelWidth, index) => {
+      const across = Math.abs(Math.cos(angleOf(index)));
+      const down = Math.sin(angleOf(index));
+      above = Math.max(above, -down);
+      below = Math.max(below, down);
+      if (across < FLAT) return;
+      radius = Math.min(radius, (width / 2 - labelWidth * outwardShare(across)) / across - LABEL_REACH);
+    });
+    const extent = above + below;
+    if (extent > 0) radius = Math.min(radius, (height - LABEL_LINE * 2) / extent - LABEL_REACH);
     return {
       width,
       height,
       cx: width / 2,
-      cy: height / 2,
-      radius: Math.max(0, (Math.min(width, height) - MARGIN * 2) / 2),
+      cy: height / 2 + ((above - below) * (radius + LABEL_REACH)) / 2,
+      radius: Math.max(0, radius),
+      labelMax,
+      labelWidths,
     };
   });
   const ready = () => layout().radius > 0 && count() >= 3;
@@ -162,13 +186,20 @@ export function RadarChart(props: RadarChartProps) {
     });
   });
 
-  const metricLabels = createMemo((): RadarLabel[] => {
+  const metricLabels = createMemo((): MetricLabel[] => {
     const time = elapsed();
-    const reach = layout().radius + LABEL_OFFSET;
+    const reach = layout().radius + LABEL_REACH;
     return props.data.map((row, index) => {
       const point = at(index, reach * (spokeGrowth()[index] ?? 0));
       const opacity = tweenAt(time, labelDelay() + index * METRIC_LABEL_STAGGER, METRIC_LABEL_MS, easeOut);
-      return { index, text: formatMetric(row), x: point.x, y: point.y, opacity };
+      return {
+        index,
+        text: formatMetric(row),
+        x: point.x,
+        y: point.y,
+        opacity,
+        shift: `${shiftOf(Math.cos(angleOf(index)))}% ${shiftOf(Math.sin(angleOf(index)))}%`,
+      };
     });
   });
 
@@ -193,13 +224,15 @@ export function RadarChart(props: RadarChartProps) {
   const isActive = () => activeMetric() !== null;
   const anchor = createMemo(() => {
     const index = shownMetric() ?? 0;
-    const label = at(index, layout().radius + LABEL_OFFSET);
-    const placement = sidePlacement(label.x, layout().width);
-    const row = props.data[index];
-    const halfWidth = row ? estimateLabelWidth([formatMetric(row)]) / 2 : 0;
+    const label = at(index, layout().radius + LABEL_REACH);
+    const outward = (layout().labelWidths[index] ?? 0) * outwardShare(Math.abs(Math.cos(angleOf(index))));
+    const isRight = label.x >= layout().cx;
+    const edge = isRight ? layout().width - label.x - outward : label.x - outward;
+    const outside: TooltipPlacement = isRight ? "right" : "left";
+    const placement = edge >= TOOLTIP_ROOM ? outside : sidePlacement(label.x, layout().width);
     const halfHeight = (TOOLTIP_CHROME_HEIGHT + series.visible().length * TOOLTIP_ROW_HEIGHT) / 2;
     const y = Math.max(halfHeight, Math.min(layout().height - halfHeight, label.y));
-    return { x: placement === "left" ? label.x - halfWidth : label.x + halfWidth, y, placement };
+    return { x: placement === "left" ? label.x - outward : label.x + outward, y, placement };
   });
   const tooltipX = createSpring(() => anchor().x, isActive);
   const tooltipY = createSpring(() => anchor().y, isActive);
@@ -226,7 +259,7 @@ export function RadarChart(props: RadarChartProps) {
     const frame = layout();
     const dx = pointerX - frame.cx;
     const dy = pointerY - frame.cy;
-    if (Math.hypot(dx, dy) > frame.radius + LABEL_OFFSET || count() === 0) return null;
+    if (Math.hypot(dx, dy) > frame.radius + HIT_SLACK || count() === 0) return null;
     const step = FULL_TURN / count();
     const turn = (Math.atan2(dy, dx) + Math.PI / 2 + FULL_TURN) % FULL_TURN;
     return Math.round(turn / step) % count();
@@ -353,7 +386,13 @@ export function RadarChart(props: RadarChartProps) {
                 {(label) => (
                   <span
                     class={["openbot-chart-radar-metric", { "is-active": activeMetric() === label().index }]}
-                    style={{ left: `${label().x}px`, top: `${label().y}px`, opacity: label().opacity }}
+                    style={{
+                      left: `${label().x}px`,
+                      top: `${label().y}px`,
+                      "max-width": `${layout().labelMax}px`,
+                      translate: label().shift,
+                      opacity: label().opacity,
+                    }}
                   >
                     {label().text}
                   </span>
@@ -375,6 +414,14 @@ export function RadarChart(props: RadarChartProps) {
       />
     </figure>
   );
+}
+
+function outwardShare(direction: number): number {
+  return (1 + direction) / 2;
+}
+
+function shiftOf(direction: number): number {
+  return Math.round((direction - 1) * 50);
 }
 
 function pathOf(points: readonly Point[]): string {

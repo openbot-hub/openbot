@@ -508,6 +508,7 @@
 .dashboard-card-scroll {
   height: 100%;
   overflow: auto;
+  --chart-dust-overflow: clip;
 }
 
 .dashboard-resize {

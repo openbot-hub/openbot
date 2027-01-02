@@ -70,6 +70,16 @@
   pointer-events: none;
 }
 
+.ui-button.openbot-chart-zoom {
+  position: absolute;
+  z-index: 2;
+  transform: translateX(-50%);
+  background: var(--chart-popover-background);
+  font-size: 12px;
+  color: var(--chart-foreground);
+  box-shadow: 0 0 0 1px var(--chart-popover-edge);
+}
+
 .openbot-chart-fit > .openbot-chart {
   height: 100%;
 }
@@ -182,6 +192,35 @@
   shape-rendering: crispEdges;
 }
 
+.openbot-chart-baseline.is-zero {
+  stroke: var(--chart-foreground);
+  stroke-opacity: 0.45;
+}
+
+.openbot-chart-target line {
+  stroke: var(--chart-foreground);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.openbot-chart-target .is-outline {
+  stroke: var(--chart-surface, var(--openbot-bg-canvas));
+  stroke-width: 5.5;
+}
+
+.openbot-chart-gap {
+  fill-opacity: 0.26;
+}
+
+.openbot-chart-gap.is-dimmed {
+  fill-opacity: 0.06;
+}
+
+.openbot-chart-line.is-reference {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
 .openbot-chart-line {
   fill: none;
   stroke-width: 2;
@@ -220,6 +259,7 @@
   .openbot-chart-bar,
   .openbot-chart-bar-value,
   .openbot-chart-trend,
+  .openbot-chart-target,
   .openbot-chart-lollipop
 ) {
   transition: opacity var(--chart-dim-duration) var(--openbot-ease-in-out);
@@ -395,6 +435,7 @@
   .openbot-chart-bar,
   .openbot-chart-bar-value,
   .openbot-chart-trend,
+  .openbot-chart-target,
   .openbot-chart-lollipop
 ).is-dimmed {
   opacity: var(--chart-dim-opacity);
@@ -559,6 +600,11 @@
   transition: background-color var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
+.openbot-chart-swatch.is-dash {
+  background: repeating-linear-gradient(90deg, var(--chart-swatch) 0 4px, transparent 4px 6px);
+  border-radius: 0;
+}
+
 .openbot-chart-header {
   display: flex;
   align-items: center;
@@ -578,6 +624,10 @@
 
 .openbot-chart :is(.openbot-chart-legend, .openbot-chart-radial-legend, .openbot-chart-tooltip-notes) > li {
   margin: 0;
+}
+
+.openbot-chart .openbot-chart-legend > li {
+  display: flex;
 }
 
 .openbot-chart-fit > .openbot-chart > .openbot-chart-header {
@@ -633,6 +683,10 @@
 .openbot-chart-legend-item .openbot-chart-swatch {
   width: calc(var(--openbot-space-1) * 2.5);
   height: calc(var(--openbot-space-1) * 2.5);
+}
+
+.openbot-chart-legend-item .openbot-chart-swatch:is(.is-tick, .is-dash) {
+  height: 3px;
 }
 
 .openbot-chart-legend-item.is-hidden .openbot-chart-swatch {
@@ -945,6 +999,7 @@
       .openbot-chart-bar-value,
       .openbot-chart-legend-item,
       .openbot-chart-trend,
+      .openbot-chart-target,
       .openbot-chart-marker-guide,
       .openbot-chart-marker-dot,
       .openbot-chart-marker-label,

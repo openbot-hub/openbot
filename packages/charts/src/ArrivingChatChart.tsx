@@ -1,4 +1,4 @@
-import { onSettled, Show } from "solid-js";
+import { createEffect, onSettled, Show } from "solid-js";
 import { ChatChart, type ChatChartProps } from "./ChatChart";
 import { playChartDust } from "./chart-dust";
 import { ChartIntro, prefersReducedMotion } from "./chart-motion";
@@ -15,7 +15,17 @@ export function ArrivingChatChart(props: ChatChartProps) {
 
 function DustedChatChart(props: ChatChartProps) {
   let host: HTMLDivElement | undefined;
-  onSettled(() => (host ? playChartDust(host) : undefined));
+  let stop: (() => void) | undefined;
+  onSettled(() => {
+    stop = host && playChartDust(host);
+    return stop;
+  });
+  createEffect(
+    () => JSON.stringify(props.spec),
+    (_spec, previous) => {
+      if (previous !== undefined) stop?.();
+    },
+  );
   return (
     <ChartIntro value={false}>
       <div class="openbot-chart-arrival" ref={(element) => (host = element)}>

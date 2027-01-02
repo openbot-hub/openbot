@@ -530,6 +530,47 @@ const BY_HOUR = chart(
   ),
 );
 
+const AGAINST_PLAN = chart(
+  ["type: line", "variant: gap", "title: Revenue against plan", "unit: USD"],
+  "Month,Revenue,Plan",
+  [
+    "2026-05-01,42000,45000",
+    "2026-06-01,47800,48000",
+    "2026-07-01,55200,51000",
+    "2026-08-01,61400,54500",
+    "2026-09-01,57900,61500",
+    "2026-10-01,68700,68000",
+    "2026-11-01,78400,71500",
+  ],
+);
+const CLOSED_DEALS = chart(["type: bar", "variant: target", "title: Closed deals by team"], "Team,Closed,Goal", [
+  "North,128,110",
+  "South,94,120",
+  "East,156,140",
+  "West,71,90",
+]);
+const CASH_FLOW = chart(["type: bar", "variant: profit-loss", "title: Cash flow", "unit: USD"], "Month,Cash flow", [
+  "Jun,12400",
+  "Jul,8100",
+  "Aug,-6200",
+  "Sep,-11800",
+  "Oct,3900",
+  "Nov,15200",
+]);
+const COSTS = chart(["type: pie", "variant: treemap", "title: Costs by team", "unit: USD"], "Where,Cost", [
+  "Engineering / Salaries,182000",
+  "Engineering / Cloud,64000",
+  "Engineering / Contractors,38000",
+  "Engineering / Tools,21000",
+  "Marketing / Ads,92000",
+  "Marketing / Events,31000",
+  "Marketing / Agency,24000",
+  "Sales / Salaries,74000",
+  "Sales / Travel,16000",
+  "Office / Rent,38000",
+  "Office / Food,6100",
+]);
+
 const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["line", "chief", RUNS],
   ["area", "chief", SPEND],
@@ -554,6 +595,10 @@ const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["lollipop", "research", REQUESTS],
   ["rings", "chief", GOALS],
   ["radial", "chief", BY_HOUR],
+  ["gap", "chief", AGAINST_PLAN],
+  ["target", "sales", CLOSED_DEALS],
+  ["bar-profit-loss", "chief", CASH_FLOW],
+  ["treemap", "chief", COSTS],
 ];
 
 function chartTitle(body: DashboardCardBody): string {

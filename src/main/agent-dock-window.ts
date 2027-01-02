@@ -255,7 +255,7 @@ export class AgentDockWindowController {
     entry.interactive = input.interactive;
     if (this.#options.windowKind !== "x11") this.#letPointerThrough(entry);
     const keyboard = input.keyboard === true;
-    window.setFocusable(keyboard);
+    if (window.isFocusable() !== keyboard) window.setFocusable(keyboard);
     if (keyboard && !entry.keyboard && !window.isFocused()) {
       window.focus();
       if (this.#options.windowKind === "x11") forceActivateX11Window(window);

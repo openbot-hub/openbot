@@ -33,7 +33,18 @@ const CROWDED_CHARTS = [
     horizontal: false,
   },
 ] as const;
-const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
+const TAP_CHARTS = [
+  "line",
+  "bar",
+  "funnel",
+  "waterfall",
+  "boxplot",
+  "composed",
+  "band",
+  "candlestick",
+  "gap",
+  "target",
+] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
 const STACK_LAST_VALUES = [30, 4, 3, 2, 1.5, 1, 0.7, 0.4, 0.1];
@@ -116,10 +127,8 @@ async function showChart(page: Page, input: ChartViewTestInput): Promise<void> {
   }, input);
 }
 
-function tapPoint(id: string, plot: { x: number; y: number; width: number; height: number }) {
-  const center = { x: plot.x + plot.width / 2, y: plot.y + plot.height / 2 };
-  if (id !== "pie") return { x: plot.x + plot.width * 0.35, y: plot.y + plot.height * 0.4 };
-  return { x: center.x, y: center.y - (Math.min(plot.width, plot.height) / 2) * 0.8 };
+function tapPoint(plot: { x: number; y: number; width: number; height: number }) {
+  return { x: plot.x + plot.width * 0.35, y: plot.y + plot.height * 0.4 };
 }
 
 async function waitForStillChart(page: Page): Promise<void> {
@@ -387,6 +396,69 @@ async function main(): Promise<void> {
       });
     }
 
+    for (const id of ["gap", "target", "bar-profit-loss", "treemap"]) {
+      await check(`${id} shows its marks and values`, async () => {
+        const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === id);
+        assert.ok(card && card.body.kind === "chart");
+        const page = await browser.newPage({
+          viewport: { width: WIDE_CARD_WIDTH, height: PHONE_HEIGHT },
+          reducedMotion: "reduce",
+        });
+        page.setDefaultTimeout(WAIT_MS);
+        try {
+          await openDocument(page, document);
+          await showChart(page, {
+            source: card.body.source,
+            title: card.title,
+            height: CHART_HEIGHT,
+            scheme: "light",
+            locale: "en",
+            formatLocale: "en-US",
+          });
+          await waitForMessage(page, "shown");
+          const plot = page.locator(".openbot-chart-plot");
+          const tooltip = page.locator(VISIBLE_TOOLTIP);
+          if (id === "treemap") {
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /Share/u);
+            await page.getByRole("button", { name: /Marketing/u }).click();
+            const names = page.locator(".openbot-chart-treemap-name:visible");
+            await page.getByText("$147,000").waitFor();
+            assert.ok((await names.allInnerTexts()).includes("Ads"));
+            await page.getByRole("button", { name: "All", exact: true }).click();
+            await page.getByRole("button", { name: /Engineering/u }).press("Enter");
+            await page.getByText("$305,000").waitFor();
+            await page.keyboard.press("ArrowRight");
+            assert.match(await tooltip.innerText(), /Engineering/u);
+            await page.keyboard.press("Escape");
+            await page.getByText("$586,100").waitFor();
+          } else if (id === "gap") {
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /3,000/u);
+            await page.getByText("Ahead", { exact: true }).waitFor();
+            await page.getByText("Behind", { exact: true }).waitFor();
+          } else if (id === "target") {
+            await page.locator("path.openbot-chart-bar").first().waitFor();
+            assert.equal(await page.locator("path.openbot-chart-bar").count(), 4);
+            assert.equal(await plot.locator("line.is-outline").count(), 4);
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /110/u);
+          } else {
+            await page.locator("path.openbot-chart-bar").first().waitFor();
+            const fills = await page
+              .locator("path.openbot-chart-bar")
+              .evaluateAll((bars) => bars.map((bar) => getComputedStyle(bar).fill));
+            assert.equal(new Set(fills).size, 2);
+            assert.equal(fills[0], fills[5]);
+            assert.equal(fills[2], fills[3]);
+            assert.notEqual(fills[0], fills[2]);
+          }
+        } finally {
+          await page.close();
+        }
+      });
+    }
+
     for (const horizontal of [false, true]) {
       await check(`${horizontal ? "horizontal" : "vertical"} stacks have the same round end`, async () => {
         const page = await browser.newPage({
@@ -572,7 +644,7 @@ async function main(): Promise<void> {
         assert.ok(plot, "the chart has no plot");
         const ticker = page.locator(".openbot-chart-ticker");
         assert.equal(await ticker.count(), 0, "the chart built a date label before the first tap");
-        const point = tapPoint(id, plot);
+        const point = tapPoint(plot);
         await page.touchscreen.tap(point.x, point.y);
         await waitForMessage(page, "pinned");
         const tooltip = page.locator(VISIBLE_TOOLTIP);
@@ -599,6 +671,61 @@ async function main(): Promise<void> {
         assert.ok(cleared, "clear did not hide the tooltip");
       });
     }
+
+    await check("pie shows the tapped slice in its center", async () => {
+      const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "pie");
+      assert.ok(card && card.body.kind === "chart");
+      const context = await browser.newContext({
+        viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT },
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await context.newPage();
+      await openDocument(page, document);
+      await showChart(page, { source: card.body.source, title: card.title, height: CHART_HEIGHT, scheme: "dark" });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const plot = await page.locator(".openbot-chart-plot").first().boundingBox();
+      assert.ok(plot, "the chart has no plot");
+      const label = page.locator(".openbot-chart-radial-center-label");
+      await label.filter({ hasText: "Total" }).waitFor({ timeout: WAIT_MS });
+      await page.touchscreen.tap(
+        plot.x + plot.width / 2,
+        plot.y + plot.height / 2 - (Math.min(plot.width, plot.height) / 2) * 0.8,
+      );
+      await waitForMessage(page, "pinned");
+      await label.filter({ hasText: "Claude · 52%" }).waitFor({ timeout: WAIT_MS });
+      await page.screenshot({ path: join(OUT, "pie-tap.png"), animations: "disabled" });
+      assert.equal(await page.locator(VISIBLE_TOOLTIP).count(), 0, "the pie showed a tooltip and the center value");
+      await page.evaluate(() => window.openbotChartView?.clear());
+      await label.filter({ hasText: "Total" }).waitFor({ timeout: WAIT_MS });
+      await context.close();
+    });
+
+    await check("donut center shortens large totals and the legend keeps the exact values", async () => {
+      const page = await browser.newPage({ viewport: { width: 700, height: CHART_HEIGHT + 40 } });
+      await openDocument(page, document);
+      const shown = [];
+      for (const unit of ["", "unit: USD"]) {
+        await showChart(page, {
+          source: ["type: pie", unit, "source,Visits", "Search,42310", "Social,26180", "Direct,17900", "Mail,13610"]
+            .filter((line) => line !== "")
+            .join("\n"),
+          title: "Visits",
+          height: CHART_HEIGHT,
+          locale: "en",
+          formatLocale: "en-US",
+          scheme: "dark",
+        });
+        await waitForMessage(page, "shown");
+        const center = page.locator(".openbot-chart-radial-center-value .rolling-number-text");
+        await center.filter({ hasText: unit === "" ? /^100K$/u : /^\$100K$/u }).waitFor({ timeout: WAIT_MS });
+        shown.push(await page.locator(".openbot-chart-radial-body").innerText());
+      }
+      assert.match(shown[0] ?? "", /42,310/u);
+      assert.match(shown[1] ?? "", /\$42,310/u);
+      await page.close();
+    });
 
     await check("a long daily line chart draws solid lines and distinct date labels", async () => {
       const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
@@ -694,9 +821,160 @@ async function main(): Promise<void> {
       await page.mouse.move(plot.x + plot.width * 0.6, y, { steps: 6 });
       await selecting.first().waitFor({ state: "attached", timeout: WAIT_MS });
       await page.mouse.up();
+      const change = await page.locator(VISIBLE_TOOLTIP).innerText();
+      assert.match(change, /[+−-][\d.,]+ \([+−-][\d.,]+%\)/u);
+      const before = await page.locator(".openbot-chart-tick").allInnerTexts();
+      await page.getByRole("button", { name: "Zoom in" }).click();
       await selecting.first().waitFor({ state: "detached", timeout: WAIT_MS });
+      await page.getByRole("button", { name: "Show all" }).waitFor();
+      assert.notDeepEqual(await page.locator(".openbot-chart-tick").allInnerTexts(), before);
       await page.close();
       assert.equal(withoutButton, 0, "the chart selects a range with no button down");
+    });
+
+    await check("a goal shows on a row with no value, and a chat chart names the goal marks", async () => {
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 } });
+      await openDocument(page, document);
+      await showChart(page, {
+        source: "type: bar\nvariant: target\nMonth,Sales,Goal\nJan,10,12\nFeb,,15\nMar,9,8",
+        title: "Sales",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const shown = {
+        bars: await page.locator("path.openbot-chart-bar").count(),
+        goals: await page.locator("line.is-outline").count(),
+        names: await page.getByText("Goal", { exact: true }).count(),
+      };
+      await page.close();
+      assert.equal(shown.bars, 2);
+      assert.equal(shown.goals, 3);
+      assert.ok(shown.names > 0);
+      return shown;
+    });
+
+    for (const horizontal of [false, true]) {
+      await check(`no ${horizontal ? "horizontal" : "vertical"} goal mark covers a value`, async () => {
+        const page = await browser.newPage({
+          viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 },
+          reducedMotion: "reduce",
+        });
+        await openDocument(page, document);
+        await showChart(page, {
+          source: `type: bar\nvariant: target\nhorizontal: ${horizontal}\nlabels: true\nTeam,Closed,Goal\nNorth,128,110\nSouth,94,120\nEast,156,160\nWest,71,90`,
+          title: "Deals",
+          height: CHART_HEIGHT,
+          scheme: "dark",
+        });
+        await waitForMessage(page, "shown");
+        await waitForStillChart(page);
+        const boxes = (selector: string) =>
+          page.locator(selector).evaluateAll((marks) =>
+            marks.map((mark) => {
+              const { left, right, top, bottom } = mark.getBoundingClientRect();
+              return { left, right, top, bottom };
+            }),
+          );
+        const values = await boxes(".openbot-chart-bar-value");
+        const goals = await boxes("line.is-outline");
+        await page.close();
+        assert.equal(values.length, 4);
+        assert.equal(goals.length, 4);
+        assert.ok(goals.every((goal) => goal.bottom - goal.top > goal.right - goal.left === horizontal));
+        const covered = values.filter((value) =>
+          goals.some(
+            (goal) =>
+              goal.left < value.right && goal.right > value.left && goal.top < value.bottom && goal.bottom > value.top,
+          ),
+        );
+        assert.equal(covered.length, 0, `${covered.length} values are under a goal mark`);
+      });
+    }
+
+    await check("a narrow treemap cell shows no cut value", async () => {
+      const page = await browser.newPage({
+        viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT },
+        reducedMotion: "reduce",
+      });
+      await openDocument(page, document);
+      await showChart(page, {
+        source:
+          "type: pie\nvariant: treemap\nunit: USD\nDepartment,Cost\nEngineering / Salaries,182000\nEngineering / Cloud,64000\nEngineering / Tools,21000\nMarketing / Ads,92000\nMarketing / Events,31000\nSales / Salaries,74000\nSales / Travel,16000\nOffice / Rent,38000",
+        title: "Costs",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+        formatLocale: "en-GB",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const values = await page.locator(".openbot-chart-treemap-value").evaluateAll((marks) =>
+        marks.map((mark) => {
+          const cell = mark.parentElement;
+          const range = globalThis.document.createRange();
+          range.selectNodeContents(mark);
+          return {
+            text: mark.textContent,
+            over: range.getBoundingClientRect().right - (cell?.getBoundingClientRect().right ?? 0),
+          };
+        }),
+      );
+      await page.close();
+      assert.ok(values.length >= 3, `${values.length} values`);
+      assert.deepEqual(
+        values.filter(({ over }) => over > 0),
+        [],
+      );
+    });
+
+    await check("a scatter chart with a long column name keeps its horizontal numbers", async () => {
+      const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT } });
+      await openDocument(page, document);
+      const name = "Average monthly recurring revenue per account";
+      await showChart(page, {
+        source: `type: scatter\n${name},Score\n10,3\n25,4\n40,9\n55,7\n80,12`,
+        title: "Accounts",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const title = await page.locator(".openbot-chart-scatter-axis-title", { hasText: name }).boundingBox();
+      assert.ok(title);
+      const ticks = await page
+        .locator(".openbot-chart-tick")
+        .evaluateAll((labels) =>
+          labels.map((label) => label.getBoundingClientRect()).map(({ y, right }) => [y, right]),
+        );
+      const row = ticks.filter(([y]) => Math.abs((y ?? 0) - title.y) < 4);
+      await page.close();
+      assert.ok(row.length >= 2, `${row.length} numbers on the horizontal axis`);
+      assert.ok(row.every(([, right]) => (right ?? 0) <= title.x));
+      return { numbers: row.length };
+    });
+
+    await check("a range slider move closes the drag comparison", async () => {
+      const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "brush");
+      assert.ok(card && card.body.kind === "chart");
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 } });
+      await openDocument(page, document);
+      await showChart(page, { source: card.body.source, title: card.title, height: CHART_HEIGHT, scheme: "dark" });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const plot = await page.locator(".openbot-chart-plot").boundingBox();
+      assert.ok(plot);
+      const y = plot.y + plot.height / 2;
+      await page.mouse.move(plot.x + plot.width * 0.2, y);
+      await page.mouse.down();
+      await page.mouse.move(plot.x + plot.width * 0.4, y, { steps: 6 });
+      await page.mouse.up();
+      const zoom = page.getByRole("button", { name: "Zoom in" });
+      await zoom.waitFor();
+      await page.getByRole("slider", { name: "Range start" }).press("ArrowRight");
+      await zoom.waitFor({ state: "detached", timeout: WAIT_MS });
+      assert.equal(await page.locator(".is-selecting").count(), 0);
+      await page.close();
     });
 
     await check("the page reports the height of a chart with its legend below", async () => {
