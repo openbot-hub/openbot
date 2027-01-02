@@ -1305,6 +1305,8 @@
   }
 
   .app-frame[data-narrow-pane="conversation"] {
+    --server-rail-width: 0px;
+
     grid-template-columns: minmax(0, 1fr);
   }
 
