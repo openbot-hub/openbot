@@ -409,45 +409,49 @@ try {
       };
       const inTopic = await post(ROUTINE_TURN, "t5");
       const inOtherTopic = await post(ROUTINE_TURN, "t6");
+      const inGeneral = await post(ROUTINE_TURN, undefined);
+      const replyInGeneral = await post(ROUTINE_TURN, inGeneral.id);
       assert.equal(inTopic.told, false, "A turn that answers no chat got the note.");
-      const request = await runCauseEffect(
-        threads.receive({
-          connectionId: connection,
-          agentId: AGENT,
-          platformChannelId: CHAT,
-          threadKey: "t5",
-          isDirect: false,
-          title: "Topic 5",
-          text: "What does it cost?",
-          sourcePaths: [],
-          origin: { authorId: "4711", authorName: "Mia", platformMessageId: "900" },
-          idempotencyKey: "topic-question-47500",
-        }),
-      );
-      assert.ok(request.status === "queued");
-      const turn = { agentId: AGENT, threadId: request.link.threadId, turnId: "turn-47500" };
-      await runCauseEffect(mailbox.markStarting(request.deliveryId));
-      threads.event({ type: "turn-started", ...turn }, Effect.runSync(Scope.make()));
-      const told: Record<string, boolean> = {};
-      for (const [name, replyTo] of Object.entries({
-        topic: "t5",
-        question: "900",
-        earlierInTopic: inTopic.id,
-        otherTopic: "t6",
-        earlierInOtherTopic: inOtherTopic.id,
-        general: undefined,
-      }))
-        told[name] = (await post(turn, replyTo)).told;
-      assert.deepEqual(told, {
-        topic: true,
-        question: true,
-        earlierInTopic: true,
-        otherTopic: false,
-        earlierInOtherTopic: false,
-        general: false,
-      });
-      await runCauseEffect(mailbox.markTerminal(request.deliveryId, "completed", null));
-      return told;
+      const toldIn = async (threadKey: string) => {
+        const request = await runCauseEffect(
+          threads.receive({
+            connectionId: connection,
+            agentId: AGENT,
+            platformChannelId: CHAT,
+            threadKey,
+            isDirect: false,
+            title: threadKey,
+            text: "What does it cost?",
+            sourcePaths: [],
+            origin: { authorId: "4711", authorName: "Mia", platformMessageId: "900" },
+            idempotencyKey: `question-47500-${threadKey}`,
+          }),
+        );
+        assert.ok(request.status === "queued");
+        const turn = { agentId: AGENT, threadId: request.link.threadId, turnId: `turn-47500-${threadKey}` };
+        await runCauseEffect(mailbox.markStarting(request.deliveryId));
+        threads.event({ type: "turn-started", ...turn }, Effect.runSync(Scope.make()));
+        const places = {
+          question: "900",
+          topic: "t5",
+          earlierInTopic: inTopic.id,
+          otherTopic: "t6",
+          earlierInOtherTopic: inOtherTopic.id,
+          general: undefined,
+          earlierInGeneral: inGeneral.id,
+          earlierReplyInGeneral: replyInGeneral.id,
+          unknown: "999999",
+        };
+        const told: string[] = [];
+        for (const [name, replyTo] of Object.entries(places)) if ((await post(turn, replyTo)).told) told.push(name);
+        await runCauseEffect(mailbox.markTerminal(request.deliveryId, "completed", null));
+        return told;
+      };
+      const topic = await toldIn("t5");
+      assert.deepEqual(topic, ["question", "topic", "earlierInTopic"]);
+      const general = await toldIn("t0");
+      assert.deepEqual(general, ["question", "general", "earlierInGeneral", "earlierReplyInGeneral"]);
+      return { topic, general };
     });
 
     await step(

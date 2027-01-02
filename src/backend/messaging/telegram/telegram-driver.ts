@@ -250,9 +250,11 @@ class TelegramAdapter implements MessagingAdapter {
   });
 
   rememberPost(target: MessageTarget, postId: string, text: string): void {
+    const threadKey = this.#postThreadKey(target, postId);
+    this.#state.rememberThread(Number(postId), threadKey);
     this.#state.rememberMessage({
       id: postId,
-      threadKey: this.#postThreadKey(target, postId),
+      threadKey,
       authorId: this.#botId,
       authorName: "OpenBot",
       text,
@@ -261,7 +263,10 @@ class TelegramAdapter implements MessagingAdapter {
   }
 
   forumTopic(target: MessageTarget): string {
-    return target.replyThreadId === null ? GENERAL_THREAD : this.#replyThreadKey(target);
+    if (target.replyThreadId === null) return GENERAL_THREAD;
+    const threadKey = this.#replyThreadKey(target);
+    const startedInGeneral = this.#state.threadOf(Number(threadKey)) === threadKey;
+    return startedInGeneral ? GENERAL_THREAD : threadKey;
   }
 
   #postThreadKey(target: MessageTarget, postId: string): string {
