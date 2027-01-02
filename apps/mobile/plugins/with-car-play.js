@@ -103,6 +103,7 @@ const withCarPlayScene = (config) =>
     const configurations = manifest.UISceneConfigurations ?? {};
     mod.modResults.UIApplicationSceneManifest = {
       ...manifest,
+      UIApplicationSupportsMultipleScenes: true,
       UISceneConfigurations: { ...configurations, [CAR_PLAY_ROLE]: [CAR_PLAY_SCENE] },
     };
     return mod;
