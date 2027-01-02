@@ -21,15 +21,17 @@ import {
   withdrawsApproval,
 } from "./assistance-evidence";
 import {
+  ASSISTANCE_RESULT_OUTPUT_SCHEMA,
   type AssistanceReview,
   assistanceChoice,
   assistancePrompt,
+  CONFLICT_DECISION_OUTPUT_SCHEMA,
   conflictReview,
   decodeAssistanceReview,
 } from "./assistance-review";
 import { type AssistanceState, fingerprint, remember, resetAt } from "./assistance-store";
 import { HOUR, iso, MINUTE } from "./policy";
-import { mergeReview, prompt, type ReviewInput, resolveReviewIds } from "./review";
+import { mergeReview, prompt, REVIEW_OUTPUT_SCHEMA, type ReviewInput, resolveReviewIds } from "./review";
 import {
   awaitsRetry,
   deferMailCheck,
@@ -181,6 +183,13 @@ const runReview = Effect.fn("Assistance.review")(function* (
         ...(detail ? { detail } : {}),
         allowInvestigation: !investigation && !!input.open.length && opportunity.kind !== "nextStep",
       }));
+  const outputSchema = stopped
+    ? REVIEW_OUTPUT_SCHEMA
+    : pair
+      ? CONFLICT_DECISION_OUTPUT_SCHEMA
+      : opportunity.replyOwed
+        ? REVIEW_OUTPUT_SCHEMA
+        : ASSISTANCE_RESULT_OUTPUT_SCHEMA;
   return yield* assistance.ask({
     memberId,
     revision: task.initial.revision,
@@ -189,6 +198,7 @@ const runReview = Effect.fn("Assistance.review")(function* (
     choice,
     key,
     body,
+    outputSchema,
     investigation,
     besideWork: input.besideWork,
     current: input.current,

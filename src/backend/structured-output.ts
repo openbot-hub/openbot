@@ -52,3 +52,60 @@ function balancedObject(value: string, start: number): string | null {
   }
   return null;
 }
+
+const SCHEMA_BOUND_KEYWORDS = new Set([
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+]);
+const SCHEMA_NAME_CONTAINERS = new Set(["properties", "$defs", "definitions"]);
+
+function portableRecord(record: DynamicRecord, preserveKeys: boolean): DynamicRecord {
+  const entries: [string, unknown][] = [];
+  for (const [key, value] of Object.entries(record)) {
+    if (!preserveKeys && SCHEMA_BOUND_KEYWORDS.has(key)) continue;
+    const childPreserve = !preserveKeys && SCHEMA_NAME_CONTAINERS.has(key);
+    if (isDynamicRecord(value)) entries.push([key, portableRecord(value, childPreserve)]);
+    else if (Array.isArray(value)) entries.push([key, portableArray(value)]);
+    else entries.push([key, value]);
+  }
+  return Object.fromEntries(entries);
+}
+
+function portableArray(items: readonly unknown[]): unknown[] {
+  return items.map((item) =>
+    isDynamicRecord(item) ? portableRecord(item, false) : Array.isArray(item) ? portableArray(item) : item,
+  );
+}
+
+export function portableOutputSchema(schema: DynamicRecord): DynamicRecord {
+  return portableRecord(schema, false);
+}
+
+export function isStrictOutputSchema(schema: unknown): boolean {
+  if (Array.isArray(schema)) return schema.every(isStrictOutputSchema);
+  if (!isDynamicRecord(schema)) return true;
+  if (isDynamicRecord(schema.properties)) {
+    if (schema.additionalProperties !== false) return false;
+    const required = Array.isArray(schema.required) ? schema.required : null;
+    if (!required) return false;
+    for (const key of Object.keys(schema.properties)) if (!required.includes(key)) return false;
+    if (!Object.values(schema.properties).every(isStrictOutputSchema)) return false;
+  }
+  for (const key of ["anyOf", "oneOf", "allOf"] as const) {
+    const branches = schema[key];
+    if (Array.isArray(branches) && !branches.every(isStrictOutputSchema)) return false;
+  }
+  if (isDynamicRecord(schema.items) && !isStrictOutputSchema(schema.items)) return false;
+  for (const key of ["$defs", "definitions"] as const) {
+    const defs = schema[key];
+    if (isDynamicRecord(defs) && !Object.values(defs).every(isStrictOutputSchema)) return false;
+  }
+  return true;
+}

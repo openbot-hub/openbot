@@ -12,7 +12,7 @@ import {
   encodedModelId,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
@@ -86,6 +86,7 @@ import {
 } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
+import { writePiOutputSchemaExtension } from "./pi-output-schema";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { PI_REFRESH_MODELS_COMMAND, scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
@@ -428,6 +429,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly provisionalAnswers = true;
   readonly turnContext = true;
   readonly imageInput = (): boolean => true;
+  readonly structuredOutput = true;
   readonly #turnContext = new TurnContext();
   readonly provider: "pi" | KeyOnlyProviderId;
   readonly #bridge = new LocalMcpBridge();
@@ -1290,6 +1292,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const startsOnSession = resume && requestedId && (yield* piSessionOpensAtStart(requestedId));
       const switchesSession = resume && requestedId && !startsOnSession;
       const args = keyExtension ? ["--extension", keyExtension.path] : [];
+      const outputSchema =
+        this.options.profileGeneration && isRecord(params) && isDynamicRecord(params.outputSchema)
+          ? params.outputSchema
+          : null;
+      if (outputSchema)
+        args.push("--extension", yield* writePiOutputSchemaExtension(dirname(extension.path), outputSchema));
       const withExtensions = modelKey !== undefined && extensionModels.has(modelKey);
       const dialogGuard = ["--extension", yield* writePiStartupDialogGuard(dirname(extension.path))];
       args.push(
