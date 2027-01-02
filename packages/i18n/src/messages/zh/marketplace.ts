@@ -2413,4 +2413,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion 任务",
   "marketplace.notion.webhook.routineInstruction":
     "收到 Notion Webhook 事件。请使用 Notion 工具获取相关页面或评论串，确认是否需要帮助或处理分配的任务，并回复或更新页面。如无需操作，请回复 [[no-update]]。",
+  "marketplace.plugin.lemongraph.tagline": "每日计划、任务与智能体收件箱",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph 为智能体提供按优先级排列的每日计划、完整的任务上下文，以及用于交接任务和汇报进度的持久化收件箱。每位用户通过浏览器登录自己的 Lemongraph 账户。智能体获得读写权限：可以创建、编辑、分配和完成任务、发布进度更新、批准待处理建议（可能会触发发送邮件等外部操作），以及配置唤醒通道。",
+  "marketplace.plugin.lemongraph.app":
+    "通过支持浏览器登录的 Lemongraph MCP 服务器，提供每日计划、任务上下文与智能体收件箱。",
+  "marketplace.plugin.lemongraph.prompt.today": "今天我在 Lemongraph 上应该重点处理什么？",
+  "marketplace.plugin.lemongraph.prompt.inbox": "检查我的 Lemongraph 收件箱并开始下一个已分配的任务。",
+  "marketplace.plugin.lemongraph.prompt.capture": "将这些待办事项添加到 Lemongraph。",
 } as const satisfies PartialTranslation<typeof source>;

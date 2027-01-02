@@ -3022,4 +3022,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion vazifalari",
   "marketplace.notion.webhook.routineInstruction":
     "Notion vebxuk hodisasi keldi. Koʻrsatilgan sahifa yoki izoh tarmogʻini olish uchun Notion vositalaringizdan foydalaning, sizdan yordam soʻralgani yoki vazifa tayinlanganini tekshiring va sahifada javob yozing yoxud uni yangilang. Agar hech qanday amal kerak boʻlmasa, [[no-update]] deb javob bering.",
+  "marketplace.plugin.lemongraph.tagline": "Kunlik reja, vazifalar va agentlar kirish qutisi",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph agentlarga ustuvorlik bo‘yicha tartiblangan kunlik rejangiz, vazifalarning to‘liq konteksti hamda vazifalarni topshirish va jarayon yangilanishlarini yuborish uchun ishonchli kirish qutisini beradi. Har bir foydalanuvchi brauzer orqali o‘z Lemongraph hisobiga kiradi. Agentlar o‘qish va yozish huquqini oladi: ular vazifalarni yaratishi, tahrirlashi, biriktirishi va yakunlashi, yangilanish yozishi, kutilayotgan takliflarni tasdiqlashi (bu elektron pochta yuborish kabi tashqi amallarni ishga tushirishi mumkin) va uyg‘otish kanallarini sozlashi mumkin.",
+  "marketplace.plugin.lemongraph.app":
+    "Brauzer orqali kirish bilan Lemongraph MCP serveri orqali kunlik reja, vazifa konteksti va agentlar kirish qutisi.",
+  "marketplace.plugin.lemongraph.prompt.today": "Bugun Lemongraph'da nimalarga e'tibor qaratishim kerak?",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Lemongraph kirish qutimni tekshirib, navbatdagi biriktirilgan vazifani boshlang.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Bu vazifalarni Lemongraph'ga qo'shing.",
 } as const satisfies PartialTranslation<typeof source>;

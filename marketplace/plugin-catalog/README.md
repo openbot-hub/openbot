@@ -598,3 +598,18 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Lemongraph
+
+The listing connects to Lemongraph's MCP server at `https://api.lemongraph.dev/mcp`. It answers
+`initialize`, `tools/list`, and `events/list` with no credential so clients can discover tools.
+All tool calls require OAuth and answer 401 with a `Bearer` challenge. OpenBot reads protected
+resource metadata at `https://api.lemongraph.dev/.well-known/oauth-protected-resource/mcp` and
+signs in with PKCE (S256) using dynamic client registration (falling back to client ID metadata at
+`https://openbot.run/oauth/mcp-client.json` if registration is unavailable), so the user types no
+key.
+
+The agent works only on the signed-in Lemongraph account. It can read today's plan, task context,
+and inbox items, create, edit, assign, and complete tasks, approve pending suggestions (which can
+trigger external actions such as sending email), and configure wakeup channels (including OpenBot
+webhook routines).

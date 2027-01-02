@@ -166,6 +166,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "lark",
   "launchdarkly",
   "lemlist",
+  "lemongraph",
   "littlebird",
   "localmcp",
   "longbridge",

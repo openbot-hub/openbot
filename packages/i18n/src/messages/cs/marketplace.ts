@@ -2926,4 +2926,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Úkoly Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Přišla událost webhooku Notion. Pomocí svých nástrojů Notion načti odkazovanou stránku nebo vlákno komentářů, zkontroluj, zda tě někdo požádal o pomoc nebo ti přiřadil úkol, a odpověz na stránce nebo ji aktualizuj. Pokud není potřeba žádná akce, odpověz [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "Denní plán, úkoly a schránka agentů",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph poskytuje agentům váš prioritizovaný denní plán, úplný kontext úkolů a trvalou schránku agentů pro předávání úkolů a průběžných zpráv. Každý uživatel se přihlašuje ke svému účtu Lemongraph v prohlížeči. Agenti získávají přístup pro čtení i zápis: mohou vytvářet, upravovat, přiřazovat a dokončovat úkoly, přidávat aktualizace, schvalovat návrhy (což může spustit externí akce, například odeslání e-mailu) a nastavovat kanály probuzení.",
+  "marketplace.plugin.lemongraph.app":
+    "Denní plán, kontext úkolů a schránka agentů přes MCP server Lemongraph s přihlášením v prohlížeči.",
+  "marketplace.plugin.lemongraph.prompt.today": "Na co bych se měl dnes v Lemongraph zaměřit?",
+  "marketplace.plugin.lemongraph.prompt.inbox":
+    "Zkontroluj mou schránku Lemongraph a začni pracovat na dalším přiřazeném úkolu.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Přidej tyto úkoly do Lemongraph.",
 } as const satisfies PartialTranslation<typeof source>;

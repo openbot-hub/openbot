@@ -2881,4 +2881,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion görevleri",
   "marketplace.notion.webhook.routineInstruction":
     "Bir Notion webhook olayı geldi. İlgili sayfayı veya yorum dizisini Notion araçlarınla getir, senden yardım istenip istenmediğini veya görev atanıp atanmadığını kontrol et ve yanıtla ya da sayfayı güncelle. İşlem gerekmiyorsa [[no-update]] yanıtla.",
+  "marketplace.plugin.lemongraph.tagline": "Günlük plan, görevler ve ajan gelen kutusu",
+  "marketplace.plugin.lemongraph.description":
+    "Lemongraph ajanlara önceliklendirilmiş günlük planınızı, tam görev bağlamını ve görev devri ile ilerleme güncellemeleri için kalıcı bir ajan gelen kutusunu sunar. Her kullanıcı tarayıcı üzerinden kendi Lemongraph hesabıyla oturum açar. Ajanlar okuma ve yazma erişimi alır: görev oluşturabilir, düzenleyebilir, atayabilir, tamamlayabilir, güncelleme paylaşabilir, bekleyen önerileri onaylayabilir (e-posta gönderme gibi dış eylemleri tetikleyebilir) ve uyandırma kanallarını yapılandırabilir.",
+  "marketplace.plugin.lemongraph.app":
+    "Tarayıcı oturum açma destekli Lemongraph MCP sunucusu üzerinden günlük plan, görev bağlamı ve ajan gelen kutusu.",
+  "marketplace.plugin.lemongraph.prompt.today": "Bugün Lemongraph'ta nelere odaklanmalıyım?",
+  "marketplace.plugin.lemongraph.prompt.inbox": "Lemongraph gelen kutumu kontrol et ve sıradaki atanan göreve başla.",
+  "marketplace.plugin.lemongraph.prompt.capture": "Bu yapılacakları Lemongraph'a ekle.",
 } as const satisfies PartialTranslation<typeof source>;

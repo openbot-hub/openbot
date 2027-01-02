@@ -2800,4 +2800,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "مهام Notion",
   "marketplace.notion.webhook.routineInstruction":
     "وصل حدث webhook من Notion. استخدم أدوات Notion لجلب الصفحة أو سلسلة التعليقات، وتحقق مما إذا طُلب منك المساعدة أو عُينت لك مهمة، ثم رد أو حدّث الصفحة. إذا لم يلزم إجراء فأجب [[no-update]].",
+  "marketplace.plugin.lemongraph.tagline": "الخطة اليومية والمهام وصندوق وارد الوكلاء",
+  "marketplace.plugin.lemongraph.description":
+    "يمنح Lemongraph الوكلاء خطتك اليومية المرتّبة حسب الأولوية وسياق المهام الكامل وصندوق وارد دائم لتسليم المهام وتحديثات التقدم. يسجل كل مستخدم الدخول إلى حسابه الخاص في Lemongraph عبر المتصفح. يحصل الوكلاء على صلاحية القراءة والكتابة: يمكنهم إنشاء المهام وتعديلها وتعيينها وإكمالها ونشر التحديثات والموافقة على الاقتراحات المعلّقة (مما قد ينفّذ إجراءات خارجية مثل إرسال البريد الإلكتروني) وتهيئة قنوات التنبيه.",
+  "marketplace.plugin.lemongraph.app":
+    "الخطة اليومية وسياق المهام وصندوق وارد الوكلاء عبر خادم MCP لـ Lemongraph مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.lemongraph.prompt.today": "ما الذي يجب أن أركز عليه في Lemongraph اليوم؟",
+  "marketplace.plugin.lemongraph.prompt.inbox": "تحقق من صندوق وارد Lemongraph وابدأ المهمة التالية المعيّنة.",
+  "marketplace.plugin.lemongraph.prompt.capture": "أضف بنود العمل هذه إلى Lemongraph.",
 } as const satisfies PartialTranslation<typeof source>;
