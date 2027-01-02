@@ -1390,7 +1390,7 @@ function AccountRow(
           <MenuTrigger label={t("provider.account.moreActions", { name: name() })} disabled={props.disabled} />
           <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
             <DropdownMenu.Content>
-              <DropdownMenu.Item onSelect={() => setRenaming(true)}>
+              <DropdownMenu.Item onSelectAfterClose={() => setRenaming(true)}>
                 <Pencil aria-hidden="true" />
                 {t("common.rename")}
               </DropdownMenu.Item>
