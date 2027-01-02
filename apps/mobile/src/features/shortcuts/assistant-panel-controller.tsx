@@ -8,7 +8,7 @@ import type { ChatAttachment } from "@/features/chat/components/use-chat-attachm
 import { useOutbox } from "@/features/chat/context/outbox-context";
 import { liveReplyTurn } from "@/features/chat/model/live-conversation";
 import { type OutboxMessage, outboxRetrySafe, outboxTargetKey } from "@/features/chat/model/outbox";
-import type { OutboxSnapshot } from "@/features/chat/model/outbox-store";
+import { type OutboxSnapshot, outboxNotSaved } from "@/features/chat/model/outbox-store";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import type { VoiceCallMode } from "@/features/voice/model/voice-call";
 import {
@@ -112,9 +112,9 @@ function deliveryStatus(snapshot: OutboxSnapshot, message: OutboxMessage, online
       : message.expired
         ? t("mobile.chat.outbox.expired")
         : t("mobile.chat.outbox.failed");
-    return snapshot.storageFailed ? `${failure}\n${t("mobile.chat.outbox.saveFailed")}` : failure;
+    return outboxNotSaved(snapshot, message) ? `${failure}\n${t("mobile.chat.outbox.saveFailed")}` : failure;
   }
-  if (snapshot.storageFailed) return t("mobile.chat.outbox.saveFailed");
+  if (outboxNotSaved(snapshot, message)) return t("mobile.chat.outbox.saveFailed");
   if (message.state !== "waiting") return null;
   const key = outboxTargetKey(message.target);
   const first = snapshot.messages.find(

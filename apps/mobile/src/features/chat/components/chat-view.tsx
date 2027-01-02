@@ -102,7 +102,7 @@ import {
   outboxRowId,
   outboxTargetKey,
 } from "../model/outbox";
-import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
+import { type OutboxDraft, type OutboxStore, outboxNotSaved } from "../model/outbox-store";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import {
   chatStartsAfterMessage,
@@ -1567,7 +1567,7 @@ export function ChatView({
                       />
                     ))
                   : null}
-                {outboxSnapshot.storageFailed && outboxMessages.length ? (
+                {outboxMessages.some((message) => outboxNotSaved(outboxSnapshot, message)) ? (
                   <Typography.Paragraph
                     accessibilityRole="alert"
                     className="py-2 text-danger-text"

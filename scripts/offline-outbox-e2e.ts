@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { plugin } from "bun";
 import { waitFor } from "./wait-for";
@@ -27,6 +28,7 @@ const TARGET = { agentId: "agent-e2e", serverId: SERVER_ID };
 const HOUR_MS = 60 * 60 * 1_000;
 
 const phoneFiles = new Map<string, string>();
+let phoneFull = false;
 const phoneFile = (path: string) => {
   const text = phoneFiles.get(path);
   if (text === undefined) throw new Error(`The phone has no file ${path}.`);
@@ -37,7 +39,10 @@ const phoneFileSystem = {
   EncodingType: { Base64: "base64" },
   getInfoAsync: async (path: string) => ({ exists: phoneFiles.has(path) }),
   readAsStringAsync: async (path: string) => phoneFile(path),
-  writeAsStringAsync: async (path: string, text: string) => void phoneFiles.set(path, text),
+  writeAsStringAsync: async (path: string, text: string) => {
+    if (phoneFull) throw new Error("The phone is full.");
+    phoneFiles.set(path, text);
+  },
   deleteAsync: async (path: string) => void phoneFiles.delete(path),
   makeDirectoryAsync: async () => undefined,
   copyAsync: async ({ from, to }: { from: string; to: string }) => void phoneFiles.set(to, phoneFile(from)),
@@ -157,6 +162,7 @@ interface MobileMessage extends OutgoingSend {
 }
 
 interface SavedOutbox {
+  version?: 1;
   messages: MobileMessage[];
 }
 
@@ -164,6 +170,15 @@ interface MobileTarget {
   kind: "agent";
   serverId: string;
   agentId: string;
+}
+
+interface MobileFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  base64: string;
+  size: number;
+  file: { ref: string; size: number };
 }
 
 interface MobileStoreOptions {
@@ -181,16 +196,19 @@ interface MobileStoreOptions {
     delivery: { beforeStore(repeatSafe: boolean): Promise<void> },
   ): Promise<{ messageId: string }>;
   describeError(error: unknown): string;
+  reportFailure?(): void;
   randomId(): string;
 }
 
 interface MobileStoreView {
   load(): Promise<void>;
   setOnline(serverIds: ReadonlySet<string>): void;
-  add(target: MobileTarget, input: { text: string; replyToMessageId: null; files: [] }): MobileMessage;
+  add(target: MobileTarget, input: { text: string; replyToMessageId: null; files: MobileFile[] }): MobileMessage;
   retry(clientMessageId: string): void;
   cancel(clientMessageId: string): Promise<void>;
-  snapshot(): { messages: readonly MobileMessage[] };
+  settle(clientMessageIds: readonly string[]): void;
+  subscribe(listener: () => void): () => void;
+  snapshot(): { messages: readonly MobileMessage[]; storageFailed: boolean; unsaved: ReadonlySet<string> };
 }
 
 const { createPendingSendStore }: { createPendingSendStore(saving: "restore" | "window"): StoreView } = await import(
@@ -233,10 +251,7 @@ const {
 const {
   createOutboxFiles,
 }: {
-  createOutboxFiles(scope: string): {
-    load(): Promise<SavedOutbox | null>;
-    save(outbox: SavedOutbox & { version: 1 }): Promise<void>;
-  } | null;
+  createOutboxFiles(scope: string): MobileStoreOptions["storage"] | null;
 } = await import(pathToFileURL(MOBILE_OUTBOX_FILES).href);
 const {
   readQueueEditAsync,
@@ -967,6 +982,67 @@ const cases: { name: string; run: () => Promise<void> }[] = [
       await waitFor("both messages arrive", () => host.messages.length === 2);
       assert.deepEqual(host.messages, ["old", "new"]);
       assert.equal(host.attempts, 2);
+    },
+  },
+  {
+    name: "Phone: a file that cannot be saved warns only about its own message",
+    run: async () => {
+      phoneFiles.clear();
+      const storage = createOutboxFiles("account");
+      assert.ok(storage);
+      const host = new Host(true);
+      host.online = true;
+      let ids = 0;
+      const phone = new OutboxStore({
+        storage,
+        deliver: async (message, { beforeStore }) => {
+          if (message.text === "file") throw new Error(sourceText("error.remote.attachmentChanged"));
+          await beforeStore(true);
+          const result = await host.receive(message);
+          if ("error" in result) throw new Error(result.error);
+          return result;
+        },
+        describeError: String,
+        reportFailure: () => undefined,
+        randomId: () => `phone-${++ids}`,
+      });
+      await phone.load();
+      phone.setOnline(new Set([SERVER_ID]));
+      const chat = (agentId: string): MobileTarget => ({ kind: "agent", serverId: SERVER_ID, agentId });
+      let warned = false;
+      phone.subscribe(() => {
+        warned ||= phone.snapshot().storageFailed;
+      });
+      const send = async (agentId: string, text: string) => {
+        warned = phone.snapshot().storageFailed;
+        const { clientMessageId } = phone.add(chat(agentId), { text, replyToMessageId: null, files: [] });
+        const state = () => phone.snapshot().messages.find((item) => item.clientMessageId === clientMessageId)?.state;
+        await waitFor(`"${text}" is sent`, () => state() === "sent");
+        phone.settle([clientMessageId]);
+        return { clientMessageId, warned };
+      };
+      const gone = { ref: "phone/cache/gone.mp4", size: 50_000_000 };
+      const stuck = phone.add(chat("first"), {
+        text: "file",
+        replyToMessageId: null,
+        files: [{ id: "1", name: "gone.mp4", mimeType: "video/mp4", base64: "", size: gone.size, file: gone }],
+      });
+      await waitFor("the file message stops", () => phone.snapshot().messages[0]?.state === "failed");
+      const other = await send("second", "text");
+      assert.equal(other.warned, false, "A text in another chat is saved, so it shows no warning.");
+      assert.deepEqual([...phone.snapshot().unsaved], [stuck.clientMessageId]);
+      await phone.cancel(stuck.clientMessageId);
+      assert.equal(phone.snapshot().unsaved.size, 0);
+
+      phoneFull = true;
+      try {
+        phone.add(chat("second"), { text: "full", replyToMessageId: null, files: [] });
+        await waitFor("a full phone warns", () => phone.snapshot().storageFailed);
+      } finally {
+        phoneFull = false;
+      }
+      await send("third", "room again");
+      await waitFor("the warning ends after the next save", () => !phone.snapshot().storageFailed);
     },
   },
   {
