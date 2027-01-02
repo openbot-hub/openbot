@@ -104,6 +104,9 @@ import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
 type PendingPaste = Promise<ComposerPasteResult | undefined> | undefined;
 type PasteHandler<Payload> = (payload: Payload, selection: ComposerSelection) => PendingPaste;
 
+const MENTION_AT_CARET =
+  /(?:^|\s|[，、。．・：；！？（）［］｛｝「」『』【】《》〈〉〔〕｡､･｢｣](?!\$\p{Nd}))([@$])([^@$\n\uFFFC]{0,60})$/u;
+
 interface ComposerEditorProps {
   agentId: string | undefined;
   draftKey?: string | null | undefined;
@@ -943,7 +946,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const beforeCaret = editorText(editor).slice(0, selection.focus);
     const searchStart = Math.max(0, beforeCaret.length - 121);
     if (beforeCaret.indexOf("@", searchStart) === -1 && beforeCaret.indexOf("$", searchStart) === -1) return null;
-    const match = beforeCaret.match(/(?:^|\s)([@$])([^@$\n\uFFFC]{0,60})$/u);
+    const match = beforeCaret.match(MENTION_AT_CARET);
     if (!match) return null;
     const trigger = match[1] === "$" ? "$" : "@";
     const query = match[2] ?? "";
@@ -988,6 +991,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   function insertOption(option: PickerOption) {
     const context = mention();
     if (!editor || !context) return;
+    const everyoneSeparator = /\S$/u.test(editorText(editor).slice(0, context.start)) ? " " : "";
     const range = rangeFromTextOffsets(editor, context.start, context.end);
     range.deleteContents();
     if (option.type === "app") {
@@ -1000,7 +1004,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       option.type === "agent"
         ? createMentionToken(option.agent, t)
         : option.type === "everyone"
-          ? document.createTextNode(EVERYONE_MENTION)
+          ? document.createTextNode(`${everyoneSeparator}${EVERYONE_MENTION}`)
           : option.type === "skill"
             ? createSkillToken(option.skill, t)
             : option.type === "mcp"
