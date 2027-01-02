@@ -202,7 +202,6 @@ async function startHost(withAccess = false, oauth?: McpOAuth): Promise<Host> {
           },
           receiveMcpGrant: (state, code) => oauth.receiveAuthorizationCode(state, code),
           receiveMcpRefusal: (state) => oauth.refuseAuthorization(state),
-          cancelMcpSignInPage: (state) => oauth.cancelSignInPage(state),
           printedLink: () => false,
         })
       : relay;

@@ -34,7 +34,6 @@ export function relayHost(oauth: McpOAuth) {
     accounts: { startRelay: unused, relayStatus: () => ({ pageUrl: null, result: null }), cancelSignIn: unused },
     receiveMcpGrant: (state, code) => oauth.receiveAuthorizationCode(state, code),
     receiveMcpRefusal: (state) => oauth.refuseAuthorization(state),
-    cancelMcpSignInPage: (state) => oauth.cancelSignInPage(state),
     printedLink: () => false,
   });
   return { host, signIns };
