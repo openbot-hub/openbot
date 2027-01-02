@@ -398,8 +398,10 @@ setting card in [Computer for all profiles](#computer-for-all-profiles). When an
 declines and gets the takeover. Full access does not answer this card. An approval is a memory of that
 agent with the `site` field, so later snapshots of the site show it, also in a routine run. When the user
 deletes the memory, the card shows again. The card does not show in a routine run, for an agent with
-OpenBot memory off, or after a try. A decline counts for the current turn. The approval opens no
-permission: it only tells the model what the user decided.
+OpenBot memory off, or after a try. An answer counts for the current turn, also when the approval cannot be
+saved. The approval opens no permission: it only tells the model what the user decided. The answer after it
+tells a model that will not solve the check to call `request_takeover` again at once, and the user gets the
+takeover. The snapshot text does not say this, because then models that solve checks also stop trying.
 `bun scripts/browser-check-approval-e2e.ts` and
 `bun scripts/browser-takeover-deadline-e2e.ts` cover it. The `next` texts tell the agent not to reload
 the check, and the needs-user text also forbids a solver service, so the guidance needs no separate

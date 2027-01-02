@@ -53,9 +53,10 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
     };
     if (!text.includes("ask-takeover")) return finish();
-    void takeover(sessionId).then((answer) => {
-      logEntry({ event: "takeover", answer });
+    void (async () => {
+      for (let calls = text.includes("ask-takeover-twice") ? 2 : 1; calls > 0; calls -= 1)
+        logEntry({ event: "takeover", answer: await takeover(sessionId) });
       finish();
-    });
+    })();
   },
 });
