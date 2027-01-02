@@ -278,7 +278,7 @@ function continueAskedRows(
       unlinked.find(({ place }) => reply !== -1 && place > reply && place < (later?.place ?? Infinity));
     if (!next) {
       if (unlinked.length > 0) question.row.awaitsUser = false;
-      else waiting.add(question.row.agentId);
+      waiting.add(question.row.agentId);
       continue;
     }
     continuedBy.set(question.row.id, next);
