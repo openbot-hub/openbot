@@ -2617,7 +2617,9 @@ texts (`blockedByOtherAgent`), because the check models contradicted their own v
 - No proof, such as only "Unblock: Parser must publish 1.5.0": nobody may have asked Parser, and a quiet stop would
   leave the work undone. The agent gets one turn to ask that agent, and OpenBot then tracks that request.
 - The answer does not name the agent: the agent gets one turn to tell the user.
-- None: the block is for the user, as before.
+- None, or the answer asks the user for an approval: the block is for the user, as before.
+
+With an open plan, the agent gets the note about its open steps, as for each other verdict.
 
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),

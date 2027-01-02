@@ -9364,6 +9364,19 @@ try {
         "It says to ask that agent.",
       );
       assert.equal(stopLines(lead.id).length, 0, "No stop line shows.");
+
+      const asker = await createAgent("Approver");
+      const askMark = loggedTurns().length;
+      const asks = "The mate waits for Parser. Do you approve my plan to ask Parser for version 1.5?";
+      const asked = await send(
+        asker.id,
+        `Release the page. ${verdicts({ verdict: "blocked", agentHasWork: "", toldUser: "waits for Parser", asksApproval: true })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: asks },
+          { steps: [], answer: "I asked Parser without your approval." },
+        )}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      assert.equal(turnsSince(askMark).length, 1, "A question for approval waits for the user.");
       return { turns: turnsSince(mark).length };
     },
   );

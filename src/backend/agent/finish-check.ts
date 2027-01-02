@@ -1299,7 +1299,7 @@ const ASK_OTHER_AGENT = "Ask the agent that the work waits for to do it, unless 
 const TELL_USER_OF_OTHER_AGENT = "Tell the user which agent the work waits for, and for what.";
 
 function blockedByOtherAgent(result: FinishCheckResult): { gap: string | null } | null {
-  if (result.verdict !== "blocked" || result.waitsForUser === true) return null;
+  if (result.verdict !== "blocked" || result.waitsForUser === true || waitsForApproval(result)) return null;
   const hasWork = (result.agentHasWork ?? "").trim() !== "";
   const toldUser = (result.toldUser ?? "").trim() !== "";
   if (!hasWork && !toldUser) return null;
