@@ -63,6 +63,8 @@ const COLD_ALARM_HOST_ID = "host-cold-alarm";
 const COLD_ALARM_TOKEN = "host-cold-alarm-machine-token-0123456789";
 const LEAVE_RESTART_HOST_ID = "host-leave-restart";
 const LEAVE_RESTART_TOKEN = "host-leave-restart-machine-token-0123456789";
+const LEAVE_WORK_HOST_ID = "host-leave-work";
+const LEAVE_WORK_TOKEN = "host-leave-work-machine-token-0123456789";
 const PUSH_HOSTS = [
   [PUSH_HOST_ID, PUSH_TOKEN],
   [STRICT_LIMIT_HOST_ID, LIMITED_TOKEN],
@@ -74,6 +76,7 @@ const PUSH_HOSTS = [
   [HUNG_HOST_ID, HUNG_TOKEN],
   [COLD_ALARM_HOST_ID, COLD_ALARM_TOKEN],
   [LEAVE_RESTART_HOST_ID, LEAVE_RESTART_TOKEN],
+  [LEAVE_WORK_HOST_ID, LEAVE_WORK_TOKEN],
 ] as const;
 const HOST_LIVE_CREDENTIAL_CLOSE_CODE = 4003;
 const STRICT_LIMIT = 2;
@@ -115,6 +118,7 @@ function seedSql(): string {
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${SOURCE_HOST_ID}:alice`)}, ${quote(SOURCE_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${COLD_ALARM_HOST_ID}:alice`)}, ${quote(COLD_ALARM_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${LEAVE_RESTART_HOST_ID}:alice`)}, ${quote(LEAVE_RESTART_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${LEAVE_WORK_HOST_ID}:alice`)}, ${quote(LEAVE_WORK_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
   ].join("\n");
 }
 
@@ -945,6 +949,19 @@ try {
       leaveRestartOffline.online === false,
     { leaveRestart, leaveRestartOffline },
   );
+  await probe({
+    op: "leave-restart-then-work",
+    hostId: LEAVE_WORK_HOST_ID,
+    authSessionHash: tokenHash(sessionToken("alice")),
+  });
+  const leaveWorkOffline = parsed(await alice.next());
+  check(
+    "host that leaves, restarts, and then gets work due before the offline time still announces offline",
+    leaveWorkOffline.type === "presence" &&
+      leaveWorkOffline.host === LEAVE_WORK_HOST_ID &&
+      leaveWorkOffline.online === false,
+    leaveWorkOffline,
+  );
   await livePushChecks();
   await sourcePushChecks();
   const sinkRetryCap = await probe({ op: "sink-retry-cap", day: new Date().toISOString().slice(0, 10) });
@@ -958,14 +975,14 @@ try {
   );
   const sinkSetAlarmFail = await probe({ op: "sink-set-alarm-fail", day: new Date().toISOString().slice(0, 10) });
   check(
-    "TruthCounterSink resets #alarmSet when setAlarm throws so the next add arms an alarm and flushes all counts",
+    "TruthCounterSink keeps no counts of an add that fails to set an alarm, and the next add arms an alarm",
     sinkSetAlarmFail.setAlarmFail?.alarmThrew === true &&
       sinkSetAlarmFail.setAlarmFail.alarmAfterRetryFail !== null &&
       sinkSetAlarmFail.setAlarmFail.addThrew === true &&
       sinkSetAlarmFail.setAlarmFail.alarmAfterAddFail !== null &&
       sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.first"] === 1 &&
       sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.second"] === 1 &&
-      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.third"] === 1 &&
+      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.third"] === undefined &&
       sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.fourth"] === 1,
     { setAlarmFail: sinkSetAlarmFail.setAlarmFail, alarmFailCounts: sinkSetAlarmFail.alarmFailCounts },
   );

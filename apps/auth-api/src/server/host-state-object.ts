@@ -466,22 +466,19 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   async #resetAlarm(): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
-    const due = earliest(this.#outboxDueAt(), this.#hostTables().authPush.dueAt());
+    const outboxAt = this.#outboxDueAt();
+    const authPushAt = this.#hostTables().authPush.dueAt();
+    const due = earliest(outboxAt, authPushAt);
     const presenceAt = this.#presenceAt();
-    if (
-      typeof presenceAt === "number" &&
-      due !== null &&
-      due <= presenceAt &&
-      this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY) !== presenceAt
-    ) {
-      this.ctx.storage.kv.put(PRESENCE_DUE_KEY, presenceAt);
-    }
     const known =
       presenceAt === undefined
-        ? due !== null && current === due
+        ? current === outboxAt || current === authPushAt
           ? null
           : HostState.#possiblePresenceAlarm(current)
         : presenceAt;
+    if (known !== null && due !== null && this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY) !== known) {
+      this.ctx.storage.kv.put(PRESENCE_DUE_KEY, known);
+    }
     const next = known === null ? due : due === null ? known : Math.min(due, known);
     if (next === null) {
       if (current !== null) await this.ctx.storage.deleteAlarm();

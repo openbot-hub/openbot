@@ -36,13 +36,13 @@ export class TruthCounterSink extends DurableObject<WorkerBindings> {
   async add(table: TruthCounterTable, day: string, counts: TruthCounts): Promise<void> {
     const entries = Object.entries(counts);
     if (entries.length === 0) return;
+    if (!this.#alarmSet) await this.#scheduleFlush(TRUTH_COUNTER_SINK_FLUSH_MS);
     const key = `${table}:${day}`;
     const bucket = this.#buckets.get(key) ?? { table, day, counts: new Map<string, number>() };
     this.#buckets.set(key, bucket);
     for (const [kind, count] of entries) {
       bucket.counts.set(kind, (bucket.counts.get(kind) ?? 0) + count);
     }
-    if (!this.#alarmSet) await this.#scheduleFlush(TRUTH_COUNTER_SINK_FLUSH_MS);
   }
 
   override async alarm(): Promise<void> {

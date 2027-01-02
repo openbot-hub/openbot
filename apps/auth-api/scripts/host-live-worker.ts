@@ -282,6 +282,7 @@ export type ProbeRequest =
   | { op: "sync-source"; hostId: string; rolledBack?: boolean }
   | { op: "cold-outbox-alarm"; hostId: string; authSessionHash: string }
   | { op: "leave-before-outbox-restart"; hostId: string; authSessionHash: string }
+  | { op: "leave-restart-then-work"; hostId: string; authSessionHash: string }
   | { op: "source-member-queries"; hostId: string }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
@@ -438,6 +439,33 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
     const cold = env.HOST_STATE_SOURCE.get(id);
     const result = await cold.runColdOutboxAlarm();
     return { ok: true, ...result };
+  }
+  if (request.op === "leave-restart-then-work") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const opened = await warm.fetch("https://probe.test/", {
+      headers: { Upgrade: "websocket", "x-openbot-live-host": request.hostId },
+    });
+    const socket = opened.webSocket;
+    if (!socket) throw new Error("The probe host socket did not open.");
+    socket.accept();
+    socket.close(1000, "bye");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await warm.restart().catch(() => undefined);
+    const now = Date.now();
+    await env.HOST_STATE_SOURCE.get(id).startTruthSession({
+      host_id: request.hostId,
+      session_id: `leave-work-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now: now - HOST_TRUTH_OUTBOX_GAP_MS,
+    });
+    return { ok: true };
   }
   if (request.op === "sync") {
     const bindings = { ...env, ...objectSource };
