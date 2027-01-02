@@ -18,7 +18,7 @@ import {
 import { providerResetDelayMs, reportedRetryAfter } from "../src/backend/agent/provider-diagnostics";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { providerFailureStatus } from "../src/backend/agent/provider-status";
-import { refusedSessionFailure } from "../src/backend/agent/thread-items";
+import { refusedRequestFailure, refusedSessionFailure } from "../src/backend/agent/thread-items";
 import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
 import { USAGE_LIMIT_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { workflowGenerationError } from "../src/backend/agent/workflow-generation-error";
@@ -90,6 +90,11 @@ interface InvalidRequestReport {
   causes: unknown[];
 }
 
+interface MistralRefusalReport {
+  refusedRequest: boolean;
+  shown: string;
+}
+
 interface Report {
   passed: boolean;
   turn?: { error: string };
@@ -103,6 +108,7 @@ interface Report {
   providerLock?: { error: string | null };
   requestNotFound?: InvalidRequestReport[];
   otherApi?: InvalidRequestReport[];
+  mistralRefusals?: MistralRefusalReport[];
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
   blockedLocalService?: StartReport;
@@ -252,6 +258,24 @@ async function runInvalidRequestTurn(status: number, reason: string): Promise<In
   const { error } = await runTurn(client, await startThread(client, { cwd: workspace }));
   const newSession = refusedRequest || refusedSessionFailure("opencode", error ?? "") !== null;
   return { status, reason, error, causes, newSession };
+}
+
+async function runMistralRefusal(message: string, code = -32603): Promise<MistralRefusalReport> {
+  const folder = await mkdtemp(join(root, "mistral-refusal-"));
+  const executable = join(folder, "bin", "vibe-acp");
+  await installFakeAgent(executable, "opencode-service-failure", {
+    FAKE_OPENCODE_ERROR_CODE: String(code),
+    FAKE_OPENCODE_ERROR_MESSAGE_BASE64: Buffer.from(message).toString("base64"),
+  });
+  const client = openClient(executable, "3.2.9", "mistral");
+  let refusedRequest = false;
+  client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "error" && isRecord(notification.params))
+      refusedRequest = notification.params.refusedRequest === true;
+  });
+  client.start();
+  const { error } = await runTurn(client, await startThread(client, { cwd: folder }));
+  return { refusedRequest, shown: refusedRequestFailure("mistral", error ?? "") };
 }
 
 async function workflowStepError(
@@ -740,6 +764,43 @@ try {
   for (const { status, reason, newSession } of otherRefusals)
     assert.equal(newSession, true, `An HTTP ${status} with "${reason}" still starts a new session.`);
   report.otherApi = [...otherApi, ...otherRefusals];
+
+  const imageRefusal = "Request has 2200 image tokens, which is more than the limit of 1792";
+  const noImages = "Model `large5` does not support images.";
+  const vibeError = (status: string, reason: string) =>
+    `Client error '${status}' for url 'http://127.0.0.1:8000/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/${status.slice(0, 3)}: ${reason}`;
+  const body = JSON.stringify({ error: { message: imageRefusal, type: "invalid_request_error" } });
+  const mistralRefusals = await Promise.all([
+    runMistralRefusal(vibeError("400 Bad Request", imageRefusal)),
+    runMistralRefusal(vibeError("422 Unprocessable Entity", imageRefusal)),
+    runMistralRefusal(`API error occurred: Status 400. Body: ${body}`),
+    runMistralRefusal(body),
+    runMistralRefusal(noImages, -31008),
+    runMistralRefusal(
+      JSON.stringify({ detail: [{ msg: imageRefusal, input: "Check my billing quota and API key." }] }),
+    ),
+  ]);
+  const shownRefusal = (detail: string) => sourceText("error.provider.mistralRequestRefused", { detail });
+  assert.deepEqual(
+    mistralRefusals,
+    [imageRefusal, imageRefusal, imageRefusal, imageRefusal, noImages, imageRefusal].map((detail) => ({
+      refusedRequest: true,
+      shown: shownRefusal(detail),
+    })),
+    "A message that the model refuses leaves the Mistral session, and the text gives only the reason.",
+  );
+  const mistralOtherFailures = await Promise.all([
+    runMistralRefusal(vibeError("400 Bad Request", "Incorrect API key provided.")),
+    runMistralRefusal(vibeError("400 Bad Request", "Your credit balance is too low.")),
+    runMistralRefusal(vibeError("400 Bad Request", "The model `large5` does not exist")),
+    runMistralRefusal(vibeError("429 Too Many Requests", "Slow down.")),
+    runMistralRefusal("Server error '500 Internal Server Error' for url 'http://127.0.0.1:8000/v1/chat/completions'"),
+  ]);
+  assert.ok(
+    mistralOtherFailures.every(({ refusedRequest }) => !refusedRequest),
+    "A key, balance, model, rate or server error keeps the Mistral session.",
+  );
+  report.mistralRefusals = [...mistralRefusals, ...mistralOtherFailures];
 
   report.slowPlugins = await startWithActivationFailures(
     "slow-plugins",

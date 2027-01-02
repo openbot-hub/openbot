@@ -2978,12 +2978,13 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const agent = this.#savedAgentOn(agentId, publicThreadId);
     if (!agent) return;
-    yield* this.#releaseProviderSession(externalThreadId);
+    const client = this.#conversation.openClientFor(externalThreadId);
     this.retireProviderSession(agent, externalThreadId);
     if (failedTurnImages.length > 0) this.#failedTurnImages.set(publicThreadId, failedTurnImages);
     else this.#failedTurnImages.delete(publicThreadId);
     if (refusedFiles.length > 0)
       this.#refusedFiles.set(publicThreadId, newestFiles(this.#refusedFiles.get(publicThreadId) ?? [], refusedFiles));
+    yield* this.#releaseProviderSession(externalThreadId, client);
     this.#hooks.logRecovery(agentId, agent.provider, "replaced");
   }, Effect.uninterruptible).bind(this);
 

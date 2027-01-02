@@ -14,7 +14,7 @@ import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runti
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
-import { shownFailureDetail } from "../acp-flavor";
+import { shownFailureDetail, vibeRefusalReason } from "../acp-flavor";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
@@ -508,6 +508,7 @@ export function refusesUnreadableSound(provider: AgentProvider | undefined, refu
 function isGeneralRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
   if (refusedFailure === null) return false;
   if (provider === "grok") return sourceTextValues(refusedFailure, "error.provider.grokRequestRefused") !== null;
+  if (provider === "mistral") return sourceTextValues(refusedFailure, "error.provider.mistralRequestRefused") !== null;
   if (provider !== "opencode") return false;
   return (
     refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
@@ -532,6 +533,10 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
 const REFUSED_REQUEST_REASON_LIMIT = 150;
 
 export function refusedRequestFailure(provider: AgentProvider, message: string): string {
+  if (provider === "mistral")
+    return sourceText("error.provider.mistralRequestRefused", {
+      detail: shownFailureDetail(vibeRefusalReason(message), REFUSED_REQUEST_REASON_LIMIT),
+    });
   const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
   const detail = shownFailureDetail(
     reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),

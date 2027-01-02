@@ -527,6 +527,8 @@ export const messages = {
     "מודל Grok סירב לבקשה הזאת. יש לשנות את הבקשה או לבחור מודל אחר לסוכן הזה, ואז לנסות שוב.\n{detail}",
   "error.provider.grokRequestRefused":
     "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של Grok עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
+  "error.provider.mistralRequestRefused":
+    "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של Mistral עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} לא יכול להשתמש בכלים של הסוכן הזה עם המנוע הישן שלו. יש לערוך את סוכן ה-ACP המותאם אישית הזה, להוסיף "--agent-engine=v3" בסוף הארגומנטים ולשלוח את ההודעה שוב. נדרש Kiro CLI 2.36 ומעלה.',
   "error.provider.antigravityRemoteWindowsSignIn":

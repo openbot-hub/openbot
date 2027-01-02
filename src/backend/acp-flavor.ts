@@ -600,7 +600,7 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   refusedRequest: isGrokRefusedRequest,
 };
 
-const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+const KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
 
 function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
   return (
@@ -609,7 +609,7 @@ function isGrokRefusedRequest(error: unknown, message: string, detail: string): 
     error.data.http_status === 400 &&
     message === detail &&
     classifyFailure(detail) === "invalid_request" &&
-    !GROK_KEY_REFUSAL.test(detail) &&
+    !KEY_REFUSAL.test(detail) &&
     !isGrokUsageLimit(error) &&
     !isSpentBalanceDiagnostic(detail)
   );
@@ -1123,7 +1123,39 @@ export const MISTRAL_ACP_FLAVOR: AcpFlavor = {
   retryNotice: vibeRetryNotice,
   turnStallMs: 13 * 60_000,
   openToolStallMs: 30 * 60_000,
+  refusedRequest: isVibeRefusedRequest,
 };
+
+const VIBE_IMAGES_NOT_SUPPORTED = -31008;
+
+const VIBE_REFUSED_REQUEST = /^(?:Client error '4(?:00|22)\b|API error occurred: Status 4(?:00|22)\b|\{")/u;
+
+const VIBE_REFUSED_CAUSES: ReadonlySet<CauseCode> = new Set(["invalid_request", "unknown"]);
+
+const VIBE_CLIENT_ERROR = /^Client error '([^']+)'[^\n]*\n[^\n]*\/Status\/\d+(?::\s*([\s\S]+))?$/u;
+
+const VIBE_ERROR_BODY_REASON = /"(?:message|detail|msg)":\s*("(?:[^"\\\p{Cc}]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))+")/u;
+
+export function vibeRefusalReason(message: string): string {
+  const text = message.replace(/^RequestError:\s*/u, "");
+  const [, status, reason] = VIBE_CLIENT_ERROR.exec(text) ?? [];
+  if (status) return reason ?? status;
+  const quoted = VIBE_ERROR_BODY_REASON.exec(text)?.[1];
+  return quoted ? String(JSON.parse(quoted)) : text;
+}
+
+function isVibeRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  if (!(error instanceof RequestError) || message !== detail) return false;
+  if (error.code === VIBE_IMAGES_NOT_SUPPORTED) return true;
+  if (error.code !== -32603 || !VIBE_REFUSED_REQUEST.test(error.message)) return false;
+  const reason = vibeRefusalReason(error.message);
+  return (
+    VIBE_REFUSED_CAUSES.has(classifyFailure(reason)) &&
+    !KEY_REFUSAL.test(reason) &&
+    !isUsageLimitDiagnostic(reason) &&
+    !isSpentBalanceDiagnostic(reason)
+  );
+}
 
 function vibeRetryNotice(method: string, params: DynamicRecord): AcpRetryNotice | null {
   if (method.replace(/^_/u, "") !== "session/retrying") return null;

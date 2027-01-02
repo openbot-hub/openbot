@@ -1817,6 +1817,13 @@ history, and a second refusal shows `error.provider.grokRequestRefused` (#44467)
 model or context error is not one. When an automatic backup model can take the message, the backup keeps
 priority.
 
+Mistral Vibe also keeps a refused message, such as a picture that is too large for the model, in its session
+(checked on Vibe 3.2.9). `isVibeRefusedRequest` in `acp-flavor.ts` uses the same rule for HTTP 400 and 422, and
+the text is `error.provider.mistralRequestRefused` (#45183). Vibe's ACP error has no status field, so the rule
+reads the error text: `Client error '400 ...'` from an OpenAI-compatible server, `API error occurred: Status 400`
+from Mistral's SDK, or only the JSON body for an SDK 422. Code `-31008` (the model does not support images) is
+also a refused request.
+
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
 `native-runtime.lock.json` names. Every OpenCode install on the computer shares

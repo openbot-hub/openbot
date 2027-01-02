@@ -491,6 +491,8 @@ export const messages = {
   "error.provider.grokRefused": "Grok 模型拒绝了此请求。请修改请求，或为此智能体选择其他模型，然后重试。\n{detail}",
   "error.provider.grokRequestRefused":
     "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 Grok 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
+  "error.provider.mistralRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 Mistral 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} 在旧引擎上无法使用该助手的工具。编辑该自定义 ACP 助手，在命令参数末尾添加“--agent-engine=v3”，然后重新发送消息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":

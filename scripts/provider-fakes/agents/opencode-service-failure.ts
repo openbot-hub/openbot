@@ -2,6 +2,10 @@ import { spawn } from "node:child_process";
 import { serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
+const encodedMessage = process.env.FAKE_OPENCODE_ERROR_MESSAGE_BASE64;
+const errorMessage = encodedMessage
+  ? Buffer.from(encodedMessage, "base64").toString("utf8")
+  : (process.env.FAKE_OPENCODE_ERROR_MESSAGE ?? "Internal error: Internal service failure");
 
 let count = 0;
 serveFakeAcpAgent({
@@ -24,8 +28,8 @@ serveFakeAcpAgent({
       return void setTimeout(() => process.exit(1), 50);
     }
     peer.fail(request, {
-      code: -32603,
-      message: process.env.FAKE_OPENCODE_ERROR_MESSAGE ?? "Internal error: Internal service failure",
+      code: Number(process.env.FAKE_OPENCODE_ERROR_CODE ?? -32603),
+      message: errorMessage,
       data: {
         errorName: process.env.FAKE_OPENCODE_ERROR_NAME ?? "UnknownError",
         ...(process.env.FAKE_OPENCODE_RETRY_AFTER_MS
