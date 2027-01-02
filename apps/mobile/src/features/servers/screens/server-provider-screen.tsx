@@ -1,4 +1,5 @@
 import { poolsProviderAccounts, suggestsNextMessage } from "@openbot/contracts/agent-providers";
+import { shownCliVersion } from "@openbot/contracts/cli-version";
 import {
   type AgentProviderId,
   type AgentProviderStatus,
@@ -223,7 +224,8 @@ export function ServerProviderScreen() {
   const connectable = !off && (!runtime || runtime.phase === "ready");
   const connect = row.signIn;
   const alternative = connectable ? row.alternativeSignIn : null;
-  const version = runtime?.version ?? row.status?.version ?? null;
+  const numericVersion = runtime?.version ?? row.status?.version ?? null;
+  const version = row.status && row.status.version === numericVersion ? shownCliVersion(row.status) : numericVersion;
   const cliSource = row.status?.cliSource;
   const providerAccounts = accounts.list.data?.providers.find((entry) => entry.provider === provider)?.accounts;
   const hasAccounts = Boolean(providerAccounts && providerAccounts.length > 0);

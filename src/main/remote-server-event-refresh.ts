@@ -15,6 +15,7 @@ import {
   decodeProviderModelSources,
   NO_AGENT_VOICE,
   type ProviderModelSourceEntry,
+  sameModelSources,
   type TeamMemberSummary,
   withAgentVoiceChange,
   withModelSources,
@@ -847,19 +848,4 @@ function sameColors(
     previous.size === next.size &&
     [...next].every(([id, color]) => previous.get(id) === color)
   );
-}
-
-function sameModelSources(
-  left: readonly ProviderModelSourceEntry[],
-  right: readonly ProviderModelSourceEntry[],
-): boolean {
-  if (left === right) return true;
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i += 1) {
-    const a = left[i];
-    const b = right[i];
-    if (!a || !b || a.provider !== b.provider || a.source.kind !== b.source.kind) return false;
-    if (a.source.kind === "provider" && b.source.kind === "provider" && a.source.name !== b.source.name) return false;
-  }
-  return true;
 }

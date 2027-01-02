@@ -12177,6 +12177,46 @@ try {
           list(field(released.body, "providers")).every((row) => field(row, "modelSource") === undefined),
         summary(released),
       );
+      agentStatus = {
+        ...NO_STATUS,
+        providers: [
+          {
+            id: "codex",
+            state: "available",
+            version: "0.180.0",
+            fullVersion: "0.180.0-alpha.5.1",
+            message: null,
+            modelSource: { kind: "catalog" },
+          },
+          { id: "claude", state: "available", version: "2.1.0", message: null },
+        ],
+      };
+      const prerelease = await call("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, {
+        token: bobToken,
+        json: {},
+        capabilities: sourceCapabilities,
+      });
+      check(
+        "a member reads the full text of a prerelease CLI version, in a field that a host without one leaves out",
+        prerelease.status === 200 &&
+          isDeepStrictEqual(prerelease.body, {
+            sources: [{ provider: "codex", source: { kind: "catalog" } }],
+            fullVersions: [{ provider: "codex", fullVersion: "0.180.0-alpha.5.1" }],
+          }),
+        summary(prerelease),
+      );
+      const numeric = await call("GET", TEAM_API_ROUTES.agents.status, {
+        token: bobToken,
+        capabilities: sourceCapabilities,
+      });
+      check(
+        "the released status keeps the version that released clients compare, with no fullVersion",
+        numeric.status === 200 &&
+          list(field(numeric.body, "providers"))
+            .filter((row) => field(row, "id") === "codex")
+            .every((row) => field(row, "version") === "0.180.0" && field(row, "fullVersion") === undefined),
+        summary(numeric),
+      );
     } finally {
       agentStatus = null;
     }

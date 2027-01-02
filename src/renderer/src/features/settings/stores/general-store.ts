@@ -1,4 +1,4 @@
-import { providerCliSource } from "@openbot/contracts/cli-version";
+import { providerCliSource, shownCliVersion } from "@openbot/contracts/cli-version";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
@@ -96,12 +96,16 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
         })),
         accountPool: agent?.accountPool,
         runtimeStatus:
-          runtime && agentVersionShown ? { ...runtime, phase: "ready", version: agent?.version ?? null } : runtime,
+          runtime && agent && agentVersionShown
+            ? { ...runtime, phase: "ready", version: shownCliVersion(agent) }
+            : runtime && agent?.fullVersion && runtime.version === agent.version
+              ? { ...runtime, version: shownCliVersion(agent) }
+              : runtime,
         cliSource: agentVersionShown || cliSource === "managed" ? cliSource : undefined,
         otherCliVersion: agentVersionShown || cliSource === "managed" ? agent?.otherCliVersion : undefined,
         incompleteCliVersion:
           cliSource === "system" && agent?.cliIncomplete && runtime?.phase === "not-downloaded"
-            ? (agent.version ?? undefined)
+            ? (shownCliVersion(agent) ?? undefined)
             : undefined,
       };
     }),

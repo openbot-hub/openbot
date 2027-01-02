@@ -1507,7 +1507,8 @@ installed version". `chooseInstalledCli` saves the choice in the `installed` lis
 `openbot-provider-use-v1.json`, and `chooseInstalledFirst` then runs the user's CLI also when the copy
 is newer. The row then offers "Use OpenBot's version", and an update clears the choice. The offer
 compares the release with the newer of the two CLIs, so a copy that is already the newest offers no
-update. When the user's CLI goes away, main calls
+update. `version` holds only the three numbers, for these comparisons. A prerelease Codex, such as
+`0.180.0-alpha.5.1`, also gives `fullVersion`, and `shownCliVersion` picks the text to show (#45683). When the user's CLI goes away, main calls
 `providerUseChanged`, which stamps the copy again, or reads the store when a sibling collected it. OpenBot never runs the CLI's own updater, so no version it offers depends
 on another release channel. An explicit `OPENBOT_*_PATH` suppresses the offer, because that path
 names the binary to run and the managed copy is not it. The owner comes from the last resolution of

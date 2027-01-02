@@ -243,10 +243,12 @@ export async function routeAgents(
     if (!capabilities.has(PROVIDER_MODEL_SOURCE_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.providerModelSourceUnsupported"));
     await readJson(request);
-    const sources = (agents.getStatus().providers ?? []).flatMap((row) =>
-      row.modelSource ? [{ provider: row.id, source: row.modelSource }] : [],
+    const rows = agents.getStatus().providers ?? [];
+    const sources = rows.flatMap((row) => (row.modelSource ? [{ provider: row.id, source: row.modelSource }] : []));
+    const fullVersions = rows.flatMap((row) =>
+      row.fullVersion ? [{ provider: row.id, fullVersion: row.fullVersion }] : [],
     );
-    return json(200, { sources });
+    return json(200, { sources, ...(fullVersions.length > 0 ? { fullVersions } : {}) });
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.sidebarLayout.state) {
     return json(200, sidebarLayout.getSnapshot());

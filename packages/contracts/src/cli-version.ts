@@ -14,6 +14,11 @@ export function compareReleases(a: string, b: string): number {
   return release(a).localeCompare(release(b), "en", { numeric: true });
 }
 
+export function shownCliVersion(status: Pick<AgentProviderStatus, "version" | "fullVersion">): string | null {
+  const { version, fullVersion } = status;
+  return version !== null && fullVersion?.startsWith(`${version}-`) ? fullVersion : version;
+}
+
 export function providerCliSource(
   agent: Pick<AgentProviderStatus, "cliSource" | "version">,
   runtime: Pick<ProviderRuntimeStatus, "phase" | "availableVersion"> | undefined,

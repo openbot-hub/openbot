@@ -5,6 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "no
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { AgentProviderId, ManagedProviderId } from "@openbot/contracts/agent-providers";
+import { shownCliVersion } from "@openbot/contracts/cli-version";
 import { chooseInstalledFirst, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { INSTALL_RECORD } from "../src/main/provider-runtime-descriptors";
@@ -378,6 +379,29 @@ try {
       chosenNoInstalled: { source: "managed", version: "0.201.0", passedOver: null },
     },
     "the user's CLI wins when it is as new or chosen, an update starts OpenBot's copy, and the other CLI is named",
+  );
+
+  const prerelease = await fakeCodex("system-prerelease", "0.200.0-alpha.5.1");
+  const copy = await fakeCodex("managed-0.200.0", "0.200.0");
+  const choosePrerelease = (preferInstalled: boolean) =>
+    runCauseEffect(
+      chooseInstalledFirst(
+        (input) => resolveCodexCli({ ...input, systemCandidates: [prerelease] }),
+        copy,
+        preferInstalled,
+      ),
+    );
+  const inUse = await choosePrerelease(true);
+  assert.deepEqual(
+    [inUse.cli.source, inUse.cli.version, shownCliVersion(inUse.cli), inUse.passedOver],
+    ["system", "0.200.0", "0.200.0-alpha.5.1", null],
+    "a prerelease Codex in use is shown with its full version and compared by its numbers",
+  );
+  const notInUse = await choosePrerelease(false);
+  assert.deepEqual(
+    [notInUse.cli.source, shownCliVersion(notInUse.cli), notInUse.passedOver],
+    ["managed", "0.200.0", { source: "system", version: "0.200.0", fullVersion: "0.200.0-alpha.5.1" }],
+    "a prerelease Codex not in use is named with its full version",
   );
 
   report.passed = true;

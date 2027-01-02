@@ -14,6 +14,12 @@ const source = variant({
 export const PROVIDER_MODEL_SOURCE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     PROVIDER_MODEL_SOURCE_ROUTES.list,
-    adminRoute(empty, fields({ sources: list(fields({ provider: identifier, source }), 64) })),
+    adminRoute(
+      empty,
+      fields(
+        { sources: list(fields({ provider: identifier, source }), 64) },
+        { fullVersions: list(fields({ provider: identifier, fullVersion: string(160) }), 64) },
+      ),
+    ),
   ],
 ]);

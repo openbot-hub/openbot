@@ -1,4 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
+import { shownCliVersion } from "@openbot/contracts/cli-version";
 import type {
   AccountUsage,
   AccountUsageWindow,
@@ -1654,8 +1655,9 @@ function railDefaultModel(rail: RailId): AgentModelId | null {
 
 function providerSummary(provider: AgentProviderId, status: AgentProviderStatus, text: PickerText): string {
   if (status.state === "available") {
-    return status.version
-      ? `${status.version} (${agentProviderCliName(provider)})`
+    const version = shownCliVersion(status);
+    return version
+      ? `${version} (${agentProviderCliName(provider)})`
       : text.t("provider.picker.cliReady", { cli: agentProviderCliName(provider) });
   }
   return status.message ? text.sourceText(status.message) : providerStatusLabel(status.state, text.t);

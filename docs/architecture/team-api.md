@@ -1016,7 +1016,10 @@ for a model provider such as Ollama, or `{ kind: "catalog" }` for a model list f
 reports it, from `model_provider` and `model_catalog_json` in `config/read` (#9956). The path, address
 and key of the source stay on the host. Every member reads it: it says no more than the model list. The
 released status routes carry no source, so the desktop remote branch and the web client read both and
-put the source on its status row. A client that fails to read it shows no source.
+put the source on its status row. A client that fails to read it shows no source. The
+answer also has an optional `fullVersions` list, `{ provider, fullVersion }`, for a provider CLI that is a
+prerelease (#45683). The status keeps the three numbers in `version`, which released clients compare. A
+client that does not know the field ignores it, and a host without it leaves it out.
 `src/main/team-api/route-agents.ts` owns it.
 
 The optional `claude-compact-window-v1` capability (protocol 9 only) adds

@@ -1,3 +1,4 @@
+import { shownCliVersion } from "@openbot/contracts/cli-version";
 import type { AgentProviderStatus } from "@openbot/contracts/ipc";
 
 export function providerDiagnosticsText(status: AgentProviderStatus): string {
@@ -5,7 +6,7 @@ export function providerDiagnosticsText(status: AgentProviderStatus): string {
     {
       provider: status.id,
       state: status.state,
-      version: status.version,
+      version: shownCliVersion(status),
       cliSource: status.cliSource ?? null,
       message: status.message,
       checkError: status.checkError ?? null,

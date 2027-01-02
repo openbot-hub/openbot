@@ -41,6 +41,7 @@ const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 interface ResolvedCli {
   executable: string;
   version: string;
+  fullVersion?: string;
   launchPath?: string;
   incomplete?: true;
   windowsProxyExceptions?: readonly string[];
@@ -100,7 +101,14 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
             throw new CodexCliError(sourceText("error.provider.codexOutdated", { version }), "outdated");
           }
 
-          const cli: CodexCliInfo = { executable: candidate.executable, version, source: candidate.source, ...launch };
+          const fullVersion = codexPrereleaseVersion(stdout);
+          const cli: CodexCliInfo = {
+            executable: candidate.executable,
+            version,
+            ...(fullVersion ? { fullVersion } : {}),
+            source: candidate.source,
+            ...launch,
+          };
           yield* refreshCodexProxyExceptions(cli);
           return cli;
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
@@ -766,6 +774,11 @@ export function parseCodexVersion(output: string): string {
   );
 }
 
+function codexPrereleaseVersion(output: string): string | undefined {
+  const suffix = /\d+\.\d+\.\d+(-[0-9a-z][0-9a-z.-]{0,63})?/iu.exec(output)?.[1];
+  return suffix ? `${parseCodexVersion(output)}${suffix}` : undefined;
+}
+
 export function parseClaudeVersion(output: string): string {
   return dottedVersion(
     output.match(/(\d+)\.(\d+)\.(\d+)(?:\s+\(Claude Code\))?/i),
@@ -1023,6 +1036,7 @@ export interface InstalledFirstChoice<Cli> {
   readonly passedOver: {
     readonly source: "system" | "managed";
     readonly version: string;
+    readonly fullVersion?: string;
     readonly incomplete?: boolean;
   } | null;
   readonly unusedCopyVersion?: string;
@@ -1117,6 +1131,7 @@ export function chooseInstalledFirst<Cli extends AgentCliInfo, E>(
       passedOver: {
         source: "system",
         version: installed.version,
+        ...(installed.fullVersion ? { fullVersion: installed.fullVersion } : {}),
         ...(installed.incomplete ? { incomplete: true } : {}),
       },
     };

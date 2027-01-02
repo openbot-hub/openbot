@@ -32,6 +32,7 @@ export interface AgentProviderStatus {
   displayName?: string;
   state: AgentProviderState;
   version: string | null;
+  fullVersion?: string;
   message: string | null;
   email?: string | null;
   connectionState?: "connecting";
@@ -68,7 +69,8 @@ export function isProviderModelSource(value: unknown): value is ProviderModelSou
 
 export interface ProviderModelSourceEntry {
   provider: string;
-  source: ProviderModelSource;
+  source?: ProviderModelSource;
+  fullVersion?: string;
 }
 
 const AGENT_PROVIDER_LIMIT = 64;
@@ -86,20 +88,49 @@ export function decodeProviderModelSources(value: unknown): ProviderModelSourceE
     )
   )
     throw new Error("Invalid model source list.");
-  return value.sources.map((entry: ProviderModelSourceEntry) => ({
-    provider: entry.provider,
-    source: entry.source.kind === "provider" ? { kind: "provider", name: entry.source.name } : { kind: "catalog" },
-  }));
+  const sources = value.sources.map(
+    (entry: { provider: string; source: ProviderModelSource }): ProviderModelSourceEntry => ({
+      provider: entry.provider,
+      source: entry.source.kind === "provider" ? { kind: "provider", name: entry.source.name } : { kind: "catalog" },
+    }),
+  );
+  return [...sources, ...decodeFullVersions(value.fullVersions)];
+}
+
+function decodeFullVersions(value: unknown): ProviderModelSourceEntry[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > AGENT_PROVIDER_LIMIT) throw new Error("Invalid full version list.");
+  return value.map((entry: unknown) => {
+    if (
+      !isDynamicRecord(entry) ||
+      !isBoundedString(entry.provider, INPUT_LIMITS.identifier) ||
+      !isBoundedString(entry.fullVersion, 160)
+    )
+      throw new Error("Invalid full version list.");
+    return { provider: entry.provider, fullVersion: entry.fullVersion };
+  });
+}
+
+export function sameModelSources(
+  left: readonly ProviderModelSourceEntry[],
+  right: readonly ProviderModelSourceEntry[],
+): boolean {
+  const key = ({ provider, source, fullVersion }: ProviderModelSourceEntry) =>
+    JSON.stringify([provider, source?.kind, source?.kind === "provider" ? source.name : null, fullVersion]);
+  return left.length === right.length && left.every((entry, index) => key(entry) === key(right[index] ?? entry));
 }
 
 export function withModelSources(status: AgentStatus, sources: readonly ProviderModelSourceEntry[]): AgentStatus {
   if (!status.providers || sources.length === 0) return status;
-  const byProvider = new Map(sources.map((entry) => [entry.provider, entry.source]));
   return {
     ...status,
     providers: status.providers.map((row) => {
-      const source = byProvider.get(row.id);
-      return source ? { ...row, modelSource: source } : row;
+      const entries = sources.filter((entry) => entry.provider === row.id);
+      const source = entries.find((entry) => entry.source)?.source;
+      const fullVersion = entries.find((entry) => entry.fullVersion)?.fullVersion;
+      return source || fullVersion
+        ? { ...row, ...(source ? { modelSource: source } : {}), ...(fullVersion ? { fullVersion } : {}) }
+        : row;
     }),
   };
 }
@@ -217,6 +248,7 @@ function isAgentProviderStatus(value: unknown): value is AgentProviderStatus {
     isBoundedString(value.state, INPUT_LIMITS.identifier) &&
     (value.displayName === undefined || isBoundedString(value.displayName, 80)) &&
     isNullableBoundedString(value.version, 160) &&
+    (value.fullVersion === undefined || isBoundedString(value.fullVersion, 160)) &&
     isNullableBoundedString(value.message, INPUT_LIMITS.messageText) &&
     (value.email === undefined || isNullableBoundedString(value.email, INPUT_LIMITS.email)) &&
     (value.connectionState === undefined || isBoundedString(value.connectionState, INPUT_LIMITS.identifier)) &&

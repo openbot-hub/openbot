@@ -21,6 +21,7 @@ import {
   type CustomProviderSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DownloadableProviderId,
+  decodeProviderModelSources,
   decodeRegistryEntries,
   decodeRegistryInstallResult,
   decodeRegistryOperations,
@@ -54,6 +55,7 @@ import {
   type SignInRelayStatus,
   type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
+  withModelSources,
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -104,6 +106,10 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
 import { PROVIDER_DOWNLOAD_CAPABILITY } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-environment-v1";
+import {
+  PROVIDER_MODEL_SOURCE_CAPABILITY,
+  PROVIDER_MODEL_SOURCE_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { PROVIDER_SIGN_OUT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
 import { PROVIDER_USAGE_RESET_CAPABILITY } from "@openbot/contracts/team-protocol/provider-usage-reset-v1";
@@ -491,7 +497,15 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
   const ignore = () => undefined;
   return {
     capabilities,
-    readStatus: (): Promise<AgentStatus> => request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus),
+    readStatus: async (): Promise<AgentStatus> => {
+      const [status, sources] = await Promise.all([
+        request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus),
+        has(PROVIDER_MODEL_SOURCE_CAPABILITY)
+          ? request("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, decodeProviderModelSources, {}).catch(() => [])
+          : [],
+      ]);
+      return withModelSources(status, sources);
+    },
     readRuntimes: (): Promise<ProviderRuntimeSnapshot> => runTeamRequest(getProviderRuntimes(request, runtimeRoutes)),
     download: (provider: DownloadableProviderId) =>
       runTeamRequest(downloadProviderRuntime(request, provider, runtimeRoutes)),
