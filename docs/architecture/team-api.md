@@ -293,6 +293,10 @@ message, until the window joins the newest page. Until the window arrives, the s
 when they contain the last read message; other rows would be replaced and the chat would jump. The preload of
 an unread chat also reads this window.
 
+The phone also keeps the loaded messages in such a window when a person reads older messages in an agent chat
+(`setReadsOlder`) and the newest page does not touch them, for example after a reconnect. A newest page with an
+open question still replaces them, because the agent waits for the answer.
+
 A page read from the sync log waits at most 1.5 seconds for the `sync-barrier` answer after a write, then it uses
 HTTP. A POST that only reads must be in `READ_ONLY_POSTS` (`sync/write-scopes.ts`), or each use makes the next
 chat read wait.

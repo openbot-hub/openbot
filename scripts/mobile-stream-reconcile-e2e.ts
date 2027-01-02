@@ -1224,6 +1224,141 @@ async function unreadPlaceStays() {
   );
 }
 
+async function readerKeepsThePlaceAfterAReconnect() {
+  const open = async (readsOlder: boolean) => {
+    const frames = createFrames();
+    const store = new MobileConversationStore(frames.schedule);
+    const leave = store.subscribe(AGENT, () => {});
+    const load = (next: ConversationPage, attach = false) =>
+      store.loadLatest(
+        AGENT,
+        async () => next,
+        () => true,
+        false,
+        attach,
+      );
+    await load(windowPage(100, 77, 100));
+    await store.loadOlder(
+      AGENT,
+      async () => windowPage(100, 27, 76),
+      () => true,
+    );
+    store.setReadsOlder(AGENT, readsOlder);
+    const ids = () => store.get(AGENT)?.messages.map((message) => message.id) ?? [];
+    const shows = (from: number, to: number) =>
+      isDeepStrictEqual(
+        ids(),
+        rowsOf(from, to).map((message) => message.id),
+      );
+    return { store, frames, leave, load, ids, shows };
+  };
+
+  const reader = await open(true);
+  reader.store.markStale();
+  await reader.load(windowPage(120, 97, 120));
+  check("reading place: a short gap joins the loaded messages", reader.shows(27, 120), { ids: reader.ids() });
+  for (const last of [400, 700]) {
+    reader.store.markStale();
+    await reader.load(windowPage(last, last - 23, last));
+    check(`reading place: a gap up to message ${last} keeps the loaded messages`, reader.shows(27, 120), {
+      ids: reader.ids(),
+    });
+  }
+  const steps: string[] = [];
+  while (reader.store.get(AGENT)?.detached && steps.length < 20)
+    steps.push(
+      await reader.store.loadNewer(
+        AGENT,
+        async (messageId) => {
+          const at = Number(messageId.slice(1));
+          return windowPage(700, at - 50, Math.min(700, at + 49));
+        },
+        () => true,
+      ),
+    );
+  check("reading place: reading down reaches the newest message with no gap", reader.shows(27, 700), {
+    steps: steps.length,
+  });
+  reader.leave();
+
+  const arrow = await open(true);
+  arrow.store.markStale();
+  await arrow.load(windowPage(400, 377, 400));
+  const held = arrow.shows(27, 100);
+  const atOnce = arrow.store.showLatest(AGENT);
+  check("reading place: the arrow shows the newest page with no request", held && atOnce && arrow.shows(377, 400));
+  arrow.leave();
+
+  const asked = await open(true);
+  asked.store.markStale();
+  await asked.load(windowPage(400, 377, 400), true);
+  check("reading place: a request for the newest messages shows them", asked.shows(377, 400), { ids: asked.ids() });
+  asked.leave();
+
+  const atEnd = await open(true);
+  atEnd.store.setReadsOlder(AGENT, false);
+  atEnd.store.markStale();
+  await atEnd.load(windowPage(400, 377, 400));
+  check("reading place: a person back at the end gets the newest page", atEnd.shows(377, 400), { ids: atEnd.ids() });
+  atEnd.leave();
+
+  const closed = await open(true);
+  closed.leave();
+  closed.store.markStale();
+  await closed.load(windowPage(400, 377, 400));
+  check("reading place: a closed chat gets the newest page", closed.shows(377, 400), { ids: closed.ids() });
+
+  const writing = await open(true);
+  const runs = windowPage(101, 78, 100);
+  await writing.load({ ...runs, messages: [...runs.messages, replyMessage("w101 ")] });
+  writing.store.enqueue(delta(102, "w102 "));
+  writing.frames.run();
+  writing.store.markStale();
+  await writing.load(windowPage(400, 377, 400));
+  check(
+    "reading place: a reply that ran at the disconnect stays and is read again",
+    writing.ids().at(-1) === REPLY && writing.store.unsettledRowsBeforeLatest(AGENT).includes(REPLY),
+    { last: writing.ids().at(-1), unsettled: writing.store.unsettledRowsBeforeLatest(AGENT) },
+  );
+  writing.store.setReadsOlder(AGENT, false);
+  await writing.load({ ...windowPage(401, 377, 400), activeTurnId: null });
+  check(
+    "reading place: a turn that ended is not active in the kept messages",
+    writing.ids().at(-1) === REPLY && writing.store.get(AGENT)?.activeTurnId === null,
+    { turn: writing.store.get(AGENT)?.activeTurnId },
+  );
+  writing.leave();
+
+  const asking = windowPage(700, 677, 700);
+  const question: ConversationMessage = {
+    ...userMessage,
+    id: "question",
+    author: "assistant",
+    source: "assistant",
+    questionPrompt: { requestId: "request-1", questions: [], resolution: null },
+  };
+  for (const gapFirst of [false, true]) {
+    const waiting = await open(true);
+    waiting.store.markStale();
+    if (gapFirst) {
+      await waiting.load(windowPage(400, 377, 400));
+      await waiting.store.loadOlder(
+        AGENT,
+        async () => windowPage(400, 1, 26),
+        () => true,
+      );
+      check("reading place: older messages load in the kept messages", waiting.shows(1, 100), { ids: waiting.ids() });
+    }
+    await waiting.load({ ...asking, messages: [...asking.messages, question] });
+    check(
+      `reading place: a question that waits for an answer shows, ${gapFirst ? "after" : "at"} the reconnect`,
+      waiting.ids().at(-1) === "question" && !waiting.store.get(AGENT)?.detached,
+      { last: waiting.ids().at(-1) },
+    );
+    waiting.leave();
+  }
+}
+
 async function windowEdges() {
   const behind = new MobileConversationStore(createFrames().schedule);
   const leaveBehind = behind.subscribe(AGENT, () => {});
@@ -1768,6 +1903,7 @@ async function run() {
     busyChatSettles(),
     pagesForwardFromAnOldWindow(),
     unreadPlaceStays(),
+    readerKeepsThePlaceAfterAReconnect(),
     windowEdges(),
   ]);
   const stream = await streamWithInvalidation();

@@ -15,6 +15,7 @@ export interface MobileConversation extends ConversationPage {
   olderLoading: boolean;
   olderError: boolean;
   detached: boolean;
+  heldForReader?: boolean;
 }
 export type PushConversationPreview = Omit<PushNotificationPreview, "serverId">;
 export type LatestPageState = "current" | "loading" | "failed" | "unknown";
@@ -115,7 +116,10 @@ export class MobileConversationStore {
   #cancelFrame: (() => void) | null = null;
   #olderLoads = new Map<string, symbol>();
   #loads = new Map<string, LatestRead>();
-  #latestPages = new Map<string, { firstId: string; pageInfo: ConversationPage["pageInfo"] }>();
+  #latestPages = new Map<
+    string,
+    { firstId: string; lastId: string | undefined; pageInfo: ConversationPage["pageInfo"] }
+  >();
   #upToDate = new Set<string>();
   #missedLatest = new Set<string>();
   #latestReads = new Map<string, number>();
@@ -126,6 +130,7 @@ export class MobileConversationStore {
   readonly #newerLoads = new Set<string>();
   readonly #outdatedSaved = new Set<string>();
   readonly #keptPlaces = new Map<string, string>();
+  readonly #readsOlder = new Set<string>();
   readonly #unreadPages = new Map<string, { messageId: string; page: ConversationPage }>();
   #beforeDetach = new Map<string, ConversationPage>();
   #closedQuestions = new Map<string, Set<string>>();
@@ -449,13 +454,27 @@ export class MobileConversationStore {
     const keptPlace = restoring ? undefined : this.#keptPlaces.get(page.agentId);
     const placeShown = Boolean(keptPlace && indices?.has(keptPlace));
     if (!cursor && !restoring) this.#keptPlaces.delete(page.agentId);
-    const joins = page.messages.some(({ id }) => id === keptPlace || (indices?.has(id) && !liveIds.has(id)));
-    const keepDetached = (current?.detached || placeShown) && sameThread && !attach && !joins;
+    const pageEnd = indices?.get(this.#latestPages.get(page.agentId)?.lastId ?? "") ?? -1;
+    const settled = ({ id }: ConversationMessage) =>
+      id === keptPlace || !liveIds.has(id) || (indices?.get(id) ?? Number.POSITIVE_INFINITY) <= pageEnd;
+    const readsOlder =
+      this.#readsOlder.has(page.agentId) && this.isObserved(page.agentId) && Boolean(current?.messages.some(settled));
+    const heldForReader = current?.detached ? current.heldForReader : readsOlder && !placeShown;
+    const asks = page.messages.some(({ questionPrompt }) => questionPrompt?.resolution === null);
+    const joins = page.messages.some(
+      (message) => message.id === keptPlace || (indices?.has(message.id) && settled(message)),
+    );
+    const keeps = heldForReader ? !asks : current?.detached || placeShown;
+    const keepDetached = keeps && sameThread && !attach && !joins;
     if (!cursor && current && keepDetached && page.pageInfo.hasOlder) {
+      const { activeTurnId } = page;
       if (!current.detached) {
-        const end = current.messages.findLastIndex(({ id }) => id === keptPlace || !liveIds.has(id));
-        this.#publish(page.agentId, { ...current, messages: current.messages.slice(0, end + 1), detached: true });
-      }
+        const end = current.messages.findLastIndex(settled);
+        const messages = current.messages.slice(0, end + 1);
+        const turn = heldForReader ? { activeTurnId, heldForReader } : {};
+        this.#publish(page.agentId, { ...current, ...turn, messages, detached: true });
+      } else if (heldForReader && current.activeTurnId !== activeTurnId)
+        this.#publish(page.agentId, { ...current, activeTurnId }, false);
       this.#beforeDetach.set(page.agentId, replaceEqualDeep(saved, page));
       this.#outdatedSaved.delete(page.agentId);
       return;
@@ -485,6 +504,7 @@ export class MobileConversationStore {
     const next: MobileConversation = {
       ...page,
       ...(cursor && current ? { revision: current.revision, activeTurnId: current.activeTurnId } : {}),
+      ...(cursor && current?.heldForReader ? { heldForReader: true } : {}),
       messages,
       references: { ...(retain ? current?.references : {}), ...page.references },
       pageInfo: !cursor && retain && current && first > 0 ? current.pageInfo : page.pageInfo,
@@ -493,7 +513,8 @@ export class MobileConversationStore {
       detached: cursor ? (current?.detached ?? false) : false,
     };
     const firstId = page.messages[0]?.id;
-    if (!cursor && firstId) this.#latestPages.set(page.agentId, { firstId, pageInfo: page.pageInfo });
+    const lastId = page.messages.at(-1)?.id;
+    if (!cursor && firstId) this.#latestPages.set(page.agentId, { firstId, lastId, pageInfo: page.pageInfo });
     this.#publish(page.agentId, replaceEqualDeep(current, cursor ? next : this.#withLiveText(next)));
   }
 
@@ -517,9 +538,11 @@ export class MobileConversationStore {
     const closedQuestions = before.flatMap(({ id, questionPrompt }) =>
       questionPrompt?.resolution === null && closed?.has(String(questionPrompt.requestId)) ? [id] : [],
     );
-    const endedStreaming = before.flatMap((message) =>
-      message.status === "streaming" && message.turnId !== current.activeTurnId ? [message.id] : [],
-    );
+    const latest = current.heldForReader ? this.#beforeDetach.get(agentId)?.messages : undefined;
+    const endedStreaming = before.flatMap(({ id, status, turnId }) => {
+      const passed = latest?.every((message) => message.id !== id) ?? false;
+      return status === "streaming" && (passed || turnId !== current.activeTurnId) ? [id] : [];
+    });
     return [...new Set([...openExchangesOutside(before, []), ...endedStreaming, ...closedQuestions])];
   }
 
@@ -705,6 +728,11 @@ export class MobileConversationStore {
     if (!this.isUpToDate(agentId)) this.#keptPlaces.set(agentId, messageId);
   }
 
+  setReadsOlder(agentId: string, readsOlder: boolean) {
+    if (readsOlder) this.#readsOlder.add(agentId);
+    else this.#readsOlder.delete(agentId);
+  }
+
   #savedLatest(agentId: string) {
     return this.#outdatedSaved.has(agentId) ? undefined : this.#beforeDetach.get(agentId);
   }
@@ -717,7 +745,7 @@ export class MobileConversationStore {
     const firstId = saved?.messages[0]?.id;
     if (!saved || !firstId) return false;
     this.#beforeDetach.delete(agentId);
-    this.#latestPages.set(agentId, { firstId, pageInfo: saved.pageInfo });
+    this.#latestPages.set(agentId, { firstId, lastId: saved.messages.at(-1)?.id, pageInfo: saved.pageInfo });
     this.#publish(agentId, this.#withLiveText({ ...saved, olderLoading: false, olderError: false, detached: false }));
     return true;
   }
@@ -763,7 +791,8 @@ export class MobileConversationStore {
       return "loaded";
     }
     this.#beforeDetach.delete(agentId);
-    this.#latestPages.set(agentId, { firstId: savedFirst, pageInfo: saved.pageInfo });
+    const lastId = saved.messages.at(-1)?.id;
+    this.#latestPages.set(agentId, { firstId: savedFirst, lastId, pageInfo: saved.pageInfo });
     const joined: MobileConversation = {
       ...saved,
       messages: [...window.slice(0, joint), ...saved.messages],

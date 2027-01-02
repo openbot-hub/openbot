@@ -205,6 +205,7 @@ export interface ChatViewProps {
   olderError: boolean;
   loadOlder: () => void;
   loadNewer?: () => void;
+  onReadsOlder?: (readsOlder: boolean) => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
   focusPending?: boolean;
@@ -327,6 +328,7 @@ export function ChatView({
   olderError,
   loadOlder,
   loadNewer,
+  onReadsOlder,
   focusMessageId = null,
   focusUnread = false,
   focusPending = false,
@@ -981,6 +983,13 @@ export function ChatView({
   useEffect(() => {
     if (!sendingMessage && isFocused && appActive && seesLatest && serverOnline && readBoundary) markRead();
   }, [sendingMessage, isFocused, appActive, seesLatest, serverOnline, readBoundary, markRead]);
+
+  const readsOlder = motion.userScrolled && motion.keyboardLiftBehavior === "never" && !atLatest;
+  useEffect(() => {
+    if (!readsOlder || !onReadsOlder) return;
+    onReadsOlder(true);
+    return () => onReadsOlder(false);
+  }, [readsOlder, onReadsOlder]);
 
   const menuOpenValue = useSharedValue(false);
   const menuProgress = useSharedValue(0);

@@ -441,6 +441,10 @@ export function MobileChatView({
   const loadOlder = useCallback(() => {
     void loadOlderMessages(agent.id, agent.serverId);
   }, [agent.id, agent.serverId, loadOlderMessages]);
+  const setReadsOlder = useCallback(
+    (readsOlder: boolean) => conversationStore.setReadsOlder(agent.id, readsOlder),
+    [agent.id, conversationStore],
+  );
   const newerRetry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const loadNewer = useCallback(() => {
     clearTimeout(newerRetry.current);
@@ -746,6 +750,7 @@ export function MobileChatView({
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
       loadNewer={loadNewer}
+      onReadsOlder={setReadsOlder}
       focusMessageId={focus && (focus.unread || canPlaceFocus) ? focus.messageId : null}
       focusUnread={focus?.unread ?? false}
       focusPending={Boolean(focus) && !canPlaceFocus}
