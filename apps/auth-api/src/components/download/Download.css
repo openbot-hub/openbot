@@ -511,7 +511,7 @@
 }
 
 .download-hub-card .download-installer-button {
-  height: 46px;
+  min-height: 46px;
   padding: 0 20px 0 16px;
   font-size: 14px;
 }
