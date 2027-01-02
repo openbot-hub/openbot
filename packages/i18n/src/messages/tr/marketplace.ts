@@ -668,6 +668,17 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "Ekip toplantısı sunumumda başlık slaytından sonra bir gündem slaytı ekle.",
   "marketplace.plugin.googleSlides.prompt.typos": "Ürün lansmanı sunumumdaki yazım hatalarını bul ve düzelt.",
+  "marketplace.plugin.googleMaps.tagline": "Yerler, rotalar ve hava durumu",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps, ajanların yer aramasını, rotaları ve yolculuk sürelerini karşılaştırmasını ve bir yerin hava durumunu, hava kalitesini ve polen tahminini okumasını sağlar. Ajanlar yalnızca okuyabilir. Bu, Google'ın resmi Haritalar MCP sunucusudur. Bir Google Maps anahtarı gerekir. Ücretsiz Maps Demo Key test içindir: küçük bir günlük sınırı vardır ve faturalandırma hesabı gerektirmez. Kendi Google Cloud projenizdeki bir anahtarın aylık ücretsiz miktarı vardır ve Google bunun üzerindeki kullanımı size faturalandırır. Bir ajanın aradığı yerler ve adresler Google'a gönderilir.",
+  "marketplace.plugin.googleMaps.app":
+    "Google Maps anahtarıyla Google'ın Haritalar MCP sunucusu üzerinden yer arama, rotalar, hava durumu ve hava kalitesi.",
+  "marketplace.plugin.googleMaps.prompt.places": "Ana istasyonun yakınında şu anda açık olan üç kafe bul.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Bugün saat 17.00'de havaalanından şehir merkezine arabayla gitmek ne kadar sürer?",
+  "marketplace.plugin.googleMaps.prompt.weather": "Bu hafta sonu Lizbon'da hava durumu ve hava kalitesi nasıl olacak?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Ücretsiz bir Maps Demo Key alın veya Google Cloud projenizde Maps Experience agent tools'u açıp bir API anahtarı oluşturun.",
   "marketplace.plugin.googleCalendar.tagline": "Etkinlikler, takvimler ve boş zaman",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar ile ajanlar takvimleri listeler, etkinlikleri okuyup arar, kişilerin boş olduğu zamanları bulur, etkinlik oluşturur, değiştirir ve siler, davetlere yanıt verir. Bu, Google'ın Google Calendar için resmî MCP sunucusudur ve Developer Preview aşamasındadır. Her kullanıcı tarayıcıda kendi Google hesabına giriş yapar ve Google'ın onay ekranında erişime izin verir. OpenBot'un kendi Google giriş uygulaması olduğu için kullanıcının Google Cloud'da bir şey ayarlaması gerekmez. Başka bir kişiden gelen bir etkinlik ajana yönelik talimatlar içerebilir, bu yüzden ajanın güvenilmeyen bir etkinliği okuduktan sonra ne yaptığını kontrol edin.",

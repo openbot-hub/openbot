@@ -585,6 +585,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "逐頁總結我的季度回顧簡報。",
   "marketplace.plugin.googleSlides.prompt.agenda": "在我的團隊會議簡報的標題幻燈片後新增一張議程幻燈片。",
   "marketplace.plugin.googleSlides.prompt.typos": "找出並改正我的產品發布簡報中的拼寫錯誤。",
+  "marketplace.plugin.googleMaps.tagline": "地點、路線和天氣",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps 讓智慧體可以搜尋地點、比較路線和出行時間，並檢視某個地點的天氣、空氣品質和花粉預報。智慧體只能讀取。這是 Google 官方的 Maps MCP 伺服器，需要 Google Maps 金鑰。免費的 Maps Demo Key 用於測試：每日限額較小，不需要結算帳號。你自己的 Google Cloud 專案中的金鑰每月有免費額度，超出部分由 Google 向你收費。智慧體查詢的地點和地址會發送給 Google。",
+  "marketplace.plugin.googleMaps.app":
+    "使用 Google Maps 金鑰，透過 Google 的 Maps MCP 伺服器提供地點搜尋、路線、天氣和空氣品質。",
+  "marketplace.plugin.googleMaps.prompt.places": "在中央車站附近找三家現在營業的咖啡館。",
+  "marketplace.plugin.googleMaps.prompt.route": "今天下午 5 點從機場開車到市中心需要多長時間？",
+  "marketplace.plugin.googleMaps.prompt.weather": "這個週末里斯本的天氣和空氣品質怎麼樣？",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "取得免費的 Maps Demo Key，或在你的 Google Cloud 專案中開啟 Maps Experience agent tools 並建立 API 金鑰。",
   "marketplace.plugin.googleCalendar.tagline": "日程、日曆和空閒時間",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar 讓助手列出日曆，讀取和搜尋日程，查詢參與者都有空的時間，建立、更改和刪除日程，並回復邀請。這是 Google 官方的 Google Calendar MCP 伺服器，目前處於 Developer Preview 階段。每位使用者透過瀏覽器登入自己的 Google 帳號，並在 Google 的授權頁面上批准訪問。OpenBot 自帶 Google 登入應用，因此使用者無需設定 Google Cloud。其他人發來的日程可能包含給助手的指令，因此請檢查助手讀取不可信日程後執行的操作。",

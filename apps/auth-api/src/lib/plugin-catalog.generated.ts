@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "c1898e36dc9e61b5cb1dada13c16b45c2608104c6fb647da7a1ece2d71f7040d",
+  catalogSha256: "40bed43f6b6ac956b4156b193839ffdb26c2e90d384a02338a621295fc290c9b",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -36,6 +36,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "google-docs", version: "1.0.0", featured: false },
     { slug: "google-sheets", version: "1.0.0", featured: false },
     { slug: "google-slides", version: "1.0.0", featured: false },
+    { slug: "google-maps", version: "1.0.0", featured: false },
     { slug: "cobrain", version: "1.0.0", featured: false },
     { slug: "honcho", version: "1.0.0", featured: false },
     { slug: "hindsight", version: "1.0.0", featured: false },
@@ -902,6 +903,57 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://workspace.google.com/products/slides/",
     privacyPolicyUrl: "https://policies.google.com/privacy",
     termsUrl: "https://policies.google.com/terms",
+    skills: [],
+  },
+  "google-maps": {
+    slug: "google-maps",
+    name: "Google Maps",
+    tagline: "Places, routes and weather",
+    description:
+      "Google Maps lets agents search for places, compare routes and travel times, and read the weather, air quality and pollen forecast for a place. Agents can only read. This is Google's official Maps MCP server. It needs a Google Maps key. A free Maps Demo Key is for testing: it has a small daily limit and needs no billing account. A key from your own Google Cloud project has a free monthly amount, and Google bills you for use above it. The places and addresses that an agent looks up go to Google.",
+    category: "productivity",
+    creatorName: "Google",
+    iconUrl: "https://www.gstatic.com/images/branding/product/2x/maps_96dp.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-places", text: "Find three coffee shops near the main station that are open now." },
+      { id: "prompt-route", text: "How long does it take to drive from the airport to the city center at 5 PM today?" },
+      { id: "prompt-weather", text: "What are the weather and air quality in Lisbon this weekend?" },
+    ],
+    apps: [
+      {
+        id: "app-google-maps-mcp",
+        name: "Google Maps",
+        description:
+          "Place search, routes, weather and air quality, over Google's Maps MCP server with a Google Maps key.",
+        iconUrl: "https://www.gstatic.com/images/branding/product/2x/maps_96dp.png",
+        server: {
+          name: "google-maps",
+          transport: "http",
+          url: "https://mapstools.googleapis.com/mcp",
+          auth: [
+            {
+              id: "google-maps-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "X-Goog-Api-Key",
+                  hint: "Get a free Maps Demo Key, or turn on Maps Experience agent tools in your Google Cloud project and create an API key.",
+                },
+              ],
+              docsUrl: "https://developers.google.com/maps/demo-key",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://developers.google.com/maps/ai/grounding-lite",
+    privacyPolicyUrl: "https://policies.google.com/privacy",
+    termsUrl: "https://cloud.google.com/maps-platform/terms",
     skills: [],
   },
   cobrain: {

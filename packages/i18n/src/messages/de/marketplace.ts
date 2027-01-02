@@ -702,6 +702,19 @@ export const messages = {
     "Füge in meiner Präsentation für das Teammeeting nach der Titelfolie eine Folie mit der Tagesordnung ein.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Finde und korrigiere die Rechtschreibfehler in meiner Präsentation zum Produktlaunch.",
+  "marketplace.plugin.googleMaps.tagline": "Orte, Routen und Wetter",
+  "marketplace.plugin.googleMaps.description":
+    "Mit Google Maps können Agenten Orte suchen, Routen und Fahrzeiten vergleichen und für einen Ort Wetter, Luftqualität und Pollenvorhersage lesen. Agenten können nur lesen. Dies ist der offizielle Maps-MCP-Server von Google. Er benötigt einen Google Maps-Schlüssel. Ein kostenloser Maps Demo Key ist zum Testen gedacht: Er hat ein kleines Tageslimit und braucht kein Rechnungskonto. Ein Schlüssel aus deinem eigenen Google Cloud-Projekt hat ein kostenloses Monatskontingent, und Google berechnet dir die Nutzung darüber hinaus. Die Orte und Adressen, die ein Agent nachschlägt, gehen an Google.",
+  "marketplace.plugin.googleMaps.app":
+    "Ortssuche, Routen, Wetter und Luftqualität über den Maps-MCP-Server von Google mit einem Google Maps-Schlüssel.",
+  "marketplace.plugin.googleMaps.prompt.places":
+    "Finde drei Cafés in der Nähe des Hauptbahnhofs, die jetzt geöffnet haben.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Wie lange dauert die Fahrt vom Flughafen ins Stadtzentrum heute um 17 Uhr?",
+  "marketplace.plugin.googleMaps.prompt.weather":
+    "Wie werden Wetter und Luftqualität in Lissabon an diesem Wochenende?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Hol dir einen kostenlosen Maps Demo Key, oder aktiviere Maps Experience agent tools in deinem Google Cloud-Projekt und erstelle einen API-Schlüssel.",
   "marketplace.plugin.googleCalendar.tagline": "Termine, Kalender und freie Zeiten",
   "marketplace.plugin.googleCalendar.description":
     "Mit Google Calendar listen Agenten Kalender auf, lesen und durchsuchen Termine, finden Zeiten, zu denen Personen frei sind, erstellen, ändern und löschen Termine und antworten auf Einladungen. Das ist Googles offizieller MCP-Server für Google Calendar, der sich in der Developer Preview befindet. Jeder Nutzer meldet sich im Browser bei seinem eigenen Google-Konto an und erlaubt den Zugriff auf der Zustimmungsseite von Google. OpenBot hat eine eigene Google-Anmelde-App, daher muss der Nutzer nichts in Google Cloud einrichten. Ein Termin von einer anderen Person kann Anweisungen für den Agenten enthalten. Prüfe daher, was der Agent tut, nachdem er einen nicht vertrauenswürdigen Termin gelesen hat.",

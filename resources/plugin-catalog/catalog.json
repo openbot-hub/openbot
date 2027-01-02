@@ -18,6 +18,7 @@
     { "slug": "google-docs", "version": "1.0.0", "featured": false },
     { "slug": "google-sheets", "version": "1.0.0", "featured": false },
     { "slug": "google-slides", "version": "1.0.0", "featured": false },
+    { "slug": "google-maps", "version": "1.0.0", "featured": false },
     { "slug": "cobrain", "version": "1.0.0", "featured": false },
     { "slug": "honcho", "version": "1.0.0", "featured": false },
     { "slug": "hindsight", "version": "1.0.0", "featured": false },

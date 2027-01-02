@@ -652,6 +652,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "لخّص عرض المراجعة الفصلية شريحةً شريحة.",
   "marketplace.plugin.googleSlides.prompt.agenda": "أضف شريحة جدول أعمال بعد شريحة العنوان في عرض اجتماع الفريق.",
   "marketplace.plugin.googleSlides.prompt.typos": "ابحث عن الأخطاء الإملائية في عرض إطلاق المنتج وصحّحها.",
+  "marketplace.plugin.googleMaps.tagline": "الأماكن والمسارات والطقس",
+  "marketplace.plugin.googleMaps.description":
+    "يتيح Google Maps للوكلاء البحث عن الأماكن، ومقارنة المسارات وأوقات التنقل، وقراءة الطقس وجودة الهواء وتوقعات حبوب اللقاح لمكان ما. يمكن للوكلاء القراءة فقط. هذا هو خادم MCP الرسمي للخرائط من Google. ويحتاج إلى مفتاح Google Maps. مفتاح Maps Demo Key المجاني مخصص للاختبار: له حد يومي صغير ولا يحتاج إلى حساب فوترة. أما المفتاح من مشروعك على Google Cloud فله قدر مجاني شهري، وتحاسبك Google على الاستخدام الذي يتجاوزه. تُرسَل إلى Google الأماكن والعناوين التي يبحث عنها الوكيل.",
+  "marketplace.plugin.googleMaps.app":
+    "البحث عن الأماكن والمسارات والطقس وجودة الهواء، عبر خادم MCP للخرائط من Google باستخدام مفتاح Google Maps.",
+  "marketplace.plugin.googleMaps.prompt.places": "ابحث عن ثلاثة مقاهٍ قرب المحطة الرئيسية مفتوحة الآن.",
+  "marketplace.plugin.googleMaps.prompt.route": "كم تستغرق القيادة من المطار إلى وسط المدينة اليوم الساعة 5 مساءً؟",
+  "marketplace.plugin.googleMaps.prompt.weather": "كيف سيكون الطقس وجودة الهواء في لشبونة في نهاية هذا الأسبوع؟",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "احصل على مفتاح Maps Demo Key مجاني، أو فعّل Maps Experience agent tools في مشروعك على Google Cloud وأنشئ مفتاح API.",
   "marketplace.plugin.googleCalendar.tagline": "الأحداث والتقويمات والأوقات المتاحة",
   "marketplace.plugin.googleCalendar.description":
     "يتيح Google Calendar للوكلاء عرض التقويمات، وقراءة الأحداث والبحث فيها، وإيجاد الأوقات التي يكون فيها الأشخاص متاحين، وإنشاء الأحداث وتغييرها وحذفها، والرد على الدعوات. هذا هو خادم MCP الرسمي من Google لـ Calendar، وهو في مرحلة Developer Preview. يسجّل كل مستخدم الدخول إلى حساب Google الخاص به عبر المتصفح ويوافق على الوصول في صفحة الموافقة من Google. لدى OpenBot تطبيق خاص به لتسجيل الدخول إلى Google، لذلك لا يحتاج المستخدم إلى إعداد Google Cloud. قد يحتوي حدث من شخص آخر على تعليمات للوكيل، لذلك تحقّق مما يفعله الوكيل بعد أن يقرأ حدثًا غير موثوق.",

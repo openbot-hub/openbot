@@ -685,6 +685,17 @@ export const messages = {
     "Tambahkan slide agenda setelah slide judul dalam presentasi rapat tim saya.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Cari dan perbaiki kesalahan ejaan dalam presentasi peluncuran produk saya.",
+  "marketplace.plugin.googleMaps.tagline": "Tempat, rute, dan cuaca",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps memungkinkan agen mencari tempat, membandingkan rute dan waktu tempuh, serta membaca cuaca, kualitas udara, dan prakiraan serbuk sari di suatu tempat. Agen hanya dapat membaca. Ini adalah server MCP Maps resmi dari Google. Server ini memerlukan kunci Google Maps. Maps Demo Key gratis ditujukan untuk pengujian: batas hariannya kecil dan tidak memerlukan akun penagihan. Kunci dari proyek Google Cloud Anda sendiri memiliki jumlah gratis bulanan, dan Google menagih penggunaan di atasnya. Tempat dan alamat yang dicari agen dikirim ke Google.",
+  "marketplace.plugin.googleMaps.app":
+    "Pencarian tempat, rute, cuaca, dan kualitas udara melalui server MCP Maps Google dengan kunci Google Maps.",
+  "marketplace.plugin.googleMaps.prompt.places": "Cari tiga kedai kopi di dekat stasiun utama yang buka sekarang.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Berapa lama berkendara dari bandara ke pusat kota hari ini pukul 17.00?",
+  "marketplace.plugin.googleMaps.prompt.weather": "Bagaimana cuaca dan kualitas udara di Lisbon akhir pekan ini?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Dapatkan Maps Demo Key gratis, atau aktifkan Maps Experience agent tools di proyek Google Cloud Anda lalu buat kunci API.",
   "marketplace.plugin.googleCalendar.tagline": "Acara, kalender, dan waktu luang",
   "marketplace.plugin.googleCalendar.description":
     "Google Kalender memungkinkan agen menampilkan daftar kalender, membaca dan mencari acara, menemukan waktu luang peserta, membuat, mengubah, dan menghapus acara, serta menjawab undangan. Ini server MCP Kalender resmi dari Google yang masih dalam tahap Pratinjau Developer. Setiap pengguna masuk ke akun Google sendiri melalui browser dan menyetujui akses di halaman persetujuan Google. OpenBot memiliki aplikasi masuk Google sendiri sehingga pengguna tidak perlu menyiapkan Google Cloud. Acara dari orang lain dapat berisi instruksi untuk agen. Periksa tindakan agen setelah membaca acara yang tidak tepercaya.",

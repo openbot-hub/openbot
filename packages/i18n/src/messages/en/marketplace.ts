@@ -658,6 +658,17 @@ export const messages = defineMessages("marketplace", {
     "Add an agenda slide after the title slide of my team meeting presentation.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Find and fix the spelling mistakes in my product launch presentation.",
+  "marketplace.plugin.googleMaps.tagline": "Places, routes and weather",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps lets agents search for places, compare routes and travel times, and read the weather, air quality and pollen forecast for a place. Agents can only read. This is Google's official Maps MCP server. It needs a Google Maps key. A free Maps Demo Key is for testing: it has a small daily limit and needs no billing account. A key from your own Google Cloud project has a free monthly amount, and Google bills you for use above it. The places and addresses that an agent looks up go to Google.",
+  "marketplace.plugin.googleMaps.app":
+    "Place search, routes, weather and air quality, over Google's Maps MCP server with a Google Maps key.",
+  "marketplace.plugin.googleMaps.prompt.places": "Find three coffee shops near the main station that are open now.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "How long does it take to drive from the airport to the city center at 5 PM today?",
+  "marketplace.plugin.googleMaps.prompt.weather": "What are the weather and air quality in Lisbon this weekend?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Get a free Maps Demo Key, or turn on Maps Experience agent tools in your Google Cloud project and create an API key.",
   "marketplace.plugin.googleCalendar.tagline": "Events, calendars and free time",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar lets agents list calendars, read and search events, find times when people are free, create, change and delete events, and answer invitations. This is Google's official Calendar MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An event from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted event.",
