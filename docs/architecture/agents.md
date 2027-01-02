@@ -3782,7 +3782,9 @@ connected provider with no reading is in `notReported`. A turn that a member who
 channel turn, gets no money amounts and no account labels, and only the accounts that the agents in
 reach use (`agent-account-use.ts`, the rule of `member-account-usage-v1`). A turn that no person asked for,
 such as a routine or an agent message, gets the same limits when such a member can see an agent of the
-host: only the accounts of those agents and of the calling agent. The tool is off in external chats.
+host: only the accounts of those agents and of the calling agent. When this removes accounts, the answer of such a
+turn has `accountsNote`: it says why, and where the user sees each account. It gives no count, no names and no
+providers. A turn that such a member asked for, and a channel turn, get no note. The tool is off in external chats.
 When a person asked for the turn in their own chat with the agent, the reading also shows as a card
 (`usage-reading` item, `usage-reading-events.ts`): one card for each turn, and a second read in the turn
 updates it. A routine, an agent message and a channel turn post no card. The card has no money amounts and

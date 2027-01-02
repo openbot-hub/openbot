@@ -19,6 +19,9 @@ export const READ_USAGE_TOOL = "read_usage";
 
 export const readUsageToolSchema = z.object({}).strict();
 
+const ACCOUNTS_LEFT_OUT_NOTE =
+  "Some connected accounts are not in this list, because people with the Member role can see agents on this server. Do not report them as failed, signed out or removed. Tell the user that the usage rings at the edge of the main OpenBot window (Plan limits on the phone) show each account they can see.";
+
 export interface UsageToolRequest {
   usage: AccountUsage;
   statuses: readonly AgentProviderStatus[];
@@ -51,6 +54,15 @@ export function usageCardReading({
   if (!membersCanOpenChat) return asked;
   const shown = usageOfAccounts({ usage, statuses, onlyAccountsOf: [reader] });
   return planLimitRows(shown).length < planLimitRows(asked).length ? { ...shown, accountsLeftOut: true } : shown;
+}
+
+export function accountsLeftOutNote({
+  usage,
+  statuses,
+  onlyAccountsOf,
+}: Pick<UsageToolRequest, "usage" | "statuses" | "onlyAccountsOf">): { accountsNote?: string } {
+  const listed = planLimitRows(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
+  return listed.length < planLimitRows(usageWithoutMoney(usage)).length ? { accountsNote: ACCOUNTS_LEFT_OUT_NOTE } : {};
 }
 
 export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: UsageToolRequest) {

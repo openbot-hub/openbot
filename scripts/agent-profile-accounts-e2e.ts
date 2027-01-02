@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -214,6 +215,7 @@ interface UsageToolAccount {
 interface ProfileToolBody {
   accounts?: UsageToolAccount[];
   notReported?: string[];
+  accountsNote?: string;
   providers?: {
     provider: string;
     models?: { id: string }[];
@@ -288,7 +290,7 @@ const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
 let turnedOff: ReadonlySet<string> = new Set();
-let visibleToMembers = true;
+let visibleToMembers: (agentId: string) => boolean = () => true;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -308,7 +310,7 @@ const createAgents = () =>
     hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
     personCanAdminister: (personId) => personId !== MEMBER.id,
     channelRemotePerson: (personId) => personId === MEMBER.id,
-    crmAgentVisibleToMembers: () => visibleToMembers,
+    crmAgentVisibleToMembers: (agentId) => visibleToMembers(agentId),
   });
 let agents = createAgents();
 
@@ -505,6 +507,52 @@ try {
     await waitFor("the routine turn to end", () => idle(worker.id));
     return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
   };
+  const channelUsage = async () => {
+    const author = { id: "local", name: "Alex" };
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          channelId,
+          operationId: randomUUID(),
+          draft: {
+            name: "Usage",
+            title: "",
+            instructions: "Complete the request.",
+            leadAgentId: worker.id,
+            members: [{ agentId: worker.id }],
+          },
+        },
+        author,
+      ),
+    );
+    const seen = toolLogs().length;
+    const routine = agents.createChannelRoutine({
+      channelId,
+      name: "Read usage",
+      instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "read_usage" })}ARGS>>`,
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id }));
+    const entry = await waitFor("the channel's read_usage result", () => toolLogs()[seen]);
+    await waitFor("the channel turn to end", () => idle(worker.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
+  const notedOnly = (text: string) => {
+    const body: ProfileToolBody = JSON.parse(text);
+    const note = body.accountsNote ?? "";
+    return (
+      body.accounts?.length === 1 &&
+      note.includes("Member role") &&
+      note.includes("usage rings") &&
+      !/\d|codex|chatgpt/iu.test(note) &&
+      !text.includes("Team B") &&
+      !text.includes(second.id)
+    );
+  };
   const sharedRoutine = await routineUsage();
   pass(
     "a routine of an agent that members can see gets no label and no account that those agents do not use",
@@ -513,9 +561,34 @@ try {
       !sharedRoutine.includes(second.id),
     sharedRoutine,
   );
-  visibleToMembers = false;
+  pass("the answer of that routine says that accounts are left out", notedOnly(sharedRoutine), sharedRoutine);
+  pass(
+    "read_usage for a member does not say that accounts are left out",
+    !memberUsage.text.includes("accountsNote"),
+    memberUsage.text,
+  );
+  const channelRoutine = await channelUsage();
+  pass(
+    "a channel turn leaves the account out and does not say so",
+    channelRoutine.includes('"percentLeft":62') &&
+      !channelRoutine.includes(second.id) &&
+      !channelRoutine.includes("accountsNote"),
+    channelRoutine,
+  );
+  visibleToMembers = (agentId) => agentId === coordinator.id;
+  const mixedRoutine = await routineUsage();
+  pass(
+    "a routine of a private agent says it too when members see another agent",
+    notedOnly(mixedRoutine),
+    mixedRoutine,
+  );
+  visibleToMembers = () => false;
   const privateRoutine = await routineUsage();
-  pass("a routine on a host with no members reads every account", privateRoutine.includes("Team B"), privateRoutine);
+  pass(
+    "a routine on a host with no members reads every account",
+    privateRoutine.includes("Team B") && !privateRoutine.includes("accountsNote"),
+    privateRoutine,
+  );
   const routineCards = await usageCards(worker.id);
   pass("a routine posts no card", routineCards.length === 0, JSON.stringify(routineCards));
   const privateUsage = await callTool("read usage in a private chat", coordinator.id, "read_usage");

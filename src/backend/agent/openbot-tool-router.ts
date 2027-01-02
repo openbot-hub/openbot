@@ -512,6 +512,7 @@ import type { AgentBrowserHost } from "./turn-lifecycle";
 import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import {
+  accountsLeftOutNote,
   READ_USAGE_TOOL,
   readUsageToolSchema,
   type UsageToolRequest,
@@ -4103,7 +4104,11 @@ export class OpenBotToolRouter {
       const reader = this.#store.get(senderAgentId);
       if (!reader) throw new Error("The calling agent no longer exists.");
       const read = yield* this.#hooks.accountUsage();
-      const onlyAccountsOf = this.#usageReadersAgents(senderAgentId, params.turnId, executionThreadId);
+      const { agents: onlyAccountsOf, askedByNobody } = this.#usageReadersAgents(
+        senderAgentId,
+        params.turnId,
+        executionThreadId,
+      );
       const payload = usageToolPayload({ ...read, reader, onlyAccountsOf });
       const carded =
         this.#requestedInPersonChat(senderAgentId, params.turnId, params.threadId) &&
@@ -4121,6 +4126,7 @@ export class OpenBotToolRouter {
         ) === payload.accounts.length;
       const answer = {
         ...payload,
+        ...(askedByNobody ? accountsLeftOutNote({ ...read, onlyAccountsOf }) : {}),
         ...(carded
           ? { next: "The user sees these percentages and reset times on a card in the chat. Do not list them again." }
           : {}),
@@ -5947,20 +5953,31 @@ export class OpenBotToolRouter {
     );
   }
 
-  #usageReadersAgents(agentId: string, turnId: string, threadId: string): AgentSummary[] | null {
+  #usageReadersAgents(
+    agentId: string,
+    turnId: string,
+    threadId: string,
+  ): { agents: AgentSummary[] | null; askedByNobody: boolean } {
     const channelId = this.#channels.store.channelForThread(threadId);
     if (channelId) {
       const members = new Set(this.#channels.store.get(channelId).members.map((member) => member.agentId));
-      return this.#hooks.listAgents().filter((agent) => agent.id === agentId || members.has(agent.id));
+      return {
+        agents: this.#hooks.listAgents().filter((agent) => agent.id === agentId || members.has(agent.id)),
+        askedByNobody: false,
+      };
     }
     const memberIds = this.#memberRequesters(agentId, turnId);
     if (!memberIds.every((personId) => this.#personCanAdminister(personId)))
-      return this.#reachableAgents(agentId, memberIds);
+      return { agents: this.#reachableAgents(agentId, memberIds), askedByNobody: false };
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    if (deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "user")) return null;
+    if (deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "user"))
+      return { agents: null, askedByNobody: false };
     const agents = this.#hooks.listAgents();
     const shared = new Set(agents.filter(({ id }) => this.#crmAgentVisibleToMembers(id)).map(({ id }) => id));
-    return shared.size === 0 ? null : agents.filter(({ id }) => id === agentId || shared.has(id));
+    return {
+      agents: shared.size === 0 ? null : agents.filter(({ id }) => id === agentId || shared.has(id)),
+      askedByNobody: true,
+    };
   }
 
   #turnMemberAccess(agentId: string, turnId: string): WorkflowMemberAccess | null {
