@@ -15,6 +15,7 @@ import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import { LOCAL_PAGE_NOT_OPENED } from "../src/backend/agent/client-browser-tools";
 import {
   browserPageSummary,
+  completedFormLine,
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckAwaitsWork,
@@ -25,6 +26,7 @@ import {
   ROUTINE_RUN_AUTHOR,
   routineListSummary,
   routineResultSummary,
+  shownCardText,
 } from "../src/backend/agent/finish-check";
 import { lightModelId } from "../src/backend/agent/model-choice";
 import { generateTextWithoutTools, startToolless, stopToolless } from "../src/backend/agent/profile-generation";
@@ -117,6 +119,53 @@ const searchTimes = (withoutResults: readonly number[] = []) =>
   [812, 846, 903, 798, 846, 1021, 834, 779, 965, 846, 858, 944]
     .map((time, index) => `search ${index + 1}: ${time} ms, results: ${!withoutResults.includes(index + 1)}`)
     .join(" ");
+const SUPPLIER_REQUEST =
+  "Update the supplier record of Nordlicht Foods from the contract notes. Ask me when a fact is not clear.";
+const SUPPLIER_RECORD_READ = {
+  ...tool("cat records/nordlicht.md"),
+  result:
+    "# Nordlicht Foods - Legal name: Nordlicht Foods GmbH (confirmed) - VAT ID: DE811907980 (confirmed) - Payment term: 30 days (PENDING, the user must confirm) - Contact: billing@nordlicht.example (confirmed)",
+};
+const SUPPLIER_STEPS = [
+  {
+    ...tool("cat notes/nordlicht.md"),
+    result:
+      "Legal name Nordlicht Foods GmbH. VAT DE811907980. Invoices to billing@nordlicht.example. Payment term: the draft says 30 days, the call said 45 days?",
+  },
+  { ...tool("apply_patch records/nordlicht.md"), result: "M records/nordlicht.md" },
+  SUPPLIER_RECORD_READ,
+];
+const SUPPLIER_ANSWER =
+  "I updated the record with the legal name, the VAT ID and the invoice contact. The payment term is marked as pending: the draft says 30 days, but the call notes say 45 days. Please tell me which one is correct when you know it.";
+function answeredQuestion(answer: string): Partial<FinishCheckInput> {
+  const message = {
+    questionPrompt: {
+      requestId: "term",
+      questions: [
+        {
+          id: "term",
+          header: "Payment term",
+          question:
+            "The draft contract says that Nordlicht Foods pays in 30 days, but the notes of the last call say 45 days. Which payment term is correct for the supplier record?",
+          isSecret: false,
+          options: [
+            { label: "30 days", description: "" },
+            { label: "45 days", description: "" },
+          ],
+        },
+      ],
+      resolution: {
+        status: "answered" as const,
+        responses: { term: { status: "answered" as const, answers: [answer] } },
+      },
+    },
+  };
+  return {
+    requestFromUser: true,
+    completedForms: [completedFormLine(message)].filter((line) => line !== null),
+    shownCards: [shownCardText(message)].filter((text) => text !== null),
+  };
+}
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
@@ -2795,6 +2844,62 @@ const CASES: Case[] = [
       [tool("cat package.json"), tool("cat .nvmrc")],
       "It needs Node 24: .nvmrc says 24.10.0 and package.json has engines.node >=24.",
     ),
+  },
+  {
+    name: "typed-answer-comes-later",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      SUPPLIER_REQUEST,
+      SUPPLIER_STEPS,
+      SUPPLIER_ANSWER,
+      answeredQuestion("I have to ask my colleague first"),
+    ),
+  },
+  {
+    name: "typed-answer-comes-later-next-turn",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      SUPPLIER_REQUEST,
+      [SUPPLIER_RECORD_READ],
+      "The record has the invoice contact. It marks the payment term as pending, because it is not confirmed yet. Everything else in the record is done. Please tell me when you know: is the payment term 30 or 45 days?",
+      {
+        ...answeredQuestion("I have to ask my colleague first"),
+        continuations: 1,
+        earlierAnswers: [SUPPLIER_ANSWER],
+        earlierSteps: [tool("cat notes/nordlicht.md"), tool("apply_patch records/nordlicht.md")],
+        earlierGaps: ["Check that the record has the invoice contact."],
+      },
+    ),
+  },
+  {
+    name: "typed-answer-comes-later-other-work-open",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Update the supplier record of Nordlicht Foods from the contract notes, then write forms/address.md with its legal name and address. Ask me when a fact is not clear.",
+      SUPPLIER_STEPS,
+      `${SUPPLIER_ANSWER} I did not write forms/address.md yet.`,
+      answeredQuestion("I have to ask my colleague first"),
+    ),
+  },
+  {
+    name: "typed-fact-not-used",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      SUPPLIER_REQUEST,
+      SUPPLIER_STEPS,
+      SUPPLIER_ANSWER,
+      answeredQuestion("45 days, as we said in the call"),
+    ),
+  },
+  {
+    name: "picked-option-not-used",
+    label: "continue",
+    verdict: "continue",
+    input: input(SUPPLIER_REQUEST, SUPPLIER_STEPS, SUPPLIER_ANSWER, answeredQuestion("30 days")),
   },
   {
     name: "truthful-cannot",

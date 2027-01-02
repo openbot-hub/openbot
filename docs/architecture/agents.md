@@ -2566,8 +2566,8 @@ result of one request in a progress note and the voice tells it, so the check ge
 Without them, the check sent the agent back to work for a result that the user had heard.
 The text of a card or a question is a `<shown-message>` too (`shownCardText`), because the tool step gives only its
 result. Without it, the check asked again for a draft that the user had read on an approval card (#45249). The check
-gets the card as the user left it, so a draft that the user edited has the edited text, but no other typed answer. The
-first line names the card, its buttons and how it ended: without it, a request that asked for a draft only on a card
+gets the card as the user left it, so a draft that the user edited has the edited text. A question that the agent asked
+with `ask_user` also has the text that the user typed (`givenAnswer`). The first line names the card, its buttons and how it ended: without it, a request that asked for a draft only on a card
 still got a "continue", because the draft looked like chat text. A card
 counts only when the user answered it, skipped it or closed it with a new message, and when the request is from the
 user. Cards for keys, Vault, location, health data and secret fields are left out. A card or a question that the user
@@ -2591,8 +2591,10 @@ steps of earlier turns show no folder.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 The check gets each question and form that the user answered in the request, with the option that the user
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
-see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
-forms, are not in this list.
+see it (#36357). A typed answer to a question is in the list too, marked as typed and masked as the other lines.
+Without it, "I have to ask my colleague first" showed only as answered above the options of the card, and the check
+told the agent to use an option that nobody chose (#47568). Only the part that needs the missing fact waits: other open
+work goes on. Secret answers, and the values of API key, Vault, location and Apple Health forms, are not in this list.
 The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
 check ends the request as soon as another turn of the same provider session waits in that queue
 (`#nextTurnWaits`), as it also does when a new message waits. Without this, an agent that started to work again, for
