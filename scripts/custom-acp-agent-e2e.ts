@@ -72,6 +72,7 @@ interface Report {
     whileOtherChatWorks: string;
     otherChat: string | null;
     reply: string;
+    newChatOpened: boolean;
     idleStopEndsProcess: boolean;
   };
   stopWhileStarting?: { stopMs: number; starts: number; stopped: boolean };
@@ -111,12 +112,13 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
   const log = join(root, "missed-stop.jsonl");
   const release = join(root, "missed-stop-release");
   await installFakeAgent(executable, "strict-session", { FAKE_LOG: log, FAKE_RELEASE: release });
-  const agents = ["stuck", "other"].map((id) => ({
+  const holdNew = join(root, "missed-stop-hold-new");
+  const agents = ["stuck", "other", "opening"].map((id) => ({
     id,
     name: id,
     command: executable,
     args: [],
-    env: [],
+    env: id === "opening" ? [{ name: "FAKE_HOLD_NEW", value: holdNew }] : [],
     usagePrompt: null,
   }));
   const driver = requireProviderDriver("acp");
@@ -139,6 +141,13 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
   const firstPid = agentPid(stuck);
   assert.equal(agentPid(working), firstPid, "Precondition: the chats of one agent share a process.");
 
+  const openingChat = await open("opening");
+  const openingTurn = await startWork(client, openingChat, log, "hang forever");
+  await writeFile(holdNew, "");
+  const newChat = open("opening");
+  newChat.catch(() => undefined);
+  await stop(openingChat, openingTurn.id);
+
   const work = await startWork(client, working, log, "hang");
   const silent = await startWork(client, stuck, log, "hang forever");
   const stoppedAt = performance.now();
@@ -146,6 +155,10 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
   const stopped = await silent.done;
   const stopMs = Math.round(performance.now() - stoppedAt);
   assert.equal(client.mustResume?.(stuck), true, "A chat in a process that ignored a stop opens again.");
+  await openingTurn.done;
+  await rm(holdNew);
+  const newChatOpened = agentPid(await newChat) === agentPid(openingChat);
+  assert.equal(newChatOpened, true, "A new chat that still opens keeps the process.");
   const refusal = await resume(stuck).then(
     () => null,
     (error: unknown) => error,
@@ -189,6 +202,7 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
     whileOtherChatWorks: refusal.message,
     otherChat: ended[0]?.text ?? null,
     reply: answer.reply,
+    newChatOpened,
     idleStopEndsProcess,
   };
 }

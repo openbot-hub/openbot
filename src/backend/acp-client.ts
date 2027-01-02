@@ -1196,7 +1196,7 @@ export interface AcpProviderOptions {
   signInMessage: string;
   servesModel?: ((modelId: string, client: AgentClient) => boolean) | undefined;
   siblingsWork?: () => boolean;
-  stopUnanswered?: () => void;
+  stopUnanswered?: (() => void) | undefined;
   mcpServers?: McpServerSource | undefined;
   fitImage?: ImageFitter | null | undefined;
   turnStallMs?: number;
@@ -1390,6 +1390,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #openingTurns = new Map<string, number>();
   readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
   readonly #unansweredStops = new Set<AcpThread>();
+  #openingNewThreads = 0;
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
   readonly #discardedSessions = new Set<string>();
   #privateAnswer: string[] | null = null;
@@ -3394,7 +3395,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!this.#signedIn)
       return yield* providerFailure(new Error(this.#withoutModelsReason ?? this.options.signInMessage));
     const requestedThreadId = getString(params, "threadId");
-    if (!resume || !requestedThreadId) return yield* this.#openThreadWithModels(params, false);
+    if (!resume || !requestedThreadId) {
+      this.#openingNewThreads += 1;
+      return yield* this.#openThreadWithModels(params, false).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#openingNewThreads -= 1;
+          }),
+        ),
+      );
+    }
     const held = this.#threads.get(requestedThreadId);
     const recovering = held && !held.activeTurn && held.needsResume;
     if (
@@ -8324,7 +8334,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     for (const thread of this.#unansweredStops) if (thread.openPrompts === 0) this.#unansweredStops.delete(thread);
     if (this.#unansweredStops.size === 0) return null;
     const stopped = new Set([...this.#unansweredStops].map((thread) => thread.id));
-    const othersWork = this.worksOnTurn() || this.backgroundWorkThreads().some((id) => !stopped.has(id));
+    const othersWork =
+      this.#openingNewThreads > 0 || this.worksOnTurn() || this.backgroundWorkThreads().some((id) => !stopped.has(id));
     return othersWork ? "busy" : "free";
   }
 
