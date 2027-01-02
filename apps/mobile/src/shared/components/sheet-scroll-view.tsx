@@ -64,6 +64,7 @@ export function SheetScrollView({
   const [sheetWidth, setSheetWidth] = useState<number | null>(null);
   const covered = useCoveredSheetPage();
   const sideInsets = sheetWidth === null || sheetWidth >= windowWidth - 1;
+  const sheetGap = sheetWidth === null ? 0 : Math.max(0, (windowWidth - sheetWidth) / 2);
   const androidCustomHeader = isAndroid && headerShown && !header && headerOverlaysContent && !androidNativeHeader;
   const androidBlurHeader = ANDROID_BLUR && androidCustomHeader;
   const blurTarget = useRef<ViewInstance>(null);
@@ -124,7 +125,9 @@ export function SheetScrollView({
           automaticallyAdjustKeyboardInsets={false}
           style={[
             { flex: 1 },
-            nativeInsets && sideInsets ? { marginLeft: insets.left, marginRight: insets.right } : null,
+            nativeInsets
+              ? { marginLeft: Math.max(0, insets.left - sheetGap), marginRight: Math.max(0, insets.right - sheetGap) }
+              : null,
           ]}
           alwaysBounceVertical={false}
           {...androidScrollProps}
