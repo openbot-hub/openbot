@@ -283,8 +283,11 @@ async function createAgent(name: string, provider: "codex" | "claude" = "codex")
 }
 
 const progress: string[] = [];
+const progressCalls: (string | undefined)[] = [];
 agents.on("event", (event) => {
-  if (event.type === "turn-progress") progress.push(event.detail);
+  if (event.type !== "turn-progress") return;
+  progress.push(event.detail);
+  progressCalls.push(event.callId);
 });
 const OPENING = sourceText("status.agent.browserOpening");
 const CHROME_WAIT = sourceText("status.agent.ownChromeWaiting");
@@ -316,7 +319,12 @@ async function unansweredInChrome(count: number, calls: () => Promise<string>[])
   await new Promise((done) => setTimeout(done, WAIT_LINE_SEEN_MS));
   const shown = progress.slice(from);
   for (const entry of held) entry.fail();
-  return { shown, answers: await Promise.all(answers), after: progress.slice(from + shown.length) };
+  return {
+    shown,
+    answers: await Promise.all(answers),
+    after: progress.slice(from + shown.length),
+    calls: progressCalls.slice(from),
+  };
 }
 const chromeTabId = (text: string) => /chrome:[0-9a-f]{8}:[0-9a-f]{6}:\d+/u.exec(text)?.[0] ?? "";
 
@@ -805,6 +813,8 @@ try {
     "while the person's Chrome does not answer a message from the app, the chat says once where to allow the action, and then shows the step again",
     isDeepStrictEqual(appWait.shown, [OPENING, CHROME_WAIT]) &&
       isDeepStrictEqual(appWait.after, [OPENING]) &&
+      appWait.calls[0] !== undefined &&
+      isDeepStrictEqual(appWait.calls, [appWait.calls[0], undefined, appWait.calls[0]]) &&
       (appWait.answers[0] ?? "").includes("open the OpenBot side panel in Chrome"),
     appWait,
   );

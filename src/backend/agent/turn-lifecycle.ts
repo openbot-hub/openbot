@@ -1700,8 +1700,10 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (!running?.waitLines.delete(callId) || running.openRetry) return;
     if (this.#repeatWaitLine(agentId, threadId, turnId)) return;
-    const step = [...running.openTools.values()].at(-1);
-    if (step) this.#emitTurnProgress(agentId, threadId, turnId, step.text, step.activity);
+    const [itemId, step] = [...running.openTools].at(-1) ?? [];
+    if (!itemId || !step) return;
+    const stepCallId = step.waitsForCommand ? null : itemId;
+    this.#emitTurnProgress(agentId, threadId, turnId, step.text, step.activity, null, null, undefined, stepCallId);
   }
 
   turnStartedAt(turnId: string): number | null {
