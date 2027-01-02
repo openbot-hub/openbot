@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentLimitWait, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { CauseCode } from "@openbot/telemetry";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -781,6 +781,16 @@ export class UsageLimitGate {
       const limit = this.#limits.get(limitKey(provider, accountId, model));
       return limit ? [{ agentId: agent.id, resetsAt: limit.resetsAt }] : [];
     });
+  }
+
+  holdsAny(): boolean {
+    return this.#limits.size > 0;
+  }
+
+  limitOf(run: AgentSummary): Omit<AgentLimitWait, "agentId"> | undefined {
+    const { provider, accountId } = runAccountOf(run);
+    const limit = this.#limits.get(limitKey(provider, accountId, run.model));
+    return limit && { provider, model: run.model, resetsAt: limit.resetsAt };
   }
 
   limitedModels(): NonNullable<AgentRuntimeSnapshot["usageLimitedModels"]> {

@@ -283,6 +283,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { type AvatarStyle, sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import type { GlobalSearchRoutine } from "@openbot/ui/components/GlobalSearch";
+import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@openbot/ui/data";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
 import { computeAgentAvatarMoods } from "@openbot/ui/features/agents/agent-avatar-mood";
@@ -439,6 +440,7 @@ import { listAgentsWithAccounts, withHostAccountUsage, withHostProfileAccount } 
 import { showMcpStartFailureToast } from "../agents/mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "../agents/model-switch-error-toast";
 import { agentWithAdminSettings, createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
+import { sidebarLimits } from "../agents/sidebar-limits";
 import { PaymentDueBanner } from "../billing/PaymentDueBanner";
 import { createPaymentDue } from "../billing/payment-due";
 import type { ServerBrowserProfilesOptions } from "../browser/ServerBrowserProfilesPanel";
@@ -3372,6 +3374,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agentId = workspace.state.selectedId;
     return channelWorkFor(agentId ? workspace.state.channelTurns[agentId] : undefined, channels.state.channels);
   });
+  const hostUsageLimits = createMemo(() => {
+    const hostId = workspace.state.host?.hostId;
+    if (!hostId) return undefined;
+    const root = untrack(() =>
+      createRoot((dispose) => ({
+        dispose,
+        limits: createWebUsageLimits({ workspace, hostId, request: () => hostRequest(hostId) }),
+      })),
+    );
+    onCleanup(root.dispose);
+    return root.limits;
+  });
+  const waitingLimits = createMemo(() =>
+    sidebarLimits({
+      waits: hostUsageLimits()?.limitWaits() ?? [],
+      olderHost: { usageLimits: {}, agents: [] },
+      modelName: (provider, model) =>
+        findModelOption(models(), providerAdmin.status().providers, provider, model)?.name,
+    }),
+  );
   const sidebarActivity = createMemo(() => {
     const agentThreads = new Map(
       [...workspace.state.agents, ...workspace.state.studioProjects].map((agent) => [agent.id, agent.threadId]),
@@ -3414,7 +3436,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return previous ? keepEqualRecord(previous, next) : next;
   });
   const agentWaits = createMemo((previous?: ReturnType<typeof sidebarAgentWaits>) => {
-    const next = sidebarAgentWaits(sidebarActivity());
+    const next = sidebarAgentWaits({ ...sidebarActivity(), limits: waitingLimits() });
     return previous ? keepEqualRecord(previous, next) : next;
   });
   const agentTakeoverTabs = createMemo(() => agentTakeoverTabIds(workspace.state.agents, workspace.state.takeovers));
@@ -3721,6 +3743,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const activity = sidebarActivity();
     const next = computeSidebarAgentStates({
       ...activity,
+      limits: waitingLimits(),
       threadRoutineRuns:
         workspace.state.status === "online"
           ? threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns)
@@ -3761,18 +3784,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       canChat: canChatWithAgent,
       threads: (agentId) => threadsOf(workspace.profiles().find((agent) => agent.id === agentId)),
     });
-  });
-  const hostUsageLimits = createMemo(() => {
-    const hostId = workspace.state.host?.hostId;
-    if (!hostId) return undefined;
-    const root = untrack(() =>
-      createRoot((dispose) => ({
-        dispose,
-        limits: createWebUsageLimits({ workspace, hostId, request: () => hostRequest(hostId) }),
-      })),
-    );
-    onCleanup(root.dispose);
-    return root.limits;
   });
   const usageLimitsShown = () => workspace.state.capabilities.includes(AGENT_USAGE_LIMIT_CAPABILITY);
   const usageLimited = (choice: AgentModelChoice) => hostUsageLimits()?.usageLimited(choice) === true;

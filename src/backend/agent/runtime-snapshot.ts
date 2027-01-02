@@ -200,6 +200,7 @@ export interface RuntimeSnapshotSources {
   attention: Pick<AttentionRegistry, "runtimeAttention">;
   usageLimits: Pick<UsageLimitGate, "limitedAgents" | "limitedModels" | "failedModels" | "agentFailedModels">;
   waitsForLimit: (agentId: string) => boolean;
+  limitWaits: NonNullable<AgentRuntimeSnapshot["limitWaits"]>;
   waitsForHeldBackup: (agentId: string) => boolean;
   agentsWithPoolRoom: string[];
   workingAgentIds: ReadonlySet<string>;
@@ -221,6 +222,7 @@ function buildRuntimeSnapshotNow({
   attention,
   usageLimits,
   waitsForLimit,
+  limitWaits,
   waitsForHeldBackup,
   agentsWithPoolRoom,
   workingAgentIds,
@@ -297,6 +299,7 @@ function buildRuntimeSnapshotNow({
     ...attention.runtimeAttention(),
     failedTurns: [...turn.failedTurns()].map(([agentId, turnId]) => ({ agentId, turnId })),
     usageLimits: waitingAtLimit,
+    limitWaits,
     usageLimitedModels: usageLimits.limitedModels(),
     failedModels: usageLimits.failedModels(),
     agentFailedModels: usageLimits.agentFailedModels(),

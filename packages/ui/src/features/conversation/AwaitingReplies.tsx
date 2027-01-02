@@ -4,7 +4,7 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { SidebarAgentWait } from "../sidebar/sidebar-agent-states";
-import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarUsageResetTime } from "../sidebar/sidebar-filtering";
+import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "../sidebar/sidebar-filtering";
 import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
 
 export type AwaitingReplyState = "asked" | "working" | "replied" | "failed" | "interrupted" | "stopped";
@@ -76,7 +76,7 @@ export function AwaitingReplies(props: AwaitingReplyListProps) {
 }
 
 function AwaitingReplyList(props: AwaitingReplyListProps) {
-  const { t, format } = useText();
+  const { t, format, sourceText } = useText();
   const panelId = createUniqueId();
   const playState = createTaskListPlayState();
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? true));
@@ -97,8 +97,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
     const wait = item.wait;
     if (wait?.kind === "waiting") return t(SIDEBAR_WAIT_TITLE[wait.reason]);
     if (wait?.kind === "limited") {
-      const reset = sidebarUsageResetTime(wait.resetsAt, format);
-      return reset ? t("sidebar.state.usageLimitResets", { reset }) : t("sidebar.state.usageLimit");
+      return sidebarAgentStateLabel(wait, t, format, sourceText);
     }
     return t(STATE_LABEL[item.state]);
   };

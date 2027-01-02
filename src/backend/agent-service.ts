@@ -192,6 +192,7 @@ import {
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentBackupModelChoice,
   type AgentDefaults,
+  type AgentLimitWait,
   type AgentModelChoice,
   agentAutomationAllowed,
   agentBrowserProfile,
@@ -1061,6 +1062,16 @@ const decodeUnclearMessageCheckResult = Schema.decodeUnknownEffect(UnclearMessag
 const decodeRoutineReportCheckResult = Schema.decodeUnknownEffect(RoutineReportCheckResult);
 const decodeThreadTitleResult = Schema.decodeUnknownEffect(ThreadTitleResult);
 
+const LIMIT_WAIT_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "turn-started",
+  "turn-completed",
+  "queue-changed",
+  "channels-changed",
+  "agents-changed",
+  "agent-tasks-changed",
+  "routines-changed",
+]);
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -1296,6 +1307,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #announcedPoolRoom = "";
+  #announcedLimitWaits = "[]";
   #announcedWorkingAgentIds: ReadonlySet<string> = new Set();
   readonly #readWorkingAgentIds = new Set<string>();
   #unheardChannelStops: readonly ChannelWorkFailure[] = [];
@@ -4745,6 +4757,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       attention: this.#attention,
       usageLimits: this.#usageLimits,
       waitsForLimit: (agentId) => this.#waitsForLimit(agentId),
+      limitWaits: this.#limitWaits(),
       waitsForHeldBackup: (agentId) => this.#waitsForHeldBackup(agentId),
       agentsWithPoolRoom: this.#agentsWithPoolRoom(),
       workingAgentIds: this.#workingAgentIds(),
@@ -8554,6 +8567,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       }
     }
+  }
+
+  #limitWaits(): AgentLimitWait[] {
+    if (!this.#usageLimits.holdsAny()) return [];
+    const withChannelTasks = this.channels.agentsWithQueuedTasks();
+    return this.#store.list().flatMap((agent) => {
+      const limit =
+        this.#queuedLimit(agent) ?? (withChannelTasks.has(agent.id) ? this.#channelLimit(agent.id) : undefined);
+      return limit ? [{ agentId: agent.id, ...limit }] : [];
+    });
+  }
+
+  #queuedLimit(agent: AgentSummary) {
+    const lanes = new Set([null, ...this.#mailbox.queuedTaskIds(agent.id), ...this.#mailbox.sideLanes(agent.id, true)]);
+    for (const laneId of lanes) {
+      const next = this.#mailbox.nextQueued(agent.id, laneId);
+      if (!next || this.#drain.laneHold(agent.id, laneId) !== "usage-limit") continue;
+      const run = this.#deliveryRunAgent(agent, next.delivery.id);
+      const limit = run === agent && !this.#waitsForLimit(agent.id) ? undefined : this.#usageLimits.limitOf(run);
+      if (limit) return limit;
+    }
+    return undefined;
+  }
+
+  #channelLimit(agentId: string) {
+    const run = this.#channelAgent(agentId);
+    return run && this.#channelHeld(agentId) && this.#waitsForLimit(agentId)
+      ? this.#usageLimits.limitOf(run)
+      : undefined;
+  }
+
+  #announceLimitWaits(): void {
+    if (this.#stopping || !this.#usageLimits?.holdsAny()) return;
+    if (JSON.stringify(this.#limitWaits()) !== this.#announcedLimitWaits) this.#emitRuntimeSnapshot();
   }
 
   #waitsForLimit(agentId: string): boolean {
@@ -15036,6 +15083,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emitRuntimeSnapshot(): void {
     const snapshot = this.getRuntimeSnapshot();
     this.#announcedPoolRoom = (snapshot.agentsWithPoolRoom ?? []).join();
+    this.#announcedLimitWaits = JSON.stringify(snapshot.limitWaits ?? []);
     this.#announcedWorkingAgentIds = new Set((snapshot.workingAgents ?? []).map(({ agentId }) => agentId));
     this.#readWorkingAgentIds.clear();
     this.#silentTurns.announced(snapshot.silentTurns ?? []);
@@ -15135,6 +15183,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     if (event.type === "turn-started" || event.type === "turn-completed" || event.type === "queue-changed")
       this.#announceWorkingAgents(keptFromClients === true && event.type === "turn-started", channelTurnChanged);
+    if (LIMIT_WAIT_EVENTS.has(event.type)) this.#announceLimitWaits();
     if (keptFromClients) return;
     if (event.type === "status") this.#providerStatusChanged(event.status);
     if (event.type === "status" || event.type === "agents-changed") this.#announcePoolRoom();

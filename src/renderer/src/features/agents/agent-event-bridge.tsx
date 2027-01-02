@@ -176,6 +176,7 @@ export function AgentEventBridge() {
     setTurnStepLines,
     setFailedTurns,
     setUsageLimits,
+    setLimitWaits,
     setSilentTurns,
     setSubagentTurns,
     setChannelTurns,
@@ -856,6 +857,8 @@ export function AgentEventBridge() {
       (snapshot.usageLimits ?? []).map((limit) => [limit.agentId, limit.resetsAt]),
     );
     setUsageLimits((current) => keepEqualRecord(current, usageLimits));
+    const limitWaits = snapshot.limitWaits && [...snapshot.limitWaits];
+    setLimitWaits((current) => (current && limitWaits ? keepEqualList(current, limitWaits) : limitWaits));
     setWaitedUsageLimits((current) =>
       Object.keys(current).every((agentId) => agentId in usageLimits)
         ? current

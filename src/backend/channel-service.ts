@@ -2630,16 +2630,28 @@ export class ChannelService {
 
   queuedTaskCounts(): Map<string, number> {
     const counts = new Map<string, number>();
+    for (const { ownerAgentId } of this.#startableTasks())
+      if (ownerAgentId) counts.set(ownerAgentId, (counts.get(ownerAgentId) ?? 0) + 1);
+    return counts;
+  }
+
+  agentsWithQueuedTasks(): Set<string> {
+    const agentIds = new Set<string>();
+    for (const task of this.#startableTasks()) {
+      const agentId = task.ownerAgentId ?? this.store.get(task.channelId).leadAgentId;
+      if (agentId) agentIds.add(agentId);
+    }
+    return agentIds;
+  }
+
+  *#startableTasks(): Generator<ChannelTask> {
     const archived = this.store.archivedIds();
     for (const channelId of this.store.channelIdsWithTaskInState(["queued"])) {
       if (archived.has(channelId) || this.#deletedChannels.has(channelId)) continue;
       for (const task of this.store.tasksInStates(channelId, ["queued"])) {
-        if (!task.ownerAgentId || stopped(this.store.taskById(task.rootTaskId))) continue;
-        if (this.#waitsForDependency(task)) continue;
-        counts.set(task.ownerAgentId, (counts.get(task.ownerAgentId) ?? 0) + 1);
+        if (!stopped(this.store.taskById(task.rootTaskId)) && !this.#waitsForDependency(task)) yield task;
       }
     }
-    return counts;
   }
 
   #waitsForRetry(task: ChannelTask): boolean {

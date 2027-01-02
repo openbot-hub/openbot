@@ -1,4 +1,5 @@
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import { computeAgentAvatarMoods } from "@openbot/ui/features/agents/agent-avatar-mood";
 import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
@@ -16,25 +17,18 @@ import {
   withSideThreadAttention,
 } from "./agent-thread-attention";
 import { useAgents } from "./agents-context";
+import { sidebarLimits } from "./sidebar-limits";
 
 export function createAgentActivity() {
   const { agentList, mutedAgentIds } = useAgents();
   const { activeServerSupportsCapability } = useServers();
-  const {
-    activeTurns,
-    queues,
-    workingAgentIds,
-    failedTurns,
-    usageLimits,
-    pendingPrompts,
-    pendingApprovals,
-    approvals,
-  } = useTurns();
+  const { activeTurns, queues, workingAgentIds, failedTurns, pendingPrompts, pendingApprovals, approvals } = useTurns();
   const workingIds = createMemo(() => new Set(workingAgentIds()));
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
   const waits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
   const workingTurns = createWorkingTurns();
+  const limits = createSidebarLimits();
 
   const agentStates = createMemo((previous?: Record<string, SidebarAgentState>) =>
     keepPrevious(
@@ -59,7 +53,7 @@ export function createAgentActivity() {
           waits(),
         ),
         failedTurns: failedTurns(),
-        usageLimits: usageLimits(),
+        limits: limits(),
         mutedAgentIds: activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY)
           ? mutedAgentIds()
           : undefined,
@@ -84,6 +78,18 @@ export function createAgentActivity() {
   );
 
   return { workingTurns, agentStates, agentMoods };
+}
+
+export function createSidebarLimits() {
+  const { agentList, agentStatus, modelOptions } = useAgents();
+  const { limitWaits, usageLimits } = useTurns();
+  return createMemo(() =>
+    sidebarLimits({
+      waits: limitWaits(),
+      olderHost: { usageLimits: usageLimits(), agents: agentList() },
+      modelName: (provider, model) => findModelOption(modelOptions(), agentStatus().providers, provider, model)?.name,
+    }),
+  );
 }
 
 export function createWorkingTurns() {

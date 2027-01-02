@@ -228,6 +228,18 @@ function isAgentContextState(value: unknown): value is AgentContextState {
   );
 }
 
+export interface AgentLimitWait extends AgentFailedModel {
+  resetsAt: number | null;
+}
+
+export function isAgentLimitWait(value: unknown): value is AgentLimitWait {
+  return (
+    isDynamicRecord(value) &&
+    (value.resetsAt === null || (isNumber(value.resetsAt) && Number.isFinite(value.resetsAt))) &&
+    isAgentFailedModel(value)
+  );
+}
+
 export interface AgentRuntimeSnapshot {
   contextStates?: AgentContextState[];
   threadContextStates?: AgentContextState[];
@@ -249,6 +261,7 @@ export interface AgentRuntimeSnapshot {
   pendingBrowserTakeovers: BrowserTakeoverRequest[];
   failedTurns: Array<{ agentId: string; turnId: string }>;
   usageLimits?: Array<{ agentId: string; resetsAt: number | null }>;
+  limitWaits?: AgentLimitWait[];
   usageLimitedModels?: AgentModelChoice[];
   failedModels?: AgentModelChoice[];
   agentFailedModels?: AgentFailedModel[];
@@ -384,6 +397,10 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
             isIdentifier(limit.agentId) &&
             (limit.resetsAt === null || (isNumber(limit.resetsAt) && Number.isFinite(limit.resetsAt))),
         ))) &&
+    (value.limitWaits === undefined ||
+      (Array.isArray(value.limitWaits) &&
+        value.limitWaits.length <= INPUT_LIMITS.hostAgents &&
+        value.limitWaits.every(isAgentLimitWait))) &&
     (value.usageLimitedModels === undefined ||
       (Array.isArray(value.usageLimitedModels) &&
         value.usageLimitedModels.length <= INPUT_LIMITS.agents &&

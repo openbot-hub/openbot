@@ -1,5 +1,5 @@
 import { type AgentApproval, type ChannelSummary, type QueueSnapshot, queueHoldWorker } from "@openbot/contracts/ipc";
-import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase } from "./sidebar-types";
+import type { SidebarAgentState, SidebarChannelWait, SidebarLimit, SidebarRoutinePhase } from "./sidebar-types";
 
 export type SidebarAttention =
   | { type: "prompt"; turnId: string; questions?: readonly { question: string }[] }
@@ -24,7 +24,7 @@ export interface SidebarAgentStatesInput {
   pendingPrompts: Record<string, SidebarAttention | undefined>;
   pendingApprovals: Record<string, SidebarApproval | undefined>;
   failedTurns: Record<string, string | undefined>;
-  usageLimits?: Record<string, number | null>;
+  limits?: Record<string, SidebarLimit>;
   mutedAgentIds?: ReadonlySet<string> | undefined;
 }
 
@@ -77,19 +77,19 @@ export type SidebarAgentWait = Extract<SidebarAgentState, { kind: "waiting" | "l
 
 function sidebarAgentWait(
   agentId: string,
-  input: Pick<SidebarAgentStatesInput, "pendingPrompts" | "pendingApprovals" | "usageLimits">,
+  input: Pick<SidebarAgentStatesInput, "pendingPrompts" | "pendingApprovals" | "limits">,
   turnRuns: boolean,
 ): SidebarAgentWait | undefined {
   return (
     waitingState(input.pendingPrompts[agentId], input.pendingApprovals[agentId]) ??
-    (turnRuns ? undefined : limitedState(input.usageLimits, agentId))
+    (turnRuns ? undefined : limitedState(input.limits, agentId))
   );
 }
 
 export function sidebarAgentWaits(
   input: Pick<
     SidebarAgentStatesInput,
-    "agentIds" | "activeTurns" | "queues" | "workingAgentIds" | "pendingPrompts" | "pendingApprovals" | "usageLimits"
+    "agentIds" | "activeTurns" | "queues" | "workingAgentIds" | "pendingPrompts" | "pendingApprovals" | "limits"
   >,
 ): Record<string, SidebarAgentWait> {
   const waits: Record<string, SidebarAgentWait> = {};
@@ -128,12 +128,9 @@ function routineBadge(
   return undefined;
 }
 
-function limitedState(
-  usageLimits: SidebarAgentStatesInput["usageLimits"],
-  agentId: string,
-): SidebarAgentWait | undefined {
-  const resetsAt = usageLimits?.[agentId];
-  return resetsAt === undefined ? undefined : { kind: "limited", resetsAt };
+function limitedState(limits: SidebarAgentStatesInput["limits"], agentId: string): SidebarAgentWait | undefined {
+  const limit = limits?.[agentId];
+  return limit && { kind: "limited", ...limit };
 }
 
 function routineState(phase: SidebarRoutinePhase, count: number): SidebarAgentState {
