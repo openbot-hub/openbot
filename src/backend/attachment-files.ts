@@ -35,7 +35,7 @@ import { errorCode } from "./database/database-rows";
 import { sha256File } from "./file-hash";
 import { fsPromisesWithoutAsarArchives, fsWithoutAsarArchives } from "./fs-without-asar-archives";
 import { ImageSizeMemory } from "./image-header-size";
-import { isWithin, isWrittenWithin } from "./workspace-paths";
+import { canonicalPathPreservingHardLink, isWithin, isWrittenWithin } from "./workspace-paths";
 
 const ASAR_ARCHIVE_SEGMENT = /(?:^|[\\/])[^\\/]+\.asar(?:$|[\\/])/iu;
 
@@ -1252,12 +1252,9 @@ function realpathWithoutNativeResolver(path: string): Promise<string> {
 const inspectSourceEffect = Effect.fn("Attachments.inspectSource")(function* (
   sourcePath: string,
 ): Effect.fn.Return<{ path: string; size: number }, AttachmentOperationError> {
-  const path = yield* attachmentCall(async () => {
-    if (process.platform === "win32") return await realpathSafe(sourcePath);
-    const entry = await lstatSafe(sourcePath);
-    if (entry.isFile()) return join(await realpathSafe(dirname(sourcePath)), basename(sourcePath));
-    return await realpathSafe(sourcePath);
-  }).pipe(
+  const path = yield* attachmentCall(() =>
+    canonicalPathPreservingHardLink(sourcePath, { lstat: lstatSafe, realpath: realpathSafe }),
+  ).pipe(
     Effect.catch(() => attachmentCall(() => realpathWithoutNativeResolver(sourcePath))),
     Effect.orElseSucceed(() => sourcePath),
   );

@@ -100,11 +100,17 @@ const isInsideLinkedFolder = Effect.fn("Workspace.isInsideLinkedFolder")(functio
   return (yield* realRoots(links)).some((target) => isWithin(target, path));
 });
 
-async function canonicalPathPreservingHardLink(path: string): Promise<string> {
-  if (process.platform === "win32") return await realpath(path);
-  const entry = await lstat(path);
-  if (entry.isFile()) return join(await realpath(dirname(path)), basename(path));
-  return await realpath(path);
+export async function canonicalPathPreservingHardLink(
+  path: string,
+  ops: {
+    lstat: (target: string) => Promise<{ isFile(): boolean }>;
+    realpath: (target: string) => Promise<string>;
+  } = { lstat, realpath },
+): Promise<string> {
+  if (process.platform === "win32") return await ops.realpath(path);
+  const entry = await ops.lstat(path);
+  if (entry.isFile()) return join(await ops.realpath(dirname(path)), basename(path));
+  return await ops.realpath(path);
 }
 
 export const resolveSharedFile = Effect.fn("Workspace.resolveSharedFile")(function* (

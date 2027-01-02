@@ -141,8 +141,7 @@ export interface AttachmentIpcDependencies {
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
   >;
-  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen"> &
-    Partial<Pick<MailboxStore, "openWorkingCopyForPath">>;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen" | "openWorkingCopyForPath">;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -367,9 +366,7 @@ export function attachmentIpcHandlers({
             service.resolveSharedFile(parsed.path, { allowDirectory: parsed.action === "reveal", followLinks: true }),
           );
           await deliverLocalFile(sharedFile.path, sharedFile.name, parsed.action, async () => {
-            const workingCopy = mailbox.openWorkingCopyForPath
-              ? await runCauseEffect(mailbox.openWorkingCopyForPath(sharedFile.path))
-              : null;
+            const workingCopy = await runCauseEffect(mailbox.openWorkingCopyForPath(sharedFile.path));
             await openOrRevealPath(workingCopy ?? sharedFile.path);
           });
         },

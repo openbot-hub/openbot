@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -25,6 +25,7 @@ import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
+  canonicalPathPreservingHardLink,
   isWithin,
   isWrittenWithin,
   realRoots,
@@ -40,13 +41,6 @@ import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
 const { lstat, open, realpath, stat } = fsPromisesWithoutAsarArchives;
-
-async function canonicalAttachmentSourcePath(path: string): Promise<string> {
-  if (process.platform === "win32") return await realpath(path);
-  const entry = await lstat(path);
-  if (entry.isFile()) return join(await realpath(dirname(path)), basename(path));
-  return await realpath(path);
-}
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -470,7 +464,7 @@ export class AttachmentGateway {
           continue;
         }
         const resolved = attachmentResult(
-          yield* Effect.result(attachmentCall(() => canonicalAttachmentSourcePath(candidate))),
+          yield* Effect.result(attachmentCall(() => canonicalPathPreservingHardLink(candidate, { lstat, realpath }))),
         );
         if (
           !scope.allowAnyReadablePath &&
