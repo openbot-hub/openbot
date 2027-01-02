@@ -346,6 +346,8 @@ export const messages = {
   "status.agent.browserPaying": "Mengirim pembayaran…",
   "status.agent.browserReviewing": "Meninjau halaman web…",
   "status.agent.sharedComputerWaiting": "Menunggu {computer}. Jika ada permintaan, izinkan tindakan di sana.",
+  "status.agent.ownChromeWaiting":
+    "Menunggu Chrome. Jika ada permintaan, izinkan tindakan di panel samping OpenBot di sana.",
   "status.agent.nextStepWaiting": "Menunggu sebelum langkah berikutnya…",
   "status.agent.thinkingAgain": "Sedang dipikirkan…",
   "status.agent.memoriesSearching": "Menelusuri memori…",

@@ -212,6 +212,7 @@ export const messages = {
   "status.agent.browserPaying": "正在傳送付款…",
   "status.agent.browserReviewing": "正在檢視網頁…",
   "status.agent.sharedComputerWaiting": "正在等待 {computer}。如果它詢問，請在那台電腦上允許此操作。",
+  "status.agent.ownChromeWaiting": "正在等待 Chrome。如果它詢問，請在 Chrome 的 OpenBot 側邊面板中允許此操作。",
   "status.agent.nextStepWaiting": "正在等待，然後繼續下一步…",
   "status.agent.thinkingAgain": "思考中…",
   "status.agent.memoriesSearching": "正在搜尋它的記憶…",

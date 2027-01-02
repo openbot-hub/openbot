@@ -255,6 +255,8 @@ export const messages = {
   "status.agent.browserReviewing": "Analyse de la page web…",
   "status.agent.sharedComputerWaiting":
     "En attente de {computer}. Si une demande s’y affiche, autorisez l’action là-bas.",
+  "status.agent.ownChromeWaiting":
+    "En attente de Chrome. Si une demande s’y affiche, autorisez l’action dans le panneau latéral OpenBot.",
   "status.agent.nextStepWaiting": "En attente avant l’étape suivante…",
   "status.agent.thinkingAgain": "Réflexion en cours…",
   "status.agent.memoriesSearching": "Recherche dans ses souvenirs…",

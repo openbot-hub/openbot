@@ -579,6 +579,8 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
   return { success: run.status === "completed" && !localFailure.length, contentItems: items };
 });
 
+const WAIT_LINE_DELAY_MS = 3_000;
+
 export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* (
   browser: ClientBrowser | null,
   requesters: readonly string[],
@@ -589,6 +591,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   fromApp = false,
   sender: string | null = null,
   selfStarted = false,
+  showWaitLine: () => () => void = () => () => undefined,
 ) {
   const calledTab = tool !== "open" && isRecord(args) && isString(args.tabId) ? args.tabId : null;
   const openedHere = calledTab !== null && opened.has(agent.id, calledTab);
@@ -614,8 +617,17 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
         : notSharedText(browser, requesters),
     );
   const member = memberId;
-  const call: ChromeCall = (next) =>
-    browser.call(member, chrome, agent, next).pipe(
+  const call: ChromeCall = (next) => {
+    let endWaitLine = () => {};
+    const waitLine =
+      fromApp && next.kind !== "wait_for"
+        ? Effect.sync(() => {
+            endWaitLine = showWaitLine();
+          }).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
+        : Effect.never;
+    return browser.call(member, chrome, agent, next).pipe(
+      Effect.raceFirst(waitLine),
+      Effect.ensuring(Effect.sync(() => endWaitLine())),
       Effect.tap((result) =>
         Effect.sync(() => {
           if (next.kind === "open" && result.tab) opened.add(agent.id, sharedTab(member, chrome, result.tab).id);
@@ -631,6 +643,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
         }),
       ),
     );
+  };
   const explain: ExplainFailure = (error) =>
     chromeFailureText(browser, member, chrome, fromApp, tool === "open", error);
   const runsSelect = () => {

@@ -228,6 +228,7 @@ export const messages = {
   "status.agent.browserPaying": "กำลังส่งการชำระเงิน…",
   "status.agent.browserReviewing": "กำลังตรวจสอบหน้าเว็บ…",
   "status.agent.sharedComputerWaiting": "กำลังรอ {computer} หากมีคำขอแสดงขึ้นที่เครื่องนั้น ให้อนุญาตการทำงานที่นั่น",
+  "status.agent.ownChromeWaiting": "กำลังรอ Chrome หากมีคำขอแสดงขึ้น ให้อนุญาตการทำงานในแผงด้านข้างของ OpenBot ที่นั่น",
   "status.agent.nextStepWaiting": "กำลังรอก่อนขั้นตอนถัดไป…",
   "status.agent.thinkingAgain": "กำลังคิดให้รอบคอบ…",
   "status.agent.memoriesSearching": "กำลังค้นหาในความจำ…",

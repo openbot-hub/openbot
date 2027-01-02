@@ -359,6 +359,8 @@ export const messages = {
   "status.agent.browserPaying": "Odesílá platbu…",
   "status.agent.browserReviewing": "Kontroluje webovou stránku…",
   "status.agent.sharedComputerWaiting": "Čekání na {computer}. Pokud se zobrazí výzva, povolte akci tam.",
+  "status.agent.ownChromeWaiting":
+    "Čekání na Chrome. Pokud se zobrazí žádost, povolte tam akci v bočním panelu OpenBot.",
   "status.agent.nextStepWaiting": "Čeká před dalším krokem…",
   "status.agent.thinkingAgain": "Promýšlí další postup…",
   "status.agent.memoriesSearching": "Prohledává své vzpomínky…",

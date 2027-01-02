@@ -370,6 +370,8 @@ export const messages = {
   "status.agent.browserPaying": "Toʻlov yuborilmoqda…",
   "status.agent.browserReviewing": "Veb-sahifa koʻrib chiqilmoqda…",
   "status.agent.sharedComputerWaiting": "{computer} kutilmoqda. Agar soʻrasa, oʻsha yerda amalni tasdiqlang.",
+  "status.agent.ownChromeWaiting":
+    "Chrome kutilmoqda. Agar soʻrasa, oʻsha yerda OpenBot yon panelida amalni tasdiqlang.",
   "status.agent.nextStepWaiting": "Keyingi qadamdan oldin kutilmoqda…",
   "status.agent.thinkingAgain": "Yaxshilab oʻylab koʻrilmoqda…",
   "status.agent.memoriesSearching": "Xotiralar qidirilmoqda…",
