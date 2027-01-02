@@ -1390,16 +1390,16 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchTotal: () => undefined,
     setActiveChatSearchIndex: setActiveThreadSearchIndex,
   });
-  createEffect(
-    () => {
-      const open = props.threads?.open;
-      const threadId = open === undefined ? MAIN_THREAD_ID : (open?.id ?? DRAFT_THREAD_ID);
-      return `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}:${threadId}`;
-    },
-    (thread, previous) => {
-      if (thread !== previous && untrack(threadSearchOpen)) threadSearch.closeChatSearch(false);
-    },
-  );
+  const openChatKey = () => {
+    const open = props.threads?.open;
+    return JSON.stringify([
+      agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""),
+      open === undefined ? null : (open?.id ?? ""),
+    ]);
+  };
+  createEffect(openChatKey, (chat, previous) => {
+    if (chat !== previous && untrack(threadSearchOpen)) threadSearch.closeChatSearch(false);
+  });
   createEffect(threadSearchOpen, (open) => {
     if (open && untrack(chatSearchOpen)) closeChatSearch(false);
   });
@@ -1832,13 +1832,6 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   const cancelUnsavedKeySend = () => setHeldKeySend(undefined);
   const openPromptKey = () => promptRequestKey(props.prompt?.turnId, props.prompt?.requestId);
-  const openChatKey = () => {
-    const open = props.threads?.open;
-    return JSON.stringify([
-      agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""),
-      open === undefined ? null : (open?.id ?? ""),
-    ]);
-  };
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
