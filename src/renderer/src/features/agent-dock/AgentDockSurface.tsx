@@ -356,13 +356,16 @@ export function AgentDockSurface() {
     const onBlur = () => setBlurRequest((value) => value + 1);
     let menuFrame: number | undefined;
     let lastMenuOpen = menuOpen();
+    let lastMenuTakesKeys = menuTakesKeys();
     const menus = new MutationObserver(() => {
       if (menuFrame !== undefined) return;
       menuFrame = requestAnimationFrame(() => {
         menuFrame = undefined;
         const open = menuOpen();
-        if (open === lastMenuOpen) return;
+        const takesKeys = menuTakesKeys();
+        if (open === lastMenuOpen && takesKeys === lastMenuTakesKeys) return;
         lastMenuOpen = open;
+        lastMenuTakesKeys = takesKeys;
         sync();
         syncShape();
       });
@@ -541,7 +544,11 @@ export function AgentDockSurface() {
   const serverId = createMemo(() => presentation()?.serverId ?? null);
   const askScreen = () => {
     const server = serverId();
-    if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
+    if (server && presentation()?.canAskScreen)
+      return (agentId: string) => {
+        sync();
+        openScreenAsk(server, agentId);
+      };
   };
   const voice = createAgentDockVoice(() => serverId() ?? "");
   createEffect(serverId, (server) => {
