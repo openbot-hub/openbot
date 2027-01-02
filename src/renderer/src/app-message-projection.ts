@@ -768,6 +768,13 @@ function deliveryStatus(status: QueueDeliveryStatus | undefined): Exclude<AgentD
   return status;
 }
 
+function routineDeliveryStatus(status: QueueDeliveryStatus | undefined): RoutineRunStatus {
+  if (status === "starting" || status === "running") return "running";
+  if (status === "completed") return "succeeded";
+  if (status === "failed" || status === "interrupted" || status === "cancelled") return status;
+  return "queued";
+}
+
 export function retainThinkingMessages(
   previous: AgentMessage[],
   next: AgentMessage[],
