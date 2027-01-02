@@ -615,6 +615,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "今日が期限の TickTick タスクはどれですか？",
   "marketplace.plugin.ticktick.prompt.capture": "これらのアクション項目を TickTick の受信箱に追加してください。",
   "marketplace.plugin.ticktick.prompt.week": "先週完了した TickTick タスクはどれですか？",
+  "marketplace.plugin.anydo.tagline": "タスク、リスト、カレンダー",
+  "marketplace.plugin.anydo.description":
+    "Any.do を使うと、エージェントはタスクを検索・絞り込み、タスク、サブタスク、リスト、リマインダー、タグを追加し、ワークスペースのボードとセクションを扱えます。Any.do に接続したカレンダーの予定の読み取り、追加、変更、削除もできます。各ユーザーはブラウザーで自分の Any.do アカウントにサインインします。無料アカウントで使えます。エージェントには読み取りと書き込みのアクセス権があるため、承認する前に各変更を確認してください。",
+  "marketplace.plugin.anydo.app":
+    "タスク、リスト、ボード、カレンダーの予定を、ブラウザーでのサインインで Any.do の MCP サーバー経由で扱います。",
+  "marketplace.plugin.anydo.prompt.today": "今日が期限の Any.do タスクはどれですか？",
+  "marketplace.plugin.anydo.prompt.capture": "これらのアクション項目を Any.do のタスクに追加してください。",
+  "marketplace.plugin.anydo.prompt.plan": "Any.do のタスクとカレンダーの予定から、今日の計画を立ててください。",
   "marketplace.plugin.trello.tagline": "ボード、リスト、カード",
   "marketplace.plugin.trello.description":
     "Trello を使うと、エージェントはボード、リスト、カード、チェックリスト、コメントを検索して読み、ボードとカードを作成し、リストとカードを移動し、カードを完了にし、チェックリスト、コメント、ラベルを追加できます。また、ユーザーの Trello インボックスのカードを読んで追加し、Planner の予定を読むこともできます。予定は、接続された Google または Outlook のカレンダーから来ることがあります。各ユーザーはブラウザーで自分の Trello アカウントにサインインし、同意画面でワークスペースを選びます。エージェントには、それらのワークスペースでユーザーと同じ権限があります。カードとリストをアーカイブできますが、サーバーは何も完全には削除できません。",
@@ -1018,6 +1026,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.schedule":
     "この投稿を、火曜の 9:00 に私の X アカウントで公開するよう予約してください。",
   "marketplace.plugin.blotato.prompt.queue": "今週予約されている投稿はどれですか？",
+  "marketplace.plugin.brevo.tagline": "メール、SMS、CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo を使うと、エージェントは連絡先とリストを管理し、メール、SMS、WhatsApp のキャンペーンを準備し、キャンペーンのレポートを読み取り、CRM の商談、会社、タスクを更新できます。ブラウザーで Brevo アカウントにサインインするか、Brevo の MCP サーバー用 API キーを貼り付けてください。エージェントにはアカウントへの完全な読み取りと書き込みのアクセス権があり、連絡先にメッセージを送信できるため、承認する前に各キャンペーンを確認してください。",
+  "marketplace.plugin.brevo.app":
+    "連絡先、キャンペーン、レポート、CRM の商談を、ブラウザーでのサインインまたは API キーで Brevo の MCP サーバー経由で扱います。",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "直近 5 件の Brevo キャンペーンの開封率とクリック率を比較してください。",
+  "marketplace.plugin.brevo.prompt.openDeals": "まだ進行中の Brevo の商談はどれで、どの段階ですか？",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "新しいリリースについての Brevo メールキャンペーンを下書きしてください。送信はしないでください。",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Brevo で Account > SMTP & API > API Keys を開き、Create MCP server API key をオンにしてキーを作成してください。",
   "marketplace.plugin.brex.tagline": "経費、カード、請求書",
   "marketplace.plugin.brex.description":
     "Brex を使うと、エージェントはサインイン中のユーザーのアカウントで、経費、ユーザー、カード、銀行取引、請求書を調べられます。各ユーザーはブラウザーで自分の Brex アカウントにサインインします。",

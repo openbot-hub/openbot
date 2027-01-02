@@ -316,10 +316,7 @@ export class RemoteTokenService {
     guilds: DiscordRouteGuild[],
   ) => Effect.Effect<string[], RemoteTokenError>;
   readonly #validateWebhookRoute: (hostId: string, routes: WebhookRoute[]) => Effect.Effect<string[], RemoteTokenError>;
-  readonly #trustedResumeTokens = new Map<
-    string,
-    { expiresAt: number; hostId: string; sessionId: string; authEpoch: number }
-  >();
+  readonly #trustedResumeTokens = new Map<string, TrustedResumeTokenEntry[1]>();
   readonly #trustedResumeTokensByHost = new Map<string, Set<string>>();
   readonly #trustedResumeTokensBySession = new Map<string, Set<string>>();
   readonly #trustedByExpirySecond = new Map<number, Set<string>>();
@@ -572,7 +569,13 @@ export class RemoteTokenService {
       aud: RESUME_AUDIENCE,
       exp: expiresAt,
     });
-    this.#trustResumeToken({ ...claims, jti, iat: nowSeconds, exp: expiresAt });
+    this.#trustResumeToken({
+      ...claims,
+      ticketIat: claims.ticketIat ?? claims.iat,
+      jti,
+      iat: nowSeconds,
+      exp: expiresAt,
+    });
     return token;
   }
 
@@ -786,11 +789,13 @@ export class RemoteTokenService {
   }
 
   #trustResumeToken(claims: RemoteTicketClaims): void {
-    const token = {
+    const token: TrustedResumeTokenEntry[1] = {
       expiresAt: claims.exp,
       hostId: claims.hostId,
       sessionId: claims.sessionId,
       authEpoch: claims.authEpoch,
+      membershipId: claims.membershipId,
+      ticketIat: claims.ticketIat ?? claims.iat,
     };
     this.#pruneTrustedResumeTokensOnSchedule(Math.floor(Date.now() / 1_000));
     this.#setTrustedResumeToken(claims.jti, token);
@@ -1020,12 +1025,19 @@ export function verifyTelegramWebhookSecret(actual: string, expected: string): b
 export interface TelegramFileGrant {
   botId: string;
   filePath: string;
+  chatId?: number;
+  hostId?: string;
+  authEpoch?: number;
+  linkedAt?: number;
 }
 
 export interface TelegramUploadGrant {
   botId: string;
   chatId: number;
   fileName: string;
+  hostId?: string;
+  authEpoch?: number;
+  linkedAt?: number;
   messageThreadId?: number;
   replyParameters?: TelegramReplyParameters;
 }
@@ -1033,12 +1045,19 @@ export interface TelegramUploadGrant {
 const telegramFileGrantSchema = z.object({
   botId: z.string().regex(TELEGRAM_BOT_ID_PATTERN),
   filePath: z.string().min(1).max(1_024),
+  chatId: z.int().optional(),
+  hostId: z.string().min(1).max(256).optional(),
+  authEpoch: z.int().nonnegative().optional(),
+  linkedAt: z.int().nonnegative().optional(),
   exp: z.int(),
 });
 const telegramUploadGrantSchema = z.object({
   botId: z.string().regex(TELEGRAM_BOT_ID_PATTERN),
   chatId: z.int(),
   fileName: z.string().min(1).max(255),
+  hostId: z.string().min(1).max(256).optional(),
+  authEpoch: z.int().nonnegative().optional(),
+  linkedAt: z.int().nonnegative().optional(),
   messageThreadId: z.int().positive().optional(),
   replyParameters: z
     .object({ message_id: z.int().positive(), allow_sending_without_reply: z.boolean().optional() })
@@ -1064,7 +1083,8 @@ export class TelegramFileTokens {
   verifyFile(token: string, nowSeconds = Math.floor(Date.now() / 1_000)): TelegramFileGrant | null {
     const claims = verifyGrant(this.#fileKey, token, telegramFileGrantSchema);
     if (!claims || claims.exp <= nowSeconds) return null;
-    return { botId: claims.botId, filePath: claims.filePath };
+    const { exp: _exp, ...grant } = claims;
+    return grant;
   }
 
   issueUpload(grant: TelegramUploadGrant, nowSeconds = Math.floor(Date.now() / 1_000)): string {
@@ -1146,6 +1166,7 @@ function sessionClaims(claims: RemoteTicketClaims) {
     protocolMinimum: claims.protocolMinimum,
     protocolMaximum: claims.protocolMaximum,
     sessionExpiresAt: claims.sessionExpiresAt,
+    ticketIat: claims.ticketIat ?? claims.iat,
     ...(claims.clientPublicKey ? { clientPublicKey: claims.clientPublicKey } : {}),
     ...(claims.peerHostId ? { peerHostId: claims.peerHostId } : {}),
     ...(claims.signal ? { signal: claims.signal } : {}),
@@ -1209,6 +1230,10 @@ function decodeTicketClaims(
   }
   const iat = readNonNegativeInt(value.iat);
   const exp = readNonNegativeInt(value.exp);
+  const ticketIat =
+    expectedAudience !== REMOTE_TICKET_AUDIENCE && value.ticketIat !== undefined
+      ? readNonNegativeInt(value.ticketIat)
+      : undefined;
   if (signalId && signal !== undefined && signal !== signalId) throw new Error("The ticket belongs to another Signal.");
   if (protocolMinimum > protocolMaximum) throw new Error("Invalid protocol range.");
   if ((role === "peer") !== (peerHostId !== undefined) || peerHostId === hostId) throw new Error("Invalid peer host.");
@@ -1234,6 +1259,7 @@ function decodeTicketClaims(
     ...(peerHostId !== undefined ? { peerHostId } : {}),
     ...(signal !== undefined ? { signal } : {}),
     ...(googleMcpDailyUnits !== undefined ? { googleMcpDailyUnits } : {}),
+    ...(ticketIat !== undefined ? { ticketIat } : {}),
   };
   return claims;
 }

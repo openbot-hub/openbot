@@ -1,7 +1,7 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 
-export interface MobilePromptSuggestion {
-  threadId: string;
+interface MobilePromptSuggestion {
+  agentId: string;
   turnId: string;
   text: string;
 }
@@ -10,11 +10,15 @@ export type MobilePromptSuggestions = Record<string, MobilePromptSuggestion>;
 
 export const NO_PROMPT_SUGGESTIONS: MobilePromptSuggestions = {};
 
-export function withoutPromptSuggestion(current: MobilePromptSuggestions, agentId: string): MobilePromptSuggestions {
-  if (!current[agentId]) return current;
-  const next = { ...current };
-  delete next[agentId];
-  return next;
+const MAX_PROMPT_SUGGESTIONS = 100;
+
+export function withoutPromptSuggestions(
+  current: MobilePromptSuggestions,
+  threadIds: Iterable<string>,
+): MobilePromptSuggestions {
+  const removed = new Set([...threadIds].filter((threadId) => current[threadId]));
+  if (removed.size === 0) return current;
+  return Object.fromEntries(Object.entries(current).filter(([threadId]) => !removed.has(threadId)));
 }
 
 export function reducePromptSuggestions(
@@ -23,40 +27,43 @@ export function reducePromptSuggestions(
 ): MobilePromptSuggestions {
   if (event.type === "prompt-suggestion") {
     const { agentId, threadId, turnId, text } = event;
-    return { ...current, [agentId]: { threadId, turnId, text } };
+    const others = Object.entries(withoutPromptSuggestions(current, [threadId]));
+    return Object.fromEntries([...others.slice(1 - MAX_PROMPT_SUGGESTIONS), [threadId, { agentId, turnId, text }]]);
   }
-  if (event.type === "turn-started")
-    return current[event.agentId]?.threadId === event.threadId
-      ? withoutPromptSuggestion(current, event.agentId)
-      : current;
+  if (event.type === "turn-started") return withoutPromptSuggestions(current, [event.threadId]);
   if (event.type === "agents-changed") {
     const ids = new Set(event.agents.map((agent) => agent.id));
-    if (Object.keys(current).every((id) => ids.has(id))) return current;
-    return Object.fromEntries(Object.entries(current).filter(([id]) => ids.has(id)));
+    if (Object.values(current).every((suggestion) => ids.has(suggestion.agentId))) return current;
+    return Object.fromEntries(Object.entries(current).filter(([, suggestion]) => ids.has(suggestion.agentId)));
   }
   return current;
 }
 
-function latestTurnId(messages: readonly { turnId?: string | null | undefined }[]): string | null {
+export interface SuggestionMessage {
+  author: string;
+  turnId?: string | null | undefined;
+}
+
+function latestAnsweredTurnId(messages: readonly SuggestionMessage[]): string | null {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const turnId = messages[index]?.turnId;
-    if (turnId) return turnId;
+    const message = messages[index];
+    if (!message || message.author === "user") return null;
+    if (message.turnId) return message.turnId;
   }
   return null;
 }
 
-export function shownPromptSuggestion(
-  suggestion: MobilePromptSuggestion | undefined,
-  conversation:
-    | {
-        threadId: string | null;
-        activeTurnId: string | null;
-        messages: readonly { turnId?: string | null | undefined }[];
-      }
-    | undefined,
-  turnRunning: boolean,
+export function suggestionForLatestTurn(
+  suggestions: MobilePromptSuggestions | undefined,
+  threadIds: Iterable<string>,
+  messages: readonly SuggestionMessage[],
 ): string | null {
-  if (!suggestion || !conversation || turnRunning || conversation.activeTurnId !== null) return null;
-  if (conversation.threadId !== suggestion.threadId) return null;
-  return latestTurnId(conversation.messages) === suggestion.turnId ? suggestion.text : null;
+  if (!suggestions) return null;
+  const turnId = latestAnsweredTurnId(messages);
+  if (turnId === null) return null;
+  for (const threadId of threadIds) {
+    const suggestion = suggestions[threadId];
+    if (suggestion?.turnId === turnId) return suggestion.text;
+  }
+  return null;
 }

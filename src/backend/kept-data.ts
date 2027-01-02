@@ -301,20 +301,27 @@ function holdsJson(path: string): boolean {
   }
 }
 
+function hasSchemaMigrationsTable(target: string | URL): boolean {
+  const database = new DatabaseSync(target, { readOnly: true });
+  try {
+    return (
+      database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_migrations'").get() !==
+      undefined
+    );
+  } finally {
+    database.close();
+  }
+}
+
 function holdsWorkspace(path: string): boolean {
   if (identity(path)?.size === 0n) return false;
   const url = pathToFileURL(path);
   url.searchParams.set("immutable", "1");
   try {
-    const database = new DatabaseSync(url, { readOnly: true });
-    try {
-      return (
-        database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_migrations'").get() !==
-        undefined
-      );
-    } finally {
-      database.close();
-    }
+    if (hasSchemaMigrationsTable(url)) return true;
+    const wal = identity(`${path}-wal`);
+    if (!wal || wal.size === 0n) return false;
+    return hasSchemaMigrationsTable(path);
   } catch (error) {
     logger.warn("Could not read the current database before a restore.", toLogValue(error));
     return true;

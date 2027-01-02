@@ -404,7 +404,20 @@ async function run(workspace: string) {
     plots.push(spec.plot?.kind ?? spec.type);
     await call({ action: "add", title: spec.title || spec.type, chart, refresh: await fileRefresh(chart) });
   }
-  for (const expected of ["composed", "boxplot", "waterfall", "band", "lollipop", "gap", "target", "treemap"])
+  for (const expected of [
+    "composed",
+    "boxplot",
+    "waterfall",
+    "band",
+    "lollipop",
+    "gap",
+    "target",
+    "treemap",
+    "sunburst",
+    "violin",
+    "live",
+    "map",
+  ])
     assert.ok(plots.includes(expected), expected);
   const json = blocks(source, "json");
   const filterExamples = json.filter((example) => /"action":"(?:set|remove)-filter"/u.test(example));

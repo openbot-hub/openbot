@@ -86,6 +86,7 @@ const WINDOWS_KEYS: ReadonlyMap<string, number> = new Map([
   ["IntlBackslash", 0xe2],
 ]);
 const WINDOWS_F1 = 0x70;
+const WINDOWS_ALT_GRAPH_KEYS = [0xa2, 0xa5];
 const MAC_MODIFIER_KEY_CODES = new Set([0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f]);
 const MAC_NON_MODIFIER_KEY_CODES = Array.from({ length: 128 }, (_, code) => code).filter(
   (code) => !MAC_MODIFIER_KEY_CODES.has(code),
@@ -104,6 +105,7 @@ interface KeyStates {
   modifierDown: (modifier: Modifier) => boolean;
   keyDown: (code: string) => boolean;
   anyNonModifierDown: () => boolean;
+  altGraphDown: () => boolean;
 }
 
 export type ShortcutHold = () => boolean;
@@ -127,6 +129,7 @@ function macKeyStates(): KeyStates {
       }
       return false;
     },
+    altGraphDown: () => false,
   };
 }
 
@@ -153,6 +156,7 @@ function windowsKeyStates(): KeyStates {
       }
       return false;
     },
+    altGraphDown: () => WINDOWS_ALT_GRAPH_KEYS.every(down),
   };
 }
 
@@ -192,6 +196,7 @@ export interface ModifierChordState {
   anyModifierDown: () => boolean;
   extraModifierDown: () => boolean;
   anyNonModifierDown: () => boolean;
+  altGraphDown: () => boolean;
 }
 
 export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordState | null {
@@ -204,6 +209,7 @@ export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordSta
       anyModifierDown: () => MODIFIERS.some(states.modifierDown) || (includesFn && states.keyDown("Fn")),
       extraModifierDown: () => extraModifiers.some(states.modifierDown),
       anyNonModifierDown: () => states.anyNonModifierDown(),
+      altGraphDown: () => states.altGraphDown(),
     };
   } catch (error) {
     logger.warn("Unable to read modifier chord state:", toLogValue(error));

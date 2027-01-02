@@ -10,6 +10,7 @@ import { mapUser, mobileSessionStatements, type UserRow } from "./d1-auth-reposi
 import { hostD1 } from "./host-d1";
 import { d1Wrote, primaryD1 } from "./observed-d1";
 import type { RemoteFailure } from "./remote-control-plane";
+import type { SessionCache } from "./session-cache";
 import { sessionDirectoryEntry } from "./session-directory";
 import { PERSISTENT_SESSION_EXPIRES_AT } from "./session-policy";
 import type { SessionTruth } from "./session-truth";
@@ -200,6 +201,7 @@ export class CompanySignInService {
   ) => Effect.Effect<void, RemoteFailure>;
   readonly #joinServer: JoinServer;
   readonly #allowSourceIp: SourceIpAllowance;
+  readonly #sessionCache: SessionCache | null;
   readonly #sessionTruth: SessionTruth | null;
 
   constructor(
@@ -219,6 +221,7 @@ export class CompanySignInService {
       ) => Effect.Effect<void, RemoteFailure>;
       joinServer?: JoinServer;
       allowSourceIp?: SourceIpAllowance;
+      sessionCache?: SessionCache | null;
       sessionTruth?: SessionTruth | null;
       hostTruth?: D1Database | null;
     } = {},
@@ -237,6 +240,7 @@ export class CompanySignInService {
         .filter((id) => BROWSER_EXTENSION_ID_PATTERN.test(id)),
     );
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.#sessionCache = options.sessionCache ?? null;
     this.#sessionTruth = options.sessionTruth ?? null;
     this.#now = options.now ?? Date.now;
     this.#flushSessionRevocations = options.flushSessionRevocations ?? (() => Effect.void);
@@ -511,7 +515,8 @@ export class CompanySignInService {
         this.#database
           .prepare(
             `UPDATE company_sign_in_codes SET redeemed_at = ?, session_id = ?
-             WHERE code_hash = ? AND client_challenge = ? AND redeemed_at IS NULL AND expires_at > ?`,
+             WHERE code_hash = ? AND client_challenge = ? AND redeemed_at IS NULL AND expires_at > ?
+               AND EXISTS (SELECT 1 FROM users WHERE id = company_sign_in_codes.user_id AND deleted_at IS NULL)`,
           )
           .bind(now, session.id, codeHash, challenge, now),
         this.#database
@@ -552,12 +557,16 @@ export class CompanySignInService {
     const tokenHash = yield* sha256(token).pipe(Effect.mapError(() => new CompanySignInOperationError({})));
     const row = yield* storeCall(() =>
       this.#hosts
-        .prepare("SELECT host_id, updated_by_user_id FROM company_sign_in_connections WHERE scim_token_hash = ?")
+        .prepare(
+          `SELECT remote_hosts.host_id, remote_hosts.owner_user_id
+             FROM company_sign_in_connections JOIN remote_hosts USING (host_id)
+            WHERE company_sign_in_connections.scim_token_hash = ?`,
+        )
         .bind(tokenHash)
-        .first<{ host_id: string; updated_by_user_id: string }>(),
+        .first<{ host_id: string; owner_user_id: string }>(),
     );
     if (!row) return yield* refused;
-    return { hostId: row.host_id, actorUserId: row.updated_by_user_id };
+    return { hostId: row.host_id, actorUserId: row.owner_user_id };
   });
 
   readonly scimUser = Effect.fn("CompanySignIn.scimUser")(function* (
@@ -744,6 +753,7 @@ export class CompanySignInService {
           .bind(now, userId),
       ]),
     );
+    if (this.#sessionCache) yield* this.#sessionCache.forget({ subjects: [`user:${userId}`] }, now);
     if (this.#sessionTruth) yield* this.#sessionTruth.changedNow([userId], now);
   });
 

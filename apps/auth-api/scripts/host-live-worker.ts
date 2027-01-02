@@ -12,6 +12,7 @@ import { issueAccessToken } from "../src/server/access-tokens";
 import { accountLiveResponse } from "../src/server/account-live-route";
 import { liveActivityLimitKey } from "../src/server/apns-relay-bindings";
 import { hostTruthStore } from "../src/server/host-truth";
+import { HOST_TRUTH_OUTBOX_GAP_MS } from "../src/server/host-truth-outbox";
 import { countLiveFailure, sendLiveFailures } from "../src/server/live-failure-counts";
 import { rememberD1Overload } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
@@ -38,15 +39,48 @@ function probeLimiter(env: ProbeBindings): RateLimit {
 export class MeasuredHostState extends HostState {
   readonly #instance = crypto.randomUUID();
   #alarms = 0;
+  #outboxDueNow = false;
 
   constructor(ctx: DurableObjectState, env: ProbeBindings) {
     measureRows(ctx);
     super(ctx, { ...env, LIVE_ACTIVITY_RATE_LIMITER: probeLimiter(env) });
   }
 
+  protected override outboxGapMs(): number {
+    return this.#outboxDueNow ? 0 : super.outboxGapMs();
+  }
+
   override async alarm(): Promise<void> {
     await super.alarm();
     this.#alarms += 1;
+  }
+
+  async runColdOutboxAlarm(): Promise<{
+    alarmAfterFirst: number | null;
+    presenceTableCreated: boolean;
+    followUpRowsWritten: number;
+  }> {
+    this.#outboxDueNow = true;
+    try {
+      await this.alarm();
+    } finally {
+      this.#outboxDueNow = false;
+    }
+    const alarmAfterFirst = await this.ctx.storage.getAlarm();
+    const beforeFollowUp = this.rowsWritten();
+    if (alarmAfterFirst !== null) {
+      const waitMs = Math.max(0, alarmAfterFirst - Date.now()) + 20;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      await this.alarm();
+    }
+    const presenceTableCreated =
+      this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host_presence'").toArray()
+        .length > 0;
+    return {
+      alarmAfterFirst,
+      presenceTableCreated,
+      followUpRowsWritten: this.rowsWritten() - beforeFollowUp,
+    };
   }
 
   alarms(): number {
@@ -111,8 +145,115 @@ export class RolledBackHostState extends PushHostState {
 }
 
 export class ProbeTruthCounterSink extends TruthCounterSink {
+  #failNextBatch: (() => Promise<void>) | null = null;
+  #failBatches = false;
+
+  constructor(ctx: DurableObjectState, env: ConstructorParameters<typeof TruthCounterSink>[1]) {
+    const db = env.DB;
+    let onBatch: (<T>(statements: D1PreparedStatement[]) => Promise<D1Result<T>[]>) | null = null;
+    const wrapped: D1Database = {
+      prepare: (sql) => db.prepare(sql),
+      batch: <T>(statements: D1PreparedStatement[]) => (onBatch ? onBatch<T>(statements) : db.batch<T>(statements)),
+      exec: (sql) => db.exec(sql),
+      withSession: (constraint) => db.withSession(constraint),
+      dump: () => db.dump(),
+    };
+    super(ctx, { ...env, DB: wrapped });
+    onBatch = async <T>(statements: D1PreparedStatement[]) => {
+      const hook = this.#failNextBatch;
+      if (hook) {
+        this.#failNextBatch = null;
+        await hook();
+        throw new Error("probe truth counter batch failed");
+      }
+      if (this.#failBatches) throw new Error("probe truth counter batch failed");
+      return db.batch<T>(statements);
+    };
+  }
+
   async flushNow(): Promise<void> {
     await this.alarm();
+  }
+
+  async probeRetryCap(day: string): Promise<{ alarmAfterCap: number | null; flushedWithoutNewAdd: boolean }> {
+    await this.alarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.add("host", day, { "probe.retry.dropped": 1 });
+    this.#failBatches = true;
+    try {
+      for (let attempt = 1; attempt <= 7; attempt += 1) {
+        await this.ctx.storage.deleteAlarm();
+        await this.alarm();
+      }
+      await this.ctx.storage.deleteAlarm();
+      this.#failNextBatch = async () => {
+        await this.add("host", day, { "probe.retry.fresh": 1 });
+      };
+      await this.alarm();
+    } finally {
+      this.#failBatches = false;
+      this.#failNextBatch = null;
+    }
+    const alarmAfterCap = await this.ctx.storage.getAlarm();
+    if (alarmAfterCap !== null) {
+      await this.ctx.storage.deleteAlarm();
+      await this.alarm();
+      return { alarmAfterCap, flushedWithoutNewAdd: true };
+    }
+    await this.add("host", day, { "probe.retry.wake": 1 });
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+    return { alarmAfterCap, flushedWithoutNewAdd: false };
+  }
+
+  async probeSetAlarmFailure(day: string): Promise<{
+    alarmThrew: boolean;
+    alarmAfterRetryFail: number | null;
+    addThrew: boolean;
+    alarmAfterAddFail: number | null;
+  }> {
+    await this.alarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.add("host", day, { "probe.alarmerr.first": 1 });
+    const storage = this.ctx.storage;
+    const originalSetAlarm = storage.setAlarm.bind(storage);
+    const failNextSetAlarm = () => {
+      storage.setAlarm = async () => {
+        storage.setAlarm = originalSetAlarm;
+        throw new Error("probe setAlarm failed");
+      };
+    };
+    let alarmThrew = false;
+    this.#failBatches = true;
+    failNextSetAlarm();
+    try {
+      await this.ctx.storage.deleteAlarm();
+      await this.alarm();
+    } catch {
+      alarmThrew = true;
+    } finally {
+      storage.setAlarm = originalSetAlarm;
+      this.#failBatches = false;
+    }
+    await this.add("host", day, { "probe.alarmerr.second": 1 });
+    const alarmAfterRetryFail = await this.ctx.storage.getAlarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+
+    let addThrew = false;
+    failNextSetAlarm();
+    try {
+      await this.add("host", day, { "probe.alarmerr.third": 1 });
+    } catch {
+      addThrew = true;
+    } finally {
+      storage.setAlarm = originalSetAlarm;
+    }
+    await this.add("host", day, { "probe.alarmerr.fourth": 1 });
+    const alarmAfterAddFail = await this.ctx.storage.getAlarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+    return { alarmThrew, alarmAfterRetryFail, addThrew, alarmAfterAddFail };
   }
 }
 
@@ -139,10 +280,15 @@ interface ProbeBindings extends WorkerBindings {
 export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "sync-source"; hostId: string; rolledBack?: boolean }
+  | { op: "cold-outbox-alarm"; hostId: string; authSessionHash: string }
+  | { op: "leave-before-outbox-restart"; hostId: string; authSessionHash: string }
+  | { op: "leave-restart-then-work"; hostId: string; authSessionHash: string }
   | { op: "source-member-queries"; hostId: string }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
   | { op: "held-failure" }
+  | { op: "sink-retry-cap"; day: string }
+  | { op: "sink-set-alarm-fail"; day: string }
   | { op: "host"; hostId: string; push?: boolean }
   | { op: "restart-host"; hostId: string }
   | { op: "repeat-reads"; hostId: string }
@@ -170,6 +316,18 @@ export interface ProbeResult {
   reads?: string[];
   memberQueries?: number;
   failures?: Record<string, number>;
+  alarmAfterFirst?: number | null;
+  presenceTableCreated?: boolean;
+  followUpRowsWritten?: number;
+  retryCap?: { alarmAfterCap: number | null; flushedWithoutNewAdd: boolean };
+  retryCounts?: Record<string, number>;
+  setAlarmFail?: {
+    alarmThrew: boolean;
+    alarmAfterRetryFail: number | null;
+    addThrew: boolean;
+    alarmAfterAddFail: number | null;
+  };
+  alarmFailCounts?: Record<string, number>;
 }
 
 function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObjectNamespace<MeasuredHostState> {
@@ -192,6 +350,32 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
     ).all<{ kind: string; count: number }>();
     return { ok: true, failures: Object.fromEntries(results.map(({ kind, count }) => [kind, count])) };
   }
+  if (request.op === "sink-retry-cap") {
+    const retryCap = await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName("probe-retry-cap")).probeRetryCap(
+      request.day,
+    );
+    const { results } = await env.DB.prepare(
+      "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'probe.retry.%' GROUP BY kind",
+    ).all<{ kind: string; count: number }>();
+    return {
+      ok: true,
+      retryCap,
+      retryCounts: Object.fromEntries(results.map(({ kind, count }) => [kind, count])),
+    };
+  }
+  if (request.op === "sink-set-alarm-fail") {
+    const setAlarmFail = await env.TRUTH_COUNTERS.get(
+      env.TRUTH_COUNTERS.idFromName("probe-set-alarm-fail"),
+    ).probeSetAlarmFailure(request.day);
+    const { results } = await env.DB.prepare(
+      "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'probe.alarmerr.%' GROUP BY kind",
+    ).all<{ kind: string; count: number }>();
+    return {
+      ok: true,
+      setAlarmFail,
+      alarmFailCounts: Object.fromEntries(results.map(({ kind, count }) => [kind, count])),
+    };
+  }
   if (request.op === "source-member-queries") {
     const stub = env.HOST_STATE_SOURCE.get(env.HOST_STATE_SOURCE.idFromName(request.hostId));
     return { ok: true, memberQueries: await stub.takeMemberQueries() };
@@ -204,6 +388,83 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
     });
     if (!hosts) throw new Error("The host source is off.");
     await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    return { ok: true };
+  }
+  if (request.op === "cold-outbox-alarm") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const now = Date.now();
+    await warm.startTruthSession({
+      host_id: request.hostId,
+      session_id: `cold-alarm-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now,
+    });
+    await warm.restart().catch(() => undefined);
+    const cold = env.HOST_STATE_SOURCE.get(id);
+    const result = await cold.runColdOutboxAlarm();
+    return { ok: true, ...result };
+  }
+  if (request.op === "leave-before-outbox-restart") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const opened = await warm.fetch("https://probe.test/", {
+      headers: { Upgrade: "websocket", "x-openbot-live-host": request.hostId },
+    });
+    const socket = opened.webSocket;
+    if (!socket) throw new Error("The probe host socket did not open.");
+    socket.accept();
+    const now = Date.now();
+    await warm.startTruthSession({
+      host_id: request.hostId,
+      session_id: `leave-restart-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now: now - HOST_TRUTH_OUTBOX_GAP_MS + 1_500,
+    });
+    socket.close(1000, "bye");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await warm.restart().catch(() => undefined);
+    const cold = env.HOST_STATE_SOURCE.get(id);
+    const result = await cold.runColdOutboxAlarm();
+    return { ok: true, ...result };
+  }
+  if (request.op === "leave-restart-then-work") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const opened = await warm.fetch("https://probe.test/", {
+      headers: { Upgrade: "websocket", "x-openbot-live-host": request.hostId },
+    });
+    const socket = opened.webSocket;
+    if (!socket) throw new Error("The probe host socket did not open.");
+    socket.accept();
+    socket.close(1000, "bye");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await warm.restart().catch(() => undefined);
+    const now = Date.now();
+    await env.HOST_STATE_SOURCE.get(id).startTruthSession({
+      host_id: request.hostId,
+      session_id: `leave-work-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now: now - HOST_TRUTH_OUTBOX_GAP_MS,
+    });
     return { ok: true };
   }
   if (request.op === "sync") {

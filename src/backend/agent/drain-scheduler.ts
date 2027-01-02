@@ -245,6 +245,7 @@ export interface DrainHooks extends TurnInputHooks {
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
   prepareGame(agent: AgentSummary): void;
   runsSubagents(agentId: string): boolean;
+  acceptsEdits(agentId: string): boolean;
   redactMcp(text: string): string;
   hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
@@ -2439,14 +2440,19 @@ export class DrainScheduler {
       this.#pushStartingMessages(snapshot, batch, channelDelivery);
       this.#conversation.emitConversation(snapshot);
 
-      const inOwnChat = (providerThreadId: string) =>
+      const answersUser =
         !reminder &&
         planNote === undefined &&
-        taskId === null &&
         !ownSession &&
-        !channelDelivery &&
         !messagingDelivery &&
-        batch.every((item) => item.delivery.sender.kind === "user" || retriedIds.has(item.delivery.id)) &&
+        batch.every((item) => item.delivery.sender.kind === "user" || retriedIds.has(item.delivery.id));
+      const answersInSideChat =
+        answersUser &&
+        (channelDelivery ? this.#channels?.deliveryAnswersPerson(delivery.id) === true : taskId !== null);
+      const inOwnChat = (providerThreadId: string) =>
+        answersUser &&
+        taskId === null &&
+        !channelDelivery &&
         this.#conversation.publicThreadId(agent.id, providerThreadId) === this.#store.get(agent.id)?.threadId;
       let reference = null;
       if (
@@ -2583,7 +2589,7 @@ export class DrainScheduler {
               ),
             wakeAfterCommands: inOwnChat(providerThreadId),
             continueCutAnswer: inOwnChat(providerThreadId),
-            promptSuggestions: inOwnChat(providerThreadId),
+            promptSuggestions: answersInSideChat || inOwnChat(providerThreadId),
             ...(client.provider === "claude" && batch.some((item) => heardWhileWritten(this.#hooks, item.delivery.id))
               ? { speaksReply: true }
               : {}),
@@ -2600,6 +2606,9 @@ export class DrainScheduler {
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
+            ...(client.provider === "hermes" || client.provider === "acp"
+              ? { acceptsEdits: () => this.#hooks.acceptsEdits(agent.id) }
+              : {}),
             approvalsReviewer: this.#threads.approvalsReviewer(client),
             sandboxPolicy,
             ...(client.provider === "codex" || client.provider === "claude" || client.provider === "openrouter"

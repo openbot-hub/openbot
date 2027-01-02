@@ -64,7 +64,7 @@ import type { AgentThreadOrigin } from "./agent-threads/agent-thread-store";
 import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
-import { withTransaction } from "./database/sqlite-transaction";
+import { registerTransactionCallbacks, withTransaction } from "./database/sqlite-transaction";
 import { type DeliveryTurnStarts, turnStartedAt } from "./delivery-turn-start";
 import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
 import { runIdOrigins } from "./message-run-ids";
@@ -1331,28 +1331,38 @@ export class MailboxStore {
       this.#changes.messageIds.add(messageId);
       for (const delivery of deliveries) this.#changes.deliveryIds.add(delivery.id);
       for (const draft of usedDrafts) this.#changes.draftIds.add(draft.id);
+      let committed = false;
       try {
         const thread = input.unsavedThread;
         if (thread) {
           withTransaction(this.#database.connection, () => {
+            registerTransactionCallbacks(this.#database.connection, {
+              onCommit: () => {
+                committed = true;
+              },
+            });
             thread.save();
             this.#persist();
           });
-          this.#clearChanges();
-        } else this.#persist();
+        } else {
+          this.#persist();
+          committed = true;
+        }
       } catch (error) {
-        const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
-        this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
-        this.#state.deliveries = this.#state.deliveries.filter((candidate) => !deliveryIds.has(candidate.id));
-        if (input.idempotencyKey && this.#state.idempotency[input.idempotencyKey] === messageId) {
-          this.forgetIdempotencyKey(input.idempotencyKey);
-        }
-        for (const draft of usedDrafts) {
-          if (!this.#state.drafts.some((candidate) => candidate.id === draft.id)) {
-            this.#state.drafts.push(draft);
+        if (!committed) {
+          const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
+          this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
+          this.#state.deliveries = this.#state.deliveries.filter((candidate) => !deliveryIds.has(candidate.id));
+          if (input.idempotencyKey && this.#state.idempotency[input.idempotencyKey] === messageId) {
+            this.forgetIdempotencyKey(input.idempotencyKey);
           }
+          for (const draft of usedDrafts) {
+            if (!this.#state.drafts.some((candidate) => candidate.id === draft.id)) {
+              this.#state.drafts.push(draft);
+            }
+          }
+          yield* removeTransfers;
         }
-        yield* removeTransfers;
         throw error;
       }
       input.unsavedThread?.saved();
@@ -2817,19 +2827,29 @@ export class MailboxStore {
       this.#state.reactions = this.#state.reactions.filter((reaction) => !removedReactions.has(reaction));
       for (const reaction of reactions)
         this.#changes.reactionKeys.add(mailboxReactionRowKey(reaction.agentId, reaction.messageId, reaction.actor));
+      let committed = false;
       let publish: (() => void) | undefined;
       try {
         const persist = () => this.#persist("mailbox.message-deleted", `${commandPrefix}:${randomUUID()}`, deletions);
         if (writeDeletion) {
           publish = withTransaction(this.#database.connection, () => {
+            registerTransactionCallbacks(this.#database.connection, {
+              onCommit: () => {
+                committed = true;
+              },
+            });
             persist();
             return writeDeletion();
           });
-          this.#clearChanges();
-        } else persist();
+        } else {
+          persist();
+          committed = true;
+        }
       } catch (error) {
-        this.#state = previous;
-        this.#restoreChanges(previousChanges);
+        if (!committed) {
+          this.#state = previous;
+          this.#restoreChanges(previousChanges);
+        }
         throw error;
       }
       publish?.();
@@ -6608,6 +6628,8 @@ export class MailboxStore {
       if (!attachment) throw new Error(`Staged generated attachment is missing: ${id}`);
       return attachment;
     });
+    const previousState = this.#state;
+    const previousChanges = this.#snapshotChanges();
     const nextState: StoredState = {
       ...this.#state,
       generatedAttachments: [...this.#state.generatedAttachments, ...staged],
@@ -6615,19 +6637,24 @@ export class MailboxStore {
     const changedMessages = snapshot.messages.filter((message) =>
       message.attachments?.some((attachment) => attachmentIds.includes(attachment.id)),
     );
+    const ownsTransaction = !this.#database.connection.isTransaction;
     for (const attachment of staged) this.#changes.generatedAttachmentIds.add(attachment.id);
-    const persisted = this.#database.persistConversationChangesAndMailbox(
-      snapshot,
-      changedMessages,
-      eventType,
-      detail,
-      nextState,
-      this.#changes,
-      "attachment.generated-batch",
-    );
-    this.#state = nextState;
-    this.#clearChanges();
-    for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+    let persisted: ConversationSnapshot;
+    try {
+      persisted = this.#database.persistConversationChangesAndMailbox(
+        snapshot,
+        changedMessages,
+        eventType,
+        detail,
+        nextState,
+        this.#changes,
+        "attachment.generated-batch",
+      );
+    } catch (error) {
+      this.#restoreChanges(previousChanges);
+      throw error;
+    }
+    this.#commitStagedGenerated(previousState, previousChanges, nextState, attachmentIds, ownsTransaction);
     return persisted;
   }
 
@@ -6638,22 +6665,71 @@ export class MailboxStore {
       if (!attachment) throw new Error(`Staged generated attachment is missing: ${id}`);
       return attachment;
     });
+    const previousState = this.#state;
+    const previousChanges = this.#snapshotChanges();
     const nextState: StoredState = {
       ...this.#state,
       generatedAttachments: [...this.#state.generatedAttachments, ...staged],
     };
+    const ownsTransaction = !this.#database.connection.isTransaction;
     for (const attachment of staged) this.#changes.generatedAttachmentIds.add(attachment.id);
+    let committed = false;
     let result: T;
     try {
-      result = this.#database.persistMailboxChangesWith(nextState, this.#changes, eventType, write);
+      result = this.#database.persistMailboxChangesWith(nextState, this.#changes, eventType, () => {
+        if (ownsTransaction) {
+          registerTransactionCallbacks(this.#database.connection, {
+            onCommit: () => {
+              committed = true;
+              this.#state = nextState;
+              this.#clearChanges();
+              for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+            },
+          });
+        }
+        return write();
+      });
     } catch (error) {
-      for (const attachment of staged) this.#changes.generatedAttachmentIds.delete(attachment.id);
+      if (!committed) this.#restoreChanges(previousChanges);
       throw error;
     }
-    this.#state = nextState;
-    this.#clearChanges();
-    for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+    if (!committed) {
+      this.#commitStagedGenerated(previousState, previousChanges, nextState, attachmentIds, ownsTransaction);
+    }
     return result;
+  }
+
+  #commitStagedGenerated(
+    previousState: StoredState,
+    previousChanges: MailboxChangesSnapshot,
+    nextState: StoredState,
+    attachmentIds: readonly string[],
+    ownsTransaction: boolean,
+  ): void {
+    this.#state = nextState;
+    if (ownsTransaction) {
+      this.#clearChanges();
+      for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+      return;
+    }
+    this.#stateGeneration += 1;
+    this.#keptConversationIndex = undefined;
+    const finalized = registerTransactionCallbacks(this.#database.connection, {
+      onRollback: () => {
+        this.#state = previousState;
+        this.#restoreChanges(previousChanges);
+        this.#stateGeneration += 1;
+        this.#keptConversationIndex = undefined;
+      },
+      onCommit: () => {
+        this.#clearChanges();
+        for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+      },
+    });
+    if (!finalized) {
+      this.#clearChanges();
+      for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+    }
   }
 
   discardStagedGeneratedAttachments = Effect.fn("MailboxStore.discardStagedGeneratedAttachments")(function* (
@@ -6743,10 +6819,15 @@ export class MailboxStore {
 
   stageGenerated = Effect.fn("MailboxStore.stageGenerated")(function* (
     this: MailboxStore,
-    input: { name: string; mimeType: string } & (
-      | { bytes: Uint8Array; ownerAgentId?: string; ownerThreadId?: string | null }
-      | { sourcePath: string; ownerAgentId: string; ownerThreadId: string }
-    ),
+    input: {
+      sourcePath?: string;
+      bytes?: Uint8Array;
+      kind?: "image" | "video";
+      name?: string;
+      mimeType?: string;
+      ownerAgentId?: string;
+      ownerThreadId?: string | null;
+    },
   ): Effect.fn.Return<AttachmentSummary, StoredStateFailure> {
     const attachment = yield* this.#files.storeGenerated(input).pipe(toStoredStateFailure);
     this.#stagedGeneratedAttachments.set(attachment.id, attachment);
@@ -7049,8 +7130,12 @@ export class MailboxStore {
           eventType,
           fileDeletions,
         );
-    if (!wrote || !ownsTransaction) return;
-    this.#clearChanges();
+    if (!wrote) return;
+    if (ownsTransaction) {
+      this.#clearChanges();
+      return;
+    }
+    registerTransactionCallbacks(this.#database.connection, { onCommit: () => this.#clearChanges() });
   }
 
   readonly #rowLookup: MailboxRowLookup = {

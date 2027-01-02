@@ -41,6 +41,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
+  AgentPromptQuestion,
   AgentReasoningEffort,
   AgentRuntimePrompt,
   AgentRuntimeSnapshot,
@@ -542,7 +543,7 @@ import type { StudioShareHost } from "./agent/studio-share";
 import { openStudioStarter } from "./agent/studio-starter";
 import { DelegatedSubagentFailed, DelegatedSubagentRunner } from "./agent/subagent-delegation";
 import { keepTeammateApprovals } from "./agent/teammate-limits";
-import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
+import { questionText, TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
   codexRunningTurnId,
@@ -2529,6 +2530,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       personAnsweredPrompt: (requestId, answers) => this.#teammateQuestions.answeredByPerson(requestId, answers),
       promptDetached: (requestId) => this.#teammateQuestions.detached(requestId),
       asksTeammate: (requestId) => this.#teammateQuestions.asksRequester(requestId),
+      askOwner: (agentId, turnId, questions) => this.#askOwner(agentId, turnId, questions),
       apiKeys: options.agentApiKeys ?? null,
       codexSubagentParent: (...args) => this.#turn.codexSubagentParent(...args),
       lateAnswerTarget: (agentId, publicThreadId) => {
@@ -3568,6 +3570,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.runFork(options.gameBuild.prepare(gameProject(agent)).pipe(Effect.forkIn(this.#scope)));
         },
         runsSubagents: (agentId) => this.#turn.runsSubagents(agentId),
+        acceptsEdits: (agentId) => this.#attention.answersForAgent(agentId),
         redactMcp: (text) => this.#mcp.redact(text),
         ...turnInputHooks,
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
@@ -4006,6 +4009,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
         channelFollowUpStopped: (turnId, messageIds) => this.channels.followUpStopped(turnId, messageIds),
         channelWaitsForMember: (deliveryId) => this.channels.waitsForMember(deliveryId),
+        channelSettlesForPerson: (deliveryId) => this.channels.settlesForPerson(deliveryId),
         channelResultPosted: (deliveryId) => {
           const assignment = this.channels.store.assignmentForDelivery(deliveryId);
           return (
@@ -4798,6 +4802,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   approvalExecutionThreadId(requestId: string | number): string | undefined {
     return this.#attention.approvalExecutionThreadId(requestId);
+  }
+
+  #askOwner(agentId: string, turnId: string, questions: readonly AgentPromptQuestion[]): string | null {
+    let note: string | null;
+    try {
+      note = this.channels.askOwner(agentId, turnId, this.#mcp.redact(redactText(questionText(questions))));
+    } catch (error) {
+      logger.warn("A channel question did not reach the member who gave the task.", {
+        agentId,
+        error: toLogValue(error),
+      });
+      return null;
+    }
+    if (note !== null)
+      Effect.runFork(
+        this.channels.wake().pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() =>
+              logger.warn("A channel question did not start its answer.", { agentId, error: toLogValue(cause) }),
+            ),
+          ),
+          Effect.forkIn(this.#scope),
+        ),
+      );
+    return note;
   }
 
   #relayTeammateQuestion(event: AgentEvent): void {
@@ -5644,8 +5673,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return false;
   }
 
+  #askBeforeEdits(): void {
+    for (const client of this.#providers.runningClients())
+      client.askBeforeEdits?.((threadId) => {
+        const agentId = this.#conversation.agentForThread(threadId);
+        return agentId !== undefined && !this.#attention.answersForAgent(agentId);
+      });
+  }
+
   notifyAgentsChanged(): void {
     this.#attention.answerGrantedRequests();
+    this.#askBeforeEdits();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
   }
 
@@ -7774,6 +7812,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#stopComputerUse(agent.id).pipe(Effect.forkIn(this.#scope));
     if (previous && workspaceAccessEnforced(previous) && !workspaceAccessEnforced(agent))
       this.#attention.answerGrantedRequests();
+    if (previous && !workspaceAccessEnforced(previous) && workspaceAccessEnforced(agent)) this.#askBeforeEdits();
     this.#announceProfile(agent, previous);
     if (
       providerChanged ||
@@ -9881,8 +9920,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!target) return;
     this.#attention.endHealthReads(agentId, target.threadId);
     yield* this.#drain.endPlanContinuation(agentId, null);
+    let sessions: ProviderSession[] = [];
     const mailbox = yield* this.#mailbox
-      .deleteShownMessages(agentId, target.messageIds)
+      .deleteShownMessages(agentId, target.messageIds, `mailbox:history-deleted:${agentId}`, () => {
+        sessions = this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
+          const agent = this.#conversation.requireKnownAgent(agentId);
+          if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
+          const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
+          snapshot.messages = [];
+          snapshot.revision = revision;
+          return { result: this.#store.database.listProviderSessions(threadId), snapshot };
+        });
+        return () => this.#conversation.forgetDeletedHistory(target.threadId);
+      })
       .pipe(
         Effect.catchTag("StoredStateFailure", ({ cause }) =>
           Effect.fail(new AgentLifecycleFailed({ operation: "delete agent history", cause })),
@@ -9890,17 +9940,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     if (mailbox === "busy")
       return yield* new AgentLifecycleFailed({ operation: "delete agent history", cause: busy() });
-    const sessions = yield* lifecycleStep("delete agent history", () =>
-      this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
-        const agent = this.#conversation.requireKnownAgent(agentId);
-        if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
-        const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
-        this.#conversation.forgetDeletedHistory(threadId);
-        snapshot.messages = [];
-        snapshot.revision = revision;
-        return { result: this.#store.database.listProviderSessions(threadId), snapshot };
-      }),
-    );
     this.#turn.fileHistory.forgetThread(target.threadId);
     yield* this.#store
       .clearPreview(agentId)

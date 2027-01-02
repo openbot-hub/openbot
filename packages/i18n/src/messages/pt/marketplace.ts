@@ -612,6 +612,15 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Quais tarefas do TickTick vencem hoje?",
   "marketplace.plugin.ticktick.prompt.capture": "Adicione estes itens de ação à minha Caixa de entrada do TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Quais tarefas do TickTick eu concluí na semana passada?",
+  "marketplace.plugin.anydo.tagline": "Tarefas, listas e calendário",
+  "marketplace.plugin.anydo.description":
+    "O Any.do permite que agentes pesquisem e filtrem tarefas, adicionem tarefas, subtarefas, listas, lembretes e etiquetas, e trabalhem com os quadros e seções dos espaços de trabalho. Os agentes também podem ler, adicionar, alterar e remover eventos nos calendários conectados ao Any.do. Cada usuário entra na própria conta do Any.do pelo navegador, e uma conta gratuita é suficiente. Os agentes recebem acesso de leitura e escrita, então revise cada alteração antes de aprová-la.",
+  "marketplace.plugin.anydo.app":
+    "Tarefas, listas, quadros e eventos do calendário, pelo servidor MCP do Any.do com login no navegador.",
+  "marketplace.plugin.anydo.prompt.today": "Quais tarefas do Any.do vencem hoje?",
+  "marketplace.plugin.anydo.prompt.capture": "Adicione estes itens de ação às minhas tarefas do Any.do.",
+  "marketplace.plugin.anydo.prompt.plan":
+    "Planeje meu dia com base nas minhas tarefas e eventos do calendário no Any.do.",
   "marketplace.plugin.trello.tagline": "Quadros, listas e cartões",
   "marketplace.plugin.trello.description":
     "O Trello permite que os agentes pesquisem e leiam quadros, listas, cartões, checklists e comentários, criem quadros e cartões, movam listas e cartões, marquem cartões como concluídos e adicionem checklists, comentários e etiquetas. Os agentes também podem ler e adicionar cartões na Caixa de Entrada do Trello do usuário e ler eventos do Planner, que podem vir de um calendário Google ou Outlook conectado. Cada usuário entra na própria conta do Trello pelo navegador e escolhe as áreas de trabalho em uma tela de consentimento. Os agentes têm as mesmas permissões que o usuário nessas áreas de trabalho. Eles podem arquivar cartões e listas, mas o servidor não pode excluir nada de forma permanente.",
@@ -1021,6 +1030,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Rascunhe um post no LinkedIn a partir deste artigo do blog.",
   "marketplace.plugin.blotato.prompt.schedule": "Agende este post para terça às 9:00 na minha conta do X.",
   "marketplace.plugin.blotato.prompt.queue": "Quais posts estão agendados para esta semana?",
+  "marketplace.plugin.brevo.tagline": "E-mail, SMS e CRM",
+  "marketplace.plugin.brevo.description":
+    "O Brevo permite que agentes gerenciem contatos e listas, preparem campanhas de e-mail, SMS e WhatsApp, leiam relatórios de campanhas e atualizem negócios, empresas e tarefas do CRM. Entre na sua conta do Brevo pelo navegador ou cole uma chave de API do servidor MCP criada no Brevo. Os agentes recebem acesso total de leitura e escrita à conta e podem enviar mensagens aos seus contatos, então revise cada campanha antes de aprová-la.",
+  "marketplace.plugin.brevo.app":
+    "Contatos, campanhas, relatórios e negócios do CRM, pelo servidor MCP do Brevo com login no navegador ou chave de API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Compare as taxas de abertura e de cliques das minhas últimas cinco campanhas do Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Quais negócios do Brevo ainda estão abertos, e em qual etapa?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Redija uma campanha de e-mail no Brevo sobre a nossa nova versão, mas não a envie.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "No Brevo, abra Account > SMTP & API > API Keys e crie uma chave com a opção Create MCP server API key ativada.",
   "marketplace.plugin.brex.tagline": "Despesas, cartões e contas a pagar",
   "marketplace.plugin.brex.description":
     "O Brex permite que agentes consultem despesas, usuários, cartões, transações bancárias e contas a pagar na conta do usuário conectado. Cada usuário entra com a própria conta Brex pelo navegador.",

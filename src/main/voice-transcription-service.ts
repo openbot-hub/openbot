@@ -38,7 +38,6 @@ import {
   TINYASR_PARA_FILE,
   tinyAsrCodeForLanguage,
   tinyAsrLibraryName,
-  tinyAsrPackForLanguage,
 } from "@openbot/contracts/tinyasr-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
@@ -315,7 +314,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   readonly prepareModel = Effect.fn("VoiceTranscription.prepareModel")(function* (this: VoiceTranscriptionService) {
     const { modelId } = this.#preferences.get();
-    const status = yield* this.downloadModel(modelId);
+    const status = yield* this.#downloadMissing(modelId);
     if (status.phase === "ready" && isLocalVoiceModelId(modelId)) yield* this.#loadInAdvance(modelId);
     return status;
   }).bind(this);
@@ -335,7 +334,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     )
       return;
     yield* this.#tinyAsr.prepare(undefined, { background: true }).pipe(
-      Effect.flatMap((status) => (status.phase === "ready" ? this.#addComputerLanguages() : Effect.void)),
+      Effect.flatMap((status) => (status.phase === "ready" ? this.#addBackgroundPacks() : Effect.void)),
       Effect.catch(() => Effect.void),
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
@@ -361,15 +360,23 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly downloadModel = Effect.fn("VoiceTranscription.downloadModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,
+  ) {
+    return yield* this.#downloadMissing(modelId, undefined, { replacePrevious: true });
+  }).bind(this);
+
+  readonly #downloadMissing = Effect.fn("VoiceTranscription.downloadMissing")(function* (
+    this: VoiceTranscriptionService,
+    modelId: VoiceModelId,
     explicitLanguage?: string | null,
+    options?: { replacePrevious?: boolean | undefined },
   ) {
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
     if (modelId === "tinyasr") {
       yield* this.#clearAutoInstallSuppression();
-      const status = yield* this.#tinyAsr.prepare(explicitLanguage);
-      if (status.phase === "ready") yield* this.#addComputerLanguages();
+      const status = yield* this.#tinyAsr.prepare(explicitLanguage, options);
+      if (status.phase === "ready") yield* this.#addBackgroundPacks();
       return status;
     }
     return yield* this.#models[modelId].prepare();
@@ -490,7 +497,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             });
           const modelStatus = yield* meetModel && modelId !== DEFAULT_MEET_MODEL_ID
             ? this.#status(modelId)
-            : this.downloadModel(modelId, language);
+            : this.#downloadMissing(modelId, language);
           if (modelStatus.phase !== "ready")
             return yield* new VoiceOperationError({
               cause: new Error(modelStatus.message ?? sourceText("error.voice.modelUnavailable")),
@@ -930,12 +937,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return isDefault ? this.#computerLanguages() : [];
   }
 
-  #addComputerLanguages(): Effect.Effect<void> {
+  #addBackgroundPacks(): Effect.Effect<void> {
     return Effect.suspend(() => {
-      const languages = this.#usedComputerLanguages();
-      if (this.#shuttingDown || !languages.length || !voiceAutoUpdateEnabled(this.#preferences.get()))
-        return Effect.void;
-      return this.#tinyAsr.addLanguages(languages).pipe(
+      if (this.#shuttingDown || !voiceAutoUpdateEnabled(this.#preferences.get())) return Effect.void;
+      return this.#tinyAsr.addLanguages(this.#usedComputerLanguages(), { replacePrevious: true }).pipe(
         Effect.flatMap((changed) => (changed ? this.refreshDefaultModelStatus() : Effect.void)),
         Effect.ignore,
         Effect.forkIn(this.#scope, { startImmediately: true }),
@@ -962,14 +967,14 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     const candidates: TinyAsrCandidate[] = [];
     const seen = new Set<string>();
     for (const entry of requested) {
-      const pack = tinyAsrPackForLanguage(entry);
+      const pack = this.#tinyAsr.packToRead(entry);
       const code = tinyAsrCodeForLanguage(entry);
       if (!pack || !code || seen.has(code)) continue;
       seen.add(code);
       candidates.push({ code, packFile: pack.unpackedName });
     }
     if (candidates.length === 0) {
-      const fallbackPack = tinyAsrPackForLanguage("en");
+      const fallbackPack = this.#tinyAsr.packToRead("en");
       if (fallbackPack) candidates.push({ code: "en", packFile: fallbackPack.unpackedName });
     }
     return candidates;

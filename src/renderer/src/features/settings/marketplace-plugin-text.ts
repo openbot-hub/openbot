@@ -24,6 +24,8 @@ const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
   "Get a token": "marketplace.auth.getToken",
   "OpenPanel Settings → API Clients: create a read or root client and copy its MCP token.":
     "marketplace.plugin.openpanel.hint.mcpToken",
+  "In Brevo, open Account > SMTP & API > API Keys and create a key with Create MCP server API key turned on.":
+    "marketplace.plugin.brevo.hint.apiKey",
   "In CoinMarketCap, open API > Dashboard > API Keys and copy your key.":
     "marketplace.plugin.coinmarketcap.hint.apiKey",
   "On hevy.com, open Settings > Developer and create an API key. It needs Hevy Pro.":

@@ -21,6 +21,8 @@ interface ProbeResult {
   authEpoch?: number;
   machineToken?: string | null;
   generation?: number;
+  filled?: boolean;
+  rowsWritten?: number;
   cached?: boolean;
   pending?: number;
   hostStateCalls?: { invalidates: number };
@@ -420,6 +422,13 @@ try {
       objectCronRetry.ok &&
       objectCronRetry.d1.length === 0,
     report.objectTruthSource,
+  );
+
+  const emptyFill = await callCurrent("read", { op: "fill-empty", hostId: "h-read" });
+  check(
+    "flag read: fill() at an existing generation > 0 writes no redundant generation row",
+    emptyFill.ok && (emptyFill.generation ?? 0) > 0 && emptyFill.filled === true && emptyFill.rowsWritten === 0,
+    emptyFill,
   );
 
   report.d1 = {

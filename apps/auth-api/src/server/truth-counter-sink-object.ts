@@ -34,14 +34,13 @@ export class TruthCounterSink extends DurableObject<WorkerBindings> {
   #failures = 0;
 
   async add(table: TruthCounterTable, day: string, counts: TruthCounts): Promise<void> {
-    if (!this.#alarmSet) {
-      await this.ctx.storage.setAlarm(Date.now() + TRUTH_COUNTER_SINK_FLUSH_MS);
-      this.#alarmSet = true;
-    }
+    const entries = Object.entries(counts);
+    if (entries.length === 0) return;
+    if (!this.#alarmSet) await this.#scheduleFlush(TRUTH_COUNTER_SINK_FLUSH_MS);
     const key = `${table}:${day}`;
     const bucket = this.#buckets.get(key) ?? { table, day, counts: new Map<string, number>() };
     this.#buckets.set(key, bucket);
-    for (const [kind, count] of Object.entries(counts)) {
+    for (const [kind, count] of entries) {
       bucket.counts.set(kind, (bucket.counts.get(kind) ?? 0) + count);
     }
   }
@@ -58,31 +57,47 @@ export class TruthCounterSink extends DurableObject<WorkerBindings> {
       return;
     }
     const database = this.env.DB;
-    const written = await database
-      .batch(sent.map(({ table, day, counts }) => truthCounterStatement(database, table, day, counts)))
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!written) return await this.#retryLater();
+    let written = false;
+    try {
+      await database.batch(sent.map(({ table, day, counts }) => truthCounterStatement(database, table, day, counts)));
+      written = true;
+    } catch {
+      written = false;
+    }
+    if (!written) return await this.#retryLater(sent);
     this.#failures = 0;
     for (const { key, counts } of sent) this.#subtract(key, counts);
     if (this.#buckets.size === 0) {
       this.#alarmSet = false;
       return;
     }
-    await this.ctx.storage.setAlarm(Date.now() + TRUTH_COUNTER_SINK_FLUSH_MS);
+    await this.#scheduleFlush(TRUTH_COUNTER_SINK_FLUSH_MS);
   }
 
-  async #retryLater(): Promise<void> {
+  async #scheduleFlush(delayMs: number): Promise<void> {
+    this.#alarmSet = true;
+    try {
+      await this.ctx.storage.setAlarm(Date.now() + delayMs);
+    } catch (error) {
+      this.#alarmSet = false;
+      throw error;
+    }
+  }
+
+  async #retryLater(sent: readonly SentBucket[]): Promise<void> {
     this.#failures += 1;
     console.error("Truth counters could not be written to D1.", { failures: this.#failures });
     if (this.#failures >= RETRY_TRIES) {
       this.#failures = 0;
-      this.#alarmSet = false;
+      for (const { key, counts } of sent) this.#subtract(key, counts);
+      if (this.#buckets.size === 0) {
+        this.#alarmSet = false;
+        return;
+      }
+      await this.#scheduleFlush(TRUTH_COUNTER_SINK_FLUSH_MS);
       return;
     }
-    await this.ctx.storage.setAlarm(Date.now() + retryDelay(this.#failures));
+    await this.#scheduleFlush(retryDelay(this.#failures));
   }
 
   #subtract(key: string, counts: Readonly<Record<string, number>>): void {

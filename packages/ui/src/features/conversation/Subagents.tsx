@@ -5,7 +5,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { Button, TriangleAlert, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, type ParentProps, Show } from "solid-js";
 import { ActivityShine } from "./ActivityShine";
 import {
   createClock,
@@ -80,21 +80,15 @@ export interface SubagentPanelProps {
   resizer?: JSX.Element;
 }
 
-export function SubagentPanel(props: SubagentPanelProps) {
-  const { t, sourceText } = useText();
-  const duration = useDuration();
-  const stateKnown = () => !props.left || props.subagent?.status !== "running";
-  const now = createClock(() => props.subagent?.status === "running" && stateKnown());
-  const panelProvider = () => (props.subagent ? subagentProviderLogo(props.subagent.provider) : undefined);
+export function RunPanel(
+  props: ParentProps<{ title: string; onClosePanel: () => void; resizer?: JSX.Element | undefined }>,
+) {
+  const { t } = useText();
   return (
-    <aside
-      id="subagent-panel"
-      class="browser-panel subagents-panel"
-      aria-label={t("conversation.sidePanel.pane.subagent")}
-    >
+    <aside id="subagent-panel" class="browser-panel subagents-panel" aria-label={props.title}>
       {props.resizer}
       <header class="file-preview-header side-panel-pane-header">
-        <h2 class="side-panel-pane-title">{t("conversation.sidePanel.pane.subagent")}</h2>
+        <h2 class="side-panel-pane-title">{props.title}</h2>
         <Button
           type="button"
           variant="ghost"
@@ -105,6 +99,23 @@ export function SubagentPanel(props: SubagentPanelProps) {
           <X class="browser-toolbar-icon" />
         </Button>
       </header>
+      {props.children}
+    </aside>
+  );
+}
+
+export function SubagentPanel(props: SubagentPanelProps) {
+  const { t, sourceText } = useText();
+  const duration = useDuration();
+  const stateKnown = () => !props.left || props.subagent?.status !== "running";
+  const now = createClock(() => props.subagent?.status === "running" && stateKnown());
+  const panelProvider = () => (props.subagent ? subagentProviderLogo(props.subagent.provider) : undefined);
+  return (
+    <RunPanel
+      title={t("conversation.sidePanel.pane.subagent")}
+      onClosePanel={() => props.onClosePanel()}
+      resizer={props.resizer}
+    >
       <Show when={props.subagent}>
         {(subagent) => (
           <section class="subagents-panel-detail" aria-label={subagent().title}>
@@ -178,6 +189,6 @@ export function SubagentPanel(props: SubagentPanelProps) {
           </section>
         )}
       </Show>
-    </aside>
+    </RunPanel>
   );
 }

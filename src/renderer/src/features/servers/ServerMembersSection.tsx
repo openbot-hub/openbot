@@ -430,6 +430,7 @@ export function createServerMembersSection(
   }
 
   function accessDescription() {
+    if (props.server.removedFromAccount) return t("status.host.removed");
     if (thisComputer()) return t("server.settings.thisComputerPublication");
     if (!local()) return published() ? t("server.settings.remoteOnline") : t("server.settings.remoteOffline");
     if (published()) return t("server.settings.reachable");
@@ -552,7 +553,7 @@ export function createServerMembersSection(
               class="server-settings-publish-setting"
               size="default"
               checked={published()}
-              disabled={!local() || Boolean(busy())}
+              disabled={(!local() && !props.server.removedFromAccount) || Boolean(busy())}
               onChange={(value) => void setPublished(value)}
               label={publishLabel()}
               description={accessDescription()}

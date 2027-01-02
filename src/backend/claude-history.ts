@@ -63,6 +63,7 @@ interface ParsedRecord {
   session_id?: unknown;
   isSidechain?: unknown;
   isMeta?: unknown;
+  isCompactSummary?: unknown;
   teamName?: unknown;
   subtype?: unknown;
   compactMetadata?: unknown;
@@ -133,6 +134,7 @@ const SCHEMA = `
   END;
 `;
 const DERIVED_TABLES_VERSION = 4;
+const ENTRIES_VERSION = 1;
 const MAX_TRANSCRIPT_RECORD_BYTES = PROVIDER_LINE_LIMIT_BYTES;
 const MAX_TURN_FRAGMENT_ITEMS = 50;
 
@@ -410,6 +412,7 @@ async function buildIndex(
           parsed.type === "user" &&
           text.length > 0 &&
           !isClaudeInterruptMarker(text) &&
+          parsed.isCompactSummary !== true &&
           !isClaudeCompactionSummary(text) &&
           !messageHasToolResult(parsed.message)
             ? 1
@@ -493,6 +496,7 @@ function readHistoryState(database: DatabaseSync): HistoryState | null {
   let prefixHashValue: string | undefined;
   let offsetValue: string | undefined;
   let scanHashValue: string | undefined;
+  let entriesKeyValue: string | undefined;
   for (const raw of read.iterate()) {
     const row = databaseRow(raw);
     if (!row) throw new Error("Invalid Claude history index row.");
@@ -505,6 +509,7 @@ function readHistoryState(database: DatabaseSync): HistoryState | null {
     else if (key === "prefix_hash") prefixHashValue = value;
     else if (key === "scan_offset") offsetValue = value;
     else if (key === "scan_hash") scanHashValue = value;
+    else if (key === "entries_key") entriesKeyValue = value;
   }
   if (
     devValue === undefined ||
@@ -523,6 +528,7 @@ function readHistoryState(database: DatabaseSync): HistoryState | null {
   const scanOffset = Number(offsetValue);
   if (![dev, ino, size, mtimeMs, scanOffset].every(Number.isFinite))
     throw new Error("Invalid Claude history index metadata.");
+  if (entriesKeyValue !== entriesKey(scanOffset, scanHashValue)) return null;
   return { dev, ino, size, mtimeMs, prefixHash: prefixHashValue, scanOffset, scanHash: scanHashValue };
 }
 
@@ -538,9 +544,14 @@ function writeHistoryState(database: DatabaseSync, identity: FileIdentity, scanO
     ["prefix_hash", identity.prefixHash],
     ["scan_offset", scanOffset],
     ["scan_hash", scanHash],
+    ["entries_key", entriesKey(scanOffset, scanHash)],
   ] as const) {
     write.run(key, String(value));
   }
+}
+
+function entriesKey(scanOffset: number, scanHash: string): string {
+  return JSON.stringify([ENTRIES_VERSION, scanOffset, scanHash]);
 }
 
 function derivedKey(scanned: FileIdentity, scanOffset: number, items: ProviderHistoryRequest["items"]): string {
@@ -1187,6 +1198,7 @@ function parseRecord(line: string): ParsedRecord | null {
       session_id: value.session_id,
       isSidechain: value.isSidechain,
       isMeta: value.isMeta,
+      isCompactSummary: value.isCompactSummary,
       teamName: value.teamName,
       subtype: value.subtype,
       compactMetadata: value.compactMetadata,

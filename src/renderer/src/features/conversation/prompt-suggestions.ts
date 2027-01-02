@@ -11,6 +11,10 @@ export interface PromptSuggestionStore {
   clearPromptSuggestion(key: string): void;
 }
 
+export function threadSuggestionKey(serverId: string, threadId: string): string {
+  return `${serverId}\0thread\0${threadId}`;
+}
+
 type PromptSuggestionTurnEvent = Extract<
   AgentEvent,
   { type: "turn-started" } | { type: "turn-completed" } | { type: "prompt-suggestion" }
@@ -27,15 +31,19 @@ export function createPromptSuggestionTracker(store: PromptSuggestionStore) {
     serverId: string,
     isMainThread: (agentId: string, threadId: string) => boolean,
   ): void {
-    if (!isPromptSuggestionTurnEvent(event) || !isMainThread(event.agentId, event.threadId)) return;
-    const key = composerDraftKey({ agentId: event.agentId, serverId });
+    if (!isPromptSuggestionTurnEvent(event)) return;
+    const inMainThread = isMainThread(event.agentId, event.threadId);
+    const key = inMainThread
+      ? composerDraftKey({ agentId: event.agentId, serverId })
+      : threadSuggestionKey(serverId, event.threadId);
     if (event.type === "turn-started") {
       completedTurns.delete(key);
       store.clearPromptSuggestion(key);
     } else if (event.type === "turn-completed") {
+      if (!inMainThread) return;
       if (event.status === "completed") completedTurns.set(key, event.turnId);
       else completedTurns.delete(key);
-    } else if (completedTurns.get(key) === event.turnId) {
+    } else if (!inMainThread || completedTurns.get(key) === event.turnId) {
       store.showPromptSuggestion(key, { turnId: event.turnId, text: event.text });
     }
   };

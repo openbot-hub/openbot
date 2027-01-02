@@ -38,8 +38,12 @@ import { RadialBarChart } from "./RadialBarChart";
 import { RingChart } from "./RingChart";
 import { SankeyChart, type SankeyData } from "./SankeyChart";
 import { ScatterChart } from "./ScatterChart";
+import { SunburstChart } from "./SunburstChart";
 import { TreemapChart } from "./TreemapChart";
 import { TrendChart } from "./TrendChart";
+import { ViolinChart } from "./ViolinChart";
+import { WorldChart } from "./WorldChart";
+import { countryValues } from "./world-countries";
 
 export type ChatChartFit = Readonly<{
   height: number;
@@ -391,11 +395,42 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
   );
   const barSeries = createMemo(() => (goal() ? series().slice(0, 1) : series()));
   const trendVariant = () => (props.spec.type === "area" ? "area" : "line");
-  const endMarker = () => (props.spec.labels ? "value" : undefined);
+  const endMarker = () => (props.spec.plot?.kind === "live" ? "live" : props.spec.labels ? "value" : undefined);
+  const countries = createMemo(() =>
+    props.spec.plot?.kind === "map" || props.spec.plot?.kind === "globe" ? countryValues(props.spec.rows) : undefined,
+  );
   const barVariant = () => (props.spec.plot?.kind === "lollipop" ? "lollipop" : "bar");
   const barSize = () => (intervals() ? { ...fullSize(props.fit), legend: false } : seriesSize());
   return (
     <Switch>
+      <Match when={props.spec.plot?.kind === "violin"}>
+        <ViolinChart
+          title={props.title}
+          palette={props.fit?.palette}
+          columns={props.spec.columns}
+          rows={props.spec.rows}
+          {...fullSize(props.fit)}
+          formatValue={format()}
+          animate={animate()}
+        />
+      </Match>
+      <Match when={countries()}>
+        {(values) => (
+          <WorldChart
+            title={props.title}
+            values={values()}
+            rows={props.spec.rows}
+            globe={props.spec.plot?.kind === "globe"}
+            color={series()[0]?.color}
+            labelHeader={xLabel()}
+            valueLabel={column(1)}
+            {...fullSize(props.fit)}
+            formatValue={format()}
+            formatShortValue={shortFormat()}
+            animate={animate()}
+          />
+        )}
+      </Match>
       <Match when={props.spec.type === "line" || props.spec.type === "area"}>
         <TrendChart
           variant={trendVariant()}
@@ -516,6 +551,19 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           labelHeader={xLabel()}
           valueLabel={column(1)}
           {...fullSize(props.fit)}
+          formatValue={format()}
+          formatShortValue={shortFormat()}
+        />
+      </Match>
+      <Match when={props.spec.plot?.kind === "sunburst"}>
+        <SunburstChart
+          title={props.title}
+          palette={props.fit?.palette}
+          rows={props.spec.rows}
+          labelHeader={xLabel()}
+          valueLabel={column(1)}
+          {...sideLegendSize(props.fit)}
+          centerUnit={suffixUnit(props.spec.unit)}
           formatValue={format()}
           formatShortValue={shortFormat()}
         />

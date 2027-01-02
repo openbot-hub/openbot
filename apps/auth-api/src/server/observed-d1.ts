@@ -20,6 +20,8 @@ const OVERLOADED_RETRY_MIN_DELAY_MS = 500;
 const OVERLOADED_RETRY_DELAY_SPREAD_MS = 1_000;
 const UNRECOVERED_OVERLOAD_WINDOW_MS = 10_000;
 const READ_ONLY_SQL = /^\s*(SELECT|WITH)\b/i;
+const SQL_IGNORED_TOKEN = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]/g;
+const UNCLOSED_SQL_TOKEN = /['"`[]|\/\*/;
 const WRITE_KEYWORD = /\b(INSERT|UPDATE|DELETE|REPLACE|UPSERT)\b/i;
 
 type DatabaseReads = "request" | "replica" | "primary" | "bookmarked-primary";
@@ -74,7 +76,8 @@ function logD1Failure(operation: D1Operation, failure: D1FailureClass, retry: D1
 }
 
 export function isReadOnlySql(sql: string): boolean {
-  return READ_ONLY_SQL.test(sql) && !WRITE_KEYWORD.test(sql);
+  const cleaned = sql.replace(SQL_IGNORED_TOKEN, " ");
+  return !UNCLOSED_SQL_TOKEN.test(cleaned) && READ_ONLY_SQL.test(cleaned) && !WRITE_KEYWORD.test(cleaned);
 }
 
 function wait(milliseconds: number): Promise<void> {
@@ -263,7 +266,8 @@ function observedWith(database: D1Database, reads: DatabaseReads, known: WeakMap
 }
 
 export function sampledD1(database: D1Database, sampler: D1ReadSampler): D1Database {
-  return new ObservedDatabase(d1Source(database), "request", sampler);
+  const reads = database instanceof ObservedDatabase ? database.reads : "request";
+  return new ObservedDatabase(d1Source(database), reads, sampler);
 }
 
 export function setReplicaRoute(database: D1Database, replica: D1Database): void {

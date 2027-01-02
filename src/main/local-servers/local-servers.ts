@@ -24,6 +24,7 @@ import { CLAUDE_USER_CONFIG_DIR_VARIABLE, claudeUserConfigDirectory } from "../.
 import { causeHelpers } from "../../backend/effect-boundary";
 import { stopWindowsProcessTree } from "../../backend/windows-process-tree";
 import { bundledLibraryEnvironment } from "../appimage-runtime-environment";
+import { hasAuthCode } from "../central-auth-effects";
 import { AuthApiError } from "../central-auth-manager";
 import type { RemoteMemberRecord } from "../central-auth-records";
 import { SERVER_CLAIMS_PATH } from "../hosted-server-service";
@@ -193,6 +194,7 @@ interface LocalServerAccount {
     name: string;
     ownerMembershipId: string;
     devicePublicKey: string;
+    automatic: boolean;
   }): Effect.Effect<void, RemoteWorkflowError>;
   registerRetryAfterMs(cause: unknown): number | null;
   credential(hostId: string): string | null;
@@ -407,6 +409,7 @@ export class LocalServers {
   readonly #working = new Map<string, LocalServerWork>();
   readonly #ready = new Map<string, LocalServerReady>();
   readonly #published = new Set<string>();
+  readonly #removed = new Map<string, string>();
   readonly #publishRetries = new Set<RunningChild>();
   #publishedAccountId: string | null = null;
   readonly #memberReads = new Map<string, boolean>();
@@ -497,6 +500,9 @@ export class LocalServers {
       if (this.#stopped) return;
       const accountId = this.#options.account.accountId();
       if (accountId === null && this.#options.account.accountPending()) return;
+      const otherAccount = [...this.#removed].filter(([, ownerId]) => ownerId !== accountId);
+      for (const [id] of otherAccount) this.#removed.delete(id);
+      if (otherAccount.length > 0) this.#announcePublished();
       if (this.#publishedAccountId !== null && this.#publishedAccountId !== accountId) {
         for (const id of this.#published) this.#send(id, { type: "unpublish" });
         this.#published.clear();
@@ -517,7 +523,8 @@ export class LocalServers {
       yield* this.#removeDeletedHosts();
       for (const entry of this.#registry.servers) {
         const running = this.#running.get(entry.id);
-        if (running && !this.#registered(entry.id, running)) yield* this.#publishUnlocked(entry, running);
+        if (running && !this.#registered(entry.id, running) && !this.#removed.has(entry.id))
+          yield* this.#publishUnlocked(entry, running);
       }
     },
     (operation) => this.#accountSteps.withPermit(operation),
@@ -682,10 +689,37 @@ export class LocalServers {
   }
 
   #announcePublished(): void {
-    this.#options.remoteServers.setRegisteredThisComputerServers(
-      this.#registry.servers.flatMap((entry) =>
-        entry.serverId && this.#published.has(entry.id) ? [entry.serverId] : [],
-      ),
+    const serverIds = (ids: { has(id: string): boolean }) =>
+      this.#registry.servers.flatMap((entry) => (entry.serverId && ids.has(entry.id) ? [entry.serverId] : []));
+    this.#options.remoteServers.setRegisteredThisComputerServers(serverIds(this.#published), serverIds(this.#removed));
+  }
+
+  readonly publish = Effect.fn("LocalServers.publish")(function* (this: LocalServers, serverId: string) {
+    const entry = yield* this.#entry(serverId);
+    const running = this.#running.get(entry.id);
+    const failure = running
+      ? yield* this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, 0, "user"))
+      : null;
+    if (!this.#published.has(entry.id))
+      return yield* new LocalServerFailure({
+        cause: failure?.cause ?? new Error(sourceText("error.host.publishFailed")),
+      });
+  });
+
+  accountListed(hostIds: ReadonlySet<string>): void {
+    for (const { id, serverId } of this.#registry.servers)
+      if (serverId && (hostIds.has(serverId) ? this.#removed : this.#published).has(id))
+        this.#background(this.checkRegistration(serverId));
+  }
+
+  checkRegistration(serverId: string): Effect.Effect<void> {
+    return this.#accountSteps.withPermit(
+      Effect.suspend(() => {
+        const entry = this.#registry.findByServerId(serverId);
+        const running = entry && this.#running.get(entry.id);
+        if (!running || !(this.#published.has(entry.id) || this.#removed.has(entry.id))) return Effect.void;
+        return Effect.asVoid(this.#publishUnlocked(entry, running, 0, "check"));
+      }),
     );
   }
 
@@ -969,12 +1003,13 @@ export class LocalServers {
     return this.#published.has(id) && running.registeredName === this.#ready.get(id)?.serverName;
   }
 
-  readonly #publishUnlocked = Effect.fn("LocalServers.publish")(function* (
+  readonly #publishUnlocked = Effect.fn("LocalServers.publishUnlocked")(function* (
     this: LocalServers,
     entry: StoredLocalServer,
     running: RunningChild,
     attempt = 0,
-  ) {
+    reason: "automatic" | "check" | "user" = "automatic",
+  ): Effect.fn.Return<RemoteWorkflowError | null> {
     const accountId = this.#options.account.accountId();
     const ready = this.#ready.get(entry.id);
     if (
@@ -985,25 +1020,26 @@ export class LocalServers {
       this.#running.get(entry.id) !== running ||
       running.stopping
     )
-      return;
+      return null;
     const pending = this.#registry.find(entry.id)?.pendingKey;
-    if (pending && pending.ownerId !== accountId) return;
+    if (pending && pending.ownerId !== accountId) return null;
     if (ready.keyPending) {
       this.#send(entry.id, { type: "resume-key" });
       this.#retryPublish(entry, running, attempt, 0);
-      return;
+      return null;
     }
-    if (this.#registered(entry.id, running) || pending) return;
+    if ((reason !== "check" && this.#registered(entry.id, running)) || pending) return null;
     const published = this.#published.has(entry.id);
-    if (published && this.#publishedAccountId !== accountId) return;
+    if (published && this.#publishedAccountId !== accountId) return null;
     const previousToken = this.#options.account.credential(ready.serverId);
     const { serverName } = ready;
-    yield* this.#options.account
+    return yield* this.#options.account
       .register({
         hostId: ready.serverId,
         name: serverName,
         ownerMembershipId: ready.ownerMemberId,
         devicePublicKey: ready.publicKey,
+        automatic: reason !== "user",
       })
       .pipe(
         Effect.andThen(
@@ -1015,22 +1051,35 @@ export class LocalServers {
               this.#running.get(entry.id) !== running ||
               running.stopping
             )
-              return;
+              return null;
             running.registeredName = serverName;
-            if (published && machineToken === previousToken) return;
+            if (published && machineToken === previousToken) return null;
             registerSecretValue(machineToken);
             this.#send(entry.id, { type: "publish", machineToken });
             this.#published.add(entry.id);
+            this.#removed.delete(entry.id);
             this.#publishedAccountId = accountId;
             this.#announcePublished();
+            return null;
           }),
         ),
-        Effect.catch(({ cause }) =>
+        Effect.catch((failure) =>
           Effect.sync(() => {
+            const { cause } = failure;
+            if (reason === "user") return failure;
+            if (hasAuthCode(failure, "host_removed")) {
+              if (this.#options.account.accountId() === accountId && this.#running.get(entry.id) === running) {
+                if (this.#published.delete(entry.id)) this.#send(entry.id, { type: "unpublish" });
+                this.#removed.set(entry.id, accountId);
+                this.#announcePublished();
+              }
+              return null;
+            }
             const retryAfterMs = this.#options.account.registerRetryAfterMs(cause);
             if (attempt === 0 || retryAfterMs === null)
               this.#options.log.warn("A server on this computer was not registered for the account.", cause);
             if (retryAfterMs !== null) this.#retryPublish(entry, running, attempt, retryAfterMs);
+            return null;
           }),
         ),
       );
@@ -1044,13 +1093,8 @@ export class LocalServers {
         Effect.andThen(
           Effect.suspend(() => {
             this.#publishRetries.delete(running);
-            if (
-              this.#running.get(entry.id) !== running ||
-              running.stopping ||
-              (this.#registered(entry.id, running) && !this.#ready.get(entry.id)?.keyPending)
-            )
-              return Effect.void;
-            return this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, attempt + 1));
+            if (this.#running.get(entry.id) !== running || running.stopping) return Effect.void;
+            return this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, attempt + 1, "check"));
           }),
         ),
       ),

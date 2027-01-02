@@ -33,6 +33,7 @@ interface ProbeResult {
   status?: number;
   retryAfter?: string | null;
   sessionId?: string;
+  machineToken?: string;
   object?: ProbeObjectState;
   sessions?: D1Session[];
   endedSessions?: string[];
@@ -288,6 +289,64 @@ try {
     "object source: a peer ticket for an unknown host is refused",
     !unknownPeer.ok && unknownPeer.status === 404,
     summary(unknownPeer),
+  );
+  const unknownAuthFirst = await call(OBJECT, {
+    op: "host",
+    hostId: "h-never-existed",
+    token: "token-h-never-existed",
+  });
+  const unknownAuthSecond = await call(OBJECT, {
+    op: "host",
+    hostId: "h-never-existed",
+    token: "token-h-never-existed",
+  });
+  check(
+    "object source: authenticating an unknown host answers 401 host_unauthorized and does not re-read D1",
+    !unknownAuthFirst.ok &&
+      unknownAuthFirst.status === 401 &&
+      unknownAuthFirst.code === "host_unauthorized" &&
+      !unknownAuthSecond.ok &&
+      unknownAuthSecond.status === 401 &&
+      unknownAuthSecond.code === "host_unauthorized" &&
+      hostRowSessions(unknownAuthSecond).length === 0,
+    {
+      first: summary(unknownAuthFirst),
+      second: summary(unknownAuthSecond),
+      secondHostReads: hostRowSessions(unknownAuthSecond),
+    },
+  );
+  const registeredAfterUnknown = await call(OBJECT, {
+    op: "register",
+    hostId: "h-never-existed",
+    name: "h-never-existed",
+  });
+  const issuedToken = registeredAfterUnknown.machineToken ?? "";
+  const authAfterRegister = await call(OBJECT, {
+    op: "host",
+    hostId: "h-never-existed",
+    token: issuedToken,
+  });
+  const ticketAfterRegister = await call(OBJECT, {
+    op: "host-ticket",
+    hostId: "h-never-existed",
+    token: issuedToken,
+  });
+  check(
+    "object source: registering a host after an unknown-host lookup succeeds on its first authentication with the newly issued token",
+    registeredAfterUnknown.ok &&
+      issuedToken.length > 0 &&
+      authAfterRegister.ok &&
+      hostRowSessions(authAfterRegister).length === 0 &&
+      ticketAfterRegister.ok &&
+      hostRowSessions(ticketAfterRegister).length === 0,
+    {
+      register: summary(registeredAfterUnknown),
+      hasToken: issuedToken.length > 0,
+      auth: summary(authAfterRegister),
+      authHostReads: hostRowSessions(authAfterRegister),
+      ticket: summary(ticketAfterRegister),
+      ticketHostReads: hostRowSessions(ticketAfterRegister),
+    },
   );
   const ABSENCE: ProbeOptions = { ...OBJECT, absenceCache: "on" };
   const firstAbsent = await peer(ABSENCE, "h-absent-again");

@@ -2013,6 +2013,7 @@ export const IPC_ENDPOINTS = {
     restoreDefault: request<undefined, void>()("local-servers:restore-default"),
     discardDefault: request<undefined, void>()("local-servers:discard-default"),
     create: request<string, ServerSummary>()("local-servers:create"),
+    publish: request<string, void>()("local-servers:publish"),
     restart: request<string, void>()("local-servers:restart"),
     delete: request<string, void>()("local-servers:delete"),
   },

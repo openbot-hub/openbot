@@ -335,6 +335,9 @@ On a slots home, roll back with a handoff: tag `openbot-remote-api:before-<tag>`
 again, and recreate the reporter. This works only when the
 `before-<tag>` image has the handoff (this change or later). For an older image, a rollback is a cold
 restart: stop the running slot, then start `remote-api` with the old image.
+After a rollback from a release that writes hashed `h:` webhook route floors to an older release,
+the older code ignores `h:` floors and a revoked webhook or Cloud MCP route can be held again, so
+check or re-revoke those routes after the rollback.
 
 ## 6. Move a home to the slots
 

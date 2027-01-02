@@ -19,6 +19,8 @@ import { useChannelTurns, useTurnStepLinesOf } from "@/features/workspace/compon
 import {
   useApprovalRequests,
   useBrowserRequests,
+  useClearPromptSuggestion,
+  usePromptSuggestion,
   useThreadWaits,
 } from "@/features/workspace/components/use-live-workspace";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -43,6 +45,7 @@ import {
 } from "../model/channel-task-actions";
 import { firstUnreadChannelMessageId } from "../model/channel-unread";
 
+const NO_THREAD_IDS: readonly string[] = [];
 const MESSAGE_SEARCH_PAGES = 40;
 const MESSAGE_SEARCH_WAIT_MS = 5_000;
 
@@ -320,6 +323,9 @@ function ChannelChat({
     liveQuestions,
   ]);
   const activities = useMemo(() => (online ? memberWork : []), [online, memberWork]);
+  const suggestionMessages = useMemo(() => shownEntries.map((entry) => entry.message), [shownEntries]);
+  const suggestedPrompt = usePromptSuggestion(serverId, threadIds ?? NO_THREAD_IDS, suggestionMessages);
+  const clearPromptSuggestion = useClearPromptSuggestion(serverId, threadIds ?? NO_THREAD_IDS);
   const channelWaits = useChannelWaits(serverId, channelId);
   const waitSummaryLabel = useChannelWaitSummary(channelWaits);
   const statusNotes = useMemo(
@@ -599,6 +605,8 @@ function ChannelChat({
       channelTurnSummaries={turnSummaries}
       onLeave={leaveChat}
       onPullPastEnd={pullOn ? openInfo : null}
+      promptSuggestion={draft || archived || memberWork.length > 0 ? null : suggestedPrompt}
+      onPromptSuggestionUsed={clearPromptSuggestion}
     />
   );
 }

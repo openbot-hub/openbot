@@ -3,59 +3,6 @@
   --chart-treemap-base: var(--chart-surface, var(--openbot-bg-canvas));
 }
 
-.openbot-chart-treemap-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-3);
-  height: 32px;
-  padding-bottom: var(--openbot-space-2);
-  color: var(--chart-label);
-  font-size: 12px;
-}
-
-.openbot-chart-treemap-path,
-.openbot-chart-treemap-total {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.openbot-chart-treemap-path .ui-button {
-  position: relative;
-  margin-inline-start: calc(var(--openbot-space-2) * -1);
-  font-size: 12px;
-}
-
-.openbot-chart-treemap-path .ui-button::after {
-  position: absolute;
-  inset: -8px;
-  content: "";
-}
-
-.openbot-chart-treemap-place {
-  overflow: hidden;
-  color: var(--chart-foreground);
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.openbot-chart-treemap-total {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.openbot-chart-treemap-total strong {
-  color: var(--chart-foreground);
-  font-weight: 600;
-}
-
-.openbot-chart-treemap-share {
-  padding-inline-end: var(--openbot-space-1);
-}
-
 .openbot-chart-treemap-plot {
   direction: ltr;
   user-select: none;

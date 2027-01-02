@@ -1,0 +1,52 @@
+.openbot-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  height: 32px;
+  padding-bottom: var(--openbot-space-2);
+  color: var(--chart-label);
+  font-size: 12px;
+}
+
+.openbot-chart-head-path,
+.openbot-chart-head-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.openbot-chart-head-path .ui-button {
+  position: relative;
+  margin-inline-start: calc(var(--openbot-space-2) * -1);
+  font-size: 12px;
+}
+
+.openbot-chart-head-path .ui-button::after {
+  position: absolute;
+  inset: -8px;
+  content: "";
+}
+
+.openbot-chart-head-place {
+  overflow: hidden;
+  color: var(--chart-foreground);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.openbot-chart-head-total {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.openbot-chart-head-total strong {
+  color: var(--chart-foreground);
+  font-weight: 600;
+}
+
+.openbot-chart-head-share {
+  padding-inline-end: var(--openbot-space-1);
+}

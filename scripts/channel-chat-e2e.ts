@@ -69,7 +69,7 @@ async function sendTo(agentName: string, text: string): Promise<void> {
 async function leaveChannel(agentName: string): Promise<void> {
   await page
     .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${RegExp.escape(agentName)},`) })
+    .getByRole("button", { name: new RegExp(`^${RegExp.escape(agentName)}[,.]`) })
     .first()
     .click();
   await header().waitFor({ state: "detached", timeout: UI_WAIT_MS });

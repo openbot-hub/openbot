@@ -70,13 +70,13 @@
 
 .virtual-chat-row[data-next-grouped="agent"]
   > .message-entry-agent.message-entry-actions-beside
-  .message-shell:not(:has(> .agent-steps-panel)) {
+  .message-shell:not(:has(> .agent-steps-panel, .task-card)) {
   flex-wrap: nowrap;
 }
 
 .virtual-chat-row[data-next-grouped="agent"]
   > .message-entry-agent.message-entry-actions-beside
-  .message-shell:not(:has(> .agent-steps-panel))
+  .message-shell:not(:has(> .agent-steps-panel, .task-card))
   > .ui-bubble {
   min-width: 0;
 }

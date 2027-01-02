@@ -503,6 +503,21 @@ export function isChannelHistoryScope(value: unknown): value is ChannelHistorySc
   );
 }
 
+export const CHANNEL_REPLY_ID_PREFIX = "channel-reply-";
+export const CHANNEL_QUESTION_ID_PREFIX = `${CHANNEL_REPLY_ID_PREFIX}question-`;
+
+export function isChannelReplyTask(task: ChannelTask): boolean {
+  return (
+    task.parentTaskId !== null &&
+    task.requestMessageId.startsWith(CHANNEL_REPLY_ID_PREFIX) &&
+    task.sourceMessageIds[0] === task.requestMessageId
+  );
+}
+
+export function isChannelQuestionTask(task: ChannelTask): boolean {
+  return isChannelReplyTask(task) && task.requestMessageId.startsWith(CHANNEL_QUESTION_ID_PREFIX);
+}
+
 function finishedChannelTask(task: ChannelTask): boolean {
   return task.state === "completed" || task.state === "cancelled";
 }
@@ -558,6 +573,43 @@ export function withoutReplacedChannelTasks(tasks: readonly ChannelTask[]): Chan
       if (dependency && replaced.delete(id)) needed.push(dependency);
     }
   return tasks.filter((task) => !replaced.has(task.id));
+}
+
+export const CHANNEL_OWNER_PAUSE_KEYS = [
+  "error.backend.channelAssigneeReassign",
+  "error.backend.channelTaskUnconfirmed",
+] as const;
+
+export function channelStopsForOwner(
+  tasks: readonly ChannelTask[],
+  ownerPauses: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const working = new Set<string>();
+  for (const task of tasks) {
+    if (task.parentTaskId === null) continue;
+    const isStarting = task.state === "queued" && task.dependencies.every((id) => byId.get(id)?.state === "completed");
+    if (task.state === "running" || task.state === "waiting" || isStarting) working.add(task.parentTaskId);
+  }
+  const parentOf = (task: ChannelTask) => (task.parentTaskId === null ? undefined : byId.get(task.parentTaskId));
+  const isOpen = (task: ChannelTask | undefined) =>
+    task?.state === "queued" || task?.state === "running" || task?.state === "waiting";
+  const ownerDecides = (task: ChannelTask): boolean => {
+    const parent = parentOf(task);
+    if (!parent || isChannelReplyTask(task)) return false;
+    if (task.state !== "failed" && !(task.state === "paused" && ownerPauses.has(task.error ?? ""))) return false;
+    if (!isOpen(parent)) return ownerDecides(parent);
+    return parent.state !== "waiting" || parent.retry?.at != null || working.has(parent.id);
+  };
+  const handled = new Set<string>();
+  for (const task of tasks) {
+    if (isChannelReplyTask(task)) {
+      if (task.state === "failed" && (isOpen(parentOf(task)) || isChannelQuestionTask(task))) handled.add(task.id);
+      continue;
+    }
+    if (ownerDecides(task)) handled.add(task.id);
+  }
+  return handled;
 }
 
 export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {

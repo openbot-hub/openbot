@@ -396,7 +396,7 @@ async function main(): Promise<void> {
       });
     }
 
-    for (const id of ["gap", "target", "bar-profit-loss", "treemap"]) {
+    for (const id of ["gap", "target", "bar-profit-loss", "treemap", "sunburst", "violin", "live", "map", "globe"]) {
       await check(`${id} shows its marks and values`, async () => {
         const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === id);
         assert.ok(card && card.body.kind === "chart");
@@ -432,6 +432,70 @@ async function main(): Promise<void> {
             assert.match(await tooltip.innerText(), /Engineering/u);
             await page.keyboard.press("Escape");
             await page.getByText("$586,100").waitFor();
+          } else if (id === "sunburst") {
+            const center = (text: string) =>
+              page.locator(".openbot-chart-radial-center-value .rolling-number-text").filter({ hasText: text });
+            await center("$196K").waitFor({ state: "attached" });
+            await plot.press("Home");
+            await plot.press("Enter");
+            await center("$120K").waitFor({ state: "attached" });
+            await page.getByRole("button", { name: "All", exact: true }).click();
+            await center("$196K").waitFor({ state: "attached" });
+          } else if (id === "violin") {
+            await page.locator(".openbot-chart-violin-group").first().waitFor();
+            assert.equal(await page.locator(".openbot-chart-violin-group").count(), 3);
+            await plot.press("Home");
+            const frankfurt = await tooltip.innerText();
+            assert.match(frankfurt, /Frankfurt/u);
+            assert.match(frankfurt, /Median/u);
+            assert.match(frankfurt, /60/u);
+          } else if (id === "live") {
+            await page.locator(".openbot-chart-live-pulse").waitFor();
+            await plot.press("End");
+            assert.match(await tooltip.innerText(), /10:29/u);
+          } else if (id === "map" || id === "globe") {
+            const view = (name: string) => page.getByRole("button", { name, exact: true });
+            const germany = page.locator('path[data-country="DE"]');
+            await germany.waitFor();
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /United States[\s\S]*48,200[\s\S]*1 \/ 12/u);
+            await plot.press("ArrowRight");
+            assert.match(await tooltip.innerText(), /Germany[\s\S]*21,400/u);
+            assert.equal(await page.locator('circle[data-country="SG"]').count(), id === "map" ? 1 : 0);
+            if (id === "globe") {
+              await plot.press("End");
+              assert.match(await tooltip.innerText(), /Singapore/u);
+              const singapore = page.locator('circle[data-country="SG"]');
+              assert.equal(await singapore.count(), 1, "A key must turn the globe to the country that it selects");
+              const middle = Number(await plot.locator("svg").first().getAttribute("width")) / 2;
+              assert.ok(Math.abs(Number(await singapore.getAttribute("cx")) - middle) < 1);
+            }
+            await view(id === "map" ? "Globe" : "World").click();
+            await page.locator(".openbot-chart-world-plot.is-globe").waitFor({
+              state: id === "map" ? "visible" : "hidden",
+            });
+            await germany.waitFor();
+            if (id === "map") {
+              const australia = page.locator('path[data-country="AU"]');
+              assert.equal(await australia.getAttribute("d"), "");
+              const radius = Number(await page.locator("circle.openbot-chart-world-sea").last().getAttribute("r"));
+              const box = await plot.boundingBox();
+              assert.ok(box && radius > 0);
+              const from = box.x + box.width / 2 - (radius * Math.PI) / 2;
+              await page.mouse.move(from, box.y + box.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(from + radius * Math.PI, box.y + box.height / 2, { steps: 8 });
+              await page.mouse.up();
+              assert.notEqual(await australia.getAttribute("d"), "");
+              const svg = plot.locator("svg").first();
+              const width = Number(await svg.getAttribute("width"));
+              await page.setViewportSize({ width: WIDE_CARD_WIDTH - 40, height: PHONE_HEIGHT });
+              await plot.locator(`svg[width="${width - 40}"]`).waitFor();
+              await page.evaluate(
+                () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+              );
+              assert.notEqual(await australia.getAttribute("d"), "", "A new size must not turn the globe back");
+            }
           } else if (id === "gap") {
             await plot.press("Home");
             assert.match(await tooltip.innerText(), /3,000/u);
@@ -797,6 +861,44 @@ async function main(): Promise<void> {
       await page.close();
       assert.deepEqual({ all, kept }, { all: 6, kept: 3 });
       return { all, kept };
+    });
+
+    await check("a violin with no samples in the chosen month does not show", async () => {
+      const page = await browser.newPage({
+        viewport: { width: WIDE_CARD_WIDTH, height: PHONE_HEIGHT },
+        reducedMotion: "reduce",
+      });
+      await openDocument(page, document);
+      const days = (month: string, cells: (day: number) => string) =>
+        Array.from({ length: 6 }, (_, index) => `${month}-0${index + 1},${cells(index)}`);
+      const source = [
+        "type: line",
+        "variant: violin",
+        "Day,Oslo,Madrid,Tokyo",
+        ...days("2026-11", (day) => `${40 + day},${60 + day},${80 + day}`),
+        ...days("2026-12", (day) => `,${62 + day},${84 + day}`),
+      ].join("\n");
+      const input = { source, title: "Response time", height: CHART_HEIGHT, scheme: "dark" as const };
+      const groups = page.locator(".openbot-chart-violin-group");
+      const colors = () =>
+        page
+          .locator(".openbot-chart-violin-body")
+          .evaluateAll((bodies) => bodies.map((body) => body.getAttribute("fill")));
+      await showChart(page, input);
+      await waitForMessage(page, "shown");
+      await groups.nth(2).waitFor();
+      const all = await colors();
+      await showChart(page, {
+        ...input,
+        filters: [{ id: "month", key: "month", label: "Month", kind: "month", value: "2026-12" }],
+      });
+      await groups.nth(2).waitFor({ state: "detached", timeout: WAIT_MS });
+      assert.equal(await groups.count(), 2);
+      assert.deepEqual(await colors(), all.slice(1));
+      assert.doesNotMatch(await page.locator(".openbot-chart-plot").innerHTML(), /NaN/u);
+      await page.locator(".openbot-chart-plot").press("Home");
+      assert.match(await page.locator(VISIBLE_TOOLTIP).innerText(), /Madrid/u);
+      await page.close();
     });
 
     await check("a line chart selects a range only while the mouse button is down", async () => {

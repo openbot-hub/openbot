@@ -249,8 +249,8 @@ const PENDING_SUMMARY = "SELECT count(*) AS count, min(queued_at) AS oldest_queu
 
 const PENDING_IDS = "SELECT session_id FROM truth_outbox";
 
-const FLUSHED_ROWS = `DELETE FROM truth_outbox WHERE (session_id, version) IN (
-  SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
+const FLUSHED_ROWS = `DELETE FROM truth_outbox WHERE (session_id, version, ended_at IS NULL) IN (
+  SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?)
 )`;
 
 const FLUSHED_AT = "SELECT flushed_at FROM truth_flush WHERE slot = 1";
@@ -528,7 +528,10 @@ export class HostTruthTables {
       }
       this.#sql.exec(STORE_FLUSHED_AT, startedAt);
       if (rows.length > 0 && this.#outboxSchema) {
-        this.#sql.exec(FLUSHED_ROWS, JSON.stringify(rows.map((row) => [row.session_id, row.version])));
+        this.#sql.exec(
+          FLUSHED_ROWS,
+          JSON.stringify(rows.map((row) => [row.session_id, row.version, row.ended_at === null ? 1 : 0])),
+        );
       }
     });
     this.#flushedAt = Math.max(this.#flushedAt ?? startedAt, startedAt);
@@ -587,6 +590,7 @@ export class HostTruthTables {
   }
 
   read(): HostTruthAnswer {
+    if (!this.#schema && this.#primaryHasNoHost && this.#staleAt() === null) return { state: "deleted" };
     const host = this.#host();
     if (!host) return { state: "unsynced" };
     if (this.#staleAt() !== null) return { state: "stale" };

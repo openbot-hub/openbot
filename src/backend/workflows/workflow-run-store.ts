@@ -540,12 +540,12 @@ export class WorkflowRunStore {
     });
   }
 
-  recordUsedSettings(stepId: string, used: WorkflowFields): void {
+  recordUsedSettings(stepId: string, used: WorkflowFields, now = new Date()): void {
     const step = this.step(stepId);
     if (!step?.settings) return;
     this.#database.connection
-      .prepare("UPDATE workflow_steps SET settings_json = ? WHERE step_id = ?")
-      .run(namedSettingsJson({ ...step.settings, ...used }, step.name), stepId);
+      .prepare("UPDATE workflow_steps SET settings_json = ?, updated_at = ? WHERE step_id = ?")
+      .run(namedSettingsJson({ ...step.settings, ...used }, step.name), now.toISOString(), stepId);
   }
 
   attachDelivery(stepId: string, deliveryId: string, now = new Date()): void {
