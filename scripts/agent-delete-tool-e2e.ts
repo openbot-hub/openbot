@@ -33,14 +33,28 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
+Bun.plugin({
+  name: "changed-file-calls",
+  setup(build) {
+    build.onLoad({ filter: /\/fs-without-asar-archives\.ts$/u }, () => ({
+      contents: `import fs from "node:fs";
+import fsPromises from "node:fs/promises";
+export const fsWithoutAsarArchives = fs;
+export const fsPromisesWithoutAsarArchives = fsPromises;`,
+      loader: "ts",
+    }));
+  },
+});
+
 const removeFiles = fsPromises.rm;
 let refusedFolderId: string | null = null;
 let refusedRemovals = 0;
+let refusalCode = "EPERM";
 fsPromises.rm = async (path, options) => {
   if (refusedFolderId === null || !String(path).endsWith(join("Agents", refusedFolderId)))
     return removeFiles(path, options);
   refusedRemovals += 1;
-  throw Object.assign(new Error("EPERM: operation not permitted, unlink"), { code: "EPERM" });
+  throw Object.assign(new Error(`${refusalCode}: the file stays`), { code: refusalCode });
 };
 
 const changeMode = fsPromises.chmod;
@@ -658,31 +672,71 @@ try {
   );
   await Effect.runPromise(apiKeys.syncVault(store.agentIds()));
   assert.ok(existsSync(foreignKey));
-  const foreignResult = await deleteFromChat("delete an agent with a folder of another user", foreign.id);
+  const removalSaved = (agentId: string) => existsSync(join(removals, `${agentId}.json`));
+  chmodSync(removals, 0o500);
+  const keptResult = await deleteFromChat("delete an agent when its folder cannot be saved for later", foreign.id);
+  chmodSync(removals, 0o700);
   pass(
-    "A folder of another user keeps the agent, and the result says that some files may be gone",
-    foreignResult.row?.ok === false &&
-      foreignResult.row.error === sourceText("error.agent.deleteFolderPartlyRefused") &&
-      exists(foreign.id) &&
-      existsSync(join(foreignFolder, "result.txt")) &&
-      ownedFolders.every((folder) => !existsSync(folder) || (statSync(folder).mode & 0o700) === 0o700),
-    foreignResult.text,
+    "An agent stays when OpenBot can neither remove its folder nor save it for later",
+    keptResult.row?.ok === false &&
+      keptResult.row.error === sourceText("error.agent.deleteFolderPartlyRefused") &&
+      exists(foreign.id),
+    keptResult.text,
   );
   pass(
     "An agent that stays after a failed delete keeps the key file that the user chose for it",
     existsSync(foreignKey),
   );
+  const foreignResult = await deleteFromChat("delete an agent with a folder of another user", foreign.id);
+  pass(
+    "An agent with a folder of another user goes away, and only that folder stays",
+    foreignResult.row?.ok === true &&
+      foreignResult.row.folderLeft === true &&
+      !exists(foreign.id) &&
+      !existsSync(dirname(foreignKey)) &&
+      existsSync(join(foreignFolder, "result.txt")) &&
+      ownedFolders.every((folder) => !existsSync(folder) || (statSync(folder).mode & 0o700) === 0o700),
+    foreignResult.text,
+  );
+  await waitFor("the notice about the folder of another user", () => folderNotices.length > 0);
   chmodSync(foreignFolder, 0o700);
   foreignFolder = null;
-  const freedResult = await deleteFromChat("delete the agent again", foreign.id);
+  await waitFor("the folder of the other user to go", () => !removalSaved(foreign.id));
   pass(
-    "The agent goes away after the folder of the other user is free",
-    freedResult.row?.ok === true &&
-      !exists(foreign.id) &&
-      !existsSync(agentFolder(foreign.id)) &&
-      !existsSync(dirname(foreignKey)),
-    freedResult.text,
+    "OpenBot removes the folder by itself after it is free, and shows one notice that names no system",
+    !existsSync(agentFolder(foreign.id)) &&
+      folderNotices.length === 1 &&
+      folderNotices[0] === sourceText("error.agent.deletedFilesRefused"),
+    JSON.stringify(folderNotices),
   );
+
+  for (const [code, name, tries, notice] of [
+    ["ENOTDIR", "Sticky Folder", 1, "error.agent.deletedFilesRefused"],
+    ["EBUSY", "Mounted Drive", 11, "error.agent.deletedFolderInUse"],
+  ] as const) {
+    folderNotices.length = 0;
+    refusedRemovals = 0;
+    refusalCode = code;
+    const stuck = await profile(name);
+    refusedFolderId = stuck.id;
+    await runCauseEffect(agents.deleteAgent(stuck.id));
+    pass(
+      `On Linux, an agent goes away also when its folder stays with ${code}`,
+      !exists(stuck.id) && removalSaved(stuck.id) && refusedRemovals === tries,
+      `${refusedRemovals} tries`,
+    );
+    await waitFor(`the notice about ${code}`, () => folderNotices.length > 0, 40_000);
+    refusedFolderId = null;
+    await waitFor(`the folder with ${code} to go`, () => !removalSaved(stuck.id));
+    pass(
+      `The folder with ${code} goes later, with one notice that gives the cause`,
+      !existsSync(agentFolder(stuck.id)) && folderNotices.length === 1 && folderNotices[0] === sourceText(notice),
+      JSON.stringify(folderNotices),
+    );
+  }
+  folderNotices.length = 0;
+  refusedRemovals = 0;
+  refusalCode = "EPERM";
 
   const refused = await profile("Refused Folder");
   const refusedFolder = join(agentFolder(refused.id), "tmp");
@@ -704,9 +758,9 @@ try {
     );
     await waitFor("the notice about the refused files", () => folderNotices.length > 0);
     pass(
-      "One notice says that Windows refused to remove the files, and the removal stays saved",
+      "One notice says that the computer refused to remove the files, and the removal stays saved",
       folderNotices.length === 1 &&
-        folderNotices[0] === sourceText("error.agent.deletedFolderRefused") &&
+        folderNotices[0] === sourceText("error.agent.deletedFilesRefused") &&
         existsSync(join(removals, `${refused.id}.json`)),
       JSON.stringify(folderNotices),
     );

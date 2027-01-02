@@ -199,6 +199,10 @@ export const messages = defineMessages("error.agent", {
     "Another program still uses the folder of a deleted agent. Close that program, and OpenBot removes the folder by itself.",
   "error.agent.deletedFolderRefused":
     "Windows refused to remove some files of a deleted agent. Close programs that the agent started, or restart its computer, and OpenBot removes the files by itself. If files stay in OpenBot's Agents folder, ask the administrator to remove them.",
+  "error.agent.deletedFolderInUse":
+    "Something still uses the folder of a deleted agent. Close programs that the agent started, and disconnect any drive that is connected inside that folder. Then OpenBot removes the folder by itself.",
+  "error.agent.deletedFilesRefused":
+    "The computer refused to remove some files of a deleted agent. Close programs that the agent started, or restart its computer, and OpenBot removes the files by itself. If files stay in OpenBot's Agents folder, ask the administrator to remove them.",
   "error.agent.deleteWhenFolderFree":
     "Other work in OpenBot still uses this agent's folder. OpenBot deletes this agent when that work ends. If OpenBot closes or restarts before then, delete this agent again.",
   "error.agent.duplicationBusy": "This agent is already being duplicated.",

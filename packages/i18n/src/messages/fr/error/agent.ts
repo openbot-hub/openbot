@@ -217,6 +217,10 @@ export const messages = {
     "Un autre programme utilise encore le dossier d’un agent supprimé. Fermez ce programme et OpenBot supprimera le dossier automatiquement.",
   "error.agent.deletedFolderRefused":
     "Windows a refusé de supprimer certains fichiers d’un agent supprimé. Fermez les programmes lancés par l’agent ou redémarrez son ordinateur, et OpenBot supprimera les fichiers. S’il en reste dans le dossier Agents d’OpenBot, demandez à l’administrateur de les supprimer.",
+  "error.agent.deletedFolderInUse":
+    "Le dossier d’un agent supprimé est encore utilisé. Fermez les programmes lancés par l’agent et déconnectez tout lecteur connecté dans ce dossier. OpenBot supprimera ensuite le dossier automatiquement.",
+  "error.agent.deletedFilesRefused":
+    "Le système a refusé de supprimer certains fichiers d’un agent supprimé. Fermez les programmes lancés par l’agent ou redémarrez son ordinateur, et OpenBot supprimera les fichiers. S’il en reste dans le dossier Agents d’OpenBot, demandez à l’administrateur de les supprimer.",
   "error.agent.deleteWhenFolderFree":
     "Un autre travail dans OpenBot utilise encore le dossier de cet agent. OpenBot supprime cet agent quand ce travail se termine. Si OpenBot se ferme ou redémarre avant, supprimez à nouveau cet agent.",
   "error.agent.duplicationBusy": "Cet agent est déjà en cours de duplication.",

@@ -4182,7 +4182,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               this.#store.get(agentId)?.workspacePath ?? null,
             );
           }),
-        folderProviders: (agentId) => this.#folderProviders(agentId),
+        folderProviders: (agentId) => (process.platform === "win32" ? this.#folderProviders(agentId) : []),
         currentClient: (provider) => this.#providers.currentClient(provider),
         chatClient: (agentId, provider) => {
           const agent = this.#placedAgent(agentId, null);
@@ -10646,7 +10646,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "agent_folder_held",
       new Error(
         sourceText(
-          isFolderAccessRefused(second.failure) ? "error.agent.deletedFolderRefused" : "error.agent.deletedFolderHeld",
+          isFolderAccessRefused(second.failure) ? "error.agent.deletedFilesRefused" : "error.agent.deletedFolderInUse",
         ),
       ),
     );

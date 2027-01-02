@@ -206,6 +206,10 @@ export const messages = {
     "Složku smazaného agenta stále používá jiný program. Zavřete jej a OpenBot složku sám odstraní.",
   "error.agent.deletedFolderRefused":
     "Systém Windows odmítl odstranit některé soubory smazaného agenta. Zavřete programy spuštěné agentem nebo restartujte počítač a OpenBot soubory sám odstraní. Pokud soubory ve složce Agents aplikace OpenBot zůstanou, požádejte o jejich odstranění správce.",
+  "error.agent.deletedFolderInUse":
+    "Složku smazaného agenta stále něco používá. Zavřete programy spuštěné agentem a odpojte případný disk připojený uvnitř této složky. OpenBot pak složku sám odstraní.",
+  "error.agent.deletedFilesRefused":
+    "Počítač odmítl odstranit některé soubory smazaného agenta. Zavřete programy spuštěné agentem nebo restartujte počítač a OpenBot soubory sám odstraní. Pokud soubory ve složce Agents aplikace OpenBot zůstanou, požádejte o jejich odstranění správce.",
   "error.agent.deleteWhenFolderFree":
     "Složku tohoto agenta stále používá jiná práce v aplikaci OpenBot. OpenBot tohoto agenta smaže, jakmile ta práce skončí. Pokud se OpenBot mezitím zavře nebo restartuje, smažte agenta znovu.",
   "error.agent.duplicationBusy": "Tento agent se již duplikuje.",

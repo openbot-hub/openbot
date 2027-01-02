@@ -3920,17 +3920,21 @@ agent as deleted; the next start removes the places of agents that are gone. `sc
 checks these rules.
 On Linux and macOS, a read-only folder stops `rm` with `EACCES` while its other removals still run.
 `AgentStore` then gives the owner access to each folder that is left and runs `rm` one more time. It
-skips a folder that is already gone or that it cannot change (#43636). When the computer still refuses
-some files, the agent stays in the list and the error says that other files may already be gone.
+skips a folder that is already gone or that it cannot change (#43636).
 On Windows, a program that uses the agent's folder keeps the folder from removal, for example the
 provider process that this agent shares with others. Windows can also refuse access to a file in the
 folder (`EPERM`, `EACCES`) or keep a folder from removal because it is not empty yet (`ENOTEMPTY`, #42014).
+On Linux and macOS, files of another user, a drive that is mounted in the folder (`EBUSY`) or a program that still
+writes there (`ENOTEMPTY`) do the same (#47657). Node reports `ENOTDIR` for a file of another user in a sticky
+folder, so `AgentRemoval` reads `ENOTDIR` as a refusal.
 In each of these cases `AgentRemoval` removes the agent and its record at once, and `LeftAgentFolders`
 saves the folder that is left in `agent-folder-removals/` in the user data folder (#40165). After each idle check of the providers, also after a restart,
-`AgentService` tries to remove these folders again. It waits while work uses a provider process that
-can hold the folder. When a different program holds the folder, or Windows still refuses access, it shows
+`AgentService` tries to remove these folders again. On Windows, it waits while work uses a provider process that
+can hold the folder. When something else holds the folder, or the computer still refuses access, it shows
 one `agent_folder_held` error with the text for that cause and goes on. It never removes the folder of an
-agent that is in the list again. The `delete_agent` result marks such an agent with `folderLeft: true`.
+agent that is in the list again. The agent stays in the list only when the folder cannot be saved for later or
+its record cannot be removed. The `delete_agent` result marks a deleted agent whose folder is left with
+`folderLeft: true`.
 `AgentStore` tries a held folder 11 times in about 8 seconds, each time as a whole. It does not use the
 retries of `rm`, because they multiply at each folder level: one locked file took 100 seconds, and 18
 minutes one folder deeper. A later removal holds the lock for new agents only during a try, and a new idle
