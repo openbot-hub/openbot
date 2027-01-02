@@ -2941,7 +2941,7 @@ export class OpenBotToolRouter {
     const counted = failed.count > 0 && (reported !== null || !isOneOf(BUG_REPORT_FREQUENCIES, args.frequency));
     const occurrences = counted ? Math.max(reported ?? 0, failed.count) : reported;
     const severity = isOneOf(BUG_REPORT_SEVERITIES, args.severity) ? args.severity : null;
-    const blocked = args.found_by === "agent" && failed.count >= 2 && failed.always;
+    const blocked = args.found_by === "agent" && failed.blocked;
     const bug = {
       title,
       description: text(args.text),
@@ -3000,14 +3000,7 @@ export class OpenBotToolRouter {
       foundBy: args.found_by === "agent" ? "agent" : "user",
       recentErrors: idea
         ? ""
-        : this.#recentErrors(
-            senderAgentId,
-            params.threadId,
-            params.turnId,
-            title,
-            bug.area,
-            named && !operations.length ? [named] : operations,
-          ),
+        : this.#recentErrors(senderAgentId, params.threadId, params.turnId, title, bug.area, operations),
       sameAs,
     });
     if (!feedback) return openBotToolFailure("title and text must not be empty.");
@@ -3251,14 +3244,16 @@ export class OpenBotToolRouter {
     return open.size === 1 ? [...open] : [];
   }
 
-  #turnFailures(threadId: string, turnId: string, tools: readonly string[]): { count: number; always: boolean } {
-    const failures = (this.#toolFailures.get(threadId) ?? []).filter(
-      (failure) => failure.turn === turnId && tools.includes(failure.tool),
-    );
+  #turnFailures(threadId: string, turnId: string, tools: readonly string[]): { count: number; blocked: boolean } {
+    const counts = new Map<string, number>();
+    for (const failure of this.#toolFailures.get(threadId) ?? [])
+      if (failure.turn === turnId && tools.includes(failure.tool))
+        counts.set(failure.tool, (counts.get(failure.tool) ?? 0) + failure.count);
     const successes = this.#turnSuccesses.get(threadId);
+    const worked = (tool: string) => successes?.turn === turnId && successes.tools.has(tool);
     return {
-      count: failures.reduce((sum, failure) => sum + failure.count, 0),
-      always: !(successes?.turn === turnId && tools.some((tool) => successes.tools.has(tool))),
+      count: Math.max(0, ...counts.values()),
+      blocked: [...counts].some(([tool, count]) => count >= 2 && !worked(tool)),
     };
   }
 

@@ -40,7 +40,8 @@ a bug report:
   title, the text or the details. For a report with `found_by: "agent"` that names no tool, for the one tool that failed in this
   turn with no later success. With two or more such tools, the app does not choose.
 - **Number of occurrences:** the failures in this turn, when the agent gave no count, no frequency, or a smaller count.
-- **Severity:** for a report with `found_by: "agent"`, "Blocked, with no workaround" when the tool failed two or more
+  With two or more tools, the highest number of one tool.
+- **Severity:** for a report with `found_by: "agent"`, "Blocked, with no workaround" when one tool failed two or more
   times in this turn and never succeeded in it, and the agent gave a lower severity or none.
 
 The card shows all of this before the user approves the report.
