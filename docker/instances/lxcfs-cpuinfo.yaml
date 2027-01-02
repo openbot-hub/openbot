@@ -1,0 +1,4 @@
+services:
+  openbot:
+    volumes:
+      - /var/lib/lxcfs/proc/cpuinfo:/proc/cpuinfo:ro
