@@ -26,6 +26,7 @@ import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../../package
 import { createRemoteApiApp } from "../api/src/app";
 import { AuthEventJournal } from "../api/src/auth-event-journal";
 import { readRemoteApiConfig } from "../api/src/config";
+import { decodeDiscordApiRequest } from "../api/src/discord-api";
 import { SignalEntry } from "../api/src/entry";
 import { IngressForward } from "../api/src/ingress-forward";
 import { IngressQueue, queueRouteKey } from "../api/src/ingress-queue";
@@ -1081,6 +1082,20 @@ await check("Discord and Telegram revocations synchronously block calls, callbac
   } finally {
     tgServer.stop(true);
   }
+});
+
+await check("Discord react rejects dot segments and URI-special emoji values", () => {
+  const base = {
+    op: "react",
+    guildId: "111111111111111111",
+    channelId: "222222222222222222",
+    messageId: "333333333333333333",
+    on: true,
+  };
+  for (const bad of [".", "..", "a/b", "a\\b", "a?b", "a#b", "a%2Fb", "a\nb"])
+    assert.equal(decodeDiscordApiRequest({ ...base, emoji: bad }), null);
+  assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "👍" }), null);
+  assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "openbot_wave:123456789012345678" }), null);
 });
 
 signal.close();
