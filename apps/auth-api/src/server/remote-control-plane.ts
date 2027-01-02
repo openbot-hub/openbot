@@ -3315,12 +3315,19 @@ export class RemoteControlPlane {
         dependencies.hosts
           .prepare(
             `SELECT i.invite_id, i.host_id, i.email, i.role, i.expires_at, i.used_at, i.revoked_at,
-                i.max_uses, i.use_count, h.name, h.device_public_key
+                i.max_uses, i.use_count, h.name, h.device_public_key, h.appearance_shape, h.appearance_color
          FROM remote_invites i JOIN remote_hosts h ON h.host_id = i.host_id
          WHERE i.token_hash = ? LIMIT 1`,
           )
           .bind(tokenHash)
-          .first<RemoteInviteRow & { name: string; device_public_key: string | null }>(),
+          .first<
+            RemoteInviteRow & {
+              name: string;
+              device_public_key: string | null;
+              appearance_shape: string | null;
+              appearance_color: string | null;
+            }
+          >(),
       );
       if (!invite || invite.revoked_at || invite.expires_at <= now || (invite.used_at && invite.max_uses !== null)) {
         return yield* new RemoteControlPlaneError(404, "invite_invalid", "The invitation is invalid or expired.");
@@ -3329,6 +3336,7 @@ export class RemoteControlPlane {
         inviteId: invite.invite_id,
         hostId: invite.host_id,
         hostName: invite.name,
+        appearance: storedAppearance(invite.appearance_shape, invite.appearance_color),
         role: invite.role,
         expiresAt: invite.expires_at,
         emailBound: Boolean(invite.email),

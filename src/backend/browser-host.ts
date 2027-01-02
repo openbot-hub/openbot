@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, extname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -27,7 +28,7 @@ import type {
   BrowserVisibilityInput,
 } from "@openbot/contracts/ipc";
 import { isHttpSignInOrigin } from "@openbot/contracts/local-network-host";
-import { decodeURIComponentSafely, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { decodeURIComponentSafely, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { BrowserSignInStorage } from "@openbot/contracts/team-protocol/browser-sign-in-storage-v1";
 import {
   type BrowserSignInCookie,
@@ -41,7 +42,7 @@ import {
   type BrowserViewViewport,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactSecretsKeepingUnscanned, redactText, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
   type AuthenticationResponseDetails,
@@ -179,7 +180,12 @@ import {
   isGlobalSearchShortcut,
   isToggleDevToolsShortcut,
 } from "./browser-shortcuts";
-import { type DeliveredSnapshotPayload, deliverSnapshot, fullSnapshotPayload } from "./browser-snapshot-delivery";
+import {
+  type DeliveredSnapshotPayload,
+  deliverSnapshot,
+  fullSnapshotPayload,
+  MAX_DELIVERED_SNAPSHOT_BYTES,
+} from "./browser-snapshot-delivery";
 import {
   agentBrowserSessionKey,
   type BrowserTabEnvironment,
@@ -261,6 +267,7 @@ import {
   boundedScriptValue,
   cutModelText,
   cutStringValue,
+  splitsSurrogatePair,
 } from "./model-text-limit";
 import { isWebProtocol, websiteMatchesOrigin } from "./password-vault";
 import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
@@ -874,13 +881,37 @@ function otherChatTabsNote(count: number, listsTabsUnderAt: boolean): string {
     : `${unavailable} The user cannot give a tab to this chat. When the user gave the address, open it in this chat now. Otherwise, offer to open the page again in this chat, or to continue in your own chat in OpenBot. A page that you open again starts fresh: unsaved text and an unfinished sign-in stay in the other tab.`;
 }
 
-type ToolTab = Omit<BrowserTab, "loading" | "recording" | "diagnosticErrorCount"> & {
+const TOOL_TAB_URL_MAX_CHARS = 200;
+const TOOL_TABS_MAX_BYTES = 20_000;
+
+type ToolTab = Omit<
+  BrowserTab,
+  "ownerThreadId" | "ownerAgentId" | "loading" | "recording" | "diagnosticErrorCount" | "canGoBack" | "canGoForward"
+> & {
   loading?: true;
   recording?: true;
   diagnosticErrorCount?: number;
+  canGoBack?: true;
+  canGoForward?: true;
+  urlCut?: true;
   chat: string;
   otherChatWorking?: true;
 };
+
+function isDefaultTabEnvironment(environment: NonNullable<BrowserTab["environment"]>): boolean {
+  return environment.viewport.mode === "fill" && environment.colorScheme === "system" && !environment.reducedMotion;
+}
+
+function trimToolTabUrl(url: string): { url: string; cut: boolean } {
+  if (url.length <= TOOL_TAB_URL_MAX_CHARS) return { url, cut: false };
+  const queryStart = url.search(/[?#]/u);
+  if (queryStart > 0 && queryStart <= TOOL_TAB_URL_MAX_CHARS - 2) {
+    const end = queryStart + 1;
+    return { url: `${url.slice(0, splitsSurrogatePair(url, end) ? end - 1 : end)}…`, cut: true };
+  }
+  const end = TOOL_TAB_URL_MAX_CHARS - 1;
+  return { url: `${url.slice(0, splitsSurrogatePair(url, end) ? end - 1 : end)}…`, cut: true };
+}
 
 export interface BrowserAgentChat {
   agentId: string;
@@ -4924,23 +4955,22 @@ export class BrowserHost {
           run.status !== "dialog";
         const heldByUser = wantsFinalSnapshot && this.#userControlTabIds.has(tabId);
         if (heldByUser) result = { ...run, status: "user_control", error: BROWSER_SCRIPT_USER_CONTROL_ERROR };
-        const boundedValue = boundedScriptValue(result.value);
         const returnedSnapshot =
-          latestSnapshot !== undefined &&
-          run.status === "completed" &&
-          boundedValue.valueCut === undefined &&
-          isDynamicRecord(run.value) &&
-          run.value.tabId === tabId &&
-          run.value.revision === latestSnapshot.revision &&
-          Array.isArray(run.value.elements);
+          latestSnapshot !== undefined && result.status === "completed" && isDeepStrictEqual(run.value, latestSnapshot);
+        const boundedValue = returnedSnapshot ? {} : boundedScriptValue(result.value);
         const skipDefaultFinalSnapshot =
           args.finalSnapshot === undefined &&
           run.status === "completed" &&
           boundedValue.valueCut === undefined &&
-          (returnedSnapshot || (run.steps > 0 && !didMutate && run.value !== undefined));
+          !returnedSnapshot &&
+          run.steps > 0 &&
+          !didMutate &&
+          run.value !== undefined;
         let snapshot: BrowserSnapshot | undefined;
         let snapshotError: string | undefined;
-        if (wantsFinalSnapshot && !heldByUser && !skipDefaultFinalSnapshot) {
+        if (returnedSnapshot) {
+          snapshot = latestSnapshot;
+        } else if (wantsFinalSnapshot && !heldByUser && !skipDefaultFinalSnapshot) {
           if (args.finalSnapshot === undefined && run.status === "completed" && latestSnapshot !== undefined) {
             snapshot = latestSnapshot;
           } else {
@@ -4954,19 +4984,50 @@ export class BrowserHost {
             }
           }
         }
+        const valueReturningDefaultSnapshot =
+          args.finalSnapshot === undefined && run.value !== undefined && !returnedSnapshot;
+        const snapshotMaxBytes = valueReturningDefaultSnapshot ? 16 * 1024 : MAX_DELIVERED_SNAPSHOT_BYTES;
+        const elideZeroChangeDiff =
+          valueReturningDefaultSnapshot && result.status === "completed" && boundedValue.valueCut === undefined;
+        let deliveredFinalSnapshot: DeliveredSnapshotPayload | undefined;
+        if (snapshot) {
+          const reader = { threadId: params.threadId, turnId: params.turnId, full: false };
+          const snapshotTab = this.#tabs.get(snapshot.tabId);
+          if (!snapshotTab) {
+            deliveredFinalSnapshot = fullSnapshotPayload(snapshot, snapshotMaxBytes);
+          } else {
+            const { payload, delivered } = deliverSnapshot(
+              snapshot,
+              snapshotTab.delivered,
+              reader,
+              snapshotTab.engine.referenceFloor,
+              (ref) => snapshotTab.engine.isCurrentReference(ref),
+              snapshotMaxBytes,
+            );
+            if (!elideZeroChangeDiff || !isZeroChangeDiff(payload)) {
+              snapshotTab.delivered = delivered;
+              deliveredFinalSnapshot = payload;
+            }
+          }
+        }
         const tab = snapshot || (result.status === "completed" && !snapshotError) ? undefined : this.#tabs.get(tabId);
+        const { value: _omittedValue, ...resultWithoutValue } = result;
+        const scriptPayload = {
+          tabId,
+          ...(returnedSnapshot ? resultWithoutValue : { ...result, ...boundedValue }),
+          ...(result.error === undefined ? {} : { error: redactText(result.error) }),
+          ...(snapshotError === undefined ? {} : { snapshotError }),
+          ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
+          ...(deliveredFinalSnapshot
+            ? { snapshot: deliveredFinalSnapshot }
+            : snapshot
+              ? { revision: snapshot.revision }
+              : {}),
+        };
         const noted = withEvaluationLoadingNote(
           {
-            ...snapshotTextResult(this.#snapshotReader(params), {
-              tabId,
-              ...result,
-              ...boundedValue,
-              ...(result.error === undefined ? {} : { error: redactText(result.error) }),
-              ...(snapshotError === undefined ? {} : { snapshotError }),
-              ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
-              ...(snapshot ? { snapshot } : {}),
-            }),
             success: result.status === "completed",
+            contentItems: [{ type: "inputText", text: JSON.stringify(scriptPayload) }],
           },
           evaluatedWhileLoading,
         );
@@ -5130,6 +5191,7 @@ export class BrowserHost {
   #toolTabs(params: DynamicToolCallParams): {
     tabs: ToolTab[];
     activeTabId: string | null;
+    omittedTabs?: number;
     otherChatTabs?: number;
     note?: string;
   } {
@@ -5141,34 +5203,50 @@ export class BrowserHost {
     );
     const now = Date.now();
     const allTabs = this.listTabs().filter((tab) => !tab.userControl);
-    const tabs = allTabs
-      .filter((tab) => this.#canUseToolTab(params, tab, chatOf))
-      .map((listed): ToolTab => {
-        const { elementNotes: _userNotes, loading, recording, diagnosticErrorCount, ...tab } = listed;
-        const hostTab = this.#tabs.get(tab.id);
-        const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
-        const engine = hostTab?.engine;
-        const scrubbed = engine ? { ...tab, title: engine.scrubText(tab.title), url: engine.scrubText(tab.url) } : tab;
-        const lastChat = hostTab?.lastToolChat ?? dormantTab?.lastToolChat;
-        const turns = hostTab?.activeToolTurns ?? dormantTab?.pendingToolTurns;
-        const working =
-          otherChatTabIds.has(tab.id) ||
-          (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
-          (lastChat !== undefined &&
-            lastChat.threadId !== params.threadId &&
-            now - lastChat.at < OTHER_CHAT_WORKING_MS);
-        return {
-          ...scrubbed,
-          ...(loading ? { loading: true as const } : {}),
-          ...(recording ? { recording: true as const } : {}),
-          ...(diagnosticErrorCount !== undefined && diagnosticErrorCount > 0 ? { diagnosticErrorCount } : {}),
-          chat: this.#tabChat(params, listed, chatOf),
-          ...(working ? { otherChatWorking: true as const } : {}),
-        };
-      });
-    const activeTabId = tabs.some((tab) => tab.id === this.#activeTabId)
+    const visibleTabs = allTabs.filter((tab) => this.#canUseToolTab(params, tab, chatOf));
+    const activeTabId = visibleTabs.some((tab) => tab.id === this.#activeTabId)
       ? this.#activeTabId
-      : (tabs.at(-1)?.id ?? null);
+      : (visibleTabs.at(-1)?.id ?? null);
+    const tabs = visibleTabs.map((listed): ToolTab => {
+      const {
+        elementNotes: _userNotes,
+        ownerThreadId: _ownerThreadId,
+        ownerAgentId: _ownerAgentId,
+        loading,
+        recording,
+        diagnosticErrorCount,
+        canGoBack,
+        canGoForward,
+        environment,
+        ...tab
+      } = listed;
+      const hostTab = this.#tabs.get(tab.id);
+      const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
+      const engine = hostTab?.engine;
+      const scrubbedTitle = engine ? engine.scrubText(tab.title) : redactSecretsKeepingUnscanned(tab.title);
+      const scrubbedUrl = engine ? engine.scrubText(tab.url) : redactSecretsKeepingUnscanned(tab.url);
+      const trimmedUrl = tab.id === activeTabId ? { url: scrubbedUrl, cut: false } : trimToolTabUrl(scrubbedUrl);
+      const lastChat = hostTab?.lastToolChat ?? dormantTab?.lastToolChat;
+      const turns = hostTab?.activeToolTurns ?? dormantTab?.pendingToolTurns;
+      const working =
+        otherChatTabIds.has(tab.id) ||
+        (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
+        (lastChat !== undefined && lastChat.threadId !== params.threadId && now - lastChat.at < OTHER_CHAT_WORKING_MS);
+      return {
+        ...tab,
+        title: scrubbedTitle,
+        url: trimmedUrl.url,
+        ...(trimmedUrl.cut ? { urlCut: true as const } : {}),
+        ...(environment && !isDefaultTabEnvironment(environment) ? { environment } : {}),
+        ...(loading ? { loading: true as const } : {}),
+        ...(recording ? { recording: true as const } : {}),
+        ...(canGoBack ? { canGoBack: true as const } : {}),
+        ...(canGoForward ? { canGoForward: true as const } : {}),
+        ...(diagnosticErrorCount !== undefined && diagnosticErrorCount > 0 ? { diagnosticErrorCount } : {}),
+        chat: this.#tabChat(params, listed, chatOf),
+        ...(working ? { otherChatWorking: true as const } : {}),
+      };
+    });
     const ownerAgentId = params.ownerAgentId ?? null;
     const otherChatTabs =
       ownerAgentId === null
@@ -5181,12 +5259,24 @@ export class BrowserHost {
         : []),
       ...(otherChatTabs === 0 ? [] : [otherChatTabsNote(otherChatTabs, chatOf(params.threadId) !== null)]),
     ];
-    return {
-      tabs,
-      activeTabId,
-      ...(otherChatTabs === 0 ? {} : { otherChatTabs }),
-      ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
+    const build = (list: ToolTab[]) => {
+      const omittedTabs = tabs.length - list.length;
+      return {
+        tabs: list,
+        activeTabId,
+        ...(omittedTabs > 0 ? { omittedTabs } : {}),
+        ...(otherChatTabs === 0 ? {} : { otherChatTabs }),
+        ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
+      };
     };
+    const full = build(tabs);
+    if (Buffer.byteLength(JSON.stringify(full), "utf8") <= TOOL_TABS_MAX_BYTES) return full;
+    const kept = [...tabs];
+    while (kept.length > 1 && Buffer.byteLength(JSON.stringify(build(kept)), "utf8") > TOOL_TABS_MAX_BYTES) {
+      const dropIndex = kept.findIndex((tab) => tab.id !== activeTabId);
+      kept.splice(dropIndex === -1 ? kept.length - 1 : dropIndex, 1);
+    }
+    return build(kept);
   }
 
   #cachedAgentChat(): (threadId: string) => BrowserAgentChat | null {
@@ -8378,6 +8468,31 @@ function snapshotJson(deliver: SnapshotDeliver, value: SnapshotToolPayload): str
   if ("elements" in value) return JSON.stringify(deliver(value));
   if ("snapshot" in value) return JSON.stringify({ ...value, snapshot: deliveredSnapshot(deliver, value.snapshot) });
   return JSON.stringify(value);
+}
+
+function isZeroChangeDiff(payload: DeliveredSnapshotPayload): boolean {
+  if (!("diff" in payload)) return false;
+  const { diff } = payload;
+  return (
+    diff.added === undefined &&
+    diff.changed === undefined &&
+    diff.removed === undefined &&
+    diff.textChanges === undefined &&
+    payload.loading !== true &&
+    payload.text === undefined &&
+    payload.frames === undefined &&
+    payload.title === undefined &&
+    payload.viewport === undefined &&
+    !("focus" in payload) &&
+    payload.diagnostics === undefined &&
+    payload.actions === undefined &&
+    payload.challenge === undefined &&
+    payload.siteMemories === undefined &&
+    payload.elementsNote === undefined &&
+    payload.emptyPageNote === undefined &&
+    payload.truncated !== true &&
+    payload.image === undefined
+  );
 }
 
 function deliveredSnapshot(

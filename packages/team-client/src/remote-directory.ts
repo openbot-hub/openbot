@@ -108,6 +108,7 @@ export interface RemoteTeamBootstrap {
 export interface RemoteInvitePreview {
   hostId: string;
   hostName: string;
+  appearance?: ServerAppearance | null;
   role: "admin" | "member";
   expiresAt: number;
   emailBound: boolean;
@@ -840,6 +841,7 @@ function decodeInvitePreview(value: unknown, expectedHostId: string): RemoteInvi
   return {
     hostId: expectedHostId,
     hostName: value.hostName,
+    ...optionalServerAppearanceField(value.appearance),
     role: value.role,
     expiresAt: value.expiresAt,
     emailBound: value.emailBound,

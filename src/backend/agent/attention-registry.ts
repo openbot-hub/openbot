@@ -1352,7 +1352,7 @@ export class AttentionRegistry {
   readonly #loginChecks = new Map<string, { threadId: string; turnId: string; origin: string; pending?: boolean }>();
   readonly #filledLogins = new Map<string, { agentId: string; origin: string }>();
   readonly #scriptSkippedLogins = new Map<string, string>();
-  readonly #declinedChecks = new Map<string, { turnId: string; hostname: string }>();
+  readonly #answeredChecks = new Map<string, { turnId: string; hostname: string }>();
 
   constructor(options: AttentionRegistryOptions) {
     this.#conversation = options.conversation;
@@ -2928,8 +2928,8 @@ export class AttentionRegistry {
     const approvals = this.#securityChecks;
     const hostname = this.#browser.untriedCheckHost?.(tabId);
     if (!approvals || !hostname || !turnId || this.#routines.runsTurn(turnId)) return null;
-    const declined = this.#declinedChecks.get(tabId);
-    if (declined?.turnId === turnId && declined.hostname === hostname) return null;
+    const answered = this.#answeredChecks.get(tabId);
+    if (answered?.turnId === turnId && answered.hostname === hostname) return null;
     if (!approvals.needed(agentId, hostname)) return null;
     const decision = yield* this.awaitToolApproval(
       client,
@@ -2944,16 +2944,16 @@ export class AttentionRegistry {
       { alwaysAsk: true, callAgain: true },
     );
     if (this.takeOwnerCardHandOver(request.id)) return ownerCardWaitingResult("request_takeover");
+    if (decision !== "accept" && decision !== "decline") return browserTakeoverExpiredResult();
+    this.#answeredChecks.set(tabId, { turnId, hostname });
     if (decision === "accept") {
       const saved = yield* Effect.result(attentionStep(() => approvals.approve(agentId, hostname)));
       if (Result.isFailure(saved))
         logger.warn("Unable to save a security check approval", { error: toLogValue(saved.failure.cause) });
       return browserTakeoverError(
-        `No takeover started. The user allows you to solve the security checks of ${hostname} yourself. Take a snapshot and follow its challenge steps now. Only when the check stays after 3 tries, or you cannot see its picture, call request_takeover again.`,
+        `No takeover started. The user allows you to solve the security checks of ${hostname} yourself. Take a snapshot and follow its challenge steps now. Only when the check stays after 3 tries, you cannot see its picture, or you will not solve it yourself, call request_takeover again now, so the user solves it.`,
       );
     }
-    if (decision !== "decline") return browserTakeoverExpiredResult();
-    this.#declinedChecks.set(tabId, { turnId, hostname });
     return browserTakeoverError(
       "No takeover started yet. The user wants to solve this security check. Do not try it yourself. Call request_takeover again now with the same arguments.",
     );
@@ -4873,8 +4873,8 @@ export class AttentionRegistry {
       if (tab) this.#savedLoginFilled(tab);
       else this.#filledLogins.delete(tabId);
     }
-    for (const tabId of this.#declinedChecks.keys()) {
-      if (!tabs.some((tab) => tab.id === tabId)) this.#declinedChecks.delete(tabId);
+    for (const tabId of this.#answeredChecks.keys()) {
+      if (!tabs.some((tab) => tab.id === tabId)) this.#answeredChecks.delete(tabId);
     }
     for (const tabId of this.#scriptSkippedLogins.keys()) {
       if (!tabs.some((tab) => tab.id === tabId)) this.#scriptSkippedLogins.delete(tabId);

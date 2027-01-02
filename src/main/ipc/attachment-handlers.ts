@@ -1,6 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants, existsSync } from "node:fs";
-import { chmod, copyFile, type FileHandle, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  type FileHandle,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import {
   ARCHIVE_ATTACHMENT_EXTENSIONS,
@@ -129,7 +141,7 @@ export interface AttachmentIpcDependencies {
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
   >;
-  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen" | "openWorkingCopyForPath">;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -187,7 +199,7 @@ export function attachmentIpcHandlers({
     }
     if (action === "download") {
       const filePath = await chooseSavePath(getMainWindow(), translate, basename(name) || basename(path));
-      if (filePath) await copyFile(path, filePath);
+      if (filePath) await saveLocalCopy(path, filePath);
       return;
     }
     await open();
@@ -353,9 +365,10 @@ export function attachmentIpcHandlers({
           const sharedFile = await runCauseEffect(
             service.resolveSharedFile(parsed.path, { allowDirectory: parsed.action === "reveal", followLinks: true }),
           );
-          await deliverLocalFile(sharedFile.path, sharedFile.name, parsed.action, () =>
-            openOrRevealPath(sharedFile.path),
-          );
+          await deliverLocalFile(sharedFile.path, sharedFile.name, parsed.action, async () => {
+            const workingCopy = await runCauseEffect(mailbox.openWorkingCopyForPath(sharedFile.path));
+            await openOrRevealPath(workingCopy ?? sharedFile.path);
+          });
         },
         remote: async (parsed, serverId) => {
           await deliverRemoteFile(
@@ -526,14 +539,17 @@ export function openAttachmentForServer(
       const attachment = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
       if (!attachment) throw new Error(sourceText("error.attachment.unavailable"));
       if (input.action === "save") {
-        await saveInDownloads(attachment.name, (path) => copyFile(attachment.path, path, constants.COPYFILE_EXCL));
+        await saveInDownloads(attachment.name, async (path) => {
+          await copyFile(attachment.path, path, constants.COPYFILE_EXCL);
+          await ensureOwnerWritable(path);
+        });
         return;
       }
       const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
       const suggestedName = basename(attachment.name) || `attachment-${safeId}`;
       const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
       if (!filePath) return;
-      await copyFile(attachment.path, filePath);
+      await saveLocalCopy(attachment.path, filePath);
     },
     remote: async (target) => {
       const chosenPath =
@@ -590,6 +606,32 @@ async function cacheRemoteFile(
   await writeFile(target, downloaded.bytes, { mode: 0o600 });
   await chmod(target, 0o600);
   return target;
+}
+
+export async function ensureOwnerWritable(path: string): Promise<void> {
+  if (process.platform === "win32") return;
+  try {
+    const mode = (await stat(path)).mode & 0o777;
+    if ((mode & 0o200) === 0) await chmod(path, mode | 0o200);
+  } catch {}
+}
+
+export async function saveLocalCopy(sourcePath: string, destinationPath: string): Promise<void> {
+  const existing = await lstat(destinationPath).catch(() => null);
+  if (existing?.isFile() && existing.nlink > 1) {
+    const temporaryPath = join(dirname(destinationPath), `.openbot-save-${randomUUID()}.tmp`);
+    try {
+      await copyFile(sourcePath, temporaryPath, constants.COPYFILE_EXCL);
+      await ensureOwnerWritable(temporaryPath);
+      await rename(temporaryPath, destinationPath);
+    } finally {
+      await rm(temporaryPath, { force: true }).catch(() => undefined);
+    }
+    return;
+  }
+  if (existing?.isFile()) await ensureOwnerWritable(destinationPath);
+  await copyFile(sourcePath, destinationPath);
+  await ensureOwnerWritable(destinationPath);
 }
 
 async function openPath(path: string): Promise<void> {

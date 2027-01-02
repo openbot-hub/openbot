@@ -186,7 +186,7 @@ export const messages = {
     "Buka pemikiran, langkah penggunaan alat, dan perubahan memori di tiap giliran secara otomatis pada perangkat dan browser ini.",
   "settings.showAcpNotes.title": "Tampilkan catatan agen ACP",
   "settings.showAcpNotes.description":
-    "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan di perangkat dan browser ini. Beberapa catatan berisi penalaran agen.",
+    "Tampilkan catatan yang ditulis Grok dan agen ACP lainnya di antara langkah sebagai pesan obrolan di perangkat dan browser ini. Beberapa catatan berisi penalaran agen.",
   "settings.compactMessageActions.title": "Tindakan pesan ringkas",
   "settings.compactMessageActions.description":
     "Tampilkan Reaksi, Balas, dan Lainnya di samping pesan, serta waktu di antara pesan. Jika nonaktif, semua tindakan dan waktu muncul di bawah setiap pesan.",

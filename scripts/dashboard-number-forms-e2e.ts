@@ -965,6 +965,23 @@ const clearedRefresh = await runCauseEffect(refresher.runNow(sheetCardId));
 assert.equal(clearedRefresh.outcome, "ok");
 assert.deepEqual(card(sheetCardId).body, { kind: "stat", value: "all", caption: "all" });
 
+const filterSecret = `ghp_${"a1B2c3".repeat(6)}`;
+const secretTabFilter = await call("add a filter with secrets in its texts", {
+  action: "set-filter",
+  tab: filterSecret,
+  filter: { key: "token", label: filterSecret, kind: "select", options: [filterSecret, "Other"], value: filterSecret },
+});
+assert.equal(secretTabFilter.success, true);
+assert.equal(store.getSnapshot().filters?.find((entry) => entry.key === "token")?.value, filterSecret);
+const secretFilterList = await call("list masks the secrets of a filter and its tab", { action: "list" });
+for (const shown of [secretTabFilter, secretFilterList]) assert.ok(!JSON.stringify(shown).includes(filterSecret));
+await runCauseEffect(
+  store.mutate({
+    type: "remove-tab",
+    tabId: store.getSnapshot().tabs?.find((entry) => entry.name === filterSecret)?.id ?? "",
+  }),
+);
+
 const removedMonth = await call("remove month filter", {
   action: "remove-filter",
   filter: { id: monthFilter.result.filter?.filterId },

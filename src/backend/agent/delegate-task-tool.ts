@@ -16,4 +16,14 @@ export const delegateTaskToolSchema = z.strictObject({
   tools: z.boolean().optional(),
 });
 
+export const advertisedDelegateTaskToolSchema = z.object({
+  task: z.string(),
+  title: z.string().optional(),
+  role: z.enum(DELEGATE_TASK_ROLES).optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  tools: z.boolean().optional(),
+});
+
 export type DelegateTaskInput = z.infer<typeof delegateTaskToolSchema>;

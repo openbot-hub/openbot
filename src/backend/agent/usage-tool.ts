@@ -68,6 +68,9 @@ export function accountsLeftOutNote({
 export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: UsageToolRequest) {
   const rows = planLimitRows(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
   const read = new Set<string>(rows.map((row) => row.provider));
+  const notReported = statuses
+    .filter((status) => !status.off && status.state === "available" && !read.has(status.id))
+    .map((status) => status.id);
   return {
     accounts: rows.map((row) => {
       const id = row.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
@@ -94,9 +97,7 @@ export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: Us
         ...(row.money.length > 0 ? { money: row.money } : {}),
       };
     }),
-    notReported: statuses
-      .filter((status) => !status.off && status.state === "available" && !read.has(status.id))
-      .map((status) => status.id),
+    ...(notReported.length > 0 ? { notReported } : {}),
   };
 }
 
@@ -105,7 +106,7 @@ function usageWindow(window: PlanLimitListedWindow) {
     window: windowName(window.durationMins),
     ...(window.group ? { models: window.group.name } : window.pool ? { models: window.pool } : {}),
     percentLeft: window.remainingPercent,
-    resetsAt: window.resetsAt === null ? null : new Date(window.resetsAt * 1_000).toISOString(),
+    ...(window.resetsAt === null ? {} : { resetsAt: new Date(window.resetsAt * 1_000).toISOString() }),
   };
 }
 

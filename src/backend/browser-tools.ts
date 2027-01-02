@@ -100,18 +100,14 @@ const compactBrowserTargetSchema = z.object({
   nth: z.number().int().optional(),
 });
 
-const compactTargetSummarySchema = z
-  .object({ kind: z.enum(["ref", "role", "text", "css", "point"]) })
-  .catchall(z.unknown())
-  .describe(
-    "Target: {kind:'ref',ref,revision} | {kind:'role',role,name?,exact?,nth?} | {kind:'text',text,exact?,nth?} | {kind:'css',selector,nth?} | {kind:'point',x,y}.",
-  );
+const advertisedObject = z.unknown().meta({ type: "object" });
 
-const sameTargetSchema = (description: string) =>
-  z
-    .object({ kind: z.enum(["ref", "role", "text", "css", "point"]).optional() })
-    .catchall(z.unknown())
-    .describe(description);
+const compactTargetSummarySchema = z
+  .unknown()
+  .meta({ type: "object" })
+  .describe(
+    "Target: {kind:'ref',ref,revision}|{kind:'css',selector}|{kind:'role',role,name?}|{kind:'text',text}|{kind:'point',x,y} (or {ref}|{selector}|{role,name}|{text}).",
+  );
 
 const vaultText = z.string().max(VAULT_TEXT_LIMIT).optional();
 
@@ -202,7 +198,7 @@ const fieldInput = z.strictObject({
 const fillFieldsTool = browserTool({
   name: "fill_fields",
   description:
-    "Replace 1-16 main-frame text refs from one fresh snapshot (<=16 KiB UTF-8) and return snapshot. Never submits or fills password/code/card fields (use fill_card). Never auto-retry partial fills.",
+    "Replace 1-16 main-frame text refs from one fresh snapshot (<=16 KiB) and return snapshot (no passwords/OTP/cards).",
   shape: {
     tabId,
     revision,
@@ -315,13 +311,13 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "snapshot",
-    description:
-      "Read semantic page content and element refs (viewport-first; truncated true if clipped). Repeat reads return a diff (added/changed/removed/textChanges); pass full: true for a full snapshot.",
+    description: "Read page text and element refs (diff on repeats; full:true for complete snapshot).",
     shape: { tabId, image, full: z.boolean().optional() },
   }),
   browserTool({
     name: "submit_secret",
-    description: `Fill a saved password/authenticator code via loginId from list_logins, or request secure user input (otp for email/SMS). Select method and read a fresh snapshot first; never pass secrets. Use takeover for unclear method/length, recovery/symbol codes, ${passkeysRefused ? "or " : "passkeys or "}bank approval. Cards: fill_card.`,
+    description:
+      "Sign in with saved password/authenticator code via loginId from list_logins, or request user input (otp for email/SMS). Cards: fill_card.",
     shape: {
       tabId,
       method: z.enum(["password", "otp", "authenticator"]),
@@ -332,34 +328,34 @@ export const BROWSER_TOOL_DEFINITIONS = [
       loginId: z.string().min(1).max(INPUT_LIMITS.vaultLoginId).optional(),
       username: z.string().max(VAULT_TEXT_LIMIT).optional(),
     },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
-      method: z.enum(["password", "otp", "authenticator"]).describe("password, otp (email/SMS), or authenticator."),
-      targets: z.array(compactBrowserTargetSchema).describe("Active step password/code field(s); no username."),
-      digits: z.number().int().default(6).describe("Code length 4-12 (omit with loginId + 1 field, or for password)."),
-      submission: z
-        .enum(["click", "enter", "on_input"])
-        .describe("click+submitTarget if any submit button exists; on_input only if auto-submits."),
-      submitTarget: sameTargetSchema("Submit button target (same shape as targets[0]).").optional(),
-      loginId: z.string().optional().describe("Saved login id from list_logins."),
-      username: z.string().optional().describe("Typed username/email for password without loginId."),
+      method: z.enum(["password", "otp", "authenticator"]),
+      targets: z.array(compactBrowserTargetSchema),
+      digits: z.number().int().default(6),
+      submission: z.enum(["click", "enter", "on_input"]),
+      submitTarget: advertisedObject
+        .optional()
+        .describe(
+          "Same target shape as targets[] ({kind:'ref',ref,revision}|{kind:'css',selector}|{kind:'role',role,name?}|{kind:'text',text}|{kind:'point',x,y}).",
+        ),
+      loginId: z.string().optional(),
+      username: z.string().optional(),
     }),
   }),
   browserTool({
     name: "list_logins",
-    description: `List saved logins (${PASSWORD_MANAGER_BRAND_NAMES.join(", ")}, OpenBot Vault) for this tab (pass id as loginId).`,
+    description: `List saved sign-in logins (${PASSWORD_MANAGER_BRAND_NAMES.join(", ")}, Vault).`,
     shape: { tabId },
   }),
   browserTool({
     name: "list_vault_items",
-    description:
-      "List OpenBot Vault logins (id, website, username, hasTwoStepKey), cards (id, label, brand, last4, expiry, hasSecurityCode, limitUsd; use fill_card), and contacts (full fields). Never returns secrets.",
+    description: "List Vault logins, cards (use fill_card), and contacts. Never returns secrets.",
     shape: {},
   }),
   browserTool({
     name: "save_vault_item",
-    description:
-      "Add or update a contact, login, or card in OpenBot Vault (id from list_vault_items, not list_logins; omit id to add contact/login). Omitted fields keep values; never repeat secrets. Password/twoStepKey require a person chat turn.",
+    description: "Add or update a Vault contact, login, or card (id from list_vault_items; omit to add).",
     shape: {
       kind: z.enum(["contact", "login", "card"]),
       id: identifier.optional().describe("Item id to update; omit to add."),
@@ -377,19 +373,18 @@ export const BROWSER_TOOL_DEFINITIONS = [
     advertisedSchema: z
       .object({
         kind: z.enum(["contact", "login", "card"]),
-        id: z.string().optional().describe("Update id; omit to add."),
+        id: z.string().optional().describe("Item id to update; omit to add."),
         expMonth: z.number().int().optional(),
-        expYear: z.number().int().optional(),
+        expYear: z.number().int().optional().describe("4 digits."),
       })
       .catchall(z.unknown())
       .describe(
-        "Fields: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username,password,twoStepKey), card(label,nameOnCard,expMonth,expYear 4-digit,billingContactId|null).",
+        "contact(label,fullName,address,address2,city,region,postalCode,country ISO alpha-2 e.g. US,phone,email)|login(website,username,password,twoStepKey otpauth://; empty clears)|card(label,nameOnCard,expMonth,expYear,billingContactId|null).",
       ),
   }),
   browserTool({
     name: "request_vault_item",
-    description:
-      'Request a missing login, card, or contact via a Vault card and wait (owner/admin only; not external chats). Result: {"status":"saved","id","kind","name"}, {"status":"skipped","next"}, or {"status":"expired"}. Do not reopen after Skip.',
+    description: "Request a missing login, card, or contact via Vault card and wait (owner/admin only).",
     shape: {
       kind: z.enum(UI_VAULT_REQUEST_KINDS),
       title: requiredString(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
@@ -406,23 +401,22 @@ export const BROWSER_TOOL_DEFINITIONS = [
         kind: z.enum(UI_VAULT_REQUEST_KINDS),
         title: z.string().describe("Purpose in user's language."),
         expMonth: z.number().int().optional(),
-        expYear: z.number().int().optional(),
+        expYear: z.number().int().optional().describe("4 digits."),
       })
       .catchall(z.unknown())
       .describe(
-        "Optional prefills: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username), card(label,nameOnCard,expMonth,expYear 4-digit).",
+        "Prefills: contact(label,fullName,address,address2,city,region,postalCode,country ISO alpha-2 e.g. US,phone,email)|login(website,username)|card(label,nameOnCard,expMonth,expYear).",
       ),
   }),
   browserTool({
     name: "delete_vault_item",
-    description:
-      "Delete a Vault item by id from list_vault_items (irreversible; ask first unless you added it or user requested).",
+    description: "Delete a Vault item by id from list_vault_items (irreversible).",
     shape: { id: identifier },
   }),
   browserTool({
     name: "fill_card",
     description:
-      "Fill a saved Vault card into HTTPS page/payment-frame fields from a fresh snapshot (no submit). Call at final total; owner approves new sites/frames and over limits. Disables capture/evaluate/recording until navigation.",
+      "Fill a saved Vault card into HTTPS payment fields from a fresh snapshot (no submit; owner approves new sites/over limits).",
     shape: {
       tabId,
       cardId: identifier,
@@ -453,82 +447,66 @@ export const BROWSER_TOOL_DEFINITIONS = [
         ),
       timeoutMs: timeout,
     },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       cardId: identifier,
       targets: z
-        .strictObject({
+        .object({
           number: compactBrowserTargetSchema,
-          securityCode: sameTargetSchema("Same target shape as number.").optional(),
-          expiry: sameTargetSchema("Same target shape as number.").optional(),
-          expMonth: sameTargetSchema("Same target shape as number.").optional(),
-          expYear: sameTargetSchema("Same target shape as number.").optional(),
-          nameOnCard: sameTargetSchema("Same target shape as number.").optional(),
+          securityCode: advertisedObject.optional(),
+          expiry: advertisedObject.optional().describe("Single MM/YY field; do not combine with expMonth/expYear."),
+          expMonth: advertisedObject.optional(),
+          expYear: advertisedObject.optional(),
+          nameOnCard: advertisedObject.optional(),
         })
-        .describe("Card targets (same shape as number; use expiry or expMonth+expYear)."),
+        .describe("Same shape as number; use expiry OR expMonth+expYear, not both."),
       payment: z
-        .strictObject({
-          amountUsd: z
-            .number()
-            .describe("Final total incl. tax, shipping, fees; convert other currencies and round up."),
-          item: z.string().describe("What the user buys, in the user's language."),
+        .object({
+          amountUsd: z.number().describe("Final total with tax/shipping/fees."),
+          item: z.string().describe("What the user buys, in user's language."),
         })
-        .optional()
-        .describe(
-          "Never split or lower amount; a corrected refill on the same page counts once. Omit only if no total shown.",
-        ),
+        .optional(),
       timeoutMs: timeout,
     }),
   }),
   browserTool({
     name: "request_link_payment",
-    description:
-      "Pay via user's Link account (link.com); waits <=5 min for approval and returns one-time cardId for fill_card. Call once with final total.",
+    description: "Pay via Link (link.com); waits <=5m for approval and returns one-time cardId for fill_card.",
     shape: {
-      amount: z.number().int().positive().max(100_000_000).describe("Smallest currency unit, e.g. cents."),
+      amount: z.number().int().positive().max(100_000_000),
       currency: z
         .string()
         .regex(/^[A-Za-z]{3}$/)
-        .optional()
-        .describe("ISO 4217."),
+        .optional(),
       merchantName: requiredString(200),
       merchantUrl: requiredString(2048).refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", {
         message: "Use the https address of the merchant's site.",
       }),
-      context: z.string().trim().min(100).max(2000).describe("Item, quantity, and reason for user."),
+      context: z.string().trim().min(100).max(2000),
     },
   }),
   browserTool({
     name: "request_near_payment",
-    description:
-      "Pay via user's NEAR Intents wallet (owner approves unless allowed by rule). Call once per payment; never retry status uncertain.",
+    description: "Pay via NEAR Intents wallet (owner approves unless rule allows). Call once; never retry uncertain.",
     shape: {
       domain: z
         .string()
-        .refine(isNearRuleDomain, { message: "Use the lowercase host name of the site, such as api.example.com." })
-        .describe("Site host name."),
-      recipient: z
-        .string()
-        .refine(isNearRecipient, { message: "Use a NEAR account id, or chain:address." })
-        .describe("NEAR account or chain:address."),
-      asset: requiredString(NEAR_WALLET_LIMITS.asset).describe("Token symbol or asset id."),
+        .refine(isNearRuleDomain, { message: "Use the lowercase host name of the site, such as api.example.com." }),
+      recipient: z.string().refine(isNearRecipient, { message: "Use a NEAR account id, or chain:address." }),
+      asset: requiredString(NEAR_WALLET_LIMITS.asset),
       amount: z
         .string()
         .max(NEAR_WALLET_LIMITS.amount)
-        .regex(/^(0|[1-9]\d*)(\.\d+)?$/u)
-        .describe("Decimal token amount."),
-      reason: z.string().trim().min(10).max(NEAR_WALLET_LIMITS.reason).describe("What payment buys."),
+        .regex(/^(0|[1-9]\d*)(\.\d+)?$/u),
+      reason: z.string().trim().min(10).max(NEAR_WALLET_LIMITS.reason),
     },
   }),
   browserTool({
     name: "request_takeover",
-    description: `Ask user to take over (use list_logins/submit_secret first) for unclear OAuth, CAPTCHA, ${passkeysRefused ? "" : "passkeys, "}unsupported payment, or no secure handoff.${passkeysRefused ? " Passkeys fail here; use another method." : ""}`,
+    description: `Ask user to take over (list_logins/submit_secret first) for OAuth, CAPTCHA, ${passkeysRefused ? "" : "passkeys, "}unsupported payment, or no handoff.`,
     shape: {
       tabId,
-      reason: z
-        .enum(BROWSER_TAKEOVER_REASONS)
-        .optional()
-        .describe("sign-in-blocked if site refused sign-in from this IP."),
+      reason: z.enum(BROWSER_TAKEOVER_REASONS).optional(),
     },
   }),
   browserTool({
@@ -540,7 +518,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "click",
     description: `Click a target (ref, role, text, css, or point). ${ACTION_RESULT}`,
     shape: { tabId, ...clickFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactBrowserTargetSchema,
       timeoutMs: timeout,
@@ -554,7 +532,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "type",
     description: `Type into a target (or current focus if omitted). ${ACTION_RESULT} Mode requires a target.`,
     shape: { tabId, ...typeFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema.optional(),
       timeoutMs: timeout,
@@ -567,9 +545,9 @@ export const BROWSER_TOOL_DEFINITIONS = [
   fillFieldsTool,
   browserTool({
     name: "press",
-    description: `Press a key or shortcut such as Enter, Control+A, or Meta+Shift+P. ${ACTION_RESULT}`,
+    description: `Press a keyboard key or shortcut such as Enter, Control+A, or Meta+Shift+P. ${ACTION_RESULT}`,
     shape: { tabId, ...pressFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       key: pressFields.key,
       target: compactTargetSummarySchema.optional(),
@@ -581,7 +559,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "hover",
     description: `Hover a unique target with trusted CDP pointer input. ${ACTION_RESULT}`,
     shape: { tabId, ...hoverFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema,
       timeoutMs: timeout,
@@ -592,7 +570,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "scroll",
     description: `Scroll the page or a target container by X/Y pixels. ${ACTION_RESULT}`,
     shape: { tabId, ...scrollFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema.optional(),
       deltaX: scrollFields.deltaX,
@@ -605,7 +583,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "select_option",
     description: `Select options on native or ARIA selects by value or label. ${ACTION_RESULT}`,
     shape: { tabId, ...selectOptionFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema,
       timeoutMs: timeout,
@@ -617,7 +595,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "set_checked",
     description: `Set a checkbox or radio target to the requested checked state. ${ACTION_RESULT}`,
     shape: { tabId, ...setCheckedFields, snapshot: actionSnapshot },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema,
       timeoutMs: timeout,
@@ -635,10 +613,10 @@ export const BROWSER_TOOL_DEFINITIONS = [
       timeoutMs: timeout,
       snapshot: actionSnapshot,
     },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       source: compactBrowserTargetSchema,
-      target: sameTargetSchema("Same target shape as source."),
+      target: advertisedObject.describe("Same shape as source."),
       timeoutMs: timeout,
       snapshot: actionSnapshot,
     }),
@@ -650,7 +628,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
       ...targetAction,
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
     },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema,
       timeoutMs: timeout,
@@ -660,10 +638,9 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "wait_for",
-    description:
-      "Wait for a URL, text, semantic target, load state, or DOM quiet condition, then return a fresh snapshot.",
+    description: "Wait for URL, text, target, load state, or DOM quiet, then return snapshot.",
     shape: { tabId, ...waitForFields },
-    advertisedSchema: z.strictObject({
+    advertisedSchema: z.object({
       tabId,
       target: compactTargetSummarySchema.optional(),
       text: waitForFields.text,
@@ -674,13 +651,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "evaluate",
-    description: "Evaluate JS in the main frame's page context; prefer snapshots/actions. Returns JSON up to 64 KB.",
+    description: "Evaluate JS in main frame; prefer snapshots/actions. Returns JSON <=64 KB.",
     shape: { tabId, ...evaluateFields },
   }),
   browserTool({
     name: "set_environment",
-    description:
-      "Set the viewport, color scheme, and reduced motion; the user agent stays. reducedMotion false or system follows the OS.",
+    description: "Set viewport, color scheme, and reduced motion (keeps user agent).",
     shape: {
       tabId,
       preset: z.enum(["fill", "desktop", "tablet", "mobile", "custom"]).optional(),
@@ -693,12 +669,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "recording_start",
-    description: "Start a silent WebM recording of a tab. It ends at 5 minutes, 100 MB, submit_secret or fill_card.",
+    description: "Start silent WebM tab recording (ends at 5m, 100 MB, submit_secret, or fill_card).",
     shape: { tabId },
   }),
   browserTool({
     name: "recording_stop",
-    description: "Stop a tab recording, or get one that ended. Returns the Downloads path and metadata.",
+    description: "Stop tab recording and return Downloads path and metadata.",
     shape: { tabId },
   }),
   browserTool({
@@ -713,27 +689,23 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "screenshot",
-    description:
-      "Capture the visible page as an image; with a ref, only that element, which costs less context. save: true also writes a PNG to your workspace and returns its path.",
+    description: "Capture visible page or element ref as image (save:true also writes PNG to workspace).",
     shape: { tabId, ref: identifier.optional(), save: z.boolean().optional() },
   }),
   browserTool({
     name: "run_script",
     description:
-      "Run sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot. Await: navigate(url), click(t,opts?), type(t,text,opts?), press(key,t?), hover(t), scroll(dy,t?), selectOption(t,vals), fillDate(t,isoDate,format?,opts?), setChecked(t,bool), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn), snapshot(), declareCommits(names,settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({save,read,wanted,freeText?}), step({action,...fields}). Targets: CSS, role(r,n?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
+      "Run multi-step/batch sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot; returns JSON.",
     shape: {
       tabId,
-      script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(
-        "Sandbox JS source (helpers exist only inside this code).",
-      ),
+      script: requiredString(BROWSER_SCRIPT_MAX_CHARS),
       finalSnapshot: z.boolean().optional(),
       timeoutMs: z.number().int().min(1_000).max(BROWSER_SCRIPT_MAX_TIMEOUT_MS).optional(),
     },
   }),
   browserTool({
     name: "handle_dialog",
-    description:
-      "Answer the dialog that your action opened. accept: true is OK, false is Cancel. Returns the next dialog or the page status.",
+    description: "Answer active dialog (accept:true=OK, false=Cancel).",
     shape: { tabId, dialogId: identifier, accept: z.boolean() },
   }),
   browserTool({
@@ -755,7 +727,7 @@ export const BROWSER_DYNAMIC_TOOLS = [
       inputSchema: advertisedJsonSchema(
         "advertisedSchema" in definition && definition.advertisedSchema
           ? definition.advertisedSchema
-          : definition.schema,
+          : z.object(definition.shape),
       ),
     })),
   },

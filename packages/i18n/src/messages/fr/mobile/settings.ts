@@ -167,7 +167,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Afficher les souvenirs enregistrés",
   "mobile.settings.appearance.showAcpNotes": "Afficher les notes des agents ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Affiche comme messages du chat les notes que Gemini, Grok et d’autres agents ACP écrivent entre les étapes. Certaines notes contiennent la réflexion de l’agent.",
+    "Affiche comme messages du chat les notes que Grok et d’autres agents ACP écrivent entre les étapes. Certaines notes contiennent la réflexion de l’agent.",
   "mobile.settings.appearance.fullVisuals": "Afficher les aperçus visuels en entier",
   "mobile.settings.gestures.title": "Gestes et retour haptique",
   "mobile.settings.gestures.drawerSwipe": "Balayer pour ouvrir la barre latérale",

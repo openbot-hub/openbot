@@ -11,7 +11,7 @@ const logger = createOpenBotLogger("prompt-suggestions");
 const MAX_OPEN_OFFERS = 256;
 const CODEX_SAMPLE_TIMEOUT_MS = 60_000;
 const PROMPT_SUGGESTION_SAMPLE_PROMPT =
-  "Predict the next message the user will send in this conversation. Reply with only that message, written as the user would type it, in under 20 words. Do not use tools. Write it in the language of the conversation. If there is no clear next step, reply with nothing.";
+  "Predict one concrete next message the user would naturally type next, in under 12 words, in the conversation's language. Reply with only raw text (no quotes, no preamble, no tools). Skip bare acknowledgements like 'Thanks', 'OK', or 'Sounds good'. Reply with an empty string if there is no clear next step, after a farewell, or when waiting on a choice card.";
 const RECENT_USER_MESSAGES = 5;
 
 interface PromptSuggestionOffer {
@@ -40,6 +40,23 @@ function decodeSampleText(value: unknown): string | null {
 
 const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
+const PLACEHOLDER_SUGGESTION = /^(?:nothing|none|n\/a|empty)\.?$/iu;
+
+function cleanSuggestion(text: string): string {
+  let cleaned = text.trim();
+  for (const [open, close] of [
+    ['"', '"'],
+    ["'", "'"],
+    ["“", "”"],
+    ["‘", "’"],
+  ] as const) {
+    if (cleaned.length >= 2 && cleaned.startsWith(open) && cleaned.endsWith(close)) {
+      cleaned = cleaned.slice(1, -1).trim();
+      break;
+    }
+  }
+  return cleaned;
+}
 
 export function recentUserText(
   messages: readonly Pick<ConversationMessage, "author" | "source" | "itemType" | "text">[],
@@ -114,8 +131,13 @@ export class PromptSuggestions {
     if (offer.turnId !== turnId) return;
     this.#offers.delete(threadId);
     if (!this.#options.enabled()) return;
-    const suggestion = this.#options.mask(text).trim();
-    if (!HAS_WORD_CHARACTER.test(suggestion) || suggestion.length > PROMPT_SUGGESTION_MAX_LENGTH) return;
+    const suggestion = cleanSuggestion(this.#options.mask(text));
+    if (
+      !HAS_WORD_CHARACTER.test(suggestion) ||
+      PLACEHOLDER_SUGGESTION.test(suggestion) ||
+      suggestion.length > PROMPT_SUGGESTION_MAX_LENGTH
+    )
+      return;
     if (!fitsChatScripts(suggestion, offer.chatScripts)) {
       logger.debug("The suggested next prompt uses a script that the chat does not use.", {
         length: suggestion.length,

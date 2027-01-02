@@ -186,7 +186,7 @@ export const messages = {
     "Domyślnie otwiera myślenie, kroki narzędzi i zmiany wspomnień z każdej tury na tym urządzeniu i w tej przeglądarce.",
   "settings.showAcpNotes.title": "Pokazuj notatki agentów ACP",
   "settings.showAcpNotes.description":
-    "Pokazuje jako wiadomości czatu notatki, które Gemini, Grok i inni agenci ACP piszą między krokami na tym urządzeniu i w tej przeglądarce. Niektóre notatki zawierają myślenie agenta.",
+    "Pokazuje jako wiadomości czatu notatki, które Grok i inni agenci ACP piszą między krokami na tym urządzeniu i w tej przeglądarce. Niektóre notatki zawierają myślenie agenta.",
   "settings.compactMessageActions.title": "Kompaktowe akcje wiadomości",
   "settings.compactMessageActions.description":
     "Pokazuje Reaguj, Odpowiedz i Więcej obok wiadomości, a godzinę między wiadomościami. Gdy jest wyłączone, wszystkie akcje i godzina są pod każdą wiadomością.",

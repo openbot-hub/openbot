@@ -6,6 +6,7 @@ const MAX_KEPT_BYTES = 3 * 1024 * 1024;
 const OPAQUE_PNG_JPEG_MIN_BYTES = 100 * 1024;
 const MAX_PIXELS = 120_000_000;
 const SCREENSHOT_JPEG_QUALITY = 85;
+const PNG_TO_JPEG_MIN_RATIO = 1.5;
 export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const STORED_PIXEL: Record<number, (x: number, y: number, width: number, height: number) => [number, number]> = {
@@ -24,7 +25,7 @@ export function compactScreenshot(png: Buffer): Buffer | null {
   const image = nativeImage.createFromBuffer(png);
   if (image.isEmpty() || hasNoVisiblePixel(image.toBitmap())) return null;
   const jpeg = image.toJPEG(SCREENSHOT_JPEG_QUALITY);
-  return jpeg.length > 0 && jpeg.length < png.length ? jpeg : null;
+  return jpeg.length > 0 && png.length >= jpeg.length * PNG_TO_JPEG_MIN_RATIO ? jpeg : null;
 }
 
 function hasNoVisiblePixel(bitmap: Buffer): boolean {
@@ -41,7 +42,8 @@ function encodePngOrOpaqueJpeg(image: NativeImage, pngBytes: Buffer): { mime: "p
   if (pngBytes.length > MAX_KEPT_BYTES) return { mime: "jpeg", data: image.toJPEG(SCREENSHOT_JPEG_QUALITY) };
   if (pngBytes.length > OPAQUE_PNG_JPEG_MIN_BYTES && isOpaque(image.toBitmap())) {
     const jpegBytes = image.toJPEG(SCREENSHOT_JPEG_QUALITY);
-    if (jpegBytes.length > 0 && jpegBytes.length < pngBytes.length) return { mime: "jpeg", data: jpegBytes };
+    if (jpegBytes.length > 0 && pngBytes.length >= jpegBytes.length * PNG_TO_JPEG_MIN_RATIO)
+      return { mime: "jpeg", data: jpegBytes };
   }
   return { mime: "png", data: pngBytes };
 }

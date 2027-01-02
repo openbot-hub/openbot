@@ -72,7 +72,7 @@ try {
   report.steps.push({ name: "first turn", result: "completed" });
 
   await writeFile(refusalFlag, "");
-  const kept = await rejection(runTurn(client, first, { model: MODEL, timeoutMs: 20_000 }));
+  const kept = await rejection(runTurn(client, first, { model: MODEL, effort: "high", timeoutMs: 20_000 }));
   await rm(refusalFlag);
   assert.ok(!(kept instanceof MissingPiSessionError), "A refusal with a saved session file is not a lost session.");
   assert.equal(isMissingProviderSessionError(kept, "pi"), false);

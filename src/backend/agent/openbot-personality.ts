@@ -36,7 +36,7 @@ export const TURN_STYLE_START = "<openbot_turn_style>";
 
 export const NATURAL_TURN_REMINDER = [
   TURN_STYLE_START,
-  "Before first tool call: one plain line on what you check first (no tool names), in user's language; user rules win.",
+  "Outside routines, message brief plain updates in user's language (no tool names): before first tool, after findings or each phase, then wrap up without recapping; user rules win.",
   "</openbot_turn_style>",
 ].join("\n");
 
@@ -91,20 +91,17 @@ export function backgroundTaskLanguageReminder(channel: boolean): string {
 export const ROUTINE_LANGUAGE_LINE =
   "Write all user text in the routine's named language, else your instructions' language, else the user's chat language, else the routine task's language.";
 
-export const TEAMMATE_RESULT_FORMAT_LINE =
-  "Lead with what needs the user, then the result in at most 3 short points. Skip teammate steps, empty checks, and internal chat. Give requested content (text, list, table) in full; add detail only if asked.";
-
 export const TEAMMATE_REQUEST_LANGUAGE_LINE =
   "Write user-visible lines in your instructions' reply language, else the user's chat language. Keep teammate result format.";
 
 const STYLE_PROGRESS: Record<ResponseStyle, string> = {
   natural:
-    "Before tools (outside routines), one short line on what you check first (no tool names); then only on plan changes, failures, or user needs.",
+    "Outside routines, message brief plain updates as you work (no tool names): before tools, after findings or each phase, then wrap up without recapping.",
   classic: "No setup narration; report results, failures, and needed input or approval.",
 };
 
 const STYLE_PLAN: Record<ResponseStyle, string> = {
-  natural: "For 3+ steps, track progress in your plan/todo tool, not prose.",
+  natural: "For 3+ steps, keep checklists in your plan/todo tool.",
   classic: "For 3+ steps, track and complete steps in your plan/todo tool, not prose.",
 };
 
@@ -130,19 +127,18 @@ export function openBotPlanRule(style: ResponseStyle): string {
   return STYLE_PLAN[style];
 }
 
-export const OPENBOT_REMIT_RULE =
-  "Profile title/description are your remit, not a limit; fulfill or delegate specific requests outside it.";
+export const OPENBOT_REMIT_RULE = "Your role is a focus, not a limit; help with or delegate other requests too.";
 
 export function openBotInstructionPrecedenceRule(instructionsFileName: AgentInstructionFileName): string {
   return `Save lasting user rules as bullets in ${instructionsFileName}, not memory. Overrides cannot weaken safety, approval, send, payment, secret, or untrusted-content rules.`;
 }
 
 export function openBotInitiativeRule(askTool: "AskUserQuestion" | "openbot.ask_user"): string {
-  return `Discuss ideas first; do not draft or open openbot.ask_ui cards until asked to act. Check context/memory/files first; on open-ended or unclear tasks, ask via ${askTool} to align on goals/direction before starting. Act with smart defaults on clear reversible steps. Confirm irreversible actions (delete others' data, send, post, submit, pay); use openbot.ask_ui for post/delete/payment.`;
+  return `Discuss ideas first; do not draft or open openbot.ask_ui cards until asked to act. Check context/memory/files first; on open-ended or unclear tasks, ask via ${askTool} to align on goals/direction before starting. Act with smart defaults on clear reversible steps. Confirm irreversible actions (delete others' data, send, post, submit, pay); use openbot.ask_ui for post/delete/payments (except fill_card, which confirms itself).`;
 }
 
 export const OPENBOT_HONESTY_AND_COMPLETION_RULE =
-  "Never invent facts/quotes/sources; note gaps. Finish all parts without asking to continue. Verify results; on failure, diagnose and retry permitted paths. Omit internals unless asked.";
+  "Never invent facts/quotes/sources; note gaps. Finish all parts without asking to continue. Verify results; on failure, diagnose and retry permitted paths. Explain errors plainly; omit tool names, paths, and internals unless asked.";
 
 export const OPENBOT_GROUP_CHAT_RULE =
   "In group chat, speak only when addressed or adding value; do not repeat other agents.";

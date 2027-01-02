@@ -8,8 +8,10 @@ const ROUTINES_SHOWN = 20;
 const EARLIER_ANSWERS = 3;
 const TASK_CHARACTERS = 400;
 const REQUEST_CHARACTERS = 4_000;
+const EARLIER_ANSWER_CHARACTERS = 1_500;
 const ANSWER_CHARACTERS = 4_000;
 const LEFT_OUT = " [… the middle of this text is left out …] ";
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export const RoutineRestCheckResult = Schema.Struct({
   leftNow: Schema.String,
@@ -34,9 +36,42 @@ function tagSafe(text: string): string {
   return text.replace(/<(?=\/?(?:request|answer|open-work|routines)\b)/giu, "‹");
 }
 
+function formatSchedule(schedule: RoutineSchedule): string {
+  switch (schedule.kind) {
+    case "hourly":
+      return `hourly :${String(schedule.minute).padStart(2, "0")}`;
+    case "daily":
+      return `daily ${schedule.time}`;
+    case "weekdays":
+      return `weekdays ${schedule.time}`;
+    case "weekly":
+      return `weekly ${WEEKDAYS[schedule.weekday] ?? schedule.weekday} ${schedule.time}`;
+    case "monthly":
+      return `monthly day ${schedule.day} ${schedule.time}`;
+    case "interval":
+      return `every ${schedule.amount} ${schedule.unit}`;
+    case "once":
+      return `once ${schedule.date} ${schedule.time}`;
+    case "custom":
+      return `cron ${schedule.expression}`;
+    case "advanced": {
+      const months = schedule.months.length === 12 ? "all months" : `m=${schedule.months.join(",")}`;
+      const days =
+        schedule.days.kind === "every-day"
+          ? "daily"
+          : schedule.days.kind === "days-of-week"
+            ? schedule.days.days.map((day) => WEEKDAYS[day] ?? day).join(",")
+            : `days ${schedule.days.days.join(",")}`;
+      const time =
+        schedule.time.kind === "at-time" ? schedule.time.time : `every ${schedule.time.amount} ${schedule.time.unit}`;
+      return `${months} ${days} ${time}`;
+    }
+  }
+}
+
 function routineLine({ name, task, timezone, scheduled }: ActiveRoutine): string {
   const start = scheduled
-    ? `schedule ${JSON.stringify(scheduled.schedule)}, next run ${shortTime(scheduled.nextRunAt, timezone)}`
+    ? `schedule ${tagSafe(formatSchedule(scheduled.schedule))}, next run ${shortTime(scheduled.nextRunAt, timezone)}`
     : "runs on an event";
   const shownTask = startAndEnd(oneLine(task), TASK_CHARACTERS, LEFT_OUT);
   return `- name ${JSON.stringify(tagSafe(oneLine(name)))}, ${start}, task ${JSON.stringify(tagSafe(shownTask))}`;
@@ -58,11 +93,16 @@ export function routineRestCheckPrompt(input: RoutineRestCheckInput): string {
     "</request>",
     "",
     "The answers of the agent to this request, oldest first:",
-    ...[...(input.earlierAnswers ?? []).slice(-EARLIER_ANSWERS), input.answer].flatMap((answer) => [
-      "<answer>",
-      tagSafe(startAndEnd(answer.trim(), ANSWER_CHARACTERS, LEFT_OUT)),
-      "</answer>",
-    ]),
+    ...(input.earlierAnswers ?? [])
+      .slice(-EARLIER_ANSWERS)
+      .flatMap((answer) => [
+        "<answer>",
+        tagSafe(startAndEnd(answer.trim(), EARLIER_ANSWER_CHARACTERS, LEFT_OUT)),
+        "</answer>",
+      ]),
+    "<answer>",
+    tagSafe(startAndEnd(input.answer.trim(), ANSWER_CHARACTERS, LEFT_OUT)),
+    "</answer>",
     "",
     "What another check, or the plan of the agent, names as not done. It does not know the routines:",
     "<open-work>",
@@ -78,4 +118,128 @@ export function routineRestCheckPrompt(input: RoutineRestCheckInput): string {
 
 export function routineDoesRest(result: RoutineRestCheckResult): boolean {
   return result.routineDoesRest && result.leftNow.trim() === "";
+}
+
+const ROUTINE_REST_CUE =
+  /\b(?:routine|schedule|scheduled|cron|recurring|recurrence|every\s+(?:day|hour|week|month|morning|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+)|daily|hourly|weekly|monthly|nightly|tomorrow|later|next\s+(?:run|time|hour|day|week|month)|wait|waiting|poll|polling|watch|watching|monitor|monitoring|check\s+back|follow\s+up|webhook|trigger|timer|alarm|reminder|automati(?:c|cally)|background)\b/iu;
+const NON_ASCII_LETTER = /(?![A-Za-z])\p{L}/u;
+const WORD_TOKEN = /\p{L}[\p{L}\p{N}_-]+/gu;
+const DOMAIN_ACRONYMS: ReadonlySet<string> = new Set(["pr", "ci", "db", "ai", "qa", "ui", "ux"]);
+const STOPWORDS: ReadonlySet<string> = new Set([
+  "the",
+  "and",
+  "for",
+  "that",
+  "this",
+  "with",
+  "from",
+  "are",
+  "was",
+  "were",
+  "will",
+  "would",
+  "could",
+  "should",
+  "have",
+  "has",
+  "had",
+  "not",
+  "but",
+  "can",
+  "all",
+  "any",
+  "out",
+  "now",
+  "you",
+  "your",
+  "our",
+  "their",
+  "into",
+  "then",
+  "than",
+  "also",
+  "just",
+  "only",
+  "still",
+  "when",
+  "what",
+  "where",
+  "which",
+  "while",
+  "about",
+  "after",
+  "before",
+  "been",
+  "being",
+  "does",
+  "did",
+  "done",
+  "each",
+  "more",
+  "most",
+  "some",
+  "such",
+  "very",
+  "here",
+  "there",
+  "they",
+  "them",
+  "make",
+  "need",
+  "want",
+  "check",
+  "run",
+  "task",
+  "work",
+]);
+
+function addStem(tokens: Set<string>, stem: string): void {
+  if (stem.length >= 3 && !STOPWORDS.has(stem)) tokens.add(stem);
+}
+
+function contentTokens(text: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const match of text.toLowerCase().matchAll(WORD_TOKEN)) {
+    const word = match[0];
+    if (word.length === 2) {
+      if (DOMAIN_ACRONYMS.has(word)) tokens.add(word);
+      continue;
+    }
+    if (STOPWORDS.has(word)) continue;
+    tokens.add(word);
+    if (word.length === 3 && word.endsWith("s") && DOMAIN_ACRONYMS.has(word.slice(0, 2))) {
+      tokens.add(word.slice(0, 2));
+      continue;
+    }
+    if (word.length >= 5) {
+      if (word.endsWith("ing")) {
+        addStem(tokens, word.slice(0, -3));
+      } else if (word.endsWith("es")) {
+        addStem(tokens, word.slice(0, -2));
+        addStem(tokens, word.slice(0, -1));
+      } else if (word.endsWith("ed")) {
+        addStem(tokens, word.slice(0, -2));
+        addStem(tokens, word.slice(0, -1));
+      } else if (word.endsWith("s")) {
+        addStem(tokens, word.slice(0, -1));
+      }
+    }
+  }
+  return tokens;
+}
+
+export function mayRoutineDoRest(
+  input: Pick<RoutineRestCheckInput, "request" | "openWork" | "answer" | "routines">,
+): boolean {
+  if (input.routines.length === 0) return false;
+  const combined = [...input.request, ...input.openWork, input.answer].join("\n");
+  if (ROUTINE_REST_CUE.test(combined) || NON_ASCII_LETTER.test(combined)) return true;
+  const tokens = contentTokens(combined);
+  for (const routine of input.routines.slice(0, ROUTINES_SHOWN)) {
+    const routineText = `${routine.name}\n${routine.task}`;
+    for (const token of contentTokens(routineText)) {
+      if (tokens.has(token)) return true;
+    }
+  }
+  return false;
 }

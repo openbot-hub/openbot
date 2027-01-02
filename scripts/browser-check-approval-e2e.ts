@@ -41,11 +41,13 @@ const browser: AgentBrowserHost = {
 const database = new OpenBotDatabase(join(root, "user-data"));
 const store = new AgentStore(join(root, "user-data"), home, database);
 const mailbox = new MailboxStore(join(root, "user-data"), store.sharedRoot, store.database);
+let memoryLimit = 50;
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   requestTimeoutMs: 5_000,
+  agentMemoryLimit: () => memoryLimit,
   preferredProvider: "opencode",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
 });
@@ -76,9 +78,9 @@ try {
       .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
   const answers = async () =>
     (await readJsonl<{ event: string; answer: string }>(log)).filter((entry) => entry.event === "takeover");
-  const ask = async () => {
+  const ask = async (text = "ask-takeover") => {
     await waitForProvider("the agent to be idle", async () => idle());
-    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "ask-takeover" }));
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
   };
   const answered = async (count: number) => {
     await waitForProvider("the tool answer", async () => (await answers()).length === count);
@@ -109,9 +111,12 @@ try {
     async () => agents.getRuntimeSnapshot().pendingBrowserTakeovers.length === 1,
   );
   assert.equal(agents.getRuntimeSnapshot().pendingApprovals.length, 0, "An approved site asked again.");
-  const [takeover] = agents.getRuntimeSnapshot().pendingBrowserTakeovers;
-  assert(takeover);
-  await runCauseEffect(agents.respondToBrowserTakeover({ requestId: takeover.requestId, decision: "cancel" }));
+  const cancelTakeover = async () => {
+    const [takeover] = agents.getRuntimeSnapshot().pendingBrowserTakeovers;
+    assert(takeover);
+    await runCauseEffect(agents.respondToBrowserTakeover({ requestId: takeover.requestId, decision: "cancel" }));
+  };
+  await cancelTakeover();
   await answered(2);
 
   agents.deleteMemory({ agentId: agent.id, memoryId: memory.id });
@@ -119,6 +124,26 @@ try {
   await runCauseEffect(agents.respondToApproval({ requestId: await approval(), decision: "decline" }));
   assert.match(await answered(3), /Do not try it yourself/u);
   assert.equal(agents.listMemories(agent.id).length, 0, "A decline saved a memory.");
+
+  const allowThenAskAgain = async (count: number) => {
+    await ask("ask-takeover-twice");
+    await runCauseEffect(agents.respondToApproval({ requestId: await approval(), decision: "accept" }));
+    assert.match(await answered(count), /or you will not solve it yourself, call request_takeover again now/u);
+    await waitForProvider("the next card", async () => {
+      const { pendingApprovals, pendingBrowserTakeovers } = agents.getRuntimeSnapshot();
+      return pendingApprovals.length + pendingBrowserTakeovers.length === 1;
+    });
+    assert.equal(agents.getRuntimeSnapshot().pendingApprovals.length, 0, "The approval card showed twice in a turn.");
+    await cancelTakeover();
+    await answered(count + 1);
+  };
+  await allowThenAskAgain(4);
+  const [saved] = agents.listMemories(agent.id);
+  assert(saved, "The second approval saved no memory.");
+  agents.deleteMemory({ agentId: agent.id, memoryId: saved.id });
+  memoryLimit = 0;
+  await allowThenAskAgain(6);
+  assert.equal(agents.listMemories(agent.id).length, 0, "A full memory list saved the approval.");
 
   await waitForProvider("the agent to be idle", async () => idle());
   const project = await runCauseEffect(
@@ -130,7 +155,7 @@ try {
       initialMessage: "ask-takeover",
     }),
   );
-  assert.match(await answered(4), /App Studio cannot show a browser step/u);
+  assert.match(await answered(8), /App Studio cannot show a browser step/u);
   const { pendingApprovals, pendingBrowserTakeovers } = agents.getRuntimeSnapshot();
   assert.equal(pendingApprovals.length + pendingBrowserTakeovers.length, 0, "App Studio waits for a hidden card.");
   await waitForProvider("the App Studio turn to end", async () =>

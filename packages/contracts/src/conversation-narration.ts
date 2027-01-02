@@ -80,7 +80,9 @@ const ACP_TEXT_BEFORE_STEP_ITEM_ID = /:assistant:\d+$/u;
 const TURN_ANSWER_ITEM_ID = /:assistant$/u;
 
 export function isProgressBubbleItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
-  if (id === undefined || !isNarrationItemId(id, provider) || ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id)) return false;
+  if (id === undefined || !isNarrationItemId(id, provider)) return false;
+  if (provider === "antigravity") return true;
+  if (ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id)) return false;
   return provider === "claude" || !TURN_ANSWER_ITEM_ID.test(id);
 }
 

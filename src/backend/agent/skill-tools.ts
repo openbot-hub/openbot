@@ -12,6 +12,7 @@ import type {
 import { GITHUB_SKILL_ID_MAX_LENGTH, isFolderSkill, isSkillEnabled } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import { capHeadTailText } from "../model-text-limit";
@@ -160,15 +161,23 @@ function skillToolSummary(skill: MarketplaceSkillDetail) {
   return {
     id: skill.id,
     slug: skill.slug,
-    name: skill.name,
-    description: skill.description,
+    name: redactSecretsKeepingUnscanned(skill.name),
+    description: redactSecretsKeepingUnscanned(skill.description),
     version: skill.version,
     updatedAt: skill.updatedAt,
   };
 }
 
+function skillMutationSummary(skill: MarketplaceSkillDetail) {
+  return {
+    ...skillToolSummary(skill),
+    fileCount: skill.files.length,
+  };
+}
+
 const LISTED_SKILL_FILES = 200;
 const SKILL_INSTRUCTIONS_MAX_CHARS = 32_000;
+const SKILL_TOOL_MAX_BYTES = 32_000;
 
 function staleOwnFolderNotice(revision: number, source: string, { older, changed }: StaleOwnFolders): string | null {
   const folders = [...older, ...changed];
@@ -198,14 +207,122 @@ function separateFoldersNotice(
   };
 }
 
-function skillToolDetail(skill: MarketplaceSkillDetail) {
-  return {
-    ...skillToolSummary(skill),
-    files: skill.files.slice(0, LISTED_SKILL_FILES),
-    ...(skill.files.length > LISTED_SKILL_FILES ? { moreFiles: skill.files.length - LISTED_SKILL_FILES } : {}),
-    instructions: capHeadTailText(skill.instructions, SKILL_INSTRUCTIONS_MAX_CHARS),
-    ...(skill.examplePrompt ? { examplePrompt: skill.examplePrompt } : {}),
-  };
+function boundedSkillRead(skill: MarketplaceSkillDetail & { archivePath: string; separateFolders: string[] }) {
+  const summary = skillToolSummary(skill);
+  const redactedInstructions = redactSecretsKeepingUnscanned(skill.instructions);
+  const examplePrompt = skill.examplePrompt ? redactSecretsKeepingUnscanned(skill.examplePrompt) : undefined;
+  const notice = separateFoldersNotice(skill.slug, skill.separateFolders, "on install");
+  let files = skill.files.slice(0, LISTED_SKILL_FILES);
+  const build = (instructions: string, currentFiles: string[]) => ({
+    ...summary,
+    files: currentFiles,
+    ...(skill.files.length > currentFiles.length ? { moreFiles: skill.files.length - currentFiles.length } : {}),
+    instructions,
+    ...(examplePrompt ? { examplePrompt } : {}),
+    archivePath: skill.archivePath,
+    ...notice,
+  });
+  let instructions = capHeadTailText(redactedInstructions, SKILL_INSTRUCTIONS_MAX_CHARS);
+  let payload = build(instructions, files);
+  if (Buffer.byteLength(JSON.stringify(payload)) <= SKILL_TOOL_MAX_BYTES) return payload;
+  const overhead = Buffer.byteLength(JSON.stringify(build("", files)));
+  const room = Math.max(0, SKILL_TOOL_MAX_BYTES - overhead);
+  if (room >= 512) {
+    let low = 0;
+    let high = Math.min(redactedInstructions.length, room);
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (
+        Buffer.byteLength(JSON.stringify(build(capHeadTailText(redactedInstructions, mid), files))) <=
+        SKILL_TOOL_MAX_BYTES
+      )
+        low = mid;
+      else high = mid - 1;
+    }
+    instructions = capHeadTailText(redactedInstructions, low);
+    payload = build(instructions, files);
+    if (Buffer.byteLength(JSON.stringify(payload)) <= SKILL_TOOL_MAX_BYTES) return payload;
+  }
+  while (files.length > 0 && Buffer.byteLength(JSON.stringify(payload)) > SKILL_TOOL_MAX_BYTES) {
+    files = files.slice(0, Math.floor(files.length / 2));
+    payload = build(instructions, files);
+  }
+  if (Buffer.byteLength(JSON.stringify(payload)) > SKILL_TOOL_MAX_BYTES && instructions.length > 256) {
+    let low = 0;
+    let high = instructions.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (
+        Buffer.byteLength(JSON.stringify(build(capHeadTailText(redactedInstructions, mid), files))) <=
+        SKILL_TOOL_MAX_BYTES
+      )
+        low = mid;
+      else high = mid - 1;
+    }
+    payload = build(capHeadTailText(redactedInstructions, low), files);
+  }
+  return payload;
+}
+
+const UNREADABLE_ERROR_MAX_CHARS = 300;
+
+function boundedSkillList(skills: readonly MarketplaceSkillDetail[], unreadable: readonly UnreadableLocalSkill[]) {
+  const listed = skills.map(skillToolSummary);
+  const safeUnreadable = unreadable.map((entry) => ({
+    skillId: redactSecretsKeepingUnscanned(entry.skillId),
+    error: capHeadTailText(redactSecretsKeepingUnscanned(entry.error), UNREADABLE_ERROR_MAX_CHARS),
+  }));
+  const full = safeUnreadable.length ? { skills: listed, unreadable: safeUnreadable } : listed;
+  if (Buffer.byteLength(JSON.stringify(full)) <= SKILL_TOOL_MAX_BYTES) return full;
+  const keptSkills: ReturnType<typeof skillToolSummary>[] = [];
+  const keptUnreadable: UnreadableLocalSkill[] = [];
+  const build = (
+    entries: readonly ReturnType<typeof skillToolSummary>[],
+    errors: readonly UnreadableLocalSkill[],
+    omittedSkills: number,
+    omittedUnreadable: number,
+  ) => ({
+    skills: entries,
+    ...(errors.length > 0 ? { unreadable: errors } : {}),
+    truncated: true as const,
+    ...(omittedSkills > 0 ? { omittedSkills } : {}),
+    ...(omittedUnreadable > 0 ? { omittedUnreadable } : {}),
+  });
+  for (const entry of listed) {
+    keptSkills.push(entry);
+    if (
+      Buffer.byteLength(
+        JSON.stringify(build(keptSkills, keptUnreadable, listed.length - keptSkills.length, safeUnreadable.length)),
+      ) > SKILL_TOOL_MAX_BYTES
+    ) {
+      keptSkills.pop();
+      break;
+    }
+  }
+  for (const entry of safeUnreadable) {
+    keptUnreadable.push(entry);
+    if (
+      Buffer.byteLength(
+        JSON.stringify(
+          build(
+            keptSkills,
+            keptUnreadable,
+            listed.length - keptSkills.length,
+            safeUnreadable.length - keptUnreadable.length,
+          ),
+        ),
+      ) > SKILL_TOOL_MAX_BYTES
+    ) {
+      keptUnreadable.pop();
+      break;
+    }
+  }
+  return build(
+    keptSkills,
+    keptUnreadable,
+    listed.length - keptSkills.length,
+    safeUnreadable.length - keptUnreadable.length,
+  );
 }
 
 const skillEditsFailure = (message: string) => new ToolOperationFailed({ cause: new Error(message) });
@@ -321,7 +438,7 @@ const runSkillTool = Effect.fn("SkillTools.run")(function* (
       const skill = yield* api.create({ agentId, callerId: agentId, ...input });
       onChanged?.({ action: "created", skillId: skill.id, revision: skill.version, skillName: skill.name });
       const folders = yield* api.separateFolders({ agentId, skillId: skill.id });
-      return { ...skillToolDetail(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
+      return { ...skillMutationSummary(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
     }
     case "revise_skill": {
       const input = yield* toolStep(() => reviseSkillSchema.parse(args));
@@ -329,9 +446,9 @@ const runSkillTool = Effect.fn("SkillTools.run")(function* (
       onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
       const stale = yield* api.staleOwnFolders({ agentId, skillId: skill.id, revision: skill.version });
       const notice = staleOwnFolderNotice(skill.version, input.sourcePath, stale);
-      if (notice) return { ...skillToolDetail(skill), notice };
+      if (notice) return { ...skillMutationSummary(skill), notice };
       const folders = yield* api.separateFolders({ agentId, skillId: skill.id });
-      return { ...skillToolDetail(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
+      return { ...skillMutationSummary(skill), ...separateFoldersNotice(skill.slug, folders, "installed") };
     }
     case "read_local_skill": {
       const input = yield* toolStep(() => readSkillToolSchema.parse(args));
@@ -349,11 +466,7 @@ const runSkillTool = Effect.fn("SkillTools.run")(function* (
         skillId: input.skillId,
         ...(input.revision === undefined ? {} : { revision: input.revision }),
       });
-      return {
-        ...skillToolDetail(skill),
-        archivePath: skill.archivePath,
-        ...separateFoldersNotice(skill.slug, skill.separateFolders, "on install"),
-      };
+      return boundedSkillRead(skill);
     }
     case "install_local_skill": {
       const input = yield* toolStep(() => installLocalSkillSchema.parse(args));
@@ -376,8 +489,7 @@ const runSkillTool = Effect.fn("SkillTools.run")(function* (
     }
     case "list_local_skills": {
       const { skills, unreadable } = yield* api.list();
-      const listed = skills.map(skillToolSummary);
-      return unreadable.length ? { skills: listed, unreadable } : listed;
+      return boundedSkillList(skills, unreadable);
     }
     case "set_skill_enabled": {
       const input = yield* toolStep(() => setSkillEnabledSchema.parse(args));
@@ -406,8 +518,14 @@ const runSkillTool = Effect.fn("SkillTools.run")(function* (
       const input = yield* toolStep(() => uninstallSkillSchema.parse(args));
       const target = yield* toolStep(() => targetAgent(input.agentId));
       const installed = yield* api.listInstalled(target);
-      if (!installed.some((skill) => skill.skillId === input.skillId && skill.origin !== "workspace")) {
+      const match = installed.find((skill) => skill.skillId === input.skillId);
+      if (!match) {
         return yield* new ToolOperationFailed({ cause: new Error(sourceText("error.skill.notFound")) });
+      }
+      if (match.origin === "workspace") {
+        return yield* new ToolOperationFailed({
+          cause: new Error("Workspace folder skills cannot be uninstalled via this tool."),
+        });
       }
       yield* withSkillEdits({
         api,

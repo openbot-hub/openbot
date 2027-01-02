@@ -718,7 +718,13 @@ get a private alert with no reminder text. The host also uses a private alert if
 provider or account has changed since it reviewed the plan.
 
 The host groups reminders by agent. If all the reminders in a group came from that agent's
-main chat, the host starts a turn there. The mailbox message has `reminder: true` and the
+main chat, the host starts a turn there. The primary agent does the same. The host cannot
+estimate the cost of this turn. If a daily budget applies to the primary agent, or its plan reserve is
+reached, the host posts the date and title and makes no model request. If this changes while the
+message waits in the queue, the turn does not start and the private alert comes. The saved reason can be from an
+earlier day, so the host never posts it as the message (#47448). Only a checked reply keeps its exact
+text. A plan in the same message then shows its date and title. If the agent waits for a usage limit,
+the host sends the private alert at once and queues no turn. The mailbox message has `reminder: true` and the
 `agent_welcome` item type. The chat, queue lists, search, history and Team API hide it.
 It does not count as a message from a person. The queue holds a reference to the member,
 chat, alert day and reminder versions. It holds no plan text or drafts. The host builds
@@ -3215,7 +3221,11 @@ end the turn (#20454). The message of a person who shares a computer with the se
 holds a report or an answer from an agent, because `user_computer` refuses a turn with such a message (#46227).
 It goes before the reports that wait directly in front of it, so it waits for one turn only.
 For the same reason, a message from an agent stays out of the turn of a person who shares a computer.
-A manual Steer on the queued message still takes it into that turn. The desktop
+A manual Steer on the queued message still takes it into that turn.
+A message from an agent also waits for its own turn while Codex writes its final answer (`writesFinalAnswer`,
+#47447). Codex drops an answer that a steer interrupts and writes a new one, so the chat kept a cut answer and a
+full one. Progress notes and tool steps still take the message at once. A message from a person still interrupts
+the answer. `scripts/codex-lost-steer-e2e.ts` checks this. The desktop
 shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
 such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn

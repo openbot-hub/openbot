@@ -1930,11 +1930,12 @@ export function createWebWorkspaceRuntime(
       return {
         serverId: value.hostId,
         serverName: value.hostName,
-        apiHostname: new URL(url).hostname,
+        apiHostname: window.location.hostname,
         role: value.role,
         expiresAt: new Date(value.expiresAt).toISOString(),
         emailBound: value.emailBound,
-        permanent: value.expiresAt === 0,
+        permanent: value.permanent,
+        ...(value.appearance === undefined ? {} : { appearance: value.appearance }),
       };
     },
     acceptInvite: (url) => runTeamEffect(directory.acceptInvite(url)),
