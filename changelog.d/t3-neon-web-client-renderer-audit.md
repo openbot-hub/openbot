@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Hide New thread and Codex subagent Stop in the web app for view-only members.
 - Deliver notifications again when you unmute a paused agent from the sidebar. Before, unmuting
   removed the muted icon while the pause still blocked notifications until it ended.
 - Keep separate capabilities and live notification updates for background servers in the web app.

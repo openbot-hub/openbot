@@ -2778,8 +2778,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     ...hostAgentLevels,
   });
-  const agentChatAllowed = (agentId: string) =>
-    !workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY) || canChatWithAgent(agentId);
+  const agentChatAllowed = (agentId: string) => !chatRefused(agentId);
   const canDeleteAgentMessage = (message: AgentMessage, agentId = workspace.state.selectedId ?? undefined) =>
     readerCanDeleteMessage(message, {
       deleteAny: deletesAnyAgentMessage(agentId),
