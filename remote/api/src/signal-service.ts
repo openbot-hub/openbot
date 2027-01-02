@@ -133,6 +133,7 @@ interface WebhookRouteTicket {
 
 interface GitHubRoute {
   repositories: GitHubRouteRepository[];
+  expiresAt?: number | undefined;
 }
 
 interface TelegramRoute {
@@ -153,10 +154,15 @@ export interface RemoteTokenProvider {
   issueIngressResumeToken?(
     claims: RemoteTicketClaims,
     routes: IngressResumeRoutes,
+    nowSeconds?: number,
+    githubExpiresAt?: number,
   ): Effect.Effect<{ token: string; expiresAt: number }, RemoteTokenError>;
   verifyIngressResumeToken?(
     token: string,
-  ): Effect.Effect<{ claims: RemoteTicketClaims; routes: IngressResumeRoutes }, RemoteTokenError>;
+  ): Effect.Effect<
+    { claims: RemoteTicketClaims; routes: IngressResumeRoutes; githubExpiresAt?: number },
+    RemoteTokenError
+  >;
   verifyContinuity?(token: string, ticket: RemoteTicketClaims): Effect.Effect<boolean>;
   iceServers(claims: RemoteTicketClaims, nowSeconds?: number): IceServer[];
   verifySlackRoute?(token: string, hostId: string): Effect.Effect<SlackRoute, RemoteTokenError>;
@@ -241,6 +247,7 @@ interface IngressResumeState {
   discord: Map<string, DiscordRouteGuild> | null;
   webhook: Map<string, WebhookRoute> | null;
   github: Map<string, GitHubRouteRepository> | null;
+  githubExpiresAt: number | null;
   telegram: Map<string, TelegramRouteChat> | null;
 }
 
@@ -3002,6 +3009,7 @@ export class SignalService {
         const authentication = yield* Effect.gen({ self: this }, function* () {
           let claims: RemoteTicketClaims;
           let resumedRoutes: IngressResumeRoutes | null = null;
+          let resumedGithubExpiresAt: number | undefined;
           if (resuming) {
             usedInitialTicket = false;
             if (!tokens.verifyIngressResumeToken)
@@ -3013,6 +3021,7 @@ export class SignalService {
               return yield* new RemoteTokenError({ message: "The ingress resume token is older than this process." });
             claims = resumed.claims;
             resumedRoutes = resumed.routes;
+            resumedGithubExpiresAt = resumed.githubExpiresAt;
           } else if (isHs256Jwt(message.token)) {
             usedInitialTicket = false;
             unavailableReason = "resume";
@@ -3055,7 +3064,7 @@ export class SignalService {
             slackRoute = { teams: resumedRoutes.slack ?? [] };
             discordRoute = { guilds: resumedRoutes.discord ?? [] };
             webhookRoute = { routes: resumedRoutes.webhook ?? [] };
-            githubRoute = { repositories: resumedRoutes.github ?? [] };
+            githubRoute = { repositories: resumedRoutes.github ?? [], expiresAt: resumedGithubExpiresAt };
             telegramRoute = {
               chats: telegram ? (resumedRoutes.telegram ?? []).filter((chat) => telegram.bot.hasBot(chat.botId)) : [],
             };
@@ -3264,7 +3273,7 @@ export class SignalService {
           refresh: null,
           ingressResume:
             message.peer === "ingress" && message.ingressResume === true && this.#ingressResumeAvailable()
-              ? ingressResumeState(routeKinds)
+              ? ingressResumeState(routeKinds, githubRoute.expiresAt ?? null)
               : null,
           rateWindow: null,
         };
@@ -3507,7 +3516,10 @@ export class SignalService {
         const resume = peer.ingressResume;
         if (resume) {
           if (message.webhookRoute) resume.webhook ??= new Map();
-          if (message.githubRoute) resume.github ??= new Map();
+          if (message.githubRoute) {
+            resume.github ??= new Map();
+            resume.githubExpiresAt = githubRoute.expiresAt ?? null;
+          }
           if (message.telegramRoute) resume.telegram ??= new Map();
         }
         for (const route of webhookRoute.routes) {
@@ -3569,8 +3581,10 @@ export class SignalService {
       const tokens = this.#tokens;
       const resume = peer.ingressResume;
       if (!resume || !tokens.issueIngressResumeToken || this.#peers.get(peer.socket.id) !== peer) return;
+      const nowSeconds = Math.floor(Date.now() / 1_000);
+      const routes = this.#ingressResumeRoutes(peer, resume, nowSeconds);
       const issued = yield* tokens
-        .issueIngressResumeToken(peer.claims, this.#ingressResumeRoutes(peer, resume))
+        .issueIngressResumeToken(peer.claims, routes, nowSeconds, resume.githubExpiresAt ?? undefined)
         .pipe(Effect.result);
       if (Result.isFailure(issued) || this.#peers.get(peer.socket.id) !== peer) return;
       const { token, expiresAt } = issued.success;
@@ -3580,7 +3594,11 @@ export class SignalService {
     }),
   );
 
-  #ingressResumeRoutes(peer: AuthenticatedPeer, resume: IngressResumeState): IngressResumeRoutes {
+  #ingressResumeRoutes(
+    peer: AuthenticatedPeer,
+    resume: IngressResumeState,
+    nowSeconds = Math.floor(Date.now() / 1_000),
+  ): IngressResumeRoutes {
     const socketId = peer.socket.id;
     const held = <T>(
       routes: Map<string, T> | null,
@@ -3614,13 +3632,16 @@ export class SignalService {
       (route) => route.linkedAt,
       WEBHOOK_ROUTES_LIMIT,
     );
-    const github = held(
-      resume.github,
-      (key) => this.#githubRepositories.get(key)?.get(peer.claims.hostId),
-      () => 0,
-      () => 0,
-      GITHUB_ROUTE_REPOSITORIES_LIMIT,
-    );
+    const github =
+      resume.githubExpiresAt !== null && resume.githubExpiresAt > nowSeconds
+        ? held(
+            resume.github,
+            (key) => this.#githubRepositories.get(key)?.get(peer.claims.hostId),
+            () => 0,
+            () => 0,
+            GITHUB_ROUTE_REPOSITORIES_LIMIT,
+          )
+        : undefined;
     const telegram = held(
       resume.telegram,
       (key) => this.#telegramChats.get(key),
@@ -3639,6 +3660,7 @@ export class SignalService {
 
   #scheduleIngressResume(peer: AuthenticatedPeer, expiresAt: number): void {
     this.#clearIngressResumeTimer(peer.socket.id);
+    if (peer.ingressResume?.githubExpiresAt !== null && expiresAt === peer.ingressResume?.githubExpiresAt) return;
     const remaining = expiresAt * 1_000 - Date.now();
     if (remaining < INGRESS_RESUME_REFRESH_MINIMUM_MILLISECONDS * 2) return;
     const timer = setTimeout(() => {
@@ -4232,12 +4254,16 @@ function requestedRouteKinds(
   return new Set(INGRESS_RESUME_ROUTE_KINDS.filter((kind) => requested[kind] || resumedRoutes?.[kind] !== undefined));
 }
 
-function ingressResumeState(kinds: ReadonlySet<IngressResumeRouteKind>): IngressResumeState {
+function ingressResumeState(
+  kinds: ReadonlySet<IngressResumeRouteKind>,
+  githubExpiresAt: number | null,
+): IngressResumeState {
   return {
     slack: kinds.has("slack") ? new Map() : null,
     discord: kinds.has("discord") ? new Map() : null,
     webhook: kinds.has("webhook") ? new Map() : null,
     github: kinds.has("github") ? new Map() : null,
+    githubExpiresAt: kinds.has("github") ? githubExpiresAt : null,
     telegram: kinds.has("telegram") ? new Map() : null,
   };
 }

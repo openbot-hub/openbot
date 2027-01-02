@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { googleAppsMonth } from "@openbot/contracts/google-apps-usage";
 import { createStoredHostGrantKeyPair } from "@openbot/contracts/host-grant";
+import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
+import { GITHUB_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/github-route";
 import { GOOGLE_APPS_RECEIPT_AUDIENCE, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
 import { REMOTE_TICKET_AUDIENCE, type RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
 import { WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/webhook-route";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Effect, Layer, ManagedRuntime, Result } from "effect";
 import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import { createRemoteCommandMailbox, decodeRemoteTeamCommand } from "../../packages/team-client/src/remote-peer";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../../packages/team-client/src/webrtc-framing";
@@ -710,6 +712,67 @@ await check("AuthEventJournal fails closed on corrupt or bad-MAC lines", async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+await check("GitHub ingress-resume tokens stay capped at the Worker-signed route expiry", async () => {
+  const { tokens, sign } = await makeSigningFixture("sig-gh");
+  const service = new SignalService(tokens, 16, 16, 200);
+  const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+  const now = Math.floor(Date.now() / 1_000);
+  const githubExp = now + 120;
+  const hostTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-gh-1",
+      hostId: "host-gh-1",
+      userId: "user-gh-1",
+      membershipId: "mem-gh-1",
+      role: "host",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 7_200,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const githubRoute = await sign(
+    { hid: "host-gh-1", repositories: [{ id: 42, installationId: 7 }] },
+    GITHUB_ROUTE_AUDIENCE,
+    now,
+    githubExp,
+  );
+  const peer = makeTestSocket("gh-1");
+  service.connect(peer.socket);
+  const effect = service.dispatchRaw(
+    peer.socket,
+    JSON.stringify({
+      type: "hello",
+      version: 1,
+      peer: "ingress",
+      token: hostTicket,
+      githubRoute,
+      ingressResume: true,
+    }),
+  );
+  if (effect) await runtime.runPromise(effect);
+  const msg = peer.sent
+    .map((text) => decodeSignalServerMessage(JSON.parse(text)))
+    .find((entry) => entry?.type === "ingress-resume");
+  assert.equal(msg?.type, "ingress-resume");
+  if (msg?.type !== "ingress-resume") throw new Error("Missing ingress-resume message.");
+  assert.equal(msg.expiresAt, githubExp);
+  const beforeExpiry = await Effect.runPromise(
+    tokens.verifyIngressResumeToken(msg.token, new Date((githubExp - 10) * 1_000)).pipe(Effect.result),
+  );
+  assert.equal(Result.isSuccess(beforeExpiry), true);
+  const afterExpiry = await Effect.runPromise(
+    tokens.verifyIngressResumeToken(msg.token, new Date((githubExp + 5) * 1_000)).pipe(Effect.result),
+  );
+  assert.equal(Result.isFailure(afterExpiry), true);
+  service.close();
+  await runtime.dispose();
 });
 
 signal.close();
