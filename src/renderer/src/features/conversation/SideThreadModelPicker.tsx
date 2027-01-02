@@ -31,7 +31,7 @@ export function SideThreadModelPicker(props: {
     modelOptions: () => view.modelOptions,
     agentStatus: () => view.agentStatus,
   });
-  const chatRunner = createChatRunner(() => {
+  const { view: chatRunner } = createChatRunner(() => {
     const { runners } = conversationRuntime(view);
     const taskId = props.runnerTaskId;
     if (!runners || taskId === undefined || !mayChooseRunner(view.server)) return undefined;

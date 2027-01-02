@@ -265,7 +265,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const channel = untrack(() => props.channel);
   const agentReady = () => props.agentStatus.phase === "ready";
   const sideThreadOpen = () => props.threads?.open !== undefined;
-  const chatRunner = createChatRunner(() => {
+  const { view: chatRunner, runsAtHome } = createChatRunner(() => {
     const { runners } = conversationRuntime(props);
     const { agent, server } = props;
     const openId = props.threads?.open?.id;
@@ -278,9 +278,11 @@ export function createConversationViewScope(props: ConversationProps) {
     };
   });
   const providerUpdateRequired = () =>
-    props.agentStatus.providers?.find(
-      (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
-    );
+    runsAtHome()
+      ? props.agentStatus.providers?.find(
+          (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
+        )
+      : undefined;
   const {
     drafts: agentDrafts,
     setDrafts: setAgentDrafts,
@@ -1931,6 +1933,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setPastePreviews,
     attachmentImports,
     agentReady: () => agentReady() && !providerUpdateRequired(),
+    providerUpdateRequired: () => providerUpdateRequired() !== undefined,
     canSend: () => (agentReady() || sendsLater()) && !providerUpdateRequired(),
     sendsLater,
     drafts,
@@ -4442,6 +4445,7 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceThreadKey,
     voiceModelProgress,
     chatRunner,
+    runsAtHome,
   };
 }
 

@@ -221,7 +221,7 @@ export function ConversationComposer() {
     settingsModel,
     selectAndConfirmModel,
     startNewMainChat,
-    chatRunner,
+    runsAtHome,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const connectableApps = createMemo(
@@ -376,7 +376,7 @@ export function ConversationComposer() {
   const signInRequired = createMemo(() => {
     const provider = props.agent?.provider;
     if (!provider || !props.onSignInProvider) return null;
-    if (provider === "opencode" || chatRunner()?.state.runnerId) return null;
+    if (provider === "opencode" || !runsAtHome()) return null;
     const status = props.agentStatus.providers?.find((item) => item.id === provider);
     return status?.state === "sign-in-required" ? status : null;
   });

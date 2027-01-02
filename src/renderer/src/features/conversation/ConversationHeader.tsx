@@ -220,7 +220,11 @@ export function ConversationHeader() {
         runner: viewTaskId() === DRAFT_THREAD_ID ? undefined : chatRunner(),
         disabled: threadPicker.readOnly(),
         modelOptions: props.modelOptions,
-        agentStatus: statusOnRunner(props.agentStatus, chatRunner()),
+        agentStatus: statusOnRunner(
+          props.agentStatus,
+          chatRunner(),
+          threadModel() ? chatRunner()?.state.runnerId : chatRunner()?.state.agentRunnerId,
+        ),
         runtimeStatuses: props.providerRuntimeStatuses,
         customProviders: props.customProviders,
         customAgents: props.customAgents,

@@ -295,7 +295,7 @@ export class RunnerService {
     runnerId: string,
     provider: AgentProviderId,
   ) {
-    if (!this.#offered.has(runnerId))
+    if (!this.lastOffered(runnerId, provider))
       yield* this.#openRunner(runnerId, true).pipe(Effect.timeout(OFFERS_WAIT_MS), Effect.ignore);
     return this.lastOffered(runnerId, provider);
   }).bind(this);
