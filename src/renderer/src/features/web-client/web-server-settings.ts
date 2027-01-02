@@ -16,6 +16,7 @@ import {
   updateHostIdentity,
 } from "@openbot/team-client/team-admin-requests";
 import { currentText } from "@openbot/ui/text";
+import { errorReference } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { createEffect, createStore, untrack } from "solid-js";
 import { serverCanAdminister, serverRoleCanAdminister, serverRotatesHostKey } from "../servers/server-capabilities";
@@ -27,6 +28,7 @@ interface WebServerSettingsState {
   invites: TeamInviteSummary[];
   loading: boolean;
   error: string | null;
+  errorReference: string | null;
 }
 
 export function createWebServerSettings(options: {
@@ -42,6 +44,7 @@ export function createWebServerSettings(options: {
     invites: [],
     loading: false,
     error: null,
+    errorReference: null,
   });
   let request = 0;
   let restoreTarget: HTMLElement | null = null;
@@ -97,11 +100,13 @@ export function createWebServerSettings(options: {
     setState((draft) => {
       draft.loading = true;
       draft.error = null;
+      draft.errorReference = null;
     });
     const showLoadError = (error: unknown): undefined => {
       if (current !== request) return;
       setState((draft) => {
         draft.error = currentText().errorMessage(error, currentText().t("server.settings.loadFailed"));
+        draft.errorReference = errorReference(error);
         draft.loading = false;
       });
     };
@@ -145,6 +150,7 @@ export function createWebServerSettings(options: {
       draft.members = [];
       draft.invites = [];
       draft.error = null;
+      draft.errorReference = null;
     });
     void refresh();
   }

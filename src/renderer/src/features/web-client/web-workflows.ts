@@ -95,7 +95,6 @@ import {
 import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-telegram-direct-v1";
 import { WORKFLOWS_CAPABILITY, WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { runTeamEffect } from "@openbot/team-client";
-import { base64ToBytes } from "@openbot/team-client/base64";
 import { decodeRemoteEmailOverview, decodeRemoteEmailSettings } from "@openbot/team-client/email-decoding";
 import {
   getHostAgentAccess,
@@ -162,6 +161,7 @@ import {
 import { withoutPreviewUrls } from "./web-agent-threads";
 import type { WebAttachmentMedia } from "./web-attachment-media";
 import { openWebLink } from "./web-attachments";
+import { type WebFile, webFileBytes } from "./web-runtime";
 
 export interface WebWorkflowHostOptions {
   request: () => TeamApiRequest;
@@ -175,7 +175,7 @@ export interface WebWorkflowHostOptions {
   hostId: () => string | undefined;
   attachmentMedia: WebAttachmentMedia;
   previewMedia: AttachmentMediaSource | undefined;
-  download: (attachmentId: string) => Promise<{ base64: string }>;
+  download: (attachmentId: string) => Promise<WebFile>;
   saveFile: (file: { name: string; blob: Blob }) => void;
   syncedList?: () => Promise<WorkflowSummary[] | null>;
 }
@@ -249,7 +249,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     const source = await post(WORKFLOWS_PORTABLE_ROUTES.export, decodeRemoteWorkflowFileExport, { workflowId });
     const filled = await fillWorkflowFileExport(source, (fileId) =>
       options.download(fileId).then(
-        (file) => base64ToBytes(file.base64),
+        (file) => webFileBytes(file),
         () => null,
       ),
     );
@@ -559,6 +559,13 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     concurrencySupported: () => has(WORKFLOWS_CONCURRENCY_CAPABILITY),
     portableSupported: () => has(WORKFLOWS_PORTABLE_CAPABILITY),
     mediaUrl,
+    async downloadMedia(attachmentId) {
+      const file = await options.download(attachmentId);
+      options.saveFile({
+        name: file.name,
+        blob: new Blob([webFileBytes(file)], { type: file.mimeType }),
+      });
+    },
     mediaPreviewUrl(attachmentId) {
       const full = options.attachmentMedia.url(attachmentId);
       if (full) return full;

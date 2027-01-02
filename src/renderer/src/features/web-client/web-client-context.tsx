@@ -256,6 +256,7 @@ interface WebWorkspaceState {
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
   channelTurns: Record<string, AgentRuntimeChannelTurn[]>;
+  subagentTurns: Record<string, string>;
   workingAgentIds: string[];
   silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
@@ -315,6 +316,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.contextStates = {};
   draft.backgroundWork = {};
   draft.channelTurns = {};
+  draft.subagentTurns = {};
   draft.workingAgentIds = [];
   draft.silentTurns = undefined;
   draft.threadContextStates = {};
@@ -398,6 +400,7 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     channelTurns: {},
+    subagentTurns: {},
     workingAgentIds: [],
     silentTurns: undefined,
     browserTabs: [],
@@ -994,6 +997,10 @@ export function createWebWorkspace(
               ),
             );
             draft.channelTurns = channelTurnsByAgent(event.snapshot.channelTurns);
+            patchEqualRecord(
+              draft.subagentTurns,
+              Object.fromEntries((event.snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId])),
+            );
             patchEqualRecord(
               draft.backgroundWork,
               Object.fromEntries(

@@ -186,7 +186,6 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { runTeamRequest } from "@openbot/team-client";
-import { bytesToBase64 } from "@openbot/team-client/base64";
 import { eventChannelIn, withSideThreadSummaries } from "@openbot/team-client/channel-notifications";
 import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
 import {
@@ -587,6 +586,7 @@ import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAl
 import { SidebarPromoSlot } from "../sidebar/SidebarPromoSlot";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
+import { ServerUsageMachine } from "../usage/UsageMachine";
 import type { HostPaneView } from "../usage/usage-context";
 import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-report-cache";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
@@ -1203,7 +1203,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   };
   const [marketplaceOpen, setMarketplaceOpen] = createSignal(false);
   const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
-  const [hostPage, setHostPage] = createSignal<{ view: HostPaneView; trigger: HTMLElement | null } | null>(null);
+  const [hostPage, setHostPage] = createSignal<{
+    view: HostPaneView;
+    trigger: HTMLElement | null;
+    agentId?: string | undefined;
+  } | null>(null);
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
   const [tableRequest, setTableRequest] = createSignal<string>();
   const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
@@ -1216,7 +1220,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverSettings.setOpen(false);
     hostedServers.openAddServer("upsell");
   }
-  async function openHostPage(serverId: string, view: HostPaneView, trigger: HTMLElement | null) {
+  async function openHostPage(serverId: string, view: HostPaneView, trigger: HTMLElement | null, agentId?: string) {
     if (server()?.id !== serverId) {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
       if (!host) return;
@@ -1228,11 +1232,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setAccountSettingsOpen(false);
     serverSettings.setOpen(false);
     setMarketplaceOpen(false);
-    setHostPage({ view, trigger });
+    setHostPage({ view, trigger, ...(agentId ? { agentId } : {}) });
   }
-  function openActiveHostPage(view: HostPaneView, trigger: HTMLElement | null): void {
+  function openActiveHostPage(view: HostPaneView, trigger: HTMLElement | null, agentId?: string): void {
     const id = server()?.id;
-    if (id) void openHostPage(id, view, trigger);
+    if (id) void openHostPage(id, view, trigger, agentId);
   }
   function hostPageAction(view: HostPaneView, supported: boolean): ((button: HTMLElement) => void) | undefined {
     return supported ? (button) => openActiveHostPage(view, button) : undefined;
@@ -1896,10 +1900,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     hostId: () => workspace.state.host?.hostId,
     attachmentMedia: workflowMedia,
     previewMedia: workflowPreviews,
-    download: async (attachmentId) => {
-      const file = await workspace.runtime.download(attachmentId);
-      return file.bytes ? { base64: bytesToBase64(file.bytes) } : file;
-    },
+    download: (attachmentId) => workspace.runtime.download(attachmentId),
     saveFile: createWebFileSaver(),
     syncedList: async () => (await workspace.runtime.syncedWorkflows?.()) ?? null,
   });
@@ -4070,6 +4071,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setMobilePane("conversation");
     void select(id);
   }
+  const stoppableSubagentTurn = () => {
+    const agent = conversationAgent();
+    return agent?.provider === "codex" ? (workspace.state.subagentTurns[agent.id] ?? null) : null;
+  };
   async function openAgentChat(id: string) {
     setCreating(false);
     setHeldUnreadAgentId(null);
@@ -4842,7 +4847,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             port={usageCalls}
                             serverId={target().id}
                             hostName={target().name}
+                            agentId={hostPage()?.agentId}
                             onBack={closeHostPage}
+                            machine={
+                              <ServerUsageMachine
+                                server={target()}
+                                port={machineCalls.storage}
+                                onOpenStorage={(id) => void openServerSettings(id, null, "storage")}
+                              />
+                            }
                           />
                         </LatePage>
                       }
@@ -5132,6 +5145,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       agents={workspace.profiles()}
                       activeAgentId={sidebarActiveAgentId()}
                       agentThreads={sidebarThreads()}
+                      onNewAgentThread={sidebarThreads()?.onNew}
                       channelThreads={sidebarChannelThreadModel()}
                       chatLinks={chatLinks()}
                       people={[]}
@@ -5462,6 +5476,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         invites={serverSettings.state.invites}
                         loading={serverSettings.state.loading}
                         loadError={serverSettings.state.error}
+                        loadErrorReference={serverSettings.state.errorReference}
                         onRetry={serverSettings.refresh}
                         onSaveIdentity={serverSettings.saveIdentity}
                         onSaveAppearance={serverSettings.saveAppearance}
@@ -5798,7 +5813,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   environment={channelEnvironment}
                 >
                   {(channelId, channelThreads) => {
-                    const channelView = createChannelConversation({ ...channelEnvironment, channelId });
+                    const channelUsageLimitAsk = createMemo(() => {
+                      const page = channels.state.page;
+                      if (page?.channel.id !== channelId || page.channel.archived) return undefined;
+                      const limits = hostUsageLimits()?.usageLimits() ?? {};
+                      for (const task of page.tasks) {
+                        const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
+                        if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
+                        const ask = usageLimitAskFor(
+                          workspace.profiles().find((agent) => agent.id === agentId),
+                          true,
+                        );
+                        if (ask) return { agentId, ask };
+                      }
+                      return undefined;
+                    });
+                    const channelView = createChannelConversation({
+                      ...channelEnvironment,
+                      channelId,
+                      usageLimitCardAgentId: () => channelUsageLimitAsk()?.agentId,
+                    });
+                    trackUsageLimitShown(channelUsageLimitAsk);
                     const { isOwnSender } = channelEnvironment;
                     return (
                       <Conversation
@@ -5807,6 +5842,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         channel={channelView.source}
                         threads={channelThreads()}
                         notice={<ChannelErrorNotice />}
+                        platform="darwin"
                         connectors={connectors}
                         onOpenMarketplaceApp={openSuggestedApp}
                         agentStatus={workspace.state.status === "online" ? providerAdmin.status() : CONNECTING_STATUS}
@@ -5835,9 +5871,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         workspaceCovered={conversationHidden() || hostOffline()}
                         browserControlState={workspace.state.browserControlState}
                         server={server()}
+                        responseStyle={responseStyle()}
                         presence={
                           workspace.state.presence ?? { serverId: server()?.id ?? null, members: [], updatedAt: "" }
                         }
+                        currentUserChatColor={account().chatColor}
                         isOwnSender={isOwnSender}
                         browserEnabled={browserEnabled()}
                         remoteDesktopEnabled={false}
@@ -5846,6 +5884,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         prompt={channelView.prompt()}
                         promptUiBlock={channelView.promptUiBlock()}
                         approval={channelView.approval()}
+                        usageLimitAsk={channelUsageLimitAsk()?.ask}
                         browserTakeover={channelView.browserTakeover()}
                         onOpenMcpSignIn={openMcpSignInFromChat()}
                         mcpSignedIn={mcpSignedIn}
@@ -5950,7 +5989,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenMcpSignIn={openMcpSignInFromChat()}
                   mcpSignedIn={mcpSignedIn}
                   refreshMcpSignIns={refreshMcpSignInsFromChat}
-                  onOpenUsage={(trigger) => openActiveHostPage("usage", trigger)}
+                  onOpenUsage={(trigger) =>
+                    openActiveHostPage("usage", trigger, workspace.state.selectedId ?? undefined)
+                  }
                   onOpenGoogleAppsSettings={() => {
                     const id = server()?.id;
                     if (id) void openServerSettings(id, null, "google-apps");
@@ -5978,6 +6019,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   loadingOlder={workspace.conversation()?.olderLoading === true}
                   olderError={workspace.conversation()?.olderError ?? null}
                   activeTurnId={workspace.conversation()?.page?.activeTurnId}
+                  subagentTurnId={stoppableSubagentTurn()}
                   activityDetail={
                     workspace.state.selectedId
                       ? workspace.state.progress[workspace.state.selectedId]?.detail
@@ -6154,8 +6196,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenRemoteDesktop={unavailable}
                   onStop={() => {
                     const page = workspace.conversation()?.page;
-                    if (page?.activeTurnId)
-                      void workspace.run(() => workspace.runtime.stop(page.agentId, page.activeTurnId ?? ""));
+                    const turnId = page?.activeTurnId ?? stoppableSubagentTurn();
+                    const agentId = page?.agentId ?? conversationAgent()?.id;
+                    if (agentId && turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
                   }}
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
