@@ -15,6 +15,7 @@ import {
   githubInstallationTokensErrorResponse,
   json,
   requestFeedbackOwner,
+  requestFeedbackReporters,
   requestGitHubInstallationTokens,
   requestUser,
   uncountFeedback,
@@ -41,16 +42,18 @@ export const Route = createFileRoute("/v1/feedback")({
               );
             const github = requestGitHubInstallationTokens();
             const owner = yield* requestFeedbackOwner(user.id);
+            const reporters = yield* requestFeedbackReporters();
+            const mark = (body: string) => reporters.mark(body, user.id).pipe(Effect.flatMap(owner.mark));
             const report = feedbackIssue(feedback);
             const day = yield* enforceFeedbackRateLimit(user.id);
-            const open = owner
-              .mark(report.body)
-              .pipe(Effect.flatMap((body) => github.openIssue(FEEDBACK_REPOSITORY, { ...report, body })));
+            const open = mark(report.body).pipe(
+              Effect.flatMap((body) => github.openIssue(FEEDBACK_REPOSITORY, { ...report, body })),
+            );
             const sameAs = feedback.sameAs;
             const sent = yield* (
               sameAs === null
                 ? open.pipe(Effect.map((issue) => ({ issue, comment: false })))
-                : owner.mark(feedbackComment(feedback)).pipe(
+                : mark(feedbackComment(feedback)).pipe(
                     Effect.flatMap((comment) =>
                       github.commentIssue(FEEDBACK_REPOSITORY, sameAs, comment, owner.sentBy),
                     ),

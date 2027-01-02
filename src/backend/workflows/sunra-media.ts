@@ -4,6 +4,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { WorkflowMediaCreditBalance, WorkflowMediaKind, WorkflowMediaSpecs } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactBeforeSend, redactText } from "@openbot/logging";
 import { Duration, Effect } from "effect";
 import {
   callMediaTool,
@@ -51,12 +52,12 @@ export interface SunraMediaRequest {
   plan: SunraPlan;
 }
 
-function sunraFailure(text: string | null): McpMediaFailed {
+export function sunraFailure(text: string | null): McpMediaFailed {
   if (text && /insufficient[ _](balance|credits)/iu.test(text))
     return mediaFail(sourceText("error.workflow.sunraNoCredits"));
   if (text && /subscription|requires? (a )?plan/iu.test(text))
     return mediaFail(sourceText("error.workflow.sunraNeedsPlan"));
-  return text ? mediaFail(sourceText("error.workflow.sunraFailed", { reason: text })) : mediaFailed();
+  return text ? mediaFail(sourceText("error.workflow.sunraFailed", { reason: redactText(text) })) : mediaFailed();
 }
 
 const notSignedIn = () => mediaFail(sourceText("error.workflow.sunraSignIn"));
@@ -160,6 +161,21 @@ function sunraChoices(kind: WorkflowMediaKind, specs: WorkflowMediaSpecs, plan: 
   };
 }
 
+export function sunraRequestArguments(
+  project: string,
+  request: Pick<SunraMediaRequest, "kind" | "model" | "prompt" | "specs" | "plan">,
+  requestId: string | null,
+): McpToolArguments {
+  return {
+    project_id: project,
+    prompt: redactBeforeSend(request.prompt),
+    model: request.model,
+    ...sunraChoices(request.kind, request.specs, request.plan),
+    auto_confirm: true,
+    ...(requestId ? { request_id: requestId } : {}),
+  };
+}
+
 export const generateSunraMedia = Effect.fn("generateSunraMedia")(function* (
   dependencies: McpMediaDependencies,
   request: SunraMediaRequest,
@@ -185,14 +201,7 @@ export const generateSunraMedia = Effect.fn("generateSunraMedia")(function* (
       }
       const url = (file: { path: string } | undefined) => (file ? uploaded.get(file.path) : undefined);
       const references = referenceFiles.flatMap((file) => uploaded.get(file.path) ?? []);
-      const common = {
-        project_id: project,
-        prompt: request.prompt,
-        model: request.model,
-        ...sunraChoices(request.kind, request.specs, plan),
-        auto_confirm: true,
-        ...(team ? {} : { request_id: `openbot-${randomUUID()}` }),
-      };
+      const common = sunraRequestArguments(project, request, team ? null : `openbot-${randomUUID()}`);
       const answer =
         request.kind === "video"
           ? yield* callTool(client, "create_video", {

@@ -31,8 +31,11 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
   const ref = (): SidebarPinnedItem => ({ kind: "agent", id: menuProps.agent.id });
   const unread = () => props.unreadAgentIds?.has(menuProps.agent.id) ?? false;
   const muted = () => props.mutedAgentIds?.has(menuProps.agent.id) ?? false;
+  const newAgentThread = () =>
+    props.agentThreads?.canNew?.(menuProps.agent.id) === false ? undefined : props.onNewAgentThread;
+  const canMove = () => props.canMoveAgent?.(menuProps.agent.id) ?? true;
   const hasOpenActions = () =>
-    !menuProps.userHidden && (props.onNewAgentThread !== undefined || props.onOpenAgentWindow !== undefined);
+    !menuProps.userHidden && (newAgentThread() !== undefined || props.onOpenAgentWindow !== undefined);
   const restoreLabel = () => {
     const assigned = props.layout.agentAssignments[menuProps.agent.id];
     const section = assigned ? customSectionById().get(assigned) : undefined;
@@ -42,7 +45,7 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
     <ContextMenu.Portal>
       <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.agentMenu.label")}>
         <Show when={hasOpenActions()}>
-          <Show when={props.onNewAgentThread}>
+          <Show when={newAgentThread()}>
             {(start) => (
               <ContextMenu.Item onSelectAfterClose={() => start()(menuProps.agent.id)}>
                 <MessageCirclePlus class="agent-context-icon size-4" aria-hidden="true" />
@@ -100,7 +103,9 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
           <EditIcon />
           <span>{t("sidebar.agentMenu.edit")}</span>
         </ContextMenu.Item>
-        <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        <Show when={canMove()}>
+          <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />

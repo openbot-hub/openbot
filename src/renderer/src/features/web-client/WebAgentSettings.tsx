@@ -159,8 +159,8 @@ export function WebAgentSettings(props: {
       }
       const selectedModel = state.models.find((model) => model.provider === value.provider && model.id === value.model);
       const agent = await props.runtime.createAgent({
-        name: value.name,
-        description: value.purpose,
+        name: value.name.trim(),
+        description: value.purpose.trim() || "General-purpose assistant",
         initialMessage: createAgentInitialMessage(value, props.capabilities.includes(AGENT_WELCOME_CAPABILITY)),
         avatarSeed: value.avatarSeed,
         avatarHue: value.avatarHue,

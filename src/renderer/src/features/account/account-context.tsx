@@ -10,12 +10,13 @@ import {
   withReadCredits,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { keepFirstRunOf } from "../first-morning/first-morning-store";
 import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
+import { deleteRemoteWorkspaceFrames, keepRemoteWorkspaceFramesOf } from "../servers/remote-workspace-frame";
 import { clearServerLastOnline } from "../servers/server-last-online";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
@@ -72,8 +73,17 @@ const Auth = createSimpleContext({
     });
 
     function applyCentralAuthState(state: CentralAuthState): void {
-      lastAccountId = signedInAccount()?.id ?? lastAccountId;
-      if (state.status === "signed_in" && lastAccountId && lastAccountId !== state.user.id) forgetUnsavedAppData();
+      const previousAccountId = signedInAccount()?.id ?? lastAccountId;
+      lastAccountId = previousAccountId;
+      if (state.status === "signed_in" && previousAccountId && previousAccountId !== state.user.id)
+        forgetUnsavedAppData();
+      if (state.status === "signed_out") {
+        clearServerLastOnline();
+        if (previousAccountId) {
+          keepFirstRunOf((ownerId) => ownerId !== previousAccountId);
+          deleteRemoteWorkspaceFrames(previousAccountId);
+        }
+      }
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
       if (state.status !== "signed_in") knownMobileDevices = null;
       const completedCodeChallenge = centralAuth().status === "code_sent" && state.status === "signed_in";
@@ -131,6 +141,17 @@ const Auth = createSimpleContext({
     const [addingEmail, setAddingEmail] = createSignal("");
     const savedAccounts = () => savedAccountsState().accounts;
     const addingAccount = () => savedAccountsState().adding;
+
+    createEffect(
+      () => {
+        if (centralAuth().status !== "signed_out") return null;
+        const state = savedAccountsState();
+        return state.complete ? state.accounts.flatMap((account) => (account.expired ? [] : [account.id])) : null;
+      },
+      (kept) => {
+        if (kept !== null) keepRemoteWorkspaceFramesOf(kept);
+      },
+    );
 
     function confirmAccount(accountId: string): Promise<boolean> {
       setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
@@ -232,7 +253,10 @@ const Auth = createSimpleContext({
         .auth.getAccounts()
         .catch(() => savedAccountsState());
       if (!complete) {
-        if (accountId) deleteSavedSendsOf(accountId);
+        if (accountId) {
+          deleteSavedSendsOf(accountId);
+          deleteRemoteWorkspaceFrames(accountId);
+        }
         keepFirstRunOf((ownerId) => ownerId !== accountId);
         return;
       }
@@ -241,6 +265,7 @@ const Auth = createSimpleContext({
       );
       keepSavedSendsOf(kept);
       keepFirstRunOf((ownerId) => kept.includes(ownerId));
+      keepRemoteWorkspaceFramesOf(kept);
     }
 
     async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {

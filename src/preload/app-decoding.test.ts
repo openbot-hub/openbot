@@ -54,6 +54,7 @@ import {
   decodeProviderDetectionSettings,
   decodeSavedAccountsState,
   decodeSentMessageStats,
+  decodeSpeechAudio,
   decodeSpeechDetected,
   decodeTelemetryPreference,
   decodeTurnProbability,
@@ -1136,5 +1137,15 @@ describe("payment status decoding", () => {
     ["no object", null],
   ])("refuses a response with %s", (_name, value) => {
     expect(() => decodeBillingPaymentDue(value)).toThrow("Invalid payment status response.");
+  });
+});
+
+describe("speech audio decoding", () => {
+  it("accepts finite positive sample rates and rejects NaN or Infinity", () => {
+    const pcm = new Uint8Array([0, 1, 2, 3]);
+    expect(decodeSpeechAudio({ pcm, sampleRate: 24_000 })).toEqual({ pcm, sampleRate: 24_000 });
+    for (const sampleRate of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => decodeSpeechAudio({ pcm, sampleRate })).toThrow("Invalid speech audio.");
+    }
   });
 });

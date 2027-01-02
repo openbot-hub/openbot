@@ -724,6 +724,14 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     },
   );
 
+  const customAgentsServerId = createMemo(() => remoteAdminServer(options.server(), CUSTOM_AGENTS_CAPABILITY)?.id);
+  const customAgentsStore = createMemo(() => {
+    const id = customAgentsServerId();
+    if (!id) return undefined;
+    const store = createCustomAgentsStore(() => webCustomAgentsApi(options.request, id));
+    void store.refreshCustomAgents().catch(() => undefined);
+    return store;
+  });
   const registry = createMemo((): AcpRegistrySettingsApi | undefined => {
     const id = serverId();
     if (!id || !serverSupportsCapability(options.server(), "acp-registry-v1")) return undefined;
@@ -732,18 +740,16 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     return {
       search: (query) => send("POST", ACP_REGISTRY_ROUTES.search, decodeRegistryEntries, { query }),
       status: () => send("POST", ACP_REGISTRY_ROUTES.status, decodeRegistryOperations, {}),
-      install: (input) => send("POST", ACP_REGISTRY_ROUTES.install, decodeRegistryInstallResult, { ...input }),
+      install: async (input) => {
+        const result = await send("POST", ACP_REGISTRY_ROUTES.install, decodeRegistryInstallResult, { ...input });
+        await untrack(customAgentsStore)
+          ?.refreshCustomAgents()
+          .catch(() => undefined);
+        return result;
+      },
       cancel: (registryId) => send("POST", ACP_REGISTRY_ROUTES.cancel, empty, { registryId }),
       remove: (registryId) => send("POST", ACP_REGISTRY_ROUTES.remove, empty, { registryId }),
     };
-  });
-  const customAgentsServerId = createMemo(() => remoteAdminServer(options.server(), CUSTOM_AGENTS_CAPABILITY)?.id);
-  const customAgentsStore = createMemo(() => {
-    const id = customAgentsServerId();
-    if (!id) return undefined;
-    const store = createCustomAgentsStore(() => webCustomAgentsApi(options.request, id));
-    void store.refreshCustomAgents().catch(() => undefined);
-    return store;
   });
   const customAgents = createMemo((): CustomAgentSettingsApi | undefined => {
     const store = customAgentsStore();

@@ -216,6 +216,10 @@ export const messages = {
     "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
   "error.agent.deletedFolderRefused":
     "Windows weigerde enkele bestanden van een verwijderde agent te verwijderen. Sluit programma's die de agent heeft gestart, of start zijn computer opnieuw op, dan verwijdert OpenBot de bestanden vanzelf. Blijven er bestanden in de OpenBot-map Agents, vraag dan de beheerder ze te verwijderen.",
+  "error.agent.deletedFolderInUse":
+    "De map van een verwijderde agent is nog in gebruik. Sluit programma's die de agent heeft gestart en ontkoppel schijven die in die map zijn gekoppeld. Daarna verwijdert OpenBot de map vanzelf.",
+  "error.agent.deletedFilesRefused":
+    "De computer weigerde enkele bestanden van een verwijderde agent te verwijderen. Sluit programma's die de agent heeft gestart, of start zijn computer opnieuw op, dan verwijdert OpenBot de bestanden vanzelf. Blijven er bestanden in de OpenBot-map Agents, vraag dan de beheerder ze te verwijderen.",
   "error.agent.deleteWhenFolderFree":
     "Ander werk in OpenBot gebruikt de map van deze agent nog. OpenBot verwijdert deze agent als dat werk klaar is. Als OpenBot eerder sluit of opnieuw start, verwijder deze agent dan opnieuw.",
   "error.agent.duplicationBusy": "Deze agent wordt al gedupliceerd.",

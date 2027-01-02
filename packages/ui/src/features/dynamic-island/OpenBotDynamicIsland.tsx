@@ -71,6 +71,7 @@ import { agentTint } from "../agents/agent-tint";
 import { agentAccentStyle } from "../conversation/CardAgent";
 import { StopIcon } from "../conversation/ConversationIcons";
 import { choiceNamed, ignoreEarlyPointerAnswers } from "../conversation/ui-blocks/ui-block-support";
+import { sidebarMessageTime } from "../sidebar/sidebar-filtering";
 import { playIdleGreetingMotion } from "./idle-greeting-motion";
 import {
   animateModeLayers,
@@ -978,7 +979,7 @@ function ExpandedContent(props: {
   onHaptic?: (() => void) | undefined;
   onClose: () => void;
 }): JSX.Element {
-  const { t } = useText();
+  const { format, t } = useText();
   const working = () => (props.presentation.mode === "working" ? props.presentation.working : []);
   const unreadCount = () => (props.presentation.mode === "message" ? props.presentation.unreadCount : 0);
   return (
@@ -1048,7 +1049,11 @@ function ExpandedContent(props: {
                 name={message().agent.name}
                 status={t("island.status.replied")}
                 description={replyPreviewText(message().text)}
-                trailing={<time datetime={message().createdAt}>{t("chat.day.now")}</time>}
+                trailing={
+                  Date.parse(message().createdAt) > 0 ? (
+                    <time datetime={message().createdAt}>{sidebarMessageTime(message().createdAt, format)}</time>
+                  ) : undefined
+                }
               />
             </IslandContentSwap>
             <Show when={props.inlineReply}>

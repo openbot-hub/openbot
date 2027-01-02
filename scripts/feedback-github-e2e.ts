@@ -4,7 +4,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { FEEDBACK_REPOSITORY } from "@openbot/contracts/feedback";
 import { Effect } from "effect";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { feedbackOwner } from "../apps/auth-api/src/server/feedback-owner";
+import {
+  countsReporters,
+  FEEDBACK_REPORTERS_URL,
+  feedbackReporters,
+  parseReporterMarks,
+} from "../apps/auth-api/src/server/feedback-reporters";
 import { GitHubInstallationTokens } from "../apps/auth-api/src/server/github-installation-tokens";
 
 const repo = FEEDBACK_REPOSITORY;
@@ -14,6 +21,53 @@ const key = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .toString();
 const owner = await Effect.runPromise(feedbackOwner(key, "owner"));
 const other = await Effect.runPromise(feedbackOwner(key, "other"));
+const reporters = await Effect.runPromise(feedbackReporters(key));
+const reporterMark = async (userId: string) => {
+  const body = await Effect.runPromise(reporters.mark("Report", userId));
+  const token = /^Report\n\n<!-- openbot-feedback-reporter:([\w-]+) -->$/u.exec(body)?.[1];
+  assert.ok(token);
+  return token;
+};
+const [first, again, stranger] = await Promise.all(["owner", "owner", "other"].map(reporterMark));
+assert.ok(first && again && stranger);
+assert.notEqual(first, again);
+const people = (...marks: string[]) => Effect.runPromise(reporters.count(marks));
+assert.equal(await people(first, again), 1);
+assert.equal(await people(first, again, stranger), 2);
+assert.equal(await people(first, "A".repeat(59), "B".repeat(59)), 3);
+assert.deepEqual(parseReporterMarks([first]), [first]);
+for (const marks of [[], [first, "short"], [1], "marks", Array.from({ length: 1_001 }, () => first)])
+  assert.equal(parseReporterMarks(marks), null);
+const actions = await generateKeyPair("RS256");
+const unknown = await generateKeyPair("RS256");
+const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(actions.publicKey)), alg: "RS256" }] });
+const workflow = `${FEEDBACK_REPOSITORY}/.github/workflows/xardas-triage.yml@refs/heads/main`;
+const counts = async (
+  claims: Record<string, string> = {},
+  audience = FEEDBACK_REPORTERS_URL,
+  signer = actions.privateKey,
+) => {
+  const token = await new SignJWT({
+    repository: FEEDBACK_REPOSITORY,
+    ref: "refs/heads/main",
+    workflow_ref: workflow,
+    ...claims,
+  })
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuer("https://token.actions.githubusercontent.com")
+    .setAudience(audience)
+    .setExpirationTime("5m")
+    .sign(signer);
+  const request = new Request(FEEDBACK_REPORTERS_URL, { headers: { Authorization: `Bearer ${token}` } });
+  return Effect.runPromise(countsReporters(request, keys));
+};
+assert.equal(await counts(), true);
+assert.equal(await counts({ repository: "example/fork" }), false);
+assert.equal(await counts({ ref: "refs/heads/other" }), false);
+assert.equal(await counts({ workflow_ref: workflow.replace("xardas-triage", "ci") }), false);
+assert.equal(await counts({}, "https://api.openbot.run"), false);
+assert.equal(await counts({}, FEEDBACK_REPORTERS_URL, unknown.privateKey), false);
+assert.equal(await Effect.runPromise(countsReporters(new Request(FEEDBACK_REPORTERS_URL), keys)), false);
 const app = { login: "openbotgit[bot]" };
 const request = {
   id: 39,
@@ -28,7 +82,7 @@ const issue = {
   state: "open",
   locked: false,
   repository_url: repoUrl,
-  body: await Effect.runPromise(owner.mark("Report")),
+  body: await Effect.runPromise(reporters.mark("Report", "owner").pipe(Effect.flatMap(owner.mark))),
   comments: 1,
 };
 let stateReason: string | null = null;
@@ -117,6 +171,8 @@ writeFileSync(
       verifiedRequest: true,
       ownReportComments: posted.length,
       otherReporterCommentRefused: true,
+      samePersonCountedOnce: true,
+      countOnlyForTriageWorkflow: true,
       statuses: ["open", "known", "known with original", "done", "done with version", "not planned", "other reporter"],
       ignored: [
         "outside reporter",

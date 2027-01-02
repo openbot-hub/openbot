@@ -64,6 +64,7 @@ export interface ChatDragScreen {
   naturalOrder: () => readonly string[];
   collapsedSectionIds: ReadonlySet<string> | undefined;
   drops: ListDrops;
+  canMoveChat?: (chat: SidebarPin) => boolean;
   canPin: boolean;
   scrollInsets: { top: number; bottom: number };
   beginScroll: () => void;
@@ -171,12 +172,13 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
       const rect = measure(views.current.get(chatDragKey("pin", chat)));
       return rect ? [{ chat, rect }] : [];
     });
+    const effectiveDrops = screenRef.current.canMoveChat?.(current.source.chat) === false ? "none" : drops;
     const found = chatDropTarget(
       { pinArea: measure(views.current.get(PIN_AREA_KEY)), pins: tiles, list },
       current.source,
       current.x,
       current.y,
-      { canPin, drops },
+      { canPin, drops: effectiveDrops },
     );
     const change = found
       ? chatDropChange(

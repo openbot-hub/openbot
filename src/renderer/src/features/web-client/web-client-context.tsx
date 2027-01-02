@@ -158,7 +158,7 @@ import {
   saveAgentPicture,
 } from "./web-agent-pictures";
 import { readCachedWebHosts, writeCachedWebHosts } from "./web-host-cache";
-import type { WebHostNotice } from "./web-host-connections";
+import type { WebHostCompatibility, WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
 import { WebHostOtherTabError, type WebHostState } from "./web-host-lock";
 import {
@@ -256,6 +256,7 @@ interface WebWorkspaceState {
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
   channelTurns: Record<string, AgentRuntimeChannelTurn[]>;
+  subagentTurns: Record<string, string>;
   workingAgentIds: string[];
   silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
@@ -282,6 +283,8 @@ interface WebWorkspaceState {
   hostRestart: { state: "waiting" | "restarting"; version: string | null } | null;
   restartReady: boolean;
   hostStates: Record<string, WebHostState>;
+  hostCapabilities: Record<string, string[]>;
+  hostCompatibility: Record<string, WebHostCompatibility | null>;
   connectionSequences: Record<string, number>;
   incompatibility: {
     hostId: string;
@@ -313,6 +316,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.contextStates = {};
   draft.backgroundWork = {};
   draft.channelTurns = {};
+  draft.subagentTurns = {};
   draft.workingAgentIds = [];
   draft.silentTurns = undefined;
   draft.threadContextStates = {};
@@ -396,6 +400,7 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     channelTurns: {},
+    subagentTurns: {},
     workingAgentIds: [],
     silentTurns: undefined,
     browserTabs: [],
@@ -422,6 +427,8 @@ export function createWebWorkspace(
     hostRestart: null,
     restartReady: false,
     hostStates: {},
+    hostCapabilities: {},
+    hostCompatibility: {},
     connectionSequences: {},
     incompatibility: null,
     hostsLoaded: cachedHosts.length > 0,
@@ -825,6 +832,13 @@ export function createWebWorkspace(
             draft.hostStates[id] = hostState;
           });
       },
+      hostCapabilities(id, hostCapabilities, compatibility) {
+        if (!disposed)
+          setState((draft) => {
+            draft.hostCapabilities[id] = [...hostCapabilities];
+            draft.hostCompatibility[id] = compatibility;
+          });
+      },
       hostSessionRevoked: () => void retryHosts(),
       hostTaken(id) {
         if (disposed || id !== hostId) return;
@@ -983,6 +997,10 @@ export function createWebWorkspace(
               ),
             );
             draft.channelTurns = channelTurnsByAgent(event.snapshot.channelTurns);
+            patchEqualRecord(
+              draft.subagentTurns,
+              Object.fromEntries((event.snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId])),
+            );
             patchEqualRecord(
               draft.backgroundWork,
               Object.fromEntries(

@@ -518,7 +518,14 @@ export class DynamicIslandCoordinator {
       const converted =
         current && current.body.length > body.length
           ? current
-          : { id: message.id, author: "agent", body, time: message.createdAt, createdAt: message.createdAt };
+          : {
+              id: message.id,
+              author: "agent",
+              body,
+              time: message.createdAt,
+              createdAt: message.createdAt,
+              sentAt: current?.sentAt,
+            };
       if (converted !== current) {
         runtime.rawMessageBodies.set(dynamicIslandMessageKey(message.agentId, message.id), message.text);
       }
@@ -743,6 +750,7 @@ function toDynamicIslandMessage(
       body: cleanAgentMessageText(message.text),
       time: message.createdAt,
       createdAt: message.createdAt,
+      sentAt: message.sentAt,
     },
   ];
 }

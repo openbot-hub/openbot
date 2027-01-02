@@ -1,4 +1,4 @@
-import type { MachineMetrics, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MachineMetrics, OpenBotDesktopApi, ServerSummary } from "@openbot/contracts/ipc";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { UsageMachineMeter } from "@openbot/ui/features/usage/UsageMachineMeter";
@@ -13,31 +13,32 @@ import { createHostedPlanMetrics } from "./hosted-plan-metrics";
 const MACHINE_REFRESH_MS = 5_000;
 const MACHINE_REFRESH_CHECK_MS = 1_000;
 
-type MachinePort = Pick<OpenBotDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
+export type MachinePort = Pick<OpenBotDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
 
 function machinePort(): MachinePort {
   return window.openbot.storage;
 }
 
-export function UsageMachine(props: { serverId: string }) {
-  const { servers } = useServers();
-  const { openServerSettings } = useServerSettings();
-  const server = createMemo(() => servers().find((candidate) => candidate.id === props.serverId));
+export function ServerUsageMachine(props: {
+  server: ServerSummary | undefined;
+  port: MachinePort;
+  onOpenStorage: (serverId: string) => void;
+}) {
   const target = createMemo(() => {
-    const current = server();
+    const current = props.server;
     return current && serverSupportsCapability(current, MACHINE_RESOURCES_CAPABILITY) && canManageStorage(current)
       ? current.id
       : null;
   });
-  const storageGb = createMemo(() => hostedPlanStorageGb(server()));
+  const storageGb = createMemo(() => hostedPlanStorageGb(props.server));
   const planMetrics = createHostedPlanMetrics({
     target,
     storageGb,
     countsUserFiles: () => {
-      const current = server();
+      const current = props.server;
       return current !== undefined && serverSupportsCapability(current, STORAGE_USER_FILES_CAPABILITY);
     },
-    getDisk: (serverId) => machinePort().getDisk(serverId),
+    getDisk: (serverId) => props.port.getDisk(serverId),
   });
   const [reading, setReading] = createSignal<{ serverId: string; metrics: MachineMetrics } | null>(null);
   let pending: string | null = null;
@@ -45,7 +46,7 @@ export function UsageMachine(props: { serverId: string }) {
   function refresh(serverId: string): void {
     if (pending === serverId) return;
     pending = serverId;
-    machinePort()
+    props.port
       .getMachineMetrics(serverId)
       .finally(() => {
         if (pending === serverId) pending = null;
@@ -79,9 +80,22 @@ export function UsageMachine(props: { serverId: string }) {
         <UsageMachineMeter
           metrics={current().metrics}
           hostedPlan={storageGb() !== null}
-          onOpenStorage={() => openServerSettings(current().serverId, null, "storage")}
+          onOpenStorage={() => props.onOpenStorage(current().serverId)}
         />
       )}
     </Show>
+  );
+}
+
+export function UsageMachine(props: { serverId: string }) {
+  const { servers } = useServers();
+  const { openServerSettings } = useServerSettings();
+  const server = createMemo(() => servers().find((candidate) => candidate.id === props.serverId));
+  return (
+    <ServerUsageMachine
+      server={server()}
+      port={machinePort()}
+      onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
+    />
   );
 }

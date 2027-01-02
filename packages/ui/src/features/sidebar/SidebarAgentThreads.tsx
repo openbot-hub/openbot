@@ -220,6 +220,7 @@ function ThreadCard(props: {
     if (open) props.onKeep();
     else if (!content?.matches(":hover") && !props.anchor?.matches(":hover")) props.onLeave();
   };
+  const newThread = () => (props.model.canNew?.(props.agentId) === false ? undefined : props.model.onNew);
   createEffect(
     () => props.open,
     (open) => {
@@ -254,7 +255,7 @@ function ThreadCard(props: {
             if (!rowMenuOpen()) props.onLeave();
           }}
         >
-          <Show when={props.model.onNew}>
+          <Show when={newThread()}>
             {(onNew) => (
               <Button
                 variant="ghost"

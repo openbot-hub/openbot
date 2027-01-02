@@ -63,7 +63,12 @@ export function readCachedWebHosts(accountId: string): RemoteTeamHost[] {
 
 export function writeCachedWebHosts(accountId: string, hosts: readonly RemoteTeamHost[]): void {
   try {
-    window.localStorage.setItem(cacheKey(accountId), JSON.stringify(hosts));
+    const key = cacheKey(accountId);
+    for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+      const existing = window.localStorage.key(index);
+      if (existing?.startsWith("openbot.web.hosts:") && existing !== key) window.localStorage.removeItem(existing);
+    }
+    window.localStorage.setItem(key, JSON.stringify(hosts));
   } catch {}
 }
 

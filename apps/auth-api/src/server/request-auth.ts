@@ -52,6 +52,7 @@ import {
   UNCOUNT_FEEDBACK,
 } from "./feedback-daily-counts";
 import { feedbackOwner } from "./feedback-owner";
+import { feedbackReporters } from "./feedback-reporters";
 import { GitHubInstallationTokens, GitHubInstallationTokensError } from "./github-installation-tokens";
 import { edgeGitHubResponseCache } from "./github-response-cache";
 import { type GoogleAppsCreditsRoute, GoogleAppsCreditsService } from "./google-apps-credits";
@@ -585,13 +586,23 @@ export const enforceFeedbackChangeRateLimit = Effect.fn("GitHub.enforceFeedbackC
   }
 });
 
-export function requestFeedbackOwner(userId: string) {
+const feedbackSecret = Effect.fn("GitHub.feedbackSecret")(function* () {
   const privateKey = requireWorkerBindings(env).GITHUB_APP_PRIVATE_KEY?.trim();
   if (!privateKey)
-    return Effect.fail(
-      new GitHubInstallationTokensError(503, "github_app_unavailable", "The OpenBot GitHub App is not configured."),
+    return yield* new GitHubInstallationTokensError(
+      503,
+      "github_app_unavailable",
+      "The OpenBot GitHub App is not configured.",
     );
-  return feedbackOwner(privateKey, userId);
+  return privateKey;
+});
+
+export function requestFeedbackOwner(userId: string) {
+  return feedbackSecret().pipe(Effect.flatMap((secret) => feedbackOwner(secret, userId)));
+}
+
+export function requestFeedbackReporters() {
+  return feedbackSecret().pipe(Effect.flatMap(feedbackReporters));
 }
 
 export function requestFeedbackWithdrawnRepository(): string | null {

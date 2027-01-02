@@ -71,6 +71,7 @@ export interface ChosenSignInPage {
 export class SignInRelayClient {
   readonly #dependencies: SignInRelayClientDependencies;
   readonly #waiting = new Map<string, Waiting[]>();
+  readonly #cancels = new Map<string, Array<() => void>>();
   readonly #listeners = new Map<string, SharedListener>();
 
   constructor(dependencies: SignInRelayClientDependencies) {
@@ -117,6 +118,13 @@ export class SignInRelayClient {
     throw new Error(sourceText("error.mcp.relayAddressInvalid"));
   }
 
+  cancel(key: string): boolean {
+    const cancels = this.#cancels.get(key);
+    if (!cancels || cancels.length === 0) return false;
+    for (const stop of [...cancels]) stop();
+    return true;
+  }
+
   run<E>(key: string, remote: SignInRelayRemote<E>, chosen: ChosenSignInPage | null = null) {
     return this.#run(key, remote, chosen);
   }
@@ -127,77 +135,110 @@ export class SignInRelayClient {
     remote: SignInRelayRemote<E>,
     chosen: ChosenSignInPage | null,
   ) {
-    const { flowId } = yield* remote.start;
     const self = this;
-    let own: Waiting | null = null;
-    const wait = (waiting: Waiting) => {
-      own = waiting;
-      self.#waiting.set(key, [...(self.#waiting.get(key) ?? []), waiting]);
+    const cancelled = yield* Deferred.make<void>();
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      Deferred.doneUnsafe(cancelled, Effect.succeed(undefined));
     };
-    const forget = () => {
-      const rest = (self.#waiting.get(key) ?? []).filter((waiting) => waiting !== own);
-      if (rest.length > 0) self.#waiting.set(key, rest);
-      else self.#waiting.delete(key);
+    self.#cancels.set(key, [...(self.#cancels.get(key) ?? []), stop]);
+    const forgetCancel = () => {
+      const rest = (self.#cancels.get(key) ?? []).filter((entry) => entry !== stop);
+      if (rest.length > 0) self.#cancels.set(key, rest);
+      else self.#cancels.delete(key);
     };
     return yield* Effect.gen(function* () {
-      const first = yield* awaitPage(remote, flowId);
-      if (first.result) return first.result;
-      const authorizeUrl = first.authorizeUrl ?? "";
-      const page = safePage(authorizeUrl);
-      if (!page) return { toolCount: 0, error: sourceText("error.backend.mcpSignInNotWebPage") };
-      if (chosen !== null && page.toString() !== safePage(chosen.page)?.toString())
-        return { toolCount: 0, error: sourceText("error.team.signInRelayLinkUnknown") };
+      const { flowId } = yield* remote.start;
+      if (stopped) {
+        yield* remote.cancel(flowId).pipe(Effect.ignore);
+        return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
+      }
+      let own: Waiting | null = null;
+      const wait = (waiting: Waiting) => {
+        own = waiting;
+        self.#waiting.set(key, [...(self.#waiting.get(key) ?? []), waiting]);
+      };
+      const forget = () => {
+        const rest = (self.#waiting.get(key) ?? []).filter((waiting) => waiting !== own);
+        if (rest.length > 0) self.#waiting.set(key, rest);
+        else self.#waiting.delete(key);
+      };
+      const body = Effect.gen(function* () {
+        const first = yield* awaitPage(remote, flowId);
+        if (first.result) return first.result;
+        const authorizeUrl = first.authorizeUrl ?? "";
+        const page = safePage(authorizeUrl);
+        if (!page) return { toolCount: 0, error: sourceText("error.backend.mcpSignInNotWebPage") };
+        if (chosen !== null && page.toString() !== safePage(chosen.page)?.toString())
+          return { toolCount: 0, error: sourceText("error.team.signInRelayLinkUnknown") };
 
-      const callback = loopbackCallback(page.toString());
-      const state = page.searchParams.get("state");
-      if (!state && !callback) {
+        const callback = loopbackCallback(page.toString());
+        const state = page.searchParams.get("state");
+        if (!state && !callback) {
+          wait({
+            page: { authorizeHost: page.host, url: relayPageUrl(page), listening: false, pasteable: false },
+            url: page.toString(),
+            state: null,
+            receive: () => undefined,
+            accepted: () => false,
+          });
+          yield* self.#openPage(key, chosen);
+          return yield* awaitResult(remote, flowId);
+        }
+        if (!state) return { toolCount: 0, error: sourceText("error.mcp.relayNoState") };
+
+        const query = yield* Deferred.make<string>();
+        const listener = yield* Effect.acquireRelease(
+          Effect.promise(() => self.#acquireListener(callback)),
+          (shared) => Effect.promise(() => self.#releaseListener(shared)),
+        );
+        const ownListener = self.#dependencies.ownListener();
+        const redirect = page.searchParams.get("redirect_uri");
+        const deepLink = callback === null && redirect === self.#dependencies.deepLinkRedirectUrl();
+        const throughSite = redirect === MCP_OAUTH_RELAY_URL && ownListener?.port === MCP_OAUTH_REDIRECT_PORT;
+        const routed =
+          deepLink ||
+          throughSite ||
+          (callback !== null &&
+            (listener !== null || (ownListener?.port === callback.port && ownListener.paths.includes(callback.path))));
         wait({
-          page: { authorizeHost: page.host, url: relayPageUrl(page), listening: false, pasteable: false },
+          page: { authorizeHost: page.host, url: relayPageUrl(page), listening: routed, pasteable: true },
           url: page.toString(),
-          state: null,
-          receive: () => undefined,
-          accepted: () => false,
+          state,
+          receive: (value) => Deferred.doneUnsafe(query, Effect.succeed(value)),
+          accepted: () => Deferred.isDoneUnsafe(query),
         });
         yield* self.#openPage(key, chosen);
-        return yield* awaitResult(remote, flowId);
+
+        const ended = yield* Effect.raceFirst(
+          Deferred.await(query).pipe(Effect.map((value) => ({ query: value }))),
+          awaitResult(remote, flowId).pipe(Effect.map((result) => ({ result }))),
+        );
+        if ("result" in ended) return ended.result;
+        const completed = yield* remote.complete(flowId, ended.query);
+        return completed.result ?? (yield* awaitResult(remote, flowId));
+      }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(forget)));
+      const outcome = yield* Effect.raceFirst(
+        body.pipe(Effect.map((result) => ({ kind: "done" as const, result }))),
+        Deferred.await(cancelled).pipe(Effect.as({ kind: "cancelled" as const })),
+      ).pipe(
+        Effect.onError(() => remote.cancel(flowId).pipe(Effect.ignore)),
+        Effect.catch((error) =>
+          stopped
+            ? Effect.succeed({
+                kind: "done" as const,
+                result: { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") },
+              })
+            : Effect.fail(error),
+        ),
+      );
+      if (outcome.kind === "cancelled") {
+        yield* remote.cancel(flowId).pipe(Effect.ignore);
+        return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       }
-      if (!state) return { toolCount: 0, error: sourceText("error.mcp.relayNoState") };
-
-      const query = yield* Deferred.make<string>();
-      const listener = yield* Effect.acquireRelease(
-        Effect.promise(() => self.#acquireListener(callback)),
-        (shared) => Effect.promise(() => self.#releaseListener(shared)),
-      );
-      const own = self.#dependencies.ownListener();
-      const redirect = page.searchParams.get("redirect_uri");
-      const deepLink = callback === null && redirect === self.#dependencies.deepLinkRedirectUrl();
-      const throughSite = redirect === MCP_OAUTH_RELAY_URL && own?.port === MCP_OAUTH_REDIRECT_PORT;
-      const routed =
-        deepLink ||
-        throughSite ||
-        (callback !== null &&
-          (listener !== null || (own?.port === callback.port && own.paths.includes(callback.path))));
-      wait({
-        page: { authorizeHost: page.host, url: relayPageUrl(page), listening: routed, pasteable: true },
-        url: page.toString(),
-        state,
-        receive: (value) => Deferred.doneUnsafe(query, Effect.succeed(value)),
-        accepted: () => Deferred.isDoneUnsafe(query),
-      });
-      yield* self.#openPage(key, chosen);
-
-      const ended = yield* Effect.raceFirst(
-        Deferred.await(query).pipe(Effect.map((value) => ({ query: value }))),
-        awaitResult(remote, flowId).pipe(Effect.map((result) => ({ result }))),
-      );
-      if ("result" in ended) return ended.result;
-      const completed = yield* remote.complete(flowId, ended.query);
-      return completed.result ?? (yield* awaitResult(remote, flowId));
-    }).pipe(
-      Effect.scoped,
-      Effect.onError(() => remote.cancel(flowId).pipe(Effect.ignore)),
-      Effect.ensuring(Effect.sync(forget)),
-    );
+      return outcome.result;
+    }).pipe(Effect.ensuring(Effect.sync(forgetCancel)));
   });
 
   #openPage(key: string, chosen: ChosenSignInPage | null) {

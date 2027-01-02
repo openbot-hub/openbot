@@ -938,7 +938,13 @@ describe("redactBeforeSend", () => {
   });
 
   it("finds all that the chat mask finds", () => {
-    for (const text of ["use filled-Pass-9 now", "open path now", "key sk-abcdefghijklmnop1234 now"]) {
+    for (const text of [
+      "use filled-Pass-9 now",
+      "open path now",
+      "key sk-abcdefghijklmnop1234 now",
+      '{"Authorization": "Basic YWxhZGRpbjpvcGVuc2VzYW1l"}',
+      'Authorization="ApiKey secret123456"',
+    ]) {
       expect(redactPostText(text)).toContain("[redacted]");
       expect(redactBeforeSend(text)).toBe(redactPostText(text));
     }

@@ -13,7 +13,7 @@ import { useConversationAppLinks } from "../conversation/conversation-app-links"
 import type { ConversationThreads } from "../conversation/conversation-types";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
-import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
+import { channelUsageLimitAsk, trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
   remoteRoutineRecovery,
@@ -159,21 +159,15 @@ function DesktopChannelConversation(props: {
   const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
   const windowPage = useWindowPage();
   const usageLimitAskFor = useUsageLimitAsk();
-  const usageLimitAsk = createMemo(() => {
-    const page = channels.state.page;
-    if (page?.channel.id !== props.channelId || page.channel.archived) return undefined;
-    const limits = usageLimits();
-    for (const task of page.tasks) {
-      const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
-      if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
-      const ask = usageLimitAskFor(
-        agentList().find((agent) => agent.id === agentId),
-        true,
-      );
-      if (ask) return { agentId, ask };
-    }
-    return undefined;
-  });
+  const usageLimitAsk = createMemo(() =>
+    channelUsageLimitAsk({
+      page: channels.state.page,
+      channelId: props.channelId,
+      limits: usageLimits(),
+      agents: agentList,
+      askFor: usageLimitAskFor,
+    }),
+  );
   const environment = untrack(() => props.environment);
   const view = createChannelConversation({
     ...environment,

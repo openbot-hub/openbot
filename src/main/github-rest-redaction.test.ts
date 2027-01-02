@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { registerSecretValue } from "@openbot/logging";
+import { registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import type { WorkflowGitHubChange } from "../backend/workflows/workflow-github-api";
@@ -59,5 +59,52 @@ describe("GitHub REST failures", () => {
     expect(failure.code).toBe("invalid");
     expect(failure.message).not.toContain(BOT_TOKEN);
     expect(failure.message).toContain("HTTP 400");
+  });
+
+  it("redacts registered secrets, saved login passwords, and key formats before sending outbound changes", async () => {
+    registerSecretValue(REGISTERED);
+    const savedPassword = `VaultPass-${randomBytes(8).toString("hex")}`;
+    replaceSecretValueGroup("github-rest-outbound-test", [
+      { values: [savedPassword], allowShort: true, onlyBeforePublish: true },
+    ]);
+    try {
+      const sent: { url: string; body: unknown }[] = [];
+      const api = createGitHubRest({
+        fetch: (url, init) => {
+          sent.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+          if (url.endsWith("/issues")) {
+            return answer(201, JSON.stringify({ number: 7, html_url: "https://github.com/openbot-e2e/app/issues/7" }));
+          }
+          return answer(201, JSON.stringify({ id: 9, html_url: "https://github.com/openbot-e2e/app/issues/42#c9" }));
+        },
+        tokens: () => Effect.succeed({ user: USER_TOKEN, bot: BOT_TOKEN }),
+      });
+
+      await Effect.runPromise(
+        api.change({
+          ...COMMENT,
+          body: `Leaked ${REGISTERED} ${savedPassword} ${BOT_TOKEN}`,
+        }),
+      );
+      await Effect.runPromise(
+        api.change({
+          action: "issue.create",
+          repository: "openbot-e2e/app",
+          number: null,
+          title: `Issue with ${savedPassword}`,
+          body: `Details ${REGISTERED}`,
+          labels: [BOT_TOKEN, `tag:${savedPassword}`],
+          people: [],
+          reason: "completed",
+          files: null,
+        }),
+      );
+
+      const serialized = JSON.stringify(sent);
+      for (const secret of [REGISTERED, savedPassword, BOT_TOKEN]) expect(serialized).not.toContain(secret);
+      expect(serialized).toContain("[redacted]");
+    } finally {
+      replaceSecretValueGroup("github-rest-outbound-test", []);
+    }
   });
 });

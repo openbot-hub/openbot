@@ -69,6 +69,7 @@ export interface SidebarProps {
   agentMoods: Record<string, AvatarMood>;
   layout: SidebarLayoutSnapshot;
   layoutMutable?: boolean | undefined;
+  canMoveAgent?: ((agentId: string) => boolean) | undefined;
   chatOrder?: SidebarChatOrder | undefined;
   onChatOrderChange?: ((order: SidebarChatOrder) => void) | undefined;
   tabIds?: readonly string[] | undefined;
@@ -142,6 +143,7 @@ export interface SidebarAgentThreads {
   load: (agentId: string) => void;
   onOpen: (agentId: string, threadId: string) => void;
   onNew?: ((agentId: string) => void) | undefined;
+  canNew?: ((agentId: string) => boolean) | undefined;
   onArchive?: ((agentId: string, threadId: string) => void) | undefined;
   onDelete?: ((agentId: string, threadId: string) => void) | undefined;
 }

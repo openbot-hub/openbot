@@ -7,7 +7,7 @@ import type {
 import { WORKFLOW_GITHUB_OPTION_LIMIT } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
+import { redactBeforeSend, redactText } from "@openbot/logging";
 import { Effect, Option } from "effect";
 import { z } from "zod";
 import { type PullCheck, validRepo } from "../backend/follow-ups/sources";
@@ -287,19 +287,19 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
     const item = `${repo}/issues/${change.number ?? 0}`;
     const itemUrl = `https://github.com/${change.repository}/issues/${change.number ?? 0}`;
     const done = (): WorkflowGitHubChangeResult => ({ created: null, url: itemUrl });
+    const body = redactBeforeSend(change.body);
+    const title = redactBeforeSend(change.title);
+    const labels = change.labels.map((label) => redactBeforeSend(label));
     switch (change.action) {
       case "comment": {
-        const answer = yield* parse(
-          createdSchema,
-          yield* call(token, "POST", `${item}/comments`, { body: change.body }),
-        );
+        const answer = yield* parse(createdSchema, yield* call(token, "POST", `${item}/comments`, { body }));
         return { created: { kind: "comment", id: answer.id }, url: answer.html_url ?? itemUrl };
       }
       case "label.add":
-        yield* call(token, "POST", `${item}/labels`, { labels: change.labels });
+        yield* call(token, "POST", `${item}/labels`, { labels });
         return done();
       case "label.remove":
-        for (const label of change.labels)
+        for (const label of labels)
           yield* call(token, "DELETE", `${item}/labels/${encodeURIComponent(label)}`, undefined, [404]);
         return done();
       case "assign":
@@ -316,7 +316,7 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
           createdSchema,
           yield* call(token, "POST", `${repo}/pulls/${change.number ?? 0}/reviews`, {
             event: change.action === "review.approve" ? "APPROVE" : "REQUEST_CHANGES",
-            ...(change.body ? { body: change.body } : {}),
+            ...(body ? { body } : {}),
           }),
         );
         return { created: { kind: "review", id: answer.id }, url: answer.html_url ?? itemUrl };
@@ -331,9 +331,9 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
         const answer = yield* parse(
           issueSchema,
           yield* call(token, "POST", `${repo}/issues`, {
-            title: change.title,
-            body: change.body,
-            ...(change.labels.length > 0 ? { labels: change.labels } : {}),
+            title,
+            body,
+            ...(labels.length > 0 ? { labels } : {}),
           }),
         );
         return { created: { kind: "issue", number: answer.number }, url: answer.html_url ?? null };

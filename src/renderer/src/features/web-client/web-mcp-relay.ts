@@ -44,7 +44,7 @@ export interface WebMcpRelay {
   page: (url: string) => McpSignInRelayPage | null;
   open: (url: string) => void;
   paste: (url: string, address: string) => Promise<void>;
-  cancel: (url: string) => void;
+  cancel: (url: string) => boolean;
 }
 
 export function webMcpRelay(
@@ -71,8 +71,6 @@ export function webMcpRelay(
     channel.close();
     channel = null;
   };
-  const pause = () => new Promise<null>((resolve) => setTimeout(() => resolve(null), POLL_MS));
-
   async function follow<H>(
     request: TeamApiRequest,
     url: string,
@@ -81,10 +79,25 @@ export function webMcpRelay(
     hostOnly: H,
   ): Promise<McpTestResult | H> {
     let cancelled = false;
+    let hostCancelled = false;
     let cancelFlow: (() => void) | null = null;
+    const cancelWaiters = new Set<() => void>();
+    const waitOrCancel = () =>
+      cancelled
+        ? Promise.resolve(null)
+        : new Promise<null>((resolve) => {
+            const done = () => {
+              clearTimeout(timer);
+              cancelWaiters.delete(done);
+              resolve(null);
+            };
+            const timer = setTimeout(done, POLL_MS);
+            cancelWaiters.add(done);
+          });
     const cancel = () => {
       cancelled = true;
       cancelFlow?.();
+      for (const wake of [...cancelWaiters]) wake();
     };
     const forgetCancel = () => {
       if (cancels.get(url) === cancel) cancels.delete(url);
@@ -94,11 +107,18 @@ export function webMcpRelay(
       forgetCancel();
       throw error;
     });
-    cancelFlow = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+    const cancelHostOnce = () => {
+      if (hostCancelled) return Promise.resolve();
+      hostCancelled = true;
+      return runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+    };
+    cancelFlow = () => {
+      void cancelHostOnce();
+    };
     if (cancelled) {
       cancelFlow();
       forgetCancel();
-      throw new Error(sourceText("error.mcp.relayEnded"));
+      return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
     }
     const status = () => runTeamRequest(signInRelayStatus(request, flowId));
     let own: RelayWait | null = null;
@@ -108,19 +128,22 @@ export function webMcpRelay(
     };
     try {
       let current: SignInRelayStatus = await status();
-      while (!current.result && !current.authorizeUrl) {
-        await pause();
+      while (!cancelled && !current.result && !current.authorizeUrl) {
+        await waitOrCancel();
+        if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
         current = await status();
       }
+      if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       if (current.result) return current.result;
       if (hostOnlySignInPage(current.authorizeUrl ?? "")) {
-        await runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+        await cancelHostOnce();
+        if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
         return hostOnly;
       }
       const page = webPage(current.authorizeUrl ?? "");
       if (!page) return { toolCount: 0, error: sourceText("error.backend.mcpSignInNotWebPage") };
       if (chosen !== null && page.toString() !== chosen) {
-        void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+        void cancelHostOnce();
         return { toolCount: 0, error: sourceText("error.team.signInRelayLinkUnknown") };
       }
       let receive: (query: string) => void = () => undefined;
@@ -133,8 +156,9 @@ export function webMcpRelay(
       waits.set(url, own);
       listenForReturns();
       onPage(url, view);
-      while (true) {
-        const query = await Promise.race([pasted, pause()]);
+      while (!cancelled) {
+        const query = await Promise.race([pasted, waitOrCancel()]);
+        if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
         if (query !== null) {
           forget();
           current = await runTeamRequest(completeSignInRelay(request, flowId, query));
@@ -143,13 +167,16 @@ export function webMcpRelay(
         current = await status();
         if (current.result) return current.result;
       }
+      if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       while (!current.result) {
-        await pause();
+        await waitOrCancel();
+        if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
         current = await status();
       }
       return current.result;
     } catch (error) {
-      void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+      void cancelHostOnce();
+      if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       throw error;
     } finally {
       forget();
@@ -192,7 +219,12 @@ export function webMcpRelay(
       wait.receive(query);
       return Promise.resolve();
     },
-    cancel: (url) => cancels.get(url)?.(),
+    cancel: (url) => {
+      const stop = cancels.get(url);
+      if (!stop) return false;
+      stop();
+      return true;
+    },
   };
 }
 

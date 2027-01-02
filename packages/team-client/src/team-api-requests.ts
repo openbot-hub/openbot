@@ -857,6 +857,8 @@ export function decodeInstanceTransferExportState(value: unknown): InstanceTrans
   };
 }
 
+export type InstanceTransferExportMode = "chunks" | "fullCopy" | "large";
+
 export const beginInstanceTransferFullCopy = Effect.fn("TeamClient.beginInstanceTransferFullCopy")(function* (
   request: TeamApiRequest,
   input: ExportInstanceInput,
@@ -868,6 +870,24 @@ export const beginInstanceTransferFullCopy = Effect.fn("TeamClient.beginInstance
       ...fullCopyExportBody(input),
     }),
   );
+});
+
+export const beginInstanceTransferExport = Effect.fn("TeamClient.beginInstanceTransferExport")(function* (
+  request: TeamApiRequest,
+  input: ExportInstanceInput,
+  mode: InstanceTransferExportMode,
+): Effect.fn.Return<InstanceTransferExportState, TeamRequestError> {
+  if (mode === "chunks") {
+    return yield* teamCall(() =>
+      request("POST", INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin, decodeInstanceTransferExportState, {
+        agentIds: input.agentIds,
+        includeFiles: input.includeFiles,
+        includeSettings: input.includeSettings,
+        ...(input.includeHistory === undefined ? {} : { includeHistory: input.includeHistory }),
+      }),
+    );
+  }
+  return yield* beginInstanceTransferFullCopy(request, input, mode === "large");
 });
 
 export const readInstanceTransferExportPart = Effect.fn("TeamClient.readInstanceTransferExportPart")(function* (

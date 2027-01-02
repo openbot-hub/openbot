@@ -96,6 +96,23 @@
   padding: var(--openbot-space-3) var(--openbot-space-4) var(--openbot-space-4);
 }
 
+@media (max-width: 720px) {
+  .app-settings-modal-shell .settings-modal-card .notification-rules-row > .ui-item-actions {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .ui-select-trigger.notification-rules-trigger {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .notification-rules-kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .notification-rules-levels + .notification-rules-kinds {
   padding-inline-start: calc(var(--openbot-space-4) + var(--openbot-icon-md) + var(--openbot-space-3));
 }

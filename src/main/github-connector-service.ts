@@ -78,6 +78,7 @@ export interface GitHubConnectorServiceOptions {
   apiUrl: string;
   openExternal: (url: string) => Promise<void>;
   fetch: GitHubFetch;
+  writeFetch?: GitHubFetch;
   now?: () => number;
 }
 
@@ -105,6 +106,7 @@ export class GitHubConnectorService {
   readonly #scope = Scope.makeUnsafe();
   readonly #operations = new Set<Deferred.Deferred<void>>();
   readonly #fetch: GitHubFetch;
+  readonly #writeFetch: GitHubFetch | undefined;
   readonly #apiUrl: string;
   readonly #now: () => number;
   readonly #statusListeners = new Set<(status: GitHubConnectorStatus) => void>();
@@ -130,6 +132,7 @@ export class GitHubConnectorService {
     this.#store = options.store;
     this.#toolDirectory = options.toolDirectory;
     this.#fetch = options.fetch;
+    this.#writeFetch = options.writeFetch;
     this.#platform = GitHubPlatform.layer(this.#fetch, options.openExternal);
     this.#now = options.now ?? Date.now;
     this.#apiUrl = options.apiUrl;
@@ -1213,6 +1216,7 @@ export class GitHubConnectorService {
     const proxy = new GitHubMcpProxy({
       upstreamUrl: GITHUB_CONNECTOR_MCP_SERVER_URL,
       fetch: this.#fetch,
+      writeFetch: this.#writeFetch,
       secret: () => this.#mcpProxySecret,
       userToken: () => this.accessToken(),
       repositoryToken: (owner, name) => this.#repositoryToken(owner, name),
