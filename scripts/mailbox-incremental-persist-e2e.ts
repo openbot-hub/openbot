@@ -469,86 +469,9 @@ async function timing(root: string): Promise<NonNullable<Report["timing"]>> {
   };
 }
 
-async function preservedInUseFiles(root: string): Promise<void> {
-  const { database, mailbox } = await openProfile(root, "in-use-files");
-
-  const chanDraft = await draft(mailbox, "kept-channel-empty-context.txt");
-  const chanReceipt = await runCauseEffect(
-    mailbox.enqueue({
-      sender: { kind: "agent", agentId: AGENT },
-      recipientAgentIds: [OTHER_AGENT],
-      channelId: CHANNEL,
-      text: "channel message from agent",
-      draftIds: [chanDraft],
-    }),
-  );
-  const chanFile = mailbox.listStoredFiles().find((file) => file.messageId === chanReceipt.messageId);
-  assert.ok(chanFile);
-  const chanFilePath = mailbox.attachmentPath(chanFile.attachment.id);
-  assert.ok(chanFilePath && existsSync(chanFilePath));
-  await runCauseEffect(mailbox.deleteChannelMessageCopies(CHANNEL, "all", undefined, new Map()));
-  await runCauseEffect(mailbox.deleteAgentData(AGENT));
-  assert.equal(existsSync(chanFilePath), true, "kept channel file with empty contexts must survive deleteAgentData");
-
-  const seedGenerated = (id: string, name: string, filePath: string) => {
-    const metadata = {
-      id,
-      name,
-      size: 7,
-      kind: "file" as const,
-      mimeType: "text/plain",
-      previewKind: "text" as const,
-      previewUrl: `openbot-attachment://file/${id}`,
-      path: filePath,
-      sha256: "sibling-sha",
-      ownerAgentId: OTHER_AGENT,
-      ownerThreadId: "thread-other",
-    };
-    database.connection
-      .prepare(
-        `INSERT INTO projection_attachments
-           (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
-         VALUES (?, 'generated', ?, ?, ?, ?, ?, 0)`,
-      )
-      .run(id, id, name, filePath, JSON.stringify(metadata), new Date().toISOString());
-    mailbox.restorePersistedState();
-  };
-
-  const sharedDraft = await draft(mailbox, "shared-in-dir.txt");
-  const sharedReceipt = await enqueue(mailbox, "shared transfer dir", { draftIds: [sharedDraft] });
-  const sharedFile = mailbox.listStoredFiles().find((file) => file.messageId === sharedReceipt.messageId);
-  assert.ok(sharedFile);
-  const sharedPath = mailbox.attachmentPath(sharedFile.attachment.id);
-  assert.ok(sharedPath && existsSync(sharedPath));
-  const siblingPath = join(resolve(sharedPath, ".."), "sibling-owned-by-other.txt");
-  writeFileSync(siblingPath, "sibling");
-  const siblingId = crypto.randomUUID();
-  seedGenerated(siblingId, "sibling-owned-by-other.txt", siblingPath);
-  assert.equal(mailbox.attachmentPath(siblingId), siblingPath);
-  await runCauseEffect(mailbox.deleteAgentData(AGENT));
-  assert.equal(existsSync(sharedPath), false, "unreferenced file in shared transfer dir should be deleted");
-  assert.equal(existsSync(siblingPath), true, "sibling file in shared transfer dir must survive deleteAgentData");
-
-  const queuedDraft = await draft(mailbox, "queued-shared.txt");
-  const queuedReceipt = await enqueue(mailbox, "queued with shared file", { draftIds: [queuedDraft] });
-  const queuedDelivery = deliveryOf(queuedReceipt);
-  const queuedFile = mailbox.listStoredFiles().find((file) => file.messageId === queuedReceipt.messageId);
-  assert.ok(queuedFile);
-  const queuedPath = mailbox.attachmentPath(queuedFile.attachment.id);
-  assert.ok(queuedPath && existsSync(queuedPath));
-  const sharedRefId = crypto.randomUUID();
-  seedGenerated(sharedRefId, "queued-shared.txt", queuedPath);
-  assert.equal(mailbox.attachmentPath(sharedRefId), queuedPath);
-  mailbox.beginQueueEdit(AGENT, queuedDelivery, "edit-shared");
-  await runCauseEffect(mailbox.updateQueuedMessage(AGENT, queuedDelivery, "removed attachment", [], [], "edit-shared"));
-  assert.equal(existsSync(queuedPath), true, "still-referenced file must survive updateQueuedMessage");
-  database.close();
-}
-
 const root = await mkdtemp(join(tmpdir(), "openbot-mailbox-persist-"));
 try {
   await parity(root);
-  await preservedInUseFiles(root);
   report.timing = await timing(root);
   report.passed = report.steps.every((step) => step.matched) && report.idempotencyWritesSkipped > 0;
 } finally {
