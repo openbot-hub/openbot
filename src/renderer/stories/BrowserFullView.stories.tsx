@@ -106,6 +106,17 @@ export const SignInOnThisComputer: Story = {
   },
 };
 
+export const LocationRequest: Story = {
+  args: {
+    location: {
+      request: { id: "location-1", origin: "https://openbot.run", permission: "geolocation" },
+      pending: false,
+      error: undefined,
+      onAnswer: fn(),
+    },
+  },
+};
+
 export const MacWindowControls: Story = { args: { macWindowControls: true } };
 
 export const Loading: Story = { args: { activeTab: tabs[2] } };

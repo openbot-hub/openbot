@@ -728,13 +728,23 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   const [permissionAnswerPending, setPermissionAnswerPending] = createSignal(false);
+  const [failedPermissionAnswer, setFailedPermissionAnswer] = createSignal<{ requestId: string; message: string }>();
+  const permissionAnswerError = (requestId: string | undefined) => {
+    const failed = failedPermissionAnswer();
+    return failed && failed.requestId === requestId ? failed.message : undefined;
+  };
 
   async function answerBrowserPermission(tabId: string, requestId: string, allow: boolean, always = false) {
     if (!browserInteractionAvailable() || permissionAnswerPending()) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     const browser = conversationRuntime(deps.props).browser;
+    const fail = (message: string, cause?: unknown) => {
+      setFailedPermissionAnswer({ requestId, message });
+      showBrowserError(message, target, cause);
+    };
     setPermissionAnswerPending(true);
+    setFailedPermissionAnswer(undefined);
     clearBrowserError();
     try {
       const result = await answerLocationRequest(browser, deps.props.server?.kind === "remote", {
@@ -745,11 +755,11 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       });
       if (result === "denied") {
         const key = deps.props.platform === "darwin" ? "browser.location.deniedMac" : "browser.location.denied";
-        showBrowserError(currentText().t(key), target);
+        fail(currentText().t(key));
       }
-      if (result === "unavailable") showBrowserError(currentText().t("browser.location.retry"), target);
+      if (result === "unavailable") fail(currentText().t("browser.location.retry"));
     } catch (error) {
-      showBrowserError(currentText().t("browser.location.answerFailed"), target, error);
+      fail(currentText().t("browser.location.answerFailed"), error);
     } finally {
       setPermissionAnswerPending(false);
     }
@@ -1067,6 +1077,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     clearBrowserSiteData,
     answerBrowserPermission,
     permissionAnswerPending,
+    permissionAnswerError,
     answerBrowserHttpSignIn,
     navigateBrowserTab,
     takeBrowserControl,
