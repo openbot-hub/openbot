@@ -33,7 +33,18 @@ const CROWDED_CHARTS = [
     horizontal: false,
   },
 ] as const;
-const TAP_CHARTS = ["line", "bar", "funnel", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
+const TAP_CHARTS = [
+  "line",
+  "bar",
+  "funnel",
+  "waterfall",
+  "boxplot",
+  "composed",
+  "band",
+  "candlestick",
+  "gap",
+  "target",
+] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
 const STACK_LAST_VALUES = [30, 4, 3, 2, 1.5, 1, 0.7, 0.4, 0.1];
@@ -379,6 +390,64 @@ async function main(): Promise<void> {
           }
           await plot.press("Escape");
           await page.locator(VISIBLE_TOOLTIP).waitFor({ state: "hidden" });
+        } finally {
+          await page.close();
+        }
+      });
+    }
+
+    for (const id of ["gap", "target", "bar-profit-loss", "treemap"]) {
+      await check(`${id} shows its marks and values`, async () => {
+        const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === id);
+        assert.ok(card && card.body.kind === "chart");
+        const page = await browser.newPage({
+          viewport: { width: WIDE_CARD_WIDTH, height: PHONE_HEIGHT },
+          reducedMotion: "reduce",
+        });
+        page.setDefaultTimeout(WAIT_MS);
+        try {
+          await openDocument(page, document);
+          await showChart(page, {
+            source: card.body.source,
+            title: card.title,
+            height: CHART_HEIGHT,
+            scheme: "light",
+            locale: "en",
+            formatLocale: "en-US",
+          });
+          await waitForMessage(page, "shown");
+          const plot = page.locator(".openbot-chart-plot");
+          const tooltip = page.locator(VISIBLE_TOOLTIP);
+          if (id === "treemap") {
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /Share/u);
+            await page.getByRole("button", { name: /Marketing/u }).click();
+            const names = page.locator(".openbot-chart-treemap-name:visible");
+            await page.getByText("$147,000").waitFor();
+            assert.ok((await names.allInnerTexts()).includes("Ads"));
+            await page.getByRole("button", { name: "All", exact: true }).click();
+            await page.getByRole("button", { name: /Engineering/u }).waitFor();
+          } else if (id === "gap") {
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /3,000/u);
+            await page.getByText("Ahead", { exact: true }).waitFor();
+            await page.getByText("Behind", { exact: true }).waitFor();
+          } else if (id === "target") {
+            await page.locator("path.openbot-chart-bar").first().waitFor();
+            assert.equal(await page.locator("path.openbot-chart-bar").count(), 4);
+            assert.equal(await plot.locator("line.is-outline").count(), 4);
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /110/u);
+          } else {
+            await page.locator("path.openbot-chart-bar").first().waitFor();
+            const fills = await page
+              .locator("path.openbot-chart-bar")
+              .evaluateAll((bars) => bars.map((bar) => getComputedStyle(bar).fill));
+            assert.equal(new Set(fills).size, 2);
+            assert.equal(fills[0], fills[5]);
+            assert.equal(fills[2], fills[3]);
+            assert.notEqual(fills[0], fills[2]);
+          }
         } finally {
           await page.close();
         }
@@ -747,7 +816,13 @@ async function main(): Promise<void> {
       await page.mouse.move(plot.x + plot.width * 0.6, y, { steps: 6 });
       await selecting.first().waitFor({ state: "attached", timeout: WAIT_MS });
       await page.mouse.up();
+      const change = await page.locator(VISIBLE_TOOLTIP).innerText();
+      assert.match(change, /[+−-][\d.,]+ \([+−-][\d.,]+%\)/u);
+      const before = await page.locator(".openbot-chart-tick").allInnerTexts();
+      await page.getByRole("button", { name: "Zoom in" }).click();
       await selecting.first().waitFor({ state: "detached", timeout: WAIT_MS });
+      await page.getByRole("button", { name: "Show all" }).waitFor();
+      assert.notDeepEqual(await page.locator(".openbot-chart-tick").allInnerTexts(), before);
       await page.close();
       assert.equal(withoutButton, 0, "the chart selects a range with no button down");
     });

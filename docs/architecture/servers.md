@@ -378,6 +378,9 @@ data if each cell after the label is a number. A first line with only years, suc
 a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
+`variant: gap` on a line chart needs the actual value and then the plan. `variant: target` on bars needs
+the value and then the goal. `variant: treemap` on a pie splits a label such as `Marketing / Ads` into a
+group and a part (`packages/contracts/src/chart-treemap.ts`). The app and the public report share that layout.
 
 The [chart generation check](../../scripts/chart-generation-e2e.ts) installs the skill, runs its
 examples through the Dashboard tool, reads the cards through the Team API and saves a local copy

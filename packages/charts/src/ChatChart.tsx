@@ -38,6 +38,7 @@ import { RadialBarChart } from "./RadialBarChart";
 import { RingChart } from "./RingChart";
 import { SankeyChart, type SankeyData } from "./SankeyChart";
 import { ScatterChart } from "./ScatterChart";
+import { TreemapChart } from "./TreemapChart";
 import { TrendChart } from "./TrendChart";
 
 export type ChatChartFit = Readonly<{
@@ -376,6 +377,19 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
     if (plot?.kind !== "composed") return [];
     return series().map((entry, index) => ({ ...entry, kind: plot.marks[index] ?? "bar" }));
   });
+  const gap = createMemo(() => {
+    const plot = props.spec.plot;
+    return plot?.kind === "gap"
+      ? { value: columnKey(1), reference: columnKey(2), lowerIsBetter: plot.lowerIsBetter }
+      : undefined;
+  });
+  const goal = createMemo(() => (props.spec.plot?.kind === "target" ? series()[1] : undefined));
+  const trendSeries = createMemo(() =>
+    gap()
+      ? series().map((entry, index) => (index === 1 ? { ...entry, color: "var(--chart-label)" } : entry))
+      : series(),
+  );
+  const barSeries = createMemo(() => (goal() ? series().slice(0, 1) : series()));
   const trendVariant = () => (props.spec.type === "area" ? "area" : "line");
   const endMarker = () => (props.spec.labels ? "value" : undefined);
   const barVariant = () => (props.spec.plot?.kind === "lollipop" ? "lollipop" : "bar");
@@ -389,7 +403,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           data={datedRows()}
           x={columnKey(0)}
           xLabel={xLabel()}
-          series={series()}
+          series={trendSeries()}
           {...trendSize()}
           formatValue={format()}
           curve={props.spec.curve}
@@ -400,6 +414,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           markers={markers()}
           forecast={forecast()}
           band={band()}
+          gap={gap()}
           profitLoss={profitLoss()}
           trendLine={props.spec.trend}
           brush={brush()}
@@ -461,7 +476,9 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           data={rows()}
           x={columnKey(0)}
           xLabel={xLabel()}
-          series={series()}
+          series={barSeries()}
+          target={goal()}
+          signColors={profitLoss()}
           stacked={props.spec.stacked}
           orientation={props.spec.horizontal ? "horizontal" : "vertical"}
           {...barSize()}
@@ -489,6 +506,18 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           series={series()}
           {...seriesSize()}
           formatValue={format()}
+        />
+      </Match>
+      <Match when={props.spec.plot?.kind === "treemap"}>
+        <TreemapChart
+          title={props.title}
+          palette={props.fit?.palette}
+          rows={props.spec.rows}
+          labelHeader={xLabel()}
+          valueLabel={column(1)}
+          {...fullSize(props.fit)}
+          formatValue={format()}
+          formatShortValue={shortFormat()}
         />
       </Match>
       <Match when={props.spec.type === "pie"}>

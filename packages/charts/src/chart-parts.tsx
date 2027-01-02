@@ -41,7 +41,7 @@ export type TooltipState = Readonly<{
 
 type TooltipOpening = Readonly<{ visible: boolean; still: boolean }>;
 
-type LegendKey = Readonly<{ key: string; label: string; color: string }>;
+type LegendKey = Readonly<{ key: string; label: string; color: string; mark?: "tick" | "dash" }>;
 
 export type LegendKeys = Readonly<{
   items: readonly LegendKey[];
@@ -202,7 +202,13 @@ function ChartKeyLegend(props: { keys: LegendKeys }) {
               onFocus={() => props.keys.focus(entry().key)}
               onBlur={() => props.keys.focus(null)}
             >
-              <span class="openbot-chart-swatch" style={{ "--chart-swatch": entry().color }} />
+              <span
+                class={[
+                  "openbot-chart-swatch",
+                  { "is-tick": entry().mark === "tick", "is-dash": entry().mark === "dash" },
+                ]}
+                style={{ "--chart-swatch": entry().color }}
+              />
               {entry().label}
             </button>
           </li>
