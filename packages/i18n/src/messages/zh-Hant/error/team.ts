@@ -190,7 +190,6 @@ export const messages = {
   "error.team.attachmentNotFound": "找不到該附件。",
   "error.team.sharedFileTooLarge": "該共享檔案超過 100 MB 的上限。",
   "error.team.workspaceFileTooLarge": "該工作區檔案超過 100 MB 的上限。",
-  "error.team.fileOverOneGb": "伺服器上的檔案最大 1 GB。",
   "error.team.attachmentNeedsParts": "此檔案超過 100 MB。請在電腦上的最新版 OpenBot 中下載。",
   "error.team.browserViewUnavailable": "即時瀏覽器檢視不可用。",
   "error.team.browserSessionNotFound": "找不到瀏覽器檢視會話。",

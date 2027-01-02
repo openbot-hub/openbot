@@ -208,7 +208,6 @@ export const messages = defineMessages("error.team", {
   "error.team.attachmentNotFound": "Attachment not found.",
   "error.team.sharedFileTooLarge": "The shared file exceeds the 100 MB limit.",
   "error.team.workspaceFileTooLarge": "The workspace file exceeds the 100 MB limit.",
-  "error.team.fileOverOneGb": "A file from the server can be up to 1 GB.",
   "error.team.attachmentNeedsParts": "This file is over 100 MB. Get it in the latest OpenBot on a computer.",
   "error.team.browserViewUnavailable": "The live browser view is unavailable.",
   "error.team.browserSessionNotFound": "Browser view session not found.",

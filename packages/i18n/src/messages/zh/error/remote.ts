@@ -103,6 +103,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "该主机返回了格式错误的已知事件。",
   "error.remote.fileTransportIsStopped": "WebRTC 文件传输通道已停止。",
   "error.remote.fileTooLarge": "该文件超过 100 MB。",
+  "error.remote.relayFileTooLarge":
+    "与此服务器的连接经过 OpenBot 中继，中继支持的文件最大为 1 GB。要传输更大的文件，请使用与服务器相同的网络。",
   "error.remote.hostFileTooLarge": "此服务器接受最大 100 MB 的文件。要发送更大的文件，请更新服务器上的 OpenBot。",
   "error.remote.fileSetTooLarge": "当前的文件集超过 250 MB。",
   "error.remote.fileSetBusy": "同时传输的大文件过多。请等待传输完成后重试。",

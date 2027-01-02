@@ -26,9 +26,6 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "Bu server SVG biriktirmalarini qoʻllab-quvvatlamaydi. Xostdagi OpenBot ilovasini yangilab, qayta urinib koʻring.",
   "error.attachment.previewTooLarge": "Fayl 100 MB chegarasidan oshib ketdi.",
-  "error.attachment.fileOverOneGb": "Har bir fayl 1 GB gacha bo‘lishi mumkin.",
-  "error.attachment.namedFileOverOneGb": "{name} 1 GB dan katta.",
-  "error.attachment.totalOverTwoGb": "Bitta xabardagi fayllar jami 2 GB gacha bo‘lishi mumkin.",
   "error.attachment.serverNoSpace": "Serverda bu fayl uchun bo‘sh disk joyi yetarli emas.",
   "error.attachment.uploadClosed": "Faylni yuklash to‘xtadi. Qayta urinib ko‘ring.",
   "error.attachment.uploadPartInvalid": "Faylning bir qismi to‘g‘ri yetib kelmadi. Qayta urinib ko‘ring.",

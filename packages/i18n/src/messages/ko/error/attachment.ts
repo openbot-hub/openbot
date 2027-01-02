@@ -26,9 +26,6 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "이 서버는 SVG 첨부 파일을 지원하지 않아요. 호스트에서 OpenBot을 업데이트한 후 다시 시도해 주세요.",
   "error.attachment.previewTooLarge": "파일이 100 MB 제한을 넘어요.",
-  "error.attachment.fileOverOneGb": "파일 하나의 크기는 최대 1GB입니다.",
-  "error.attachment.namedFileOverOneGb": "{name}의 크기가 1GB를 초과합니다.",
-  "error.attachment.totalOverTwoGb": "메시지 하나의 파일은 합계 최대 2GB입니다.",
   "error.attachment.serverNoSpace": "서버에 이 파일을 저장할 디스크 여유 공간이 부족합니다.",
   "error.attachment.uploadClosed": "파일 업로드가 중지되었습니다. 다시 시도하세요.",
   "error.attachment.uploadPartInvalid": "파일의 일부가 올바르게 도착하지 않았습니다. 다시 시도하세요.",

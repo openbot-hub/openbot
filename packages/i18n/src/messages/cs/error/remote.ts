@@ -117,6 +117,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "Hostitel vrátil poškozenou známou událost.",
   "error.remote.fileTransportIsStopped": "Přenos souborů WebRTC je zastaven.",
   "error.remote.fileTooLarge": "Soubor je větší než 100 MB.",
+  "error.remote.relayFileTooLarge":
+    "Připojení k tomuto serveru vede přes relay OpenBot, který přijímá soubory do 1 GB. Pro větší soubory použijte stejnou síť jako server.",
   "error.remote.hostFileTooLarge":
     "Tento server přijímá soubory do 100 MB. Chcete-li posílat větší soubory, aktualizujte OpenBot na serveru.",
   "error.remote.fileSetTooLarge": "Aktivní sada souborů je větší než 250 MB.",

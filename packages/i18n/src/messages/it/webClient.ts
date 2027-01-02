@@ -98,6 +98,8 @@ export const messages = {
   "webClient.error.incompatible":
     "Questo server non è compatibile con OpenBot web. Aggiorna il server e ricarica la pagina.",
   "webClient.error.sendUnconfirmed": "La consegna del messaggio non è confermata. Aggiorna prima di inviarlo di nuovo.",
+  "webClient.error.fileOverOneGb":
+    "L’app web accetta file fino a 1 GB. Per i file più grandi, usa l’app desktop di OpenBot.",
   "webClient.error.fileType": "Aggiorna il server per allegare questo tipo di file.",
   "webClient.error.uploadCancelled": "Il caricamento dell’allegato è stato annullato.",
   "webClient.error.duplication": "Questo server non supporta la duplicazione degli agenti.",

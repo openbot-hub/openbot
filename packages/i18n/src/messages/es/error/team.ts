@@ -206,7 +206,6 @@ export const messages = {
   "error.team.attachmentNotFound": "No se encontró el archivo adjunto.",
   "error.team.sharedFileTooLarge": "El archivo compartido supera el límite de 100 MB.",
   "error.team.workspaceFileTooLarge": "El archivo del espacio de trabajo supera el límite de 100 MB.",
-  "error.team.fileOverOneGb": "Un archivo del servidor puede tener hasta 1 GB.",
   "error.team.attachmentNeedsParts":
     "Este archivo supera los 100 MB. Descárgalo en la última versión de OpenBot en un ordenador.",
   "error.team.browserViewUnavailable": "La vista del navegador en directo no está disponible.",

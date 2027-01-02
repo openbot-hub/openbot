@@ -99,6 +99,8 @@ export const messages = {
     "Ten serwer nie jest zgodny z OpenBot w przeglądarce. Zaktualizuj serwer i przeładuj tę stronę.",
   "webClient.error.sendUnconfirmed":
     "Dostarczenie wiadomości nie jest potwierdzone. Odśwież, zanim wyślesz ją ponownie.",
+  "webClient.error.fileOverOneGb":
+    "Aplikacja internetowa przyjmuje pliki do 1 GB. Dla większych plików użyj aplikacji OpenBot na komputer.",
   "webClient.error.fileType": "Zaktualizuj serwer, aby załączać pliki tego typu.",
   "webClient.error.uploadCancelled": "Przesyłanie załącznika zostało anulowane.",
   "webClient.error.duplication": "Ten serwer nie obsługuje duplikowania agentów.",

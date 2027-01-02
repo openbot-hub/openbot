@@ -89,6 +89,7 @@ export const messages = {
   "webClient.error.connectionUnavailable": "无法使用服务器连接。",
   "webClient.error.incompatible": "该服务器与 OpenBot 网页版不兼容。请更新服务器并重新加载此页面。",
   "webClient.error.sendUnconfirmed": "消息是否送达尚未确认。请刷新后再重新发送。",
+  "webClient.error.fileOverOneGb": "网页版支持的文件最大为 1 GB。要传输更大的文件，请使用 OpenBot 桌面应用。",
   "webClient.error.fileType": "请更新服务器，以附加此类型的文件。",
   "webClient.error.uploadCancelled": "附件上传已被取消。",
   "webClient.error.duplication": "此服务器不支持复制助手。",

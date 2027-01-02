@@ -202,7 +202,6 @@ export const messages = {
   "error.team.attachmentNotFound": "Nie znaleziono załącznika.",
   "error.team.sharedFileTooLarge": "Udostępniony plik przekracza limit 100 MB.",
   "error.team.workspaceFileTooLarge": "Plik obszaru roboczego przekracza limit 100 MB.",
-  "error.team.fileOverOneGb": "Plik z serwera może mieć do 1 GB.",
   "error.team.attachmentNeedsParts": "Ten plik ma ponad 100 MB. Pobierz go w najnowszej wersji OpenBot na komputerze.",
   "error.team.browserViewUnavailable": "Podgląd przeglądarki na żywo jest niedostępny.",
   "error.team.browserSessionNotFound": "Nie znaleziono sesji podglądu przeglądarki.",

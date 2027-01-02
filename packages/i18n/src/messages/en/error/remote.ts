@@ -112,6 +112,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.malformedKnownEvent": "The host returned a malformed known event.",
   "error.remote.fileTransportIsStopped": "The WebRTC file transport is stopped.",
   "error.remote.fileTooLarge": "The file is larger than 100 MB.",
+  "error.remote.relayFileTooLarge":
+    "The connection to this server goes through the OpenBot relay, which takes files of up to 1 GB. Use the same network as the server for larger files.",
   "error.remote.hostFileTooLarge":
     "This server takes files of up to 100 MB. Update OpenBot on the server to send larger files.",
   "error.remote.fileSetTooLarge": "The active file set is larger than 250 MB.",

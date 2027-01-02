@@ -112,6 +112,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "호스트가 형식이 잘못된 알려진 이벤트를 반환했어요.",
   "error.remote.fileTransportIsStopped": "WebRTC 파일 전송이 중지되었어요.",
   "error.remote.fileTooLarge": "파일이 100MB보다 커요.",
+  "error.remote.relayFileTooLarge":
+    "이 서버는 OpenBot 릴레이로 연결되어 있어 파일을 최대 1GB까지 보낼 수 있어요. 더 큰 파일은 서버와 같은 네트워크에서 보내 주세요.",
   "error.remote.hostFileTooLarge":
     "이 서버는 최대 100MB의 파일을 받습니다. 더 큰 파일을 보내려면 서버의 OpenBot을 업데이트하세요.",
   "error.remote.fileSetTooLarge": "활성 파일 세트가 250MB보다 커요.",

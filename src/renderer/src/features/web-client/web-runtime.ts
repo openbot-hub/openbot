@@ -13,7 +13,7 @@ import {
   type StudioShareInput,
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { WEB_CLIENT_FILE_BYTES } from "@openbot/contracts/input-limits";
 import type {
   AccountUsage,
   AgentApproval,
@@ -1455,8 +1455,7 @@ export function createWebWorkspaceRuntime(
     };
     if (!support.anyFile) assertSupportedAttachmentName(name);
     if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
-    if (size > ATTACHMENT_LIMITS.fileBytes)
-      throw new Error(currentText().t("error.attachment.namedFileOverOneGb", { name }));
+    if (size > WEB_CLIENT_FILE_BYTES) throw new Error(currentText().t("webClient.error.fileOverOneGb"));
     if (size > WEB_FILE_BYTES && !capabilities.includes(ATTACHMENT_UPLOAD_PARTS_CAPABILITY))
       throw new Error(currentText().t("error.remote.hostFileTooLarge"));
   }
@@ -1488,6 +1487,7 @@ export function createWebWorkspaceRuntime(
     pathOf: (range: AttachmentByteRange) => string,
     onProgress?: RemoteDownloadWatch["onProgress"],
   ): Promise<WebSavedFile> {
+    if (size > WEB_CLIENT_FILE_BYTES) throw new Error(currentText().t("webClient.error.fileOverOneGb"));
     const readGeneration = generation;
     const parts: Blob[] = [];
     let name = "";

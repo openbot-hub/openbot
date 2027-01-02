@@ -104,6 +104,8 @@ export const messages = {
   "webClient.error.incompatible":
     "Bu server OpenBot veb-versiyasi bilan mos emas. Serverni yangilang va bu sahifani qayta yuklang.",
   "webClient.error.sendUnconfirmed": "Xabar yetkazilgani tasdiqlanmadi. Qayta yuborishdan oldin yangilang.",
+  "webClient.error.fileOverOneGb":
+    "Veb-ilova 1 GB gacha fayllarni qabul qiladi. Kattaroq fayllar uchun OpenBot kompyuter ilovasidan foydalaning.",
   "webClient.error.fileType": "Bu fayl turini biriktirish uchun serverni yangilang.",
   "webClient.error.uploadCancelled": "Biriktirmani yuklash bekor qilindi.",
   "webClient.error.duplication": "Bu server agentdan nusxa olishni qoʻllab-quvvatlamaydi.",

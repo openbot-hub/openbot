@@ -18,12 +18,13 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@openbot/contracts/team-protocol/v9";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
 import { saveRangesTo } from "../src/main/remote-file-parts";
 import { RemoteProtocolError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { digest, runAttachmentCase } from "./attachment-e2e-fixture";
+import { stubElectron } from "./electron-stub";
+import { checkLargeTransfers, checkResumeLimits } from "./large-file-transfer-cases";
 
 const profile = new TextEncoder().encode("client\ndev tun\nproto udp\nremote vpn.example.com 1195\n");
 const binary = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01, 0xff, 0xfe, 0x00]);
@@ -46,25 +47,28 @@ async function checkJoinedServerUploads(sources: string) {
   const listeners = new Map<string, IpcListener>();
   const picker: { filePaths: string[] } = { filePaths: [] };
   delete process.env.ELECTRON_RENDERER_URL;
-  plugin({
-    name: "any-file-attachment-electron-boundary",
-    setup(build) {
-      build.module("electron", () => ({
-        loader: "object",
-        exports: {
-          app: { whenReady: async () => undefined, getFileIcon: async () => ({}) },
-          BrowserWindow: class {},
-          dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: picker.filePaths }) },
-          ipcMain: { handle: (channel: string, listener: IpcListener) => listeners.set(channel, listener) },
-          protocol: {},
-          shell: {},
-        },
-      }));
+  stubElectron("any-file-attachment-electron-boundary", "0.0.0", {
+    app: {
+      whenReady: async () => undefined,
+      getFileIcon: async () => ({}),
+      getPath: () => sources,
+      getVersion: () => "0.0.0",
+      isPackaged: false,
+      on: () => undefined,
     },
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: picker.filePaths }) },
+    ipcMain: {
+      handle: (channel: string, listener: IpcListener) => listeners.set(channel, listener),
+      removeHandler: () => undefined,
+      on: () => undefined,
+    },
+    protocol: {},
   });
   const { attachmentIpcHandlers } = await import("../src/main/ipc/attachment-handlers");
   const received: { name: string; sha256: string }[] = [];
   const inParts: string[] = [];
+  const stopIds: string[] = [];
+  const stopped: string[] = [];
   let hostTakesParts = true;
   const held = { bytes: 0, uploads: 0, mostBytes: 0, mostUploads: 0 };
   const holding = (bytes: number, done: () => void) =>
@@ -84,6 +88,11 @@ async function checkJoinedServerUploads(sources: string) {
       getMainWindow: () => null,
       translate: (key: string) => key,
       remoteServers: {
+        stoppable: (_serverId: string, requestId: string, transfer: unknown) => {
+          stopIds.push(requestId);
+          return transfer;
+        },
+        stopTransfer: (requestId: string) => stopped.push(requestId),
         supportsCapability: (_serverId: string, capability: string) =>
           capability !== ATTACHMENT_UPLOAD_PARTS_CAPABILITY || hostTakesParts,
         uploadAttachment: (name: string, _mimeType: string, bytes: Uint8Array) =>
@@ -94,6 +103,7 @@ async function checkJoinedServerUploads(sources: string) {
   );
   agentAttachments.chooseAttachments("choose");
   attachmentImports.importAttachments("import");
+  attachmentImports.cancelImport("cancel");
   const invoke = async (channel: string, payload: unknown) => {
     const listener = listeners.get(channel);
     assert.ok(listener);
@@ -119,20 +129,14 @@ async function checkJoinedServerUploads(sources: string) {
   await writeFile(small, binary);
   const empty = await sized("empty.bin", 0);
   const veryLarge = await sized("large.bin", GIB);
-  const overLimit = await sized("over-limit.bin", GIB + 1);
-  const half = await sized("half.bin", GIB / 2);
+  const overOneGib = await sized("over-one-gib.bin", 3 * GIB);
   const parts = await Promise.all(["a.bin", "b.bin", "c.bin"].map((name) => sized(name, 90 * MIB)));
   const missing = join(sources, "missing.bin");
-  const fileTooLarge = { message: "Each file can be up to 1 GB." };
-  const messageTooLarge = { message: "The files of one message can be up to 2 GB together." };
   const oldHostRefuses = { message: sourceText("error.remote.hostFileTooLarge") };
   const totalTooLarge = { message: "Attachments exceed the 250 MB total limit." };
 
   const peakBefore = process.resourceUsage().maxRSS;
   for (const send of [choose, importFiles]) {
-    hostTakesParts = true;
-    await assert.rejects(send([small, overLimit]), fileTooLarge);
-    await assert.rejects(send([veryLarge, half, half, small]), messageTooLarge);
     hostTakesParts = false;
     await assert.rejects(send([small, veryLarge]), oldHostRefuses);
     await assert.rejects(send(parts), totalTooLarge);
@@ -146,7 +150,6 @@ async function checkJoinedServerUploads(sources: string) {
   await assert.rejects(importFiles([small], [], 270 * MIB), totalTooLarge);
   hostTakesParts = true;
   await assert.rejects(importFiles([], [pasted, pasted, pasted]), totalTooLarge);
-  await assert.rejects(importFiles([small], [], 2 * GIB + 1), messageTooLarge);
   if (process.platform !== "win32") {
     const pipe = join(sources, "pipe");
     execFileSync("mkfifo", [pipe]);
@@ -165,6 +168,14 @@ async function checkJoinedServerUploads(sources: string) {
   assert.deepEqual(received, []);
   assert.ok(sentPeakMiB < 100, `Files sent in parts used ${sentPeakMiB} MiB of memory.`);
   assert.equal(held.mostUploads, 8);
+
+  inParts.length = 0;
+  for (const send of [choose, importFiles]) await send([overOneGib, veryLarge]);
+  assert.deepEqual(inParts.sort(), ["large.bin", "large.bin", "over-one-gib.bin", "over-one-gib.bin"]);
+  await invoke("import", { paths: [veryLarge], data: [], requestId: "import-7" });
+  assert.equal(stopIds.at(-1), "import-7");
+  await invoke("cancel", "import-7");
+  assert.deepEqual(stopped, ["import-7"]);
 
   await Promise.all([...parts, ...parts].map((path) => importFiles([path], [], 540 * MIB)));
   assert.equal(received.length, 6);
@@ -326,7 +337,15 @@ await runAttachmentCase("any-file", async ({ files, sources }) => {
   assert.ok(teamCapabilitiesForProtocol(8).length <= 128);
   assert.ok(teamCapabilitiesForProtocol(9).length <= TEAM_PROTOCOL_V9_CAPABILITY_LIMIT);
 
+  const film = join(sources, "over-one-gib.mov");
+  await writeFile(film, "");
+  await truncate(film, GIB + 1);
+  const [large] = await Effect.runPromise(files.prepareDrafts([film], []));
+  assert.equal(large?.size, GIB + 1);
+
   const joinedServerUploads = await checkJoinedServerUploads(sources);
+  await checkResumeLimits();
+  await checkLargeTransfers(join(sources, "transfers"));
 
   return {
     status: "pass",

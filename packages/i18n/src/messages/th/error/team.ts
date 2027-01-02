@@ -193,7 +193,6 @@ export const messages = {
   "error.team.attachmentNotFound": "ไม่พบไฟล์แนบ",
   "error.team.sharedFileTooLarge": "ไฟล์ที่แชร์เกินขีดจำกัด 100 MB",
   "error.team.workspaceFileTooLarge": "ไฟล์เวิร์กสเปซเกินขีดจำกัด 100 MB",
-  "error.team.fileOverOneGb": "ไฟล์จากเซิร์ฟเวอร์มีขนาดได้สูงสุด 1 GB",
   "error.team.attachmentNeedsParts": "ไฟล์นี้มีขนาดเกิน 100 MB ดาวน์โหลดด้วย OpenBot เวอร์ชันล่าสุดบนคอมพิวเตอร์",
   "error.team.browserViewUnavailable": "มุมมองเบราว์เซอร์สดไม่พร้อมใช้งาน",
   "error.team.browserSessionNotFound": "ไม่พบเซสชันมุมมองเบราว์เซอร์",

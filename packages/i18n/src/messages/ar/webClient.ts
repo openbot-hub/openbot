@@ -91,6 +91,8 @@ export const messages = {
   "webClient.error.connectionUnavailable": "الاتصال بالخادم غير متاح.",
   "webClient.error.incompatible": "هذا الخادم غير متوافق مع OpenBot web. حدّث الخادم وأعد تحميل هذه الصفحة.",
   "webClient.error.sendUnconfirmed": "تسليم الرسالة غير مؤكد. حدّث الصفحة قبل إرسالها مرة أخرى.",
+  "webClient.error.fileOverOneGb":
+    "يقبل تطبيق الويب ملفات حتى 1 غيغابايت. للملفات الأكبر، استخدم تطبيق OpenBot لسطح المكتب.",
   "webClient.error.fileType": "حدّث الخادم لإرفاق هذا النوع من الملفات.",
   "webClient.error.uploadCancelled": "تم إلغاء رفع المرفق.",
   "webClient.error.duplication": "لا يدعم هذا الخادم تكرار الوكلاء.",

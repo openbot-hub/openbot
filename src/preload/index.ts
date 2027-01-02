@@ -4,7 +4,7 @@ import {
   decodeExtensionSignInRequests,
 } from "@openbot/contracts/extension-sign-in";
 import { decodeGoogleAppsUsage } from "@openbot/contracts/google-apps-usage";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
@@ -722,14 +722,13 @@ async function importFiles(files: File[]): Promise<void> {
   const serverId = selectedServerId;
   const named = files.map((file) => ({ file, name: file.name || `pasted-${Date.now()}.png` }));
   const fits = ({ file }: NamedFile) =>
-    file.size <= (webUtils.getPathForFile(file) ? ATTACHMENT_LIMITS : LOADED_FILE_LIMITS).fileBytes;
+    webUtils.getPathForFile(file) !== "" || file.size <= LOADED_FILE_LIMITS.fileBytes;
   const fitting = named.filter(fits);
   const tooLarge = named.filter((file) => !fits(file));
   const total = (items: NamedFile[]) => items.reduce((sum, { file }) => sum + file.size, 0);
   const totalBytes = total(fitting);
   const overLimit =
     files.length > INPUT_LIMITS.messageAttachments ||
-    totalBytes > ATTACHMENT_LIMITS.totalBytes ||
     total(fitting.filter(({ file }) => !webUtils.getPathForFile(file))) > LOADED_FILE_LIMITS.totalBytes;
   if (overLimit) {
     await runAttachmentImport(crypto.randomUUID(), serverId, named, false);
@@ -2118,7 +2117,15 @@ const openbotApi: OpenBotDesktopApi = {
       if (entry) void runAttachmentImport(requestId, entry.serverId, entry.files, true);
     },
     discardAttachmentImport: (requestId) => {
+      const entry = attachmentImportFiles.get(requestId);
+      if (!entry) return;
       attachmentImportFiles.delete(requestId);
+      void invokeAgentForServer(
+        entry.serverId,
+        IPC_ENDPOINTS.attachmentImports.cancelImport,
+        requestId,
+        decodeVoid,
+      ).catch(() => undefined);
     },
     onEvent: (listener) =>
       agentGroup.onScopedEvent((scoped) => {

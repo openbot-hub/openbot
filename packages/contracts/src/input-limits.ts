@@ -109,10 +109,8 @@ export const INPUT_LIMITS = {
 
 export const DEFAULT_TEAM_MEMBER_LIMIT = 3;
 
-export const ATTACHMENT_LIMITS = {
-  fileBytes: 1024 ** 3,
-  totalBytes: 2 * 1024 ** 3,
-} as const;
+export const RELAY_FILE_BYTES = 1024 ** 3;
+export const WEB_CLIENT_FILE_BYTES = 1024 ** 3;
 
 export const LOADED_FILE_LIMITS = {
   fileBytes: 100 * 1024 * 1024,

@@ -196,7 +196,6 @@ export const messages = {
   "error.team.attachmentNotFound": "添付ファイルが見つかりません。",
   "error.team.sharedFileTooLarge": "共有ファイルが 100 MB の上限を超えています。",
   "error.team.workspaceFileTooLarge": "ワークスペースのファイルが 100 MB の上限を超えています。",
-  "error.team.fileOverOneGb": "サーバーのファイルは最大 1 GB です。",
   "error.team.attachmentNeedsParts":
     "このファイルは 100 MB を超えています。パソコンの最新の OpenBot でダウンロードしてください。",
   "error.team.browserViewUnavailable": "ライブブラウザービューを利用できません。",

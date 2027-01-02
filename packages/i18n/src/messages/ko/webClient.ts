@@ -94,6 +94,8 @@ export const messages = {
   "webClient.error.incompatible":
     "이 서버는 OpenBot 웹과 호환되지 않아요. 서버를 업데이트한 후 이 페이지를 새로 고쳐 주세요.",
   "webClient.error.sendUnconfirmed": "메시지 전달을 확인하지 못했어요. 다시 보내기 전에 새로 고쳐 주세요.",
+  "webClient.error.fileOverOneGb":
+    "웹 앱은 최대 1GB 파일을 지원해요. 더 큰 파일은 OpenBot 데스크톱 앱을 사용해 주세요.",
   "webClient.error.fileType": "이 파일 형식을 첨부하려면 서버를 업데이트해 주세요.",
   "webClient.error.uploadCancelled": "첨부 파일 업로드가 취소되었어요.",
   "webClient.error.duplication": "이 서버는 에이전트 복제를 지원하지 않아요.",

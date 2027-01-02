@@ -598,17 +598,24 @@ host sends the name. `POST /v1/file-info` takes `{ kind: "workspace", agentId, p
 `{ kind: "shared", path }`, with the access rules of the file routes, and answers `{ name, size, version }`.
 `GET /v1/workspace-files` and `GET /v1/shared-files` then take `offset`, `length` (at most 8 MB) and `version`, and
 send only those bytes. A file that changed after the client read its information answers 409, so one playback never
-mixes the bytes of two versions. A request without a range gets at most 100 MB, and a range works for a file of up
-to 1 GB: see [Large chat files](#large-chat-files). The desktop main process gives the
+mixes the bytes of two versions. A request without a range gets at most 100 MB, and a range works for a file of any
+size: see [Large chat files](#large-chat-files). The desktop main process gives the
 player an `openbot-remote-attachment://<server>/file-<hash>?size=<bytes>` address
 (`src/main/remote-file-streams.ts`) and uses the piece cache and the read-ahead of chat attachments. For an older
 host, the desktop downloads the full file first. The web client and the phone also download the full file.
 
 ### Large chat files
 
-A chat file can be up to 1 GB and the files of one message up to 2 GB (`ATTACHMENT_LIMITS`). Code that loads a
-whole file in memory keeps 100 MB and 250 MB (`LOADED_FILE_LIMITS`): pasted data, previews, generated media,
-workflow files and "Download all". One WebRTC file transfer stays at 100 MB
+A chat file has no fixed size limit on this computer or over a direct connection: only the free disk space limits
+it. Two paths have a limit of 1 GB for one file:
+
+- **The OpenBot relay** (`RELAY_FILE_BYTES`). The desktop client checks the path of the connection before each part,
+  so a file that started on a direct connection also stops when more than 1 GB is left and the connection stays on the
+  relay for 1 minute (`error.remote.relayFileTooLarge`). The host does not check the path.
+- **The web app** (`WEB_CLIENT_FILE_BYTES`), because a browser keeps the download in its own storage.
+
+Code that loads a whole file in memory keeps 100 MB and 250 MB (`LOADED_FILE_LIMITS`): pasted data, previews,
+generated media, workflow files and "Download all". One WebRTC file transfer stays at 100 MB
 (`TEAM_PROTOCOL_V2_MAX_FILE_BYTES`), so a larger file crosses the connection in parts.
 
 - **Upload:** `attachment-upload-parts-v1` (protocol 10, host only) has four `POST` routes under
@@ -617,11 +624,18 @@ workflow files and "Download all". One WebRTC file transfer stays at 100 MB
   `finish` answers the same draft attachment as `POST /v1/attachments`, and a second `finish` gives the same
   answer. `abort` deletes the parts. The parts stay in `attachment-uploads` in the app data folder
   (`src/main/attachment-uploads.ts`). The host deletes them after 30 minutes with no part and at the first upload
-  after a start. `begin` refuses a file when the disk has less than two times the size free, because the host copies
-  the finished file to the drafts. Only the member who began an upload can continue it.
+  after a start. `begin` refuses a file when the disk has less than two times the size free, because the host can copy
+  the finished file to the drafts. The parts that open uploads still wait for also count. Only the member who began an upload can continue it.
 - **Download:** the client reads ranges of 8 MiB with `attachment-ranges-v1` or `file-ranges-v1`. A request for a
-  whole file over 100 MB answers 413. The desktop writes the ranges to a `.part` file and renames it at the end. The
-  web client joins them as `Blob` parts.
+  whole file over 100 MB answers 413. The desktop checks the free space, writes the ranges to a
+  `.openbot-save-<uuid>.tmp` file in the same folder and renames it at the end. The web client joins them as `Blob`
+  parts.
+- **Lost connection:** the desktop tries the same part again for up to 15 minutes, and then continues with the next
+  part (`resumePart` in `src/main/remote-file-parts.ts`). A host restart ends the upload, and the person sends the file
+  again. Discard in the chat stops an upload and deletes its parts on the host. An open transfer keeps the app from an
+  automatic restart.
+- **Copies on one disk:** for a file over 100 MB, `src/backend/attachment-files.ts` first asks the file system for a
+  clone (APFS, Btrfs, XFS), which uses no more space. When this does not work, it checks the free space and copies.
 - **Older peers:** a file of up to 100 MB uses the old routes. With an older host, the client refuses a larger file
   before it sends it (`error.remote.hostFileTooLarge`). An older client shows a larger file in the chat, and its
   download gives the 413 text. The phone shows such a file, and tells the person to open it on a computer.

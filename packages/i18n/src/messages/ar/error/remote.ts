@@ -112,6 +112,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "أعاد المضيف حدثًا معروفًا مشوّهًا.",
   "error.remote.fileTransportIsStopped": "نقل الملفات عبر WebRTC متوقف.",
   "error.remote.fileTooLarge": "حجم الملف أكبر من 100 MB.",
+  "error.remote.relayFileTooLarge":
+    "يمر الاتصال بهذا الخادم عبر مرحّل OpenBot الذي يقبل ملفات حتى 1 غيغابايت. للملفات الأكبر، استخدم الشبكة نفسها التي يستخدمها الخادم.",
   "error.remote.hostFileTooLarge": "يقبل هذا الخادم ملفات حتى 100 ميغابايت. حدّث OpenBot على الخادم لإرسال ملفات أكبر.",
   "error.remote.fileSetTooLarge": "حجم مجموعة الملفات النشطة أكبر من 250 MB.",
   "error.remote.fileSetBusy": "يتم نقل ملفات كبيرة كثيرة في الوقت نفسه. انتظر حتى ينتهي نقلها، ثم أعد المحاولة.",

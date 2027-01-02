@@ -658,7 +658,7 @@ function requiredCreateText(value: unknown, field: string, maximum: number): str
 }
 
 export function queryIndex(value: string | null): number {
-  if (value === null || !/^\d{1,4}$/u.test(value)) throw new HttpError(400, "index is required.");
+  if (value === null || !/^\d{1,9}$/u.test(value)) throw new HttpError(400, "index is required.");
   return Number(value);
 }
 
