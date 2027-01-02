@@ -1,9 +1,10 @@
-import { isAndroid } from "@/shared/lib/platform";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 
 export const COMPOSER_TOOLBAR_HEIGHT = 48;
 export const COMPOSER_FIELD_VERTICAL_PADDING = 26;
 const COMPOSER_REST_HEIGHT_LOSS = 8;
 const COMPOSER_EDGE_GAP = 10;
+const IOS_COMPOSER_KEYBOARD_GAP = 20;
 
 export function restingComposerHeight(fontScale: number): number {
   return (
@@ -16,5 +17,6 @@ export function composerBottomGap(bottomInset: number): number {
 }
 
 export function composerKeyboardOffset(bottomInset: number): number {
-  return composerBottomGap(bottomInset) - COMPOSER_EDGE_GAP;
+  const gap = isIOS ? IOS_COMPOSER_KEYBOARD_GAP : COMPOSER_EDGE_GAP;
+  return Math.max(0, composerBottomGap(bottomInset) - gap);
 }
