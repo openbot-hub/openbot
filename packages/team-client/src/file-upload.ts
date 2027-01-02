@@ -46,11 +46,12 @@ const WINDOW_RECHECK_MS = 250;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 const UPLOAD_IDLE_MS = 60_000;
+const UPLOAD_RETURN_MS = 5_000;
 
 type PendingUpload = {
   acknowledged: (receivedThrough: number) => void;
   reject: (error: Error) => void;
-  restartStall: () => void;
+  appActiveChanged: () => void;
   error: Error | null;
 };
 
@@ -65,6 +66,8 @@ export function createRemoteFileSender<E, R>(
   let appActive = true;
   const uploadTurn = Semaphore.makeUnsafe(1);
   const sendFrame = (data: string | ArrayBuffer) => send(data).pipe(Effect.mapError(fileTransferError));
+  const sendCancel = (transferId: string, reason: string) =>
+    sendFrame(encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason }));
   const transfer = Effect.fnUntraced(function* (
     input: RemoteFileUploadSource,
     onProgress?: (sent: number, total: number) => void,
@@ -85,14 +88,27 @@ export function createRemoteFileSender<E, R>(
       Deferred.doneUnsafe(delivered, Effect.fail(fileTransferError(error)));
       wakeWindow();
     };
+    let stalled = false;
     const stall = () => {
+      stalled = true;
       transfer.error = new Error(sourceText("error.remote.uploadTimeout"));
       reject(transfer.error);
     };
     let timer: ClientTimer | undefined;
-    const restartStall = () => {
+    let idleLeft = UPLOAD_IDLE_MS;
+    let idleFrom = performance.now();
+    const armStall = () => {
       clientRuntime.clearTimeout(timer);
-      timer = appActive ? clientRuntime.setTimeout(stall, UPLOAD_IDLE_MS) : undefined;
+      idleFrom = performance.now();
+      timer = appActive ? clientRuntime.setTimeout(stall, idleLeft) : undefined;
+    };
+    const restartStall = () => {
+      idleLeft = UPLOAD_IDLE_MS;
+      armStall();
+    };
+    const appActiveChanged = () => {
+      if (!appActive) idleLeft = Math.max(UPLOAD_RETURN_MS, idleLeft - (performance.now() - idleFrom));
+      armStall();
     };
     restartStall();
     let receivedByHost = -1;
@@ -106,7 +122,7 @@ export function createRemoteFileSender<E, R>(
         if (receivedThrough >= source.size) Deferred.doneUnsafe(delivered, Effect.void);
       },
       reject,
-      restartStall,
+      appActiveChanged,
       error: null,
     };
     const waitForWindow = (partOffset: number) =>
@@ -139,7 +155,7 @@ export function createRemoteFileSender<E, R>(
         return Effect.sync(cleanup);
       });
     pending.set(transferId, transfer);
-    return yield* Effect.gen(function* () {
+    const sending = Effect.gen(function* () {
       yield* Effect.all(
         [
           Deferred.await(opened),
@@ -179,11 +195,14 @@ export function createRemoteFileSender<E, R>(
       yield* sendFrame(encodeTeamProtocolV2Frame({ version: 2, type: "file-complete", transferId }));
       yield* Deferred.await(delivered);
       return transferId;
-    }).pipe(
+    });
+    const failed = Deferred.await(delivered).pipe(Effect.andThen(Effect.never));
+    return yield* Effect.raceFirst(sending, failed).pipe(
       Effect.ensuring(
-        Effect.sync(() => {
+        Effect.suspend(() => {
           clientRuntime.clearTimeout(timer);
           pending.delete(transferId);
+          return stalled ? Effect.forkDetach(Effect.ignore(sendCancel(transferId, "Timed out"))) : Effect.void;
         }),
       ),
     );
@@ -243,7 +262,7 @@ export function createRemoteFileSender<E, R>(
     for (const [transferId, transfer] of pending) {
       transfer.error = new FileTransferError({ message: sourceText("error.remote.uploadCancelled") });
       transfer.reject(transfer.error);
-      yield* sendFrame(encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: "Cancelled" }));
+      yield* sendCancel(transferId, "Cancelled");
     }
   });
   return {
@@ -252,7 +271,7 @@ export function createRemoteFileSender<E, R>(
     setActive(active: boolean) {
       if (appActive === active) return;
       appActive = active;
-      for (const transfer of pending.values()) transfer.restartStall();
+      for (const transfer of pending.values()) transfer.appActiveChanged();
     },
     receive(data: string) {
       const frame = decodeTeamProtocolV2FileControlFrame(data);
