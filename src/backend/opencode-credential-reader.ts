@@ -48,7 +48,7 @@ const isReply = Schema.is(
   }),
 );
 
-export class OpenCodeDatabaseHeld extends Schema.TaggedError<OpenCodeDatabaseHeld>()("OpenCodeDatabaseHeld", {
+class OpenCodeDatabaseHeld extends Schema.TaggedError<OpenCodeDatabaseHeld>()("OpenCodeDatabaseHeld", {
   message: Schema.String,
 }) {}
 
