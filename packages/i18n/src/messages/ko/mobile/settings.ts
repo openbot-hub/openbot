@@ -452,6 +452,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "보내기 전 멈춤",
   "mobile.settings.voice.pause.label": "말을 멈춘 뒤 대기",
   "mobile.settings.voice.pause.seconds": "{seconds}초",
+  "mobile.settings.voice.pause.sooner": "{pause}로 설정하면 끝난 문장을 OpenBot이 더 일찍 보낼 수 있습니다.",
   "mobile.settings.voice.interruptions.title": "말해서 끼어들기",
   "mobile.settings.voice.conversation": "대화",
   "mobile.settings.voice.languages.title": "선호 언어",

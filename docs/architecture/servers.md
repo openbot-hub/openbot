@@ -889,13 +889,14 @@ full. A client that does not know the event ignores it, as each unknown optional
 reads the text aloud. When an event is missing before the voice starts, or the host is older, the
 phone reads the chat messages.
 
-The phone ends a turn early when the recognized text ends as a sentence and 20% of the pause from
-Settings has passed, but not before 0.3 seconds (0.5 seconds for a recognizer that streams its text,
-0.7 seconds for the Android recognizer). It then listens for the rest of the full pause. Words that
-come in that time go to the agent as a second message, which steers the running turn, and the first
-answer does not play. When the phone cannot hear the user during playback, the answer waits until
-the full pause has passed. A channel always waits for the full pause, and so does a goodbye that ends
-the call.
+With the default pause of 1.5 seconds, the phone ends a turn early when the recognized text ends as
+a sentence and 0.3 seconds have passed (0.5 seconds for a recognizer that streams its text, 0.7
+seconds for the phone recognizer). With any other pause from Settings, it waits for the full pause;
+only the phone recognizer of Android can end a long pause sooner, when it stops by itself. After an
+early end, it listens for the rest of the full pause. Words that come in that time go to the agent
+as a second message, which steers the running turn, and the first answer does not play. When the
+phone cannot hear the user during playback, the answer waits until the full pause has passed. A
+channel always waits for the full pause, and so does a goodbye that ends the call.
 
 When the first sentence of an answer is long, the phone starts with a part of it: up to the first
 comma or other clause end, or at most 48 characters.

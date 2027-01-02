@@ -49,6 +49,7 @@ const RECOGNITION_ENGINES: readonly RecognitionEngine[] = [
 export const isRecognitionEngine = (value: unknown): value is RecognitionEngine =>
   RECOGNITION_ENGINES.some((engine) => engine === value);
 
+export const DEFAULT_TURN_PAUSE_MS = 1_500;
 export const TURN_PAUSE_LIMITS = { ...VOICE_TURN_PAUSE_LIMITS, step: 100 } as const;
 
 export function turnPauseMs(value: number): number {
@@ -96,7 +97,7 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   elevenLabsVoice: null,
   elevenLabsModel: "elevenlabs-flash-v2.5",
   speed: 1,
-  turnPauseMs: 1_500,
+  turnPauseMs: DEFAULT_TURN_PAUSE_MS,
   interruptions: true,
   cues: true,
   onlyMyVoice: false,

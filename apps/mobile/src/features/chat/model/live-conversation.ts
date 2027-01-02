@@ -17,7 +17,6 @@ const UNFINISHED = /(?:\.{2,}|…)["'”’)\]]*$/u;
 const NUMBERED_END = /\d\.$/u;
 const SHORT_WORD_END = /(?:^|\s)\p{L}{1,2}\.$/u;
 const LETTER = /[\p{L}\p{N}]/u;
-const SHORT_PAUSE_SHARE = 0.2;
 export const SETTLED_TURN_PAUSE_MS = 300;
 export const STREAMED_TURN_PAUSE_MS = 500;
 export const RECOGNIZER_TURN_PAUSE_MS = 700;
@@ -25,10 +24,6 @@ export const RECOGNIZER_TURN_PAUSE_MS = 700;
 export function soundsFinished(text: string): boolean {
   const said = text.trim();
   return FINISHED.test(said) && !UNFINISHED.test(said);
-}
-
-export function finishedTurnPause(pauseMs: number, minimumMs: number): number {
-  return Math.min(pauseMs, Math.max(minimumMs, Math.round(pauseMs * SHORT_PAUSE_SHARE)));
 }
 
 function hasOpenMarkdown(markdown: string): boolean {

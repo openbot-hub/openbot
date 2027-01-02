@@ -464,6 +464,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "送信までの間",
   "mobile.settings.voice.pause.label": "話し終えてから待つ時間",
   "mobile.settings.voice.pause.seconds": "{seconds} 秒",
+  "mobile.settings.voice.pause.sooner": "{pause}に設定すると、言い終えた文が早めに送信されることがあります。",
   "mobile.settings.voice.interruptions.title": "話して割り込む",
   "mobile.settings.voice.conversation": "会話",
   "mobile.settings.voice.languages.title": "優先する言語",

@@ -534,6 +534,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "หยุดรอก่อนส่ง",
   "mobile.settings.voice.pause.label": "รอคำใหม่",
   "mobile.settings.voice.pause.seconds": "{seconds} วินาที",
+  "mobile.settings.voice.pause.sooner": "เมื่อตั้งไว้ที่ {pause} OpenBot อาจส่งประโยคที่พูดจบแล้วเร็วขึ้น",
   "mobile.settings.voice.interruptions.title": "พูดแทรกเพื่อหยุด",
   "mobile.settings.voice.conversation": "บทสนทนา",
   "mobile.settings.voice.languages.title": "ภาษาที่ต้องการ",

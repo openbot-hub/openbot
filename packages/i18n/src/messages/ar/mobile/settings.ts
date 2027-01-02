@@ -517,6 +517,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "التوقف قبل الإرسال",
   "mobile.settings.voice.pause.label": "الانتظار بعد أن تتوقف عن الكلام",
   "mobile.settings.voice.pause.seconds": "{seconds} ث",
+  "mobile.settings.voice.pause.sooner": "عند {pause}، يمكن أن يرسل OpenBot الجملة المكتملة قبل ذلك.",
   "mobile.settings.voice.interruptions.title": "المقاطعة بالكلام",
   "mobile.settings.voice.conversation": "المحادثة",
   "mobile.settings.voice.languages.title": "اللغات المفضلة",

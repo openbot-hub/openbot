@@ -475,6 +475,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Göndermeden önce duraklama",
   "mobile.settings.voice.pause.label": "Konuşmayı bıraktıktan sonra bekle",
   "mobile.settings.voice.pause.seconds": "{seconds} sn",
+  "mobile.settings.voice.pause.sooner": "{pause} ayarında OpenBot, tamamlanan bir cümleyi daha erken gönderebilir.",
   "mobile.settings.voice.interruptions.title": "Konuşarak böl",
   "mobile.settings.voice.conversation": "Konuşma",
   "mobile.settings.voice.languages.title": "Tercih edilen diller",

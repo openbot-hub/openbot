@@ -445,6 +445,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "发送前的停顿",
   "mobile.settings.voice.pause.label": "停止说话后等待",
   "mobile.settings.voice.pause.seconds": "{seconds} 秒",
+  "mobile.settings.voice.pause.sooner": "设为 {pause}时，OpenBot 可能会提前发送已说完的句子。",
   "mobile.settings.voice.interruptions.title": "说话即可打断",
   "mobile.settings.voice.conversation": "对话",
   "mobile.settings.voice.languages.title": "首选语言",

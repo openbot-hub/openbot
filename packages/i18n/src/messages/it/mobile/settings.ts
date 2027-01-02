@@ -483,6 +483,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Pausa prima dell’invio",
   "mobile.settings.voice.pause.label": "Attendi quando smetti di parlare",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
+  "mobile.settings.voice.pause.sooner": "Con {pause}, OpenBot può inviare prima una frase completa.",
   "mobile.settings.voice.interruptions.title": "Interrompi parlando",
   "mobile.settings.voice.conversation": "Conversazione",
   "mobile.settings.voice.languages.title": "Lingue preferite",
