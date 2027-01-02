@@ -73,10 +73,12 @@ const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|crede
 export type ElicitationFieldValue = string | number | boolean | string[];
 
 const SECRET_QUESTION_PATTERN =
-  /\b(?:otp|cvc|cvv|2fa)\b|(?:one-time|verification|security|recovery|backup|login|sign-in|access) codes?|(?:private|recovery|signing) key|(?:recovery|seed|secret) phrase/i;
+  /\b(?:otp|totp|cvc|cvv|2fa|mfa|mnemonic)\b|(?:one[- ]time|verification|security|recovery|backup|login|sign[- ]in|access|auth(?:entication|orization)?|confirmation) codes?|(?:api|private|recovery|signing|encryption|access|license) keys?\b|(?:recovery|seed|secret|pass) phrase/i;
 
 export function asksForSecret({ id, header, question, detail, isSecret }: AgentPromptQuestion): boolean {
-  const asked = [id, header, question, detail ?? ""].join(" ");
+  const written = [id, header, question, detail ?? ""].join(" ");
+  const words = written.replace(/(\p{Ll}|\d)(?=\p{Lu})/gu, "$1 ").replace(/[_-]+/g, " ");
+  const asked = `${written} ${words}`;
   return isSecret || namesSecret(asked) || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
 }
 
