@@ -1331,27 +1331,38 @@ export class MailboxStore {
       this.#changes.messageIds.add(messageId);
       for (const delivery of deliveries) this.#changes.deliveryIds.add(delivery.id);
       for (const draft of usedDrafts) this.#changes.draftIds.add(draft.id);
+      let committed = false;
       try {
         const thread = input.unsavedThread;
         if (thread) {
           withTransaction(this.#database.connection, () => {
+            registerTransactionCallbacks(this.#database.connection, {
+              onCommit: () => {
+                committed = true;
+              },
+            });
             thread.save();
             this.#persist();
           });
-        } else this.#persist();
+        } else {
+          this.#persist();
+          committed = true;
+        }
       } catch (error) {
-        const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
-        this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
-        this.#state.deliveries = this.#state.deliveries.filter((candidate) => !deliveryIds.has(candidate.id));
-        if (input.idempotencyKey && this.#state.idempotency[input.idempotencyKey] === messageId) {
-          this.forgetIdempotencyKey(input.idempotencyKey);
-        }
-        for (const draft of usedDrafts) {
-          if (!this.#state.drafts.some((candidate) => candidate.id === draft.id)) {
-            this.#state.drafts.push(draft);
+        if (!committed) {
+          const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
+          this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
+          this.#state.deliveries = this.#state.deliveries.filter((candidate) => !deliveryIds.has(candidate.id));
+          if (input.idempotencyKey && this.#state.idempotency[input.idempotencyKey] === messageId) {
+            this.forgetIdempotencyKey(input.idempotencyKey);
           }
+          for (const draft of usedDrafts) {
+            if (!this.#state.drafts.some((candidate) => candidate.id === draft.id)) {
+              this.#state.drafts.push(draft);
+            }
+          }
+          yield* removeTransfers;
         }
-        yield* removeTransfers;
         throw error;
       }
       input.unsavedThread?.saved();
@@ -2816,18 +2827,29 @@ export class MailboxStore {
       this.#state.reactions = this.#state.reactions.filter((reaction) => !removedReactions.has(reaction));
       for (const reaction of reactions)
         this.#changes.reactionKeys.add(mailboxReactionRowKey(reaction.agentId, reaction.messageId, reaction.actor));
+      let committed = false;
       let publish: (() => void) | undefined;
       try {
         const persist = () => this.#persist("mailbox.message-deleted", `${commandPrefix}:${randomUUID()}`, deletions);
         if (writeDeletion) {
           publish = withTransaction(this.#database.connection, () => {
+            registerTransactionCallbacks(this.#database.connection, {
+              onCommit: () => {
+                committed = true;
+              },
+            });
             persist();
             return writeDeletion();
           });
-        } else persist();
+        } else {
+          persist();
+          committed = true;
+        }
       } catch (error) {
-        this.#state = previous;
-        this.#restoreChanges(previousChanges);
+        if (!committed) {
+          this.#state = previous;
+          this.#restoreChanges(previousChanges);
+        }
         throw error;
       }
       publish?.();
@@ -6651,14 +6673,29 @@ export class MailboxStore {
     };
     const ownsTransaction = !this.#database.connection.isTransaction;
     for (const attachment of staged) this.#changes.generatedAttachmentIds.add(attachment.id);
+    let committed = false;
     let result: T;
     try {
-      result = this.#database.persistMailboxChangesWith(nextState, this.#changes, eventType, write);
+      result = this.#database.persistMailboxChangesWith(nextState, this.#changes, eventType, () => {
+        if (ownsTransaction) {
+          registerTransactionCallbacks(this.#database.connection, {
+            onCommit: () => {
+              committed = true;
+              this.#state = nextState;
+              this.#clearChanges();
+              for (const id of attachmentIds) this.#stagedGeneratedAttachments.delete(id);
+            },
+          });
+        }
+        return write();
+      });
     } catch (error) {
-      this.#restoreChanges(previousChanges);
+      if (!committed) this.#restoreChanges(previousChanges);
       throw error;
     }
-    this.#commitStagedGenerated(previousState, previousChanges, nextState, attachmentIds, ownsTransaction);
+    if (!committed) {
+      this.#commitStagedGenerated(previousState, previousChanges, nextState, attachmentIds, ownsTransaction);
+    }
     return result;
   }
 

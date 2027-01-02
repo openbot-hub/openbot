@@ -423,6 +423,29 @@ async function parity(root: string): Promise<void> {
   await removals["shown message"]();
   check("shown message deleted", database, reference);
 
+  const afterCommitThrow = deliveryOf(await enqueue(mailbox, "commit callback throw"));
+  await runCauseEffect(mailbox.markStarting(afterCommitThrow));
+  await runCauseEffect(mailbox.markTerminal(afterCommitThrow, "completed"));
+  await assert.rejects(
+    runCauseEffect(
+      mailbox.deleteShownMessages(AGENT, [afterCommitThrow], `mailbox:commit-throw:${AGENT}`, () => {
+        withDatabaseTransaction(
+          database,
+          () => {},
+          undefined,
+          () => {
+            throw new Error("post-commit effect failed");
+          },
+        );
+        return () => {};
+      }),
+    ),
+    /post-commit effect failed/,
+  );
+  assert.equal(mailbox.getDelivery(afterCommitThrow), null);
+  assert.notEqual(mailbox.savedStateGeneration(), null);
+  check("shown message deletion stays applied when a post-commit callback throws", database, reference);
+
   await runCauseEffect(mailbox.deleteChannelData(CHANNEL));
   check("channel data deleted", database, reference);
   await draft(mailbox, "left on restart.txt");

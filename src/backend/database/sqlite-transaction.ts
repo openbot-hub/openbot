@@ -82,10 +82,13 @@ function withSavepoint<T>(db: DatabaseSync, work: () => T): T {
     db.exec("RELEASE openbot_savepoint");
     return result;
   } catch (error) {
-    rollback(db, true);
-    if (scope) {
-      scope.commit.splice(commitMark);
-      for (const restore of scope.rollback.splice(rollbackMark).reverse()) restore();
+    try {
+      rollback(db, true);
+    } finally {
+      if (scope) {
+        scope.commit.splice(commitMark);
+        for (const restore of scope.rollback.splice(rollbackMark).reverse()) restore();
+      }
     }
     throw error;
   }
@@ -104,8 +107,11 @@ function withOwnTransaction<T>(db: DatabaseSync, work: () => T): T {
   } catch (error) {
     transactionScopes.delete(db);
     owner.running = false;
-    rollback(db, false);
-    for (const restore of scope.rollback.reverse()) restore();
+    try {
+      rollback(db, false);
+    } finally {
+      for (const restore of scope.rollback.reverse()) restore();
+    }
     throw error;
   }
   transactionScopes.delete(db);
@@ -131,8 +137,11 @@ export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Prom
   } catch (error) {
     transactionScopes.delete(db);
     owner.running = false;
-    rollback(db, false);
-    for (const restore of scope.rollback.reverse()) restore();
+    try {
+      rollback(db, false);
+    } finally {
+      for (const restore of scope.rollback.reverse()) restore();
+    }
     throw error;
   }
   transactionScopes.delete(db);
