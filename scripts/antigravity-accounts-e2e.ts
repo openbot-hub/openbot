@@ -951,7 +951,7 @@ async function idlePoll(version: string): Promise<IdlePoll> {
   const poll = async (minutes: number): Promise<IdleReading> => {
     laterMs += minutes * 60_000;
     const before = await count("usage");
-    const { limits } = await runCauseEffect(gemini.usage());
+    const { limits } = await runCauseEffect(gemini.usage(undefined, "antigravity"));
     const shown = (accountId: string | undefined) => {
       const limit = limits.find((candidate) => candidate.accountId === accountId);
       return [limit?.primary, limit?.secondary]
@@ -1164,7 +1164,7 @@ try {
     assert.equal(
       runtime.remainingForBackground("antigravity", account.id, "gemini-fake"),
       null,
-      "an idle usage poll cannot renew the quota for a background check",
+      "a poll that returns the kept reading cannot renew the quota for a background check",
     );
   } finally {
     Date.now = realNow;
@@ -1304,7 +1304,7 @@ try {
   assert.deepEqual(
     report.idleAsked,
     { soon: 0, polled: 0, asked: 1, failed: false, processesStarted: 0 },
-    "a refresh by the user reads the usage of an idle account again after a minute, a poll does not",
+    "a refresh by the user reads the usage of an idle account again after a minute, a poll of a CLI with no usage command does not",
   );
   assert.ok(report.idleVerify.unverified.verifyAccount, "an idle account shows that Google must verify it");
   assert.equal(report.idleVerify.waiting.sent, 0, "no read half a minute after the failed read");
