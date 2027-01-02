@@ -114,6 +114,7 @@ export const messages = {
   "routine.history.skipped": { other: "ข้าม {count} ครั้ง: ไม่ได้ทำงานตามเวลาที่กำหนด" },
   "routine.history.skippedMore": { other: "ข้ามมากกว่า {count} ครั้ง: ไม่ได้ทำงานตามเวลาที่กำหนด" },
   "routine.history.ranLate": "ทำงานล่าช้าเมื่อ {time}",
+  "routine.history.ranLateDate": "ทำงานล่าช้า · {time}",
   "routine.history.nothingNew": "ไม่มีอะไรใหม่",
   "routine.history.linkedFailed": "{name} ล้มเหลว: {reason}",
   "routine.history.linkedUnfinished": "{name} ทำงานไม่เสร็จ",

@@ -184,6 +184,7 @@ export const messages = {
     other: "تُخطي أكثر من {count}: لم يُشغَّل في الموعد المحدد",
   },
   "routine.history.ranLate": "عمل متأخرًا في {time}",
+  "routine.history.ranLateDate": "عمل متأخرًا · {time}",
   "routine.history.nothingNew": "لا جديد",
   "routine.history.linkedFailed": "فشل {name}: {reason}",
   "routine.history.linkedUnfinished": "لم يُكمل {name} عمله.",

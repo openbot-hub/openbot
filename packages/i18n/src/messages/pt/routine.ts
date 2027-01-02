@@ -135,6 +135,7 @@ export const messages = {
     other: "Mais de {count} puladas: não executadas no horário agendado",
   },
   "routine.history.ranLate": "Executada com atraso às {time}",
+  "routine.history.ranLateDate": "Executada com atraso · {time}",
   "routine.history.nothingNew": "Nada de novo",
   "routine.history.linkedFailed": "{name} falhou: {reason}",
   "routine.history.linkedUnfinished": "{name} não terminou.",

@@ -136,6 +136,7 @@ export const messages = {
     other: "{count} tadan ortiq oʻtkazib yuborildi: belgilangan vaqtda bajarilmadi",
   },
   "routine.history.ranLate": "Kechikib bajarildi: {time}",
+  "routine.history.ranLateDate": "Kechikib bajarildi · {time}",
   "routine.history.nothingNew": "Yangilik yoʻq",
   "routine.history.linkedFailed": "{name} muvaffaqiyatsiz: {reason}",
   "routine.history.linkedUnfinished": "{name} yakunlanmadi.",

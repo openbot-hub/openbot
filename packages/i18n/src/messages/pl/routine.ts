@@ -160,6 +160,7 @@ export const messages = {
     other: "Pominięto ponad {count}: nie uruchomiono o zaplanowanej porze",
   },
   "routine.history.ranLate": "Uruchomiono z opóźnieniem o {time}",
+  "routine.history.ranLateDate": "Uruchomiono z opóźnieniem · {time}",
   "routine.history.nothingNew": "Nic nowego",
   "routine.history.linkedFailed": "Niepowodzenie agenta {name}: {reason}",
   "routine.history.linkedUnfinished": "Agent {name} nie ukończył pracy.",

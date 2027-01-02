@@ -166,6 +166,7 @@ export const messages = {
     other: "Více než {count} přeskočeno: nespustilo se v naplánovaný čas",
   },
   "routine.history.ranLate": "Spuštěno opožděně v {time}",
+  "routine.history.ranLateDate": "Spuštěno opožděně · {time}",
   "routine.history.nothingNew": "Nic nového",
   "routine.history.linkedFailed": "{name} selhal: {reason}",
   "routine.history.linkedUnfinished": "{name} nedokončil práci.",

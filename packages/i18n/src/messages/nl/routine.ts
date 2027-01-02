@@ -123,6 +123,7 @@ export const messages = {
     other: "Meer dan {count} overgeslagen: niet op de geplande tijd uitgevoerd",
   },
   "routine.history.ranLate": "Te laat uitgevoerd om {time}",
+  "routine.history.ranLateDate": "Te laat uitgevoerd · {time}",
   "routine.history.nothingNew": "Niets nieuws",
   "routine.history.linkedFailed": "{name} is mislukt: {reason}",
   "routine.history.linkedUnfinished": "{name} is niet klaar geworden.",

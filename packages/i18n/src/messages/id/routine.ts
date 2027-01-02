@@ -114,6 +114,7 @@ export const messages = {
   "routine.history.skipped": { other: "{count} dilewati: tidak berjalan sesuai jadwal" },
   "routine.history.skippedMore": { other: "Lebih dari {count} dilewati: tidak berjalan sesuai jadwal" },
   "routine.history.ranLate": "Terlambat dijalankan pada pukul {time}",
+  "routine.history.ranLateDate": "Terlambat dijalankan · {time}",
   "routine.history.nothingNew": "Tidak ada yang baru",
   "routine.history.linkedFailed": "{name} gagal: {reason}",
   "routine.history.linkedUnfinished": "{name} tidak selesai.",

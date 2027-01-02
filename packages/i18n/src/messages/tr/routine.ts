@@ -136,6 +136,7 @@ export const messages = {
     other: "{count} taneden fazla atlandı: planlanan saatte çalışmadı",
   },
   "routine.history.ranLate": "Geç çalıştı: {time}",
+  "routine.history.ranLateDate": "Geç çalıştı · {time}",
   "routine.history.nothingNew": "Yeni bir şey yok",
   "routine.history.linkedFailed": "{name} başarısız oldu: {reason}",
   "routine.history.linkedUnfinished": "{name} işini bitirmedi.",
