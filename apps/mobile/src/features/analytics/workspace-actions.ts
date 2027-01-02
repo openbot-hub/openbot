@@ -44,8 +44,10 @@ export function trackWorkspaceActions(
         },
         () => workspace.sendMessage(id, text, attachments, reply, server, clientMessageId, spoken),
       ),
-    respondToPrompt: (id, input) =>
-      run("agent_input_action", { kind: "prompt", decision: "answered" }, () => workspace.respondToPrompt(id, input)),
+    respondToPrompt: (id, input, server) =>
+      run("agent_input_action", { kind: "prompt", decision: "answered" }, () =>
+        workspace.respondToPrompt(id, input, server),
+      ),
     respondToApproval: (server, input) =>
       run("agent_input_action", { kind: "approval", decision: input.decision }, () =>
         workspace.respondToApproval(server, input),

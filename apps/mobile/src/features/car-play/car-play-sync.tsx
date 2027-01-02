@@ -607,7 +607,7 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: Workspac
         return;
       }
       try {
-        await actions.respondToPrompt(agentId, { requestId: prompt.requestId, answers });
+        await actions.respondToPrompt(agentId, { requestId: prompt.requestId, answers }, serverId);
         finishWith(session, t("mobile.car.speech.answered", { name }));
       } catch (error) {
         finishWith(

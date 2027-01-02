@@ -601,13 +601,13 @@ export function MobileChatView({
     async (agentId: string, input: RespondToPromptInput) => {
       setAnsweredPromptId(activePromptId);
       try {
-        await workspace().respondToPrompt(agentId, input);
+        await workspace().respondToPrompt(agentId, input, agent.serverId);
       } catch (error) {
         setAnsweredPromptId(null);
         throw error;
       }
     },
-    [workspace, activePromptId],
+    [workspace, activePromptId, agent.serverId],
   );
   const viewOnly = useAgentViewOnly(agent.serverId, agent.id);
   const messageDelete = useMessageDelete(agent.serverId, { kind: "agent", agentId: agent.id });
