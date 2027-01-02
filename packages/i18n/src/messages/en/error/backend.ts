@@ -419,6 +419,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpSignInNotWebPage": "The sign-in address is not a web page.",
   "error.backend.mcpSignInRequired": "This server asks you to sign in. Choose Sign in to continue in your browser.",
   "error.backend.mcpSignInOnHost": "This server asks for a sign-in. Sign in to it in OpenBot on the host computer.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot could not renew the sign-in to this server now, because its sign-in service gave an error. You are still signed in. Try again in a few minutes.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot could not renew the sign-in to this server now, because its sign-in service did not answer. You are still signed in. Try again in a few minutes.",
   "error.backend.mcpSignInNeedsHttps":

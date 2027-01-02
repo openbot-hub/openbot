@@ -451,6 +451,8 @@ export const messages = {
     "このサーバーはサインインを求めています。「サインイン」を選んでブラウザーで続けてください。",
   "error.backend.mcpSignInOnHost":
     "このサーバーはサインインを求めています。ホストコンピューターの OpenBot でサインインしてください。",
+  "error.backend.mcpSignInRenewalError":
+    "このサーバーのサインインサービスがエラーを返したため、OpenBot は今サインインを更新できませんでした。サインインは引き続き有効です。数分後にもう一度お試しください。",
   "error.backend.mcpSignInRenewalUnreached":
     "このサーバーのサインインサービスが応答しなかったため、OpenBot は今サインインを更新できませんでした。サインインは引き続き有効です。数分後にもう一度お試しください。",
   "error.backend.mcpSignInNeedsHttps":

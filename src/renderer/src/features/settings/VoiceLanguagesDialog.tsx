@@ -1,5 +1,5 @@
 import { PREFERRED_VOICE_LANGUAGES_LIMIT, WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
-import { TINYASR_DEFAULT_PACK_ID, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
+import { tinyAsrPackForLanguage, tinyAsrPackRemovable } from "@openbot/contracts/tinyasr-models";
 import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Button,
@@ -73,7 +73,10 @@ export function VoiceLanguagesDialog(props: VoiceLanguagesDialogProps) {
     const needsDownload = () => usesPack() && !downloaded();
     const isDownloading = () => needsDownload() && Boolean(props.tinyAsr?.downloading) && on();
     const canDelete = () =>
-      usesPack() && downloaded() && Boolean(pack && pack.id !== TINYASR_DEFAULT_PACK_ID) && !props.tinyAsr?.downloading;
+      usesPack() &&
+      downloaded() &&
+      Boolean(pack && tinyAsrPackRemovable(pack.id, props.tinyAsr?.downloadedPacks ?? [])) &&
+      !props.tinyAsr?.downloading;
     const downloadDisabled = () => (!on() && full()) || Boolean(props.tinyAsr?.downloading);
     const downloadLabel = () => t("settings.voice.model.downloadLabel", { name: name(language) });
     const removeLabel = () => t("server.settings.voiceModel.removeLabel", { name: name(language) });

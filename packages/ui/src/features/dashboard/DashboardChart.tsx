@@ -31,6 +31,7 @@ export function DashboardChart(props: {
   fit: ChatChartFit;
   showTable: boolean;
   inCard?: boolean;
+  takeArrival?: (() => boolean) | undefined;
 }) {
   const { t } = useText();
   const view = useChatChartView();
@@ -68,10 +69,24 @@ export function DashboardChart(props: {
               {(spec) => (
                 <Show
                   when={scrolls()}
-                  fallback={<Dynamic component={ChartComponent()} spec={spec()} title={props.title} fit={chartFit()} />}
+                  fallback={
+                    <Dynamic
+                      component={ChartComponent()}
+                      spec={spec()}
+                      title={props.title}
+                      fit={chartFit()}
+                      takeArrival={props.takeArrival}
+                    />
+                  }
                 >
                   <section class="dashboard-card-scroll" tabindex="0" aria-label={props.title}>
-                    <Dynamic component={ChartComponent()} spec={spec()} title={props.title} fit={chartFit()} />
+                    <Dynamic
+                      component={ChartComponent()}
+                      spec={spec()}
+                      title={props.title}
+                      fit={chartFit()}
+                      takeArrival={props.takeArrival}
+                    />
                   </section>
                 </Show>
               )}

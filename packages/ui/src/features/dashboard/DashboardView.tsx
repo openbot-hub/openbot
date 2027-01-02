@@ -56,6 +56,7 @@ import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
 import { useSparklineView } from "@openbot/ui/features/conversation/chat-chart-view";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { spotlight } from "@openbot/ui/spotlight";
 import { useText } from "@openbot/ui/text";
 import {
@@ -148,6 +149,7 @@ export type DashboardViewProps = Readonly<{
   cardTabs?: DashboardCardTabsControl | undefined;
   filters?: DashboardFiltersControl | undefined;
   registerSearch?: ((open: () => void) => void) | undefined;
+  takeChartArrival?: ((cardId: string) => boolean) | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -570,7 +572,7 @@ function StatChange(props: { change: DashboardStatChange }) {
     <span class="dashboard-change" data-tone={props.change.tone}>
       <ChangeIcon direction={props.change.direction} />
       <span class="sr-only">{`${t(CHANGE_LABELS[props.change.direction])} `}</span>
-      {props.change.text}
+      <RollingNumber value={props.change.text} />
     </span>
   );
 }
@@ -684,7 +686,9 @@ function StatBody(props: { stat: DashboardStatBody; title: string; selection: Tr
         <div class="dashboard-stat-main">
           <Show when={ring()}>{(progress) => <StatRing progress={progress()} label={props.title} />}</Show>
           <div class="dashboard-stat-figure">
-            <div class="dashboard-stat-value">{reading().value}</div>
+            <div class="dashboard-stat-value">
+              <RollingNumber value={reading().value} />
+            </div>
             <Show when={props.stat.change || props.stat.caption}>
               <div class="dashboard-stat-line" data-historical={reading().historical ? "" : undefined}>
                 <Show when={props.stat.change}>{(change) => <StatChange change={change()} />}</Show>
@@ -718,11 +722,13 @@ function NumbersBody(props: { numbers: DashboardNumbersBody }) {
       style={{ "--dashboard-value-chars": chars(), "--dashboard-number-count": props.numbers.items.length }}
     >
       <dl class="dashboard-number-list">
-        <For each={props.numbers.items}>
+        <For each={props.numbers.items} keyed={false}>
           {(item) => (
             <div class="dashboard-number">
-              <dt class="dashboard-number-label">{formatDashboardPeriodsIn(item.label, format)}</dt>
-              <dd class="dashboard-number-value">{item.value}</dd>
+              <dt class="dashboard-number-label">{formatDashboardPeriodsIn(item().label, format)}</dt>
+              <dd class="dashboard-number-value">
+                <RollingNumber value={item().value} />
+              </dd>
             </div>
           )}
         </For>
@@ -745,6 +751,7 @@ function CardBody(props: {
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
   onOpenSharedFile: DashboardSharedFileOpener | undefined;
+  takeChartArrival: DashboardViewProps["takeChartArrival"];
 }) {
   const { t } = useText();
   const body = () => props.card.body;
@@ -800,6 +807,7 @@ function CardBody(props: {
             spec={props.chart}
             showTable={props.showTable}
             title={props.chart?.title ?? props.card.title}
+            takeArrival={() => props.takeChartArrival?.(props.card.id) === true}
             fit={{
               height: props.height,
               legend: props.card.rows > 1,
@@ -873,6 +881,7 @@ function DashboardGridCard(props: {
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
   onOpenSharedFile: DashboardSharedFileOpener | undefined;
   moveToTab: MoveCardToTab | undefined;
+  takeChartArrival: DashboardViewProps["takeChartArrival"];
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -1013,6 +1022,7 @@ function DashboardGridCard(props: {
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
           onOpenSharedFile={props.onOpenSharedFile}
+          takeChartArrival={props.takeChartArrival}
         />
         {buttonRow("side")}
         {buttonRow("bottom")}
@@ -1204,6 +1214,7 @@ function DashboardCards(
                 chatLinkAgent={props.chatLinkAgent}
                 onOpenSharedFile={props.onOpenSharedFile}
                 moveToTab={props.moveToTab}
+                takeChartArrival={props.takeChartArrival}
               />
             )}
           </For>

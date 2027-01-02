@@ -222,6 +222,10 @@ type McpRefreshOutcome =
   | "unreached"
   | "unavailable"
   | "pending";
+interface McpRenewalAnswer {
+  status?: number;
+  error?: string;
+}
 const KEPT: McpRefreshOutcome = "kept";
 const UNREACHED: McpRefreshOutcome = "unreached";
 const PENDING: McpRefreshOutcome = "pending";
@@ -313,6 +317,7 @@ export interface McpOAuthAuthority {
   finishSignInAddress: (url: string, address: string) => Effect.Effect<McpSignInAddressOutcome>;
   signedIn: (url: string) => boolean;
   needsSignIn: (url: string) => boolean;
+  renewalGotError?: (url: string) => boolean;
   additionalScopes: (url: string) => string[] | undefined;
   hasSignIn: (url: string) => boolean;
   asksForSignIn: (url: string) => boolean;
@@ -344,6 +349,7 @@ export class McpOAuth implements McpOAuthAuthority {
     { exchange: Fiber.Fiber<McpRefreshOutcome>; refreshToken: string | undefined }
   >();
   readonly #repeating = new Map<string, string>();
+  readonly #renewalErrors = new Set<string>();
   readonly #generations = new Map<string, number>();
   readonly googleMcpUsage: GoogleMcpUsage | undefined;
 
@@ -392,10 +398,6 @@ export class McpOAuth implements McpOAuthAuthority {
     if (outcome === "unusable") return yield* this.#end(key, rejected);
     const next = yield* mcpSync(() => this.#options.storage.read(key)?.tokens?.access_token ?? null);
     if (next !== rejected) return next;
-    this.#options.logger?.warn("An MCP token was not renewed.", {
-      origin: URL.parse(mcpOAuthServerUrl(key))?.origin ?? "unknown",
-      outcome,
-    });
     if (outcome === "unreached" || outcome === "unavailable") return null;
     if (outcome === "pending")
       yield* Effect.forkIn(this.#recordUnlessUnreached(key, rejected, exchange, generation), this.#scope);
@@ -531,14 +533,17 @@ export class McpOAuth implements McpOAuthAuthority {
     const running = this.#refreshing.get(key);
     if (running && running.refreshToken === refreshToken) return running.exchange;
     const controller = new AbortController();
-    const unanswered = this.#usesOwnGoogleApp(key) ? UNREACHED : KEPT;
-    const operation = this.#provider(key, null)
-      .refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal)))
-      .pipe(
-        Effect.timeoutOrElse({ duration: MCP_TOKEN_EXCHANGE_TIMEOUT_MS, orElse: () => Effect.succeed(unanswered) }),
-        Effect.catch((error) => Effect.succeed(signInServerUnreached(error) ? UNREACHED : KEPT)),
-        Effect.ensuring(Effect.sync(() => controller.abort())),
-      );
+    const provider = this.#provider(key, null);
+    const operation = provider.refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal))).pipe(
+      Effect.timeoutOrElse({ duration: MCP_TOKEN_EXCHANGE_TIMEOUT_MS, orElse: () => Effect.succeed(UNREACHED) }),
+      Effect.catch((error) => Effect.succeed(signInServerUnreached(error) ? UNREACHED : KEPT)),
+      Effect.tap((outcome) =>
+        Effect.sync(() => {
+          if (refreshToken !== undefined) this.#noteRenewal(key, outcome, provider.renewalAnswer);
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => controller.abort())),
+    );
     const exchange = yield* Effect.forkIn(operation, this.#scope, { startImmediately: true });
     this.#refreshing.set(key, { exchange, refreshToken });
     exchange.addObserver(() => {
@@ -546,6 +551,23 @@ export class McpOAuth implements McpOAuthAuthority {
     });
     return exchange;
   });
+
+  #noteRenewal(key: string, outcome: McpRefreshOutcome, { status, error }: McpRenewalAnswer): void {
+    if (outcome === "refreshed" || status === undefined) this.#renewalErrors.delete(key);
+    else this.#renewalErrors.add(key);
+    if (outcome === "refreshed") return;
+    this.#options.logger?.warn("An MCP token was not renewed.", {
+      origin: URL.parse(mcpOAuthServerUrl(key))?.origin ?? "unknown",
+      outcome,
+      status: status ?? "none",
+      ...(error === undefined ? {} : { error }),
+    });
+  }
+
+  renewalGotError(url: string): boolean {
+    const key = mcpOAuthAccountKey(url);
+    return key !== null && this.#renewalErrors.has(key);
+  }
 
   #fetch(key: string, signal: AbortSignal, requestTimeoutMs?: number): FetchLike {
     const { lookup, googleSignIn } = this.#options;
@@ -968,11 +990,6 @@ export class McpOAuth implements McpOAuthAuthority {
     yield* this.#storedRecords.clear(key);
   }).bind(this);
 
-  #usesOwnGoogleApp(key: string): boolean {
-    const app = this.#options.storage.read(key)?.app;
-    return app !== undefined && this.#isOwnGoogleApp(mcpOAuthServerUrl(key), app);
-  }
-
   #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
     return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
   }
@@ -1229,6 +1246,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
   #renewed: { client: OAuthClientInformationFull; redirectUrl: string } | undefined;
+  readonly renewalAnswer: McpRenewalAnswer = {};
 
   #needsCallbackPath = false;
 
@@ -1759,7 +1777,21 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (typeof tokens.issuer === "string" && !issuersMatch(tokens.issuer, issuer)) return "unusable";
     const client = yield* mcpSync(() => this.clientInformation());
     if (!client || (typeof client.issuer === "string" && !issuersMatch(client.issuer, issuer))) return "unusable";
-    const metadata = yield* mcpCall(() => discoverAuthorizationServerMetadata(issuer, { fetchFn }));
+    let metadataStatus = 0;
+    const metadataFetch: FetchLike = async (input, init) => {
+      const answer = await fetchFn(input, init);
+      metadataStatus = answer.status;
+      return answer;
+    };
+    const discovered = yield* Effect.result(
+      mcpCall(() => discoverAuthorizationServerMetadata(issuer, { fetchFn: metadataFetch })),
+    );
+    if (Result.isFailure(discovered)) {
+      if (metadataStatus < 500) return yield* discovered.failure;
+      this.renewalAnswer.status = metadataStatus;
+      return "unreached";
+    }
+    const metadata = discovered.success;
     const resourceMetadata = yield* mcpCall(() =>
       discoverOAuthProtectedResourceMetadata(
         this.#options.resource,
@@ -1769,10 +1801,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     ).pipe(Effect.catch(() => Effect.succeed(undefined)));
     const selected = yield* mcpCall(() => selectResourceURL(this.#options.resource, this, resourceMetadata));
     const resource = selected && resourceMetadata ? resourceMetadata.resource : selected;
-    let answerStatus = 0;
+    let blockPage = false;
     const tokenFetch: FetchLike = async (input, init) => {
       const answer = await fetchFn(input, init);
-      answerStatus = answer.status;
+      this.renewalAnswer.status = answer.status;
+      blockPage = answer.status === 403 && !isJsonObject(await answer.clone().text());
       return answer;
     };
     const result = yield* Effect.result(
@@ -1796,10 +1829,13 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       return "refreshed";
     }
     const cause = result.failure.cause;
+    if (cause instanceof OAuthError && !(cause instanceof ServerError)) this.renewalAnswer.error = cause.errorCode;
+    const answerStatus = this.renewalAnswer.status ?? 0;
     const clientRefused = cause instanceof InvalidClientError || cause instanceof UnauthorizedClientError;
     if (!clientRefused && !(cause instanceof InvalidGrantError)) {
       if (cause instanceof GoogleRenewalUnavailable) return cause.repeats ? "unreached" : "unavailable";
-      if (signInServerUnreached(cause)) return "unreached";
+      if (signInServerUnreached(cause) || answerStatus >= 500) return "unreached";
+      if (answerStatus === 429 || blockPage) return "unavailable";
       if (!refreshCanPass(cause)) return "unusable";
       const refused = answerStatus >= 400 && answerStatus < 500;
       return refused || cause instanceof GoogleBrokerRefused ? "answered" : "kept";
@@ -2181,7 +2217,9 @@ const CONNECT_FAILURE_CODES = new Set([
   "FailedToOpenSocket",
 ]);
 
-const CLOSED_BEFORE_ANSWER_CODES = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"]);
+const OAUTH_TIMED_OUT = "OAUTH_TIMED_OUT";
+
+const NO_ANSWER_CODES = new Set(["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", OAUTH_TIMED_OUT]);
 
 function failsFastWhenUnreached(fetch: FetchLike): FetchLike {
   return async (input, init) => {
@@ -2196,7 +2234,7 @@ function failsFastWhenUnreached(fetch: FetchLike): FetchLike {
 }
 
 function signInServerUnreached(error: unknown): boolean {
-  return hasErrorCode(error, CONNECT_FAILURE_CODES) || hasErrorCode(error, CLOSED_BEFORE_ANSWER_CODES);
+  return hasErrorCode(error, CONNECT_FAILURE_CODES) || hasErrorCode(error, NO_ANSWER_CODES);
 }
 
 function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
@@ -2566,7 +2604,12 @@ const secureOAuthRequest = Effect.fn("McpOAuth.secureFetch")(function* (
           ),
           Effect.timeoutOrElse({
             duration: timeoutMs,
-            orElse: () => mcpFailure(new Error(sourceText("error.backend.oauthTimedOut", { origin }))),
+            orElse: () =>
+              mcpFailure(
+                Object.assign(new Error(sourceText("error.backend.oauthTimedOut", { origin })), {
+                  code: OAUTH_TIMED_OUT,
+                }),
+              ),
           }),
         );
     const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get("location") : null;

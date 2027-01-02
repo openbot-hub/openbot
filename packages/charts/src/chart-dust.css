@@ -7,12 +7,43 @@
   opacity: 0;
 }
 
+.openbot-chart-arrival[data-waiting]
+  :is(.openbot-chart-treemap-label, .openbot-chart-bar-value, .openbot-chart-end-label) {
+  visibility: hidden;
+}
+
+.openbot-chart-dust,
 .openbot-chart-dust-glow,
 .openbot-chart-dust-sharp {
   position: absolute;
   pointer-events: none;
 }
 
+.openbot-chart-dust {
+  overflow: var(--chart-dust-overflow, visible);
+}
+
 .openbot-chart-dust-glow {
   filter: blur(9px);
+}
+
+.openbot-chart-fit > .openbot-chart-arrival {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.openbot-chart-fit > .openbot-chart-arrival > .openbot-chart {
+  flex: 1;
+  min-height: 0;
+}
+
+.openbot-chart-fit > .openbot-chart-arrival > .openbot-chart > .openbot-chart-plot {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.openbot-chart-fit > .openbot-chart-arrival > .openbot-chart > .openbot-chart-header {
+  flex: none;
+  max-height: 42%;
 }

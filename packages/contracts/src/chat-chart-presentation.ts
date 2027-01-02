@@ -6,7 +6,8 @@ type WaterfallStep = Readonly<{ from: number; to: number; total: boolean }>;
 type BoxPlot = Readonly<{ from: number; to: number; low: number; median: number; high: number }>;
 
 type ChartPlot =
-  | Readonly<{ kind: "lollipop" | "profit-loss" | "band" | "rings" | "radial" }>
+  | Readonly<{ kind: "lollipop" | "profit-loss" | "band" | "target" | "treemap" | "rings" | "radial" }>
+  | Readonly<{ kind: "gap"; lowerIsBetter: boolean }>
   | Readonly<{ kind: "composed"; marks: readonly ChartMark[] }>
   | Readonly<{ kind: "waterfall"; intervals: readonly WaterfallStep[] }>
   | Readonly<{ kind: "boxplot"; intervals: readonly BoxPlot[] }>;
@@ -39,7 +40,8 @@ const MAX_SYNC_ID = 48;
 const MAX_RINGS = 8;
 const MAX_RADIAL_BARS = 48;
 export const TRUE_VALUE = /^(true|yes|1)$/iu;
-const OPTION = /^(variant|marks|target|range|marker|forecastAfter|trend|labels|brush|curve|sync)\s*:\s*([^,]*)$/iu;
+const OPTION =
+  /^(variant|marks|target|range|marker|forecastAfter|trend|labels|brush|curve|better|sync)\s*:\s*([^,]*)$/iu;
 
 function waterfall(rows: readonly ChatChartRow[]): ChartPlot | undefined {
   const intervals: WaterfallStep[] = [];
@@ -80,10 +82,19 @@ function isMark(word: string): word is ChartMark {
   return word === "bar" || word === "line" || word === "area";
 }
 
-function chartPlot(data: ChartData, variant: string, marks: string): ChartPlot | undefined {
+function chartPlot(data: ChartData, variant: string, marks: string, better: string): ChartPlot | undefined {
   const { rows, type } = data;
   const count = (rows[0]?.length ?? 1) - 1;
+  if (type === "pie") {
+    const shown = rows.filter(([, value]) => typeof value === "number" && value > 0);
+    return variant === "treemap" &&
+      shown.length > 0 &&
+      rows.every(([, value]) => typeof value !== "number" || value >= 0)
+      ? { kind: "treemap" }
+      : undefined;
+  }
   if (type !== "bar") {
+    if (variant === "gap" && count === 2 && !data.stacked) return { kind: "gap", lowerIsBetter: better === "lower" };
     if (variant === "profit-loss" && count === 1) return { kind: "profit-loss" };
     if (
       type === "line" &&
@@ -99,6 +110,8 @@ function chartPlot(data: ChartData, variant: string, marks: string): ChartPlot |
   }
   if (data.stacked) return undefined;
   if (variant === "lollipop") return { kind: "lollipop" };
+  if (variant === "profit-loss" && count === 1) return { kind: "profit-loss" };
+  if (variant === "target" && count === 2) return { kind: "target" };
   if (variant === "waterfall" && count === 2) return waterfall(rows);
   if (variant === "boxplot" && count === 5) return boxPlot(rows);
   if (data.horizontal) return undefined;
@@ -161,7 +174,7 @@ export function chatChartSyncOption(lines: readonly string[]): string | undefine
 
 export function chatChartPresentation(lines: readonly string[], data: ChartData): ChatChartPresentation {
   const timeSeries = data.type === "line" || data.type === "area";
-  if (!timeSeries && data.type !== "bar") return {};
+  if (!timeSeries && data.type !== "bar" && data.type !== "pie") return {};
   const options = new Map<string, string>();
   const events: string[] = [];
   for (const line of lines) {
@@ -179,7 +192,13 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
     return row !== undefined && label ? [{ row, label }] : [];
   });
   const option = (key: string) => options.get(key) ?? "";
-  const plot = chartPlot(data, option("variant").toLowerCase(), option("marks").toLowerCase());
+  const plot = chartPlot(
+    data,
+    option("variant").toLowerCase(),
+    option("marks").toLowerCase(),
+    option("better").toLowerCase(),
+  );
+  if (data.type === "pie") return plot ? { plot } : {};
   if (plot?.kind === "rings" || plot?.kind === "radial") return { plot };
   const target = targetLine(option("target"));
   const range = targetRange(option("range"));
@@ -196,7 +215,7 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
     ...(markers.length > 0 && { markers }),
     ...(forecastAfter !== undefined && { forecastAfter }),
     ...(plain && !data.stacked && TRUE_VALUE.test(option("trend")) && { trend: true }),
-    ...(plain && TRUE_VALUE.test(option("labels")) && { labels: true }),
+    ...((plain || plot?.kind === "target") && TRUE_VALUE.test(option("labels")) && { labels: true }),
     ...(timeSeries && data.rows.length > 2 && TRUE_VALUE.test(option("brush")) && { brush: true }),
     ...((timeSeries || plot?.kind === "composed") && (curve === "linear" || curve === "step") && { curve }),
     ...(sync.length > 0 && { sync }),

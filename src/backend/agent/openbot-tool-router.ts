@@ -3635,6 +3635,7 @@ export class OpenBotToolRouter {
         params.callId,
         params.tool,
         params.arguments,
+        client.quietAnswerMarker?.(params.threadId) === true,
       );
       if (isRecord(result) && result.endTurn === true) this.#hooks.channelResultMustWait(params.turnId);
       return openBotToolResult(result);

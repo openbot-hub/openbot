@@ -16,6 +16,7 @@ const PROVIDER_LOG_PREFIXES = [
   "acp-client",
   "agent-error",
   "live-voice",
+  "mcp-oauth",
 ] as const;
 
 function startDiagnosticTee(directory: string, name: string, prefixes: readonly string[]): () => void {

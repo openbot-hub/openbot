@@ -18,6 +18,9 @@ const NEAR_LIMIT_MARGIN = 3;
 const ANSWER_DUE_NOTE =
   "You closed a wait after you asked to end this turn without a message. Its request needs an answer: write the full result for the user now.";
 
+const QUIET_CHECK = '{"wakeAgent": false}';
+const QUIET_CHECK_NOTE = `A scheduled run whose check script prints ${QUIET_CHECK} starts no turn and wakes no wait. When a wait needs such a run, make sure now that the script prints other output as soon as the awaited work is done.`;
+
 const waitOwnerSchema = z
   .string()
   .trim()
@@ -41,6 +44,7 @@ export interface AgentWaitsHooks {
   emit(event: AgentEvent): void;
   ownsRoutine(agentId: string, routineId: string): boolean;
   hasRoutine(agentId: string): boolean;
+  hasCheckScript(agentId: string, routineId: string | null): boolean;
   requireKnownAgent(agentId: string): void;
   isSideThread(agentId: string, taskId: string): boolean;
   wokenWaitClosed(agentId: string, turnId: string, wakeDeliveryId: string): "answer-due" | null;
@@ -225,7 +229,12 @@ export class AgentWaits {
     if (continued.length > 0)
       return openBotToolResult({
         waitIds: continued.map((wait) => wait.id),
-        note: "This run continues these open waits. To wait again, leave them open and end your turn. Open a new wait only for a different request.",
+        note: [
+          "This run continues these open waits. To wait again, leave them open and end your turn. Open a new wait only for a different request.",
+          ...(continued.some((wait) => this.#hooks.hasCheckScript(wait.agentId, wait.routineId))
+            ? [QUIET_CHECK_NOTE]
+            : []),
+        ].join(" "),
       });
     const request =
       deliveries.findLast((context) => context.delivery.sender.kind === "user") ?? deliveries.at(0) ?? null;
@@ -332,9 +341,15 @@ export class AgentWaits {
 
   #wakesText(wait: AgentWait): string {
     const routine = wait.routineId ? `routine ${wait.routineId}` : "any of your routines";
-    const next = `The next run of ${routine} wakes this wait, or a script event that names it.`;
+    const checked = this.#hooks.hasCheckScript(wait.agentId, wait.routineId);
+    const next = checked
+      ? `The next run of ${routine} that starts a turn wakes this wait, or a script event that names it. ${QUIET_CHECK_NOTE}`
+      : `The next run of ${routine} wakes this wait, or a script event that names it.`;
     if (this.#requestChatOf(wait) === undefined) return next;
-    return `A run of ${routine} that is active now wakes this wait when it ends, unless a script started that run. ${next}`;
+    const unless = checked
+      ? "a script started that run or its check script starts no turn"
+      : "a script started that run";
+    return `A run of ${routine} that is active now wakes this wait when it ends, unless ${unless}. ${next}`;
   }
 
   #awaitedRun(wait: AgentWait, run: RoutineRun, runDeliveryId: string): boolean {

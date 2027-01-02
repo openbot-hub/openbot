@@ -14,6 +14,7 @@ import {
   ChartTooltip,
   createRowTick,
   createRowTitle,
+  GridLines,
   plotStyle,
   showLegend,
   sidePlacement,
@@ -48,8 +49,8 @@ const MARGIN_RIGHT = 16;
 const MARGIN_BOTTOM = 32;
 const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
-const PADDING_INNER = 0.32;
-const PADDING_OUTER = 0.16;
+const PADDING_INNER = 0.2;
+const PADDING_OUTER = 0.1;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
 const INTRO_MS = 1200;
@@ -143,6 +144,16 @@ export function ComposedChart(props: ComposedChartProps) {
       bandwidth: band.bandwidth(),
       step: band.step(),
     };
+  });
+
+  const gridLines = createMemo(() => {
+    const frame = layout();
+    return frame.valueTicks.map((tick) => ({
+      x1: frame.left,
+      x2: frame.right,
+      y1: tick.position,
+      y2: tick.position,
+    }));
   });
 
   const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
@@ -379,17 +390,14 @@ export function ComposedChart(props: ComposedChartProps) {
                 height={layout().bottom - layout().top}
                 rx="6"
               />
-              <For each={layout().valueTicks} keyed={false}>
-                {(tick) => (
-                  <line
-                    class="openbot-chart-grid-line"
-                    x1={layout().left}
-                    x2={layout().right}
-                    y1={tick().position}
-                    y2={tick().position}
-                  />
-                )}
-              </For>
+              <GridLines
+                lines={gridLines()}
+                id={`${id}-grid`}
+                x={layout().left}
+                width={layout().right - layout().left}
+                height={layout().height}
+                fades
+              />
               <ReferenceMarks shapes={referenceAreas()} />
               <g class={["openbot-chart-marks", { "openbot-chart-reveal": grows() }]}>
                 <For each={areaPaths()} keyed={false}>

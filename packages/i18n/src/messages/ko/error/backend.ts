@@ -418,6 +418,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "로그인 주소가 웹 페이지가 아니에요.",
   "error.backend.mcpSignInRequired": "이 서버에 로그인해야 해요. 로그인을 선택해 브라우저에서 계속하세요.",
   "error.backend.mcpSignInOnHost": "이 서버에 로그인해야 해요. 호스트 컴퓨터의 OpenBot에서 로그인하세요.",
+  "error.backend.mcpSignInRenewalError":
+    "이 서버의 로그인 서비스에서 오류가 발생해 OpenBot이 지금 로그인을 갱신하지 못했어요. 로그인은 그대로 유지돼요. 몇 분 후에 다시 시도하세요.",
   "error.backend.mcpSignInRenewalUnreached":
     "이 서버의 로그인 서비스가 응답하지 않아 OpenBot이 지금 로그인을 갱신하지 못했어요. 로그인은 그대로 유지돼요. 몇 분 후에 다시 시도하세요.",
   "error.backend.mcpSignInNeedsHttps":

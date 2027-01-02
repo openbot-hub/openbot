@@ -72,6 +72,7 @@ export function AgentActivityIndicator(props: {
   latestStepInChat?: boolean | undefined;
   stepsOpenByDefault?: boolean | undefined;
   waitingFor?: string | null | undefined;
+  waitingForAnswer?: boolean | undefined;
   plain?: boolean | undefined;
   activity?: AgentStepActivity | null | undefined;
   thinkingAfterStep?: boolean | undefined;
@@ -122,6 +123,7 @@ export function AgentActivityIndicator(props: {
     if (retry) return retry;
     const provider = props.waitingFor;
     if (provider) return t("chat.activity.waitingFor", { provider });
+    if (props.waitingForAnswer) return t("chat.activity.waitingForAnswer");
     return thinking() || detail() || t(agentActivityLabelKey(props.label));
   };
   const transitionLabel = () => (props.plain && !thinking() ? label() : null);
@@ -133,8 +135,11 @@ export function AgentActivityIndicator(props: {
       : t("chat.activity.status", { name, label: label() });
   };
   const providerWait = () => Boolean(props.waitingFor || props.retry);
-  const mood = () => (providerWait() ? "connecting" : "working");
-  const waiting = () => (providerWait() ? "true" : undefined);
+  const mood = () => {
+    if (providerWait()) return "connecting";
+    return props.waitingForAnswer ? "waiting" : "working";
+  };
+  const waiting = () => (providerWait() || props.waitingForAnswer ? "true" : undefined);
   const plain = () => (props.plain ? "true" : undefined);
   const avatarActivity = () => (props.plain && !providerWait() ? (props.activity ?? null) : undefined);
   const elapsedMs = createElapsed(() => (props.phase === "exiting" ? undefined : props.since));
@@ -170,6 +175,7 @@ export function AgentActivityIndicator(props: {
         steps={props.steps}
         stepsOpenByDefault={props.stepsOpenByDefault}
         live={props.phase !== "exiting"}
+        waitingForAnswer={props.waitingForAnswer}
       >
         <AgentAvatar agent={props.agent} mood={mood()} activity={avatarActivity()} class="agent-activity-avatar" />
         <Show
@@ -219,6 +225,7 @@ export function AgentActivityBody(props: {
   steps?: readonly AgentStep[] | undefined;
   stepsOpenByDefault?: boolean | undefined;
   live: boolean;
+  waitingForAnswer?: boolean | undefined;
   children: JSX.Element;
 }) {
   const { t } = useText();
@@ -253,7 +260,12 @@ export function AgentActivityBody(props: {
       </section>
       <Show when={stepsOpen()}>
         <div class="agent-activity-steps">
-          <AgentStepList id={stepsId} steps={props.steps ?? []} live={props.live} />
+          <AgentStepList
+            id={stepsId}
+            steps={props.steps ?? []}
+            live={props.live}
+            waitingForAnswer={props.waitingForAnswer}
+          />
         </div>
       </Show>
     </div>
