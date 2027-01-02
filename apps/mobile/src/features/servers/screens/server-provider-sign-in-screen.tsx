@@ -25,7 +25,7 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
-import { ExternalLink, RotateCcw, X } from "@/shared/ui/icons";
+import { Copy, ExternalLink, RotateCcw, X } from "@/shared/ui/icons";
 
 const RELAY_POLL_MS = 1000;
 
@@ -410,10 +410,10 @@ export function ServerProviderSignInScreen() {
               setError({ text: t("mobile.server.providers.openFailed"), cause }),
             )
           }
-          onCopy={(value) =>
+          onCopy={(value, failure) =>
             void Clipboard.setStringAsync(value).then(
               () => haptics.notification("success"),
-              (cause: unknown) => setError({ text: t("mobile.server.providers.copyFailed"), cause }),
+              (cause: unknown) => setError({ text: failure, cause }),
             )
           }
           onSubmitCode={() =>
@@ -509,7 +509,7 @@ function SignInSection({
   onCode: (value: string) => void;
   onAddress: (value: string) => void;
   onOpen: (url: string) => void;
-  onCopy: (value: string) => void;
+  onCopy: (value: string, failure: string) => void;
   onSubmitCode: () => void;
   onSubmitAddress: () => void;
   onCancel: () => void;
@@ -569,7 +569,7 @@ function SignInSection({
             trailing={
               <Typography.Paragraph className="text-accent">{t("mobile.server.providers.copy")}</Typography.Paragraph>
             }
-            onPress={() => onCopy(signIn.userCode)}
+            onPress={() => onCopy(signIn.userCode, t("mobile.server.providers.copyFailed"))}
           >
             <Typography.Heading type="h4" selectable>
               {signIn.userCode}
@@ -583,6 +583,17 @@ function SignInSection({
             onPress={() => onOpen(url)}
           >
             <Typography.Paragraph className="text-accent">{t("mobile.server.providers.openPage")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
+        {url ? (
+          <SettingsRow
+            disclosure={false}
+            leading={<RowIcon icon={Copy} tone="accent" />}
+            onPress={() => onCopy(url, t("mobile.browser.notice.copyLinkFailed"))}
+          >
+            <Typography.Paragraph className="text-accent">
+              {t("mobile.server.connectors.passwordManager.copyLink")}
+            </Typography.Paragraph>
           </SettingsRow>
         ) : null}
       </SettingsSection>
