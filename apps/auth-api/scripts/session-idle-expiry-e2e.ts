@@ -2,18 +2,21 @@ import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { AuthService } from "../src/server/auth-service";
 import { billingD1 } from "../src/server/billing-d1";
+import { type BrowserApiServices, handleBrowserApi } from "../src/server/browser-api";
 import { CompanySignInService } from "../src/server/company-sign-in";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { ExtensionSignInService } from "../src/server/extension-sign-in";
 import { resolveHostD1Truth } from "../src/server/host-d1";
 import { isReadOnlySql, observedD1 } from "../src/server/observed-d1";
+import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { SessionCache } from "../src/server/session-cache";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
 import { SNAPSHOT_USER_SQL } from "../src/server/session-truth";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { localD1 } from "./local-d1";
 import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
-import { tokenHash } from "./test-keys";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT_DIR = join(ROOT, ".openbot-build", "session-idle-expiry");
@@ -369,6 +372,135 @@ try {
       deletedSnapshotUser,
     },
   );
+
+  const cacheSql = migrated("migrations");
+  const cacheNow = Date.now();
+  cacheSql
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('cache-u1', 'email:u1@cache.test', 'u1@cache.test', 'U1', ?, ?), ('cache-u2', 'email:u2@cache.test', 'u2@cache.test', 'U2', ?, ?)",
+    )
+    .run(cacheNow, cacheNow, cacheNow, cacheNow);
+  const browserTok = "browser-cache-tok-1234567890abcdef";
+  const scimUserTok = "scim-cache-tok-1234567890abcdef";
+  const scimSecret = "obscim_cache1234567890abcdef123456";
+  cacheSql
+    .prepare(
+      "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('cs1', 'cache-u1', ?, ?, ?, ?), ('cs2', 'cache-u2', ?, ?, ?, ?)",
+    )
+    .run(
+      tokenHash(browserTok),
+      cacheNow + DAY_MS,
+      cacheNow,
+      cacheNow,
+      tokenHash(scimUserTok),
+      cacheNow + DAY_MS,
+      cacheNow,
+      cacheNow,
+    );
+  cacheSql
+    .prepare(
+      "INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at) VALUES ('cache-h1', 'cache-u1', 'CacheHost', 1, 1)",
+    )
+    .run();
+  cacheSql
+    .prepare(
+      "INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES ('cm-o', 'cache-h1', 'cache-u1', 'owner', 'active', 1, 1), ('cm-u2', 'cache-h1', 'cache-u2', 'member', 'active', 1, 1)",
+    )
+    .run();
+  cacheSql
+    .prepare(
+      "INSERT INTO company_sign_in_connections(host_id, issuer, client_id, client_secret_ciphertext, enabled, updated_by_user_id, tested_at, scim_token_hash, created_at, updated_at) VALUES ('cache-h1', 'https://idp.test', 'cid', 'sec', 1, 'cache-u1', 1, ?, 1, 1)",
+    )
+    .run(tokenHash(scimSecret));
+  cacheSql
+    .prepare(
+      "INSERT INTO company_sign_in_users(host_id, user_id, external_id, active, updated_at) VALUES ('cache-h1', 'cache-u2', 'ext-u2', 1, 1)",
+    )
+    .run();
+  const cacheD1 = sqliteD1(cacheSql);
+  const sessionCache = new SessionCache(cacheD1);
+  const cachedRepo = new D1AuthRepository(cacheD1, { sessionCache });
+  const cachedAuth = new AuthService({ repository: cachedRepo, delivery: null, now: () => cacheNow });
+  const cachedPlane = new RemoteControlPlane(
+    { DB: cacheD1, ...(await ticketKeys()) },
+    { now: () => cacheNow, schedule: () => undefined },
+  );
+  await Effect.runPromise(cachedRepo.authenticate(browserTok, cacheNow, "fresh"));
+  await Effect.runPromise(cachedRepo.authenticate(scimUserTok, cacheNow, "fresh"));
+  const browserCachedBefore = await Effect.runPromise(
+    sessionCache.lookup(`token:${tokenHash(browserTok)}`, cacheNow + 100),
+  );
+  const scimCachedBefore = await Effect.runPromise(
+    sessionCache.lookup(`token:${tokenHash(scimUserTok)}`, cacheNow + 100),
+  );
+  const unused = (): never => {
+    throw new Error("unused");
+  };
+  const browserServices: BrowserApiServices = {
+    auth: cachedAuth,
+    remote: cachedPlane,
+    sessionStartTicket: () => false,
+    companySignIn: unused,
+    extensionSignIn: unused,
+    hostLogo: unused,
+    hosting: unused,
+    customServerOffers: unused,
+    inviteEmailDelivery: () => null,
+    ownerTransferEmailDelivery: () => null,
+    schedule: () => undefined,
+    attribution: unused,
+    billing: () => null,
+    referrals: unused,
+    accountDeletion: unused,
+    avatarBucket: unused,
+    hostedSites: unused,
+    studioExplore: unused,
+    enforceRemixRateLimit: () => Effect.void,
+    sourceIp: () => "198.51.100.1",
+    errorResponse: () => new Response(null, { status: 500 }),
+  };
+  const logoutResponse = await handleBrowserApi(
+    new Request("https://openbot.test/api/browser/logout", {
+      method: "POST",
+      headers: {
+        Cookie: `__Host-openbot-web=${browserTok}`,
+        Origin: "https://openbot.test",
+        "X-OpenBot-Browser": "1",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    }),
+    browserServices,
+  );
+  const cachedCompany = new CompanySignInService(
+    { DB: cacheD1, COMPANY_SIGN_IN_SECRET: "a".repeat(64) },
+    {
+      now: () => cacheNow + 200,
+      sessionCache,
+      revokeMembership: (actor, hostId, membershipId) =>
+        cachedPlane.changeMembership(actor, { hostId, membershipId, revoke: true }).pipe(Effect.asVoid),
+    },
+  );
+  const scimConn = await Effect.runPromise(cachedCompany.scimConnection(scimSecret));
+  await Effect.runPromise(cachedCompany.scimSetActive(scimConn, "cache-u2", false));
+  const browserAfterLogout = await Effect.runPromise(cachedRepo.authenticate(browserTok, cacheNow + 1000, "fresh"));
+  const scimAfterDeprovision = await Effect.runPromise(cachedRepo.authenticate(scimUserTok, cacheNow + 1000, "fresh"));
+  check(
+    "SessionCache forgets revoked sessions immediately after browser logout and SCIM deactivation",
+    logoutResponse.status === 200 &&
+      browserCachedBefore.cached !== null &&
+      scimCachedBefore.cached !== null &&
+      browserAfterLogout === null &&
+      scimAfterDeprovision === null,
+    {
+      logoutStatus: logoutResponse.status,
+      browserCachedBefore: browserCachedBefore.cached !== null,
+      scimCachedBefore: scimCachedBefore.cached !== null,
+      browserAfterLogout,
+      scimAfterDeprovision,
+    },
+  );
+  cacheSql.close();
 } finally {
   await local.dispose();
 }

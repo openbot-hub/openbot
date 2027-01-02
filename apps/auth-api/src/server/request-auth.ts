@@ -247,6 +247,7 @@ export function requestCompanySignIn(): CompanySignInService {
     revokeMembership: (actorUserId, hostId, membershipId) =>
       remote().changeMembership(actorUserId, { hostId, membershipId, revoke: true }).pipe(Effect.asVoid),
     joinServer: (hostId, userId, options) => remote().joinByCompanySignIn(hostId, userId, options),
+    sessionCache: new SessionCache(bindings.DB, bindings.SESSION_FEED_SHARED),
     sessionTruth: sessionTruth(bindings, schedule),
   });
 }

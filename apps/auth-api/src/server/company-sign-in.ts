@@ -10,6 +10,7 @@ import { mapUser, mobileSessionStatements, type UserRow } from "./d1-auth-reposi
 import { hostD1 } from "./host-d1";
 import { d1Wrote, primaryD1 } from "./observed-d1";
 import type { RemoteFailure } from "./remote-control-plane";
+import type { SessionCache } from "./session-cache";
 import { sessionDirectoryEntry } from "./session-directory";
 import { PERSISTENT_SESSION_EXPIRES_AT } from "./session-policy";
 import type { SessionTruth } from "./session-truth";
@@ -200,6 +201,7 @@ export class CompanySignInService {
   ) => Effect.Effect<void, RemoteFailure>;
   readonly #joinServer: JoinServer;
   readonly #allowSourceIp: SourceIpAllowance;
+  readonly #sessionCache: SessionCache | null;
   readonly #sessionTruth: SessionTruth | null;
 
   constructor(
@@ -219,6 +221,7 @@ export class CompanySignInService {
       ) => Effect.Effect<void, RemoteFailure>;
       joinServer?: JoinServer;
       allowSourceIp?: SourceIpAllowance;
+      sessionCache?: SessionCache | null;
       sessionTruth?: SessionTruth | null;
       hostTruth?: D1Database | null;
     } = {},
@@ -237,6 +240,7 @@ export class CompanySignInService {
         .filter((id) => BROWSER_EXTENSION_ID_PATTERN.test(id)),
     );
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.#sessionCache = options.sessionCache ?? null;
     this.#sessionTruth = options.sessionTruth ?? null;
     this.#now = options.now ?? Date.now;
     this.#flushSessionRevocations = options.flushSessionRevocations ?? (() => Effect.void);
@@ -745,6 +749,7 @@ export class CompanySignInService {
           .bind(now, userId),
       ]),
     );
+    if (this.#sessionCache) yield* this.#sessionCache.forget({ subjects: [`user:${userId}`] }, now);
     if (this.#sessionTruth) yield* this.#sessionTruth.changedNow([userId], now);
   });
 
