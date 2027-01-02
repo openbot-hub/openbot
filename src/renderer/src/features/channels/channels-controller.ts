@@ -41,6 +41,7 @@ interface ChannelsState {
   listed: boolean;
   selectedId: string | null;
   page: ChannelPage | null;
+  keptPageShown: boolean;
   loading: boolean;
   olderLoadingId: string | null;
   pending: boolean;
@@ -147,7 +148,7 @@ const CHANGE_READ_GAP_MS = 250;
 const SENT_MESSAGE_WAIT_MS = 5000;
 
 function initialChannelView(selectedId: string | null) {
-  return { selectedId, page: null, editing: null, loading: selectedId !== null };
+  return { selectedId, page: null, keptPageShown: false, editing: null, loading: selectedId !== null };
 }
 
 export function createChannelsController(env: ChannelsEnvironment) {
@@ -170,7 +171,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
   const readThrough = new Map<string, number>();
   let visitRead: string | null = null;
   const keptPages = new Map<string, ChannelPage>();
-  let replaceLoadedPage = false;
   let pendingPages = new Set<string>();
   const changeListeners = new Set<(channelId: string | null) => void>();
   function controllerChanges(listener: (channelId: string | null) => void): () => void {
@@ -450,7 +450,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         }
         if (page && state.page?.channel.id === page.channel.id) {
           const kept =
-            replaceLoadedPage && state.page.channel.revision !== page.channel.revision
+            state.keptPageShown && state.page.channel.revision !== page.channel.revision
               ? []
               : earlierChannelMessages(state.page, page);
           const held = snapshot(state.page.tasks);
@@ -465,10 +465,10 @@ export function createChannelsController(env: ChannelsEnvironment) {
           else state.page.startingTaskIds = page.startingTaskIds;
           if (!kept.length) takeOlderWindow(state.page, page);
         } else if (!selectedExists || (withPage && !drafted)) state.page = page;
+        if (page) state.keptPageShown = false;
         if (withPage || !selectedExists) state.loading = false;
         if (!failedCommand && withPage) state.error = null;
       });
-      if (page) replaceLoadedPage = false;
       if (selected && closed.length) void loadClosedTasks(selected, closed, account);
       if (selected && !selectedExists) {
         env.writeSelection(null);
@@ -496,10 +496,9 @@ export function createChannelsController(env: ChannelsEnvironment) {
     visitRead = null;
     const kept = keptPages.get(channelId) ?? (draft ? draftPage(draft) : null);
     keptPages.delete(channelId);
-    replaceLoadedPage = kept !== null;
     flush(() =>
       setState((state) => {
-        Object.assign(state, { selectedId: channelId, page: kept, editing: null });
+        Object.assign(state, { selectedId: channelId, page: kept, keptPageShown: kept !== null, editing: null });
         startPageLoad(state, !kept);
       }),
     );
@@ -798,7 +797,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
         refreshId += 1;
         readThrough.clear();
         keptPages.clear();
-        replaceLoadedPage = false;
         pendingPages = new Set();
         visitRead = null;
         failedCommand = null;

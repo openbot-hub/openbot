@@ -156,7 +156,9 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     drawn = true;
     return rows;
   });
-  const unreadCount = () => summary()?.unreadCount ?? 0;
+  const listedUnreadCount = () => summary()?.unreadCount ?? 0;
+  const awaitsUnreadPage = () => selected() && channels.state.keptPageShown && listedUnreadCount() > 0;
+  const unreadCount = () => (awaitsUnreadPage() ? 0 : listedUnreadCount());
   const stoppedTurns = new Set<string>();
   const ownTurns = createMemo(() => {
     const current = page();
@@ -303,6 +305,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     id: channelId,
     parentId,
     loading: () => selected() && channels.state.loading,
+    awaitsUnreadPage,
     name: () => parentName() ?? page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
     sendsLater: () => !channels.isDraft(channelId) && !readOnly(),

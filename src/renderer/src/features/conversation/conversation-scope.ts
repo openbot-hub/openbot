@@ -1338,9 +1338,10 @@ export function createConversationViewScope(props: ConversationProps) {
     openFoldedReport,
     setStickToLatest,
   });
+  const openingPageLoaded = () => props.loaded && props.channel?.awaitsUnreadPage?.() !== true;
   const readingPlace = createReadingPlaceStore({
     identity: () => `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`,
-    loaded: () => props.loaded,
+    loaded: openingPageLoaded,
     covered: sideThreadOpen,
     messageFocusPending: () => {
       const request = props.messageFocusRequest;
@@ -3103,7 +3104,7 @@ export function createConversationViewScope(props: ConversationProps) {
       const boundaryId = unreadBoundaryMessageId();
       return {
         identity: `${props.server?.id ?? "local"}:${props.agent?.id ?? ""}`,
-        loaded: props.loaded,
+        loaded: openingPageLoaded(),
         boundaryId,
         boundaryIndex: boundaryId ? timelineIndexById().get(boundaryId) : undefined,
       };
@@ -3123,6 +3124,7 @@ export function createConversationViewScope(props: ConversationProps) {
       unreadOpening.pending = false;
       unreadOpening.holding = true;
       stickToLatest = false;
+      stopChatGlides();
       if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
       if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
       latestScrollFrame = undefined;
@@ -3584,6 +3586,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     stickToLatest = true;
     readerLeftLatest = false;
+    unreadOpening.pending = false;
     unreadOpening.holding = false;
   }
   function leaveLatest() {
@@ -3710,6 +3713,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
     if (moved < 0 && (readerDragsChat() || intent?.up === true || readerScrolledUpInFrame(element))) {
       leaveLatest();
+      if (props.channel?.awaitsUnreadPage?.()) readingPlace.forget();
       if (answerStop && readerAboveAnswer(element, answerStop.answerId)) answerStop = undefined;
     } else if (moved > 0 && (readerDragsChat() || intent?.up === false || readerReachedEndInFrame(element))) {
       readerLeftLatest = false;
