@@ -141,7 +141,7 @@ const plan = (...turns: FakeTurn[]) =>
 type Verdict =
   | {
       verdict: "done" | "continue" | "user" | "blocked" | "waiting";
-      missing?: string;
+      missing?: string | string[];
       onlyMoreSources?: boolean;
       asksApproval?: boolean;
       alreadyApproved?: boolean;
@@ -1071,6 +1071,18 @@ try {
         name: "question before a list",
         answer: listed,
         verdict: { verdict: "user", missing: "question before a list" },
+        waits: true,
+      },
+      {
+        name: "approval as a list",
+        answer: portuguese,
+        verdict: { verdict: "user", missing: ["approval as a list"] },
+        waits: true,
+      },
+      {
+        name: "approval with an empty list",
+        answer: portuguese,
+        verdict: { verdict: "user", missing: [] },
         waits: true,
       },
       {
@@ -7252,6 +7264,26 @@ try {
       results.push(item.name);
     }
     return { cases: results };
+  });
+
+  await check("a continue verdict that lists the missing work continues the request (#47714)", async () => {
+    const agent = await createAgent("Lister");
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      `Fix the list. ${verdicts({ verdict: "continue", missing: ["Run the tests.", "Write the report."] })} ${plan(
+        { steps: [], commands: ["edit a.ts"], answer: "I fixed a.ts." },
+        { steps: [], commands: ["bun test"], answer: "The tests pass and the report is ready." },
+      )}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.deepEqual(
+      turns.map((turn) => turn.note),
+      [false, true],
+      "The request continues once.",
+    );
+    assert.ok(turns[1]?.text.includes("\nRun the tests.\nWrite the report.\n"), "The note names each missing part.");
   });
 
   await check(

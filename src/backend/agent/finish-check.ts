@@ -69,7 +69,7 @@ const AGENT_INSTRUCTIONS_CHARACTERS = 8_000;
 
 export const FinishCheckResult = Schema.Struct({
   verdict: Schema.Literals(["done", "continue", "user", "blocked", "waiting"]),
-  missing: Schema.optional(Schema.NullOr(Schema.String)),
+  missing: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Array(Schema.String)]))),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
   onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
   workVerb: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1322,7 +1322,7 @@ export function finishCheckGap(result: FinishCheckResult): string | null {
     waitsForApproval(result)
   )
     return null;
-  const missing = result.missing?.trim();
+  const missing = (isString(result.missing) ? result.missing : (result.missing ?? []).join("\n")).trim();
   return missing ? clip(missing, MISSING_CHARACTERS) : null;
 }
 
