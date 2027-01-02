@@ -767,6 +767,7 @@
 }
 
 .provider-model-effort-content {
+  z-index: calc(var(--openbot-layer-dialog-host) + 3);
   border-radius: var(--ui-menu-radius);
   background: var(--ui-popover-frost-bg);
   -webkit-backdrop-filter: var(--ui-popover-frost-filter);
