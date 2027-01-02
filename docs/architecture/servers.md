@@ -1112,6 +1112,14 @@ time; the web client slices the `File`, and the phone reads parts with an `expo-
 handle. A client sends v1 to an older host, and refuses a file over 100 MB there with
 `error.import.remoteZipTooLargeOldHost`.
 
+When the connection is lost during a part, each client waits and sends the same part again, for at most
+5 minutes for one part (`sendAgentImportPart` in `packages/team-client/src/team-api-requests.ts`). The
+host can have the part already, when only its answer was lost. It then refuses the repeated part with 409,
+and the client continues with the next part. This is safe with every released host: a host refuses a part
+at a wrong offset, and refuses to stage an incomplete upload. A refusal that does not follow a lost
+connection stops the import. The desktop file transfer also continues an interrupted part by itself. When
+it gets no progress for 10 minutes, the import stops. The `stage` request is not repeated.
+
 ### Instance transfer with a joined server
 
 `instance-transfer-v1` moves a server's agents and server settings to or from an OpenBot transfer file

@@ -9,6 +9,7 @@ import {
   decodeHermesImportReadResponse,
   HERMES_IMPORT_ROUTES,
 } from "@openbot/contracts/team-protocol/hermes-import-v1";
+import { sourceText } from "@openbot/i18n/source";
 import {
   applyAgentImport,
   discardAgentImport,
@@ -44,7 +45,14 @@ export function createWebAgentImportCalls(options: {
 }): AgentImportCalls {
   return {
     async choose(serverId) {
-      const request = options.request(serverId);
+      const request: TeamApiRequest = async (...input) => {
+        try {
+          return await options.request(serverId)(...input);
+        } catch (error) {
+          if (!(error instanceof Error) || error.message !== currentText().t("error.remote.uploadStopped")) throw error;
+          throw new Error(sourceText("error.remote.uploadStopped"), { cause: error });
+        }
+      };
       const [file] = await chooseFiles({ multiple: false, accept: ".zip,application/zip" });
       if (!file) return null;
       if (file.size === 0) throw new Error(currentText().t("error.import.chooseZip"));

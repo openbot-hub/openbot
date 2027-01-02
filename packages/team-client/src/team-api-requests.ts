@@ -202,8 +202,9 @@ import {
 import { decodeThreadModel, THREAD_MODELS_ROUTES } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VOICE_AGENT_PREPARE_ROUTE } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { Effect, Schema } from "effect";
+import { matchingSourceKeys, type SourceMessages, sourceText } from "@openbot/i18n/source";
+import { errorReference } from "@openbot/user-errors/reference";
+import { Effect, Result, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import { decodeChannelThreadPage, readChannelThreadPages } from "./channel-thread-pages";
 import type { RemoteFileUpload, RemoteFileUploadSource } from "./file-upload";
@@ -708,6 +709,49 @@ export interface AgentExportParts {
   readPart: (offset: number, length: number) => Promise<string>;
 }
 
+const IMPORT_PART_RETRY_MS = 2_000;
+const IMPORT_PART_WAIT_LIMIT_MS = 5 * 60_000;
+const IMPORT_PART_LONGEST_COUNTED_ATTEMPT_MS = 60_000;
+
+export const sendAgentImportPart = Effect.fn("TeamClient.sendAgentImportPart")(function* <E, R>(
+  send: Effect.Effect<unknown, E, R>,
+  failure: { connectionLost: (error: E) => boolean; status: (error: E) => number | null },
+): Effect.fn.Return<void, E, R> {
+  let waited = 0;
+  for (;;) {
+    const startedAt = Date.now();
+    const result = yield* Effect.result(send);
+    if (Result.isSuccess(result)) return;
+    const hostMayHavePart = waited > 0 && failure.status(result.failure) === 409;
+    if (hostMayHavePart) return;
+    if (!failure.connectionLost(result.failure) || waited >= IMPORT_PART_WAIT_LIMIT_MS)
+      return yield* Effect.fail(result.failure);
+    waited += Math.min(Date.now() - startedAt, IMPORT_PART_LONGEST_COUNTED_ATTEMPT_MS) + IMPORT_PART_RETRY_MS;
+    yield* Effect.sleep(IMPORT_PART_RETRY_MS);
+  }
+});
+
+const CONNECTION_LOSS_KEYS: ReadonlySet<string> = new Set<keyof SourceMessages>([
+  "error.remote.appInBackground",
+  "error.remote.attachmentConnectionChanged",
+  "error.remote.attachmentConnectionClosed",
+  "error.remote.channelNotOpen",
+  "error.remote.connectionDropped",
+  "error.remote.requestNotSent",
+  "error.remote.selectedServerOffline",
+  "error.remote.serverDisconnected",
+  "error.remote.uploadStopped",
+]);
+
+const IMPORT_PART_FAILURE = {
+  connectionLost: ({ cause }: TeamRequestError) =>
+    cause instanceof Error && matchingSourceKeys(cause.message).some((key) => CONNECTION_LOSS_KEYS.has(key)),
+  status: ({ cause }: TeamRequestError) => {
+    const status = /^(?:http|host)\/(\d{3})(?:\/|$)/u.exec(errorReference(cause) ?? "")?.[1];
+    return status === undefined ? null : Number(status);
+  },
+};
+
 export const stageAgentImportInParts = Effect.fn("TeamClient.stageAgentImportInParts")(function* (
   request: TeamApiRequest,
   file: AgentExportParts,
@@ -717,9 +761,12 @@ export const stageAgentImportInParts = Effect.fn("TeamClient.stageAgentImportInP
   );
   for (let offset = 0; offset < file.size; ) {
     const length = Math.min(AGENT_IMPORT_V2_CHUNK_BYTES, file.size - offset);
-    const base64 = yield* teamCall(() => file.readPart(offset, length));
-    const upload = { name: file.name, mimeType: "application/zip", base64, maxBytes: AGENT_IMPORT_V2_CHUNK_BYTES };
-    yield* teamCall(() => request("POST", agentImportV2ChunkPath(uploadId, offset), ignoreResponse, undefined, upload));
+    const sendPart = teamCall(async () => {
+      const base64 = await file.readPart(offset, length);
+      const upload = { name: file.name, mimeType: "application/zip", base64, maxBytes: AGENT_IMPORT_V2_CHUNK_BYTES };
+      await request("POST", agentImportV2ChunkPath(uploadId, offset), ignoreResponse, undefined, upload);
+    });
+    yield* sendAgentImportPart(sendPart, IMPORT_PART_FAILURE);
     offset += length;
   }
   return yield* teamCall(() =>

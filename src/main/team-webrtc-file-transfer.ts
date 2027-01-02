@@ -209,6 +209,8 @@ export class TeamFileStalledError extends Error {}
 
 export class TeamFileChangedError extends Error {}
 
+export class TeamFileRefusedError extends Error {}
+
 export function isUploadStall(cause: unknown): boolean {
   return (
     cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
@@ -1006,7 +1008,7 @@ export class TeamWebRtcFileTransfer {
       } else if (frame.type === "file-cancel") {
         const outgoing = this.#outgoing.get(key);
         if (outgoing) {
-          outgoing.cancelled = new Error(frame.reason);
+          outgoing.cancelled = new TeamFileRefusedError(frame.reason);
           this.#notifyStateChange();
         }
         yield* this.#cancelEffect(key, new Error(frame.reason));

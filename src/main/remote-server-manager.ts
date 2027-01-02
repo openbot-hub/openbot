@@ -217,6 +217,7 @@ import {
   silentServerMute,
 } from "@openbot/team-client/notification-rules";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
+import { sendAgentImportPart } from "@openbot/team-client/team-api-requests";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
 import { withoutLocationSuffix } from "../backend/workspace-paths";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -262,7 +263,7 @@ import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
 import { DAMAGED_LOCAL_DATABASE_REFERENCE } from "./remote-server-connection-status";
 import { RemoteServerConnections } from "./remote-server-connections";
-import { hostRequestStatus, RemoteRequestError } from "./remote-server-errors";
+import { hostRequestStatus, RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { RemoteEventRefresh } from "./remote-server-event-refresh";
 import { RemoteEventStream } from "./remote-server-event-stream";
 import {
@@ -299,7 +300,7 @@ import {
   TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
   type TeamWebRtcClientTransport,
 } from "./team-webrtc-client-transport";
-import { isUploadStall, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
+import { isUploadStall, TeamFileRefusedError, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
 
 const STOPPED_LOCAL_SERVER_URL = "http://127.0.0.1:0";
 
@@ -2947,11 +2948,17 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
               const { bytesRead } = yield* remoteCall(() => file.read(part, 0, part.length, offset));
               if (bytesRead === 0)
                 return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.import.exportChanged")) });
-              yield* this.#postTransfer(
-                server,
-                agentImportV2ChunkPath(uploadId, offset),
-                "application/zip",
-                part.subarray(0, bytesRead),
+              yield* sendAgentImportPart(
+                this.#postTransfer(
+                  server,
+                  agentImportV2ChunkPath(uploadId, offset),
+                  "application/zip",
+                  part.subarray(0, bytesRead),
+                ),
+                {
+                  connectionLost: (error) => !this.#stopping && this.#store.has(server.id) && isConnectionLoss(error),
+                  status: hostRequestStatus,
+                },
               );
               offset += bytesRead;
             }
@@ -3978,6 +3985,18 @@ function longestMute(mutes: readonly (ServerMuteState | null)[]): ServerMuteStat
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;
   return left.shape === right.shape && left.color === right.color;
+}
+
+const PART_WITHOUT_PROGRESS: ReadonlySet<string> = new Set([
+  sourceText("error.remote.fileTransferTimeout"),
+  sourceText("error.remote.fileResumeFailed"),
+]);
+
+function isConnectionLoss({ cause }: RemoteWorkflowError): boolean {
+  if (cause instanceof RemoteRequestError) return cause.code === "remote_disconnected";
+  if (cause instanceof RemoteProtocolError || cause instanceof TeamFileRefusedError || isUploadStall(cause))
+    return false;
+  return !(cause instanceof Error && PART_WITHOUT_PROGRESS.has(cause.message));
 }
 
 function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {

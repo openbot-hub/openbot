@@ -401,6 +401,12 @@ interface PersonalityPage {
   sharedInstructions: boolean;
 }
 
+interface ImportPage {
+  serverId: string;
+  options: ServerSettingsModalProps["agentImport"];
+  hermes: HermesFolderPlace | undefined;
+}
+
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
   const [section, setSection] = createSignal<ServerSettingsSection>("general");
@@ -487,16 +493,21 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!models || !(local() || serverCanAdminister(props.server, DEFAULT_MODEL_CAPABILITY))) return undefined;
     return { serverId: props.server.id, calls: models.calls, onModelsChanged: models.onModelsChanged };
   }
-  const personalityReady = () =>
+  const featuresRead = () =>
     local() || (props.server.state === "online" && props.server.compatibility?.negotiatedProtocol != null);
   const personalityPage = createMemo<PersonalityPage>((shown) => {
     const serverId = props.server.id;
-    if (!personalityReady() && shown?.serverId === serverId && serverCanAdminister(props.server)) return shown;
+    if (!featuresRead() && shown?.serverId === serverId && serverCanAdminister(props.server)) return shown;
     return {
       serverId,
       personality: actionsAvailable() && serverCanAdminister(props.server, "host-personality-v1"),
       sharedInstructions: actionsAvailable() && serverCanAdminister(props.server, "host-shared-instructions-v1"),
     };
+  });
+  const importPage = createMemo<ImportPage>((shown) => {
+    const serverId = props.server.id;
+    if (!featuresRead() && shown?.serverId === serverId) return shown;
+    return { serverId, options: props.agentImport, hermes: hermesFolderPlace() };
   });
   function personalityOptions(): ServerPersonalityOptions | undefined {
     return personalityPage().personality ? props.hostPersonality : undefined;
@@ -514,7 +525,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <ServerPersonalitySetting
                 {...options()}
                 serverId={props.server.id}
-                online={personalityReady()}
+                online={featuresRead()}
                 disabled={Boolean(busy()) || !actionsAvailable()}
                 menuMount={modalElement()}
                 run={run}
@@ -640,7 +651,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       case "updates":
         return Boolean(props.hostUpdate);
       case "import":
-        return Boolean(props.agentImport);
+        return Boolean(importPage().options);
       case "transfer":
         return Boolean(props.instanceTransfer);
       case "sharing":
@@ -1042,7 +1053,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 <ServerSharedInstructionsSetting
                   {...options()}
                   serverId={props.server.id}
-                  online={personalityReady()}
+                  online={featuresRead()}
                   disabled={Boolean(busy()) || !actionsAvailable()}
                   run={saveSetting}
                   agentsCard={agentsCard}
@@ -1224,7 +1235,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
             </Tabs.Content>
           )}
         </Show>
-        <Show when={props.agentImport}>
+        <Show when={importPage().options}>
           {(agentImport) => (
             <Tabs.Content value="import" class="settings-modal-tab-panel server-settings-panel" data-tab="import">
               <Show when={props.server.id} keyed>
@@ -1232,7 +1243,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   <ServerImportPanel
                     serverId={serverId}
                     {...agentImport()}
-                    hermes={hermesFolderPlace()}
+                    hermes={importPage().hermes}
                     onServer={!local()}
                     onOpenTransfer={props.instanceTransfer ? () => openLinkedSection("transfer") : undefined}
                     onDetailChange={setImportDetail}

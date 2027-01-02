@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +21,7 @@ import {
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import { AGENT_IMPORT_V2_CHUNK_BYTES } from "@openbot/contracts/team-protocol/agent-import-v2";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
@@ -45,6 +46,7 @@ import {
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
 import { Effect, Result } from "effect";
+import { strToU8, zipSync } from "fflate";
 import type Ws from "ws";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
 import { AgentService } from "../src/backend/agent-service";
@@ -53,8 +55,10 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { AgentImportService } from "../src/main/agent-import-service";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
+import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import type { TeamWebRtcLinkReading } from "../src/main/team-webrtc-bridge";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { stubElectron } from "./electron-stub";
@@ -72,6 +76,7 @@ import {
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-webrtc-e2e");
 const APP_VERSION = "0.0.0-e2e";
+const IMPORT_OUTAGE_MS = 3_000;
 const STEP_DEADLINE_MS = 30_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const CHANNELS = CHANNELS_SYNC_COLLECTION.name;
@@ -596,6 +601,8 @@ let manager: Manager | undefined;
 let link: LoopbackLink | undefined;
 let clientTransport: InstanceType<typeof TeamWebRtcClientTransport> | undefined;
 let onSessionStart = () => {};
+let onImportPart = (_part: { stored: boolean; received: number }) => {};
+const importUploads = join(root, "import-uploads");
 let agents: AgentService | undefined;
 let server: InstanceType<typeof TeamApiServer> | undefined;
 let hostAgentCount = 1;
@@ -665,7 +672,25 @@ try {
           )
         ).id;
       const first = await createChannel("First room");
+      const agentImport = new AgentImportService(
+        service,
+        {
+          library: () => new LocalSkillLibrary(join(root, "local-skills"), () => service.listAgents()),
+          installLocal: () => Effect.void,
+        },
+        () => ({ id: "local", name: "Local" }),
+        () => "UTC",
+        importUploads,
+      );
+      const writeUpload = agentImport.writeUpload;
       server = new TeamApiServer({
+        agentImport: Object.assign(agentImport, {
+          writeUpload: (...part: Parameters<typeof writeUpload>) =>
+            writeUpload(...part).pipe(
+              Effect.tap((received) => Effect.sync(() => onImportPart({ stored: true, received }))),
+              Effect.tapError(() => Effect.sync(() => onImportPart({ stored: false, received: part[1] }))),
+            ),
+        }),
         store: team,
         agents: service,
         mailbox,
@@ -1726,6 +1751,45 @@ try {
     });
     assert.ok(resets() - before >= 2, "The host forgot the second reset while it sent the first.");
     return { resets: resets() - before, channels: synced.length };
+  });
+
+  await step("An agent import continues when the connection drops after the host stored a part", async () => {
+    const content = randomBytes(2.5 * AGENT_IMPORT_V2_CHUNK_BYTES);
+    const manifest = {
+      format: "openbot-agent-import",
+      version: 1,
+      source: { app: "grok-bot" },
+      agents: [{ key: "one", name: "Imported", title: "", description: "Import check.", files: "agents/one/files" }],
+    };
+    const zip = Buffer.from(
+      zipSync(
+        { "openbot-import.json": strToU8(JSON.stringify(manifest)), "agents/one/files/data.bin": content },
+        { level: 0 },
+      ),
+    );
+    const zipPath = join(root, "import.zip");
+    await writeFile(zipPath, zip);
+    const dropsAt = new Set([AGENT_IMPORT_V2_CHUNK_BYTES, zip.length]);
+    let stored = 0;
+    let repeated = 0;
+    onImportPart = (part) => {
+      if (!part.stored) {
+        repeated += 1;
+        return;
+      }
+      stored += 1;
+      if (!dropsAt.delete(part.received)) return;
+      loopback.cut();
+      setTimeout(() => loopback.restore(), IMPORT_OUTAGE_MS);
+    };
+    const preview = await runCauseEffect(client.stageAgentImportInParts(serverId, zipPath, zip.length));
+    onImportPart = () => {};
+    assert.equal(dropsAt.size, 0, "The connection did not drop after the first and the last part.");
+    assert.deepEqual({ stored, repeated }, { stored: 3, repeated: 2 }, "The host stored a part twice or missed one.");
+    assert.equal(preview.agents[0]?.fileBytes, content.length);
+    const [upload] = await readdir(importUploads);
+    assert.ok(upload && zip.equals(await readFile(join(importUploads, upload))), "The host has a different export.");
+    return { zipBytes: zip.length, stored, repeated, agents: preview.agents.length };
   });
 
   await step(
