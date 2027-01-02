@@ -2161,9 +2161,8 @@ export class FollowUps implements RoutineDueSource {
         );
       };
       if (!allowed()) continue;
-      const primary = this.#assistance.primary(memberId, agentId);
       const results = new Set(state.items.filter(({ wait }) => wait?.settledAt).map(({ item }) => item.id));
-      const local = primary || shown.some((item) => results.has(item.id));
+      const local = shown.some((item) => results.has(item.id));
       if (!local && turn && shown.every((item) => item.source === "chat")) {
         const ref = {
           memberId,
@@ -2185,7 +2184,7 @@ export class FollowUps implements RoutineDueSource {
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);
-              return [due?.replace("T", " "), item.title, item.reason].filter(Boolean).join(" · ");
+              return [due?.replace("T", " "), item.title].filter(Boolean).join(" · ");
             })
             .join("\n")
         : compose

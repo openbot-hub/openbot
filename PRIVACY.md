@@ -1650,7 +1650,8 @@ snooze them. The agent's model provider then receives the items. The primary age
 all your agents on that server. Another agent gets only its own items. The tool does not work in a
 shared chat or when Proactivity is off.
 
-For standard checks, an agent can write to you in a main chat that only you can see.
+For a saved plan, an agent can write to you in a main chat that only you can see. This includes the
+primary agent when its messages are on.
 The queue stores a reference to your reminders without the plan text or drafts. OpenBot
 checks access again before it sends the check-in request to the model.
 For plans from that chat, OpenBot sends the agent's model provider the redacted titles,
