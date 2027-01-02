@@ -213,7 +213,22 @@ function open() {
         const text = service.reminderText(agent, ref.threadId, ref);
         assert.ok(agentId === agent.id && text);
         turns.push(text);
-        return startsTurn;
+        if (!startsTurn) return false;
+        database.appendConversationMessage({
+          agentId,
+          threadId: "main-ada",
+          message: {
+            id: `m${++serial}`,
+            author: "assistant",
+            source: "assistant",
+            status: "completed",
+            createdAt: iso(now),
+            text: "This is due today.",
+          },
+          activeTurnId: null,
+          eventType: "message.completed",
+        });
+        return true;
       }),
     assistance: {
       describe: () => (loaded ? { model, remainingPercent: remaining } : null),

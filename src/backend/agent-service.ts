@@ -1755,7 +1755,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return threadId;
       },
       turn: (agentId, ref, current) =>
-        this.#startReminderTurn(agentId, { ref, current }).pipe(
+        Effect.suspend(() =>
+          this.#queueWaitsForLimitReset(agentId) || this.#queueWaitsForSignIn(agentId)
+            ? Effect.succeed(false)
+            : this.#startReminderTurn(agentId, { ref, current }),
+        ).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               logger.warn("Could not start a turn for a due reminder.", { agentId, operation: error.operation }),

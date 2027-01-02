@@ -718,10 +718,11 @@ get a private alert with no reminder text. The host also uses a private alert if
 provider or account has changed since it reviewed the plan.
 
 The host groups reminders by agent. If all the reminders in a group came from that agent's
-main chat, the host starts a turn there. The primary agent does the same, and its spending limits do
-not apply to this turn. The saved reason can be from an earlier day, so the host never posts it as the
-message (#47448). Only a checked reply keeps its exact text. A plan in the same message then shows its
-date and title. The mailbox message has `reminder: true` and the
+main chat, the host starts a turn there. The primary agent does the same. Its spending limits
+apply to checks and suggestions, not to a message about due work. The saved reason can be from an
+earlier day, so the host never posts it as the message (#47448). Only a checked reply keeps its exact
+text. A plan in the same message then shows its date and title. If the agent waits for a usage limit or
+a sign-in, the host sends the private alert at once and queues no turn. The mailbox message has `reminder: true` and the
 `agent_welcome` item type. The chat, queue lists, search, history and Team API hide it.
 It does not count as a message from a person. The queue holds a reference to the member,
 chat, alert day and reminder versions. It holds no plan text or drafts. The host builds

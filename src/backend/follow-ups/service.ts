@@ -2184,7 +2184,9 @@ export class FollowUps implements RoutineDueSource {
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);
-              return [due?.replace("T", " "), item.title].filter(Boolean).join(" · ");
+              return [due?.replace("T", " "), item.title, meetings.has(item.id) && item.reason]
+                .filter(Boolean)
+                .join(" · ");
             })
             .join("\n")
         : compose
