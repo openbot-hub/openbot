@@ -4048,6 +4048,124 @@ describe("OpenBotDatabase", () => {
     expect(database.activeProviderSession(agent.threadId, "codex")?.externalSessionId).toBe("ext-a");
     database.close();
   });
+
+  it("replays a leading streamedMessage event and duplicate attachment IDs cleanly", async () => {
+    const database = await createDatabase();
+    const first = testAgent();
+    const second = { ...testAgent(), id: "agent-dup", threadId: "thread-dup" };
+    database.replaceAgents("seed-replay", [first, second], "agents.updated");
+
+    database.persistStreamingMessage({
+      snapshot: {
+        agentId: first.id,
+        threadId: first.threadId,
+        activeTurnId: "turn-1",
+        revision: 0,
+        messages: [
+          {
+            id: "stream-only",
+            turnId: "turn-1",
+            author: "assistant",
+            text: "First streamed text",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+        ],
+      },
+      messageId: "stream-only",
+      eventType: "conversation.streamed",
+    });
+    expect(database.rebuildThreadProjection(first.threadId).messages.map((message) => message.id)).toEqual([
+      "stream-only",
+    ]);
+
+    const attachment = {
+      id: "dup-attachment",
+      name: "note.txt",
+      size: 4,
+      kind: "file" as const,
+      mimeType: "text/plain",
+      previewKind: "text" as const,
+      previewUrl: null,
+    };
+    database.persistConversation(
+      {
+        agentId: second.id,
+        threadId: second.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "dup-msg",
+            author: "user",
+            text: "Duplicate attachments",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:02.000Z",
+            attachments: [attachment, attachment],
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    expect(database.rebuildThreadProjection(second.threadId).messages).toHaveLength(1);
+    database.close();
+  });
+
+  it("refreshes turn order when item_type changes to question_prompt on an existing timestamp", async () => {
+    const database = await createDatabase();
+    const agent = testAgent();
+    database.replaceAgents("seed-order", [agent], "agents.updated");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "q1",
+            turnId: "turn-q",
+            author: "assistant",
+            itemType: "commentary",
+            text: "Thinking",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+          {
+            id: "u1",
+            turnId: "turn-q",
+            author: "user",
+            text: "Answer",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:02.000Z",
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    database.upsertProviderHistoryMessage({
+      agentId: agent.id,
+      threadId: agent.threadId,
+      message: {
+        id: "q1",
+        turnId: "turn-q",
+        author: "assistant",
+        itemType: "question_prompt",
+        text: "Question?",
+        status: "completed",
+        createdAt: "2026-10-01T00:00:01.000Z",
+      },
+      eventType: "conversation.imported",
+    });
+    const rows = () =>
+      database.connection
+        .prepare("SELECT message_id, turn_rank FROM projection_thread_messages WHERE thread_id = ? ORDER BY message_id")
+        .all(agent.threadId);
+    const incremental = rows();
+    refreshThreadOrder(database.connection, agent.threadId);
+    expect(incremental).toEqual(rows());
+    database.close();
+  });
 });
 
 function damageProbeTable(database: OpenBotDatabase): void {
