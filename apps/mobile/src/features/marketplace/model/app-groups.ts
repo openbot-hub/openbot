@@ -82,6 +82,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
     "localmcp",
     "monday",
     "navan",
+    "studioscope",
     "ticktick",
     "todoist",
     "trello",

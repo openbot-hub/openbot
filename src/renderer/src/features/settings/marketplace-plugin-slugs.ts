@@ -233,6 +233,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "speko",
   "square",
   "statsig",
+  "studioscope",
   "sunsama",
   "superhuman",
   "superme",

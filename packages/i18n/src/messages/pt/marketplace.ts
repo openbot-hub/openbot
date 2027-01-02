@@ -2692,6 +2692,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Liste os pedidos da loja que foram pagos, mas não enviados.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Resuma por vendedor as notas fiscais de compra do mês passado no KSeF.",
+  "marketplace.plugin.studioscope.tagline": "Aprovações, cronogramas e orçamentos",
+  "marketplace.plugin.studioscope.description":
+    "O Studioscope é onde estúdios de fotografia, vídeo e design conduzem os projetos dos clientes. Os agentes podem consultar aprovações e feedback dos clientes, planejar cronogramas, criar rascunhos de orçamentos e enviar arquivos aos clientes. Cada usuário entra com a própria conta Studioscope, e os agentes recebem a função desse usuário. Quando um agente envia um arquivo, o cliente recebe um e-mail, e não é possível desfazer. Os resultados podem conter nomes, comentários e endereços de e-mail de clientes.",
+  "marketplace.plugin.studioscope.app":
+    "Os projetos, cronogramas, rascunhos de orçamentos e revisões de clientes do seu estúdio, com login pelo navegador.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Quais arquivos aguardam a aprovação de um cliente, e o que o cliente disse sobre a versão mais recente?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Coloque no cronograma do projeto os dias de gravação e os prazos deste e-mail.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Crie um rascunho de orçamento a partir destas notas da ligação com os preços da nossa tabela.",
   "marketplace.plugin.customerioEu.tagline": "Dados de mensagens para clientes",
   "marketplace.plugin.customerioEu.description":
     "O Customer.io EU permite que agentes leiam pessoas, segmentos, campanhas, broadcasts e métricas de mensagens nos espaços de trabalho que o usuário escolhe. Cada usuário entra com a própria conta Customer.io na região da UE pelo navegador, e um administrador precisa ativar o MCP na conta antes. Para uma conta na região dos EUA, use o app Customer.io.",

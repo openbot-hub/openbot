@@ -2609,6 +2609,17 @@ export const messages = {
     "Web sitemizin bu haftaki ve geçen haftaki trafiğini kanala göre karşılaştır.",
   "marketplace.plugin.plugent.prompt.orders": "Ödemesi yapılmış ama gönderilmemiş mağaza siparişlerini listele.",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF'teki geçen ayın alış faturalarını satıcıya göre özetle.",
+  "marketplace.plugin.studioscope.tagline": "Müşteri onayları, takvimler ve teklifler",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope, fotoğraf, video ve tasarım stüdyolarının müşteri projelerini yürüttüğü yerdir. Ajanlar onayları ve müşteri geri bildirimlerini kontrol edebilir, takvim planlayabilir, teklif taslağı hazırlayabilir ve müşterilere dosya gönderebilir. Her kullanıcı kendi Studioscope hesabında oturum açar ve ajanlar o kullanıcının rolünü alır. Bir ajan dosya gönderdiğinde müşteriye e-posta gider ve bu geri alınamaz. Sonuçlar müşteri adlarını, yorumlarını ve e-posta adreslerini içerebilir.",
+  "marketplace.plugin.studioscope.app":
+    "Stüdyonuzun projeleri, takvimleri, teklif taslakları ve müşteri incelemeleri, tarayıcıda oturum açmayla.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Hangi dosyalar müşteri onayı bekliyor ve müşteri en son sürüm hakkında ne dedi?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Bu e-postadaki çekim günlerini ve son tarihleri proje takvimine ekle.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Bu görüşme notlarından, fiyat listemizdeki fiyatlarla bir teklif taslağı hazırla.",
   "marketplace.plugin.customerioEu.tagline": "Müşteri mesajlaşma verileri",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU, ajanların kullanıcının seçtiği çalışma alanlarında kişileri, segmentleri, kampanyaları, yayınları ve mesaj metriklerini okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden AB bölgesindeki kendi Customer.io hesabında oturum açar ve önce bir yöneticinin hesap için MCP'yi açması gerekir. ABD bölgesindeki bir hesap için Customer.io uygulamasını kullanın.",

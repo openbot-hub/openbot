@@ -2734,6 +2734,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders":
     "Haz una lista de los pedidos de la tienda que están pagados pero no enviados.",
   "marketplace.plugin.plugent.prompt.invoices": "Resume por vendedor las facturas de compra del mes pasado de KSeF.",
+  "marketplace.plugin.studioscope.tagline": "Aprobaciones, calendarios y presupuestos",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope es donde los estudios de fotografía, vídeo y diseño gestionan los proyectos de sus clientes. Los agentes pueden consultar aprobaciones y comentarios de clientes, planificar calendarios, redactar borradores de presupuestos y enviar archivos a los clientes. Cada usuario inicia sesión en su propia cuenta de Studioscope y los agentes reciben el rol de ese usuario. Cuando un agente envía un archivo, el cliente recibe un correo y no se puede deshacer. Los resultados pueden incluir nombres, comentarios y direcciones de correo de clientes.",
+  "marketplace.plugin.studioscope.app":
+    "Los proyectos, calendarios, borradores de presupuestos y revisiones de clientes de tu estudio, con inicio de sesión en el navegador.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "¿Qué archivos esperan la aprobación de un cliente y qué dijo el cliente sobre la última versión?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Añade al calendario del proyecto los días de rodaje y las fechas límite de este correo.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Redacta un borrador de presupuesto a partir de estas notas de la llamada con los precios de nuestra tarifa.",
   "marketplace.plugin.customerioEu.tagline": "Datos de mensajería con clientes",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU permite a los agentes leer personas, segmentos, campañas, difusiones y métricas de mensajes en los espacios de trabajo que el usuario elige. Cada usuario inicia sesión en su propia cuenta de Customer.io en la región de la UE desde el navegador, y un administrador debe activar antes MCP en la cuenta. Para una cuenta en la región de EE. UU., usa la app Customer.io.",

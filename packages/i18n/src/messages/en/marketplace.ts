@@ -2510,6 +2510,17 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.plugent.prompt.traffic": "Compare our website traffic by channel for this week and last week.",
   "marketplace.plugin.plugent.prompt.orders": "List the shop orders that are paid but not shipped.",
   "marketplace.plugin.plugent.prompt.invoices": "Summarize last month's purchase invoices from KSeF by seller.",
+  "marketplace.plugin.studioscope.tagline": "Client approvals, schedules and quotes",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope is where photo, video and design studios run client projects. Agents can check approvals and client feedback, plan schedules, draft quotes and send files to clients. Each user signs in to their own Studioscope account, and agents get the role of that user. When an agent sends a file, the client gets an email, and you cannot undo it. Results can contain client names, comments and email addresses.",
+  "marketplace.plugin.studioscope.app":
+    "The projects, schedules, draft quotes and client reviews of your studio, with browser sign-in.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Which files wait for a client's approval, and what did the client say about the latest version?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Put the shoot days and deadlines from this email on the project schedule.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Draft a quote from these call notes with the prices from our rate card.",
   "marketplace.plugin.customerioEu.tagline": "Customer messaging data",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",

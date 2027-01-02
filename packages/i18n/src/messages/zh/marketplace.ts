@@ -2175,6 +2175,13 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "按渠道比较我们网站本周和上周的流量。",
   "marketplace.plugin.plugent.prompt.orders": "列出已付款但未发货的店铺订单。",
   "marketplace.plugin.plugent.prompt.invoices": "按卖家汇总 KSeF 中上个月的采购发票。",
+  "marketplace.plugin.studioscope.tagline": "客户审批、日程和报价",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope 是摄影、视频和设计工作室管理客户项目的地方。智能体可以查看审批状态和客户反馈、规划日程、起草报价，并向客户发送文件。每位用户登录自己的 Studioscope 账号，智能体获得该用户的角色。智能体发送文件时，客户会收到邮件，且无法撤销。结果可能包含客户的姓名、评论和邮箱地址。",
+  "marketplace.plugin.studioscope.app": "你工作室的项目、日程、报价草稿和客户审阅，使用浏览器登录。",
+  "marketplace.plugin.studioscope.prompt.waiting": "哪些文件在等待客户审批？客户对最新版本有什么意见？",
+  "marketplace.plugin.studioscope.prompt.schedule": "把这封邮件里的拍摄日期和截止日期加入项目日程。",
+  "marketplace.plugin.studioscope.prompt.quote": "根据这些通话记录，用我们价目表里的价格起草一份报价。",
   "marketplace.plugin.customerioEu.tagline": "客户消息数据",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU 让助手可以在用户选择的工作区中读取人员、细分、活动、广播和消息指标。每位用户通过浏览器登录自己在欧盟区域的 Customer.io 账户，并且管理员必须先为该账户开启 MCP。如果账户位于美国区域，请使用 Customer.io 应用。",

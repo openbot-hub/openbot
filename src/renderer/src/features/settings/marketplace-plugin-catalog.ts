@@ -9864,6 +9864,49 @@ const STATSIG: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/statsig",
 };
 
+const STUDIOSCOPE: MarketplacePluginDetail = {
+  id: "plugin-studioscope",
+  slug: "studioscope",
+  name: "Studioscope",
+  tagline: "Client approvals, schedules and quotes",
+  description:
+    "Studioscope is where photo, video and design studios run client projects. Agents can check approvals and client feedback, plan schedules, draft quotes and send files to clients. Each user signs in to their own Studioscope account, and agents get the role of that user. When an agent sends a file, the client gets an email, and you cannot undo it. Results can contain client names, comments and email addresses.",
+  category: "productivity",
+  creatorName: "Studioscope",
+  iconUrl: "https://studioscope.app/icons/512",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-waiting",
+      text: "Which files wait for a client's approval, and what did the client say about the latest version?",
+    },
+    { id: "prompt-schedule", text: "Put the shoot days and deadlines from this email on the project schedule." },
+    { id: "prompt-quote", text: "Draft a quote from these call notes with the prices from our rate card." },
+  ],
+  apps: [
+    {
+      id: "app-studioscope-mcp",
+      name: "Studioscope",
+      description: "The projects, schedules, draft quotes and client reviews of your studio, with browser sign-in.",
+      iconUrl: "https://studioscope.app/icons/512",
+      server: {
+        name: "studioscope",
+        transport: "http",
+        url: "https://studioscope.app/api/mcp",
+        auth: [{ id: "studioscope-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://studioscope.app",
+  privacyPolicyUrl: "https://studioscope.app/privacy",
+  termsUrl: "https://studioscope.app/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/studioscope",
+};
+
 const SUNSAMA: MarketplacePluginDetail = {
   id: "plugin-sunsama",
   slug: "sunsama",
@@ -11549,6 +11592,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SPEKO,
   SQUARE,
   STATSIG,
+  STUDIOSCOPE,
   SUNSAMA,
   SUPERHUMAN,
   SUPERME,

@@ -2755,6 +2755,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Elenca gli ordini del negozio pagati ma non spediti.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Riassumi per venditore le fatture di acquisto del mese scorso da KSeF.",
+  "marketplace.plugin.studioscope.tagline": "Approvazioni dei clienti, piani e preventivi",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope è il posto in cui gli studi di fotografia, video e design gestiscono i progetti dei clienti. Gli agenti possono controllare approvazioni e feedback dei clienti, pianificare le attività, preparare bozze di preventivi e inviare file ai clienti. Ogni utente accede al proprio account Studioscope e gli agenti ricevono il ruolo di quell’utente. Quando un agente invia un file, il cliente riceve un’email e l’invio non si può annullare. I risultati possono contenere nomi, commenti e indirizzi email dei clienti.",
+  "marketplace.plugin.studioscope.app":
+    "Progetti, pianificazioni, bozze di preventivi e revisioni dei clienti del tuo studio, con accesso dal browser.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Quali file aspettano l’approvazione di un cliente e che cosa ha detto il cliente dell’ultima versione?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Inserisci nel calendario del progetto i giorni di riprese e le scadenze di questa email.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Prepara una bozza di preventivo da questi appunti della chiamata con i prezzi del nostro listino.",
   "marketplace.plugin.customerioEu.tagline": "Dati sui messaggi ai clienti",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU permette agli agenti di leggere persone, segmenti, campagne, broadcast e metriche dei messaggi nei workspace scelti dall'utente. Ogni utente accede al proprio account Customer.io nella regione UE dal browser e un amministratore deve prima attivare MCP per l'account. Per un account nella regione USA, usa l'app Customer.io.",

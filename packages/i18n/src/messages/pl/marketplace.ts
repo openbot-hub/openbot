@@ -2655,6 +2655,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Wypisz zamówienia w sklepie, które są opłacone, ale niewysłane.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Podsumuj według sprzedawców faktury zakupowe z zeszłego miesiąca z KSeF.",
+  "marketplace.plugin.studioscope.tagline": "Akceptacje klientów, harmonogramy i wyceny",
+  "marketplace.plugin.studioscope.description":
+    "W Studioscope studia fotograficzne, wideo i projektowe prowadzą projekty klientów. Agenci mogą sprawdzać akceptacje i uwagi klientów, planować harmonogramy, przygotowywać szkice wycen i wysyłać pliki do klientów. Każdy użytkownik loguje się na własne konto Studioscope, a agenci otrzymują rolę tego użytkownika. Gdy agent wysyła plik, klient dostaje e-mail i nie można tego cofnąć. Wyniki mogą zawierać imiona i nazwiska, komentarze oraz adresy e-mail klientów.",
+  "marketplace.plugin.studioscope.app":
+    "Projekty, harmonogramy, szkice wycen i recenzje klientów Twojego studia, z logowaniem w przeglądarce.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Które pliki czekają na akceptację klienta i co klient powiedział o najnowszej wersji?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Dodaj do harmonogramu projektu dni zdjęciowe i terminy z tego e-maila.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Przygotuj szkic wyceny na podstawie tych notatek z rozmowy, z cenami z naszego cennika.",
   "marketplace.plugin.customerioEu.tagline": "Dane o komunikacji z klientami",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU pozwala agentom czytać osoby, segmenty, kampanie, wysyłki masowe i metryki wiadomości w obszarach roboczych wybranych przez użytkownika. Każdy użytkownik loguje się na własne konto Customer.io w regionie UE przez przeglądarkę, a administrator musi najpierw włączyć MCP dla konta. Do konta w regionie USA użyj aplikacji Customer.io.",

@@ -2678,6 +2678,17 @@ export const messages = {
     "Bandingkan trafik situs web kami per channel untuk minggu ini dan minggu lalu.",
   "marketplace.plugin.plugent.prompt.orders": "Tampilkan daftar pesanan toko yang sudah dibayar tetapi belum dikirim.",
   "marketplace.plugin.plugent.prompt.invoices": "Rangkum faktur pembelian bulan lalu dari KSeF berdasarkan penjual.",
+  "marketplace.plugin.studioscope.tagline": "Persetujuan klien, jadwal, dan penawaran",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope adalah tempat studio foto, video, dan desain menjalankan proyek klien. Agen dapat memeriksa persetujuan dan masukan klien, menyusun jadwal, membuat draf penawaran, dan mengirim file ke klien. Setiap pengguna masuk ke akun Studioscope sendiri, dan agen mendapat peran pengguna tersebut. Saat agen mengirim file, klien menerima email dan tindakan ini tidak dapat dibatalkan. Hasil dapat berisi nama, komentar, dan alamat email klien.",
+  "marketplace.plugin.studioscope.app":
+    "Proyek, jadwal, draf penawaran, dan tinjauan klien di studio Anda, dengan proses masuk di browser.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "File mana yang menunggu persetujuan klien, dan apa kata klien tentang versi terbaru?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Masukkan hari syuting dan tenggat dari email ini ke jadwal proyek.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Buat draf penawaran dari catatan panggilan ini dengan harga dari daftar tarif kami.",
   "marketplace.plugin.customerioEu.tagline": "Data pesan pelanggan",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU memungkinkan agen membaca data orang, segmen, kampanye, siaran, dan metrik pesan di ruang kerja yang dipilih pengguna. Setiap pengguna masuk ke akun Customer.io sendiri di wilayah UE melalui browser, dan admin harus mengaktifkan MCP untuk akun tersebut terlebih dahulu. Untuk akun di wilayah AS, gunakan aplikasi Customer.io.",

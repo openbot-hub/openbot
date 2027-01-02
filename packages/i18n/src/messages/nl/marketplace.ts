@@ -2665,6 +2665,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders":
     "Geef een lijst van de winkelbestellingen die betaald maar nog niet verzonden zijn.",
   "marketplace.plugin.plugent.prompt.invoices": "Vat de inkoopfacturen van vorige maand uit KSeF samen per verkoper.",
+  "marketplace.plugin.studioscope.tagline": "Goedkeuringen, planningen en offertes",
+  "marketplace.plugin.studioscope.description":
+    "Met Studioscope beheren foto-, video- en designstudio’s hun klantprojecten. Agents kunnen goedkeuringen en feedback van klanten bekijken, planningen maken, conceptoffertes opstellen en bestanden naar klanten sturen. Elke gebruiker logt in met een eigen Studioscope-account en agents krijgen de rol van die gebruiker. Als een agent een bestand stuurt, krijgt de klant een e-mail en dat kun je niet ongedaan maken. Resultaten kunnen namen, opmerkingen en e-mailadressen van klanten bevatten.",
+  "marketplace.plugin.studioscope.app":
+    "De projecten, planningen, conceptoffertes en klantbeoordelingen van je studio, met inloggen in de browser.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Welke bestanden wachten op goedkeuring van een klant, en wat zei de klant over de nieuwste versie?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Zet de draaidagen en deadlines uit deze e-mail in de projectplanning.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Stel een conceptofferte op uit deze gespreksnotities met de prijzen uit onze tarievenlijst.",
   "marketplace.plugin.customerioEu.tagline": "Data over klantberichten",
   "marketplace.plugin.customerioEu.description":
     "Met Customer.io EU lezen agents personen, segmenten, campagnes, broadcasts en berichtmetrics in de workspaces die de gebruiker kiest. Elke gebruiker logt via de browser in op een eigen Customer.io-account in de EU-regio, en een beheerder moet MCP eerst voor het account inschakelen. Gebruik voor een account in de VS-regio de app Customer.io.",

@@ -8013,6 +8013,41 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "studioscope",
+    name: "Studioscope",
+    tagline: "Client approvals, schedules and quotes",
+    description:
+      "Studioscope is where photo, video and design studios run client projects. Agents can check approvals and client feedback, plan schedules, draft quotes and send files to clients. Each user signs in to their own Studioscope account, and agents get the role of that user. When an agent sends a file, the client gets an email, and you cannot undo it. Results can contain client names, comments and email addresses.",
+    category: "productivity",
+    creatorName: "Studioscope",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-waiting",
+        text: "Which files wait for a client's approval, and what did the client say about the latest version?",
+      },
+      { id: "prompt-schedule", text: "Put the shoot days and deadlines from this email on the project schedule." },
+      { id: "prompt-quote", text: "Draft a quote from these call notes with the prices from our rate card." },
+    ],
+    websiteUrl: "https://studioscope.app",
+    privacyPolicyUrl: "https://studioscope.app/privacy",
+    termsUrl: "https://studioscope.app/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-studioscope-mcp",
+        name: "Studioscope",
+        description: "The projects, schedules, draft quotes and client reviews of your studio, with browser sign-in.",
+        server: {
+          name: "studioscope",
+          transport: "http",
+          url: "https://studioscope.app/api/mcp",
+          auth: [{ id: "studioscope-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "sunsama",
     name: "Sunsama",
     tagline: "Daily planning and tasks",
