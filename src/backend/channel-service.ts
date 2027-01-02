@@ -4615,7 +4615,12 @@ export class ChannelService {
         assignment.state === "completed" && earlier && earlier.message.turnId !== turnId
           ? lateResultId(assignment, turnId)
           : channelResultId(assignment);
-      if (yield* channelSync(() => this.store.message(channelId, resultId))) return { accepted: true };
+      if (yield* channelSync(() => this.store.message(channelId, resultId))) {
+        return {
+          accepted: false,
+          reason: "This task already has a result for this turn. The new result was not sent.",
+        };
+      }
       if (!isString(args.text) || !args.text.trim() || args.text.length > 100_000)
         return yield* channelFailure(new Error("Provide a task result."));
       const unanswered = tasks.find(

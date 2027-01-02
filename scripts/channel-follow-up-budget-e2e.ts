@@ -1293,6 +1293,28 @@ try {
   });
   settle(late.channelId);
 
+  const repeated = await startTask("Two results in one turn");
+  const repeatedTurn = await startLead(repeated.channelId, repeated.root.id);
+  const sendResult = (callId: string, text: string) =>
+    runCauseEffect(service.tool(repeated.channelId, lead.id, repeatedTurn, callId, "channel_result", { text }));
+  const firstCall = randomUUID();
+  await sendResult(firstCall, "First report");
+  assert.deepEqual(await sendResult(firstCall, "First report"), { accepted: true });
+  const secondResult = await sendResult(randomUUID(), "Second report");
+  assert.ok(typeof secondResult === "object" && secondResult !== null);
+  assert.ok("accepted" in secondResult && secondResult.accepted === false, JSON.stringify(secondResult));
+  assert.ok(
+    "reason" in secondResult && typeof secondResult.reason === "string" && secondResult.reason.includes("not sent"),
+  );
+  assert.deepEqual(
+    service.store
+      .messages(repeated.channelId)
+      .filter((entry) => entry.author.id === lead.id)
+      .map((entry) => entry.message.text),
+    ["First report"],
+  );
+  settle(repeated.channelId);
+
   const steerAnswers = async (
     name: string,
     heldUntilTurnEnd: boolean,
