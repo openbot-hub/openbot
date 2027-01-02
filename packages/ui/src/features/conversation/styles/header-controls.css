@@ -318,13 +318,17 @@
   text-overflow: ellipsis;
 }
 
-.provider-model-trigger-name > span:not(.ui-swap-leaving) {
+.provider-model-trigger-account > .ui-swap {
+  min-width: 0;
+}
+
+:is(.provider-model-trigger-name, .provider-model-trigger-account > .ui-swap) > span:not(.ui-swap-leaving) {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.provider-model-trigger-name > .ui-swap-leaving {
+:is(.provider-model-trigger-name, .provider-model-trigger-account > .ui-swap) > .ui-swap-leaving {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
