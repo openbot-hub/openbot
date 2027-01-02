@@ -28694,8 +28694,9 @@ try {
       { expanded: true },
     );
     const noToken = await call("POST", routes.begin, { json: begin, capabilities });
+    const overLimit = await partsCall(bobToken, routes.begin, { ...begin, size: ATTACHMENT_LIMITS.fileBytes + 1 });
     const refused = [
-      await partsCall(bobToken, routes.begin, { ...begin, size: ATTACHMENT_LIMITS.fileBytes + 1 }),
+      overLimit,
       await partsCall(bobToken, routes.begin, { ...begin, size: 0 }),
       await partsCall(bobToken, routes.begin, { ...begin, size: 1.5 }),
       await partsCall(bobToken, routes.begin, { ...begin, name: "../film.mov" }),
@@ -28703,7 +28704,10 @@ try {
     ];
     check(
       "an upload in parts needs a session, a plain file name and a size of 1 byte to 1 GB",
-      noToken.status === 401 && refused.every((reply) => reply.status === 400) && folders().length === 0,
+      noToken.status === 401 &&
+        refused.every((reply) => reply.status === 400) &&
+        errorIs(overLimit, 400, sourceText("error.attachment.namedFileOverOneGb", { name: begin.name })) &&
+        folders().length === 0,
       [noToken, ...refused].map(summary),
     );
 

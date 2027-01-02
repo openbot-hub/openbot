@@ -503,7 +503,7 @@ export interface WebFile {
   bytes?: Uint8Array<ArrayBuffer> | undefined;
 }
 
-export interface WebSavedFile {
+interface WebSavedFile {
   name: string;
   blob: Blob;
 }

@@ -1,6 +1,5 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "../input-limits";
+import { INPUT_LIMITS } from "../input-limits";
 import {
-  type AdminDecoder,
   adminRoute,
   count,
   empty,
@@ -23,17 +22,11 @@ export const ATTACHMENT_UPLOAD_PARTS_ROUTES = {
   abort: "/v1/attachment-uploads/abort",
 } as const;
 
-const fileSize: AdminDecoder = (value) => {
-  const size = count(value);
-  if (size === 0 || Number(size) > ATTACHMENT_LIMITS.fileBytes) throw new Error("Invalid attachment size.");
-  return size;
-};
-
 export const ATTACHMENT_UPLOAD_PARTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     ATTACHMENT_UPLOAD_PARTS_ROUTES.begin,
     adminRoute(
-      fields({ name: string(INPUT_LIMITS.attachmentName), size: fileSize }),
+      fields({ name: string(INPUT_LIMITS.attachmentName), size: count }),
       fields({ uploadId: identifier, partBytes: count }),
     ),
   ],
