@@ -135,10 +135,10 @@ class D1SplitRoute {
   async #readStateRow(fresh: boolean): Promise<StateRow | null> {
     const sql = `SELECT truth, closed, reverse, hold, updated_at, synced_at FROM ${this.prefix}_d1_state WHERE id = 1`;
     if (!fresh && this.mode === "write") {
-      const replica = await this.splitSource.withSession("first-unconstrained").prepare(sql).first<StateRow>();
+      const replica = await this.split.withSession("first-unconstrained").prepare(sql).first<StateRow>();
       if (this.#settled(replica)) return replica;
     }
-    return this.splitSource.prepare(sql).first<StateRow>();
+    return this.split.prepare(sql).first<StateRow>();
   }
 
   async #read(fresh: boolean): Promise<D1SplitTruth> {

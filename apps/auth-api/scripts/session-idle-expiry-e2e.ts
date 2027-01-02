@@ -1,9 +1,14 @@
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import { billingD1 } from "../src/server/billing-d1";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
+import { resolveHostD1Truth } from "../src/server/host-d1";
+import { isReadOnlySql, observedD1 } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { localD1 } from "./local-d1";
+import { migrated } from "./migrated-databases";
+import { sqliteD1 } from "./sqlite-d1";
 import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -167,6 +172,79 @@ try {
   check("a used session stays active for 180 days after its last use", stillActive?.id === USER_ID);
   const expired = await Effect.runPromise(repository.authenticate(SESSIONS[0].token, NOW + 181 * DAY_MS));
   check("a session is refused 180 days after its last use", expired === null);
+
+  const grantSql =
+    "SELECT coalesce(sum(remaining_tenths), 0) AS tenths FROM credit_grants WHERE replace(scope, ':', '') = ?";
+  const siteSql = "SELECT COUNT(*) AS count FROM site_operation_receipts WHERE operation = 'delete'";
+  check(
+    "isReadOnlySql treats scalar replace() and SQL string literals as read-only and keeps writes non-read-only",
+    isReadOnlySql(grantSql) &&
+      isReadOnlySql(siteSql) &&
+      !isReadOnlySql("INSERT OR REPLACE INTO users(id) VALUES (?)") &&
+      !isReadOnlySql("DELETE FROM auth_sessions WHERE id = ?"),
+  );
+  const transientOverload = (source: D1Database) => {
+    let calls = 0;
+    const wrapStmt = (stmt: D1PreparedStatement): D1PreparedStatement => ({
+      bind: (...values) => wrapStmt(stmt.bind(...values)),
+      first: async <T>(column?: string) => {
+        calls += 1;
+        if (calls === 1) throw new Error("D1_ERROR: D1 DB is overloaded");
+        return column === undefined ? stmt.first<T>() : stmt.first<T>(column);
+      },
+      run: () => stmt.run(),
+      all: () => stmt.all(),
+      raw: stmt.raw.bind(stmt),
+    });
+    const wrapped: D1Database = {
+      prepare: (query) => wrapStmt(source.prepare(query)),
+      batch: (statements) => source.batch(statements),
+      exec: (query) => source.exec(query),
+      withSession: (constraint) => {
+        const session = source.withSession(constraint);
+        return {
+          prepare: (query) => wrapStmt(session.prepare(query)),
+          batch: (statements) => session.batch(statements),
+          getBookmark: () => session.getBookmark(),
+        };
+      },
+      dump: () => source.dump(),
+    };
+    return { database: wrapped, calls: () => calls };
+  };
+  const retryGrant = transientOverload(database);
+  const grantRow = await observedD1(retryGrant.database).prepare(grantSql).bind("all").first<{ tenths: number }>();
+  const retrySite = transientOverload(database);
+  const siteRow = await observedD1(retrySite.database).prepare(siteSql).first<{ count: number }>();
+  check(
+    "observedD1 retries transient D1 overload on replace() and literal 'delete' SELECT queries",
+    retryGrant.calls() === 2 && grantRow !== null && retrySite.calls() === 2 && siteRow !== null,
+    { grantCalls: retryGrant.calls(), siteCalls: retrySite.calls() },
+  );
+  const billingSql = migrated("migrations-billing");
+  billingSql.exec(
+    "UPDATE billing_d1_state SET truth = 'billing', closed = 0, reverse = 1, updated_at = 1, synced_at = 2 WHERE id = 1",
+  );
+  const retryBillingState = transientOverload(sqliteD1(billingSql));
+  const billingRow = await billingD1({ DB: database, BILLING_DB: retryBillingState.database, BILLING_D1_MODE: "write" })
+    .prepare("SELECT COUNT(*) AS count FROM credit_code_limits")
+    .first<{ count: number }>();
+  const hostSql = migrated("migrations-hosts");
+  hostSql.exec(
+    "UPDATE host_d1_state SET truth = 'host', closed = 0, reverse = 1, updated_at = 1, synced_at = 2 WHERE id = 1",
+  );
+  const retryHostState = transientOverload(sqliteD1(hostSql));
+  const hostTruth = await resolveHostD1Truth(
+    { DB: database, HOST_DB: retryHostState.database, HOST_D1_MODE: "write" },
+    { fresh: true },
+  );
+  check(
+    "split-D1 state reads go through observedD1 and recover from a transient overload",
+    retryBillingState.calls() >= 2 && billingRow !== null && retryHostState.calls() === 2 && hostTruth === "host",
+    { billingCalls: retryBillingState.calls(), hostCalls: retryHostState.calls(), hostTruth },
+  );
+  billingSql.close();
+  hostSql.close();
 } finally {
   await local.dispose();
 }
