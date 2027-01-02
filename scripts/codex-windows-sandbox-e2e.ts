@@ -11,6 +11,7 @@ import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-windows-sandbox-e2e");
 const SANDBOX_KEY = "windows.sandbox";
+const JOB_MARK = "GIVE-JOB";
 const root = await mkdtemp(join(tmpdir(), "openbot-windows-sandbox-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -27,6 +28,7 @@ process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
+const { NO_APPROVAL_AUTOMATION } = await import("../src/backend/agent/approval-automation");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -44,11 +46,17 @@ const config = (windows) => ({ config: { mcp_servers: {}, windows }, layers: [{ 
 let buffer = "";
 let threads = 0;
 let turns = 0;
+const jobs = new Map();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
 });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const finish = (threadId, turnId) => {
+  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
+  write({ method: "item/completed", params: { threadId, turnId, item } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -87,11 +95,12 @@ const answer = (message) => {
       const threadId = params.threadId;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-      setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
+      const role = JSON.stringify(params.input).match(/${JOB_MARK} (\\w+)/)?.[1];
+      if (role) {
+        jobs.set("job-" + turnId, () => finish(threadId, turnId));
+        return write({ id: "job-" + turnId, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.delegate_task", arguments: { task: "Read the note.", provider: "codex", role } } } });
+      }
+      setTimeout(() => finish(threadId, turnId), 20);
       return;
     }
     case "turn/interrupt": {
@@ -113,6 +122,7 @@ process.stdin.on("data", (chunk) => {
       const message = JSON.parse(line);
       log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
       if (message.method && message.id !== undefined) answer(message);
+      else if (jobs.has(message.id)) jobs.get(message.id)();
     }
     newline = buffer.indexOf("\\n");
   }
@@ -131,12 +141,14 @@ interface SandboxCase {
   projectMode?: SandboxMode;
   asked: boolean;
   sent: "unelevated" | null;
+  reviewJobSent?: "unelevated";
 }
 
 interface CaseReport {
   name: string;
   started: string | null;
   resumed: string | null;
+  jobs: (string | null)[];
   asked: number;
   passed: boolean;
 }
@@ -199,6 +211,7 @@ const cases: SandboxCase[] = [
     mode: null,
     asked: false,
     sent: null,
+    reviewJobSent: "unelevated",
   },
   {
     name: "Linux",
@@ -262,6 +275,12 @@ function sentSandbox(method: "thread/start" | "thread/resume"): string | null {
   return getString(getRecord(params, "config"), SANDBOX_KEY);
 }
 
+function jobSandboxes(): (string | null)[] {
+  return requests("thread/start")
+    .filter((params) => getString(params, "baseInstructions")?.includes("delegated subagent"))
+    .map((params) => getString(getRecord(params, "config"), SANDBOX_KEY));
+}
+
 async function runInService(
   data: string,
   platform: NodeJS.Platform,
@@ -276,6 +295,7 @@ async function runInService(
     browser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    approvalAutomation: { ...NO_APPROVAL_AUTOMATION, autoApproves: () => true },
   });
   try {
     await runCauseEffect(agents.initialize());
@@ -327,16 +347,25 @@ try {
       return agent.id;
     });
     const started = sentSandbox("thread/start");
+    let asked = 0;
+    let resumed: string | null = null;
     await runInService(data, entry.platform, async (agents) => {
       await runTurn(agents, agentId, "Read the note again.");
+      resumed = sentSandbox("thread/resume");
+      asked = requests("windowsSandbox/readiness").length;
+      for (const role of ["review", "general"]) await runTurn(agents, agentId, `${JOB_MARK} ${role}`);
       return agentId;
     });
-    const resumed = sentSandbox("thread/resume");
-    const asked = requests("windowsSandbox/readiness").length;
-    const result = { name: entry.name, started, resumed, asked, passed: false };
+    const jobs = jobSandboxes();
+    const result = { name: entry.name, started, resumed, jobs, asked, passed: false };
     report.cases.push(result);
     assert.equal(started, entry.sent, `${entry.name}: thread/start`);
     assert.equal(resumed, entry.sent, `${entry.name}: thread/resume`);
+    assert.deepEqual(
+      jobs,
+      entry.mode === "unreadable" ? [] : [entry.reviewJobSent ?? entry.sent, entry.sent],
+      `${entry.name}: the review job and the general job`,
+    );
     assert.equal(asked > 0, entry.asked, `${entry.name}: the readiness request`);
     assert.equal(requests("windowsSandbox/setupStart").length, 0, `${entry.name}: OpenBot started a setup`);
     assert.ok(

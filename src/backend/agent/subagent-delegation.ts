@@ -27,6 +27,7 @@ import {
 } from "../protocol";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import type { DelegatedMcpElicitation } from "./attention-registry";
+import { codexWindowsSandboxConfig } from "./codex-windows-sandbox";
 import {
   DELEGATE_TASK_TOOL,
   type DelegateTaskInput,
@@ -1127,9 +1128,13 @@ export class DelegatedSubagentRunner {
       : codexSandboxConfig(parent, sharedRoot, writeAreas, workspaceRoots).pipe(
           Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })),
         );
-    const [configured, sandbox] = yield* Effect.all([readMcp, readSandbox], { concurrency: "unbounded" });
+    const [configured, sandbox, windowsSandbox] = yield* Effect.all(
+      [readMcp, readSandbox, codexWindowsSandboxConfig(parent, client, readOnly)],
+      { concurrency: "unbounded" },
+    );
     return {
       ...sandbox,
+      ...windowsSandbox,
       agents: { enabled: false },
       features: {
         multi_agent: false,
