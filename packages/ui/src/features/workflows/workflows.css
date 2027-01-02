@@ -169,13 +169,19 @@
 }
 
 .wfn-stage[data-runs-drawer-open] .wfn-hud-tools {
-  left: min(max(round(calc((100% - 368px) / 2), 1px), 488px), calc(100% - 368px - var(--wfn-hud-inset) - 225px));
+  left: max(
+    min(round(50%, 1px), calc(var(--wfn-hud-inset) + 225px)),
+    min(max(round(calc((100% - 368px) / 2), 1px), 488px), calc(100% - 368px - var(--wfn-hud-inset) - 225px))
+  );
 }
 
 .wfn-stage[data-runs-drawer-open] .wfn-hud-tools:dir(rtl) {
   left: calc(
     100% -
-    min(max(round(calc((100% - 368px) / 2), 1px), 488px), calc(100% - 368px - var(--wfn-hud-inset) - 225px))
+    max(
+      min(round(50%, 1px), calc(var(--wfn-hud-inset) + 225px)),
+      min(max(round(calc((100% - 368px) / 2), 1px), 488px), calc(100% - 368px - var(--wfn-hud-inset) - 225px))
+    )
   );
 }
 
@@ -980,6 +986,12 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--openbot-space-4);
+}
+
+@media (max-width: 720px) {
+  .wfn-start-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .wfn-empty .wfn-start-card {

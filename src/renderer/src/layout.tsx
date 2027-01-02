@@ -27,6 +27,7 @@ import {
   SERVER_VIEW_STORAGE_KEY,
   SIDEBAR_CHAT_ORDER_STORAGE_KEY,
   USAGE_PACE_STORAGE_KEY,
+  WINDOW_RAIL_WIDTH,
 } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { createSimpleContext } from "./simple-context";
@@ -44,7 +45,7 @@ function shouldAutoCompactSidebar(
         : window.innerWidth <= 800
           ? NARROW_SERVER_RAIL_WIDTH
           : SERVER_RAIL_WIDTH;
-  return window.innerWidth - serverRailWidth - panelWidth < CONVERSATION_MIN_WIDTH;
+  return window.innerWidth - WINDOW_RAIL_WIDTH - serverRailWidth - panelWidth < CONVERSATION_MIN_WIDTH;
 }
 
 const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([

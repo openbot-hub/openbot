@@ -206,6 +206,37 @@
   justify-self: start;
 }
 
+@media (max-width: 720px) {
+  .wrapped-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-inline: var(--openbot-space-3);
+  }
+
+  .wrapped-deck {
+    grid-column: 1;
+    width: min(100%, calc((min(calc(100dvh - 72px), 820px)) * 9 / 16));
+    max-width: 100%;
+    height: auto;
+    max-height: min(calc(100dvh - 72px), 820px);
+  }
+
+  .wrapped-nav.ui-button {
+    position: absolute;
+    z-index: 3;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .wrapped-nav[data-side="previous"] {
+    inset-inline-start: var(--openbot-space-4);
+  }
+
+  .wrapped-nav[data-side="next"] {
+    inset-inline-end: var(--openbot-space-4);
+  }
+}
+
 .wrapped-hint {
   position: absolute;
   bottom: var(--openbot-space-3);

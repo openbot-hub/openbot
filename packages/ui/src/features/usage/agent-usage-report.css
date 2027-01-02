@@ -93,6 +93,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.agent-usage-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
 .agent-usage-table table {
   width: 100%;
   border-collapse: collapse;
