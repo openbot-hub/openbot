@@ -82,6 +82,7 @@ interface ScrollStickyState {
   getStickToLatest: () => boolean;
   setStickToLatest: (value: boolean) => void;
   getCurrentUnreadCount: () => number;
+  unreadOpeningSettled: () => boolean;
   followLatest: (element: HTMLDivElement) => void;
   followReaderScroll: (element: HTMLDivElement) => void;
 }
@@ -847,7 +848,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   }
 
   function updateUnreadDividerVisibility(): void {
-    if (deps.sticky.getCurrentUnreadCount() === 0) {
+    if (deps.sticky.getCurrentUnreadCount() === 0 || !deps.sticky.unreadOpeningSettled()) {
       setUnreadDividerVisible(undefined);
       return;
     }
@@ -861,7 +862,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   }
 
   function scheduleUnreadDividerVisibilityUpdate(): void {
-    if (deps.sticky.getCurrentUnreadCount() === 0) {
+    if (deps.sticky.getCurrentUnreadCount() === 0 || !deps.sticky.unreadOpeningSettled()) {
       if (unreadVisibilityFrame !== undefined) {
         cancelAnimationFrame(unreadVisibilityFrame);
         unreadVisibilityFrame = undefined;
