@@ -28,6 +28,7 @@ import {
   foregroundStyle,
   frame,
   gaugeStyle,
+  layoutPriority,
   lineLimit,
   minimumScaleFactor,
   monospacedDigit,
@@ -45,7 +46,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
 import type { ReactElement } from "react";
-import type { DesignArt, DesignNode, DesignPaint, DesignStack } from "./model/custom-widget-design";
+import type { DesignArt, DesignAxis, DesignNode, DesignPaint, DesignStack } from "./model/custom-widget-design";
 import type { CustomWidgetCard, CustomWidgetProps } from "./model/custom-widget-props";
 import { withoutNulls } from "./model/native-widget-props";
 import { WIDGET_NAMES } from "./widget-kit.types";
@@ -194,7 +195,22 @@ function customWidgetLayout(
         return node.align === "center" ? "leading" : node.align === "end" ? "bottomLeading" : "topLeading";
       return node.align === "center" ? "center" : node.align === "end" ? "bottomTrailing" : "topLeading";
     };
-    const draw = (node: DesignNode): ReactElement => {
+    const growsAlong = (node: DesignNode, axis: DesignAxis) => (axis === "v" ? node.flexV : node.flexH);
+    const stretches = (node: DesignNode, axis: DesignAxis): boolean =>
+      growsAlong(node, axis) ||
+      (node.type === "stack" &&
+        !(node.pinned && node.axis === axis) &&
+        node.children.some((child) => stretches(child, axis)));
+    const sharedAxis = (node: DesignStack): DesignAxis | null =>
+      node.axis !== "z" &&
+      node.children.some((child) => child.type === "stack" && child.fill) &&
+      node.children.some((child) => child.type === "spacer" && growsAlong(child, node.axis))
+        ? node.axis
+        : null;
+    const draw = (node: DesignNode, shared: DesignAxis | null, whole: boolean, snug: boolean): ReactElement => {
+      const fixed = shared !== null && !stretches(node, shared);
+      const first = fixed ? [layoutPriority(1)] : [];
+      const ownWidth = snug || (fixed && shared === "h");
       switch (node.type) {
         case "stack": {
           const modifiers = [
@@ -203,8 +219,11 @@ function customWidgetLayout(
             ...(node.background ? [background(paintOf(node.background))] : []),
             ...(node.radius > 0 ? [clipShape("roundedRectangle", node.radius)] : []),
             ...(node.pinned ? [fixedSize({ horizontal: node.axis === "h", vertical: node.axis === "v" })] : []),
+            ...first,
           ];
-          const children = node.children.map(draw);
+          const childAxis = sharedAxis(node);
+          const wholeText = whole || (shared === "v" && stretches(node, "v"));
+          const children = node.children.map((child) => draw(child, childAxis, wholeText, ownWidth));
           if (node.axis === "v")
             return (
               <VStack
@@ -245,11 +264,16 @@ function customWidgetLayout(
                 font({ textStyle: node.style, weight: node.weight, design: node.design }),
                 foregroundStyle(paintOf(node.color)),
                 ...(node.lines > 0 ? [lineLimit(node.lines)] : []),
+                ...(whole ? [fixedSize({ horizontal: false, vertical: true })] : []),
                 ...(node.align
                   ? [
                       multilineTextAlignment(
                         node.align === "center" ? "center" : node.align === "end" ? "trailing" : "leading",
                       ),
+                    ]
+                  : []),
+                ...(node.align && !ownWidth
+                  ? [
                       frame({
                         maxWidth: huge,
                         alignment: node.align === "center" ? "center" : node.align === "end" ? "trailing" : "leading",
@@ -257,6 +281,7 @@ function customWidgetLayout(
                     ]
                   : []),
                 ...(node.hidden ? [privacySensitive()] : []),
+                ...first,
               ]}
             >
               {node.text}
@@ -273,6 +298,7 @@ function customWidgetLayout(
                 foregroundStyle(paintOf(node.color)),
                 lineLimit(1),
                 privacySensitive(),
+                ...first,
               ]}
             />
           );
@@ -473,7 +499,23 @@ function customWidgetLayout(
           );
         }
         case "spacer":
-          return <Spacer key={node.key} minLength={node.size} />;
+          return (
+            <Spacer
+              key={node.key}
+              minLength={node.size}
+              modifiers={
+                shared
+                  ? [
+                      frame(
+                        shared === "v"
+                          ? { minHeight: node.size, maxHeight: huge }
+                          : { minWidth: node.size, maxWidth: huge },
+                      ),
+                    ]
+                  : []
+              }
+            />
+          );
       }
     };
     const edge = {
@@ -510,7 +552,7 @@ function customWidgetLayout(
         {photo && design.dim > 0 ? (
           <Rectangle key="shade" modifiers={[foregroundStyle("#000000"), opacity(design.dim), padding(edge)]} />
         ) : null}
-        {draw(tree.root)}
+        {draw(tree.root, null, false, false)}
       </ZStack>
     );
   }
