@@ -186,6 +186,8 @@ const UNSAVED_CHANGES_ADVICE =
 export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
 export const NAVIGATION_REFUSED = `The page warns about unsaved changes, so it stayed open and the navigation did not start. ${UNSAVED_CHANGES_ADVICE}`;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
+const SELECT_GONE_UNCONFIRMED = "The select left the page after the change. Take a snapshot to check the selection.";
+const SELECT_APPLY_WAIT_MS = 1_000;
 const SELECT_RELOAD_UNKNOWN =
   "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
 const SELECT_RELOAD_OUT_OF_REACH =
@@ -2737,28 +2739,41 @@ export class BrowserCdpEngine {
             );
           }
         }
-        const selection = recordValue(
-          yield* this.#callOnNode(
-            send,
-            selectNodeId,
-            `function(requestedOptions) {
-            const find = ${FIND_REQUESTED_OPTION};
-            return {
-              selected: Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0),
-              requested: requestedOptions.map(requested => find(this, requested)?.index ?? -1),
-            };
-          }`,
-            [requestedOptions],
-            resolved.sessionId,
-          ),
-        );
-        const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
-        const requestedIndices = Array.isArray(selection?.requested) ? selection.requested.filter(isNumber) : [];
-        if (
-          selectedIndices.length !== desiredIndices.length ||
-          requestedIndices.length !== desiredIndices.length ||
-          requestedIndices.some((index) => !selectedIndices.includes(index))
-        ) {
+        const applyUntil = Math.min(Date.now() + SELECT_APPLY_WAIT_MS, (deadline ?? Infinity) - SETTLE_RESERVE_MS);
+        for (;;) {
+          const selection = recordValue(
+            yield* this.#callOnNode(
+              send,
+              selectNodeId,
+              `function(requestedOptions) {
+              const find = ${FIND_REQUESTED_OPTION};
+              return {
+                selected: Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0),
+                requested: requestedOptions.map(requested => find(this, requested)?.index ?? -1),
+              };
+            }`,
+              [requestedOptions],
+              resolved.sessionId,
+            ),
+          );
+          const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
+          const requestedIndices = Array.isArray(selection?.requested) ? selection.requested.filter(isNumber) : [];
+          if (
+            selectedIndices.length === desiredIndices.length &&
+            requestedIndices.length === desiredIndices.length &&
+            requestedIndices.every((index) => selectedIndices.includes(index))
+          )
+            break;
+          const changed = reachedRequested || (plan.multiple && desiredIndices.length === 1);
+          if (changed && (yield* selectGone)) {
+            if (navigated()) return "reloaded" as const;
+            this.#actionNote = SELECT_GONE_UNCONFIRMED;
+            return;
+          }
+          if (Date.now() < applyUntil) {
+            yield* Effect.sleep(50);
+            continue;
+          }
           const expectedIndices = desiredIndices.map((index, position) => {
             const current = requestedIndices[position];
             return current === undefined || current < 0 ? index : current;

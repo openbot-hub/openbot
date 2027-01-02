@@ -274,6 +274,15 @@ const server = createServer((request, response) => {
             if (window.saving) return;
             window.saving = new Promise(resolve => setTimeout(() => { select.value = saved; resolve(); }, 180));
           },
+          'late-apply': () => {
+            const saved = select.value;
+            select.selectedIndex = 0;
+            window.saving = new Promise(resolve => setTimeout(() => { select.value = saved; resolve(); }, 180));
+          },
+          'late-close': () => {
+            select.selectedIndex = 0;
+            window.saving = new Promise(resolve => setTimeout(() => { select.remove(); resolve(); }, 180));
+          },
         };
         window.changes = [];
         select.addEventListener('change', event => {
@@ -3991,6 +4000,10 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "reset", labels: shared, values: ["rose"], selected: "Blue", error: "expected 1, got 2" },
     { reaction: "late-save", labels: shared, values: ["red"], selected: "Red", error: null },
     { reaction: "late-save", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "late-apply", labels: distinct, values: ["red"], selected: "Red", error: null },
+    { reaction: "late-apply", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "late-close", labels: distinct, values: ["red"], selected: "", error: null, note: "left the page" },
+    { reaction: "late-close", labels: shared, values: ["rose"], selected: "", error: null, note: "left the page" },
     { reaction: "keep", labels: "Choose,🌐 Auto,Blue", values: ["🌐 Auto"], selected: "🌐 Auto", error: null },
     { reaction: "keep", labels: "Red,Rose,Blue", values: [""], selected: "Red", error: null, listBox: true },
     { reaction: "keep", labels: "Choose,\u00a0Apple,Avocado", values: ["avocado"], selected: "Avocado", error: null },
@@ -4009,7 +4022,7 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
   const outcomes: DynamicRecord[] = [];
   let failed = false;
   try {
-    for (const { reaction, labels, values, selected, error, listBox } of cases) {
+    for (const { reaction, labels, values, selected, error, listBox, note } of cases) {
       const query = new URLSearchParams({
         reaction,
         labels,
@@ -4025,13 +4038,17 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
           values,
         });
         const page: DynamicRecord = await contents.executeJavaScript(
-          "Promise.resolve(window.saving).then(() => ({ selected: Array.from(document.querySelector('#color').selectedOptions, option => option.text).join(','), changes: window.changes }))",
+          "Promise.resolve(window.saving).then(() => ({ selected: Array.from(document.querySelector('#color')?.selectedOptions ?? [], option => option.text).join(','), changes: window.changes }))",
           true,
         );
         const answer = result.success ? null : toolError(result);
         const oneChange = values.length > 1 || (Array.isArray(page.changes) && page.changes.length === 1);
+        const noted = note === undefined || String(toolTextPayload(result)?.note).includes(note);
         const passed =
-          oneChange && page.selected === selected && (error === null ? answer === null : !!answer?.includes(error));
+          noted &&
+          oneChange &&
+          page.selected === selected &&
+          (error === null ? answer === null : !!answer?.includes(error));
         failed ||= !passed;
         outcomes.push({ reaction, labels, values, passed, answer, ...page });
       } finally {
