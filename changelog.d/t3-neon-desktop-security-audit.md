@@ -9,3 +9,4 @@
 
 - Keep detached Game Studio windows pinned to their joined server. Before, opening a detached Game Studio window on a joined server could switch requests back to the local server.
 - Keep live voice account selection and per-account model pool flags when reading provider account settings in the desktop app. Before, those fields were dropped before reaching the window.
+- Let a person who just joined a server connect without an error. Before, the server answered the first profile request with an error until its member list was up to date.
