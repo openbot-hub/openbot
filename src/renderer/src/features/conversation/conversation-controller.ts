@@ -871,6 +871,10 @@ export function closeBrowserWindowWithServerScope(
   });
 }
 
-export function createConversationController(props: Pick<ConversationProps, "onTypingChange">, persistDrafts = true) {
-  return { ...createStableConversationState(props, persistDrafts), ...createServerConversationState() };
+export function createConversationController(
+  props: Pick<ConversationProps, "onTypingChange">,
+  persistDrafts = true,
+  storedDrafts: StoredComposerDrafts | null = null,
+) {
+  return { ...createStableConversationState(props, persistDrafts, storedDrafts), ...createServerConversationState() };
 }
