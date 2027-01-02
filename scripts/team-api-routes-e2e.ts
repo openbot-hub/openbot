@@ -3778,20 +3778,24 @@ const mailbox: TeamApiMailbox = {
     ),
 };
 
-const attachmentUploads = new AttachmentUploads(attachmentParts, (path) =>
-  Effect.sync(() => {
-    const bytes = readFileSync(path);
-    partUploads.push({ path, sha256: createHash("sha256").update(bytes).digest("hex") });
-    return {
-      id: `part-draft-${partUploads.length}`,
-      name: basename(path),
-      size: bytes.length,
-      kind: "file",
-      mimeType: "application/octet-stream",
-      previewKind: "none",
-      previewUrl: null,
-    };
-  }),
+const discardedPartDrafts: string[] = [];
+const attachmentUploads = new AttachmentUploads(
+  attachmentParts,
+  (path) =>
+    Effect.sync(() => {
+      const bytes = readFileSync(path);
+      partUploads.push({ path, sha256: createHash("sha256").update(bytes).digest("hex") });
+      return {
+        id: `part-draft-${partUploads.length}`,
+        name: basename(path),
+        size: bytes.length,
+        kind: "file",
+        mimeType: "application/octet-stream",
+        previewKind: "none",
+        previewUrl: null,
+      };
+    }),
+  (draftId) => Effect.sync(() => void discardedPartDrafts.push(draftId)),
 );
 
 const attachmentPreviews: TeamApiAttachmentPreviews = {
@@ -28767,6 +28771,21 @@ try {
       [last, early, first, repeated, otherFinish, finished, finishedAgain].map(summary),
     );
 
+    await partsCall(adaToken, routes.abort, { uploadId });
+    const keptDrafts = [...discardedPartDrafts];
+    const lateAbort = await partsCall(bobToken, routes.abort, { uploadId });
+    const repeatedAbort = await partsCall(bobToken, routes.abort, { uploadId });
+    const finishAfterAbort = await partsCall(bobToken, routes.finish, { uploadId });
+    check(
+      "a stop that arrives after the finish deletes the draft one time, and only for its owner",
+      keptDrafts.length === 0 &&
+        lateAbort.status === 200 &&
+        repeatedAbort.status === 200 &&
+        errorIs(finishAfterAbort, 400, sourceText("error.attachment.uploadClosed")) &&
+        isDeepStrictEqual(discardedPartDrafts, [field(finished.body, "id")]),
+      [keptDrafts, discardedPartDrafts, [lateAbort, repeatedAbort, finishAfterAbort].map(summary)],
+    );
+
     const stopped = String(field((await partsCall(bobToken, routes.begin, begin)).body, "uploadId"));
     const aborted = await partsCall(bobToken, routes.abort, { uploadId: stopped });
     const afterAbort = await sendPart(bobToken, stopped, 0, firstPart);
@@ -28801,7 +28820,11 @@ try {
     const restartParts = join(root, "user-data", "restart-uploads");
     mkdirSync(join(restartParts, "left-over"), { recursive: true });
     writeFileSync(join(restartParts, "left-over", "upload.part"), "left over");
-    const restarted = new AttachmentUploads(restartParts, () => Effect.die("no finish"));
+    const restarted = new AttachmentUploads(
+      restartParts,
+      () => Effect.die("no finish"),
+      () => Effect.die("no draft"),
+    );
     await runCauseEffect(restarted.prepareDirectory());
     const kept = await runCauseEffect(restarted.begin({ name: "film.mov", size: 1 }, bobId));
     await runCauseEffect(restarted.prepareDirectory());

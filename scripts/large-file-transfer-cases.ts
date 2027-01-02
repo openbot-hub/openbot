@@ -74,19 +74,26 @@ export async function checkLargeTransfers(root: string) {
   await mkdir(root, { recursive: true });
   const uploadsFolder = join(root, "host-uploads");
   const finished: string[] = [];
-  const uploads = new AttachmentUploads(uploadsFolder, (path) =>
-    Effect.promise(async () => {
-      finished.push(digest(await readFile(path)));
-      return {
-        id: `draft-${finished.length}`,
-        name: basename(path),
-        size: 1,
-        kind: "file" as const,
-        mimeType: "application/octet-stream",
-        previewKind: "none" as const,
-        previewUrl: null,
-      };
-    }),
+  const discarded: string[] = [];
+  let finishGate: Promise<void> = Promise.resolve();
+  const uploads = new AttachmentUploads(
+    uploadsFolder,
+    (path) =>
+      Effect.promise(async () => {
+        finished.push(digest(await readFile(path)));
+        const id = `draft-${finished.length}`;
+        await finishGate;
+        return {
+          id,
+          name: basename(path),
+          size: 1,
+          kind: "file" as const,
+          mimeType: "application/octet-stream",
+          previewKind: "none" as const,
+          previewUrl: null,
+        };
+      }),
+    (draftId) => Effect.sync(() => void discarded.push(draftId)),
   );
   const film = randomBytes(2 * ATTACHMENT_UPLOAD_PART_BYTES + 4096);
   const keys = generateKeyPairSync("ed25519");
@@ -230,8 +237,6 @@ export async function checkLargeTransfers(root: string) {
     assert.equal(digest(await readFile(destination)), digest(film));
     assert.deepEqual(calls, ["range 0", "range 1", "range 1", "range 2"]);
 
-    calls.length = 0;
-    holdParts = true;
     const stoppableSend = (importId: string) =>
       runCauseEffect(
         manager.stoppable(
@@ -240,10 +245,6 @@ export async function checkLargeTransfers(root: string) {
           manager.uploadAttachmentInParts({ path: source, name: "film.mov", size: film.length }, SERVER_ID),
         ),
       );
-    const stoppedByPerson = assert.rejects(stoppableSend("import-1"), { message: "The download was stopped." });
-    const stoppedByQuit = assert.rejects(stoppableSend("import-2"), {
-      message: sourceText("error.remote.connectionCancelled"),
-    });
     const waitFor = async (ready: () => boolean | Promise<boolean>) => {
       const deadline = Date.now() + 10_000;
       while (!(await ready())) {
@@ -251,15 +252,39 @@ export async function checkLargeTransfers(root: string) {
         await new Promise((resolve) => setImmediate(resolve));
       }
     };
+    const aborts = () => calls.filter((call) => call === "abort").length;
+
+    calls.length = 0;
+    const finishHeld = Promise.withResolvers<void>();
+    finishGate = finishHeld.promise;
+    const stoppedInFinish = assert.rejects(stoppableSend("import-0"), { message: "The download was stopped." });
+    await waitFor(() => finished.length === 3);
+    manager.stopTransfer("import-0", SERVER_ID);
+    await stoppedInFinish;
+    await waitFor(() => aborts() === 1);
+    assert.deepEqual(discarded, []);
+    finishHeld.resolve();
+    await waitFor(() => discarded.length === 1);
+    assert.deepEqual(discarded, ["draft-3"]);
+    assert.deepEqual(await readdir(uploadsFolder), []);
+
+    calls.length = 0;
+    holdParts = true;
+    const stoppedByPerson = assert.rejects(stoppableSend("import-1"), { message: "The download was stopped." });
+    const stoppedByQuit = assert.rejects(stoppableSend("import-2"), {
+      message: sourceText("error.remote.connectionCancelled"),
+    });
     await waitFor(() => calls.filter((call) => call === "part 0").length === 2);
     assert.equal(manager.hasActiveTransfers(), true);
     manager.stopTransfer("import-1", SERVER_ID);
     await stoppedByPerson;
     await waitFor(async () => (await readdir(uploadsFolder)).length === 1);
-    assert.equal(calls.filter((call) => call === "abort").length, 1);
+    assert.equal(aborts(), 1);
     assert.equal(manager.hasActiveTransfers(), true);
     await runCauseEffect(manager.stop());
     await stoppedByQuit;
+    assert.equal(aborts(), 2);
+    assert.deepEqual(await readdir(uploadsFolder), []);
     assert.equal(manager.hasActiveTransfers(), false);
 
     await assert.rejects(

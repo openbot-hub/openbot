@@ -418,11 +418,17 @@ export interface DevelopmentRemoteServerConnection {
   role?: TeamRole | undefined;
 }
 
+interface TransferStop {
+  stop: Deferred.Deferred<never, RemoteWorkflowError>;
+  ended: Deferred.Deferred<void>;
+}
+
 const REMOTE_DUPLICATION_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 const REMOTE_DESKTOP_SESSION_HTTP_TIMEOUT_MS = 60_000;
 const ATTACHMENT_POSTER_TIMEOUT_MS = 60_000;
 export const AGENT_IMPORT_UPLOAD_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 const UPLOAD_ABORT_TIMEOUT_MS = 15_000;
+const QUIT_TRANSFER_STOP_MS = 5_000;
 const INSTANCE_TRANSFER_PART_TIMEOUT_MS = 3 * 60_000;
 const INSTANCE_TRANSFER_PART_IDLE_MS = 90_000;
 const HOST_RESTART_RETRY_MS = 30 * 60_000;
@@ -471,7 +477,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #noPreview = new Set<string>();
   readonly #pictures: RemotePictureCache;
   readonly #pictureDownloads = new Map<string, Deferred.Deferred<RemotePicture, RemoteWorkflowError>>();
-  readonly #transferStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();
+  readonly #transferStops = new Map<string, Set<TransferStop>>();
   readonly #largeDrafts = new Set<string>();
   readonly #localLevels: LocalNotificationLevels | null;
   readonly #syncedLevels = new Map<string, AgentNotificationLevelsSnapshot>();
@@ -2449,19 +2455,25 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           cause: new Error(sourceText("error.attachment.tooMany", { limit: RELEASED_MESSAGE_ATTACHMENTS })),
         }),
       );
+    const largeDrafts = this.#largeDraftsIn(init.body);
     const timed =
-      init.timeoutMs === undefined && this.#sendsLargeDraft(init.body)
+      init.timeoutMs === undefined && largeDrafts.length > 0
         ? { ...init, timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS }
         : init;
     return this.#owned(RemoteRequest.use((service) => service.request(serverId, path, decoder, timed))).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          for (const draftId of largeDrafts) this.#largeDrafts.delete(draftId);
+        }),
+      ),
       Effect.withSpan("RemoteManager.request"),
     );
   }
 
-  #sendsLargeDraft(body: unknown): boolean {
-    if (this.#largeDrafts.size === 0 || body === undefined) return false;
+  #largeDraftsIn(body: unknown): string[] {
+    if (this.#largeDrafts.size === 0 || body === undefined) return [];
     const text = JSON.stringify(body);
-    return [...this.#largeDrafts].some((draftId) => text.includes(draftId));
+    return [...this.#largeDrafts].filter((draftId) => text.includes(draftId));
   }
 
   #checkTransfer(serverId: string, remainingBytes: number): Effect.Effect<void, RemoteWorkflowError> {
@@ -2994,10 +3006,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         Effect.andThen(sendParts),
         Effect.andThen(resumePart(finish)),
         Effect.onError(() =>
-          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, decodeVoid, {
+          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, acceptEmpty, {
             method: "POST",
             body: { uploadId: upload.uploadId },
-            timeoutMs: UPLOAD_ABORT_TIMEOUT_MS,
+            timeoutMs: this.#stopping ? QUIT_TRANSFER_STOP_MS : UPLOAD_ABORT_TIMEOUT_MS,
           }).pipe(Effect.ignore),
         ),
       );
@@ -3699,8 +3711,20 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   #stopTransfers(key: string, cause: Error): void {
-    for (const stop of this.#transferStops.get(key) ?? [])
+    for (const { stop } of this.#transferStops.get(key) ?? [])
       Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause })));
+  }
+
+  #stopAllTransfers() {
+    return Effect.suspend(() => {
+      const transfers = [...this.#transferStops.values()].flatMap((stops) => [...stops]);
+      for (const key of [...this.#transferStops.keys()])
+        this.#stopTransfers(key, new Error(sourceText("error.remote.connectionCancelled")));
+      return Effect.forEach(transfers, ({ ended }) => Deferred.await(ended), {
+        concurrency: "unbounded",
+        discard: true,
+      }).pipe(Effect.timeoutOption(QUIT_TRANSFER_STOP_MS));
+    });
   }
 
   stoppable<A, E, R>(
@@ -3709,19 +3733,22 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     transfer: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E | RemoteWorkflowError, R> {
     return Effect.suspend(() => {
-      if (this.#stopped)
+      if (this.#stopping)
         return Effect.fail(
           new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) }),
         );
       const key = JSON.stringify([serverId, transferId]);
-      const stop = Deferred.makeUnsafe<never, RemoteWorkflowError>();
+      const entry: TransferStop = { stop: Deferred.makeUnsafe(), ended: Deferred.makeUnsafe() };
       const stops = this.#transferStops.get(key) ?? new Set();
-      stops.add(stop);
+      stops.add(entry);
       this.#transferStops.set(key, stops);
-      return Effect.raceFirst(transfer, Deferred.await(stop)).pipe(
+      return Effect.raceFirst(
+        transfer.pipe(Effect.ensuring(Deferred.succeed(entry.ended, undefined))),
+        Deferred.await(entry.stop),
+      ).pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            stops.delete(stop);
+            stops.delete(entry);
             if (stops.size === 0 && this.#transferStops.get(key) === stops) this.#transferStops.delete(key);
           }),
         ),
@@ -3888,6 +3915,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     const done = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#stopping = done;
     return yield* Effect.gen({ self: this }, function* () {
+      yield* this.#stopAllTransfers();
       for (const serverId of [...this.#hostedStartAt.keys()]) this.#clearHostedStart(serverId);
       this.#hostPresence.stop();
       this.#focusUse.dispose();
@@ -3904,8 +3932,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (this.#remoteViewerProxy) yield* this.#remoteViewerProxy.stop().pipe(Effect.catch(() => Effect.void));
       if (this.#webrtcTransport) yield* this.#webrtcTransport.stop().pipe(Effect.catch(() => Effect.void));
       this.#stopped = true;
-      for (const key of [...this.#transferStops.keys()])
-        this.#stopTransfers(key, new Error(sourceText("error.remote.connectionCancelled")));
       yield* Scope.close(this.#scope, Exit.void);
       const cancelled = new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) });
       for (const deferred of this.#pictureDownloads.values()) yield* Deferred.fail(deferred, cancelled);

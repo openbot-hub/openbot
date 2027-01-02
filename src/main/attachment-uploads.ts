@@ -28,6 +28,8 @@ interface Upload {
 
 interface Finish {
   owner: string;
+  draftId: string | null;
+  aborted: boolean;
   result: Deferred.Deferred<DraftAttachment, ArchiveOperationError>;
 }
 
@@ -52,6 +54,7 @@ export class AttachmentUploads {
   constructor(
     private readonly directory: string,
     private readonly prepare: (path: string) => Effect.Effect<DraftAttachment, ArchiveOperationError>,
+    private readonly discard: (draftId: string) => Effect.Effect<void>,
   ) {}
 
   readonly begin = Effect.fn("AttachmentUploads.begin")(function* (
@@ -143,7 +146,7 @@ export class AttachmentUploads {
     owner: string,
   ): Effect.fn.Return<DraftAttachment, ArchiveOperationError> {
     const finished = this.#finishes.get(uploadId);
-    if (finished && finished.owner === owner) return yield* Deferred.await(finished.result);
+    if (finished && finished.owner === owner && !finished.aborted) return yield* Deferred.await(finished.result);
     const upload = yield* this.#own(uploadId, owner);
     if (upload.writing > 0) {
       upload.written ??= Deferred.makeUnsafe<void>();
@@ -153,17 +156,22 @@ export class AttachmentUploads {
     if (upload.received.size !== partCount(upload.size)) return yield* invalidPart();
     this.#uploads.delete(upload.id);
     clearTimeout(upload.timer);
-    const finish: Finish = { owner, result: Deferred.makeUnsafe() };
+    const finish: Finish = { owner, draftId: null, aborted: false, result: Deferred.makeUnsafe() };
     this.#finishes.set(upload.id, finish);
     const named = join(upload.folder, sanitizeName(upload.name));
     return yield* archiveCall(() => rename(upload.path, named)).pipe(
       Effect.andThen(this.prepare(named)),
       Effect.ensuring(this.#removeFolder(upload)),
       Effect.onExit((exit) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           Deferred.doneUnsafe(finish.result, exit);
-          if (Exit.isSuccess(exit)) setTimeout(() => this.#finishes.delete(upload.id), IDLE_TTL_MS).unref();
-          else this.#finishes.delete(upload.id);
+          if (Exit.isSuccess(exit) && !finish.aborted) {
+            finish.draftId = exit.value.id;
+            setTimeout(() => this.#finishes.delete(upload.id), IDLE_TTL_MS).unref();
+            return Effect.void;
+          }
+          this.#finishes.delete(upload.id);
+          return Exit.isSuccess(exit) ? this.discard(exit.value.id) : Effect.void;
         }),
       ),
       Effect.uninterruptible,
@@ -176,7 +184,13 @@ export class AttachmentUploads {
     owner: string,
   ) {
     const upload = this.#uploads.get(uploadId);
-    if (upload && upload.owner === owner) yield* this.#drop(upload);
+    if (upload && upload.owner === owner) return yield* this.#drop(upload);
+    const finish = this.#finishes.get(uploadId);
+    if (!finish || finish.owner !== owner || finish.aborted) return;
+    finish.aborted = true;
+    if (finish.draftId === null) return;
+    this.#finishes.delete(uploadId);
+    yield* this.discard(finish.draftId);
   }).bind(this);
 
   readonly prepareDirectory = Effect.fn("AttachmentUploads.prepareDirectory")(function* (this: AttachmentUploads) {

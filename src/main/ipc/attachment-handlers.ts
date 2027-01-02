@@ -347,12 +347,7 @@ export function attachmentIpcHandlers({
       }),
       discardDraftAttachment: scopedHandler(parseAttachmentId, {
         local: (attachmentId) => runCauseEffect(service.discardDraftAttachment(attachmentId)),
-        remote: async (attachmentId, serverId) => {
-          await runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.attachment(attachmentId), decodeVoid, { method: "DELETE" }),
-          );
-          remoteServers.finishAttachmentDraft(serverId, attachmentId);
-        },
+        remote: (attachmentId, serverId) => runCauseEffect(discardRemoteDraft(remoteServers, serverId, attachmentId)),
       }),
       downloadAttachments: payloadHandler(agentRequest(parseDownloadAttachments), async (scoped) => {
         const parsed = scoped.payload;
@@ -864,6 +859,15 @@ export const uploadRemoteImports = (
 ) =>
   remoteServers.stoppable(serverId, input.requestId ?? randomUUID(), sendRemoteImports(remoteServers, serverId, input));
 
+const discardRemoteDraft = (
+  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  serverId: string,
+  draftId: string,
+) =>
+  remoteServers
+    .request(serverId, TEAM_API_ROUTES.attachment(draftId), decodeVoid, { method: "DELETE" })
+    .pipe(Effect.andThen(Effect.sync(() => remoteServers.finishAttachmentDraft(serverId, draftId))));
+
 const sendRemoteImports = Effect.fn("AttachmentIpc.sendRemoteImports")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
@@ -909,9 +913,23 @@ const sendRemoteImports = Effect.fn("AttachmentIpc.sendRemoteImports")(function*
       remoteServers.uploadAttachment(basename(item.name), item.mimeType, item.bytes, serverId, progressId),
     ),
   ];
-  return yield* Effect.forEach(sends, (send, index) => send.pipe(withUploadPermits(sizes[index] ?? 0)), {
-    concurrency: "unbounded",
-  });
+  const uploaded: string[] = [];
+  return yield* Effect.forEach(
+    sends,
+    (send, index) =>
+      send.pipe(
+        Effect.tap((draft) => Effect.sync(() => uploaded.push(draft.id))),
+        withUploadPermits(sizes[index] ?? 0),
+      ),
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.onError(() =>
+      Effect.forEach(uploaded, (id) => discardRemoteDraft(remoteServers, serverId, id).pipe(Effect.ignore), {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+    ),
+  );
 });
 
 function assertRemoteAttachmentCount(

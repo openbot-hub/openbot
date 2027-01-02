@@ -7,6 +7,7 @@ import {
   isOpenableAttachmentName,
   isSupportedAttachmentNameFor,
 } from "@openbot/contracts/attachment-files";
+import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { ATTACHMENT_RANGE_MAX_BYTES } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { ATTACHMENT_UPLOAD_PARTS_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import {
@@ -71,7 +72,9 @@ async function checkJoinedServerUploads(sources: string) {
   const stopped: string[] = [];
   let hostTakesParts = true;
   const held = { bytes: 0, uploads: 0, mostBytes: 0, mostUploads: 0 };
-  const holding = (bytes: number, done: () => void) =>
+  const discardedDrafts: string[] = [];
+  let refusedName = "";
+  const holding = (bytes: number, name: string, done: () => void) =>
     Effect.gen(function* () {
       held.bytes += bytes;
       held.uploads++;
@@ -80,7 +83,12 @@ async function checkJoinedServerUploads(sources: string) {
       yield* Effect.sleep("20 millis");
       held.bytes -= bytes;
       held.uploads--;
+      if (name === refusedName) {
+        yield* Effect.sleep("40 millis");
+        return yield* new RemoteWorkflowError({ cause: new Error("The server refused this file.") });
+      }
       done();
+      return { id: `draft-${name}` };
     });
   const stub = <Methods extends object>(methods: Methods) => Object.assign(Object.create(null), methods);
   const { agentAttachments, attachmentImports } = attachmentIpcHandlers(
@@ -96,8 +104,12 @@ async function checkJoinedServerUploads(sources: string) {
         supportsCapability: (_serverId: string, capability: string) =>
           capability !== ATTACHMENT_UPLOAD_PARTS_CAPABILITY || hostTakesParts,
         uploadAttachment: (name: string, _mimeType: string, bytes: Uint8Array) =>
-          holding(bytes.byteLength, () => received.push({ name, sha256: digest(bytes) })),
-        uploadAttachmentInParts: (file: { path: string }) => holding(0, () => inParts.push(basename(file.path))),
+          holding(bytes.byteLength, name, () => received.push({ name, sha256: digest(bytes) })),
+        uploadAttachmentInParts: (file: { path: string }) =>
+          holding(0, basename(file.path), () => inParts.push(basename(file.path))),
+        request: (_serverId: string, path: string, _decode: unknown, init: { method: string }) =>
+          Effect.sync(() => discardedDrafts.push(`${init.method} ${path}`)),
+        finishAttachmentDraft: () => undefined,
       },
     }),
   );
@@ -176,6 +188,16 @@ async function checkJoinedServerUploads(sources: string) {
   assert.equal(stopIds.at(-1), "import-7");
   await invoke("cancel", "import-7");
   assert.deepEqual(stopped, ["import-7"]);
+
+  assert.deepEqual(discardedDrafts, []);
+  refusedName = "over-one-gib.bin";
+  await assert.rejects(importFiles([small, veryLarge, overOneGib]), { message: "The server refused this file." });
+  refusedName = "";
+  assert.deepEqual(
+    discardedDrafts.sort(),
+    ["large.bin", "small.bin"].map((name) => `DELETE ${TEAM_API_ROUTES.attachment(`draft-${name}`)}`),
+  );
+  received.length = 0;
 
   await Promise.all([...parts, ...parts].map((path) => importFiles([path], [], 540 * MIB)));
   assert.equal(received.length, 6);
