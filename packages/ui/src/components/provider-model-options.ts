@@ -13,6 +13,7 @@ import {
   agentProviderName,
   CUSTOM_AGENT_DEFAULT_MODEL,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  decodedHermesModelId,
   isAgentProvider,
   isFreeOpencodeModel,
   isFreeOpencodeModelName,
@@ -204,8 +205,9 @@ export function pickerModels(
       let group: string | undefined;
       if (model.provider === "hermes") {
         const provider = name.indexOf(" · ");
-        const bareName = withoutAddedModelId(model.id, name);
-        const customProvider = hermesCustomProvider(model.id, bareName);
+        const hermesId = decodedHermesModelId(model.id);
+        const bareName = withoutAddedModelId(hermesId, name);
+        const customProvider = hermesCustomProvider(hermesId, bareName);
         if (provider > 0) {
           service = name.slice(0, provider);
           name = name.slice(provider + 3);
@@ -213,7 +215,7 @@ export function pickerModels(
           service = customProvider === "custom" ? t("provider.picker.custom") : providerLabel(customProvider);
           group = `${HERMES_CUSTOM_PREFIX}${customProvider}`;
           const row = `${service} · ${bareName}`;
-          name = hermesRows.has(row) ? `${bareName} (${model.id})` : bareName;
+          name = hermesRows.has(row) ? `${bareName} (${hermesId})` : bareName;
           hermesRows.add(row);
         }
       }
