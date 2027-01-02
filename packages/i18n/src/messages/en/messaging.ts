@@ -13,7 +13,7 @@ export const messages = defineMessages("messaging", {
   "messaging.discordHelp.secret_storage_unavailable":
     "OpenBot cannot read the saved tokens on this computer. Disconnect the Discord server, then connect it again.",
   "messaging.discordHelp.relay_unavailable":
-    "OpenBot cannot receive Discord events on this computer. Sign in, give this computer a name in Server settings, and keep OpenBot open.",
+    "OpenBot cannot receive Discord events. Make sure the host computer is awake, online, and running OpenBot. Then check that you’re signed in and the host has a name in Server settings.",
   "messaging.discordHelp.not_linked":
     "This Discord server is not linked to this OpenBot server. Select Reconnect to link it.",
 });
