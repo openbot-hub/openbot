@@ -18,7 +18,7 @@ import {
   type TaskRowView,
 } from "./TaskCard";
 
-export type AgentTaskState = "asked" | "working" | "replied" | "failed" | "interrupted" | "stopped";
+export type AgentTaskState = "asked" | "working" | "asking" | "replied" | "failed" | "interrupted" | "stopped";
 
 export interface AgentTaskRow {
   id: string;
@@ -64,6 +64,7 @@ const PREVIEW_LIMIT = 160;
 const ROW_STATE = {
   asked: "queued",
   working: "running",
+  asking: "asking",
   replied: "completed",
   failed: "stopped",
   interrupted: "stopped",
@@ -73,6 +74,7 @@ const ROW_STATE = {
 const STATE_LABEL = {
   asked: "chat.waits.state.waiting",
   working: "chat.taskList.state.active",
+  asking: "chat.waits.state.waiting",
   replied: "chat.taskList.state.done",
   failed: "chat.awaiting.state.failed",
   interrupted: "chat.awaiting.state.interrupted",
@@ -85,7 +87,7 @@ function rowState(row: AgentTaskRow): TaskRowState {
 }
 
 function isActive(row: AgentTaskRow): boolean {
-  return row.state === "asked" || row.state === "working";
+  return row.state === "asked" || row.state === "working" || row.state === "asking";
 }
 
 function replyResult(text: string): string {
@@ -125,7 +127,8 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
     if (row.wait) return label(row);
     if (row.channel && row.workerIds?.length) return row.workerIds.map(name).join(", ");
     if (row.state === "working") return preview(row.progress) || label(row);
-    if (row.state === "replied") return preview(row.result && replyResult(row.result)) || label(row);
+    if (row.state === "replied" || row.state === "asking")
+      return preview(row.result && replyResult(row.result)) || label(row);
     return label(row);
   };
   const describe = (row: AgentTaskRow): TaskRowView => ({

@@ -174,7 +174,7 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
       id,
       anchorId,
       rows: cardRows,
-      total: parts.length,
+      total: parts.length ? cardRows.length : 0,
       finished: parts.filter((row) => row.state === "completed").length,
       active: cardRows.some((row) => !row.needsUser && row.state !== "completed" && row.state !== "retrying"),
       stopped: needed
