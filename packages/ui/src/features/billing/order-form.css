@@ -301,6 +301,7 @@
 
 .order-form-choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 24px;
 }
@@ -350,6 +351,7 @@
 
 .order-form-choice {
   position: relative;
+  min-width: 0;
   border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-card);
   background: var(--openbot-bg-surface);
@@ -755,6 +757,21 @@
   .order-form-stepper {
     padding-block: 0 14px;
     padding-inline: 46px 14px;
+  }
+}
+
+@container order-form (max-width: 360px) {
+  .order-form-choice-label {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .order-form-saving {
+    max-width: 100%;
+    padding-block: 2px;
+    line-height: 1.25;
+    white-space: normal;
+    text-align: center;
   }
 }
 
