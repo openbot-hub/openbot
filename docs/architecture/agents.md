@@ -3816,7 +3816,8 @@ only `access: "workspace"` (`skippedBackupsNote`). An
 account change, like a provider change, waits until the agent is idle. These changes apply at once,
 as the other profile fields do. `read_agent` and the `update_profile` result return the account,
 the backup models and `usageLimitReturn`, the model that the agent left for a usage limit or a provider error (`cause: "provider-error"`). A spent credit balance
-that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown
+that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. A text that
+says "hit your usage limit" is a usage limit, also when it offers more credits and names no reset. An unknown
 model or an unsupported effort is an error that names the valid values; OpenBot checks them before
 it creates the agent. Without a provider and a model, the new agent starts on the calling agent's
 provider, model, reasoning effort and account, so a team that one agent creates runs where that agent

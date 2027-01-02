@@ -339,6 +339,7 @@ const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
 
 export function isPlanLimitDiagnostic(message: string): boolean {
   if (GOOGLE_TIMED_QUOTA.test(message) || CLAUDE_SPEND_CAP_AT_PLAN_LIMIT.test(message)) return true;
+  if (/\bhit your usage limit\b/iu.test(message)) return true;
   if (isBalanceDiagnostic(message) && !/\b(?:try again at|limit · resets)\b/iu.test(message)) return false;
   return (
     /\bhit your (?:(?:session|daily|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||

@@ -114,6 +114,10 @@ const MEMBER_SPEND_CAP =
   "You've hit your individual spend limit \u00b7 run /usage-credits to ask your admin for a higher limit";
 const ADMIN_SPEND_CAP =
   "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage";
+const PLAN_LIMIT_WITH_CREDITS =
+  "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again later.";
+const GATEWAY_LIMIT_WITH_CREDITS =
+  "You\u2019ve hit your usage limit. every account is held by the gateway and is set not to spend its credits, or try again later.";
 const OWN_SPEND_CAP = "You've hit your monthly spend limit \u00b7 /usage-credits to raise it";
 const CREDITS_OUT = "You're out of usage credits. Run /usage-credits to keep using Claude Code.";
 const FORBIDDEN_REQUEST =
@@ -753,6 +757,10 @@ function execute(thread, params, reply) {
     if (limited) {
       const error = current.includes("usage-spent")
         ? { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" }
+        : current.includes("usage-plan-credits")
+          ? { message: ${JSON.stringify(PLAN_LIMIT_WITH_CREDITS)}, codexErrorInfo: "usageLimitExceeded" }
+        : current.includes("usage-gateway-credits")
+          ? { message: ${JSON.stringify(GATEWAY_LIMIT_WITH_CREDITS)}, codexErrorInfo: "usageLimitExceeded" }
         : current.includes("usage-window-balance")
           ? { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" }
           : { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
@@ -3343,6 +3351,43 @@ try {
       "The note names the provider and the model on each side of a switch to another provider, and what to do.",
     );
     return { notes };
+  });
+
+  await check("a usage limit that mentions credits is not an empty balance", async () => {
+    await restart();
+    writeFileSync(usageReadModeFile, "fail");
+    try {
+      const alone = await createCodex("Credits limit alone");
+      const since = events.length;
+      const deliveryId = await submit(alone.id, "usage-plan-credits case:plan-credits-alone");
+      await waitFor("the message to wait for the limit", () => {
+        const status = mailbox.getDelivery(deliveryId)?.delivery.status;
+        assert.notEqual(status, "failed", "The message does not fail.");
+        return status === "queued" && usageLimitNotices(alone.id, since).length > 0;
+      });
+      assert.deepEqual(errorsFor(alone.id, since), [], "The wait shows no error.");
+      await runCauseEffect(service.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+      await waitFor("the message to continue", () => mailbox.getDelivery(deliveryId)?.delivery.status === "completed");
+      const notes: string[] = [];
+      for (const text of ["usage-plan-credits", "usage-gateway-credits"]) {
+        await restart();
+        const agent = await createCodex(text, automaticBackups);
+        const outcome = await send(agent.id, `${text} case:credits-backup`);
+        assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
+        const moved = agentOf(agent.id);
+        assert.equal(moved.usageLimitReturn?.provider, "codex", "The agent keeps its own model to go back to.");
+        const shown = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
+        assert.deepEqual(
+          shown,
+          [sourceText("status.agent.modelSwitchedForLimit", { model: `Claude · ${modelName(moved.model)}` })],
+          "The note names a usage limit, not an empty balance.",
+        );
+        notes.push(...shown);
+      }
+      return { notes };
+    } finally {
+      writeFileSync(usageReadModeFile, "");
+    }
   });
 
   await check("a balance-worded limit with a full usage window goes back at the reset", async () => {
