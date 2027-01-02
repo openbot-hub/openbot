@@ -94,7 +94,7 @@ import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { INSTANCE_TRANSFER_CHUNKS_V1_LIMITS } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@openbot/team-client/instance-transfer-copy";
 import { Cause, Deferred, Effect, Result } from "effect";
 import { zipSync } from "fflate";
@@ -2385,19 +2385,41 @@ export function createRedaction() {
   return {
     args(owner: string, args: readonly string[]): string[] {
       return args.map((arg, index) => {
-        const separator = /[=:]/u.exec(arg);
-        if (separator && separator.index > 0 && SECRET_NAME.test(arg.slice(0, separator.index))) {
-          names.add(owner);
-          return arg.slice(0, separator.index + 1);
-        }
         const flag = args[index - 1];
         if (!arg.startsWith("-") && flag?.startsWith("-") && !/[=:]/u.test(flag) && SECRET_NAME.test(flag)) {
           names.add(owner);
           return "";
         }
+        if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(arg)) {
+          const cleanedUrl = url(owner, arg);
+          if (cleanedUrl !== arg) return cleanedUrl;
+          if (redactText(arg) !== arg) {
+            names.add(owner);
+            return "";
+          }
+          return arg;
+        }
+        const separator = /[=:]/u.exec(arg);
+        if (separator && separator.index > 0 && SECRET_NAME.test(arg.slice(0, separator.index))) {
+          names.add(owner);
+          return arg.slice(0, separator.index + 1);
+        }
         const equals = arg.indexOf("=");
-        if (equals > 0) return arg.slice(0, equals + 1) + url(owner, arg.slice(equals + 1));
-        return url(owner, arg);
+        if (equals > 0) {
+          const value = arg.slice(equals + 1);
+          const cleanedUrl = url(owner, value);
+          if (cleanedUrl !== value) return arg.slice(0, equals + 1) + cleanedUrl;
+          if (redactText(value) !== value) {
+            names.add(owner);
+            return arg.slice(0, equals + 1);
+          }
+          return arg;
+        }
+        if (redactText(arg) !== arg) {
+          names.add(owner);
+          return "";
+        }
+        return arg;
       });
     },
     url,
