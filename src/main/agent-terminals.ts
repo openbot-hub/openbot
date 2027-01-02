@@ -17,6 +17,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Option, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
+import { withSystemCrashHandler } from "./mac-child-crash-handler";
 
 const logger = createOpenBotLogger("agent-terminals");
 
@@ -252,13 +253,15 @@ export class AgentTerminals {
   }
 
   #start(nodePty: NodePty, command: ShellCommand, agent: TerminalAgent, size: TerminalSize): Shell {
-    const pty = nodePty.spawn(command.file, command.args, {
-      name: "xterm-256color",
-      cols: size.cols,
-      rows: size.rows,
-      cwd: agent.workspacePath,
-      env: shellEnvironment(this.#options.environment),
-    });
+    const pty = withSystemCrashHandler(() =>
+      nodePty.spawn(command.file, command.args, {
+        name: "xterm-256color",
+        cols: size.cols,
+        rows: size.rows,
+        cwd: agent.workspacePath,
+        env: shellEnvironment(this.#options.environment),
+      }),
+    );
     let markExited = () => {};
     const exited = new Promise<void>((resolve) => {
       markExited = resolve;

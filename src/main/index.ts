@@ -111,6 +111,7 @@ import {
   takeLocalServerChildEnvironment,
 } from "./local-server-child";
 import { LOGO_COLOR_PREFERENCE_FILE, readSavedLogoColor } from "./logo-color-service";
+import { keepChildCrashesOutOfOpenBot } from "./mac-child-crash-handler";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { configureMacGpu } from "./mac-gpu-recovery";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
@@ -430,6 +431,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
   crashReporter.start({ uploadToServer: false });
+  keepChildCrashesOutOfOpenBot();
   const run = RunMarker.start({
     userDataPath: app.getPath("userData"),
     crashDumpsPath: app.getPath("crashDumps"),

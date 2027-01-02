@@ -118,6 +118,15 @@ main log holds every line of the `main` logger, redacted, in two files of 1 MB. 
 keeps local crash dumps in `app.getPath("crashDumps")` and never uploads them. A process that ends
 with no `exit` span and no dump was stopped from outside OpenBot (#2675).
 
+On macOS a child process inherits the crash handler (the Mach exception ports) of its parent, so a crash
+of a tool that an agent runs would write a dump in the OpenBot folder. `mac-child-crash-handler.ts` clears
+the ports of the main process while a child process or an agent terminal starts, and then sets back the
+exact ports that `crashReporter` set. The crash of a started program then goes to macOS only (#44232). A
+Chromium process that starts in that moment, less than the time of one process start, also goes to macOS.
+`spawnSync` and `execFileSync` are not covered: they would keep the ports clear until the command ends,
+and OpenBot uses them only for short system commands. `utilityProcess` keeps the OpenBot handler. When
+macOS refuses a change, OpenBot logs one warning and starts the program as before.
+
 `run-marker.ts` keeps `openbot-run-marker-v1.json` in the user data folder of the process that holds
 the single-instance lock. It writes `running` at the start, the time of the last sign of life once a
 minute and at sleep and wake, `quitting` with the reason in `recordExit`, `quit_timeout` before the
