@@ -140,7 +140,7 @@ function start() {
     document.getElementById("message")?.textContent ?? "",
   );
   const element = document.createElement("iframe");
-  element.setAttribute("sandbox", "allow-same-origin");
+  element.setAttribute("sandbox", "allow-same-origin allow-top-navigation-to-custom-protocols");
   element.referrerPolicy = "no-referrer";
   element.title = input.title;
   let stop: (() => void) | undefined;

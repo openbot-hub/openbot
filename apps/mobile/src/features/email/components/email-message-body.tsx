@@ -279,7 +279,11 @@ function FormattedBody({
           domStorageEnabled={false}
           allowsLinkPreview={false}
           dataDetectorTypes={isIOS ? "none" : undefined}
-          onShouldStartLoadWithRequest={({ url }) => url === "about:blank" || url === "about:srcdoc"}
+          onShouldStartLoadWithRequest={({ url, navigationType }) => {
+            if (url === "about:blank" || url === "about:srcdoc") return true;
+            if (navigationType === "click" && !onPreview) onLink(url);
+            return false;
+          }}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
           onError={fallback}
           onRenderProcessGone={fallback}

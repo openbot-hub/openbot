@@ -677,8 +677,12 @@ their client sees.
   `sandbox="allow-same-origin"` (no scripts), `srcdoc`, no referrer and its own Content Security
   Policy: `default-src 'none'`, `img-src data:`, inline styles only, no forms and no base URL. The
   parent frame policy also applies.
+  Mobile adds `allow-top-navigation-to-custom-protocols`, because WebKit does not report a tapped
+  `mailto` link without it.
 - A click on an `http` or `https` link opens the system browser through `openUrl`. A `mailto` link
   opens a new email with its recipients and subject. Other links do nothing.
+  On iPhone, `onShouldStartLoadWithRequest` opens the tapped link, because WebKit does not run the
+  click listener of the parent page in a frame without `allow-scripts`.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
   "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
   to `https`. On mobile, collapsing the message resets the choice.
