@@ -738,7 +738,9 @@ export function AgentDockChat(props: {
         agents={props.agents}
         draft={props.draft}
         placeholder={composerPlaceholder()}
-        suggestion={props.chat.working || props.chat.wait || answering() ? null : props.chat.suggestion}
+        suggestion={
+          props.chat.working || props.chat.wait || answering() || pending().length > 0 ? null : props.chat.suggestion
+        }
         focusRequest={props.focusRequest}
         attachments={props.attachments}
         sending={props.sending}
