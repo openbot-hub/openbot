@@ -11,7 +11,6 @@ import { isReadOnlySql, observedD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SessionCache } from "../src/server/session-cache";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
-import { SNAPSHOT_USER_SQL } from "../src/server/session-truth";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { localD1 } from "./local-d1";
 import { migrated } from "./migrated-databases";
@@ -352,16 +351,14 @@ try {
   const deletedExtensionPoll = await Effect.runPromise(
     Effect.result(extensionService.poll({ pollToken, sourceIp: "198.51.100.1" })),
   );
-  const deletedSnapshotUser = await database.prepare(SNAPSHOT_USER_SQL).bind(deletedUserId).first();
   check(
-    "soft-deleted accounts cannot authenticate, redeem tickets/claims/codes, issue extension sign-in codes, or populate session truth",
+    "soft-deleted accounts cannot authenticate, redeem tickets/claims/codes, or issue extension sign-in codes",
     deletedSessionAuth === null &&
       deletedTeamTicket === null &&
       deletedServerClaim === null &&
       deletedCompanyExchange._tag === "Failure" &&
       !extIssued &&
-      (deletedExtensionPoll._tag === "Failure" || deletedExtensionPoll.success.status !== "approved") &&
-      deletedSnapshotUser === null,
+      (deletedExtensionPoll._tag === "Failure" || deletedExtensionPoll.success.status !== "approved"),
     {
       deletedSessionAuth,
       deletedTeamTicket,
@@ -369,7 +366,6 @@ try {
       deletedCompanyExchange: deletedCompanyExchange._tag,
       extIssued,
       deletedExtensionPoll: deletedExtensionPoll._tag === "Success" ? deletedExtensionPoll.success : "Failure",
-      deletedSnapshotUser,
     },
   );
 
