@@ -4,10 +4,17 @@ const MODEL = "opencode/big-pickle";
 const version = "2.3.2";
 const activationFailures = Number(process.env.FAKE_OPENCODE_ACTIVATION_FAILURES ?? "0");
 const activationDelayMs = Number(process.env.FAKE_OPENCODE_ACTIVATION_DELAY_MS ?? "0");
-const activationFailure =
-  process.env.FAKE_OPENCODE_ACTIVATION_ERROR === "server-unavailable"
-    ? { message: "Internal error: OpenCode server is unavailable", data: { errorName: "ServerUnavailable" } }
-    : { message: "Internal error: Internal service failure", data: { errorName: "ServiceUnavailableError" } };
+const activationErrors = new Map([
+  [
+    "server-unavailable",
+    { message: "Internal error: OpenCode server is unavailable", data: { errorName: "ServerUnavailable" } },
+  ],
+  ["no-models", { message: "Internal error: No models are available", data: { errorName: "CatalogNotReady" } }],
+]);
+const activationFailure = activationErrors.get(process.env.FAKE_OPENCODE_ACTIVATION_ERROR ?? "") ?? {
+  message: "Internal error: Internal service failure",
+  data: { errorName: "ServiceUnavailableError" },
+};
 
 if (process.argv.includes("--version")) {
   process.stdout.write(`${version}\n`);
