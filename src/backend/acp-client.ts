@@ -36,7 +36,9 @@ import {
   type AgentSessionSettingValue,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
+  decodedHermesModelId,
   decodedModelId,
+  encodedHermesModelId,
   encodedModelId,
   isReasoningEffort,
   type McpServerConfig,
@@ -1170,7 +1172,7 @@ export interface AcpProviderOptions {
   additionalModels?: () => Effect.Effect<AcpModel[]>;
   retiredModels?: () => Effect.Effect<(id: string) => boolean>;
   modelName?: (id: string, name: string) => string;
-  encodesModelIds?: "whole" | "afterProvider";
+  encodesModelIds?: "whole" | "afterProvider" | "hermes";
   customEndpoint?: (modelId: string | null) => AcpCustomEndpoint | null;
   localModel?: (modelId: string | null) => boolean;
   modelReadsOnlyText?: (modelId: string, cwd: string) => Effect.Effect<boolean>;
@@ -5213,6 +5215,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #listedModelId(id: string): string {
     if (this.options.encodesModelIds === "whole") return encodedModelId("", id);
     if (this.options.encodesModelIds === "afterProvider") return encodedAfterProvider(id);
+    if (this.options.encodesModelIds === "hermes") return encodedHermesModelId(id);
     return id;
   }
 
@@ -5221,6 +5224,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (model === null) return null;
     if (this.options.encodesModelIds === "whole") return decodedModelId(model);
     if (this.options.encodesModelIds === "afterProvider") return providerModelValueAfterProvider(model);
+    if (this.options.encodesModelIds === "hermes") return decodedHermesModelId(model);
     return model;
   }
 

@@ -9,7 +9,7 @@ import {
 import type { AvatarColor } from "./avatar-color";
 import { INPUT_LIMITS } from "./input-limits";
 import { isBoundedString } from "./ipc-bounded-values";
-import { decodedModelId } from "./model-id-encoding";
+import { decodedModelId, ENCODED_MODEL_PREFIX } from "./model-id-encoding";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export type AgentModelId = string;
@@ -108,7 +108,8 @@ function lastPathPart(value: string): string {
 }
 
 export function isKnownNonChatModel(modelId: string): boolean {
-  const name = lastPathPart(decodedModelId(lastPathPart(modelId)));
+  const part = lastPathPart(modelId);
+  const name = lastPathPart(decodedModelId(part.slice(part.lastIndexOf(`:${ENCODED_MODEL_PREFIX}`) + 1)));
   return name
     .toLowerCase()
     .split(/=[0-9a-f]{2}|[^a-z0-9]+/u)

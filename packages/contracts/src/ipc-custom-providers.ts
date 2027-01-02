@@ -2,7 +2,7 @@ import { AGENT_PROVIDERS, type AgentProviderId } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentReasoningEffort, firstChatModel, isAgentModel } from "./ipc-agent-identity";
 import { integerInRange, isBoundedString } from "./ipc-bounded-values";
-import { ENCODED_MODEL_PREFIX } from "./model-id-encoding";
+import { decodedModelId, ENCODED_MODEL_PREFIX } from "./model-id-encoding";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const CUSTOM_PROVIDER_LIMITS = {
@@ -262,6 +262,20 @@ export function encodedModelId(prefix: string, value: string): string {
   return isAgentModel(plain) && !value.startsWith(ENCODED_MODEL_PREFIX)
     ? plain
     : `${prefix}${ENCODED_MODEL_PREFIX}${base64Url(value)}`;
+}
+
+const HERMES_MODEL_PROVIDER = /^(?:custom:[A-Za-z0-9._-]+:|[A-Za-z0-9._-]+:)/;
+
+export function encodedHermesModelId(id: string): string {
+  const provider = HERMES_MODEL_PROVIDER.exec(id)?.[0] ?? "";
+  const model = id.slice(provider.length);
+  return isAgentModel(id) ? id : encodedModelId(provider, model);
+}
+
+export function decodedHermesModelId(model: string): string {
+  const start = model.lastIndexOf(`:${ENCODED_MODEL_PREFIX}`) + 1;
+  const id = `${model.slice(0, start)}${decodedModelId(model.slice(start))}`;
+  return encodedHermesModelId(id) === model ? id : model;
 }
 
 export function savedCustomModelId(

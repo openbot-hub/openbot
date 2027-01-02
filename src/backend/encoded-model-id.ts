@@ -1,4 +1,10 @@
-import { decodedModelId, ENCODED_MODEL_PREFIX, encodedModelId, isAgentModel } from "@openbot/contracts/ipc";
+import {
+  decodedModelId,
+  ENCODED_MODEL_PREFIX,
+  encodedHermesModelId,
+  encodedModelId,
+  isAgentModel,
+} from "@openbot/contracts/ipc";
 
 export function encodedAfterProvider(id: string): string {
   if (id.startsWith(ENCODED_MODEL_PREFIX)) return encodedModelId("", id);
@@ -19,6 +25,7 @@ export function listedModelValue(id: string): string {
 }
 
 export function isEncodedModelOf(id: string, value: string): boolean {
+  if (encodedHermesModelId(value) === id) return true;
   const start = id.lastIndexOf("/") + 1;
   if (!id.startsWith(ENCODED_MODEL_PREFIX, start)) return false;
   const prefix = id.slice(0, start);

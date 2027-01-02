@@ -1893,6 +1893,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         provider: "hermes",
         flavor: HERMES_ACP_FLAVOR,
         argv: HERMES_ARGV,
+        encodesModelIds: "hermes",
         env: {},
         causeLine: isHermesRepairLine,
         ...(confinement
@@ -1930,6 +1931,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         provider: "hermes",
         flavor: HERMES_ACP_FLAVOR,
         argv: HERMES_ARGV,
+        encodesModelIds: "hermes",
         profileGeneration: true,
         env: {},
         causeLine: isHermesRepairLine,
