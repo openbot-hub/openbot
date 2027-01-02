@@ -26,6 +26,7 @@ const CONSOLE_LINE_LIMIT = 40;
 const CONSOLE_LINE_LENGTH = 500;
 const MAX_CAPTURE_PIXELS = 1_600_000;
 const PREVIEW_JPEG_QUALITY = 85;
+const PREVIEW_PNG_TO_JPEG_MIN_RATIO = 1.5;
 const SCRIPT_WORLD = 1_017;
 const SETTLED_HEIGHT_SCRIPT = `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() =>
   setTimeout(() => resolve(Math.ceil(document.documentElement.getBoundingClientRect().height)), 250))))`;
@@ -56,7 +57,7 @@ function boundedPreviewDataUrl(image: NativeImage): string {
         });
   const png = fitted.toPNG();
   const jpeg = fitted.toJPEG(PREVIEW_JPEG_QUALITY);
-  return jpeg.length > 0 && jpeg.length < png.length
+  return jpeg.length > 0 && png.length >= jpeg.length * PREVIEW_PNG_TO_JPEG_MIN_RATIO
     ? `data:image/jpeg;base64,${jpeg.toString("base64")}`
     : `data:image/png;base64,${png.toString("base64")}`;
 }

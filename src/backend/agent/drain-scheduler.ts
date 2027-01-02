@@ -185,15 +185,18 @@ const EXPECTED_TURN_FRAMING_OVERHEAD_CHARS = 1_500;
 const EXPECTED_INLINE_IMAGE_CHARS = 6_000;
 const EXPECTED_ATTACHMENT_LINE_CHARS = 160;
 
+const MAX_COMPACT_FRAMING_TURNS = 10;
+
 interface DeliveredTurnFraming {
   agentId: string;
   lastDeliveryId: string;
   compactionKey: string | null;
   openThreadsNote?: string;
   externalChatsNote?: string;
-  routineContractKey?: string;
-  teammateProtocolKeys: Set<string>;
+  routineContractTurns: Map<string, number>;
+  teammateProtocolTurns: Map<string, number>;
   lastTurnSpoken: boolean;
+  spokenCompactTurns: number;
   appChromeDelivered?: boolean;
   lastTurnFromChrome: boolean;
   personInMcpTaskDelivered?: boolean | "apps";
@@ -2056,14 +2059,17 @@ export class DrainScheduler {
         !batch.some((item) => item.resumeAfterUsageLimit)
           ? this.#reusableFraming(agent.id, threadId, deliveryStart.session, compactionKeyAtStart)
           : null;
-      let batchRoutineContractKey: string | null = null;
-      const batchTeammateProtocolKeys = new Set<string>();
+      const batchRoutineContractTurns = new Map<string, number>();
+      const batchTeammateProtocolTurns = new Map<string, number>();
+      let batchSpokenCompacted = false;
       const promptInput = (executionText: string | undefined, reuse: DeliveredTurnFraming | null = null) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
         const seenRoutineKeys = new Set<string>();
         const seenTeammateKeys = new Set<string>();
-        batchTeammateProtocolKeys.clear();
+        batchRoutineContractTurns.clear();
+        batchTeammateProtocolTurns.clear();
+        batchSpokenCompacted = false;
         let seenSpoken = false;
         let seenFromChrome = false;
         let currentLiveVoiceMode: LiveVoiceFramingMode | null = reuse?.lastTurnLiveVoice ?? null;
@@ -2117,16 +2123,29 @@ export class DrainScheduler {
               wokenWaits,
               continuesWait,
             });
+            const previousRoutineTurns =
+              protocolKey !== null ? reuse?.routineContractTurns.get(protocolKey) : undefined;
+            const canReuseRoutine =
+              previousRoutineTurns !== undefined && previousRoutineTurns < MAX_COMPACT_FRAMING_TURNS;
             const compactRoutineProtocol =
-              protocolKey !== null && (reuse?.routineContractKey === protocolKey || seenRoutineKeys.has(protocolKey));
+              protocolKey !== null && (canReuseRoutine || seenRoutineKeys.has(protocolKey));
             if (protocolKey !== null) {
+              if (!seenRoutineKeys.has(protocolKey)) {
+                batchRoutineContractTurns.set(
+                  protocolKey,
+                  compactRoutineProtocol && previousRoutineTurns !== undefined ? previousRoutineTurns + 1 : 0,
+                );
+              }
               seenRoutineKeys.add(protocolKey);
-              batchRoutineContractKey = protocolKey;
             }
             const spoken = this.#hooks.spoken(item.delivery.id);
-            const compactSpokenNote =
-              item.delivery.sender.kind === "user" && spoken && (reuse?.lastTurnSpoken === true || seenSpoken);
-            if (item.delivery.sender.kind === "user" && spoken) seenSpoken = true;
+            const canReuseSpoken =
+              reuse?.lastTurnSpoken === true && reuse.spokenCompactTurns < MAX_COMPACT_FRAMING_TURNS;
+            const compactSpokenNote = item.delivery.sender.kind === "user" && spoken && (canReuseSpoken || seenSpoken);
+            if (item.delivery.sender.kind === "user" && spoken) {
+              if (!seenSpoken) batchSpokenCompacted = compactSpokenNote;
+              seenSpoken = true;
+            }
             const fromChrome = this.#hooks.fromChrome(item.delivery.id);
             const compactFromChromeNote =
               item.delivery.sender.kind === "user" &&
@@ -2207,12 +2226,20 @@ export class DrainScheduler {
               teammateQuestion,
               externalChat,
             });
+            const previousTeammateTurns =
+              teammateKey !== null ? reuse?.teammateProtocolTurns.get(teammateKey) : undefined;
+            const canReuseTeammate =
+              previousTeammateTurns !== undefined && previousTeammateTurns < MAX_COMPACT_FRAMING_TURNS;
             const compactTeammateProtocol =
-              teammateKey !== null &&
-              ((reuse?.teammateProtocolKeys.has(teammateKey) ?? false) || seenTeammateKeys.has(teammateKey));
+              teammateKey !== null && (canReuseTeammate || seenTeammateKeys.has(teammateKey));
             if (teammateKey !== null) {
+              if (!seenTeammateKeys.has(teammateKey)) {
+                batchTeammateProtocolTurns.set(
+                  teammateKey,
+                  compactTeammateProtocol && previousTeammateTurns !== undefined ? previousTeammateTurns + 1 : 0,
+                );
+              }
               seenTeammateKeys.add(teammateKey);
-              batchTeammateProtocolKeys.add(teammateKey);
             }
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
@@ -2658,14 +2685,19 @@ export class DrainScheduler {
       if (sentTurnContextState) this.#threads.noteTurnContextState(threadId, sentTurnContextState);
       const savedOpenThreadsNote = tracksOpenThreads ? currentOpenThreadsNote : reusable?.openThreadsNote;
       const savedExternalChatsNote = tracksExternalChats ? currentExternalChatsNote : reusable?.externalChatsNote;
-      const savedRoutineContractKey =
-        !reminder && planNote === undefined && batchRoutineContractKey !== null
-          ? batchRoutineContractKey
-          : reusable?.routineContractKey;
-      const savedTeammateProtocolKeys = new Set<string>(reusable?.teammateProtocolKeys);
+      const savedRoutineContractTurns = new Map<string, number>(reusable?.routineContractTurns);
       if (!reminder && planNote === undefined) {
-        for (const key of batchTeammateProtocolKeys) savedTeammateProtocolKeys.add(key);
+        for (const [key, turns] of batchRoutineContractTurns) savedRoutineContractTurns.set(key, turns);
       }
+      const savedTeammateProtocolTurns = new Map<string, number>(reusable?.teammateProtocolTurns);
+      if (!reminder && planNote === undefined) {
+        for (const [key, turns] of batchTeammateProtocolTurns) savedTeammateProtocolTurns.set(key, turns);
+      }
+      const savedSpokenCompactTurns = turnSpoken
+        ? batchSpokenCompacted
+          ? (reusable?.spokenCompactTurns ?? 0) + 1
+          : 0
+        : 0;
       const savedAppChromeDelivered = tracksAppChrome ? appChrome : reusable?.appChromeDelivered;
       const savedPersonInMcpTaskDelivered =
         !reminder && planNote === undefined && batchPersonInMcpTask !== undefined
@@ -2677,9 +2709,10 @@ export class DrainScheduler {
         compactionKey: compactionKeyAtStart,
         ...(savedOpenThreadsNote !== undefined ? { openThreadsNote: savedOpenThreadsNote } : {}),
         ...(savedExternalChatsNote !== undefined ? { externalChatsNote: savedExternalChatsNote } : {}),
-        ...(savedRoutineContractKey !== undefined ? { routineContractKey: savedRoutineContractKey } : {}),
-        teammateProtocolKeys: savedTeammateProtocolKeys,
+        routineContractTurns: savedRoutineContractTurns,
+        teammateProtocolTurns: savedTeammateProtocolTurns,
         lastTurnSpoken: turnSpoken,
+        spokenCompactTurns: savedSpokenCompactTurns,
         ...(savedAppChromeDelivered !== undefined ? { appChromeDelivered: savedAppChromeDelivered } : {}),
         lastTurnFromChrome: turnFromChrome,
         ...(savedPersonInMcpTaskDelivered !== undefined

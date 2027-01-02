@@ -48,7 +48,15 @@ const OMITTED_BLOCKS_RESERVE_BYTES = 96;
 const MINIFY_JSON_MIN_SAVINGS_RATIO = 0.15;
 const UNSAFE_INTEGER_PATTERN = /(?<![\d.])\d{16,}(?![\d.])/u;
 const PRECISION_SENSITIVE_NUMBER_PATTERN = /\d+\.\d*0(?![\d])|\d+\.\d{15,}|-0\b/u;
-const MCP_UI_META_KEYS = ["ui", "ui/resourceUri", "openai/outputTemplate"] as const;
+const MCP_UI_META_KEYS = [
+  "ui",
+  "ui/resourceUri",
+  "openai/outputTemplate",
+  "openai/visibility",
+  "openai/fileParams",
+  "openai/widgetDescription",
+  "anthropic/maxResultSizeChars",
+] as const;
 const PAGE_LIFETIME_MS = 5 * 60_000;
 const EVENT_END = /\r\n\r\n|\n\n|\r\r/u;
 const CURSOR_PATTERN = /^([a-f0-9-]{36})\.([1-9]\d{0,6})$/u;

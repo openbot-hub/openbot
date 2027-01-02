@@ -1500,7 +1500,7 @@ const PLACES_LIST_MAX_BYTES = 32_000;
 export function boundPlacesResult(list: MessagingPlaces): MessagingPlaces & {
   truncated?: true;
   omitted?: number;
-  omittedPlaces?: Array<{ id: string; name: string; readOnly?: true }>;
+  omittedPlaces?: Array<{ id: string; name: string; kind: MessagingPlace["kind"]; readOnly?: true }>;
 } {
   if (Buffer.byteLength(JSON.stringify(list)) <= PLACES_LIST_MAX_BYTES) return list;
   const total = list.places.length;
@@ -1517,12 +1517,12 @@ export function boundPlacesResult(list: MessagingPlaces): MessagingPlaces & {
   }
   const omitted = total - count;
   const keptPlaces = list.places.slice(0, count);
-  const omittedPlaces: Array<{ id: string; name: string; readOnly?: true }> = [];
+  const omittedPlaces: Array<{ id: string; name: string; kind: MessagingPlace["kind"]; readOnly?: true }> = [];
   let totalBytes = Buffer.byteLength(
     JSON.stringify({ ...list, places: keptPlaces, truncated: true as const, omitted, omittedPlaces }),
   );
-  for (const { id, name, readOnly } of list.places.slice(count)) {
-    const entry = { id, name, ...(readOnly ? { readOnly } : {}) };
+  for (const { id, name, kind, readOnly } of list.places.slice(count)) {
+    const entry = { id, name, kind, ...(readOnly ? { readOnly } : {}) };
     const entryBytes = Buffer.byteLength(JSON.stringify(entry)) + (omittedPlaces.length === 0 ? 0 : 1);
     if (totalBytes + entryBytes > PLACES_LIST_MAX_BYTES) break;
     totalBytes += entryBytes;

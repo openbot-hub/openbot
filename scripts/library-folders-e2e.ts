@@ -1246,7 +1246,9 @@ try {
       JSON.stringify({ id, opened }),
     );
   }
-  await writeFile(join(movedFolder, savedAfterMove, "solo.txt"), "evil\n");
+  const tamperedSoloPath = join(movedFolder, savedAfterMove, "solo.txt");
+  await rm(tamperedSoloPath, { force: true });
+  await writeFile(tamperedSoloPath, "evil\n");
   const replaced = await openStored(savedAfterMove);
   pass("A file behind the link with other contents of the same size does not open", replaced === null);
 

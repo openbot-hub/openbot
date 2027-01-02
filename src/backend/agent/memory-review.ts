@@ -709,20 +709,22 @@ const AFFIRMATIVE_REPLY = /^(?:yes|yep|yeah|sure|ok|okay|sounds good|got it)[\p{
 
 function hasMeaningfulUserMessage(messages: readonly ConversationMessage[]): boolean {
   let assistantCount = 0;
-  let assistantQuestionIndex = -1;
-  for (let index = 0; index < messages.length; index += 1) {
-    const message = messages[index];
+  for (const message of messages) {
     if (!message) continue;
+    if (
+      message.author === "agent" ||
+      message.senderAgentId !== undefined ||
+      (message.author === "assistant" && (QUESTION_MARK.test(message.text) || (message.trace?.steps.length ?? 0) > 0))
+    )
+      return true;
     if (message.author === "assistant") {
       assistantCount += 1;
-      if (assistantQuestionIndex === -1 && QUESTION_MARK.test(message.text)) assistantQuestionIndex = index;
       continue;
     }
     if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") continue;
     if ((message.attachments?.length ?? 0) > 0) return true;
     const text = message.text.trim();
     if (text.length === 0) continue;
-    if (assistantQuestionIndex !== -1 && index > assistantQuestionIndex) return true;
     if (assistantCount > 0 && AFFIRMATIVE_REPLY.test(text)) return true;
     if (text.length > TRIVIAL_USER_MESSAGE_MAX_CHARACTERS || !TRIVIAL_USER_MESSAGE.test(text)) return true;
   }
