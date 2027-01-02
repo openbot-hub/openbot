@@ -541,6 +541,8 @@ export const messages = {
     "OpenBot'u çalıştıran bilgisayar {host} adresine bağlanamadı. O bilgisayardaki bir güvenlik duvarının, VPN'in, proxy'nin veya DNS filtresinin bu adresi engellemediğinden emin olun.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot bu sunucunun güvenlik sertifikasına güvenmiyor. OpenBot'u çalıştıran bilgisayarın bu sertifikaya güvendiğinden emin olun. Sertifikaya OpenBot başladıktan sonra güvendiyseniz, o bilgisayarda OpenBot'tan çıkın ve yeniden açın.",
+  "error.backend.mcpServerCertificateUnchecked":
+    "OpenBot bu sunucunun güvenlik sertifikasını denetleyemiyor, çünkü sertifikayı veren kurum belirli IP adresleriyle sınırlı. Ağınız bunun nedeni değildir. IP adresi yerine bir ad için verilmiş bir sertifika ya da bu sınırı olmayan bir kurumun sertifikasını kullanın. Bazı ajanlar, Pazaryeri, Uygulamalar bölümünde kayıtlı olduğunda bu sunucuyu yine de kullanabilir.",
   "error.backend.mcpLocalServerOff":
     "Bu bilgisayarda {address} adresinde yanıt veren bir sunucu yok. Sunucuyu başlatın veya onu çalıştıran uygulamada açın, ardından tekrar deneyin.",
   "error.backend.mcpServerBlocked":

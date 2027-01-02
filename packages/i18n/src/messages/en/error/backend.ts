@@ -569,6 +569,8 @@ export const messages = defineMessages("error.backend", {
     "The computer that runs OpenBot could not connect to {host}. Make sure that a firewall, a VPN, a proxy or a DNS filter on that computer does not block this address.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot does not trust the security certificate of this server. Make sure that the computer that runs OpenBot trusts it. If you trusted it after OpenBot started, quit OpenBot on that computer and open it again.",
+  "error.backend.mcpServerCertificateUnchecked":
+    "OpenBot cannot check the security certificate of this server, because the authority that issued it is limited to certain IP addresses. Your network is not the cause. Use a certificate for a name in place of the IP address, or one from an authority without this limit. Some agents can still use this server when it is saved in Marketplace, Apps.",
   "error.backend.mcpLocalServerOff":
     "No server answers at {address} on this computer. Start the server, or turn it on in the app that runs it, then try again.",
   "error.backend.mcpServerBlocked":

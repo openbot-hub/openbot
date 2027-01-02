@@ -12,3 +12,5 @@ export const CERTIFICATE_NAME_MISMATCH_CODES: ReadonlySet<string> = new Set([
   "ERR_TLS_CERT_ALTNAME_INVALID",
   "ERR_CERT_COMMON_NAME_INVALID",
 ]);
+
+export const UNSUPPORTED_NAME_CONSTRAINT_MESSAGE = "unsupported name constraint type";

@@ -601,10 +601,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       const outcome = yield* servers.inspect(config);
       if (outcome.error !== null && outcome.needs === null)
         return openBotToolFailure(
-          redactMcpSecrets(
-            servers.redact(sourceText("error.agent.mcpServerNotSaved", { error: outcome.error })),
-            config,
-          ),
+          redactMcpSecrets(servers.redact(sourceText(notSavedKey(outcome.error), { error: outcome.error })), config),
         );
       yield* save();
       return yield* report(servers, call, config, outcome, true);
@@ -629,6 +626,11 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
     }
   }
 });
+
+const notSavedKey = (error: string) =>
+  error === sourceText("error.backend.mcpServerCertificateUnchecked")
+    ? "error.agent.mcpServerNotSavedCertificate"
+    : "error.agent.mcpServerNotSaved";
 
 const findServer = (servers: AgentMcpServers, name: string) => {
   const config = servers.list().find((candidate) => candidate.name === name);

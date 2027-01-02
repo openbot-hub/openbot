@@ -286,6 +286,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "האפליקציה {name} לא מופעלת עבור הסוכן הזה. המשתמש יכול לבחור את הסוכנים שיכולים להשתמש בה בחנות, אפליקציות, {name}, סוכנים.",
   "error.agent.mcpServerNotSaved": "שרת ה-MCP לא הגיב, ולכן לא נשמר. {error}",
+  "error.agent.mcpServerNotSavedCertificate": "שרת ה-MCP לא נשמר. {error}",
   "error.agent.mcpServerKeysMove":
     "שרת ה-MCP {name} מחזיק מפתחות עבור השרת הנוכחי שלו. יש לבקש מהמשתמש לשנות את הכתובת, הפקודה, הארגומנטים או שיטת ההעברה שלו בחנות, אפליקציות, {name}.",
   "error.agent.mcpServerHeadersNeedHttp":

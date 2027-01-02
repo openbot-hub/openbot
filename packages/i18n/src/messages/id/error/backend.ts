@@ -576,6 +576,8 @@ export const messages = {
     "Komputer yang menjalankan OpenBot tidak dapat terhubung ke {host}. Pastikan firewall, VPN, proksi, atau filter DNS di komputer itu tidak memblokir alamat ini.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot tidak memercayai sertifikat keamanan server ini. Pastikan komputer yang menjalankan OpenBot memercayainya. Jika Anda baru memercayai sertifikat setelah OpenBot dimulai, tutup OpenBot di komputer itu dan buka kembali.",
+  "error.backend.mcpServerCertificateUnchecked":
+    "OpenBot tidak dapat memeriksa sertifikat keamanan server ini karena otoritas yang menerbitkannya dibatasi pada alamat IP tertentu. Penyebabnya bukan jaringan Anda. Gunakan sertifikat untuk nama, bukan alamat IP, atau sertifikat dari otoritas tanpa batasan ini. Beberapa agen tetap dapat menggunakan server ini jika server disimpan di Marketplace > Aplikasi.",
   "error.backend.mcpLocalServerOff":
     "Tidak ada server yang merespons di {address} pada komputer ini. Mulai server atau aktifkan di aplikasi yang menjalankannya, lalu coba lagi.",
   "error.backend.mcpServerBlocked":

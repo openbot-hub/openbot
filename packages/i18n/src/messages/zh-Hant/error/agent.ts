@@ -270,6 +270,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "應用 {name} 沒有為該助手開啟。使用者可以在「市場 > 應用 > {name} > 智慧體」中選擇可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 伺服器沒有響應，因此未儲存。{error}",
+  "error.agent.mcpServerNotSavedCertificate": "MCP 伺服器未儲存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 伺服器 {name} 儲存著其目前伺服器的金鑰。請讓使用者在「市場 > 應用 > {name}」中更改它的地址、命令、引數或傳輸方式。",
   "error.agent.mcpServerHeadersNeedHttp":

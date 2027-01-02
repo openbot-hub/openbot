@@ -569,6 +569,8 @@ export const messages = {
     "OpenBot を実行しているコンピューターが {host} に接続できませんでした。そのコンピューターのファイアウォール、VPN、プロキシ、DNS フィルターがこのアドレスをブロックしていないか確認してください。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot はこのサーバーのセキュリティ証明書を信頼していません。OpenBot を実行しているコンピューターがこの証明書を信頼していることを確認してください。OpenBot の起動後に信頼した場合は、そのコンピューターで OpenBot を終了してから、もう一度開いてください。",
+  "error.backend.mcpServerCertificateUnchecked":
+    "このサーバーのセキュリティ証明書を発行した認証局は特定の IP アドレスに制限されているため、OpenBot は証明書を確認できません。原因はお使いのネットワークではありません。IP アドレスではなく名前に対する証明書か、この制限のない認証局の証明書を使ってください。マーケットプレイス、アプリに保存されていれば、一部のエージェントはこのサーバーを使えます。",
   "error.backend.mcpLocalServerOff":
     "このコンピューターの {address} で応答するサーバーがありません。サーバーを起動するか、サーバーを実行するアプリでオンにしてから、もう一度お試しください。",
   "error.backend.mcpServerBlocked":

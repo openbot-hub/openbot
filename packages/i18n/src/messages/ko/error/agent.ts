@@ -304,6 +304,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "앱 {name}은(는) 이 에이전트에 켜져 있지 않아요. 사용자가 마켓플레이스, 앱, {name}, 에이전트에서 사용할 수 있는 에이전트를 선택할 수 있어요.",
   "error.agent.mcpServerNotSaved": "MCP 서버가 응답하지 않아 저장하지 않았어요. {error}",
+  "error.agent.mcpServerNotSavedCertificate": "MCP 서버를 저장하지 않았어요. {error}",
   "error.agent.mcpServerKeysMove":
     "MCP 서버 {name}에는 현재 서버용 키가 있어요. 사용자에게 마켓플레이스, 앱, {name}에서 주소, 명령, 인수 또는 전송 방식을 변경해 달라고 요청하세요.",
   "error.agent.mcpServerHeadersNeedHttp":

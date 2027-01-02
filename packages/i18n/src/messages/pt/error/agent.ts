@@ -309,6 +309,7 @@ export const messages = {
     "O usuário não permitiu esta chamada da ferramenta MCP. A ferramenta não foi executada.",
   "error.agent.mcpServerNotForAgent":
     "O app {name} não está ativado para este agente. O usuário pode escolher os agentes que podem usá-lo em Loja, Apps, {name}, Agentes.",
+  "error.agent.mcpServerNotSavedCertificate": "O servidor MCP não foi salvo. {error}",
   "error.agent.screenCaptureWindowMissing":
     "Essa janela não está aberta agora. Chame list_capture_sources para obter os ids atuais das janelas.",
   "error.agent.screenCaptureDisplayMissing":

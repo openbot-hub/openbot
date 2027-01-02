@@ -77,7 +77,7 @@ import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
 import { compactExternalTool } from "./mcp-result-pages";
 import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
-import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
+import { UNSUPPORTED_NAME_CONSTRAINT_MESSAGE, UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
 
 const logger = createOpenBotLogger("mcp-probe");
 
@@ -1776,6 +1776,8 @@ function describeConnectionFailure(error: unknown, url: string): string | null {
     if (code === "EACCES" || code === "EPERM") return sourceText("error.backend.mcpServerBlocked");
     if (code !== null && UNTRUSTED_CERTIFICATE_CODES.has(code))
       return sourceText("error.backend.mcpServerCertificateUntrusted");
+    if (current.message === UNSUPPORTED_NAME_CONSTRAINT_MESSAGE)
+      return sourceText("error.backend.mcpServerCertificateUnchecked");
     if (isProtocolMismatch(current, code)) return sourceText("error.backend.mcpServerIncompatible");
   }
   return null;

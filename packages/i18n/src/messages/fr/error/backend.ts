@@ -570,6 +570,8 @@ export const messages = {
     "L’ordinateur qui exécute OpenBot n’a pas pu se connecter à {host}. Vérifiez qu’un pare-feu, un VPN, un proxy ou un filtre DNS de cet ordinateur ne bloque pas cette adresse.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot ne fait pas confiance au certificat de sécurité de ce serveur. Vérifiez que l’ordinateur qui exécute OpenBot lui fait confiance. Si vous l’avez approuvé après le démarrage d’OpenBot, quittez OpenBot sur cet ordinateur et rouvrez-le.",
+  "error.backend.mcpServerCertificateUnchecked":
+    "OpenBot ne peut pas vérifier le certificat de sécurité de ce serveur, car l’autorité qui l’a émis est limitée à certaines adresses IP. Votre réseau n’en est pas la cause. Utilisez un certificat pour un nom à la place de l’adresse IP, ou un certificat d’une autorité sans cette limite. Certains agents peuvent quand même utiliser ce serveur lorsqu’il est enregistré dans Marketplace, Apps.",
   "error.backend.mcpLocalServerOff":
     "Aucun serveur ne répond à {address} sur cet ordinateur. Démarrez le serveur ou activez-le dans l’app qui l’exécute, puis réessayez.",
   "error.backend.mcpServerBlocked":

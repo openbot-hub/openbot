@@ -314,6 +314,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "Aplikasi {name} tidak aktif untuk agen ini. Pengguna dapat memilih agen yang dapat menggunakannya di Marketplace > Aplikasi > {name} > Agen.",
   "error.agent.mcpServerNotSaved": "Server MCP tidak merespons sehingga tidak disimpan. {error}",
+  "error.agent.mcpServerNotSavedCertificate": "Server MCP tidak disimpan. {error}",
   "error.agent.mcpServerKeysMove":
     "Server MCP {name} menyimpan kunci untuk servernya saat ini. Minta pengguna mengubah alamat, perintah, argumen, atau metode koneksinya di Marketplace > Aplikasi > {name}.",
   "error.agent.mcpServerHeadersNeedHttp":

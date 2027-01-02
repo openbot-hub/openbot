@@ -483,6 +483,8 @@ export const messages = {
     "執行 OpenBot 的電腦無法連線到 {host}。請確認該電腦上的防火牆、VPN、代理或 DNS 過濾器沒有阻止此地址。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任該伺服器的安全證書。請確認執行 OpenBot 的電腦信任此證書。如果你是在 OpenBot 啟動後才信任它的，請在那台電腦上退出 OpenBot，然後重新開啟。",
+  "error.backend.mcpServerCertificateUnchecked":
+    "OpenBot 無法檢查此伺服器的安全證書，因為簽發證書的機構僅限於特定的 IP 地址。這與你的網路無關。請使用針對名稱而不是 IP 地址的證書，或使用沒有此限制的機構簽發的證書。此伺服器儲存在 市場、應用 中時，部分智慧體仍然可以使用它。",
   "error.backend.mcpLocalServerOff":
     "這台電腦上 {address} 沒有伺服器響應。請啟動該伺服器，或在執行它的應用中將其開啟，然後重試。",
   "error.backend.mcpServerBlocked": "這台電腦阻止了與該伺服器的連線。請檢查你的防火牆或安全軟體，然後重試。",

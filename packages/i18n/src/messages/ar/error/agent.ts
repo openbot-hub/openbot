@@ -287,6 +287,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "التطبيق {name} غير مفعّل لهذا الوكيل. يمكن للمستخدم اختيار الوكلاء الذين يمكنهم استخدامه في المتجر، التطبيقات، {name}، الوكلاء.",
   "error.agent.mcpServerNotSaved": "لم يستجب خادم MCP، لذا لم يُحفظ. {error}",
+  "error.agent.mcpServerNotSavedCertificate": "لم يُحفظ خادم MCP. {error}",
   "error.agent.mcpServerKeysMove":
     "يحتفظ خادم MCP {name} بمفاتيح لخادمه الحالي. اطلب من المستخدم تغيير عنوانه أو أمره أو وسائطه أو طريقة نقله في المتجر، التطبيقات، {name}.",
   "error.agent.mcpServerHeadersNeedHttp":

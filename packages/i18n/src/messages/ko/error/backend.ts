@@ -534,6 +534,8 @@ export const messages = {
     "OpenBot을 실행하는 컴퓨터가 {host}에 연결할 수 없었어요. 그 컴퓨터의 방화벽, VPN, 프록시, DNS 필터가 이 주소를 차단하지 않는지 확인하세요.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot이 이 서버의 보안 인증서를 신뢰하지 않아요. OpenBot을 실행하는 컴퓨터가 이 인증서를 신뢰하는지 확인하세요. OpenBot을 시작한 후에 신뢰하도록 설정했다면, 그 컴퓨터에서 OpenBot을 종료하고 다시 여세요.",
+  "error.backend.mcpServerCertificateUnchecked":
+    "이 서버의 보안 인증서를 발급한 기관이 특정 IP 주소로 제한되어 있어서 OpenBot이 인증서를 확인할 수 없어요. 네트워크 문제가 아니에요. IP 주소 대신 이름에 대한 인증서를 사용하거나, 이 제한이 없는 기관의 인증서를 사용하세요. 마켓플레이스, 앱에 저장되어 있으면 일부 에이전트는 이 서버를 계속 사용할 수 있어요.",
   "error.backend.mcpLocalServerOff":
     "이 컴퓨터의 {address}에서 응답하는 서버가 없어요. 서버를 시작하거나 서버를 실행하는 앱에서 켠 후 다시 시도해 주세요.",
   "error.backend.mcpServerBlocked":
