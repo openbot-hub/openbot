@@ -561,12 +561,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "Versie {version} is geïnstalleerd.",
   "connector.onePassword.stepCliMissing":
     "OpenBot downloadt hem van 1Password naar een eigen map. Er is geen beheerderswachtwoord nodig.",
+  "connector.onePassword.stepCliPackage":
+    "Installeer hem op Linux via 1Password en kom dan terug naar deze pagina. 1Password accepteert de kopie die OpenBot downloadt niet.",
   "connector.onePassword.stepCliManual":
     "OpenBot kan hem niet op deze computer installeren. Installeer hem via 1Password en kom dan terug naar deze pagina.",
   "connector.onePassword.installCli": "Installeren",
   "connector.onePassword.stepAppTitle": "Zet de CLI-integratie aan",
   "connector.onePassword.stepAppDescription":
     "Open in de 1Password-app Instellingen > Ontwikkelaar en zet “Integreren met 1Password CLI” aan.",
+  "connector.onePassword.stepAppRejected":
+    "1Password accepteert deze kopie van de CLI niet. Installeer de CLI via 1Password en controleer het daarna opnieuw. Je kunt hieronder ook op “Gebruik token” klikken.",
+  "connector.onePassword.stepAppNoAccount":
+    "De 1Password CLI vindt geen account. Log in bij de 1Password-app, open daarna Instellingen > Ontwikkelaar en zet “Integreren met 1Password CLI” aan.",
+  "connector.onePassword.stepAppFailed":
+    "De 1Password CLI kreeg geen antwoord. Open in de 1Password-app Instellingen > Ontwikkelaar en controleer of “Integreren met 1Password CLI” aanstaat. Start 1Password opnieuw en controleer het daarna opnieuw.",
   "connector.onePassword.stepAppReady": "De 1Password-app laat de CLI de gedeelde kluis maken.",
   "connector.onePassword.openApp": "Open 1Password",
   "connector.onePassword.openAppFailed": "OpenBot kan 1Password niet openen.",

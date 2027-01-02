@@ -573,12 +573,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "La versión {version} está instalada.",
   "connector.onePassword.stepCliMissing":
     "OpenBot la descarga desde 1Password a su propia carpeta. No necesita contraseña de administrador.",
+  "connector.onePassword.stepCliPackage":
+    "En Linux, instálala desde 1Password y vuelve a esta página. 1Password no acepta la copia que descarga OpenBot.",
   "connector.onePassword.stepCliManual":
     "OpenBot no puede instalarla en este equipo. Instálala desde 1Password y vuelve a esta página.",
   "connector.onePassword.installCli": "Instalar",
   "connector.onePassword.stepAppTitle": "Activar la integración con la CLI",
   "connector.onePassword.stepAppDescription":
     "En la aplicación de 1Password, abre Ajustes > Desarrollador y activa «Integrar con la CLI de 1Password».",
+  "connector.onePassword.stepAppRejected":
+    "1Password no acepta esta copia de la CLI. Instala la CLI desde 1Password y vuelve a comprobarlo. También puedes hacer clic en «Usar token» más abajo.",
+  "connector.onePassword.stepAppNoAccount":
+    "La CLI de 1Password no encuentra ninguna cuenta. Inicia sesión en la aplicación de 1Password, abre Ajustes > Desarrollador y activa «Integrar con la CLI de 1Password».",
+  "connector.onePassword.stepAppFailed":
+    "La CLI de 1Password no obtuvo respuesta. En la aplicación de 1Password, abre Ajustes > Desarrollador y asegúrate de que «Integrar con la CLI de 1Password» esté activado. Reinicia 1Password y vuelve a comprobarlo.",
   "connector.onePassword.stepAppReady": "La aplicación de 1Password permite que la CLI cree la bóveda compartida.",
   "connector.onePassword.openApp": "Abrir 1Password",
   "connector.onePassword.openAppFailed": "OpenBot no pudo abrir 1Password.",

@@ -87,7 +87,13 @@ export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
     props: {
       status: {
         ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
-        setup: { cli: "ready", cliVersion: "2.39.0", canInstall: true, appIntegration: true },
+        setup: {
+          ...DISCONNECTED_ONEPASSWORD_CONNECTOR.setup,
+          cli: "ready",
+          cliVersion: "2.39.0",
+          canInstall: true,
+          appIntegration: true,
+        },
       },
       busy: false,
       onWatchSetup: fn(() => () => undefined),

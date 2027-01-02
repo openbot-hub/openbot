@@ -508,11 +508,19 @@ export const messages = {
   "connector.onePassword.stepCliInstalling": "正在从 1Password 下载其命令行工具",
   "connector.onePassword.stepCliReady": "已安装 {version} 版。",
   "connector.onePassword.stepCliMissing": "OpenBot 会从 1Password 将其下载到自己的文件夹中，无需管理员密码。",
+  "connector.onePassword.stepCliPackage":
+    "在 Linux 上，请从 1Password 安装，然后回到此页面。1Password 不接受 OpenBot 下载的副本。",
   "connector.onePassword.stepCliManual": "OpenBot 无法在这台电脑上安装它。请从 1Password 安装，然后回到此页面。",
   "connector.onePassword.installCli": "安装",
   "connector.onePassword.stepAppTitle": "启用 CLI 集成",
   "connector.onePassword.stepAppDescription":
     "在 1Password 应用中，打开“设置”>“开发者”，并开启“与 1Password CLI 集成”。",
+  "connector.onePassword.stepAppRejected":
+    "1Password 不接受此 CLI 副本。请从 1Password 安装 CLI，然后重新检查。你也可以点击下方的“使用令牌”。",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI 未找到账户。请登录 1Password 应用，然后打开“设置”>“开发者”，并开启“与 1Password CLI 集成”。",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI 未收到响应。在 1Password 应用中，打开“设置”>“开发者”，确认已开启“与 1Password CLI 集成”。重启 1Password，然后重新检查。",
   "connector.onePassword.stepAppReady": "1Password 应用允许 CLI 创建共享保管库。",
   "connector.onePassword.openApp": "前往 1Password",
   "connector.onePassword.openAppFailed": "OpenBot 未能打开 1Password。",

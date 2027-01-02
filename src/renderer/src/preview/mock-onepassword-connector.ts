@@ -9,7 +9,14 @@ import { createMockStatus } from "./mock-support";
 const MOCK_INSTALL_MS = 1_500;
 const MOCK_CONNECT_MS = 1_500;
 
-const READY: OnePasswordSetup = { cli: "ready", cliVersion: "2.39.0", canInstall: true, appIntegration: true };
+const READY: OnePasswordSetup = {
+  cli: "ready",
+  cliVersion: "2.39.0",
+  canInstall: true,
+  appAcceptsInstall: true,
+  appIntegration: true,
+  appIssue: null,
+};
 
 const CONNECTED: OnePasswordConnectorStatus = {
   ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
@@ -22,9 +29,11 @@ const CONNECTED: OnePasswordConnectorStatus = {
 export function createMockOnePasswordConnector(): OnePasswordConnectorDesktopApi {
   const status = createMockStatus<OnePasswordConnectorStatus>({
     ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
-    setup: { cli: "missing", cliVersion: null, canInstall: true, appIntegration: null },
+    setup: { ...READY, cli: "missing", cliVersion: null, appIntegration: null },
   });
   let appOpened = false;
+  const appCheck = () =>
+    ({ appIntegration: appOpened, appIssue: appOpened ? null : "no-account" }) satisfies Partial<OnePasswordSetup>;
   let attempt = 0;
   const disconnected = (): OnePasswordConnectorStatus => ({
     ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
@@ -34,12 +43,12 @@ export function createMockOnePasswordConnector(): OnePasswordConnectorDesktopApi
     status: async () => status.get(),
     checkSetup: async () => {
       if (status.get().setup.cli !== "ready") return status.get();
-      return status.set({ ...status.get(), setup: { ...status.get().setup, appIntegration: appOpened } });
+      return status.set({ ...status.get(), setup: { ...status.get().setup, ...appCheck() } });
     },
     installCli: async () => {
       status.set({ ...status.get(), error: null, setup: { ...status.get().setup, cli: "installing" } });
       await new Promise<void>((resolve) => setTimeout(resolve, MOCK_INSTALL_MS));
-      return status.set({ ...status.get(), setup: { ...READY, appIntegration: appOpened } });
+      return status.set({ ...status.get(), setup: { ...READY, ...appCheck() } });
     },
     openApp: async () => {
       appOpened = true;

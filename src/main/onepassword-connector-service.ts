@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import {
   DISCONNECTED_ONEPASSWORD_CONNECTOR,
   type OnePasswordAccount,
+  type OnePasswordAppIssue,
   type OnePasswordConnectInput,
   type OnePasswordConnectorStatus,
   type OnePasswordSetup,
@@ -41,6 +42,8 @@ const CLI_TIMEOUT_MS = 2 * 60_000;
 const SETUP_CHECK_TIMEOUT_MS = 15_000;
 const ONEPASSWORD_DOWNLOAD_URL = "https://1password.com/downloads/";
 const APP_UNREACHABLE = /cannot connect to 1Password app/i;
+const APP_CONNECTION_RESET = /connecting to desktop app: .*connection reset/i;
+const SET_GROUP_ID = 0o2000;
 const ITEM_GONE = /(item|vault) couldn't be found|resource not found|item is not in an active state/i;
 const APP_UNREACHABLE_RETRIES = 3;
 const APP_UNREACHABLE_FIRST_WAIT = "250 millis";
@@ -97,6 +100,12 @@ interface LoginIndex {
   vaultNames: string[];
   logins: IndexedLogin[];
   otherItems: IndexedLogin[];
+}
+
+interface AppCheck {
+  issue: OnePasswordAppIssue | null;
+  detail?: string;
+  tryNext?: boolean;
 }
 
 type SkipReason = SkippedVaultLogin["reason"];
@@ -210,6 +219,14 @@ const findCliExecutables = Effect.fn("OnePasswordConnector.findCli")(function* (
   return managed ? [...found, managed] : found;
 });
 
+const lacksAppGroup = Effect.fn("OnePasswordConnector.lacksAppGroup")(function* (executable: string) {
+  if (process.platform !== "linux") return false;
+  return yield* onePasswordCall(() => stat(executable)).pipe(
+    Effect.map(({ mode }) => (mode & SET_GROUP_ID) === 0),
+    Effect.orElseSucceed(() => false),
+  );
+});
+
 const CLI_IDENTITY_VARIABLES = new Set(["OP_SERVICE_ACCOUNT_TOKEN", "OP_CONNECT_TOKEN", "OP_CONNECT_HOST"]);
 
 async function runOnePasswordCli(executable: string, args: string[], signal: AbortSignal): Promise<string> {
@@ -315,7 +332,11 @@ export class OnePasswordConnectorService implements PasswordVault {
       ? (signal) => installOnePasswordCli({ directory: install.directory, target: install.target, signal })
       : null;
     this.#openExternal = options.openExternal;
-    this.#setup = { ...DISCONNECTED_ONEPASSWORD_CONNECTOR.setup, canInstall: this.#installCli !== null };
+    this.#setup = {
+      ...DISCONNECTED_ONEPASSWORD_CONNECTOR.setup,
+      canInstall: this.#installCli !== null,
+      appAcceptsInstall: !install?.target.startsWith("linux"),
+    };
     this.#createClient = options.createClient ?? ((token) => createSdkClient(token, options.appVersion));
     this.#now = options.now ?? Date.now;
   }
@@ -645,35 +666,52 @@ export class OnePasswordConnectorService implements PasswordVault {
   readonly #check = Effect.fn("OnePasswordConnector.check")(function* (
     this: OnePasswordConnectorService,
   ): Effect.fn.Return<void> {
-    let found: { path: string; version: string } | null = null;
+    let found: ({ path: string; version: string } & AppCheck) | null = null;
     for (const path of yield* this.#findCli()) {
       const version = yield* this.#run(path, ["--version"], { timeoutMs: SETUP_CHECK_TIMEOUT_MS }).pipe(
         Effect.map((output) => output.trim()),
         Effect.orElseSucceed(() => null),
       );
-      if (version && cliVersionSupported(version)) {
-        found = { path, version };
-        break;
-      }
+      if (!version || !cliVersionSupported(version)) continue;
+      const app = yield* this.#checkApp(path);
+      if (!found || app.issue === null) found = { path, version, ...app };
+      if (!app.tryNext) break;
     }
     this.#cliPath = found?.path ?? null;
-    const appIntegration = found
-      ? yield* this.#run(found.path, ["account", "list", "--format", "json"], {
-          timeoutMs: SETUP_CHECK_TIMEOUT_MS,
-        }).pipe(
-          Effect.flatMap(cliJson(accountListSchema)),
-          Effect.map((accounts) => accounts.length > 0),
-          Effect.orElseSucceed(() => false),
-        )
-      : null;
+    const appIssue = found?.issue ?? null;
+    if (found && appIssue && appIssue !== this.#setup.appIssue)
+      logger.warn("The 1Password app integration check did not pass", {
+        issue: appIssue,
+        cliVersion: found.version,
+        detail: found.detail,
+      });
     this.#setup = {
+      ...this.#setup,
       cli: found ? "ready" : "missing",
       cliVersion: found?.version ?? null,
-      canInstall: this.#installCli !== null,
-      appIntegration,
+      appIntegration: found ? appIssue === null : null,
+      appIssue,
     };
     this.#emitStatus();
   });
+
+  #checkApp(path: string): Effect.Effect<AppCheck> {
+    return this.#run(path, ["account", "list", "--format", "json"], { timeoutMs: SETUP_CHECK_TIMEOUT_MS }).pipe(
+      Effect.flatMap(cliJson(accountListSchema)),
+      Effect.map(
+        (accounts): AppCheck => (accounts.length > 0 ? { issue: null } : { issue: "no-account", tryNext: true }),
+      ),
+      Effect.catch(({ cause }) =>
+        Effect.gen(function* () {
+          if (cause instanceof OnePasswordAppUnreachableError) return { issue: "unreachable" } satisfies AppCheck;
+          const detail = redactText(cause instanceof Error ? cause.message : String(cause));
+          const tryNext = !(cause instanceof Error && cause.name === "AbortError");
+          const rejected = APP_CONNECTION_RESET.test(detail) && (yield* lacksAppGroup(path));
+          return { issue: rejected ? "rejected" : "failed", detail, tryNext } satisfies AppCheck;
+        }),
+      ),
+    );
+  }
 
   #run(
     executable: string,

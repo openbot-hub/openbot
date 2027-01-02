@@ -129,7 +129,10 @@ account, or takes a pasted service account token. Before Connect, the page shows
 that `checkSetup()` reads: a CLI of 2.18 or later (the user's own on `PATH`, else the copy that
 `src/main/onepassword-cli-installer.ts` downloads, with a SHA-256 pinned per target, into
 `<userData>/provider-state/1password-cli`), the 1Password app's CLI integration (`op account list`
-answers at least one account), and Connect. The service keeps only the token in
+answers at least one account), and Connect. `setup.appIssue` says why the second step did not pass. With more
+than one supported CLI, the service uses the first one that the app answers. On Linux the app accepts only a
+CLI that runs with the group `onepassword-cli`, which 1Password's packages set and the downloaded copy does
+not have, so the page tells the user to install the package or use a token. The service keeps only the token in
 `openbot-onepassword-connector-v1.json`, encrypted with `safeStorage`. It reads the vault with
 `@1password/sdk` and implements `PasswordVault` (`src/backend/password-vault.ts`). The developer
 instructions tell agents about the vault only while `PasswordVault.connected()` is true, read at

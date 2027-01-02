@@ -615,12 +615,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "{version} versiyasi oʻrnatilgan.",
   "connector.onePassword.stepCliMissing":
     "OpenBot uni 1Password dan oʻz jildiga yuklab oladi. Administrator paroli talab qilinmaydi.",
+  "connector.onePassword.stepCliPackage":
+    "Linuxda uni 1Password dan oʻrnating, soʻng bu sahifaga qayting. 1Password OpenBot yuklab oladigan nusxani qabul qilmaydi.",
   "connector.onePassword.stepCliManual":
     "OpenBot uni bu kompyuterga oʻrnata olmaydi. Uni 1Password dan oʻrnating, soʻng bu sahifaga qayting.",
   "connector.onePassword.installCli": "Oʻrnatish",
   "connector.onePassword.stepAppTitle": "CLI integratsiyasini yoqish",
   "connector.onePassword.stepAppDescription":
     "1Password ilovasida Settings > Developer boʻlimini oching va “Integrate with 1Password CLI” ni yoqing.",
+  "connector.onePassword.stepAppRejected":
+    "1Password CLI ning bu nusxasini qabul qilmaydi. CLI ni 1Password dan oʻrnating, soʻng qayta tekshiring. Pastdagi “Tokendan foydalanish” tugmasini ham bosishingiz mumkin.",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI hisob topmadi. 1Password ilovasiga kiring, soʻng Settings > Developer boʻlimini oching va “Integrate with 1Password CLI” ni yoqing.",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI javob olmadi. 1Password ilovasida Settings > Developer boʻlimini oching va “Integrate with 1Password CLI” yoqilganini tekshiring. 1Password ni qayta ishga tushiring, soʻng qayta tekshiring.",
   "connector.onePassword.stepAppReady": "1Password ilovasi CLI ga umumiy omborni yaratishga ruxsat beradi.",
   "connector.onePassword.openApp": "1Password ni ochish",
   "connector.onePassword.openAppFailed": "OpenBot 1Password ni ocha olmadi.",

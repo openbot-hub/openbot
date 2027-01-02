@@ -1,4 +1,5 @@
-import type { OnePasswordConnectorStatus, OnePasswordSetup } from "@openbot/contracts/ipc";
+import type { OnePasswordAppIssue, OnePasswordConnectorStatus, OnePasswordSetup } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
   CircleCheck,
@@ -56,6 +57,13 @@ export const ONEPASSWORD_STATUS = {
   connected: { status: "connected", label: "connector.onePassword.statusConnected" },
 } as const satisfies Record<OnePasswordConnectorStatus["state"], VaultStatus>;
 
+const APP_ISSUE_TEXT = {
+  unreachable: "error.connector.onePasswordAppUnreachable",
+  rejected: "connector.onePassword.stepAppRejected",
+  "no-account": "connector.onePassword.stepAppNoAccount",
+  failed: "connector.onePassword.stepAppFailed",
+} as const satisfies Record<OnePasswordAppIssue, AppTextKey>;
+
 type StepState = "done" | "current" | "waiting";
 
 function setupSteps(setup: OnePasswordSetup): { cli: StepState; app: StepState; vault: StepState } {
@@ -73,6 +81,11 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
   const [tokenOpen, setTokenOpen] = createSignal(false);
   const header = () => vaultHeader(props.statusError, ONEPASSWORD_STATUS[props.status.state]);
   const steps = () => setupSteps(props.status.setup);
+  const appStepText = () => {
+    if (steps().app === "done") return t("connector.onePassword.stepAppReady");
+    const issue = props.status.setup.appIssue;
+    return t(issue ? APP_ISSUE_TEXT[issue] : "connector.onePassword.stepAppDescription");
+  };
   const failure = () => vaultFailure(t("connector.onePassword.actionFailed"), props.statusError, props.status.error);
   onSettled(() => props.onWatchSetup());
   const connectVariant = () =>
@@ -154,7 +167,11 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
                       : props.status.setup.cli === "ready"
                         ? t("connector.onePassword.stepCliReady", { version: props.status.setup.cliVersion ?? "" })
                         : props.status.setup.canInstall
-                          ? t("connector.onePassword.stepCliMissing")
+                          ? t(
+                              props.status.setup.appAcceptsInstall
+                                ? "connector.onePassword.stepCliMissing"
+                                : "connector.onePassword.stepCliPackage",
+                            )
                           : t("connector.onePassword.stepCliManual")
                 }
               >
@@ -174,11 +191,7 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
               <SetupStep
                 state={steps().app}
                 title={t("connector.onePassword.stepAppTitle")}
-                description={
-                  steps().app === "done"
-                    ? t("connector.onePassword.stepAppReady")
-                    : t("connector.onePassword.stepAppDescription")
-                }
+                description={appStepText()}
               >
                 <Show when={steps().app === "current"}>
                   <Button type="button" size="sm" variant="outline" onClick={props.onCheckSetup}>

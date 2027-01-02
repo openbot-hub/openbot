@@ -597,12 +597,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "Версия {version} установлена.",
   "connector.onePassword.stepCliMissing":
     "OpenBot загрузит его с сайта 1Password в собственную папку. Пароль администратора не нужен.",
+  "connector.onePassword.stepCliPackage":
+    "В Linux установите его из 1Password и вернитесь на эту страницу. 1Password не принимает копию, которую загружает OpenBot.",
   "connector.onePassword.stepCliManual":
     "OpenBot не может установить его на этом компьютере. Установите его из 1Password и вернитесь на эту страницу.",
   "connector.onePassword.installCli": "Установить",
   "connector.onePassword.stepAppTitle": "Включение интеграции с CLI",
   "connector.onePassword.stepAppDescription":
     "В приложении 1Password откройте «Настройки» > «Разработчик» и включите «Интеграция с 1Password CLI».",
+  "connector.onePassword.stepAppRejected":
+    "1Password не принимает эту копию CLI. Установите CLI из 1Password и проверьте ещё раз. Также можно нажать «Использовать токен» ниже.",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI не находит учётную запись. Войдите в приложение 1Password, затем откройте «Настройки» > «Разработчик» и включите «Интеграция с 1Password CLI».",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI не получил ответа. В приложении 1Password откройте «Настройки» > «Разработчик» и убедитесь, что «Интеграция с 1Password CLI» включена. Перезапустите 1Password и проверьте ещё раз.",
   "connector.onePassword.stepAppReady": "Приложение 1Password даёт CLI возможность создать общее хранилище.",
   "connector.onePassword.openApp": "Запустить 1Password",
   "connector.onePassword.openAppFailed": "OpenBot не смог открыть 1Password.",
