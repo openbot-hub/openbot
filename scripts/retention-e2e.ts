@@ -21,7 +21,7 @@ import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-stor
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { FILE_USE_START, fileUsePage, marksForRecheck } from "../src/backend/retention/file-uses";
+import { FILE_USE_START, fileUsePage, recheckFileUses } from "../src/backend/retention/file-uses";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import type { E2eStep } from "./e2e-report";
@@ -771,11 +771,15 @@ try {
     return { messages: LARGE_CHAT, seconds: Math.round(seconds * 10) / 10, longestPauseMs: Math.round(longest) };
   });
 
-  await step("Recheck sees file references added in place to existing workflow steps", async () => {
+  await step("Recheck keeps files used by a workflow step updated after the first pass", async () => {
+    const agent = await newAgent("StepRecheck");
+    const { threadId } = agent;
+    const keptByStep = await send(agent.id, threadId, "STEP-RECHECK-KEPT", 60, "step-kept.txt");
+    const unusedOld = await send(agent.id, threadId, "STEP-RECHECK-GONE", 60, "step-gone.txt");
     const workflows = new WorkflowStore({ database: app.database, nextDueAt: () => null });
     const workflow = workflows.create({ title: "Recheck workflow" });
     const runs = new WorkflowRunStore({ database: app.database });
-    const at = new Date();
+    const earlier = new Date(ago(1));
     const started = runs.startRun(
       {
         workflowId: workflow.summary.id,
@@ -788,7 +792,7 @@ try {
         graph: { nodes: [], edges: [], strokes: [] },
         payload: null,
       },
-      at,
+      earlier,
     ).run;
     const stepRow = runs.addStep(
       {
@@ -800,17 +804,93 @@ try {
         agentId: null,
         status: "running",
         input: "",
+        settings: {},
       },
-      at,
+      earlier,
     );
+    const settingsStep = runs.addStep(
+      {
+        workflowId: workflow.summary.id,
+        runId: started.id,
+        nodeId: "settings-node",
+        kind: "image",
+        requestId: randomUUID(),
+        agentId: null,
+        status: "running",
+        input: "",
+        settings: {},
+      },
+      earlier,
+    );
+    policy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: true };
+    const originalDeleteStoredFiles = app.mailbox.deleteStoredFiles;
+    let settledAfterFirstPass = false;
+    app.mailbox.deleteStoredFiles = Effect.fn("deleteStoredFilesAfterStepSettle")(function* (ids, filter) {
+      if (!settledAfterFirstPass) {
+        settledAfterFirstPass = true;
+        runs.settleStep(stepRow.id, { status: "done", output: keptByStep.file.id }, new Date());
+      }
+      return yield* originalDeleteStoredFiles(ids, filter);
+    });
+    try {
+      await run();
+    } finally {
+      app.mailbox.deleteStoredFiles = originalDeleteStoredFiles;
+    }
+    assert.equal(settledAfterFirstPass, true);
+    assert.ok(stored(keptByStep.file.id) && existsSync(keptByStep.path), "Step updated after first pass keeps file.");
+    assert.equal(stored(unusedOld.file.id) || existsSync(unusedOld.path), false, "Unused old file is deleted.");
+
+    const keptClockBack = await send(agent.id, threadId, "STEP-RECHECK-CLOCK-BACK", 60, "step-clock-back.txt");
+    const clockBackStep = runs.addStep(
+      {
+        workflowId: workflow.summary.id,
+        runId: started.id,
+        nodeId: "clock-back-node",
+        kind: "image",
+        requestId: randomUUID(),
+        agentId: null,
+        status: "running",
+        input: "",
+      },
+      earlier,
+    );
+    let settledClockBack = false;
+    const realDateNow = Date.now;
+    app.mailbox.deleteStoredFiles = Effect.fn("deleteStoredFilesClockBack")(function* (ids, filter) {
+      if (!settledClockBack) {
+        settledClockBack = true;
+        const backNow = realDateNow() - 10 * 60_000;
+        Date.now = () => backNow;
+        runs.settleStep(clockBackStep.id, { status: "done", output: keptClockBack.file.id }, new Date(backNow));
+      }
+      try {
+        return yield* originalDeleteStoredFiles(ids, filter);
+      } finally {
+        Date.now = realDateNow;
+      }
+    });
+    try {
+      await run();
+    } finally {
+      Date.now = realDateNow;
+      app.mailbox.deleteStoredFiles = originalDeleteStoredFiles;
+    }
+    assert.equal(settledClockBack, true);
+    assert.ok(
+      stored(keptClockBack.file.id) && existsSync(keptClockBack.path),
+      "Step updated after clock moves back keeps file.",
+    );
+
+    const beforeSettings = new Date().toISOString();
     const firstPass = fileUsePage(app.database.connection, FILE_USE_START, Infinity);
-    const referencedFileId = randomUUID();
-    runs.settleStep(stepRow.id, { status: "done", output: referencedFileId }, new Date());
-    const rechecked = fileUsePage(app.database.connection, marksForRecheck(firstPass.marks), Infinity);
+    const settingsFileId = randomUUID();
+    runs.recordUsedSettings(settingsStep.id, { reference: settingsFileId }, new Date());
+    const rechecked = recheckFileUses(app.database.connection, firstPass.marks, beforeSettings);
     assert.equal(
-      rechecked.uses.some((use) => use.kind === "workflow" && use.fileId === referencedFileId && use.result),
+      rechecked.some((use) => use.kind === "workflow" && use.fileId === settingsFileId),
       true,
-      "marksForRecheck must rescan workflow_steps after in-place output updates.",
+      "recordUsedSettings updates updated_at so recheckFileUses sees it.",
     );
     healthy();
   });

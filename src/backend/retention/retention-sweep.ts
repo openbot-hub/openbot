@@ -17,7 +17,7 @@ import {
   type FileUsePage,
   fileUsePage,
   isFileId,
-  marksForRecheck,
+  recheckFileUses,
 } from "./file-uses";
 import { RetentionProgress } from "./retention-progress";
 import {
@@ -40,6 +40,7 @@ const FILE_BATCH = 50;
 const SWEEP_REST = 4;
 const PREVIEW_REST = 1;
 const SHORTEST_REST = Duration.millis(5);
+const CLOCK_SKEW_MS = 1_000;
 
 export class RetentionFailed extends Schema.TaggedError<RetentionFailed>()("RetentionFailed", {
   cause: Schema.Defect(),
@@ -427,15 +428,21 @@ export class RetentionSweep {
     active: () => boolean,
   ): Effect.fn.Return<void, { readonly cause: unknown }> {
     if (this.#progress.files().size === 0) return;
+    const startedWallMs = Date.now();
+    const startedMonoMs = performance.now();
     const { used, marks } = yield* this.#fileUse(NOTHING_EXPIRES, SWEEP_REST);
-    const recheck = marksForRecheck(marks);
     const unused = (ids: readonly string[]): string[] => {
       if (!active()) return [];
       const saved = this.#ports.savedFiles();
       const inMessages = this.#mailbox.messageFileIds();
-      const since = new Set(
-        fileUsePage(this.#database.connection, recheck, Number.POSITIVE_INFINITY).uses.map((use) => use.fileId),
-      );
+      const nowWallMs = Date.now();
+      const elapsedMonoMs = Math.max(0, performance.now() - startedMonoMs);
+      const clockBackMs = startedWallMs + elapsedMonoMs - nowWallMs;
+      const updatedSince =
+        nowWallMs < startedWallMs || clockBackMs > CLOCK_SKEW_MS
+          ? null
+          : new Date(Math.min(startedWallMs, Math.floor(nowWallMs - elapsedMonoMs)) - CLOCK_SKEW_MS).toISOString();
+      const since = new Set(recheckFileUses(this.#database.connection, marks, updatedSince).map((use) => use.fileId));
       return ids.filter((id) => !used.has(id) && !saved.has(id) && !inMessages.has(id) && !since.has(id));
     };
     let removed = 0;
