@@ -20,6 +20,7 @@ import { causeHelpers } from "../effect-boundary";
 import { type MailboxStore, QUEUE_EDIT_HOLD_MS } from "../mailbox-store";
 import { decodeRecordResponse } from "../protocol";
 import { isSlashCommand } from "../slash-command";
+import { computersTurnNote } from "./client-computer-tools";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { CustomEndpoints } from "./custom-endpoints";
 import { agentNamesById, deliveryPromptInput, readPastedTexts } from "./delivery-content";
@@ -43,6 +44,7 @@ export interface QueueControlsHooks extends TurnInputHooks {
   threadAgent(agent: AgentSummary, threadId: string | null): AgentSummary;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
   runningSession(agent: AgentSummary, threadId: string | null, turnId: string): string | undefined;
+  turnContextGeneration(sessionId: string): number;
   asksUserInTurn(agentId: string, threadId: string, turnId: string, messageId: string): boolean;
 }
 
@@ -330,6 +332,7 @@ export class QueueControls {
       return yield* new QueueOperationFailed({ cause });
     }
     const liveSnapshot = () => this.#conversation.ensureSnapshot(agent.id, publicThreadId);
+    const generation = this.#hooks.turnContextGeneration(session);
     yield* this.#mailbox.markSteering(input.deliveryId, turnId).pipe(toQueueOperationFailed);
     this.#mailboxSync.emitQueueOrRetry(agent.id);
     const provider = agent.provider;
@@ -367,6 +370,11 @@ export class QueueControls {
       ({ delivery }) =>
         delivery.sender.kind === "user" && this.#mailbox.senderMember(delivery.messageId)?.id === sender?.id,
     );
+    const sharedComputers = turnHasSenderMessage ? undefined : this.#hooks.sharedComputers(sender?.id);
+    const steeredComputers =
+      context.delivery.sender.kind === "user" && sharedComputers !== undefined
+        ? computersTurnNote(sharedComputers, [], sender?.name, true)
+        : "";
     const forgottenWaits =
       !turnHasUserMessage &&
       context.delivery.sender.kind === "user" &&
@@ -445,7 +453,7 @@ export class QueueControls {
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [...turnDeliveries, context]),
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
               provider: agent.provider,
-              ...(turnHasSenderMessage ? {} : { sharedComputers: this.#hooks.sharedComputers(sender?.id) }),
+              ...(sharedComputers !== undefined ? { sharedComputers } : {}),
               sender,
               senderRole: this.#hooks.senderRole(sender?.id),
               closedQuestions: this.#hooks.closedQuestions(input.deliveryId),
@@ -499,6 +507,13 @@ export class QueueControls {
         this.#conversation.emitConversation(current, "queue.message-steered", { deliveryId: input.deliveryId });
       else this.#conversation.emitConversation(current);
     });
+    return {
+      session,
+      publicThreadId,
+      isUser: context.delivery.sender.kind === "user",
+      steeredComputers,
+      generation,
+    };
   }, Effect.uninterruptible);
 }
 

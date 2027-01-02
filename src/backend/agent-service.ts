@@ -348,7 +348,7 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import { type ClientComputer, computersTurnNote } from "./agent/client-computer-tools";
+import type { ClientComputer } from "./agent/client-computer-tools";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { type ComputerUseChatName, ComputerUseStartAlerts } from "./agent/computer-use-start-alerts";
@@ -3819,6 +3819,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...turnInputHooks,
         routineRunsTurn: (agent, threadId, turnId) => this.#routineRunsTurn(agent, threadId, turnId),
         runningSession: (agent, threadId, turnId) => this.#runningSession(agent, threadId, turnId),
+        turnContextGeneration: (sessionId) => this.#threads.turnContextGeneration(sessionId),
         asksUserInTurn: (agentId, threadId, turnId, messageId) =>
           this.#attention.asksUserInTurn(
             agentId,
@@ -13197,36 +13198,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #steerIntoTurn(input: SteerQueuedMessageInput, busyModeSteer = false) {
-    const delivery = this.#mailbox.getDelivery(input.deliveryId);
-    const savedAgent = this.#store.get(input.agentId);
-    const taskThreadId = this.#tasks.deliveryTaskGone(input.deliveryId)
-      ? null
-      : this.#tasks.threadForDelivery(input.deliveryId);
-    const agent = savedAgent ? this.#threadAgent(savedAgent, taskThreadId) : null;
-    const publicThreadId = taskThreadId ?? agent?.threadId;
-    const session =
-      agent && publicThreadId ? this.#runningSession(agent, publicThreadId, input.expectedTurnId) : undefined;
-    const generation = session ? this.#threads.turnContextGeneration(session) : undefined;
-    const steeredComputers = (() => {
-      if (!agent || !session || delivery?.delivery.sender.kind !== "user") return "";
-      const sender = this.#mailbox.senderMember(delivery.delivery.messageId);
-      const turnHasSenderMessage = this.#mailbox
-        .findDeliveriesByTurn(agent.id, input.expectedTurnId)
-        .some(
-          ({ delivery: item }) =>
-            item.id !== input.deliveryId &&
-            item.sender.kind === "user" &&
-            this.#mailbox.senderMember(item.messageId)?.id === sender?.id,
-        );
-      if (turnHasSenderMessage) return "";
-      return computersTurnNote(this.#sharedComputers(sender?.id), [], sender?.name, true);
-    })();
     return this.#queue.steer(input, busyModeSteer).pipe(
-      Effect.tap(() =>
+      Effect.tap(({ session, publicThreadId, isUser, steeredComputers, generation }) =>
         Effect.gen({ self: this }, function* () {
-          if (publicThreadId && delivery?.delivery.sender.kind === "user")
+          if (publicThreadId && isUser)
             this.#attention.releaseTakeoversForUserMessage(input.agentId, publicThreadId, input.expectedTurnId);
-          if (session && steeredComputers)
+          if (steeredComputers)
             yield* this.#threads.noteSteeredTurnContextState(
               session,
               { sharedComputers: steeredComputers },
@@ -13235,6 +13212,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             );
         }),
       ),
+      Effect.asVoid,
     );
   }
 
