@@ -332,6 +332,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs did not answer. Check your connection, then try again.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Your voice server could not read the reply. Check it in Settings > Voice.",
+  "mobile.chat.liveVoice.voiceServerCause": "Voice server: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "This server does not support GPT live voice. Update OpenBot on the computer that runs it.",
   "mobile.chat.liveVoice.gptFailed": "GPT live voice could not start. Unmute to try again.",

@@ -344,6 +344,7 @@ export const messages = {
     "ElevenLabs javob bermadi. Ulanishingizni tekshiring, soʻng qayta urinib koʻring.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Ovoz serveringiz javobni oʻqiy olmadi. Uni Sozlamalar > Ovoz boʻlimida tekshiring.",
+  "mobile.chat.liveVoice.voiceServerCause": "Ovoz serveri: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Ushbu server GPT jonli ovozini qoʻllab-quvvatlamaydi. Uni ishga tushirayotgan kompyuterda OpenBotʼni yangilang.",
   "mobile.chat.liveVoice.gptFailed": "GPT jonli ovozi ishga tushmadi. Qayta urinish uchun mikrofonni yoqing.",

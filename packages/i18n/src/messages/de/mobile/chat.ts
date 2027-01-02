@@ -312,6 +312,7 @@ export const messages = {
     "ElevenLabs hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Dein Sprachserver konnte die Antwort nicht vorlesen. Prüfe ihn unter Einstellungen > Sprache.",
+  "mobile.chat.liveVoice.voiceServerCause": "Sprachserver: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Dieser Server unterstützt GPT Live Voice nicht. Aktualisiere OpenBot auf dem Computer, auf dem er läuft.",
   "mobile.chat.liveVoice.gptFailed":

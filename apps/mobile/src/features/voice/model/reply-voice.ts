@@ -11,6 +11,7 @@ import { speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-
 import { SUPERTONIC_DENOISING_STEPS } from "@openbot/contracts/speech-models";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { sourceText } from "@openbot/i18n/source";
 import { createSpeechFeed, soundsFinished } from "@/features/chat/model/live-conversation";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
@@ -65,7 +66,9 @@ export function replyVoiceFailureText(failure: ReplyVoiceFailure, reason: string
   if (!reason) return text;
   if (failure !== "voice-server") return t("mobile.settings.voice.elevenLabs.refused", { reason });
   const cause = errorMessage(reason, text);
-  return cause === text ? text : `${cause}\n${text}`;
+  if (cause === text) return text;
+  const namesVoiceServer = reason === sourceText("error.voice.server.routeOff");
+  return `${namesVoiceServer ? cause : t("mobile.chat.liveVoice.voiceServerCause", { reason: cause })}\n${text}`;
 }
 
 export type ReplyVoiceChoice =

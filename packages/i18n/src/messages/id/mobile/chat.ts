@@ -332,6 +332,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs tidak merespons. Periksa koneksi Anda, lalu coba lagi.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Server suara Anda gagal membacakan balasan. Periksa di Pengaturan > Suara.",
+  "mobile.chat.liveVoice.voiceServerCause": "Server suara: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Server ini tidak mendukung suara langsung GPT. Perbarui OpenBot di komputer yang menjalankannya.",
   "mobile.chat.liveVoice.gptFailed": "Suara langsung GPT gagal dimulai. Aktifkan mikrofon untuk mencoba lagi.",

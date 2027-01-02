@@ -293,6 +293,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs ต้องใช้การเชื่อมต่อเครือข่าย",
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs ไม่ตอบกลับ ตรวจสอบการเชื่อมต่อ แล้วลองอีกครั้ง",
   "mobile.chat.liveVoice.voiceServerFailed": "เซิร์ฟเวอร์เสียงของคุณอ่านคำตอบไม่ได้ ตรวจสอบใน การตั้งค่า > เสียง",
+  "mobile.chat.liveVoice.voiceServerCause": "เซิร์ฟเวอร์เสียง: {reason}",
   "mobile.chat.liveVoice.gptUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับเสียงสด GPT อัปเดต OpenBot บนคอมพิวเตอร์ที่เรียกใช้เซิร์ฟเวอร์",
   "mobile.chat.liveVoice.gptFailed": "เริ่มเสียงสด GPT ไม่ได้ เปิดไมโครโฟนเพื่อลองอีกครั้ง",
   "mobile.chat.liveVoice.gptEnded": "เสียงสด GPT หยุดแล้ว เปิดไมโครโฟนเพื่อเริ่มอีกครั้ง",

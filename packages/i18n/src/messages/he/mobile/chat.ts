@@ -307,6 +307,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs דורש חיבור לרשת.",
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs לא ענה. יש לבדוק את החיבור ולנסות שוב.",
   "mobile.chat.liveVoice.voiceServerFailed": "שרת הקול שלכם לא הצליח להקריא את התשובה. בדקו אותו בהגדרות > קול.",
+  "mobile.chat.liveVoice.voiceServerCause": "שרת קול: {reason}",
   "mobile.chat.liveVoice.gptUnsupported": "השרת הזה לא תומך ב-GPT Live Voice. עדכנו את OpenBot במחשב שמריץ אותו.",
   "mobile.chat.liveVoice.gptFailed": "לא ניתן היה להפעיל את GPT Live Voice. בטלו את ההשתקה כדי לנסות שוב.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice נעצר. בטלו את ההשתקה כדי להפעיל אותו שוב.",

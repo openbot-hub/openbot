@@ -304,6 +304,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs için ağ bağlantısı gerekir.",
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "mobile.chat.liveVoice.voiceServerFailed": "Ses sunucunuz yanıtı okuyamadı. Ayarlar > Ses bölümünden kontrol edin.",
+  "mobile.chat.liveVoice.voiceServerCause": "Ses sunucusu: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "Bu sunucu GPT Live Voice'u desteklemiyor. Onu çalıştıran bilgisayarda OpenBot'u güncelleyin.",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice başlatılamadı. Yeniden denemek için mikrofonun sesini açın.",

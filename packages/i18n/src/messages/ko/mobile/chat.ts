@@ -301,6 +301,7 @@ export const messages = {
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs에는 네트워크 연결이 필요해요.",
   "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs가 응답하지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.",
   "mobile.chat.liveVoice.voiceServerFailed": "음성 서버가 답장을 읽지 못했어요. 설정 > 음성에서 확인하세요.",
+  "mobile.chat.liveVoice.voiceServerCause": "음성 서버: {reason}",
   "mobile.chat.liveVoice.gptUnsupported":
     "이 서버는 GPT Live Voice를 지원하지 않습니다. 서버를 실행하는 컴퓨터에서 OpenBot을 업데이트하세요.",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice를 시작할 수 없습니다. 음소거를 해제하여 다시 시도하세요.",
