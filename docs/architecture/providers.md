@@ -2007,7 +2007,12 @@ key of `auth.json` with no self-hosted `metadata.server` (#16230). OpenCode 1 ke
 there; OpenCode 2 copies it into the `credential` table once. A 401 or 403 tries the next key, and Go
 answers 403 for a key with no Go subscription. The
 database is opened read-only with a 100 ms busy timeout, because Effect cannot interrupt a blocked
-SQLite call. `scripts/opencode-go-usage-e2e.ts` covers it.
+SQLite call. The open itself has no limit: a virus scan or a slow disk can hold it for minutes (#47421).
+So this read and the 2 s sign-in check (`openCodeSignInsReader`) run in a worker
+(`src/backend/opencode-credential-reader.ts`). After 10 s the read fails, and the last usage stays. A
+worker that waits in an open cannot be ended, so OpenBot does not wait for its end and starts no other
+read until it is free. Do not read on the main thread instead. `scripts/opencode-go-usage-e2e.ts`
+covers it.
 The OpenCode Go, Cursor and Kimi usage requests run in the OpenBot process, not in the CLI, and Node's
 `fetch` ignores the proxy variables that the CLI obeys. So behind a proxy chat worked and the usage row
 showed that it could not read usage (#26974). `withUsageFetch` (`src/backend/usage-fetch.ts`) sends them

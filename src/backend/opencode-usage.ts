@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
@@ -7,8 +7,10 @@ import type { UsageTokens } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
+import { isMissingFileError } from "./file-errors";
 import { databaseStatVersion } from "./file-stat-version";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
+import { readOpenCodeCredentialRows } from "./opencode-credential-reader";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
   type AccountRateLimitsReadResult,
@@ -227,17 +229,30 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
   }).pipe(Effect.orElseSucceed((): string[] => []));
 });
 
-const CREDENTIAL_TABLE_QUERY = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'";
 const STORED_SIGN_INS_QUERY = "SELECT id, integration_id, active IS NOT 0 AS active FROM credential ORDER BY id";
 
-function fileVersion(path: string): string {
-  const stats = statSync(path, { throwIfNoEntry: false });
-  return stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing";
-}
+const unlessMissing = <A>(read: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: () =>
+      read().catch((error: unknown) => {
+        if (isMissingFileError(error)) return null;
+        throw error;
+      }),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  });
 
-function authFileSignIns(path: string): string[] {
-  if (!existsSync(path)) return [];
-  const entries = decodeAuthFileEntriesSync(readFileSync(path, "utf8"));
+const fileVersion = (path: string) =>
+  unlessMissing(() => stat(path)).pipe(
+    Effect.map((stats) => (stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing")),
+  );
+
+const authFileSignIns = Effect.fn("OpenCode.authFileSignIns")(function* (path: string) {
+  const text = yield* unlessMissing(() => readFile(path, "utf8"));
+  if (text === null) return [];
+  const entries = yield* Effect.try({
+    try: () => decodeAuthFileEntriesSync(text),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  });
   return Object.entries(entries)
     .flatMap(([provider, entry]) =>
       Option.match(decodeAuthFileEntry(entry), {
@@ -246,39 +261,33 @@ function authFileSignIns(path: string): string[] {
       }),
     )
     .sort();
-}
+});
 
-function databaseSignIns(path: string | null): string[] {
-  if (!path || !existsSync(path)) return [];
-  return readOpenCodeDatabase(path, (database) =>
-    database.prepare(CREDENTIAL_TABLE_QUERY).get()
-      ? database
-          .prepare(STORED_SIGN_INS_QUERY)
-          .all()
-          .map((row) => `${row.id}:${row.integration_id}:${row.active}`)
-      : [],
-  );
-}
+const databaseSignIns = Effect.fn("OpenCode.databaseSignIns")(function* (databasePath: string | null) {
+  if (!databasePath) return [];
+  const results = yield* readOpenCodeCredentialRows({
+    databasePath,
+    busyTimeoutMs: OPENCODE_DB_BUSY_TIMEOUT_MS,
+    queries: [{ sql: STORED_SIGN_INS_QUERY, values: [] }],
+  });
+  return (results?.[0] ?? []).map((row) => `${row.id}:${row.integration_id}:${row.active}`);
+});
 
-export function openCodeSignInsReader(env: NodeJS.ProcessEnv): () => string {
-  if (env.OPENCODE_AUTH_CONTENT) return () => "";
+export function openCodeSignInsReader(env: NodeJS.ProcessEnv): Effect.Effect<string> {
+  if (env.OPENCODE_AUTH_CONTENT) return Effect.succeed("");
   const authFile = join(openCodeDataDirectory(env), "auth.json");
   const database = openCodeDatabasePath(env);
   const files = [authFile, ...(database ? [database, `${database}-wal`] : [])];
   let known = { files: "", signIns: "" };
-  return () => {
-    try {
-      const version = files.map(fileVersion).join("|");
-      if (version !== known.files)
-        known = {
-          files: version,
-          signIns: JSON.stringify([authFileSignIns(authFile), databaseSignIns(database)]),
-        };
-    } catch {
-      return known.signIns;
-    }
+  return Effect.gen(function* () {
+    const version = (yield* Effect.forEach(files, fileVersion)).join("|");
+    if (version !== known.files)
+      known = {
+        files: version,
+        signIns: JSON.stringify([yield* authFileSignIns(authFile), yield* databaseSignIns(database)]),
+      };
     return known.signIns;
-  };
+  }).pipe(Effect.catch(() => Effect.succeed(known.signIns)));
 }
 
 export interface OpenCodeMediaProviders {
@@ -634,13 +643,10 @@ const NEWEST_CREDENTIAL_QUERY = `SELECT value FROM credential
          WHERE integration_id = ? AND active IS NOT 0
          ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`;
 
-function newestStoredCredentialFrom(database: DatabaseSync, integration: string) {
-  const row = database.prepare(NEWEST_CREDENTIAL_QUERY).get(integration);
-  return decodeStoredCredential(row?.value);
-}
-
 function newestStoredCredential(databasePath: string, integration: string) {
-  return readOpenCodeDatabase(databasePath, (database) => newestStoredCredentialFrom(database, integration));
+  return readOpenCodeDatabase(databasePath, (database) =>
+    decodeStoredCredential(database.prepare(NEWEST_CREDENTIAL_QUERY).get(integration)?.value),
+  );
 }
 
 let storedGoCredentialsCache: {
@@ -690,16 +696,24 @@ const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCreden
   if (version === null) return { consoleCredential: undefined, storedGoCredential: undefined };
   let entry = storedGoCredentialsCache;
   if (!entry || entry.path !== databasePath || entry.version !== version) {
-    const loaded = yield* Effect.try({
-      try: () =>
-        readOpenCodeDatabase(databasePath, (database) => ({
-          opencode: newestStoredCredentialFrom(database, "opencode"),
-          go: newestStoredCredentialFrom(database, OPENCODE_GO_PROVIDER),
-        })),
-      catch: (cause) => new OpenCodeUsageFailed({ cause }),
-    }).pipe(Effect.orElseSucceed(() => null));
+    const loaded = yield* readOpenCodeCredentialRows({
+      databasePath,
+      busyTimeoutMs: OPENCODE_DB_BUSY_TIMEOUT_MS,
+      queries: ["opencode", OPENCODE_GO_PROVIDER].map((integration) => ({
+        sql: NEWEST_CREDENTIAL_QUERY,
+        values: [integration],
+      })),
+    }).pipe(
+      Effect.catchTag("PooledWorkerUnavailable", () => Effect.succeed(null)),
+      Effect.mapError((cause) => new OpenCodeUsageFailed({ cause })),
+    );
     if (!loaded) return { consoleCredential: undefined, storedGoCredential: undefined };
-    entry = { path: databasePath, version, ...loaded };
+    entry = {
+      path: databasePath,
+      version,
+      opencode: decodeStoredCredential(loaded[0]?.[0]?.value),
+      go: decodeStoredCredential(loaded[1]?.[0]?.value),
+    };
     storedGoCredentialsCache = entry;
   }
   const now = Date.now();

@@ -803,7 +803,7 @@ export interface BuiltInProviderDriver {
   signIn: ProviderSignIn;
   signInFiles?(): readonly string[];
   modelFiles?(environment: NodeJS.ProcessEnv): readonly string[];
-  storedSignIns?(environment: NodeJS.ProcessEnv): () => string;
+  storedSignIns?(environment: NodeJS.ProcessEnv): Effect.Effect<string>;
   rechecksFirstSignInFailure?: boolean;
   retriesUsageAfterRecovery?: boolean;
   retriesUsageAfterWake?: boolean;
