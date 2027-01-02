@@ -25,3 +25,7 @@ const REPLACEMENTS: Readonly<Record<string, ElevenLabsVoice>> = {
 export function currentElevenLabsVoice(voice: ElevenLabsVoice): ElevenLabsVoice {
   return Object.hasOwn(REPLACEMENTS, voice.id) ? (REPLACEMENTS[voice.id] ?? voice) : voice;
 }
+
+export function isReplacementElevenLabsVoice(id: string): boolean {
+  return Object.values(REPLACEMENTS).some((voice) => voice.id === id);
+}
