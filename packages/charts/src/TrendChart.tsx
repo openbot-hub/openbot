@@ -1,10 +1,10 @@
 import { useText } from "@openbot/ui/text";
 import { area, type CurveFactory, curveLinear, curveMonotoneX, curveStepAfter, line } from "d3-shape";
-import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { type BrushLine, ChartBrush } from "./chart-brush";
 import { numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
-import { createIntro, createMorph, createSpring, lerp, SOFT_SPRING } from "./chart-motion";
+import { createIntro, createMorph, createSpring, lerp, mixPoints, SOFT_SPRING, uniqueRowIds } from "./chart-motion";
 import {
   ariaFlag,
   ChartDataTable,
@@ -83,6 +83,7 @@ const CLIP_BLEED = 6;
 const HIGHLIGHT_REACH = 1;
 const BRUSH_HEIGHT = 40;
 const BRUSH_PAD = 4;
+const DRAG_ZOOM_THRESHOLD = 6;
 const INTRO_MS = 1200;
 const POSITIVE_COLOR = "var(--chart-positive)";
 const NEGATIVE_COLOR = "var(--chart-negative)";
@@ -110,9 +111,11 @@ export type TrendChartProps = ChartFrameProps &
     onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
-type TrendPoint = Readonly<{ x: number; y: number | null }>;
+type TrendPoint = Readonly<{ id?: string | undefined; x: number; y: number | null }>;
 
-type TrendLine = Readonly<{ key: string; color: string; points: readonly TrendPoint[] }>;
+type TrendLine = Readonly<{ key: string; label: string; color: string; points: readonly TrendPoint[] }>;
+
+type DragRange = Readonly<{ anchor: number; current: number; startX: number; active: boolean }>;
 
 type TrendShape = Readonly<{ baseline: number; lines: readonly TrendLine[] }>;
 
@@ -158,7 +161,18 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const [selection, setSelection] = createSignal<RowWindow | null>(null);
+  const [dragRange, setDragRange] = createSignal<DragRange | null>(null);
+  let suppressClick = false;
+  createEffect(
+    () => props.data,
+    () => {
+      setSelection(null);
+      setDragRange(null);
+    },
+  );
   const range = createMemo(() => clampRange(selection(), props.data.length));
+  const rowKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const rowIds = createMemo(() => uniqueRowIds(rowKeys()));
   const hover = createChartHover(range);
   const chartFormat = useChartFormat();
   const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = chartFormat;
@@ -219,15 +233,17 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
 
   const targetShape = createMemo((): TrendShape => {
     const frame = layout();
+    const ids = rowIds();
     const [low = 0, high = 0] = frame.value.domain();
     return {
       baseline: frame.value(Math.min(Math.max(0, low), high)),
       lines: series.visible().map((entry) => ({
         key: entry.key,
+        label: entry.label,
         color: entry.color,
         points: props.data.map((row, index) => {
           const value = numericCell(row[entry.key]);
-          return { x: frame.xs[index] ?? 0, y: value === null ? null : frame.value(value) };
+          return { id: ids[index], x: frame.xs[index] ?? 0, y: value === null ? null : frame.value(value) };
         }),
       })),
     };
@@ -309,6 +325,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   );
   const forecastRow = createMemo(() => (props.forecast ? nearestRow(rowValues(), props.forecast.from) : null));
   const isForecastRow = (index: number) => {
+    if (props.forecast?.all) return true;
     const start = forecastRow();
     return start !== null && forecastX() !== null && index > start;
   };
@@ -316,16 +333,17 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const layers = createMemo((): Layer[] => {
     const frame = layout();
     const split = forecastX();
+    const allForecast = props.forecast?.all === true;
     const sides: Side[] = profitLoss() ? ["positive", "negative"] : ["all"];
-    const parts: Part[] = split === null ? ["all"] : ["actual", "forecast"];
+    const parts: Part[] = allForecast ? ["forecast"] : split === null ? ["all"] : ["actual", "forecast"];
     const zero = frame.value(0);
     const far = frame.width + frame.height;
     return sides.flatMap((side) =>
       parts.map((part) => {
-        if (side === "all" && part === "all") return { side, part, clip: undefined, cut: undefined };
+        if (side === "all" && (part === "all" || allForecast)) return { side, part, clip: undefined, cut: undefined };
         const cutId = `${id}-cut-${side}-${part}`;
-        const x0 = part === "forecast" ? (split ?? 0) : -far;
-        const x1 = part === "actual" ? (split ?? 0) : far * 2;
+        const x0 = allForecast ? -far : part === "forecast" ? (split ?? 0) : -far;
+        const x1 = allForecast ? far * 2 : part === "actual" ? (split ?? 0) : far * 2;
         const y0 = side === "negative" ? zero : -far;
         const y1 = side === "positive" ? zero : far * 2;
         return {
@@ -398,7 +416,9 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     const frame = layout();
     const forecast = props.forecast;
     const forecastLine: ChartReferenceLine[] =
-      forecast && forecastX() !== null ? [{ axis: "x", at: forecast.from, label: forecastLabel() }] : [];
+      forecast && !forecast.all && forecastX() !== null
+        ? [{ axis: "x", at: forecast.from, label: forecastLabel() }]
+        : [];
     return referenceShapes({
       lines: [...(props.referenceLines ?? []), ...forecastLine],
       areas: props.referenceAreas,
@@ -471,7 +491,6 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     );
   });
 
-  const rowKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
   const followed = createChartSync(
     () => props.syncId,
     rowKeys,
@@ -481,7 +500,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const activeIndex = () => {
     const own = hover.hover.index;
     if (own !== null) return inRange(own) ? own : null;
-    const other = followed();
+    const other = followed() ?? props.focusRow ?? null;
     return inRange(other) ? other : null;
   };
   const ownHover = () => hover.hover.index !== null;
@@ -539,6 +558,34 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
       (estimateLabelWidth([shownTitle()]) + estimateLabelWidth([label])) / 2 + LABEL_CLEAR_GAP;
   const selectRange = (next: RowWindow) =>
     setSelection(next.start === 0 && next.end === props.data.length - 1 ? null : next);
+  const canDragZoom = () => props.data.length > 3 && layout().plotWidth > 0;
+  const nearestHoverable = (clientX: number, bounds: DOMRect) => {
+    const indexes = hoverable();
+    const nearest = nearestIndex(
+      indexes.map((index) => layout().xs[index] ?? 0),
+      clientX - bounds.left,
+    );
+    return nearest === null ? null : (indexes[nearest] ?? null);
+  };
+  const dragBox = createMemo(() => {
+    const current = dragRange();
+    if (!current?.active) return null;
+    const frame = layout();
+    const a = frame.xs[current.anchor] ?? frame.left;
+    const b = frame.xs[current.current] ?? a;
+    return { x: Math.min(a, b), width: Math.abs(b - a) };
+  });
+  const finishDrag = (commit: boolean) => {
+    const current = dragRange();
+    if (!current) return;
+    setDragRange(null);
+    if (!current.active) return;
+    suppressClick = true;
+    if (!commit) return;
+    const low = Math.min(current.anchor, current.current);
+    const high = Math.max(current.anchor, current.current);
+    if (high > low) selectRange({ start: low, end: high });
+  };
 
   const notes = (): TooltipNote[] => {
     const index = shown()?.index ?? null;
@@ -575,26 +622,51 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
       />
       <div
         ref={measure}
-        class="openbot-chart-plot"
+        class={["openbot-chart-plot", { "is-selecting": dragRange()?.active === true }]}
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
         data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
         onClick={() => {
+          if (suppressClick) {
+            suppressClick = false;
+            return;
+          }
           const index = activeIndex();
           if (index !== null) props.onSelectPoint?.(index);
         }}
+        onDblClick={() => {
+          if (selection() !== null) setSelection(null);
+        }}
+        onPointerDown={(event) => {
+          suppressClick = false;
+          if (event.button !== 0 || event.pointerType === "touch" || !canDragZoom()) return;
+          const index = nearestHoverable(event.clientX, event.currentTarget.getBoundingClientRect());
+          if (index === null) return;
+          setDragRange({ anchor: index, current: index, startX: event.clientX, active: false });
+        }}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
-          const indexes = hoverable();
-          const nearest = nearestIndex(
-            indexes.map((index) => layout().xs[index] ?? 0),
-            event.clientX - bounds.left,
-          );
-          hover.select(nearest === null ? null : (indexes[nearest] ?? null), event.clientY - bounds.top);
+          const index = nearestHoverable(event.clientX, bounds);
+          hover.select(index, event.clientY - bounds.top);
+          const current = dragRange();
+          if (!current || index === null) return;
+          if ((event.buttons & 1) === 0) {
+            setDragRange(null);
+            return;
+          }
+          const activeDrag = current.active || Math.abs(event.clientX - current.startX) >= DRAG_ZOOM_THRESHOLD;
+          if (activeDrag && !current.active) event.currentTarget.setPointerCapture(event.pointerId);
+          if (activeDrag) setDragRange({ ...current, current: index, active: true });
         }}
-        onPointerLeave={() => hover.clear()}
+        onPointerUp={() => finishDrag(true)}
+        onPointerCancel={() => finishDrag(false)}
+        onPointerLeave={() => {
+          if (dragRange()?.active) return;
+          setDragRange(null);
+          hover.clear();
+        }}
         onBlur={() => hover.clear()}
         onKeyDown={(event) => hover.onKeyDown(event)}
       >
@@ -685,7 +757,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
               </g>
               <g clip-path={`url(#${id}-clip)`}>
                 <g
-                  class={["openbot-chart-marks", { "openbot-chart-reveal": animated(), "is-hovering": isActive() }]}
+                  class={["openbot-chart-marks", { "openbot-chart-reveal": trendIntro(), "is-hovering": isActive() }]}
                   mask={marksMask()}
                 >
                   <Show when={bandPath()}>
@@ -747,6 +819,18 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                   )}
                 </For>
               </g>
+              <Show when={dragBox()}>
+                {(box) => (
+                  <rect
+                    class="openbot-chart-drag-range"
+                    x={box().x}
+                    y={layout().top}
+                    width={box().width}
+                    height={Math.max(0, layout().bottom - layout().top)}
+                    rx="4"
+                  />
+                )}
+              </Show>
               <g class={["openbot-chart-hover", { "is-visible": isActive() }]}>
                 <line
                   class="openbot-chart-crosshair"
@@ -903,19 +987,12 @@ function mixShape(from: TrendShape, to: TrendShape, progress: number): TrendShap
   return {
     baseline: lerp(from.baseline, to.baseline, progress),
     lines: to.lines.map((target) => {
-      const source = from.lines.find((entry) => entry.key === target.key);
-      const sourcePoints = source?.points.length === target.points.length ? source.points : undefined;
+      const source = from.lines.find(
+        (entry) => (target.label && entry.label === target.label) || entry.key === target.key,
+      );
       return {
         ...target,
-        points: target.points.map((point, index) => {
-          const previous = sourcePoints?.[index];
-          if (point.y === null) return point;
-          const startY = previous?.y ?? from.baseline;
-          return {
-            x: lerp(previous?.x ?? point.x, point.x, progress),
-            y: lerp(startY, point.y, progress),
-          };
-        }),
+        points: mixPoints(source?.points, target.points, from.baseline, progress),
       };
     }),
   };

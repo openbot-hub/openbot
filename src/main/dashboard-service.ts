@@ -23,6 +23,9 @@ export interface DashboardActionTarget {
 export interface DashboardActionTab {
   cards: readonly DashboardCard[];
   changed: boolean;
+  overview?: boolean;
+  isFilter?: boolean;
+  tabId?: string;
 }
 
 export interface DashboardSources {
@@ -43,9 +46,25 @@ function actionCards(
   return { card: find(cardId), before: beforeCardId === null ? null : find(beforeCardId) };
 }
 
-function actionTab(snapshot: DashboardSnapshot, tabId: string, changed: boolean): DashboardActionTab {
+function actionTab(snapshot: DashboardSnapshot, tabId: string, changed: boolean, isFilter = false): DashboardActionTab {
   if (!snapshot.tabs?.some((tab) => tab.id === tabId)) throw new DashboardChangeRefused("unknown-tab");
-  return { cards: snapshot.cards.filter((card) => card.tabId === tabId), changed };
+  return {
+    cards: snapshot.cards.filter((card) => card.tabId === tabId),
+    changed,
+    tabId,
+    ...(isFilter ? { isFilter: true } : {}),
+  };
+}
+
+function actionFilterScope(snapshot: DashboardSnapshot, tabId: string | null, changed: boolean): DashboardActionTab {
+  if (tabId !== null) return actionTab(snapshot, tabId, changed, true);
+  return { cards: snapshot.cards.filter((card) => card.tabId === undefined), changed, overview: true, isFilter: true };
+}
+
+function actionFilter(snapshot: DashboardSnapshot, filterId: string): DashboardActionTab {
+  const filter = snapshot.filters?.find((candidate) => candidate.id === filterId);
+  if (!filter) throw new DashboardChangeRefused("unknown-filter");
+  return actionFilterScope(snapshot, filter.tabId ?? null, true);
 }
 
 function actionTarget(snapshot: DashboardSnapshot, action: DashboardAction): DashboardActionTarget {
@@ -73,6 +92,10 @@ function actionTarget(snapshot: DashboardSnapshot, action: DashboardAction): Das
           ...(action.beforeTabId === null ? [] : [actionTab(snapshot, action.beforeTabId, false)]),
         ],
       };
+    case "clear-filters":
+      return { cards: null, tabs: [actionFilterScope(snapshot, action.tabId, true)] };
+    case "set-filter":
+      return { cards: null, tabs: [actionFilter(snapshot, action.filterId)] };
   }
 }
 
@@ -114,7 +137,12 @@ export class DashboardService {
       return target.card;
     });
     if (!card.refresh) return { ok: true, card };
-    return { ok: (yield* this.#sources.refresher.runNow(cardId)).outcome === "ok" };
+    let result = yield* this.#sources.refresher.runNow(cardId);
+    if (result.outcome === "gone") {
+      const latest = this.#sources.store.getSnapshot().cards.find((candidate) => candidate.id === cardId);
+      if (latest?.refresh) result = yield* this.#sources.refresher.runNow(cardId);
+    }
+    return { ok: result.outcome === "ok" };
   }).bind(this);
 
   removeAgent(agentId: string): Effect.Effect<DashboardSnapshot, StoredStateFailure> {

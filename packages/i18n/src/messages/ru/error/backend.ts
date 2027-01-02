@@ -596,6 +596,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Вкладка не существует или уже удалена.",
   "error.backend.dashboardTabAccess":
     "На этой вкладке есть карточки агентов, которых вы не можете использовать. Попросите администратора изменить её.",
+  "error.backend.dashboardFilterLimit": "На панели может быть не более {limit} фильтров.",
+  "error.backend.dashboardFilterGone": "Фильтр не существует или уже удалён.",
   "error.backend.dashboardPageLimit": "На Панели может быть только {limit} страниц.",
   "error.backend.dashboardPageGone": "Страница не существует или уже удалена.",
   "error.backend.dashboardPagePublishUnavailable": "Войдите в OpenBot, чтобы опубликовать страницу.",
@@ -603,6 +605,8 @@ export const messages = {
     "Заголовок или текст страницы пустые или слишком длинные, или её источники или рутина недопустимы.",
   "error.backend.dashboardPageMasked":
     "OpenBot скрывает секреты, когда показывает страницу, и скрыл бы часть текста {field} в строке {line}, символ {column}. Там сохранённый пароль, PIN-код или ключ может быть частью слова или цвета, или у поля может быть секретное имя, например key. Измените эту часть, затем запишите страницу снова.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot скрывает секреты, когда показывает страницу, и скрыл бы слово после «{label}» в тексте {field} в строке {line}, символ {column}. Он скрывает следующее слово после каждой метки, в которой есть token, secret, cookie, password, credential или authorization и двоеточие. Если это слово — настоящий секрет, уберите его. Если это обычный текст, напишите его без двоеточия или используйте другую метку, в том числе в других похожих местах. Затем запишите страницу ещё раз.",
   "error.backend.workflowFolderLimit": "На сервере может быть не более {limit} папок рабочих процессов.",
   "error.backend.workflowFolderPlacementLimit": "В папках слишком много рабочих процессов.",
   "error.backend.sectionNameDuplicate": "Каждое название раздела должно быть уникальным.",

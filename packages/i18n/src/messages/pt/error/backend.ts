@@ -621,6 +621,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "A aba não existe ou já foi excluída.",
   "error.backend.dashboardTabAccess":
     "Esta aba tem cartões de agentes que você não pode usar. Peça a um administrador para alterá-la.",
+  "error.backend.dashboardFilterLimit": "O Painel pode ter no máximo {limit} filtros.",
+  "error.backend.dashboardFilterGone": "O filtro não existe ou já foi removido.",
   "error.backend.dashboardPageLimit": "O Painel pode ter apenas {limit} páginas.",
   "error.backend.dashboardPageGone": "A página não existe ou já foi removida.",
   "error.backend.dashboardPagePublishUnavailable": "Entre no OpenBot para publicar uma página.",
@@ -628,6 +630,8 @@ export const messages = {
     "O título ou o texto da página está vazio ou é longo demais, ou suas fontes ou sua rotina não são válidas.",
   "error.backend.dashboardPageMasked":
     "O OpenBot oculta segredos quando mostra uma página e ocultaria parte do texto de {field} na linha {line}, caractere {column}. Ali, uma senha, um PIN ou uma chave salvos podem fazer parte de uma palavra ou de uma cor, ou um campo pode ter um nome secreto, como key. Altere essa parte e depois escreva a página de novo.",
+  "error.backend.dashboardPageMaskedLabel":
+    "O OpenBot oculta segredos quando mostra uma página e ocultaria a palavra depois de “{label}” no texto de {field} na linha {line}, caractere {column}. Ele oculta a palavra seguinte a cada rótulo com token, secret, cookie, password, credential ou authorization e dois-pontos. Se essa palavra for um segredo real, retire-a. Se for texto comum, escreva-o sem os dois-pontos ou use outro rótulo, também nos outros lugares como este. Depois escreva a página de novo.",
   "error.backend.workflowFolderLimit": "Um servidor pode ter até {limit} pastas de fluxos de trabalho.",
   "error.backend.workflowFolderPlacementLimit": "Há fluxos de trabalho demais nas pastas.",
   "error.backend.sectionNameDuplicate": "Os nomes das seções devem ser únicos.",

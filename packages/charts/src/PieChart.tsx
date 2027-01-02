@@ -23,6 +23,7 @@ export type PieChartProps = Readonly<{
   innerRadius?: number;
   centerUnit?: string | undefined;
   legend?: boolean;
+  palette?: readonly string[] | undefined;
   height?: number;
   animate?: boolean;
   loading?: boolean;
@@ -62,7 +63,7 @@ export function PieChart(props: PieChartProps) {
         key: `${index}`,
         label,
         amount: cellAmount(row[props.value]),
-        color: entityColor(label, index),
+        color: entityColor(label, index, props.palette),
       };
     });
     const total = entries.reduce((sum, entry) => sum + entry.amount, 0);

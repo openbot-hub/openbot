@@ -47,7 +47,7 @@ import {
   customWidgetToolSchema,
 } from "./agent/custom-widget-tools";
 import { DASHBOARD_PAGE_TOOL_DESCRIPTION, dashboardPageToolSchema } from "./agent/dashboard-page-tools";
-import { dashboardToolSchema } from "./agent/dashboard-tools";
+import { advertisedDashboardToolSchema, dashboardToolSchema } from "./agent/dashboard-tools";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
 import {
   advertisedDelegateTaskToolSchema,
@@ -528,8 +528,9 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      "Manage dashboard cards (list, add, update, move, resize, remove; refresh command, charts, metrics, buttons).",
+      "Dashboard cards and filters: refresh commands, charts, metrics, buttons. Filters: read skill openbot-charts.",
     shape: dashboardToolSchema.shape,
+    advertisedSchema: advertisedDashboardToolSchema,
   },
   {
     name: "dashboard_page",

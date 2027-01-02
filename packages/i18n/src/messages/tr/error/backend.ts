@@ -589,6 +589,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Sekme yok veya zaten silinmiş.",
   "error.backend.dashboardTabAccess":
     "Bu sekmede kullanamadığınız ajanların kartları var. Değiştirmesi için bir yöneticiye sorun.",
+  "error.backend.dashboardFilterLimit": "Panoda en fazla {limit} filtre bulunabilir.",
+  "error.backend.dashboardFilterGone": "Filtre yok veya zaten kaldırıldı.",
   "error.backend.dashboardPageLimit": "Pano yalnızca {limit} sayfa tutabilir.",
   "error.backend.dashboardPageGone": "Sayfa yok veya zaten kaldırılmış.",
   "error.backend.dashboardPagePublishUnavailable": "Sayfa yayımlamak için OpenBot'ta oturum açın.",
@@ -596,6 +598,8 @@ export const messages = {
     "Sayfanın başlığı veya metni boş ya da çok uzun ya da kaynakları veya rutini geçersiz.",
   "error.backend.dashboardPageMasked":
     "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterindeki bir kısmını gizlerdi. Orada kayıtlı bir parola, PIN veya anahtar bir kelimenin ya da rengin parçası olabilir veya bir alanın key gibi gizli bir adı olabilir. O kısmı değiştirin, sonra sayfayı yeniden yazın.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot bir sayfayı gösterirken gizli bilgileri gizler ve {field} metninin {line}. satır, {column}. karakterinde “{label}” etiketinden sonraki kelimeyi gizlerdi. token, secret, cookie, password, credential veya authorization içeren ve iki nokta ile biten her etiketten sonraki kelimeyi gizler. Bu kelime gerçek bir gizli bilgiyse onu çıkarın. Normal metinse, buna benzer diğer yerlerde de iki nokta olmadan yazın veya başka bir etiket kullanın. Sonra sayfayı yeniden yazın.",
   "error.backend.workflowFolderLimit": "Bir sunucuda en fazla {limit} iş akışı klasörü olabilir.",
   "error.backend.workflowFolderPlacementLimit": "Klasörlerde çok fazla iş akışı var.",
   "error.backend.sectionNameDuplicate": "Bölüm adları benzersiz olmalı.",

@@ -1,4 +1,5 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
+import type { DashboardFilter } from "@openbot/contracts/ipc";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useMemo, useState } from "react";
@@ -120,12 +121,14 @@ function DashboardChartUnavailable({ height }: { height: number }) {
 
 export function DashboardChart({
   source,
+  filters,
   spec,
   title,
   height,
   showTable,
 }: {
   source: string;
+  filters?: readonly DashboardFilter[] | undefined;
   spec: ChatChartSpec | null;
   title: string;
   height: number;
@@ -135,6 +138,7 @@ export function DashboardChart({
   return (
     <ChartView
       source={source}
+      filters={filters}
       title={title}
       height={height}
       scroll={chartScrolls(spec?.type ?? null)}

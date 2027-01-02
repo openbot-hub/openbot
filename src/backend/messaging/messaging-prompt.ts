@@ -137,7 +137,7 @@ export function messagingPromptText(input: MessagingPromptInput): string {
     lines.push(
       input.platform === "whatsapp" && !input.everyMessage
         ? "This message mentions the linked WhatsApp number directly."
-        : `This message mentions you: answer it. Do not answer ${QUIET_ANSWER}.`,
+        : `This message mentions you: answer it. Do not answer ${QUIET_ANSWER}. Only exception: you posted the full reply in this chat with openbot.messaging_post this turn.`,
     );
   lines.push("--- message ---", input.text || "(The message has no text.)");
   return lines.filter((line) => line !== null).join("\n");

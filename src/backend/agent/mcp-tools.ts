@@ -36,6 +36,7 @@ import {
   type MissingChatTools,
   type MissingChatToolsNote,
   missingChatToolsNote,
+  notForAgentNote,
 } from "./missing-chat-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { profileToolErrorMessage } from "./profile-tools";
@@ -857,7 +858,7 @@ const toolsArriveNext = Effect.fnUntraced(function* (
 });
 
 interface ChatToolsCheck {
-  state: MissingChatTools["state"] | "tools_left_out" | null;
+  state: MissingChatTools["state"] | "tools_left_out" | "not_for_you" | null;
   missing: string | null;
   leftOut: string | null;
 }
@@ -872,8 +873,15 @@ const checkChatTools = Effect.fnUntraced(function* (
   config: McpServerConfig,
   outcome: McpProbeOutcome,
 ): Effect.fn.Return<ChatToolsCheck> {
+  const blockedInTask = mcpServerBlockedInTask(call, config);
+  if (config.enabled && !blockedInTask && servers.accessReadable() && !servers.allowsAgent(config.id, call.agentId)) {
+    const reason = servers.redact(sourceText("error.agent.mcpServerNotForAgent", { name: config.name }));
+    const note = notForAgentNote(config, outcome.tools, reason, call.personReads);
+    call.toolsChecked(config.name, note);
+    return { state: "not_for_you", missing: note.text, leftOut: null };
+  }
   const missing = yield* servers.missingChatTools(config, call, outcome);
-  const leftOut = mcpServerBlockedInTask(call, config) ? null : (servers.leftOutTools?.(config, call, outcome) ?? null);
+  const leftOut = blockedInTask ? null : (servers.leftOutTools?.(config, call, outcome) ?? null);
   const missingNote =
     missing === null
       ? null

@@ -50,6 +50,11 @@ export function seriesColor(series: ChartSeries, index: number): string {
   return index < PALETTE_SIZE ? `var(--chart-${index + 1})` : "var(--chart-other)";
 }
 
+export function paletteIndex(palette: readonly string[] | undefined, label: string, index: number): number {
+  const original = palette?.indexOf(label.trim()) ?? -1;
+  return original < 0 ? index : original;
+}
+
 export function ariaFlag(value: boolean): "true" | "false" {
   return value ? "true" : "false";
 }
@@ -109,6 +114,16 @@ export function createRowTitle(props: Pick<ChartFrameProps, "data" | "x" | "form
   const { titleFormat } = useChartFormat();
   const fallback = createMemo(() => titleFormat(props.data.map((row) => xCell(row, props.x) ?? "")), { lazy: true });
   return (row) => (props.formatX ?? fallback())(xCell(row, props.x) ?? "");
+}
+
+export function createRowTick(props: Pick<ChartFrameProps, "data" | "x" | "formatX">): (row: ChartRow) => string {
+  const { formatXTick } = useChartFormat();
+  const title = createRowTitle(props);
+  return (row) => {
+    const value = xCell(row, props.x);
+    if (props.formatX || props.data.length === 1 || typeof value !== "string") return title(row);
+    return formatXTick(value);
+  };
 }
 
 export function ChartHeader(props: {

@@ -23,7 +23,8 @@ export const DASHBOARD_FILE = "openbot-dashboard-v1.json";
 
 const logger = createOpenBotLogger("dashboard-store");
 
-const STORED_VERSION = 5;
+const STORED_VERSION = 6;
+const TABS_VERSION = 5;
 const BUTTONS_VERSION = 4;
 const SPARKLINE_VERSION = 3;
 const NUMBER_FORMS_VERSION = 2;
@@ -39,6 +40,7 @@ const DASHBOARD_FORMAT: VersionedJsonFormat<DashboardSnapshot> = {
     3: decodeDashboardSnapshot,
     4: decodeDashboardSnapshot,
     5: decodeDashboardSnapshot,
+    6: decodeDashboardSnapshot,
   },
 };
 
@@ -71,6 +73,10 @@ function refusalText(reason: DashboardRefusalReason): string {
       return sourceText("error.backend.dashboardTabLimit", { limit: DASHBOARD_LIMITS.tabs });
     case "unknown-tab":
       return sourceText("error.backend.dashboardTabGone");
+    case "filter-limit":
+      return sourceText("error.backend.dashboardFilterLimit", { limit: DASHBOARD_LIMITS.filters });
+    case "unknown-filter":
+      return sourceText("error.backend.dashboardFilterGone");
   }
 }
 
@@ -83,8 +89,9 @@ function apply(current: DashboardSnapshot, change: DashboardChange): DashboardSn
   }
 }
 
-function storedVersion({ cards, tabs }: DashboardSnapshot) {
-  if (tabs?.length) return STORED_VERSION;
+function storedVersion({ cards, tabs, filters }: DashboardSnapshot) {
+  if (filters?.length) return STORED_VERSION;
+  if (tabs?.length) return TABS_VERSION;
   if (cards.some(({ buttons }) => buttons !== undefined)) return BUTTONS_VERSION;
   if (cards.some(({ body }) => body.kind === "stat" && body.sparkline)) return SPARKLINE_VERSION;
   return dashboardSnapshotUsesNumberForms({ revision: 0, cards }) ? NUMBER_FORMS_VERSION : PLAIN_NUMBERS_VERSION;
@@ -195,8 +202,13 @@ export class DashboardStore {
   }
 
   #write = Effect.fn("Dashboard.write")(function* (this: DashboardStore, next: DashboardSnapshot) {
-    const { tabs, ...rest } = next;
-    const saved = { version: storedVersion(next), ...rest, ...(tabs?.length ? { tabs } : {}) };
+    const { tabs, filters, ...rest } = next;
+    const saved = {
+      version: storedVersion(next),
+      ...rest,
+      ...(tabs?.length ? { tabs } : {}),
+      ...(filters?.length ? { filters } : {}),
+    };
     yield* writeFileAtomically(this.#writePath, `${JSON.stringify(saved)}\n`).pipe(
       Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
     );

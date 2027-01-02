@@ -12,6 +12,7 @@ import type { ComposerAgent } from "@openbot/ui/data";
 import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
 import {
   type DashboardCardTabsControl,
+  type DashboardFiltersControl,
   type DashboardModelPicker,
   DashboardView,
 } from "@openbot/ui/features/dashboard/DashboardView";
@@ -122,6 +123,14 @@ export function DashboardScreen(props: {
     },
   };
   const cardTabs = () => (store.hasTabs() ? tabControl : undefined);
+  const filterControl: DashboardFiltersControl = {
+    get filters() {
+      return store.filters();
+    },
+    onSet: (filterId, value) => store.change({ type: "set-filter", filterId, value }),
+    onClear: (tabId) => store.change({ type: "clear-filters", tabId }),
+  };
+  const filters = () => (store.hasFilters() ? filterControl : undefined);
   let openSearch: (() => void) | undefined;
   const tabs = createDashboardTabs({
     serverId: () => props.serverId,
@@ -216,6 +225,7 @@ export function DashboardScreen(props: {
           modelPicker={(agentId) => (access(agentId) === "manage" ? props.modelPicker?.(agentId) : undefined)}
           tabs={tabs}
           cardTabs={cardTabs()}
+          filters={filters()}
           registerSearch={(open) => {
             openSearch = open;
           }}

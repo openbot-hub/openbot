@@ -1,9 +1,11 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
+import { filterDashboardChart } from "@openbot/contracts/dashboard-filters";
 import { dashboardActionSubject } from "@openbot/contracts/dashboard-page-document";
 import {
   type DashboardCard,
   type DashboardCardButton,
   type DashboardCardTab,
+  type DashboardFilter,
   dashboardCardChart,
 } from "@openbot/contracts/ipc";
 import { useIsFocused } from "expo-router";
@@ -47,6 +49,7 @@ export interface DashboardCardActions {
   onRemove: (card: DashboardCard) => void;
   tabs: readonly DashboardCardTab[];
   onPlace: (card: DashboardCard, tabId: string | null) => void;
+  filters: readonly DashboardFilter[];
 }
 
 function chartHeight(card: DashboardCard) {
@@ -290,14 +293,17 @@ function CardButtons({
 function CardBody({
   card,
   chart,
+  chartEmpty,
   showTable,
   actions,
 }: {
   card: DashboardCard;
   actions: DashboardCardActions;
   chart: ChatChartSpec | null;
+  chartEmpty: boolean;
   showTable: boolean;
 }) {
+  const { t } = useText();
   const body = card.body;
   switch (body.kind) {
     case "stat":
@@ -307,9 +313,18 @@ function CardBody({
     case "text":
       return <CardText card={card} text={body.text} actions={actions} />;
     case "chart":
+      if (chartEmpty)
+        return (
+          <View className="items-center justify-center py-8">
+            <Typography.Paragraph className="text-center text-text-secondary">
+              {t("dashboard.filters.noData")}
+            </Typography.Paragraph>
+          </View>
+        );
       return (
         <DashboardChart
           source={body.source}
+          filters={actions.filters}
           spec={chart}
           title={chart?.title ?? card.title}
           height={chartHeight(card)}
@@ -339,9 +354,11 @@ export function DashboardCardView({
   actions: DashboardCardActions;
   titleAccessibility?: CardTitleAccessibility;
 }) {
-  const chart = useMemo(() => dashboardCardChart(card), [card]);
+  const rawChart = useMemo(() => dashboardCardChart(card), [card]);
+  const filteredChart = useMemo(() => filterDashboardChart(rawChart, actions.filters), [rawChart, actions.filters]);
+  const chart = filteredChart.spec;
   const [showTable, setShowTable] = useState(false);
-  const title = chart?.title ?? card.title;
+  const title = rawChart?.title ?? card.title;
   return (
     <CardFrame title={title}>
       <CardHeader
@@ -355,7 +372,7 @@ export function DashboardCardView({
           <DashboardChartToggle showTable={showTable} title={title} onToggle={() => setShowTable((shown) => !shown)} />
         ) : null}
       </CardHeader>
-      <CardBody card={card} chart={chart} showTable={showTable} actions={actions} />
+      <CardBody card={card} chart={chart} chartEmpty={filteredChart.empty} showTable={showTable} actions={actions} />
       {actions.canAct && card.buttons ? <CardButtons card={card} buttons={card.buttons} actions={actions} /> : null}
     </CardFrame>
   );

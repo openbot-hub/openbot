@@ -34,6 +34,7 @@ import {
   isQuietAnswer,
   type MessagingContextMessage,
   messagingPromptText,
+  QUIET_ANSWER,
   REPLY_CHARACTERS,
 } from "./messaging-prompt";
 import type { MessagingOperationFailed } from "./messaging-service";
@@ -183,6 +184,8 @@ export interface MessagingOutbound {
   ): Effect.Effect<
     | {
         posted: true;
+        placeId: string;
+        threadId: string | null;
         messageId: string;
         url?: string;
         skippedFiles?: string[];
@@ -191,6 +194,8 @@ export interface MessagingOutbound {
       }
     | {
         posted: true;
+        placeId: string;
+        threadId: string | null;
         messageId?: string;
         skippedFiles?: string[];
         skippedReasons?: Record<string, string>;
@@ -354,6 +359,7 @@ function historyResult(history: MessagingHistory, scope: "channel" | "conversati
   });
 }
 const FINISHED_TURN_LIMIT = 256;
+const POSTED_IN_ANSWERED_CHAT = `OpenBot also posts your final answer in this same chat. If this post was your whole reply, end with only ${QUIET_ANSWER}. If it was not, such as a progress note, give the reply as your final answer: write only what is new, and do not repeat this post or say that it was sent.`;
 export const MESSAGING_NOT_RUNNING = "This connection does not run now.";
 export const TELEGRAM_LINKED_CHATS =
   "Each Telegram connection is one chat that the user linked in OpenBot. A group where somebody added the bot in Telegram is not linked, and a mention or /start there does not link it. For a Telegram chat that is not here, tell the user to open Marketplace > Apps > Telegram, select Link a chat, then Add to a group or Open a direct chat, and select the chat in Telegram. It then shows as a new connection.";
@@ -711,17 +717,33 @@ export class MessagingThreads {
         sentIds,
       );
     if ("error" in answer) return openBotToolFailure(answer.error);
-    if (call.tool === "messaging_post" && "posted" in answer)
-      this.#turnOrigins.get(turn.turnId)?.posts.push({
-        connectionId: record.connectionId,
-        platformChannelId: answer.ping?.platformChannelId ?? call.place,
-      });
-    if (!("posted" in answer)) return openBotToolResult(answer);
-    const { ping: _sentPing, ...result } = answer;
-    return openBotToolResult(
-      missedTags.size ? { ...result, notNotified: [...missedTags], notNotifiedReason: MISSED_TAGS_REASON } : result,
-    );
+    if (call.tool !== "messaging_post" || !("posted" in answer)) return openBotToolResult(answer);
+    const { ping: _sentPing, placeId, threadId, ...result } = answer;
+    this.#turnOrigins.get(turn.turnId)?.posts.push({ connectionId: record.connectionId, platformChannelId: placeId });
+    const inAnsweredChat =
+      (call.text !== "" || call.embeds.length > 0) &&
+      this.#answersIn(turn.turnId, record, placeId, [call.replyTo, threadId]);
+    return openBotToolResult({
+      ...result,
+      ...(missedTags.size ? { notNotified: [...missedTags], notNotifiedReason: MISSED_TAGS_REASON } : {}),
+      ...(inAnsweredChat ? { next: POSTED_IN_ANSWERED_CHAT } : {}),
+    });
   });
+
+  #answersIn(
+    turnId: string,
+    record: MessagingConnectionRecord,
+    placeId: string,
+    postedTo: readonly (string | null)[],
+  ): boolean {
+    const origin = this.#turnOrigins.get(turnId)?.origin;
+    const link = origin ? this.store.link(origin.linkId) : null;
+    if (!origin || !link) return false;
+    if (link.connectionId !== record.connectionId || link.platformChannelId !== placeId) return false;
+    const inForum = record.platform === "telegram" && /^t\d+$/u.test(link.threadKey);
+    if (link.isDirect || (record.platform !== "slack" && !inForum)) return true;
+    return postedTo.includes(link.threadKey) || postedTo.includes(origin.platformMessageId);
+  }
 
   #postChangeAskers(
     agentId: string,

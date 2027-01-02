@@ -97,6 +97,68 @@ export function lerp(from: number, to: number, progress: number): number {
   return from + (to - from) * progress;
 }
 
+export type MorphPoint = Readonly<{ id?: string | undefined; x: number; y: number | null }>;
+
+export function uniqueRowIds(keys: readonly (string | null)[]): string[] {
+  const counts = new Map<string, number>();
+  return keys.map((raw, index) => {
+    const key = raw ?? `row:${index}`;
+    const seen = counts.get(key) ?? 0;
+    counts.set(key, seen + 1);
+    return seen === 0 ? key : `${key}#${seen}`;
+  });
+}
+
+function samplePointAt(points: readonly MorphPoint[], position: number): MorphPoint | undefined {
+  if (points.length === 0) return undefined;
+  if (points.length === 1) return points[0];
+  const clamped = Math.max(0, Math.min(points.length - 1, position));
+  const low = Math.floor(clamped);
+  const high = Math.min(points.length - 1, Math.ceil(clamped));
+  const left = points[low];
+  const right = points[high];
+  if (!left) return right;
+  if (!right || low === high) return left;
+  const fraction = clamped - low;
+  if (left.y === null || right.y === null) return fraction < 0.5 ? left : right;
+  return {
+    x: lerp(left.x, right.x, fraction),
+    y: lerp(left.y, right.y, fraction),
+  };
+}
+
+export function mixPoints<T extends MorphPoint>(
+  fromPoints: readonly T[] | undefined,
+  toPoints: readonly T[],
+  fromBaseline: number,
+  progress: number,
+): T[] {
+  const byId = new Map<string, T>();
+  if (fromPoints) {
+    for (const point of fromPoints) {
+      if (point.id !== undefined) byId.set(point.id, point);
+    }
+  }
+  const sourceLast = (fromPoints?.length ?? 0) - 1;
+  const targetLast = Math.max(1, toPoints.length - 1);
+  return toPoints.map((point, index) => {
+    if (point.y === null) return point;
+    const matched = point.id !== undefined ? byId.get(point.id) : undefined;
+    const previous =
+      matched ??
+      (fromPoints && fromPoints.length > 0
+        ? fromPoints.length === toPoints.length
+          ? fromPoints[index]
+          : samplePointAt(fromPoints, (index / targetLast) * Math.max(0, sourceLast))
+        : undefined);
+    return {
+      ...point,
+      x: lerp(previous?.x ?? point.x, point.x, progress),
+      y: lerp(previous?.y ?? fromBaseline, point.y, progress),
+    };
+  });
+}
+
 export function createMorph<T>(options: MorphOptions<T>): () => T {
   const [now, setNow] = createSignal(0);
   let from: T | undefined;

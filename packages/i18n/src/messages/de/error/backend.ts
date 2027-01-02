@@ -635,6 +635,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Der Tab existiert nicht oder wurde bereits gelöscht.",
   "error.backend.dashboardTabAccess":
     "Dieser Tab enthält Karten von Agenten, die du nicht verwenden kannst. Bitte einen Admin, ihn zu ändern.",
+  "error.backend.dashboardFilterLimit": "Das Dashboard kann höchstens {limit} Filter enthalten.",
+  "error.backend.dashboardFilterGone": "Der Filter existiert nicht oder wurde bereits entfernt.",
   "error.backend.dashboardPageLimit": "Das Dashboard kann nur {limit} Seiten enthalten.",
   "error.backend.dashboardPageGone": "Die Seite existiert nicht oder wurde bereits entfernt.",
   "error.backend.dashboardPagePublishUnavailable": "Melde dich bei OpenBot an, um eine Seite zu veröffentlichen.",
@@ -642,6 +644,8 @@ export const messages = {
     "Titel oder Text der Seite ist leer oder zu lang, oder ihre Quellen oder Routine sind ungültig.",
   "error.backend.dashboardPageMasked":
     "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil von {field} in Zeile {line}, Zeichen {column} verbergen. Dort kann ein gespeichertes Passwort, eine PIN oder ein Schlüssel Teil eines Wortes oder einer Farbe sein, oder ein Feld hat dort einen geheimen Namen wie key. Ändere diese Stelle und schreibe die Seite dann erneut.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde das Wort nach „{label}“ in {field} in Zeile {line}, Zeichen {column} verbergen. Es verbirgt das nächste Wort nach jeder Bezeichnung mit token, secret, cookie, password, credential oder authorization und einem Doppelpunkt. Wenn dieses Wort ein echtes Geheimnis ist, lass es weg. Wenn es normaler Text ist, schreibe ihn ohne den Doppelpunkt oder verwende eine andere Bezeichnung, auch an den anderen Stellen dieser Art. Schreibe die Seite dann erneut.",
   "error.backend.workflowFolderLimit": "Ein Server kann bis zu {limit} Workflow-Ordner haben.",
   "error.backend.workflowFolderPlacementLimit": "In den Ordnern sind zu viele Workflows.",
   "error.backend.sectionNameDuplicate": "Abschnittsnamen müssen eindeutig sein.",

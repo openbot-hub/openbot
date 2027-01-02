@@ -19,6 +19,7 @@ import {
   MOCK_DASHBOARD,
   MOCK_DASHBOARD_ALL_CHARTS,
   MOCK_DASHBOARD_BUTTONS,
+  MOCK_DASHBOARD_FILTERS,
   MOCK_DASHBOARD_MANY_TABS,
   MOCK_DASHBOARD_NUMBER_FORMS,
   MOCK_DASHBOARD_SPARKLINES,
@@ -107,12 +108,20 @@ function DashboardStory(props: { seed: DashboardSnapshot; pages?: DashboardPageV
     setPages((current) => current.map((entry) => (entry.id === pageId ? setPublicUrl(entry, password) : entry)));
   const change = (action: DashboardChange) =>
     setSnapshot((current) => applyDashboardChange(current, action, new Date().toISOString()));
+  const filtersControl = {
+    get filters() {
+      return snapshot().filters ?? [];
+    },
+    onSet: (filterId: string, value: string | null) => change({ type: "set-filter", filterId, value }),
+    onClear: (tabId: string | null) => change({ type: "clear-filters", tabId }),
+  };
   return (
     <ChatChartProvider>
       <div style={{ height: "100vh", display: "flex" }}>
         <DashboardView
           cards={snapshot().cards}
           loaded
+          filters={filtersControl}
           agentName={agentName}
           onMove={(cardId, beforeCardId) => change({ type: "move", cardId, beforeCardId })}
           onResize={(cardId, cols, rows) => change({ type: "resize", cardId, cols, rows })}
@@ -247,6 +256,10 @@ export const CardTabs: Story = {
 export const ManyCardTabs: Story = {
   name: "Many card tabs",
   render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_MANY_TABS }} />,
+};
+export const Filters: Story = {
+  name: "Dashboard filters",
+  render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_FILTERS, dashboardPages: [] }} />,
 };
 export const ChatLinksInTheApp: Story = {
   name: "Chat links in the app",

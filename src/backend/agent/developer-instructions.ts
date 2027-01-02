@@ -387,6 +387,7 @@ export function sameInstructionsFile(a: InstructionsFileText | null, b: Instruct
 export function instructionsFileUpdate(
   delivered: InstructionsFileText | null | undefined,
   current: InstructionsFileText | null,
+  readByCli = false,
 ): string | null {
   if (delivered !== undefined && sameInstructionsFile(delivered, current)) return null;
   return [
@@ -396,7 +397,11 @@ export function instructionsFileUpdate(
           current,
           `Your instruction file, ${current.fileName} at your workspace root: your Instructions, as they are now. This text replaces any earlier text of the file:`,
         )
-      : ["Your instruction file is gone or empty. Its earlier text no longer applies."]),
+      : [
+          readByCli
+            ? "Your instruction file is loaded from your workspace now. The text in earlier blocks like this one no longer applies: do not follow it."
+            : "Your instruction file is gone or empty. Its earlier text no longer applies.",
+        ]),
     "</openbot_agent_instructions>",
   ].join("\n");
 }

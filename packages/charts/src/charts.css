@@ -59,6 +59,17 @@
   touch-action: pan-y;
 }
 
+.openbot-chart-plot.is-selecting {
+  user-select: none;
+}
+
+.openbot-chart-drag-range {
+  fill: var(--chart-reference-fill);
+  stroke: var(--chart-reference-edge);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
 .openbot-chart-fit > .openbot-chart {
   height: 100%;
 }
@@ -616,6 +627,7 @@
 
 .openbot-chart-legend-item.is-hidden {
   color: var(--chart-label);
+  text-decoration: line-through;
 }
 
 .openbot-chart-legend-item .openbot-chart-swatch {
@@ -626,6 +638,7 @@
 .openbot-chart-legend-item.is-hidden .openbot-chart-swatch {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--chart-swatch);
+  opacity: 0.55;
 }
 
 .openbot-chart-reset {

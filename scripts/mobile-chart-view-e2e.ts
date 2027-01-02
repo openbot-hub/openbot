@@ -44,6 +44,7 @@ type Scheme = "dark" | "light";
 
 interface ChartViewTestInput {
   source: string;
+  filters?: readonly unknown[];
   title: string;
   height: number;
   scheme: Scheme;
@@ -630,6 +631,72 @@ async function main(): Promise<void> {
       assert.ok(labels.length >= 2, "the date axis has no labels");
       assert.equal(new Set(labels).size, labels.length, `the date axis repeats a label: ${labels.join(", ")}`);
       return { labels };
+    });
+
+    await check("a chart draws only the rows and series that the filters keep", async () => {
+      const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT } });
+      await openDocument(page, document);
+      const input = {
+        source: "type: bar\nMonth,Income,Costs\n2026-10,1,2\n2026-11,3,4\n2026-12,5,6",
+        title: "Sheet",
+        height: CHART_HEIGHT,
+        scheme: "dark" as const,
+      };
+      const bars = page.locator("path.openbot-chart-bar");
+      await showChart(page, input);
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const all = await bars.count();
+      const stream = {
+        id: "s",
+        key: "stream",
+        label: "Stream",
+        kind: "select",
+        options: [
+          { value: "Income", label: "Income" },
+          { value: "Costs", label: "Costs" },
+        ],
+      };
+      await showChart(page, { ...input, filters: [{ ...stream, value: "Costs" }] });
+      await page.waitForFunction(
+        (before) => globalThis.document.querySelectorAll("path.openbot-chart-bar").length < before,
+        all,
+        { timeout: WAIT_MS },
+      );
+      await waitForStillChart(page);
+      const kept = await bars.count();
+      await showChart(page, { ...input, filters: [{ id: 1 }] });
+      await waitForMessage(page, "unavailable");
+      await page.close();
+      assert.deepEqual({ all, kept }, { all: 6, kept: 3 });
+      return { all, kept };
+    });
+
+    await check("a line chart selects a range only while the mouse button is down", async () => {
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 } });
+      await openDocument(page, document);
+      await showChart(page, { source: dailyLineSource(), title: "Daily", height: CHART_HEIGHT, scheme: "dark" });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const plot = await page.locator(".openbot-chart-plot").boundingBox();
+      assert.ok(plot);
+      const y = plot.y + plot.height / 2;
+      const selecting = page.locator(".is-selecting");
+      await page.mouse.move(plot.x + plot.width * 0.5, y);
+      await page.mouse.down();
+      await page.mouse.move(plot.x + plot.width * 0.5, CHART_HEIGHT + 70, { steps: 4 });
+      await page.mouse.up();
+      await page.mouse.move(plot.x + plot.width * 0.3, y, { steps: 6 });
+      await page.mouse.move(plot.x + plot.width * 0.7, y, { steps: 6 });
+      const withoutButton = await selecting.count();
+      await page.mouse.move(plot.x + plot.width * 0.3, y);
+      await page.mouse.down();
+      await page.mouse.move(plot.x + plot.width * 0.6, y, { steps: 6 });
+      await selecting.first().waitFor({ state: "attached", timeout: WAIT_MS });
+      await page.mouse.up();
+      await selecting.first().waitFor({ state: "detached", timeout: WAIT_MS });
+      await page.close();
+      assert.equal(withoutButton, 0, "the chart selects a range with no button down");
     });
 
     await check("the page reports the height of a chart with its legend below", async () => {

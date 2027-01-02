@@ -8,6 +8,7 @@ import {
   agentAccessRank,
   type DashboardCard,
   type DashboardCardTab,
+  type DashboardFilter,
   type DashboardPageSummary,
 } from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DashboardPageLinkContext } from "@/features/chat/components/chat-dashboard-links";
 import { SharedFileLinks } from "@/features/chat/components/chat-file-actions";
 import { DashboardAskBar } from "@/features/dashboard/components/dashboard-ask-bar";
+import { DashboardFiltersBar } from "@/features/dashboard/components/dashboard-filters";
 import { DashboardHtmlPage, DashboardPageLoading } from "@/features/dashboard/components/dashboard-html-page";
 import { DashboardList } from "@/features/dashboard/components/dashboard-list";
 import { DashboardPageActions } from "@/features/dashboard/components/dashboard-page-actions";
@@ -56,6 +58,7 @@ const HEADER_BUTTONS = 3;
 const NO_CARDS: readonly DashboardCard[] = [];
 const NO_PAGES: readonly DashboardPageSummary[] = [];
 const NO_TABS: readonly DashboardCardTab[] = [];
+const NO_FILTERS: readonly DashboardFilter[] = [];
 const EMPTY_DOCUMENT: DashboardPageDocument = { sections: [], definitions: "", charts: new Map() };
 const EXAMPLES = [
   "dashboard.empty.example.usage",
@@ -131,8 +134,21 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const { t } = useText();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const { server, online, supported, query, remove, move, place, askUpdate, messageAgent, canRefresh, refreshCard } =
-    useDashboard(serverId);
+  const {
+    server,
+    online,
+    supported,
+    query,
+    remove,
+    move,
+    place,
+    setFilter,
+    clearFilters,
+    askUpdate,
+    messageAgent,
+    canRefresh,
+    refreshCard,
+  } = useDashboard(serverId);
   const { supported: pagesSupported, query: list } = useDashboardPageList(serverId);
   const selected = useDashboardView(serverId);
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
@@ -151,6 +167,7 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const listed = !pagesSupported || list.data !== undefined || list.isFetched;
   const hasCards = query.data === undefined || cards.length > 0;
   const cardTabs = query.data?.tabs ?? NO_TABS;
+  const allFilters = query.data?.filters ?? NO_FILTERS;
   const { pageId: activePageId, tabId: activeTabId } = activeDashboardView({
     pages,
     tabs: cardTabs,
@@ -161,6 +178,10 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const shownCards = useMemo(
     () => (cardTabs.length === 0 ? cards : cards.filter((card) => (card.tabId ?? null) === activeTabId)),
     [cards, cardTabs, activeTabId],
+  );
+  const activeFilters = useMemo(
+    () => allFilters.filter((filter) => (filter.tabId ?? null) === activeTabId),
+    [allFilters, activeTabId],
   );
   const pageQuery = useDashboardPage(serverId, activePageId);
   const page = pageQuery.data ?? null;
@@ -174,6 +195,10 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     (agentId: string) => !access.limited || agentAccessRank(access.level(agentId) ?? "none") >= agentAccessRank("chat"),
     [access],
   );
+  const canChangeFilters = useMemo(
+    () => online && shownCards.every((card) => mayChat(card.agentId)),
+    [online, shownCards, mayChat],
+  );
   const actionsFor = useCallback(
     (card: DashboardCard) => ({
       agentName: agentName(card.agentId),
@@ -184,8 +209,21 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       onRemove: (removed: DashboardCard) => void remove(removed),
       tabs: cardTabs,
       onPlace: (placed: DashboardCard, tabId: string | null) => void place(placed, tabId),
+      filters: activeFilters,
     }),
-    [agentName, online, mayChat, askUpdate, messageAgent, remove, canRefresh, refreshCard, cardTabs, place],
+    [
+      agentName,
+      online,
+      mayChat,
+      askUpdate,
+      messageAgent,
+      remove,
+      canRefresh,
+      refreshCard,
+      cardTabs,
+      place,
+      activeFilters,
+    ],
   );
 
   const document = useMemo(() => {
@@ -355,6 +393,14 @@ function ServerDashboard({ serverId }: { serverId: string }) {
                 <>
                   {largeTitle}
                   {tabs}
+                  {showsContent && activeFilters.length > 0 ? (
+                    <DashboardFiltersBar
+                      filters={activeFilters}
+                      canChange={canChangeFilters}
+                      onSet={setFilter}
+                      onClear={() => void clearFilters(activeTabId)}
+                    />
+                  ) : null}
                   {listFailed ? (
                     <View className="px-5 pb-3">
                       <RetryLine

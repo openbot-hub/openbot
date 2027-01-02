@@ -1440,6 +1440,37 @@ try {
   assert.equal(blockedTask.result.inThisChat, undefined);
   assert.doesNotMatch(blockedTask.result.next ?? "", /input format/u);
 
+  const notGiven = { ...lacking(null), allowsAgent: () => false };
+  const withoutAccess = await testWiki("an app that is not on for the agent", notGiven);
+  assert.equal(withoutAccess.result.status, "ready");
+  assert.equal(withoutAccess.result.toolCount, 3);
+  assert.equal(withoutAccess.result.inThisChat, "not_for_you");
+  assert.match(
+    withoutAccess.result.next ?? "",
+    /The app wiki is not on for this agent\. The user can choose .* in Marketplace, Apps, wiki, Agents\..*tell the user/u,
+  );
+  assert.ok(withoutAccess.chatNote && namesMissingTool(withoutAccess.chatNote, "wiki.search"));
+  const withoutAccessUnattended = await testWiki("an unread turn without the app", notGiven, true);
+  assert.match(withoutAccessUnattended.result.next ?? "", /say in your report that wiki works but is not on/u);
+  assert.doesNotMatch(withoutAccessUnattended.result.next ?? "", /tell the user/u);
+  const unreadableAccess = await testWiki("an access file that cannot be read", {
+    ...notGiven,
+    accessReadable: () => false,
+  });
+  assert.equal(unreadableAccess.result.inThisChat, undefined);
+  assert.equal(unreadableAccess.result.next, undefined);
+  const withoutAccessInTask = await call(
+    "a task that has no apps, for an agent without the app",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    notGiven,
+    true,
+    true,
+  );
+  assert.equal(withoutAccessInTask.result.inThisChat, undefined);
+  assert.doesNotMatch(withoutAccessInTask.result.next ?? "", /is not on for/u);
+
   const appTool = await testWiki("a server with a tool for its app view", leavesOut([], ["create_page"]));
   assert.equal(appTool.result.inThisChat, undefined);
   assert.match(

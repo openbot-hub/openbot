@@ -1,5 +1,5 @@
 import { type ChartFormat, numericCell } from "./chart-format";
-import { seriesColor } from "./chart-parts";
+import { paletteIndex, seriesColor } from "./chart-parts";
 import type { ChartCell } from "./chart-types";
 
 export function cellLabel(cell: ChartCell, formatX: ChartFormat["formatX"]): string {
@@ -10,6 +10,6 @@ export function cellAmount(cell: ChartCell): number {
   return Math.max(0, numericCell(cell) ?? 0);
 }
 
-export function entityColor(label: string, index: number): string {
-  return seriesColor({ key: label, label }, index);
+export function entityColor(label: string, index: number, palette?: readonly string[]): string {
+  return seriesColor({ key: label, label }, paletteIndex(palette, label, index));
 }

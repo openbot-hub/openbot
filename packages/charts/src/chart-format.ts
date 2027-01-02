@@ -1,3 +1,4 @@
+import { formatDashboardPeriod, formatDashboardPeriodTick } from "@openbot/contracts/dashboard-filters";
 import type { AppFormat } from "@openbot/i18n";
 import { useText } from "@openbot/ui/text";
 import type { ChartCell, ChartX } from "./chart-types";
@@ -20,6 +21,7 @@ const FULL_DATE = { month: "short", day: "numeric", year: "numeric" } as const;
 export type ChartFormat = Readonly<{
   formatValue: (value: number) => string;
   formatX: (value: ChartX) => string;
+  formatXTick: (value: ChartX) => string;
   axisValueFormat: (ticks: readonly number[]) => (value: number) => string;
   timeTickFormat: (spanMs: number) => (value: Date) => string;
   titleFormat: (values: readonly ChartX[]) => (value: ChartX) => string;
@@ -36,11 +38,12 @@ function createChartFormat(format: AppFormat): ChartFormat {
   const formatX = (value: ChartX) => {
     if (value instanceof Date) return format.date(value, FULL_DATE);
     if (typeof value === "number") return formatValue(value);
-    return value;
+    return formatDashboardPeriod(value, format);
   };
   return {
     formatValue,
     formatX,
+    formatXTick: (value) => (typeof value === "string" ? formatDashboardPeriodTick(value, format) : formatX(value)),
     axisValueFormat: (ticks) => {
       const largest = Math.max(0, ...ticks.map((tick) => Math.abs(tick)));
       return largest >= COMPACT_FROM ? (value) => format.number(value, COMPACT_NUMBER) : formatValue;
@@ -55,6 +58,8 @@ function createChartFormat(format: AppFormat): ChartFormat {
     titleFormat: (values) => {
       const times = values.flatMap((value) => (value instanceof Date ? [value.getTime()] : []));
       if (times.length !== values.length || times.length === 0) return formatX;
+      if (times.length > 1 && values.every((value) => value instanceof Date && isMonthStart(value)))
+        return (value) => (value instanceof Date ? format.date(value, MONTH_AND_YEAR) : formatX(value));
       const span = Math.max(...times) - Math.min(...times);
       if (span > 2 * DAY_MS) return formatX;
       return (value) => (value instanceof Date ? format.date(value, DATE_AND_TIME) : formatX(value));
@@ -71,6 +76,10 @@ function monthTickOptions(value: Date) {
 
 export function numericCell(cell: ChartCell): number | null {
   return typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+}
+
+function isMonthStart(value: Date): boolean {
+  return value.getDate() === 1 && isMidnight(value);
 }
 
 export function isMidnight(value: Date): boolean {

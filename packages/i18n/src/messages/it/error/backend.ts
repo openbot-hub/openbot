@@ -614,6 +614,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Il gruppo non esiste o è già stato eliminato.",
   "error.backend.dashboardTabAccess":
     "Questo gruppo contiene schede di agenti che non puoi usare. Chiedi a un amministratore di modificarlo.",
+  "error.backend.dashboardFilterLimit": "La Dashboard può contenere solo {limit} filtri.",
+  "error.backend.dashboardFilterGone": "Il filtro non esiste o è già stato rimosso.",
   "error.backend.dashboardPageLimit": "La Dashboard può contenere solo {limit} pagine.",
   "error.backend.dashboardPageGone": "La pagina non esiste o è già stata rimossa.",
   "error.backend.dashboardPagePublishUnavailable": "Accedi a OpenBot per pubblicare una pagina.",
@@ -621,6 +623,8 @@ export const messages = {
     "Il titolo o il testo della pagina è vuoto o troppo lungo, oppure le sue fonti o la sua routine non sono valide.",
   "error.backend.dashboardPageMasked":
     "OpenBot nasconde i segreti quando mostra una pagina e nasconderebbe parte del testo di {field} alla riga {line}, carattere {column}. Lì una password, un PIN o una chiave salvati possono essere parte di una parola o di un colore, oppure un campo può avere un nome segreto come key. Cambia quella parte, poi scrivi di nuovo la pagina.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot nasconde i segreti quando mostra una pagina e nasconderebbe la parola dopo “{label}” nel testo di {field} alla riga {line}, carattere {column}. Nasconde la parola che segue ogni etichetta con token, secret, cookie, password, credential o authorization e i due punti. Se quella parola è un vero segreto, toglila. Se è testo normale, scrivilo senza i due punti o usa un’altra etichetta, anche negli altri punti simili. Poi scrivi di nuovo la pagina.",
   "error.backend.workflowFolderLimit": "Un server può avere al massimo {limit} cartelle di workflow.",
   "error.backend.workflowFolderPlacementLimit": "Ci sono troppi workflow nelle cartelle.",
   "error.backend.sectionNameDuplicate": "Ogni sezione deve avere un nome diverso.",

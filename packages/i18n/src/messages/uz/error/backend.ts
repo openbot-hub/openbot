@@ -642,6 +642,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Yorliq mavjud emas yoki allaqachon oʻchirilgan.",
   "error.backend.dashboardTabAccess":
     "Ushbu yorliqda siz foydalana olmaydigan agentlarning kartalari bor. Uni oʻzgartirish uchun admindan soʻrang.",
+  "error.backend.dashboardFilterLimit": "Boshqaruv panelida eng ko‘pi bilan {limit} ta filtr bo‘lishi mumkin.",
+  "error.backend.dashboardFilterGone": "Filtr mavjud emas yoki allaqachon o‘chirilgan.",
   "error.backend.dashboardPageLimit": "Boshqaruv panelida koʻpi bilan {limit} sahifa saqlanishi mumkin.",
   "error.backend.dashboardPageGone": "Sahifa mavjud emas yoki allaqachon oʻchirilgan.",
   "error.backend.dashboardPagePublishUnavailable": "Sahifani nashr qilish uchun OpenBotʼga kiring.",
@@ -649,6 +651,8 @@ export const messages = {
     "Sahifa sarlavhasi yoki matni boʻsh yoxud juda uzun, yoki uning manbalari yoxud muntazam vazifasi yaroqsiz.",
   "error.backend.dashboardPageMasked":
     "OpenBot sahifani koʻrsatganda maxfiy maʼlumotlarni yashiradi va u {line}-qator, {column}-belgidagi {field} matnining bir qismini yashirib qoʻygan boʻlardi. U yerda saqlangan parol, PIN yoki kalit soʻz yoxud rangning bir qismi boʻlishi mumkin, yoki biror maydon key kabi maxfiy nomga ega boʻlishi mumkin. Oʻsha qismni oʻzgartiring, soʻng sahifani qayta yozing.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot sahifani koʻrsatganda maxfiy maʼlumotlarni yashiradi va u {line}-qator, {column}-belgidagi {field} matnida “{label}” dan keyingi soʻzni yashirib qoʻygan boʻlardi. U token, secret, cookie, password, credential yoki authorization soʻzi va ikki nuqta bor har bir yorliqdan keyingi soʻzni yashiradi. Agar bu soʻz haqiqiy maxfiy maʼlumot boʻlsa, uni olib tashlang. Agar bu oddiy matn boʻlsa, uni ikki nuqtasiz yozing yoki boshqa yorliq ishlating, shunga oʻxshash boshqa joylarda ham. Soʻng sahifani qayta yozing.",
   "error.backend.workflowFolderLimit": "Bitta serverda koʻpi bilan {limit} ish jarayoni jildi boʻlishi mumkin.",
   "error.backend.workflowFolderPlacementLimit": "Jildlarda juda koʻp ish jarayonlari bor.",
   "error.backend.sectionNameDuplicate": "Boʻlim nomlari takrorlanmasligi kerak.",

@@ -3,6 +3,8 @@ import {
   type DashboardCard,
   type DashboardCardBody,
   type DashboardCardButton,
+  type DashboardFilter,
+  type DashboardFilterOption,
   type DashboardStatBody,
   decodeDashboardRefreshResult,
   decodeDashboardSnapshot,
@@ -19,6 +21,7 @@ export const DASHBOARD_SPARKLINE_CAPABILITY = "dashboard-sparkline-v1";
 export const DASHBOARD_REFRESH_CAPABILITY = "dashboard-refresh-v1";
 export const DASHBOARD_BUTTONS_CAPABILITY = "dashboard-buttons-v1";
 export const DASHBOARD_CARD_TABS_CAPABILITY = "dashboard-card-tabs-v1";
+export const DASHBOARD_FILTERS_CAPABILITY = "dashboard-filters-v1";
 export const DASHBOARD_ROUTES = {
   read: "/v1/dashboard",
   actions: "/v1/dashboard/actions",
@@ -94,6 +97,23 @@ function cardJson(card: DashboardCard): TeamProtocolV2Json {
   return json;
 }
 
+function filterOptionJson({ value, label }: DashboardFilterOption): TeamProtocolV2Json {
+  return label === undefined ? { value } : { value, label };
+}
+
+function filterJson(filter: DashboardFilter): TeamProtocolV2Json {
+  const json: { [key: string]: TeamProtocolV2Json } = {
+    id: filter.id,
+    key: filter.key,
+    label: filter.label,
+    kind: filter.kind,
+    value: filter.value,
+  };
+  if (filter.options !== undefined) json.options = filter.options.map(filterOptionJson);
+  if (filter.tabId !== undefined) json.tabId = filter.tabId;
+  return json;
+}
+
 function actionJson(action: DashboardAction): TeamProtocolV2Json {
   switch (action.type) {
     case "move":
@@ -111,6 +131,10 @@ function actionJson(action: DashboardAction): TeamProtocolV2Json {
       return { type: action.type, tabId: action.tabId, beforeTabId: action.beforeTabId };
     case "remove-tab":
       return { type: action.type, tabId: action.tabId };
+    case "set-filter":
+      return { type: action.type, filterId: action.filterId, value: action.value };
+    case "clear-filters":
+      return { type: action.type, tabId: action.tabId };
   }
 }
 
@@ -121,6 +145,7 @@ const snapshot: AdminDecoder = (input) => {
     cards: decoded.cards.map(cardJson),
   };
   if (decoded.tabs) json.tabs = decoded.tabs.map(({ id, name }) => ({ id, name }));
+  if (decoded.filters) json.filters = decoded.filters.map(filterJson);
   return json;
 };
 const action: AdminDecoder = (input) => actionJson(parseDashboardAction(input));

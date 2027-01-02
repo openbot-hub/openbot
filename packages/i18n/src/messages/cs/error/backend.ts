@@ -630,6 +630,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Záložka neexistuje nebo už byla smazána.",
   "error.backend.dashboardTabAccess":
     "Tato záložka obsahuje karty agentů, které nemůžete používat. Požádejte správce o její úpravu.",
+  "error.backend.dashboardFilterLimit": "Nástěnka může obsahovat nejvýše {limit} filtrů.",
+  "error.backend.dashboardFilterGone": "Filtr neexistuje nebo už byl odebrán.",
   "error.backend.dashboardPageLimit": "Nástěnka může obsahovat nejvýše {limit} stránek.",
   "error.backend.dashboardPageGone": "Stránka neexistuje nebo už byla odebrána.",
   "error.backend.dashboardPagePublishUnavailable": "Pro publikování stránky se přihlaste do OpenBot.",
@@ -637,6 +639,8 @@ export const messages = {
     "Název nebo text stránky je prázdný nebo příliš dlouhý, případně její zdroje nebo rutina nejsou platné.",
   "error.backend.dashboardPageMasked":
     "OpenBot při zobrazování stránky skrývá tajné údaje a skryl by část textu pole {field} na řádku {line}, znak {column}. Součástí slova nebo barvy tam může být uložené heslo, PIN či klíč, nebo tam pole může mít tajný název jako key. Tuto část upravte a stránku zapište znovu.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot při zobrazování stránky skrývá tajné údaje a skryl by slovo za „{label}“ v textu pole {field} na řádku {line}, znak {column}. Skrývá další slovo za každým popiskem, který obsahuje token, secret, cookie, password, credential nebo authorization a dvojtečku. Pokud je to slovo skutečný tajný údaj, vynechte ho. Pokud jde o běžný text, napište ho bez dvojtečky nebo použijte jiný popisek, také na dalších podobných místech. Potom stránku zapište znovu.",
   "error.backend.workflowFolderLimit": "Server může mít nejvýše {limit} složek workflow.",
   "error.backend.workflowFolderPlacementLimit": "Ve složkách je příliš mnoho workflow.",
   "error.backend.sectionNameDuplicate": "Názvy sekcí musí být jedinečné.",

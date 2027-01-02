@@ -5,6 +5,7 @@ import {
   chatChartHeading,
   parseChatChart,
 } from "./chat-chart";
+import { dashboardWeekIndex } from "./dashboard-weeks";
 import {
   decodeBoundedText,
   decodeExactRecord,
@@ -39,6 +40,12 @@ export const DASHBOARD_LIMITS = {
   buttonMessage: 1_000,
   tabs: 40,
   tabName: 60,
+  filters: 16,
+  filterKey: 32,
+  filterLabel: 40,
+  filterOptions: 60,
+  filterOptionValue: 60,
+  filterOptionLabel: 60,
 } as const;
 
 export const DASHBOARD_REFRESH_FAILURES = ["exit", "timeout", "output", "start"] as const;
@@ -126,6 +133,35 @@ export interface DashboardCardTab {
   name: string;
 }
 
+export const DASHBOARD_FILTER_KINDS = ["week", "month", "year", "select"] as const;
+
+export type DashboardFilterKind = (typeof DASHBOARD_FILTER_KINDS)[number];
+
+export interface DashboardFilterOption {
+  value: string;
+  label?: string;
+}
+
+export interface DashboardFilter {
+  id: string;
+  key: string;
+  label: string;
+  kind: DashboardFilterKind;
+  value: string | null;
+  options?: DashboardFilterOption[];
+  tabId?: string;
+}
+
+export interface DashboardFilterDraft {
+  id: string;
+  key?: string;
+  label: string;
+  kind: DashboardFilterKind;
+  value?: string | null;
+  options?: DashboardFilterOption[];
+  tab?: DashboardCardTab | null;
+}
+
 export interface DashboardCard {
   id: string;
   agentId: string;
@@ -144,6 +180,7 @@ export interface DashboardSnapshot {
   revision: number;
   cards: DashboardCard[];
   tabs?: DashboardCardTab[];
+  filters?: DashboardFilter[];
 }
 
 export interface DashboardWindowTarget {
@@ -171,7 +208,11 @@ export type DashboardTabAction =
   | { type: "move-tab"; tabId: string; beforeTabId: string | null }
   | { type: "remove-tab"; tabId: string };
 
-export type DashboardAction = DashboardCardAction | DashboardTabAction;
+export type DashboardFilterAction =
+  | { type: "set-filter"; filterId: string; value: string | null }
+  | { type: "clear-filters"; tabId: string | null };
+
+export type DashboardAction = DashboardCardAction | DashboardTabAction | DashboardFilterAction;
 
 export interface DashboardCardDraft {
   id: string;
@@ -204,7 +245,9 @@ export type DashboardChange =
   | DashboardAction
   | DashboardRefreshChange
   | { type: "add"; card: DashboardCardDraft }
-  | { type: "update"; cardId: string; patch: DashboardCardPatch };
+  | { type: "update"; cardId: string; patch: DashboardCardPatch }
+  | { type: "put-filter"; filter: DashboardFilterDraft }
+  | { type: "remove-filter"; filterId: string };
 
 export type DashboardRefusalReason =
   | "card-limit"
@@ -215,7 +258,9 @@ export type DashboardRefusalReason =
   | "taken-id"
   | "refresh"
   | "tab-limit"
-  | "unknown-tab";
+  | "unknown-tab"
+  | "filter-limit"
+  | "unknown-filter";
 
 export class DashboardRefusal extends Error {
   readonly reason: DashboardRefusalReason;
@@ -549,12 +594,158 @@ function withCard(snapshot: DashboardSnapshot, card: DashboardCard): DashboardCa
   return snapshot.cards.map((candidate) => (candidate.id === card.id ? card : candidate));
 }
 
+const FILTER_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/u;
+const FILTER_MONTH_PATTERN = /^(?:19\d{2}|[2-9]\d{3})-(0[1-9]|1[0-2])$/u;
+const FILTER_YEAR_PATTERN = /^(?:19\d{2}|[2-9]\d{3})$/u;
+
+function hasControlChar(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+export function dashboardFilterKey(text: string): string {
+  const normalized = text
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "_")
+    .replace(/^_+|_+$/gu, "");
+  const base = /^[a-z]/u.test(normalized) ? normalized : `f_${normalized}`;
+  const trimmed = base.replace(/^_+|_+$/gu, "").slice(0, DASHBOARD_LIMITS.filterKey);
+  return FILTER_KEY_PATTERN.test(trimmed) ? trimmed : "filter";
+}
+
+export function newDashboardFilterKey(
+  filters: readonly DashboardFilter[] | undefined,
+  tabId: string | undefined,
+  label: string,
+): string {
+  const scoped = dashboardFiltersForTab(filters, tabId);
+  const wanted = label.trim().toLowerCase();
+  const sameLabel = scoped.find((filter) => filter.label.toLowerCase() === wanted);
+  if (sameLabel) return sameLabel.key;
+  const base = dashboardFilterKey(label);
+  const used = new Set(scoped.map((filter) => filter.key));
+  let key = base;
+  for (let count = 2; used.has(key); count += 1) {
+    const suffix = `_${count}`;
+    key = `${base.slice(0, DASHBOARD_LIMITS.filterKey - suffix.length)}${suffix}`;
+  }
+  return key;
+}
+
+export function dashboardFilterEnvName(key: string): string {
+  return `OPENBOT_FILTER_${key.toUpperCase()}`;
+}
+
+export function dashboardFiltersForTab(
+  filters: readonly DashboardFilter[] | undefined,
+  tabId: string | undefined,
+): DashboardFilter[] {
+  if (!filters?.length) return [];
+  return filters.filter((filter) => filter.tabId === tabId);
+}
+
+export function dashboardFilterEnvironment(
+  filters: readonly DashboardFilter[] | undefined,
+  tabId: string | undefined,
+): Record<string, string> {
+  const scoped = dashboardFiltersForTab(filters, tabId);
+  if (scoped.length === 0) return {};
+  const values: Record<string, string | null> = {};
+  const env: Record<string, string> = {};
+  for (const filter of scoped) {
+    values[filter.key] = filter.value;
+    env[dashboardFilterEnvName(filter.key)] = filter.value ?? "";
+  }
+  env.OPENBOT_DASHBOARD_FILTERS = JSON.stringify(values);
+  return env;
+}
+
+export function dashboardFilterSignature(
+  filters: readonly DashboardFilter[] | undefined,
+  tabId: string | undefined,
+): string {
+  const scoped = dashboardFiltersForTab(filters, tabId);
+  if (scoped.length === 0) return "";
+  return JSON.stringify(
+    scoped.map((filter) => [filter.key, filter.value] as const).sort(([left], [right]) => left.localeCompare(right)),
+  );
+}
+
+function cleanFilterKey(value: string): string {
+  const trimmed = value.trim().toLowerCase();
+  if (!FILTER_KEY_PATTERN.test(trimmed)) refuse("content");
+  return trimmed;
+}
+
+function cleanFilterText(value: string, limit: number): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > limit || hasControlChar(trimmed)) refuse("content");
+  return trimmed;
+}
+
+function cleanFilterOptions(
+  kind: DashboardFilterKind,
+  options: readonly DashboardFilterOption[] | undefined,
+): DashboardFilterOption[] | undefined {
+  if (kind !== "select") {
+    if (options !== undefined && options.length > 0) refuse("content");
+    return undefined;
+  }
+  if (!options || options.length === 0 || options.length > DASHBOARD_LIMITS.filterOptions) refuse("content");
+  const seen = new Set<string>();
+  const cleaned: DashboardFilterOption[] = [];
+  for (const option of options) {
+    const value = cleanFilterText(option.value, DASHBOARD_LIMITS.filterOptionValue);
+    if (seen.has(value)) refuse("content");
+    seen.add(value);
+    const label =
+      option.label === undefined ? undefined : cleanFilterText(option.label, DASHBOARD_LIMITS.filterOptionLabel);
+    cleaned.push(label === undefined || label === value ? { value } : { value, label });
+  }
+  return cleaned;
+}
+
+function cleanFilterValue(
+  kind: DashboardFilterKind,
+  value: string | null | undefined,
+  options: readonly DashboardFilterOption[] | undefined,
+): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  if (hasControlChar(trimmed)) refuse("content");
+  switch (kind) {
+    case "week":
+      return dashboardWeekIndex(trimmed) === null ? refuse("content") : trimmed;
+    case "month":
+      return FILTER_MONTH_PATTERN.test(trimmed) ? trimmed : refuse("content");
+    case "year":
+      return FILTER_YEAR_PATTERN.test(trimmed) ? trimmed : refuse("content");
+    case "select":
+      return options?.some((option) => option.value === trimmed) ? trimmed : refuse("content");
+  }
+}
+
+function requireFilter(filters: readonly DashboardFilter[], filterId: string): DashboardFilter {
+  return filters.find((filter) => filter.id === filterId) ?? refuse("unknown-filter");
+}
+
 function withContents(
   revision: number,
   cards: DashboardCard[],
   tabs: DashboardCardTab[] | undefined,
+  filters: DashboardFilter[] | undefined,
 ): DashboardSnapshot {
-  return tabs === undefined ? { revision, cards } : { revision, cards, tabs };
+  return {
+    revision,
+    cards,
+    ...(tabs === undefined ? {} : { tabs }),
+    ...(filters === undefined ? {} : { filters }),
+  };
 }
 
 function requireTab(tabs: readonly DashboardCardTab[], tabId: string): DashboardCardTab {
@@ -593,16 +784,17 @@ function movedTabs(tabs: DashboardCardTab[], tabId: string, beforeTabId: string 
 function applyTabAction(current: DashboardSnapshot, action: DashboardTabAction): DashboardSnapshot {
   const revision = current.revision + 1;
   const tabs = current.tabs ?? [];
+  const filters = current.filters;
   switch (action.type) {
     case "place": {
       const card = requireCard(current, action.cardId);
       const tabId = action.tabId === null ? undefined : requireTab(tabs, action.tabId).id;
       if (card.tabId === tabId) return current;
-      return withContents(revision, placed(current.cards, inTab(card, tabId), null), tabs);
+      return withContents(revision, placed(current.cards, inTab(card, tabId), null), tabs, filters);
     }
     case "add-tab": {
       if (tabs.some((tab) => tab.id === action.tabId)) refuse("taken-id");
-      return withContents(revision, current.cards, tabsWith(tabs, { id: action.tabId, name: action.name }));
+      return withContents(revision, current.cards, tabsWith(tabs, { id: action.tabId, name: action.name }), filters);
     }
     case "rename-tab": {
       const tab = requireTab(tabs, action.tabId);
@@ -612,21 +804,128 @@ function applyTabAction(current: DashboardSnapshot, action: DashboardTabAction):
         revision,
         current.cards,
         tabs.map((candidate) => (candidate === tab ? { id: tab.id, name } : candidate)),
+        filters,
       );
     }
     case "move-tab": {
       const next = movedTabs(tabs, action.tabId, action.beforeTabId);
-      return next === tabs ? current : withContents(revision, current.cards, next);
+      return next === tabs ? current : withContents(revision, current.cards, next, filters);
     }
     case "remove-tab": {
       requireTab(tabs, action.tabId);
+      const nextFilters = filters?.filter((filter) => filter.tabId !== action.tabId);
       return withContents(
         revision,
         current.cards.map((card) => (card.tabId === action.tabId ? inTab(card, undefined) : card)),
         tabs.filter((tab) => tab.id !== action.tabId),
+        nextFilters,
       );
     }
   }
+}
+
+function sameFilter(left: DashboardFilter, right: DashboardFilter): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function applyFilterAction(current: DashboardSnapshot, action: DashboardFilterAction): DashboardSnapshot {
+  const revision = current.revision + 1;
+  const tabs = current.tabs ?? [];
+  const filters = current.filters ?? [];
+  switch (action.type) {
+    case "set-filter": {
+      const existing = requireFilter(filters, action.filterId);
+      const value = cleanFilterValue(existing.kind, action.value, existing.options);
+      if (existing.value === value) return current;
+      return withContents(
+        revision,
+        current.cards,
+        current.tabs,
+        filters.map((filter) => (filter === existing ? { ...filter, value } : filter)),
+      );
+    }
+    case "clear-filters": {
+      const tabId = action.tabId === null ? undefined : requireTab(tabs, action.tabId).id;
+      if (!filters.some((filter) => filter.tabId === tabId && filter.value !== null)) return current;
+      return withContents(
+        revision,
+        current.cards,
+        current.tabs,
+        filters.map((filter) =>
+          filter.tabId === tabId && filter.value !== null ? { ...filter, value: null } : filter,
+        ),
+      );
+    }
+  }
+}
+
+function applyRemoveFilter(current: DashboardSnapshot, filterId: string): DashboardSnapshot {
+  const filters = current.filters ?? [];
+  const existing = requireFilter(filters, filterId);
+  return withContents(
+    current.revision + 1,
+    current.cards,
+    current.tabs,
+    filters.filter((filter) => filter !== existing),
+  );
+}
+
+function applyPutFilter(current: DashboardSnapshot, draft: DashboardFilterDraft): DashboardSnapshot {
+  const revision = current.revision + 1;
+  const tab = namedTab(current.tabs ?? [], draft.tab);
+  const tabs = tab ? tabsWith(current.tabs ?? [], tab) : current.tabs;
+  const tabId = tab?.id;
+  const filters = current.filters ?? [];
+  const known = filters.find((filter) => filter.id === draft.id);
+  const key = cleanFilterKey(draft.key ?? known?.key ?? newDashboardFilterKey(filters, tabId, draft.label));
+  const existing = known ?? filters.find((filter) => filter.tabId === tabId && filter.key === key);
+  if (existing) {
+    if (filters.some((filter) => filter !== existing && filter.tabId === tabId && filter.key === key))
+      refuse("content");
+    const label = cleanFilterText(draft.label, DASHBOARD_LIMITS.filterLabel);
+    const options = cleanFilterOptions(draft.kind, draft.options);
+    let value: string | null;
+    if (draft.value === undefined) {
+      try {
+        value = cleanFilterValue(draft.kind, existing.value, options);
+      } catch (error) {
+        if (error instanceof DashboardRefusal && error.reason === "content") value = null;
+        else throw error;
+      }
+    } else {
+      value = cleanFilterValue(draft.kind, draft.value, options);
+    }
+    const next: DashboardFilter = {
+      id: existing.id,
+      key,
+      label,
+      kind: draft.kind,
+      value,
+      ...(options === undefined ? {} : { options }),
+      ...(tabId === undefined ? {} : { tabId }),
+    };
+    if (sameFilter(existing, next) && tabs === current.tabs) return current;
+    return withContents(
+      revision,
+      current.cards,
+      tabs,
+      filters.map((filter) => (filter === existing ? next : filter)),
+    );
+  }
+  if (filters.length >= DASHBOARD_LIMITS.filters) refuse("filter-limit");
+  const label = cleanFilterText(draft.label, DASHBOARD_LIMITS.filterLabel);
+  const options = cleanFilterOptions(draft.kind, draft.options);
+  const value = cleanFilterValue(draft.kind, draft.value ?? null, options);
+  const created: DashboardFilter = {
+    id: draft.id,
+    key,
+    label,
+    kind: draft.kind,
+    value,
+    ...(options === undefined ? {} : { options }),
+    ...(tabId === undefined ? {} : { tabId }),
+  };
+  return withContents(revision, current.cards, tabs, [...filters, created]);
 }
 
 function patchesOnlyTab(patch: DashboardCardPatch): boolean {
@@ -639,7 +938,7 @@ export function applyDashboardChange(
   now: string,
 ): DashboardSnapshot {
   const revision = current.revision + 1;
-  const withCards = (cards: DashboardCard[]) => withContents(revision, cards, current.tabs);
+  const withCards = (cards: DashboardCard[]) => withContents(revision, cards, current.tabs, current.filters);
   switch (change.type) {
     case "add": {
       if (current.cards.length >= DASHBOARD_LIMITS.cards) refuse("card-limit");
@@ -675,6 +974,7 @@ export function applyDashboardChange(
         revision,
         placed(current.cards, card, change.card.beforeCardId ?? null),
         tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
+        current.filters,
       );
     }
     case "update": {
@@ -704,6 +1004,7 @@ export function applyDashboardChange(
         revision,
         tabId === card.tabId ? withCard(current, next) : placed(current.cards, next, null),
         tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
+        current.filters,
       );
     }
     case "refreshed": {
@@ -746,6 +1047,13 @@ export function applyDashboardChange(
     case "move-tab":
     case "remove-tab":
       return applyTabAction(current, change);
+    case "set-filter":
+    case "clear-filters":
+      return applyFilterAction(current, change);
+    case "put-filter":
+      return applyPutFilter(current, change.filter);
+    case "remove-filter":
+      return applyRemoveFilter(current, change.filterId);
   }
 }
 
@@ -758,7 +1066,12 @@ export function withoutDashboardAgents(
   const used = new Set(snapshot.cards.map((card) => card.tabId));
   const shown = new Set(cards.map((card) => card.tabId));
   const tabs = snapshot.tabs?.filter((tab) => shown.has(tab.id) || !used.has(tab.id));
-  return withContents(snapshot.revision, cards, tabs);
+  const visibleTabs = new Set(tabs?.map((tab) => tab.id));
+  const overviewHidden = used.has(undefined) && !shown.has(undefined);
+  const filters = snapshot.filters?.filter((filter) =>
+    filter.tabId === undefined ? !overviewHidden : visibleTabs.has(filter.tabId),
+  );
+  return withContents(snapshot.revision, cards, tabs, filters);
 }
 
 export function dashboardCardWithoutTab(card: DashboardCard): DashboardCard {
@@ -842,7 +1155,7 @@ function cardView(card: DashboardCard): DashboardCard {
 }
 
 export function dashboardSnapshotView(snapshot: DashboardSnapshot): DashboardSnapshot {
-  return withContents(snapshot.revision, snapshot.cards.map(cardView), snapshot.tabs ?? []);
+  return withContents(snapshot.revision, snapshot.cards.map(cardView), snapshot.tabs ?? [], snapshot.filters ?? []);
 }
 
 function gridCount(value: unknown, limit: number, label: string): number {
@@ -1040,6 +1353,103 @@ function decodeTabs(value: unknown): DashboardCardTab[] | undefined {
   return [...tabs.values()];
 }
 
+function decodeFilterOption(value: unknown): DashboardFilterOption {
+  const input = decodeExactRecord(value, ["value", "label"], "dashboard filter option");
+  const optionValue = decodeBoundedText(input.value, DASHBOARD_LIMITS.filterOptionValue, "dashboard filter option");
+  if (hasControlChar(optionValue)) invalid("dashboard filter option");
+  if (input.label === undefined) return { value: optionValue };
+  const label = decodeBoundedText(input.label, DASHBOARD_LIMITS.filterOptionLabel, "dashboard filter option");
+  if (hasControlChar(label)) invalid("dashboard filter option");
+  return label === optionValue ? { value: optionValue } : { value: optionValue, label };
+}
+
+function decodeFilterOptions(value: unknown, kind: DashboardFilterKind): DashboardFilterOption[] | undefined {
+  if (kind !== "select") {
+    if (value !== undefined) invalid("dashboard filter options");
+    return undefined;
+  }
+  if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_LIMITS.filterOptions)
+    invalid("dashboard filter options");
+  const seen = new Set<string>();
+  const options: DashboardFilterOption[] = [];
+  for (const entry of value) {
+    const option = decodeFilterOption(entry);
+    if (seen.has(option.value)) invalid("dashboard filter options");
+    seen.add(option.value);
+    options.push(option);
+  }
+  return options;
+}
+
+function decodeFilterKey(value: unknown): string {
+  const key = decodeBoundedText(value, DASHBOARD_LIMITS.filterKey, "dashboard filter key");
+  if (!FILTER_KEY_PATTERN.test(key)) invalid("dashboard filter key");
+  return key;
+}
+
+function decodeFilterLabel(value: unknown): string {
+  const label = decodeBoundedText(value, DASHBOARD_LIMITS.filterLabel, "dashboard filter label");
+  if (hasControlChar(label)) invalid("dashboard filter label");
+  return label;
+}
+
+function decodeFilterValue(
+  value: unknown,
+  kind: DashboardFilterKind,
+  options: readonly DashboardFilterOption[] | undefined,
+): string | null {
+  if (value === null) return null;
+  if (!isString(value) || value.length === 0 || hasControlChar(value)) invalid("dashboard filter value");
+  switch (kind) {
+    case "week":
+      return dashboardWeekIndex(value) === null ? invalid("dashboard filter value") : value;
+    case "month":
+      return FILTER_MONTH_PATTERN.test(value) ? value : invalid("dashboard filter value");
+    case "year":
+      return FILTER_YEAR_PATTERN.test(value) ? value : invalid("dashboard filter value");
+    case "select":
+      return options?.some((option) => option.value === value) ? value : invalid("dashboard filter value");
+  }
+}
+
+export function decodeDashboardFilters(value: unknown, knownTabs: ReadonlySet<string>): DashboardFilter[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > DASHBOARD_LIMITS.filters) invalid("dashboard filters");
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  const filters: DashboardFilter[] = [];
+  for (const entry of value) {
+    const input = decodeExactRecord(
+      entry,
+      ["id", "key", "label", "kind", "value", "options", "tabId"],
+      "dashboard filter",
+    );
+    const id = decodeIdentifier(input.id, "dashboard filter");
+    if (ids.has(id)) continue;
+    const key = decodeFilterKey(input.key);
+    const label = decodeFilterLabel(input.label);
+    const kind = decodeOneOf(input.kind, DASHBOARD_FILTER_KINDS, "dashboard filter kind");
+    const options = decodeFilterOptions(input.options, kind);
+    const filterValue = decodeFilterValue(input.value, kind, options);
+    const rawTabId = input.tabId === undefined ? undefined : decodeIdentifier(input.tabId, "dashboard filter tab");
+    if (rawTabId !== undefined && !knownTabs.has(rawTabId)) continue;
+    const scopeKey = `${rawTabId ?? ""}:${key}`;
+    if (keys.has(scopeKey)) continue;
+    ids.add(id);
+    keys.add(scopeKey);
+    filters.push({
+      id,
+      key,
+      label,
+      kind,
+      value: filterValue,
+      ...(options === undefined ? {} : { options }),
+      ...(rawTabId === undefined ? {} : { tabId: rawTabId }),
+    });
+  }
+  return filters;
+}
+
 export function decodeDashboardSnapshot(value: unknown): DashboardSnapshot {
   if (!isDynamicRecord(value)) invalid("dashboard");
   if (!isNumber(value.revision) || !Number.isSafeInteger(value.revision) || value.revision < 0)
@@ -1056,7 +1466,8 @@ export function decodeDashboardSnapshot(value: unknown): DashboardSnapshot {
   const placedCards = cards.map((card) =>
     card.tabId === undefined || known.has(card.tabId) ? card : dashboardCardWithoutTab(card),
   );
-  return withContents(value.revision, placedCards, tabs);
+  const filters = decodeDashboardFilters(value.filters, known);
+  return withContents(value.revision, placedCards, tabs, filters);
 }
 
 export function decodeOptionalDashboardSnapshot(value: unknown): DashboardSnapshot | null {
@@ -1129,6 +1540,26 @@ export function parseDashboardAction(value: unknown): DashboardAction {
     case "remove-tab": {
       const input = decodeExactRecord(value, ["type", "tabId"], "dashboard action");
       return { type: "remove-tab", tabId: decodeIdentifier(input.tabId, "dashboard tab") };
+    }
+    case "set-filter": {
+      const input = decodeExactRecord(value, ["type", "filterId", "value"], "dashboard action");
+      const filterValue =
+        input.value === null
+          ? null
+          : decodeBoundedText(input.value, DASHBOARD_LIMITS.filterOptionValue, "dashboard filter value");
+      if (filterValue !== null && hasControlChar(filterValue)) invalid("dashboard filter value");
+      return {
+        type: "set-filter",
+        filterId: decodeIdentifier(input.filterId, "dashboard filter"),
+        value: filterValue,
+      };
+    }
+    case "clear-filters": {
+      const input = decodeExactRecord(value, ["type", "tabId"], "dashboard action");
+      return {
+        type: "clear-filters",
+        tabId: input.tabId === null ? null : decodeIdentifier(input.tabId, "dashboard tab"),
+      };
     }
     default:
       return invalid("dashboard action");
