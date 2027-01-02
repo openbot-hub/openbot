@@ -2458,12 +2458,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
   }
 
-  readonly #homeSetupEffect = Effect.fn("ClaudeAgentClient.homeSetup")(function* (this: ClaudeAgentClient) {
-    const directory = this.#userSetupDirectory?.();
-    if (!directory || resolvePath(directory) === resolvePath(this.#configDirectory())) return null;
-    return yield* readClaudeHomeSetup(directory);
-  });
-
   readonly #probeOptionsEffect = Effect.fn("ClaudeAgentClient.probeOptions")(function* (
     this: ClaudeAgentClient,
     stderr: ClaudeStderrTail,
@@ -3356,7 +3350,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             stateDirectory,
             configDirectory,
             config.cwd,
-            externalUserSetupDirectory ? [join(externalUserSetupDirectory, "skills")] : [],
+            userSkillPlugin && externalUserSetupDirectory ? [join(externalUserSetupDirectory, "skills")] : [],
           ).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
@@ -3366,7 +3360,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ),
           )
         : null;
-    const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
+    const homeSetup = externalUserSetupDirectory ? yield* readClaudeHomeSetup(externalUserSetupDirectory) : null;
     const sideloadFlagsRefused = this.#sideloadFlagsRefused;
     const skillPlugins = [skillPlugin, userSkillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
       (plugin) => plugin !== null,
@@ -3450,13 +3444,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           config.excludedInstructionFiles,
           usesLocalMcpRelay,
           [
-            ...(skillPlugin ? [join(config.cwd, ".claude", "skills")] : []),
-            ...(homeSkillPlugin ? [homeSkillRoot()] : []),
-            ...(externalUserSetupDirectory ? [join(externalUserSetupDirectory, "skills")] : []),
+            ...(!sideloadFlagsRefused && skillPlugin ? [join(config.cwd, ".claude", "skills")] : []),
+            ...(!sideloadFlagsRefused && homeSkillPlugin ? [homeSkillRoot()] : []),
+            ...(!sideloadFlagsRefused && userSkillPlugin && externalUserSetupDirectory
+              ? [join(externalUserSetupDirectory, "skills")]
+              : []),
             ...(settingSources.includes("project")
               ? config.additionalDirectories.map((directory) => join(directory, ".claude", "skills"))
               : []),
-            ...(homeSetup?.plugins ?? []).map((plugin) => join(plugin.path, "skills")),
+            ...(!sideloadFlagsRefused ? (homeSetup?.plugins ?? []).map((plugin) => join(plugin.path, "skills")) : []),
           ],
         );
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
