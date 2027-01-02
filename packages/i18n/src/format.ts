@@ -1,5 +1,5 @@
 import { formatTranslation } from "./format-catalogs";
-import type { TranslatedLocale } from "./locale";
+import { localeSubtags, type TranslatedLocale } from "./locale";
 import { createTranslate } from "./message";
 import { messages as en } from "./messages/en/format";
 
@@ -73,6 +73,10 @@ export function clockUsesDayPeriod(locale: string | null) {
   }
 }
 
+function sameLanguage(tag: string | undefined, locale: TranslatedLocale): boolean {
+  return tag !== undefined && localeSubtags(tag)[0] === localeSubtags(locale)[0];
+}
+
 const formats = new Map<string, AppFormat>();
 
 export function createFormat(locale: TranslatedLocale, intlLocale: string | null = locale): AppFormat {
@@ -80,6 +84,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const cached = formats.get(cacheKey);
   if (cached) return cached;
   const tag = intlLocale ?? undefined;
+  const wordTag = sameLanguage(tag, locale) ? tag : locale;
   const translation = formatTranslation(locale);
   const t = createTranslate({ source: en, translation, locale });
   const whole = (value: number) => numberFormat(tag, { maximumFractionDigits: 0, useGrouping: false }).format(value);
@@ -103,7 +108,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const format: AppFormat = {
     locale,
     number: (value, options) => numberFormat(tag, options).format(value),
-    compact: (value) => compactNumber(tag, value),
+    compact: (value) => compactNumber(wordTag, value),
     percent: (value, options) => numberFormat(tag, { style: "percent", ...options }).format(value),
     currencyUsd: (value, options) =>
       numberFormat(tag, { style: "currency", currency: "USD", ...options }).format(value),
@@ -116,7 +121,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     hour12: clockUsesDayPeriod(intlLocale),
     list: (items) => {
       if (typeof Intl.ListFormat === "function") {
-        return new Intl.ListFormat(tag, { style: "long", type: "conjunction" }).format(items);
+        return new Intl.ListFormat(wordTag, { style: "long", type: "conjunction" }).format(items);
       }
       const [first, second] = items;
       if (first === undefined) return "";
