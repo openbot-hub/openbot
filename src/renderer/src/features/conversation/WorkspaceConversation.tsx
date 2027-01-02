@@ -724,6 +724,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         messageFocusRequest={messageFocusRequest()}
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
+        queueOf={(agentId) => queues()[agentId]}
         teammateThreads={shownTeammateThreads()}
         agentTakeoverTabIds={agentTakeoverTabs()}
         takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}

@@ -13,6 +13,7 @@ export interface AgentTaskCardsSource {
   messages: readonly AgentMessage[];
   drawn: ReadonlySet<string>;
   queue: QueueSnapshot | undefined;
+  queueOf?: ((agentId: string) => QueueSnapshot | undefined) | undefined;
   agents: readonly AgentProfile[];
   waits: Record<string, SidebarAgentWait> | undefined;
   teammateThreads?: TeammateThreads | undefined;
@@ -20,8 +21,7 @@ export interface AgentTaskCardsSource {
   previous: readonly AgentTaskCardData[];
   rowHomes: Map<string, Pick<AgentTaskCardData, "id" | "anchorId">>;
   answersOnTheWay: Map<string, AgentTaskRow>;
-  followUps: Map<string, string>;
-  askedAfter: Map<string, string>;
+  followUps: Map<string, string | null>;
 }
 
 interface TurnRequests {
@@ -150,8 +150,10 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
   }
 
   const loose: AgentTaskRow[] = [];
-  for (const [id, { recipientAgentId, status }] of awaited) {
+  for (const [id, { messageId, recipientAgentId, status }] of awaited) {
     if (shownRows.has(id)) continue;
+    const request = source.queueOf?.(recipientAgentId)?.deliveries.find((delivery) => delivery.messageId === messageId);
+    if (request) source.followUps.set(id, request.replyToMessageId);
     const row: AgentTaskRow = { id, agentId: recipientAgentId, state: deliveryState(status) };
     claimWait(waitHolders, recipientAgentId, row);
     loose.push(row);
@@ -227,48 +229,63 @@ function threadCards(
 }
 
 function continueAskedRows(
-  { messages, rowHomes, followUps, askedAfter }: AgentTaskCardsSource,
+  { messages, rowHomes, followUps }: AgentTaskCardsSource,
   thread: AgentTask,
   entries: readonly PlacedRow[],
 ): readonly PlacedRow[] {
   const answeredIds = new Set(entries.map(({ row }) => row.id));
   const questions = new Map<string, PlacedRow>();
+  const questionIds = new Map<string, string>();
   const lastWritten = lastWrittenPlace(messages);
-  const ask = (agentId: string, requestId: string, result: string, state: AgentTaskState, asked: number) => {
+  const ask = (
+    messageId: string,
+    agentId: string,
+    requestId: string,
+    result: string,
+    state: AgentTaskState,
+    asked: number,
+  ) => {
     const id = rowId(requestId, agentId);
     if (agentId === thread.startedByAgentId || answeredIds.has(id)) return;
+    questionIds.set(messageId, id);
     const place = state === "asking" ? (questions.get(id)?.place ?? asked) : asked;
     questions.set(id, { row: { id, agentId, state, result, awaitsUser: place > lastWritten }, place });
   };
   for (const [place, { exchange, body }] of messages.entries())
     if (exchange?.direction === "incoming" && exchange.replyToMessageId && asksBack(exchange.expectsReply, body))
-      ask(exchange.senderAgentId, exchange.replyToMessageId, body, "unanswered", place);
-  for (const { sender, replyToMessageId, text } of openQuestionsOf(thread.queue, messages))
-    ask(sender.agentId, replyToMessageId, text, "asking", messages.length);
+      ask(exchange.messageId, exchange.senderAgentId, exchange.replyToMessageId, body, "unanswered", place);
+  for (const { messageId, sender, replyToMessageId, text } of openQuestionsOf(thread.queue, messages))
+    ask(messageId, sender.agentId, replyToMessageId, text, "asking", messages.length);
   const placed = [...questions.values(), ...entries].sort((left, right) => left.place - right.place);
-  const places = new Map(messages.map((message, index) => [message.id, index]));
-  const newest = messages.at(-1)?.id;
-  for (const { row } of entries) if (newest && isOpen(row) && !askedAfter.has(row.id)) askedAfter.set(row.id, newest);
   const taken = new Set<string>();
-  const nextOf = (question: PlacedRow) =>
-    placed.find(({ row }) => followUps.get(row.id) === question.row.id) ??
-    placed.find(
+  const continuedBy = new Map<string, PlacedRow>();
+  const asked = [...questions.values()].sort((left, right) => left.place - right.place);
+  for (const question of asked.toReversed()) {
+    const reply = messages.findIndex((message, place) => place > question.place && isReplyOfUser(message));
+    const later = asked.find(({ row, place }) => row.agentId === question.row.agentId && place > reply);
+    const unlinked = entries.filter(
       ({ row, place }) =>
         row.agentId === question.row.agentId &&
         !row.channel &&
+        !isOpen(row) &&
         place > question.place &&
         !followUps.has(row.id) &&
-        (places.get(askedAfter.get(row.id) ?? "") ?? place) >= question.place,
+        !taken.has(row.id),
     );
-  const continuedBy = new Map<string, PlacedRow>();
-  for (const question of questions.values()) {
-    const next = nextOf(question);
-    if (!next) continue;
-    const home = rowHomes.get(question.row.id);
-    followUps.set(next.row.id, question.row.id);
-    if (home) rowHomes.set(next.row.id, home);
+    const next =
+      placed.find(({ row }) => questionIds.get(followUps.get(row.id) ?? "") === question.row.id) ??
+      unlinked.find(({ place }) => reply !== -1 && place > reply && place < (later?.place ?? Infinity));
+    if (!next) {
+      if (unlinked.length > 0) question.row.awaitsUser = false;
+      continue;
+    }
     continuedBy.set(question.row.id, next);
     taken.add(next.row.id);
+  }
+  for (const { row } of asked) {
+    const home = rowHomes.get(row.id);
+    const next = continuedBy.get(row.id);
+    if (home && next) rowHomes.set(next.row.id, home);
   }
   return placed
     .filter(({ row }) => !taken.has(row.id))
@@ -331,7 +348,11 @@ function isWrittenByUser(message: AgentMessage): boolean {
 }
 
 function lastWrittenPlace(messages: readonly AgentMessage[]): number {
-  return messages.findLastIndex((message) => isWrittenByUser(message) && !message.routine);
+  return messages.findLastIndex(isReplyOfUser);
+}
+
+function isReplyOfUser(message: AgentMessage): boolean {
+  return isWrittenByUser(message) && !message.routine;
 }
 
 function isOpen({ state }: AgentTaskRow): boolean {
@@ -349,7 +370,7 @@ function asksBack(expectsReply: boolean | undefined, text: string): boolean {
 function openQuestionsOf(
   deliveries: readonly QueueDelivery[] | undefined,
   messages: readonly AgentMessage[],
-): { sender: { agentId: string }; replyToMessageId: string; text: string }[] {
+): { messageId: string; sender: { agentId: string }; replyToMessageId: string; text: string }[] {
   const received = new Map(
     messages.flatMap(({ exchange }) =>
       exchange?.direction === "incoming" ? [[exchange.messageId, exchange.expectsReply !== false] as const] : [],
@@ -360,7 +381,7 @@ function openQuestionsOf(
     replyToMessageId &&
     (status === "queued" || status === "starting" || status === "running") &&
     asksBack(received.get(messageId) ?? expectsReply, text)
-      ? [{ sender, replyToMessageId, text }]
+      ? [{ messageId, sender, replyToMessageId, text }]
       : [],
   );
 }

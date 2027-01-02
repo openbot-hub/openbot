@@ -6003,6 +6003,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     void select(id);
                   }}
                   agentWaits={agentWaits()}
+                  queueOf={(agentId) => workspace.state.queues[agentId]}
                   teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
                   takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}

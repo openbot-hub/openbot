@@ -291,6 +291,7 @@ export interface ConversationProps {
   browserTakeover: BrowserTakeoverRequest | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
   agentWaits?: Record<string, SidebarAgentWait> | undefined;
+  queueOf?: ((agentId: string) => QueueSnapshot | undefined) | undefined;
   teammateThreads?: TeammateThreads | undefined;
   agentTakeoverTabIds?: Record<string, string> | undefined;
   takeoverTabIds?: readonly string[] | undefined;

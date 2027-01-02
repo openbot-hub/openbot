@@ -21,6 +21,8 @@ const CARDLESS_KINDS: ReadonlySet<AgentMessage["kind"]> = new Set<AgentMessage["
   "near-payment",
 ]);
 
+const followUps: AgentTaskCardsSource["followUps"] = new Map();
+
 interface ConversationAgentTasksDeps {
   props: ConversationProps;
   messages: Accessor<readonly AgentMessage[]>;
@@ -48,13 +50,12 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
   const agents = () => props.namedAgents ?? props.agents;
   const rowHomes: AgentTaskCardsSource["rowHomes"] = new Map();
   const answersOnTheWay: AgentTaskCardsSource["answersOnTheWay"] = new Map();
-  const followUps: AgentTaskCardsSource["followUps"] = new Map();
-  const askedAfter: AgentTaskCardsSource["askedAfter"] = new Map();
   const cards = createMemo((previous: readonly AgentTaskCardData[] | undefined) =>
     agentTaskCards({
       messages: deps.messages(),
       drawn: drawn(),
       queue: deps.thread || props.queue?.agentId === props.agent?.id ? props.queue : undefined,
+      queueOf: props.queueOf,
       agents: agents(),
       waits: props.agentWaits,
       teammateThreads: props.teammateThreads,
@@ -63,7 +64,6 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
       rowHomes,
       answersOnTheWay,
       followUps,
-      askedAfter,
     }),
   );
   const tasks = createAgentTaskCards({
