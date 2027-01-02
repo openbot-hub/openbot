@@ -8,8 +8,10 @@ const ROUTINES_SHOWN = 20;
 const EARLIER_ANSWERS = 3;
 const TASK_CHARACTERS = 400;
 const REQUEST_CHARACTERS = 4_000;
+const EARLIER_ANSWER_CHARACTERS = 1_500;
 const ANSWER_CHARACTERS = 4_000;
 const LEFT_OUT = " [… the middle of this text is left out …] ";
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export const RoutineRestCheckResult = Schema.Struct({
   leftNow: Schema.String,
@@ -34,9 +36,42 @@ function tagSafe(text: string): string {
   return text.replace(/<(?=\/?(?:request|answer|open-work|routines)\b)/giu, "‹");
 }
 
+function formatSchedule(schedule: RoutineSchedule): string {
+  switch (schedule.kind) {
+    case "hourly":
+      return `hourly :${String(schedule.minute).padStart(2, "0")}`;
+    case "daily":
+      return `daily ${schedule.time}`;
+    case "weekdays":
+      return `weekdays ${schedule.time}`;
+    case "weekly":
+      return `weekly ${WEEKDAYS[schedule.weekday] ?? schedule.weekday} ${schedule.time}`;
+    case "monthly":
+      return `monthly day ${schedule.day} ${schedule.time}`;
+    case "interval":
+      return `every ${schedule.amount} ${schedule.unit}`;
+    case "once":
+      return `once ${schedule.date} ${schedule.time}`;
+    case "custom":
+      return `cron ${schedule.expression}`;
+    case "advanced": {
+      const months = schedule.months.length === 12 ? "all months" : `m=${schedule.months.join(",")}`;
+      const days =
+        schedule.days.kind === "every-day"
+          ? "daily"
+          : schedule.days.kind === "days-of-week"
+            ? schedule.days.days.map((day) => WEEKDAYS[day] ?? day).join(",")
+            : `days ${schedule.days.days.join(",")}`;
+      const time =
+        schedule.time.kind === "at-time" ? schedule.time.time : `every ${schedule.time.amount} ${schedule.time.unit}`;
+      return `${months} ${days} ${time}`;
+    }
+  }
+}
+
 function routineLine({ name, task, timezone, scheduled }: ActiveRoutine): string {
   const start = scheduled
-    ? `schedule ${JSON.stringify(scheduled.schedule)}, next run ${shortTime(scheduled.nextRunAt, timezone)}`
+    ? `schedule ${tagSafe(formatSchedule(scheduled.schedule))}, next run ${shortTime(scheduled.nextRunAt, timezone)}`
     : "runs on an event";
   const shownTask = startAndEnd(oneLine(task), TASK_CHARACTERS, LEFT_OUT);
   return `- name ${JSON.stringify(tagSafe(oneLine(name)))}, ${start}, task ${JSON.stringify(tagSafe(shownTask))}`;
@@ -58,11 +93,16 @@ export function routineRestCheckPrompt(input: RoutineRestCheckInput): string {
     "</request>",
     "",
     "The answers of the agent to this request, oldest first:",
-    ...[...(input.earlierAnswers ?? []).slice(-EARLIER_ANSWERS), input.answer].flatMap((answer) => [
-      "<answer>",
-      tagSafe(startAndEnd(answer.trim(), ANSWER_CHARACTERS, LEFT_OUT)),
-      "</answer>",
-    ]),
+    ...(input.earlierAnswers ?? [])
+      .slice(-EARLIER_ANSWERS)
+      .flatMap((answer) => [
+        "<answer>",
+        tagSafe(startAndEnd(answer.trim(), EARLIER_ANSWER_CHARACTERS, LEFT_OUT)),
+        "</answer>",
+      ]),
+    "<answer>",
+    tagSafe(startAndEnd(input.answer.trim(), ANSWER_CHARACTERS, LEFT_OUT)),
+    "</answer>",
     "",
     "What another check, or the plan of the agent, names as not done. It does not know the routines:",
     "<open-work>",

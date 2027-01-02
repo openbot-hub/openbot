@@ -9,11 +9,7 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import {
-  COMPUTER_USE_MCP_SERVER_NAME,
-  GITHUB_CONNECTOR_MCP_SERVER_ID,
-  type McpServerConfig,
-} from "@openbot/contracts/ipc";
+import { COMPUTER_USE_MCP_SERVER_NAME, type McpServerConfig } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -40,6 +36,7 @@ import {
   type AcpMcpServer,
   acpMcpServerName,
   acpMcpServers,
+  isUnproxiedHttpMcpServer,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
@@ -871,14 +868,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       );
       const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
       const unproxiedHttp = new Set(
-        resolved.flatMap((server) =>
-          server.error === undefined &&
-          server.config.transport === "http" &&
-          !server.proxied &&
-          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
-            ? [acpMcpServerName(server.config, allServerNames)]
-            : [],
-        ),
+        resolved.filter(isUnproxiedHttpMcpServer).map((server) => acpMcpServerName(server.config, allServerNames)),
       );
       const { apps, failed } = yield* this.#relayApps(handoff.servers, handoff.filters, unproxiedHttp, cwd, appRelays);
       const failedNames = new Set(

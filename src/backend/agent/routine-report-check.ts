@@ -7,9 +7,11 @@ import { startAndEnd } from "./finish-check";
 
 export const ROUTINE_REPORT_CHECK_DEADLINE_MS = 30_000;
 
-const NOTES_SHOWN = 12;
-const NOTE_CHARACTERS = 4_000;
+const NOTES_SHOWN = 8;
+const NOTE_CHARACTERS = 2_000;
+const TOTAL_NOTES_CHARACTERS = 12_000;
 const TASK_CHARACTERS = 4_000;
+const ANSWER_CHARACTERS = 4_000;
 const REPORT_PART_SEPARATOR = "\n\n";
 const LEFT_OUT = "\n[OpenBot left out the middle part of this text]\n";
 const LABEL_MARK = "\u0000";
@@ -77,6 +79,30 @@ function tagSafe(text: string): string {
   return text.replace(/<(?=\/?(?:routine-task|last-answer|earlier-text)\b)/giu, "‹");
 }
 
+function boundedNotes(notes: readonly string[]): Array<{ number: number; text: string }> {
+  const entries = notes
+    .map((note, index) => ({ number: index + 1, text: startAndEnd(note.trim(), NOTE_CHARACTERS, LEFT_OUT) }))
+    .slice(-NOTES_SHOWN);
+  const total = entries.reduce((sum, entry) => sum + entry.text.length, 0);
+  if (total <= TOTAL_NOTES_CHARACTERS) return entries;
+  const sorted = [...entries].sort((left, right) => left.text.length - right.text.length);
+  let remainingBudget = TOTAL_NOTES_CHARACTERS;
+  let perNoteCap = NOTE_CHARACTERS;
+  for (let index = 0; index < sorted.length; index += 1) {
+    const remaining = sorted.length - index;
+    const fair = Math.floor(remainingBudget / remaining);
+    const current = sorted[index];
+    if (!current || current.text.length > fair) {
+      perNoteCap = fair;
+      break;
+    }
+    remainingBudget -= current.text.length;
+  }
+  return entries.map((entry) =>
+    entry.text.length <= perNoteCap ? entry : { ...entry, text: startAndEnd(entry.text, perNoteCap, LEFT_OUT) },
+  );
+}
+
 export function routineReportCheckPrompt(input: RoutineReportCheckInput): string {
   return [
     "An agent did one run of a scheduled task. OpenBot shows the user only the agent's last answer. The user does not see the earlier texts that the agent wrote between its tool steps, but the agent often thinks that the user sees them. Find out if the finished result of the task is in the earlier texts and not in the last answer.",
@@ -94,14 +120,14 @@ export function routineReportCheckPrompt(input: RoutineReportCheckInput): string
     "</routine-task>",
     "",
     "The agent's earlier texts, oldest first:",
-    ...input.notes.flatMap((note, index) => [
-      `<earlier-text number="${index + 1}">`,
-      tagSafe(startAndEnd(note.trim(), NOTE_CHARACTERS, LEFT_OUT)),
+    ...boundedNotes(input.notes).flatMap(({ number, text }) => [
+      `<earlier-text number="${number}">`,
+      tagSafe(text),
       "</earlier-text>",
     ]),
     "",
     "<last-answer>",
-    tagSafe(input.answer.trim()),
+    tagSafe(startAndEnd(input.answer.trim(), ANSWER_CHARACTERS, LEFT_OUT)),
     "</last-answer>",
   ].join("\n");
 }

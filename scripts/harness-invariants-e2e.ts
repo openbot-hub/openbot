@@ -16,6 +16,7 @@ import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schem
 import { runClientBrowserTool } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool, SHARED_COMPUTERS_CLEARED_NOTE } from "../src/backend/agent/client-computer-tools";
 import { runDashboardTool } from "../src/backend/agent/dashboard-tools";
+import { deliveryPromptInput, teammatePrompts, teammateProtocolKey } from "../src/backend/agent/delivery-content";
 import {
   agentContextUpdate,
   developerInstructionParts,
@@ -37,6 +38,7 @@ import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-ch
 import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { stepLabel } from "../src/backend/agent/step-labels";
 import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
@@ -2366,6 +2368,139 @@ const CASES: readonly CheckCase[] = [
       assert.equal("viewport" in editedLong.payload, false);
       assert.equal("diff" in editedLong.payload && (editedLong.payload.diff.changed?.length ?? 0), 1);
       assert.notEqual(elementBody(firstLongElement), elementBody(editedLongElement));
+    },
+  },
+  {
+    name: "TurnContext deduplicates apiReference and no-person picture notes, compact teammate framing stays parseable, routineReportCheckPrompt bounds inputs, and stepLabel reads aliased web_search",
+    run: () => {
+      const turnContext = new TurnContext();
+      const apiRef = `<openbot_api_reference>\n${"endpoint ".repeat(500)}\n</openbot_api_reference>`;
+      turnContext.set("th-api", { sectionTeammates: null }, false);
+      const firstBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(firstBlocks.includes(apiRef), true);
+      assert.equal(
+        firstBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        true,
+      );
+
+      const secondBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(secondBlocks.includes(apiRef), false);
+      assert.equal(
+        secondBlocks.some((block) => block.includes("No person can answer in this turn")),
+        true,
+      );
+
+      const thirdBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(thirdBlocks.includes(apiRef), false);
+      assert.equal(
+        thirdBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        false,
+      );
+
+      const fourthBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(
+        fourthBlocks.some((block) => block.includes("a ChatGPT account with the Free plan")),
+        true,
+      );
+
+      turnContext.noteCompaction("th-api");
+      const afterCompactBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(afterCompactBlocks.includes(apiRef), true);
+
+      const deliveryContext = {
+        delivery: {
+          id: "del-tm-1",
+          messageId: "msg-tm-1",
+          recipientAgentId: "agent-b",
+          sender: { kind: "agent" as const, agentId: "agent-a", name: "Alex" },
+          text: "Check Q1 revenue totals.",
+          attachments: [],
+          status: "queued" as const,
+          createdAt: "2026-12-28T10:00:00.000Z",
+          updatedAt: "2026-12-28T10:00:00.000Z",
+          expectsReply: true,
+          replyToMessageId: null,
+          position: 1,
+          turnId: null,
+          error: null,
+        },
+        managedAttachments: [],
+      };
+      const baseSources = {
+        routineRun: null,
+        snapshot: {
+          agentId: "agent-b",
+          threadId: "th-tm",
+          activeTurnId: null,
+          revision: 1,
+          messages: [],
+        },
+        agentNames: new Map([
+          ["agent-a", "Alex"],
+          ["agent-b", "Mina"],
+        ]),
+        externalChat: null,
+      };
+      assert.equal(teammateProtocolKey(deliveryContext, baseSources), "teammate:request:chat");
+      const fullInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: false });
+      const compactInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: true });
+      const fullText = fullInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      const compactText = compactInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      assert.ok(compactText.length < fullText.length);
+      const parsedCompact = teammatePrompts(compactText);
+      assert.equal(parsedCompact.length, 1);
+      assert.equal(parsedCompact[0]?.senderAgentId, "agent-a");
+      assert.equal(parsedCompact[0]?.expectsReply, true);
+      assert.equal(parsedCompact[0]?.text, "Check Q1 revenue totals.");
+
+      const reportPrompt = routineReportCheckPrompt({
+        task: "Daily ops digest",
+        answer: "A".repeat(20_000),
+        notes: Array.from({ length: 12 }, (_, index) => `Note-${index + 1}-${"N".repeat(3_000)}`),
+      });
+      assert.ok(reportPrompt.length < 20_000);
+      assert.ok(!reportPrompt.includes('<earlier-text number="4">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="5">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="12">'));
+
+      const aliasedSearch = stepLabel({
+        id: "s-search",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.web_search", args: JSON.stringify({ query: "openbot release notes" }) },
+      });
+      assert.equal(aliasedSearch?.includes("openbot release notes"), true);
     },
   },
 ];

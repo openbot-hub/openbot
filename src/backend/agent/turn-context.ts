@@ -158,6 +158,7 @@ export class TurnContext {
   readonly #styleReminders = new Map<string, boolean>();
   readonly #sharedComputers = new Map<string, string>();
   readonly #bigFiles = new Map<string, string>();
+  readonly #apiReferences = new Map<string, string>();
   readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
   readonly #memoryMoved = new Map<string, string>();
   readonly #stopNotes = new Map<string, string>();
@@ -298,13 +299,30 @@ export class TurnContext {
     if (bigFiles !== undefined) this.#bigFiles.set(threadId, bigFiles);
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
     else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
+    const apiReference =
+      !command && isDynamicRecord(params) && isString(params.openBotApiReference)
+        ? params.openBotApiReference
+        : undefined;
+    const apiReferenceDigest = apiReference !== undefined ? turnContextDigest(apiReference) : undefined;
+    const apiReferenceBlock =
+      apiReference !== undefined && apiReferenceDigest !== this.#apiReferences.get(threadId) ? apiReference : null;
+    if (command) this.#apiReferences.delete(threadId);
+    else if (apiReferenceDigest !== undefined) this.#apiReferences.set(threadId, apiReferenceDigest);
     const deliveredAccess = this.#pictureAccess.get(threadId);
     const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
     const pictureNote =
-      teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits) : null;
-    if (pictureAccess && (pictureAccess === "available" || !noPersonWaits)) {
-      const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
-      this.#pictureAccess.set(threadId, pictureAccess === "available" && hadNote ? "lifted" : pictureAccess);
+      !command && teammates && pictureAccess
+        ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits)
+        : null;
+    if (!command && pictureAccess) {
+      if (pictureAccess === "available") {
+        const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
+        this.#pictureAccess.set(threadId, hadNote ? "lifted" : "available");
+      } else if (!noPersonWaits) {
+        this.#pictureAccess.set(threadId, pictureAccess);
+      } else if (pictureNote !== null) {
+        this.#pictureAccess.set(threadId, "no-person");
+      }
     }
     const blocks = command
       ? []
@@ -321,7 +339,7 @@ export class TurnContext {
           bigFilesBlock,
           this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
-          isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
+          apiReferenceBlock,
           isDynamicRecord(params) && isString(params.openBotLocalTime) ? params.openBotLocalTime : null,
         ].filter((block): block is string => block !== null);
     if (memory) memory.delivered = command ? null : memory.current;
@@ -352,6 +370,7 @@ export class TurnContext {
     if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     const pictureAccess = this.#pictureAccess.get(threadId);
     if (pictureAccess && pictureAccess !== "available") this.#pictureAccess.set(threadId, "unknown");
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
@@ -404,6 +423,7 @@ export class TurnContext {
     this.#styleReminders.delete(threadId);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     this.#pictureAccess.delete(threadId);
     this.#memoryMoved.delete(threadId);
     this.#stopNotes.delete(threadId);

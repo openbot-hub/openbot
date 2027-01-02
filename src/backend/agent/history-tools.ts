@@ -27,7 +27,7 @@ const THREADS_RESULT_CHARACTERS = 8_000;
 const EXTERNAL_CHATS_LIMIT = 10;
 const EXTERNAL_CHATS_KEPT = 3;
 const EXTERNAL_CHATS_HINT =
-  "externalChats are your chat app conversations, not in threads: read one with openbot.messaging_history and its connection and place before you say what arrived there. A failed read is not an empty chat. messaging_list_places lists every place.";
+  "externalChats are chat app threads (not in threads); read via openbot.messaging_history with connection and place (failed read != empty). messaging_list_places lists all.";
 const RELATIVE_BOUND = /^(\d{1,4})([mhdw])$/;
 const DATE_BOUND = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}/;
@@ -96,8 +96,7 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
-const SENT_TO_TEAMMATE_SHOWN =
-  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
+const SENT_TO_TEAMMATE_SHOWN = "Message to a teammate, not a reply to the user (shown only as a closed row).";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -123,11 +122,9 @@ function searchMatch(text: string, terms: readonly string[]): number {
 }
 
 const SEARCH_ALL_NEXT =
-  "Each chat gives its newest match first. Send nextCursor as cursor, with the same query and after, for older messages of this chat. Send a taskId, such as one in partlySearched, with the same query to search another chat further.";
-const SEARCH_UNFINISHED_HINT =
-  "No match yet, but the search did not reach the start of each chat. It is not finished: do not say that nothing was found.";
-const SEARCH_CURSOR_HINT =
-  "The search did not reach the start of this chat. Send nextCursor as cursor, with the same query and after, for older messages.";
+  "Newest match per chat first. Pass nextCursor as cursor (same query/after) for older messages, or taskId (e.g. from partlySearched) to search one chat.";
+const SEARCH_UNFINISHED_HINT = "No match yet; search is not finished (did not reach start of all chats).";
+const SEARCH_CURSOR_HINT = "Pass nextCursor as cursor (same query/after) for older messages.";
 function matchingTools(
   trace: ConversationTurnTrace,
   text: string,
@@ -159,10 +156,8 @@ function matchingTools(
   return [...completed, ...other].slice(0, 3);
 }
 
-const NO_MATCH_HINT =
-  "No message, attached file or saved tool step matched all the words. Search again with fewer or shorter words.";
-const NO_WORD_MATCH =
-  "This search of your chats is complete. No message, attached file or saved tool step has this word. A shorter form of the word can match more.";
+const NO_MATCH_HINT = "No match. Search again with fewer or shorter words.";
+const NO_WORD_MATCH = "This search of your chats is complete. No match found; a shorter word form may match.";
 const taskId = id.optional();
 const searchShape = {
   taskId,
@@ -219,9 +214,8 @@ const searchSchema = z
       (value.query === undefined && value.taskId === undefined),
     { path: ["cursor"], message: "A chat list cursor takes no query and no taskId." },
   );
-const PROGRESS_NOTE_HINT =
-  "A progress note from inside the turn, not its answer. history_read lists leave it out; read it by messageId.";
-const READ_CURSOR_HINT = "Send nextCursor to history_read as before for older messages.";
+const PROGRESS_NOTE_HINT = "In-turn progress note (omitted from history_read lists; read by messageId).";
+const READ_CURSOR_HINT = "Pass nextCursor as before for older messages.";
 const readSchema = z
   .strictObject(readShape, {
     error: (issue) =>
@@ -335,24 +329,23 @@ interface WaitingEntry {
   offset: number;
   nextOffset: number | null;
   totalCharacters: number;
-  attachments: string[];
+  attachments?: string[];
 }
 
 const WAITING_ENTRIES = 3;
 const WAITING_READ_CHARACTERS = 2_000;
 const WAITING_SEARCH_CHARACTERS = 400;
-const WAITING_HINT =
-  "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
+const WAITING_HINT = "User messages queued in that chat; they start automatically—do not handle here.";
 
 const OWN_CHAT_WAITING_NOTE =
-  "Messages from agents, such as replies of teammates, wait for this chat. This result does not show them. OpenBot gives them to you by itself after this turn ends, so do not check for them again: finish the work that does not need them, then end your turn.";
+  "Agent messages wait for this chat (not shown here) and arrive automatically after this turn; do not poll—finish independent work and end your turn.";
 
 function stateNote({ state, hold, outcome }: ThreadWork): string {
   const note =
     state === "running"
-      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
-      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
-  return outcome ? `${note} The answers here are from earlier turns.` : note;
+      ? "Chat is running; current turn's steps and agent messages appear only when it ends."
+      : `Message queued${hold ? ` (${TASK_HOLD_REASON[hold]})` : ""}; starts automatically—do not resend.`;
+  return outcome ? `${note} Entries shown are from earlier turns.` : note;
 }
 
 interface ThreadProgress {
@@ -460,7 +453,7 @@ interface HistoryEntry {
   offset: number;
   nextOffset: number | null;
   totalCharacters: number;
-  attachments: { id: string; name: string; mimeType: string; size: number }[];
+  attachments?: { id: string; name: string; mimeType: string; size: number }[];
   beforeNewChat?: true;
   workSteps?: string;
   workStepsOffset?: number;
@@ -645,7 +638,7 @@ export class HistoryTools {
           offset: start,
           nextOffset: start + excerpt.length < text.length ? start + excerpt.length : null,
           totalCharacters: text.length,
-          attachments,
+          ...(attachments.length > 0 ? { attachments } : {}),
         },
       ];
     });
@@ -1024,16 +1017,15 @@ export class HistoryTools {
         offset,
         nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
         totalCharacters: text.length,
-        attachments,
+        ...(attachments.length > 0 ? { attachments } : {}),
         ...(visual && !read?.messageId
           ? {
-              page: "history_read with this messageId, and the taskId of this entry if it has one, gives the page text.",
+              page: "Read page text via history_read with this messageId (and taskId if present).",
             }
           : {}),
         ...(message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE
           ? {
-              quiet:
-                "Ended with nothing to report: no notification. The chat folds it under its run or update; the phone app does not show it.",
+              quiet: "Ended quietly (no notification; folded in chat).",
             }
           : {}),
       };
@@ -1074,8 +1066,10 @@ export class HistoryTools {
           more = true;
           break;
         }
-        entry.attachmentsOmitted = entry.attachments.length;
-        entry.attachments = [];
+        if (entry.attachments?.length) {
+          entry.attachmentsOmitted = entry.attachments.length;
+          entry.attachments = [];
+        }
         let low = 0;
         let high = entry.text.length;
         const original = entry.text;

@@ -43,7 +43,6 @@ import {
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   defaultProviderModel,
-  GITHUB_CONNECTOR_MCP_SERVER_ID,
   isTurnRetryWait,
   type McpServerConfig,
   type TurnRetryWait,
@@ -217,6 +216,7 @@ import { MCP_STDIO_PROBE_TIMEOUT_MS, mcpServerAnswer } from "./mcp-probe";
 import {
   type ClaudeMcpServer,
   claudeMcpServers,
+  isUnproxiedHttpMcpServer,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
@@ -3340,14 +3340,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
     const unproxiedHttpServers = new Set(
-      usable?.flatMap((server) =>
-        server.error === undefined &&
-        server.config.transport === "http" &&
-        !server.proxied &&
-        server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
-          ? [server.config.name]
-          : [],
-      ) ?? [],
+      usable?.filter(isUnproxiedHttpMcpServer).map((server) => server.config.name) ?? [],
     );
     const hasPlainStdioServers =
       handoff !== null &&
@@ -7698,7 +7691,7 @@ function readDirectTools(params: unknown): DirectToolCapabilities {
   return {
     ...(value.memories === false ? { memories: false } : {}),
     ...(value.reaction === false ? { reaction: false } : {}),
-    ...(typeof value.routineNoUpdate === "boolean" ? { routineNoUpdate: value.routineNoUpdate } : {}),
+    ...(value.routineNoUpdate === false ? { routineNoUpdate: false } : {}),
     ...(value.savedLogins === false ? { savedLogins: false } : {}),
   };
 }

@@ -231,7 +231,7 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
 }
 
 export type CodexPictureAccess = "available" | "free-plan" | "api-key";
-export type DeliveredPictureAccess = CodexPictureAccess | "unknown" | "lifted";
+export type DeliveredPictureAccess = CodexPictureAccess | "unknown" | "lifted" | "no-person";
 
 function keepsPictureLimit(delivered: DeliveredPictureAccess | undefined): boolean {
   return delivered === "free-plan" || delivered === "api-key" || delivered === "unknown";

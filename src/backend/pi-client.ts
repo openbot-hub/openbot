@@ -10,7 +10,6 @@ import {
   customProviderOfModel,
   decodedModelId,
   encodedModelId,
-  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
@@ -45,6 +44,7 @@ import { isMissingFileError } from "./file-errors";
 import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   claudeMcpServers,
+  isUnproxiedHttpMcpServer,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
@@ -1251,16 +1251,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       ).pipe(toProviderClientOperationError);
       const handoff = claudeMcpServers(usable);
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-      const boundHttpServers = new Set(
-        usable.flatMap((server) =>
-          server.error === undefined &&
-          server.config.transport === "http" &&
-          !server.proxied &&
-          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
-            ? [server.config.name]
-            : [],
-        ),
-      );
+      const boundHttpServers = new Set(usable.filter(isUnproxiedHttpMcpServer).map((server) => server.config.name));
       const relay = this.options.profileGeneration
         ? undefined
         : {
