@@ -702,7 +702,12 @@ html:active-view-transition-type(side-panel-close)::view-transition-old(root) {
 }
 
 html:active-view-transition-type(side-panel-close)::view-transition-group(.side-panel) {
+  clip-path: inset(-100vh 0 -100vh -100vw);
   animation: none;
+}
+
+html:active-view-transition-type(side-panel-close):dir(rtl)::view-transition-group(.side-panel) {
+  clip-path: inset(-100vh -100vw -100vh 0);
 }
 
 html:active-view-transition-type(side-panel-close)::view-transition-old(.side-panel) {
