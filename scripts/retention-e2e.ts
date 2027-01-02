@@ -21,6 +21,7 @@ import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-stor
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { FILE_USE_START, fileUsePage, marksForRecheck } from "../src/backend/retention/file-uses";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import type { E2eStep } from "./e2e-report";
@@ -768,6 +769,50 @@ try {
     assert.ok(longest < 250, `The longest pause was ${Math.round(longest)} ms.`);
     healthy();
     return { messages: LARGE_CHAT, seconds: Math.round(seconds * 10) / 10, longestPauseMs: Math.round(longest) };
+  });
+
+  await step("Recheck sees file references added in place to existing workflow steps", async () => {
+    const workflows = new WorkflowStore({ database: app.database, nextDueAt: () => null });
+    const workflow = workflows.create({ title: "Recheck workflow" });
+    const runs = new WorkflowRunStore({ database: app.database });
+    const at = new Date();
+    const started = runs.startRun(
+      {
+        workflowId: workflow.summary.id,
+        triggerNodeId: null,
+        fromNodeId: null,
+        source: "manual",
+        scheduledFor: null,
+        idempotencyKey: randomUUID(),
+        revision: 0,
+        graph: { nodes: [], edges: [], strokes: [] },
+        payload: null,
+      },
+      at,
+    ).run;
+    const stepRow = runs.addStep(
+      {
+        workflowId: workflow.summary.id,
+        runId: started.id,
+        nodeId: "image-node",
+        kind: "image",
+        requestId: randomUUID(),
+        agentId: null,
+        status: "running",
+        input: "",
+      },
+      at,
+    );
+    const firstPass = fileUsePage(app.database.connection, FILE_USE_START, Infinity);
+    const referencedFileId = randomUUID();
+    runs.settleStep(stepRow.id, { status: "done", output: referencedFileId }, new Date());
+    const rechecked = fileUsePage(app.database.connection, marksForRecheck(firstPass.marks), Infinity);
+    assert.equal(
+      rechecked.uses.some((use) => use.kind === "workflow" && use.fileId === referencedFileId && use.result),
+      true,
+      "marksForRecheck must rescan workflow_steps after in-place output updates.",
+    );
+    healthy();
   });
 
   await step("After a restart nothing comes back and the kept file still opens", async () => {

@@ -14,6 +14,7 @@ export type FileUse =
 interface FileSource {
   sql: string;
   read: (row: DynamicRecord) => FileUse[];
+  recheck?: boolean;
 }
 
 export type FileMarks = readonly number[];
@@ -54,6 +55,7 @@ const SOURCES: readonly FileSource[] = [
       isString(fileId) && isString(threadId) && isString(messageId) && isString(createdAt)
         ? [{ kind: "message", fileId, threadId, messageId, createdAt }]
         : [],
+    recheck: true,
   },
   {
     sql: `SELECT rowid AS row_key, CASE
@@ -73,6 +75,7 @@ const SOURCES: readonly FileSource[] = [
           : [],
       );
     },
+    recheck: true,
   },
   {
     sql: `SELECT rowid AS row_key, NULL AS run_id, NULL AS step_id, graph_json AS text
@@ -90,20 +93,20 @@ const SOURCES: readonly FileSource[] = [
             input || ' ' || COALESCE(output, '') || COALESCE(settings_json, '') || COALESCE(sources_json, '') AS text
           FROM workflow_steps WHERE rowid > ? ORDER BY rowid`,
     read: (row) => mentions(row, optionalStringColumn(row, "result")),
+    recheck: true,
   },
   {
     sql: `SELECT rowid AS row_key, NULL AS run_id, NULL AS step_id, fields_json AS text
           FROM workflow_nodes WHERE rowid > ? ORDER BY rowid`,
     read: (row) => mentions(row),
+    recheck: true,
   },
 ];
-
-const NODES = SOURCES.length - 1;
 
 export const FILE_USE_START: FileMarks = SOURCES.map(() => 0);
 
 export function marksForRecheck(marks: FileMarks): FileMarks {
-  return marks.map((mark, source) => (source === NODES ? 0 : mark));
+  return marks.map((mark, source) => (SOURCES[source]?.recheck ? 0 : mark));
 }
 
 export function fileUsePage(db: DatabaseSync, from: FileMarks, milliseconds = PAGE_MILLISECONDS): FileUsePage {
