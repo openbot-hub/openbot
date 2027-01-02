@@ -183,7 +183,9 @@ function VisualFrame(props: ChatVisualProps) {
   const filled = () => props.fill === true || fullscreen();
   const expandable = () => props.fill !== true || props.fullscreenRef !== undefined;
   const sendTheme = () => {
-    if (frame && !props.standalone) frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+    if (!frame || props.standalone) return;
+    const message = chatVisualThemeMessage(visualTheme(frame), untrack(documentColorScheme));
+    frame.contentWindow?.postMessage(message, "*");
   };
   const pageFrame = (isStatic: boolean) => (
     <iframe
@@ -393,7 +395,9 @@ function VisualFrame(props: ChatVisualProps) {
   createEffect(documentColorScheme, (scheme) => {
     if (scheme === shownScheme) return;
     shownScheme = scheme;
-    if (untrack(theme)) sendTheme();
+    if (!frame || !untrack(theme)) return;
+    if (untrack(staticPage)) setTheme(visualTheme(frame));
+    else sendTheme();
   });
 
   return (
