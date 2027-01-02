@@ -42,6 +42,7 @@ import {
   AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT,
   type AgentAccessLevel,
   type AgentEvent,
+  type AgentLimitWait,
   type AccountModelSpeed,
   type AgentModelOption,
   type AgentPromptResolution,
@@ -1949,6 +1950,11 @@ let queueSnapshotChannelRequests: QueueChannelRequest[] | null = null;
 let queueSnapshotNotice: QueueDelivery | null = null;
 
 let groupedUsageLimit: AccountUsageLimit | null = null;
+let waitingAtLimit: AgentLimitWait[] = [
+  { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5", resetsAt: 1_900_000_000 },
+  { agentId: "agent-ada", provider: "pi", model: "anthropic/claude-sonnet-4-5", resetsAt: null },
+  { agentId: "agent-pi", provider: "claude", model: "claude-sonnet-4-5", resetsAt: null },
+];
 let readFailedUsageLimit: AccountUsageLimit | null = null;
 let moneyUsageLimits: AccountUsageLimit[] = [];
 
@@ -2772,6 +2778,7 @@ const fakeAgents: TeamApiAgents = {
       { agentId: "agent-ada", resetsAt: 1_900_000_000 },
       { agentId: "agent-pi", resetsAt: null },
     ],
+    limitWaits: waitingAtLimit,
     usageLimitedModels: [
       { provider: "claude", model: "claude-sonnet-4-5" },
       { provider: "pi", model: "anthropic/claude-sonnet-4-5" },
@@ -31123,6 +31130,27 @@ try {
         ]),
       [summary(listed)],
     );
+    waitingAtLimit = [];
+    const nothingWaits = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
+      token: bobToken,
+      capabilities,
+      protocol: 6,
+      json: {},
+    });
+    check(
+      "a member reads which agents wait for a limit and on which model, and an empty list when no work waits",
+      isDeepStrictEqual(field(listed.body, "limitWaits"), [
+        { agentId: "agent-ada", provider: "claude", model: "claude-sonnet-4-5", resetsAt: 1_900_000_000 },
+      ]) &&
+        isAgentUsageLimits(nothingWaits.body) &&
+        isDeepStrictEqual(nothingWaits.body.limitWaits, []) &&
+        isDeepStrictEqual(field(nothingWaits.body, "usageLimits"), field(listed.body, "usageLimits")) &&
+        isDeepStrictEqual(
+          AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list)?.response(200, listed.body),
+          listed.body,
+        ),
+      [summary(listed), summary(nothingWaits)],
+    );
     const withPoolRoom = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
       token: bobToken,
       capabilities: [...capabilities, AGENT_POOL_ROOM_CAPABILITY],
@@ -31162,11 +31190,11 @@ try {
       [summary(listed), summary(withBackupHold)],
     );
     const olderHostAnswer = Object.fromEntries(
-      Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),
+      Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels" && key !== "limitWaits"),
     );
     const listCodec = AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list);
     check(
-      "a client reads the usage limits of a host that does not send the models that failed for one agent",
+      "a client reads the usage limits of a host that does not send the models that failed for one agent or the agents that wait",
       isAgentUsageLimits(olderHostAnswer) &&
         isDeepStrictEqual(listCodec?.response(200, olderHostAnswer), olderHostAnswer) &&
         isAgentUsageLimits(listed.body) &&

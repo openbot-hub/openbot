@@ -78,6 +78,7 @@ import { claudeUserConfigDirectory } from "./claude-user-config";
 import {
   type AgentCliInfo,
   ANTIGRAVITY_UPDATE_ENV,
+  antigravityHasUsageCommand,
   antigravityTakesStateFolders,
   claudeCommandEnvironment,
   cliPathEnvironment,
@@ -278,6 +279,7 @@ export interface ProviderHomeAccountSupport {
   };
   supports?(cli: AgentCliInfo): boolean;
   readonly usageLeavesSession?: boolean;
+  readonly pollsIdleUsage?: (cli: AgentCliInfo) => boolean;
   readonly modelHasOwnUsageWindow?: (model: string) => boolean;
   readonly readIdleUsage?: (
     cli: AgentCliInfo,
@@ -1470,6 +1472,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       keyAccount: { variable: "GEMINI_API_KEY", checkKey: checkGeminiApiKey },
       supports: (cli) => antigravityTakesStateFolders(cli.version),
       usageLeavesSession: true,
+      pollsIdleUsage: (cli) => antigravityHasUsageCommand(cli.version),
       readIdleUsage: readAntigravityPlanUsage,
       readOwnEmail: () =>
         prepareOwnAntigravityAppData(process.env).pipe(

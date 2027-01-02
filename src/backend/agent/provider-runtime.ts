@@ -179,7 +179,13 @@ import { ModelCatalog, type ModelRefreshScope } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
 import { CHATGPT_FREE_PLAN, type PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
-import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
+import {
+  defaultUsageModel,
+  ownAccountNotice,
+  ProviderAccountFailed,
+  ProviderAccounts,
+  pollsIdleUsage,
+} from "./provider-accounts";
 import {
   type CodexMcpFailureKind,
   codexMcpFailureKind,
@@ -1885,7 +1891,9 @@ export class ProviderRuntime implements ProviderPort {
               released &&
               (asked ||
                 this.#usageReadFailed.get(provider)?.reason === "accountVerification" ||
-                (kept ? usageWindowHasReset(kept) : !this.#usageUnreported.has(provider)))
+                (kept
+                  ? usageWindowHasReset(kept) || pollsIdleUsage(provider, this.#cli.get(provider))
+                  : !this.#usageUnreported.has(provider)))
                 ? this.#idleUsageRead(provider)
                 : undefined;
             if (releasedCli) {

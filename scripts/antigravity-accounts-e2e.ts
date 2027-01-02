@@ -38,7 +38,7 @@ if (process.argv[2] === "--version") {
   process.stdout.write("${version}\\n");
   process.exit(0);
 }
-if (process.argv[2] === "-p") {
+if (process.argv[2] === "-p" || process.argv[2] === "usage") {
   const fs = require("node:fs");
   const link = require("node:path").join(process.env.HOME, ".gemini", "antigravity-cli", "${TOKEN_FILE}");
   let target = null;
@@ -55,10 +55,14 @@ if (process.argv[2] === "-p") {
   if (fs.existsSync(process.env.FAKE_AGY_OFFLINE)) process.exit(1);
   const resetIn = fs.existsSync(process.env.FAKE_AGY_RESET_IN) ? Number(fs.readFileSync(process.env.FAKE_AGY_RESET_IN, "utf8")) : 0;
   const resetTime = resetIn > 0 ? new Date(Date.now() + resetIn).toISOString() : "${FAR_RESET}";
+  const quota = fs.existsSync(process.env.FAKE_AGY_QUOTA) ? JSON.parse(fs.readFileSync(process.env.FAKE_AGY_QUOTA, "utf8")) : { weekly: 0.5 };
   process.stdout.write(JSON.stringify({
     status: "SUCCESS", num_turns: 0, conversation_id: "",
     command: { name: "usage", data: { groups: process.env.FAKE_AGY_NO_USAGE ? [] : [{ name: "Gemini Models", buckets: [
-      { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.5, reset_time: resetTime },
+      { id: "gemini-weekly", window: "weekly", remaining_fraction: quota.weekly, reset_time: resetTime },
+      ...(quota.fiveHour === undefined ? [] : [
+        { id: "gemini-5h", window: "5h", remaining_fraction: quota.fiveHour, reset_time: resetTime },
+      ]),
     ] }] } },
   }) + String.fromCharCode(10));
   process.exit(0);
@@ -232,6 +236,7 @@ interface Report {
   pool?: { error: string; savedPoolIgnored: boolean; turnedOff: boolean };
   idleUsage?: { processesStarted: number };
   idleReset?: { resetPassed: boolean; usageReads: number; processesStarted: number; freshReading: boolean };
+  idlePoll?: Record<"current" | "promptOnly", IdlePoll>;
   idleAsked?: Record<"soon" | "polled" | "asked", number> & { failed: boolean; processesStarted: number };
   idleVerify?: Record<
     "unverified" | "waiting" | "verified",
@@ -273,6 +278,18 @@ interface Report {
   savedSignInWithoutAnswer?: SavedSignInWithoutAnswer;
   updateWithoutModels?: Record<string, UpdateWithoutModels>;
   shortGoogleFailure?: ShortFailure;
+}
+
+type IdleReading = [reads: number, first: string, added: string];
+
+interface IdlePoll {
+  spent: [first: string, added: string];
+  soon: IdleReading;
+  due: IdleReading;
+  offline: IdleReading;
+  recovered: IdleReading;
+  background: { due: (number | null)[]; offline: (number | null)[] };
+  processesStarted: number;
 }
 
 type RefusedRow = Pick<ProviderAccountStatus, "state" | "message"> | null;
@@ -343,6 +360,7 @@ const fullHomes = join(root, "full-homes.json");
 const withoutModels = join(root, "without-models.json");
 const signInLog = join(root, "sign-in-log");
 const silentFlag = join(root, "silent");
+const quotaFile = join(root, "quota.json");
 const defaultHome = join(root, "default-gemini");
 const defaultData = join(defaultHome, "antigravity-acp");
 const report: Report = { passed: false };
@@ -357,6 +375,7 @@ process.env.FAKE_AGY_FREE_HOME = defaultHome;
 process.env.FAKE_AGY_WITHOUT_MODELS = withoutModels;
 process.env.FAKE_AGY_SIGN_IN_LOG = signInLog;
 process.env.FAKE_AGY_SILENT = silentFlag;
+process.env.FAKE_AGY_QUOTA = quotaFile;
 process.env.GEMINI_HOME = defaultHome;
 delete process.env.OPENBOT_ANTIGRAVITY_PATH;
 
@@ -920,6 +939,64 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
   }
 }
 
+async function idlePoll(version: string): Promise<IdlePoll> {
+  const { accounts } = await geminiFolders(`idle-poll-${version}`, { versions: [], log: "", addedAccount: true });
+  const gemini = createRuntime(await cli(version), accounts, null);
+  const realNow = Date.now;
+  let laterMs = 0;
+  Date.now = () => realNow() + laterMs;
+  const count = async (event: string) => (await entries()).filter((entry) => entry.event === event).length;
+  const added = accounts.list("antigravity")[0]?.id;
+  assert.ok(added);
+  const poll = async (minutes: number): Promise<IdleReading> => {
+    laterMs += minutes * 60_000;
+    const before = await count("usage");
+    const { limits } = await runCauseEffect(gemini.usage(undefined, "antigravity"));
+    const shown = (accountId: string | undefined) => {
+      const limit = limits.find((candidate) => candidate.accountId === accountId);
+      return [limit?.primary, limit?.secondary]
+        .map((window) => (window ? Math.round(100 - window.usedPercent) : "-"))
+        .join("/");
+    };
+    return [(await count("usage")) - before, shown(undefined), shown(added)];
+  };
+  const background = () =>
+    [undefined, added].map((accountId) => gemini.remainingForBackground("antigravity", accountId, "gemini-fake"));
+  try {
+    await writeFile(quotaFile, JSON.stringify({ weekly: 0 }));
+    await runCauseEffect(gemini.ensureProvider("antigravity"));
+    await until("the added account", async () => accountRows(gemini)?.[1]?.state === "connected");
+    const [, ...spent] = await poll(0);
+    await runCauseEffect(gemini.releaseSharedProcess("antigravity"));
+    assert.equal(gemini.currentClient("antigravity"), null, "the shared process stopped");
+    const starts = await count("start");
+    await writeFile(quotaFile, JSON.stringify({ weekly: 0.78, fiveHour: 0.9 }));
+    const soon = await poll(2);
+    const due = await poll(3);
+    const afterDue = background();
+    await writeFile(quotaFile, JSON.stringify({ weekly: 0.6, fiveHour: 0.7 }));
+    await writeFile(offlineFlag, "");
+    const offline = await poll(11);
+    const afterOffline = background();
+    await rm(offlineFlag);
+    const recovered = await poll(6);
+    return {
+      spent,
+      soon,
+      due,
+      offline,
+      recovered,
+      background: { due: afterDue, offline: afterOffline },
+      processesStarted: (await count("start")) - starts,
+    };
+  } finally {
+    Date.now = realNow;
+    await rm(quotaFile, { force: true });
+    await rm(offlineFlag, { force: true });
+    await stop(gemini);
+  }
+}
+
 async function savedSignInWithoutAnswer(): Promise<SavedSignInWithoutAnswer> {
   const { accounts } = await geminiFolders("no-answer", { versions: [], log: "", addedAccount: false });
   const gemini = createRuntime(await cli("1.6.2"), accounts, null, 5_000);
@@ -1087,7 +1164,7 @@ try {
     assert.equal(
       runtime.remainingForBackground("antigravity", account.id, "gemini-fake"),
       null,
-      "an idle usage poll cannot renew the quota for a background check",
+      "a poll that returns the kept reading cannot renew the quota for a background check",
     );
   } finally {
     Date.now = realNow;
@@ -1227,7 +1304,7 @@ try {
   assert.deepEqual(
     report.idleAsked,
     { soon: 0, polled: 0, asked: 1, failed: false, processesStarted: 0 },
-    "a refresh by the user reads the usage of an idle account again after a minute, a poll does not",
+    "a refresh by the user reads the usage of an idle account again after a minute, a poll of a CLI with no usage command does not",
   );
   assert.ok(report.idleVerify.unverified.verifyAccount, "an idle account shows that Google must verify it");
   assert.equal(report.idleVerify.waiting.sent, 0, "no read half a minute after the failed read");
@@ -1499,6 +1576,26 @@ try {
   assert.deepEqual(report.keyAccount.removed, { key: null, rows: 1 });
   await stop(runtime);
   runtime = undefined;
+
+  report.idlePoll = { current: await idlePoll("1.6.2"), promptOnly: await idlePoll("1.5.20") };
+  assert.deepEqual(
+    report.idlePoll.current,
+    {
+      spent: ["-/0", "-/0"],
+      soon: [0, "-/0", "-/0"],
+      due: [2, "90/78", "90/78"],
+      offline: [2, "90/78", "90/78"],
+      recovered: [2, "70/60", "70/60"],
+      background: { due: [78, 78], offline: [null, null] },
+      processesStarted: 0,
+    },
+    "a poll reads the usage of an idle account again, and a failed read keeps the last numbers",
+  );
+  assert.deepEqual(
+    report.idlePoll.promptOnly.due,
+    [0, "-/0", "-/0"],
+    "a CLI with no usage command reads an idle account again only after a window reset",
+  );
 
   report.savedSignInWithoutAnswer = await savedSignInWithoutAnswer();
   assert.deepEqual(

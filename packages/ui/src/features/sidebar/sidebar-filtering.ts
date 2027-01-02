@@ -30,7 +30,7 @@ export function sidebarAgentStateLabel(
     return state.detail ? t("sidebar.state.waitingDetail", { state: title, detail: sourceText(state.detail) }) : title;
   }
   if (state.kind === "limited") {
-    const reset = sidebarUsageResetTime(state.resetsAt, format);
+    const reset = [state.model, sidebarUsageResetTime(state.resetsAt, format)].filter(Boolean).join(" · ");
     return reset ? t("sidebar.state.usageLimitResets", { reset }) : t("sidebar.state.usageLimit");
   }
   if (state.kind === "working") return t("sidebar.state.working");

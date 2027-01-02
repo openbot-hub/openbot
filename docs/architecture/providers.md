@@ -2899,9 +2899,12 @@ ran `/usage` as a billed prompt: OpenBot stops reading usage with that executabl
 `scripts/antigravity-usage-e2e.ts` checks these cases with a fake CLI.
 
 An idle account, and an idle default provider, start no agent process to read their usage
-(`usageLeavesSession`): they keep the reading of their last process until a window of it resets. Then
-`readIdleUsage` runs only the usage command, with the usage gate's pacing, so the ring stays. When a read
-fails, the host does not show a kept reading with a window that reset after that reading was taken. A Gemini account is never in an account pool
+(`usageLeavesSession`). On CLI 1.5.22 and later (`pollsIdleUsage`), `readIdleUsage` runs only the usage
+command at each usage check, with the usage gate's pacing, as for a running account. So quota that
+comes back, or that is used outside OpenBot, shows at the next check (#47533). An older CLI, which runs
+`/usage` as a prompt, keeps the reading of its last process until a window of it resets. When a read
+fails, the last reading stays, but the host does not show a kept reading with a window that reset after
+that reading was taken. A Gemini account is never in an account pool
 (`poolsProviderAccounts`): Google's forum answer says that it can suspend accounts that a tool
 switches automatically. `ProviderAccounts.pool` ignores a Gemini pool that an older version saved,
 and `setPool` refuses to turn one on (`error.provider.accountPoolUnsupported`) but turns one off.

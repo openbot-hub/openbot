@@ -39,7 +39,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
-import { createWorkingTurns } from "../agents/agent-activity";
+import { createSidebarLimits, createWorkingTurns } from "../agents/agent-activity";
 import { attentionKey, channelWorkFor } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -247,6 +247,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   });
 
   const workingTurns = createWorkingTurns();
+  const limits = createSidebarLimits();
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
       agentIds: agentList().map((agent) => agent.id),
@@ -254,7 +255,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       queues: queues(),
       workingAgentIds: new Set(workingAgentIds()),
       ...agentThreadAttention({ agents: agentList(), pendingPrompts: pendingPrompts(), approvals: approvals() }),
-      usageLimits: usageLimits(),
+      limits: limits(),
     }),
   );
   const pendingTakeovers = createMemo(() =>

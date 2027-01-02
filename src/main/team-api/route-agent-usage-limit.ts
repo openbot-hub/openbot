@@ -44,6 +44,9 @@ export async function routeAgentUsageLimit(
         .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
       usageLimitedModels: (snapshot.usageLimitedModels ?? []).filter(visible).slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
       failedModels: (snapshot.failedModels ?? []).filter(visible).slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
+      limitWaits: (snapshot.limitWaits ?? [])
+        .filter((wait) => visible(wait) && !hiddenAgentIds.has(wait.agentId))
+        .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
       agentFailedModels: (snapshot.agentFailedModels ?? [])
         .filter((failed) => visible(failed) && !hiddenAgentIds.has(failed.agentId))
         .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),

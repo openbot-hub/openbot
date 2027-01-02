@@ -703,17 +703,8 @@ export class DrainScheduler {
     if (!this.#duplication.mayDrain(agentId)) return "duplication";
     if (this.#compactionHolds(lane)) return "compaction";
     if (!this.#routines.mayDrain(agentId)) return "routine";
-    if (ownRun) {
-      const runnerLimit = runnerLimitOf(ownRun);
-      const tries = runnerLimit !== undefined && this.#usageLimits.mayTry(agentId, runnerLimit);
-      if (!tries && this.#usageLimits.atLimit({ ...runAccountOf(ownRun), model: ownRun.model })) return "usage-limit";
-    } else if (
-      !this.#usageLimits.mayDrain(agentId) &&
-      !this.#usageLimits.mayTry(agentId) &&
-      !this.#chatAppRunsAtSpendLimit(lane)
-    )
-      return "usage-limit";
-    else if (this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
+    if (this.#atUsageLimit(lane, ownRun)) return "usage-limit";
+    if (!ownRun && this.#usageLimits.passesOver(agentId) && this.#hooks.mayFailOver(agentId))
       return this.#usageLimits.failedWithoutLimit(agentId) ? "provider-failover" : "usage-limit";
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
@@ -721,6 +712,25 @@ export class DrainScheduler {
     if (agent && this.#hooks.waitsForConnection(agent))
       return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
+  }
+
+  #atUsageLimit(lane: Lane, ownRun: AgentSummary | null): boolean {
+    const { agentId } = lane;
+    if (ownRun) {
+      const runnerLimit = runnerLimitOf(ownRun);
+      const tries = runnerLimit !== undefined && this.#usageLimits.mayTry(agentId, runnerLimit);
+      return !tries && this.#usageLimits.atLimit({ ...runAccountOf(ownRun), model: ownRun.model });
+    }
+    return (
+      !this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId) && !this.#chatAppRunsAtSpendLimit(lane)
+    );
+  }
+
+  queueAtUsageLimit(agentId: string, taskId: string | null): boolean {
+    const lane = { agentId, taskId };
+    const ownTaskId = laneTaskId(lane);
+    if (ownTaskId !== null && this.#tasks.threadId(ownTaskId) === null) return false;
+    return this.#atUsageLimit(lane, this.#ownRun(lane));
   }
 
   #queuedBeside(deliveryId: string, continued: ReadonlySet<string>): DeliveryContext[] {

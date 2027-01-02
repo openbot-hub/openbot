@@ -1761,7 +1761,10 @@ export class ProviderAccounts {
         asked ||
         this.#usageFailures.get(account.id)?.reason === "accountVerification" ||
         (!kept && this.#usageFailures.has(account.id));
-      if (!retry && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
+      const due =
+        kept &&
+        (usageWindowResetSince(kept.limit, 0) || pollsIdleUsage(account.provider, this.#host.cli(account.provider)));
+      if (!retry && !due) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage(account.provider, this.environment(account), model);
       const reading = idleRead ? yield* this.#storeReading(account, yield* idleRead, kept?.resetCredits) : null;
       return reading ?? (retry ? this.#keptOrFailedUsage(account) : null);
@@ -2185,6 +2188,10 @@ function combinedModels(lists: readonly (AgentModelOption[] | undefined)[]): Age
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {
   const support = ProviderAccounts.support(provider);
   return isKeyAccountSupport(support) ? undefined : support;
+}
+
+export function pollsIdleUsage(provider: AgentProviderId, cli: AgentCliInfo | null | undefined): boolean {
+  return cli ? homeSupport(provider)?.pollsIdleUsage?.(cli) === true : false;
 }
 
 function isUnansweredCheck(error: unknown): boolean {

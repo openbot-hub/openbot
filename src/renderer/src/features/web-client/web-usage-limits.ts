@@ -68,6 +68,7 @@ export function createWebUsageLimits(options: {
   });
   return {
     usageLimits: () => Object.fromEntries(limits().usageLimits.map((limit) => [limit.agentId, limit.resetsAt])),
+    limitWaits: () => limits().limitWaits ?? [],
     usageLimited: (choice: AgentModelChoice) =>
       limits().usageLimitedModels.some((limited) => sameAgentModelChoice(limited, choice)),
     providerFailed: (choice: AgentModelChoice, agentId: string | null) =>
