@@ -24,6 +24,8 @@ import {
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
+  voiceServerModelAddress,
+  voiceServerModelChoice,
   voiceServerModelLists,
   voiceServerSpeechInputs,
   voiceServerVoiceNames,
@@ -136,7 +138,7 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     connection: VoiceServerConnection,
   ) {
     const target = { address: connection.address, apiKey: this.#keyFor(connection) };
-    return yield* listModels(this.#fetch, target).pipe(
+    return yield* listModels(this.#fetch, target, connection.speechModel ?? null).pipe(
       Effect.map((models): VoiceServerProbe => ({ ok: true, models })),
       Effect.catch((failure) =>
         Effect.succeed<VoiceServerProbe>({ ok: false, field: failure.field, message: failure.message }),
@@ -395,7 +397,11 @@ function readJson(response: Response, host: string): Effect.Effect<unknown, Voic
   );
 }
 
-function listModels(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<VoiceServerModels, VoiceServerFailure> {
+function listModels(
+  fetcher: typeof fetch,
+  target: ServerTarget,
+  wantedSpeechModel: string | null,
+): Effect.Effect<VoiceServerModels, VoiceServerFailure> {
   return Effect.gen(function* () {
     const body = yield* exchange(fetcher, target, "models", { method: "GET" }, PROBE_TIMEOUT_MS, (response, host) =>
       readJson(response, host),
@@ -413,24 +419,27 @@ function listModels(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<
         field: "address",
         message: sourceText("error.voice.server.noModels", { host }),
       });
-    const voices = speech.length + other.length > 0 ? yield* listVoices(fetcher, target) : [];
+    const speechModel = voiceServerModelChoice(lists, "speech", wantedSpeechModel);
+    const voices = speechModel ? yield* listVoices(fetcher, target, speechModel) : [];
     return { transcription, speech, other, voices };
   });
 }
 
-function listVoices(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<string[]> {
-  const attempt = (path: string) =>
-    exchange(fetcher, target, path, { method: "GET" }, PROBE_TIMEOUT_MS, (response, host) =>
+function listVoices(fetcher: typeof fetch, target: ServerTarget, model: string): Effect.Effect<string[]> {
+  const attempt = (address: string, path: string) =>
+    exchange(fetcher, { ...target, address }, path, { method: "GET" }, PROBE_TIMEOUT_MS, (response, host) =>
       readJson(response, host),
     ).pipe(
-      Effect.map(voiceServerVoiceNames),
+      Effect.map((body) => voiceServerVoiceNames(body, model)),
       Effect.catch(() => Effect.succeed([])),
     );
   return Effect.gen(function* () {
-    for (const path of VOICE_SERVER_VOICE_PATHS) {
-      const voices = yield* attempt(path);
-      if (voices.length > 0) return voices;
+    for (const address of [voiceServerModelAddress(target.address, model), target.address]) {
+      for (const path of VOICE_SERVER_VOICE_PATHS) {
+        const voices = yield* attempt(address, path);
+        if (voices.length > 0) return voices;
+      }
     }
     return [];
-  });
+  }).pipe(Effect.timeoutOrElse({ duration: PROBE_TIMEOUT_MS, orElse: () => Effect.succeed([]) }));
 }

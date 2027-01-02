@@ -24,6 +24,13 @@ const GROQ_VOICES: Readonly<Record<string, readonly string[]>> = {
 };
 const [GROQ_ENGLISH = "", GROQ_ARABIC = ""] = Object.keys(GROQ_VOICES);
 const GROQ_INPUT_LENGTH = 200;
+const MODEL_VOICES: Readonly<Record<string, readonly string[]>> = {
+  "Qwen3-TTS": ["aiden", "serena", "vivian"],
+  "Kokoro-82M": ["af_heart", "am_adam"],
+  "Unlisted-TTS": ["narrator"],
+};
+const [QWEN = "", KOKORO = "", UNLISTED = ""] = Object.keys(MODEL_VOICES);
+const BUILT_IN_VOICES = ["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"];
 
 interface Check {
   name: string;
@@ -55,6 +62,33 @@ function tone(count: number, sampleRate: number): Int16Array {
 }
 
 const GROQ_PATH = "/groq/openai/v1";
+const BY_MODEL_PATH = "/by-model/v1";
+const NESTED_PATH = "/nested/v1";
+let holdVoices: Promise<void> | null = null;
+
+async function byModelResponse(route: string, url: URL, entry: ServerRequest, request: Request) {
+  if (route === "/models")
+    return Response.json({ object: "list", data: Object.keys(MODEL_VOICES).map((id) => ({ id, object: "model" })) });
+  if (route === "/audio/voices") {
+    await holdVoices;
+    const model = url.searchParams.get("model");
+    if (!model) return Response.json({ detail: "'model' query parameter is required" }, { status: 400 });
+    return Response.json({ model, voices: model === UNLISTED ? [] : MODEL_VOICES[model] });
+  }
+  if (route !== "/audio/speech") return new Response("Not found", { status: 404 });
+  entry.body = await request.json();
+  const { body } = entry;
+  if (
+    !isDynamicRecord(body) ||
+    !isString(body.model) ||
+    !isString(body.voice) ||
+    !MODEL_VOICES[body.model]?.includes(body.voice)
+  )
+    return Response.json({ error: { message: "Speaker not supported" } }, { status: 500 });
+  return new Response(wav(tone(SPEECH_SAMPLES, SPEECH_RATE), SPEECH_RATE), {
+    headers: { "content-type": "audio/wav" },
+  });
+}
 const requests: ServerRequest[] = [];
 let transcriptFor: ((prompt: string) => string) | null = null;
 const fake = Bun.serve({
@@ -66,6 +100,17 @@ const fake = Bun.serve({
     const entry: ServerRequest = { method: request.method, path: url.pathname, authorized, body: null };
     requests.push(entry);
     if (!authorized) return Response.json({ error: { message: "Invalid API key" } }, { status: 401 });
+    if (url.pathname.startsWith(BY_MODEL_PATH))
+      return byModelResponse(url.pathname.slice(BY_MODEL_PATH.length), url, entry, request);
+    if (url.pathname === `${NESTED_PATH}/audio/voices`)
+      return Response.json({
+        data: Object.entries(MODEL_VOICES).map(([model, voices]) => ({
+          model,
+          voices: voices.map((name) => ({ name })),
+        })),
+      });
+    if (url.pathname.startsWith(NESTED_PATH))
+      return byModelResponse(url.pathname.slice(NESTED_PATH.length), url, entry, request);
     if (url.pathname.startsWith(GROQ_PATH)) {
       const route = url.pathname.slice(GROQ_PATH.length);
       if (route === "/models")
@@ -330,6 +375,184 @@ async function checkServerWithoutVoiceList(page: Page) {
       inputs.join(" ") === text &&
       spoken === inputs.length * SPEECH_SAMPLES * 2,
     { lengths: inputs.map((input) => input.length), spoken },
+  );
+  await page.evaluate(() => window.openbot.voice.setServer({ server: null }));
+  await closeSettings(page);
+}
+
+async function checkVoicesOfTheModel(page: Page) {
+  const voiceKey = "settings.voice.server.route.voice";
+  const modelKey = "settings.voice.server.route.speechModel";
+  await page.evaluate((input) => window.openbot.voice.setServer({ server: input }), {
+    address: `http://${host}${BY_MODEL_PATH}`,
+    apiKey: KEY,
+    routes: { dictation: false, speech: true, transcriptionModel: null, speechModel: QWEN, voice: "echo" },
+  });
+  const edit = async () => {
+    await openVoiceTab(page);
+    await serverSection(page)
+      .getByRole("button", { name: t("common.edit"), exact: true })
+      .click();
+    await select(voiceKey).waitFor();
+  };
+  const form = page.getByRole("dialog", { name: t("settings.voice.server.dialog.editTitle") });
+  const select = (key: typeof voiceKey | typeof modelKey) =>
+    form.getByRole("button", { name: t(key) }).and(page.locator(":enabled"));
+  const shownVoice = (voice: string) =>
+    waitFor(
+      () => select(voiceKey).innerText(),
+      (text) => text.trim() === voice,
+    ).then((text) => text.trim());
+  const voices = async () => {
+    await select(voiceKey).click();
+    const options = page.getByRole("option");
+    await options.first().waitFor();
+    return options.allInnerTexts();
+  };
+  const chooseModel = async (model: string) => {
+    await select(modelKey).click();
+    await page.getByRole("option", { name: model, exact: true }).click();
+  };
+  const save = form.getByRole("button", { name: t("common.save"), exact: true });
+  const saveForm = async () => {
+    await save.click();
+    await form.waitFor({ state: "hidden" });
+  };
+  const speaks = () =>
+    page.evaluate(() =>
+      window.openbot.voice.speak({ text: "Hello.", language: "en" }).then(
+        () => "spoken",
+        (error: unknown) => String(error),
+      ),
+    );
+
+  await edit();
+  const corrected = await shownVoice("aiden");
+  const qwen = await voices();
+  await page.screenshot({ path: resolve(OUT, "dialog-model-voices.png") });
+  check(
+    "a server that needs the model in the voice request shows the voices of the model",
+    corrected === "aiden" && JSON.stringify(qwen) === JSON.stringify(MODEL_VOICES[QWEN]),
+    { corrected, qwen },
+  );
+  if (qwen.includes("serena")) await page.getByRole("option", { name: "serena", exact: true }).click();
+  else await page.keyboard.press("Escape");
+  await saveForm();
+  const listed = await speaks();
+  check("a voice of the model speaks", listed === "spoken", listed);
+
+  await edit();
+  const kept = await shownVoice("serena");
+  let release = () => {};
+  holdVoices = new Promise((done) => {
+    release = done;
+  });
+  await chooseModel(KOKORO);
+  const locked = await waitFor(
+    () => save.isDisabled(),
+    (disabled) => disabled,
+  );
+  await page.screenshot({ path: resolve(OUT, "dialog-voices-loading.png") });
+  release();
+  holdVoices = null;
+  const switched = await shownVoice("af_heart");
+  const kokoro = await voices();
+  await page.keyboard.press("Escape");
+  check(
+    "a change of the model locks Save until the voices of the new model are there",
+    kept === "serena" &&
+      locked &&
+      switched === "af_heart" &&
+      JSON.stringify(kokoro) === JSON.stringify(MODEL_VOICES[KOKORO]),
+    { kept, locked, switched, kokoro },
+  );
+  await chooseModel(QWEN);
+  const back = await shownVoice("serena");
+  check("a change back to the saved model shows its saved voice", back === "serena", back);
+
+  await chooseModel(UNLISTED);
+  await shownVoice("alloy");
+  const unlisted = await voices();
+  await page.screenshot({ path: resolve(OUT, "dialog-other-voice.png") });
+  const other = t("settings.voice.server.route.otherVoice");
+  check(
+    "a model with no voice list shows the usual voices and Other voice",
+    JSON.stringify(unlisted) === JSON.stringify([...BUILT_IN_VOICES, other]),
+    unlisted,
+  );
+  await page.getByRole("option", { name: other, exact: true }).click();
+  const field = form.getByRole("textbox", { name: t(voiceKey), exact: true });
+  await field.waitFor();
+  await waitFor(
+    () => field.evaluate((element) => element === document.activeElement),
+    (focused) => focused,
+  );
+  await page.keyboard.type("narrator");
+  await page.screenshot({ path: resolve(OUT, "dialog-other-voice-typed.png") });
+  await page.keyboard.press("Enter");
+  const typed = await shownVoice("narrator");
+  await saveForm();
+  const spoken = await speaks();
+  check("a typed voice is saved and speaks", typed === "narrator" && spoken === "spoken", { typed, spoken });
+  await edit();
+  const reopened = await shownVoice("narrator");
+  const withTyped = await voices();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await waitFor(
+    () => field.evaluate((element) => element === document.activeElement),
+    (focused) => focused,
+  );
+  await page.keyboard.type("dropped");
+  await page.keyboard.press("Escape");
+  const escaped = await shownVoice("narrator");
+  check(
+    "a typed voice stays after Edit, and Escape in Other voice keeps it",
+    reopened === "narrator" && escaped === "narrator" && withTyped.includes("narrator") && withTyped.at(-1) === other,
+    { reopened, escaped, withTyped },
+  );
+  const typeOther = async (voice: string) => {
+    await select(voiceKey).click();
+    await page.getByRole("option", { name: other, exact: true }).click();
+    await waitFor(
+      () => field.evaluate((element) => element === document.activeElement),
+      (focused) => focused,
+    );
+    await page.keyboard.type(voice);
+  };
+  await typeOther("dropped");
+  await page.getByRole("option", { name: "narrator", exact: true }).click();
+  const selectedAgain = await shownVoice("narrator");
+  check("a click on the selected voice drops a voice that is only typed", selectedAgain === "narrator", selectedAgain);
+  await typeOther("dropped");
+  await page.getByRole("option", { name: "nova", exact: true }).click();
+  const listedAfterTyping = await shownVoice("nova");
+  check("a listed voice replaces a voice that is only typed", listedAfterTyping === "nova", listedAfterTyping);
+  await typeOther("second");
+  await save.click({ force: true });
+  if (
+    await waitFor(
+      () => form.isVisible(),
+      (visible) => !visible,
+      2_000,
+    )
+  )
+    await saveForm();
+  const clicked = await waitFor(
+    () => server(page),
+    (value) => value?.routes.voice === "second",
+  );
+  check("Save uses a voice that is typed but not confirmed", clicked?.routes.voice === "second", clicked);
+
+  const nested = await page.evaluate((target) => window.openbot.voice.probeServer(target), {
+    address: `http://${host}${NESTED_PATH}`,
+    apiKey: KEY,
+    speechModel: KOKORO,
+  });
+  check(
+    "a list with the voices of each model gives only the voices of the selected model",
+    nested.ok && JSON.stringify(nested.models.voices) === JSON.stringify(MODEL_VOICES[KOKORO]),
+    nested,
   );
   await page.evaluate(() => window.openbot.voice.setServer({ server: null }));
   await closeSettings(page);
@@ -685,6 +908,7 @@ try {
   await page.getByRole("tabpanel").screenshot({ path: resolve(OUT, "voice-tab-removed.png") });
   await closeSettings(page);
   await checkServerWithoutVoiceList(page);
+  await checkVoicesOfTheModel(page);
 } finally {
   const open = page.getByRole("dialog").getByRole("button", { name: t("common.close"), exact: true });
   if (await open.isVisible().catch(() => false)) await open.click().catch(() => undefined);

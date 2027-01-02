@@ -505,6 +505,7 @@ export const messages = {
   "mobile.settings.voice.models.description.serverSpeak": "Draait op je eigen spraakserver, zoals Kokoro.",
   "mobile.settings.voice.speed.title": "Snelheid antwoorden",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.server.otherVoice": "Andere stem…",
   "mobile.settings.voice.elevenLabs.recognitionFooter":
     "OpenBot streamt je spraak met een eenmalige token naar ElevenLabs, en ElevenLabs brengt het in rekening op je account. De sleutel blijft op deze telefoon.",
   "mobile.settings.agents.offline": "Maak verbinding met deze server om de agentinstellingen te wijzigen.",

@@ -579,6 +579,7 @@ export const messages = {
   "mobile.settings.voice.server.speech": "음성 답장",
   "mobile.settings.voice.server.missing": "이 서버에 없음",
   "mobile.settings.voice.server.other": "이 서버의 다른 모델",
+  "mobile.settings.voice.server.otherVoice": "다른 목소리…",
   "mobile.settings.voice.server.saveFailed": "음성 서버를 저장할 수 없어요.",
   "mobile.settings.voice.server.remove": "음성 서버 제거",
   "mobile.settings.voice.server.removeTitle": "음성 서버를 제거할까요?",

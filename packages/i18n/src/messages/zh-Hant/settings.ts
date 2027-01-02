@@ -1046,6 +1046,7 @@ export const messages = {
   "settings.voice.live.modelAutomatic": "自動",
   "settings.voice.live.modelDescription":
     "從下一次語音對話開始生效。「自動」會保留標準模型。使用舊版 OpenBot 的伺服器也會使用標準模型。",
+  "settings.voice.server.route.otherVoice": "其他聲音…",
   "settings.voice.recognition.title": "語音識別",
   "settings.voice.recognition.changeLabel": "更改語音識別模型",
   "settings.voice.replyVoice.title": "回覆語音",

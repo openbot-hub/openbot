@@ -9,6 +9,7 @@ import {
   isElevenLabsSpeechVoice,
   isLocalSpeechLanguage,
   isLocalSpeechModelId,
+  isOptionalName,
   isPreferredVoiceLanguages,
   isSpeechKeyProvider,
   isSpeechModelId,
@@ -394,7 +395,9 @@ export function parseVoiceServerConnection(input: unknown): VoiceServerConnectio
   const apiKey = isString(input.apiKey) ? input.apiKey.trim() || null : null;
   if (apiKey && apiKey.length > VOICE_SERVER_LIMITS.apiKey) throw new Error(sourceText("error.provider.apiKeyTooLong"));
   if (apiKey && !/^[\x21-\x7e]+$/u.test(apiKey)) throw new Error(sourceText("error.provider.keyInvalidCharacters"));
-  return { address, apiKey };
+  const speechModel = input.speechModel ?? null;
+  if (!isOptionalName(speechModel)) throw new Error("The speech model is not valid.");
+  return { address, apiKey, speechModel };
 }
 
 export function parseVoiceServerSave(input: unknown): VoiceServerSave {

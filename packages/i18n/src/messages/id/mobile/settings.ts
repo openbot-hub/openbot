@@ -682,6 +682,7 @@ export const messages = {
   "mobile.settings.voice.server.speech": "Balasan lisan",
   "mobile.settings.voice.server.missing": "Tidak di server ini",
   "mobile.settings.voice.server.other": "Model lain di server ini",
+  "mobile.settings.voice.server.otherVoice": "Suara lain…",
   "mobile.settings.voice.server.saveFailed": "Gagal menyimpan server suara.",
   "mobile.settings.voice.server.remove": "Hapus server suara",
   "mobile.settings.voice.server.removeTitle": "Hapus server suara?",

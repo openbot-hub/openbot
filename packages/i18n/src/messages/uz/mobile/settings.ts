@@ -708,6 +708,7 @@ export const messages = {
   "mobile.settings.voice.server.speech": "Ovozli javoblar",
   "mobile.settings.voice.server.missing": "Ushbu serverda yoʻq",
   "mobile.settings.voice.server.other": "Ushbu serverdagi boshqa modellar",
+  "mobile.settings.voice.server.otherVoice": "Boshqa ovoz…",
   "mobile.settings.voice.server.saveFailed": "Ovoz serverini saqlab boʻlmadi.",
   "mobile.settings.voice.server.remove": "Ovoz serverini oʻchirish",
   "mobile.settings.voice.server.removeTitle": "Ovoz serverini oʻchirasizmi?",

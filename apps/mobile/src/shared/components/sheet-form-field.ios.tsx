@@ -31,6 +31,7 @@ export function SheetFormField({
   hideLabel = false,
   textAlign,
   allowedText,
+  onBlur,
   onChangeText,
   onSubmitEditing,
   placeholder,
@@ -98,6 +99,7 @@ export function SheetFormField({
             }
             textStyle={{ color: String(foreground), fontFamily: APP_FONT, fontSize: 16 * textScale }}
             value={nativeValue}
+            onBlur={onBlur}
             onChangeText={(typed) => {
               const text = allowedText ? allowedText(typed) : typed;
               if (text !== typed) nativeValue.set(text);

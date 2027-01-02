@@ -1243,6 +1243,7 @@ export const messages = {
   "settings.voice.server.route.voice": "Hlas",
   "settings.voice.server.route.missing": "Není na tomto serveru",
   "settings.voice.server.route.other": "Další modely na tomto serveru",
+  "settings.voice.server.route.otherVoice": "Jiný hlas…",
   "settings.voice.server.connect": "Připojit",
   "settings.voice.server.connecting": "Připojování…",
   "settings.voice.server.probeFailed": "K hlasovému serveru se nepodařilo připojit.",

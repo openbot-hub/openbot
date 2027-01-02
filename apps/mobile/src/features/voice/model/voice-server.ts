@@ -15,6 +15,8 @@ import {
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
+  voiceServerModelAddress,
+  voiceServerModelChoice,
   voiceServerModelLists,
   voiceServerSpeechInputs,
   voiceServerVoiceNames,
@@ -246,21 +248,27 @@ function readJson<T>(target: Target, body: string, decode: (value: unknown) => T
   return decode(value);
 }
 
-async function listVoices(target: Target): Promise<string[]> {
-  for (const path of VOICE_SERVER_VOICE_PATHS) {
-    try {
-      const voices = readJson(
-        target,
-        await exchange(target, path, { method: "GET" }, PROBE_TIMEOUT_MS, LIST_BODY_LIMIT, asText),
-        voiceServerVoiceNames,
-      );
-      if (voices.length > 0) return voices;
-    } catch {}
+async function listVoices(target: Target, model: string): Promise<string[]> {
+  const deadline = Date.now() + PROBE_TIMEOUT_MS;
+  for (const address of [voiceServerModelAddress(target.address, model), target.address]) {
+    for (const path of VOICE_SERVER_VOICE_PATHS) {
+      const left = deadline - Date.now();
+      if (left <= 0) return [];
+      try {
+        const body = await exchange({ ...target, address }, path, { method: "GET" }, left, LIST_BODY_LIMIT, asText);
+        const voices = readJson(target, body, (value) => voiceServerVoiceNames(value, model));
+        if (voices.length > 0) return voices;
+      } catch {}
+    }
   }
   return [];
 }
 
-export async function probeVoiceServer(address: string, apiKey: string | null): Promise<VoiceServerModels> {
+export async function probeVoiceServer(
+  address: string,
+  apiKey: string | null,
+  wantedSpeechModel: string | null,
+): Promise<VoiceServerModels> {
   const target = { address, apiKey: await keyFor(address, apiKey) };
   const lists = readJson(
     target,
@@ -272,7 +280,8 @@ export async function probeVoiceServer(address: string, apiKey: string | null): 
   const { transcription, speech, other } = lists;
   if (transcription.length + speech.length + other.length === 0)
     throw new VoiceServerError("address", sourceText("error.voice.server.noModels", { host }));
-  const voices = speech.length + other.length > 0 ? await listVoices(target) : [];
+  const speechModel = voiceServerModelChoice(lists, "speech", wantedSpeechModel);
+  const voices = speechModel ? await listVoices(target, speechModel) : [];
   return { transcription, speech, other, voices };
 }
 

@@ -1,10 +1,16 @@
-import { sameCustomProviderOrigin, type VoiceServerModels, type VoiceServerRoutes } from "@openbot/contracts/ipc";
+import {
+  sameCustomProviderOrigin,
+  VOICE_SERVER_LIMITS,
+  type VoiceServerModels,
+  type VoiceServerRoutes,
+} from "@openbot/contracts/ipc";
 import {
   fitVoiceServerRoutes,
   shortVoiceServerModel,
   type VoiceServerRoute,
   voiceServerModelChoices,
   voiceServerSpeechChoice,
+  voiceServerTakesOtherVoice,
   voiceServerVoiceChoices,
 } from "@openbot/contracts/voice-server";
 import { router } from "expo-router";
@@ -61,7 +67,7 @@ const API_KEY_EXAMPLE = "sk-…";
 type Test =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "found"; models: VoiceServerModels }
+  | { status: "found"; models: VoiceServerModels; untouched: VoiceServerRoutes }
   | { status: "failed"; field: "address" | "apiKey"; message: string };
 
 function ChoiceRows({
@@ -96,6 +102,46 @@ function ChoiceRows({
   ));
 }
 
+function OtherVoiceRow({
+  voice,
+  disabled,
+  onChoose,
+}: {
+  voice: string;
+  disabled: boolean;
+  onChoose: (voice: string) => void;
+}) {
+  const { t } = useText();
+  const [typed, setTyped] = useState<{ text: string; before: string } | null>(null);
+  if (typed && voice !== (typed.text.trim() || typed.before)) setTyped(null);
+  if (!typed)
+    return (
+      <SettingsRow disclosure={false} disabled={disabled} onPress={() => setTyped({ text: "", before: voice })}>
+        <Typography.Paragraph numberOfLines={1}>{t("mobile.settings.voice.server.otherVoice")}</Typography.Paragraph>
+      </SettingsRow>
+    );
+  return (
+    <SheetFormField
+      label={t("mobile.settings.voice.voice")}
+      hideLabel
+      appearance="soft"
+      placeholder={typed.before}
+      value={typed.text}
+      editable={!disabled}
+      autoFocus
+      autoCapitalize="none"
+      autoCorrect={false}
+      maxLength={VOICE_SERVER_LIMITS.name}
+      returnKeyType="done"
+      onChangeText={(text) => {
+        setTyped({ ...typed, text });
+        onChoose(text.trim() || typed.before);
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
 export function VoiceServerScreen() {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -113,7 +159,7 @@ export function VoiceServerScreen() {
   const keptKey = hasApiKey && saved !== null && sameCustomProviderOrigin(saved.address, trimmed);
   const models = test.status === "found" ? test.models : null;
   const savedRoutes = saved?.routes ?? NO_ROUTES;
-  const untouchedRoutes = models ? fitVoiceServerRoutes(savedRoutes, models) : savedRoutes;
+  const untouchedRoutes = test.status === "found" ? test.untouched : savedRoutes;
   const changed = trimmed !== (saved?.address ?? "") || apiKey.trim() !== "" || !sameRoutes(routes, untouchedRoutes);
   useDiscardGuard(!finished && (changed || saving), { busy: () => saving });
   useEffect(() => {
@@ -140,9 +186,9 @@ export function VoiceServerScreen() {
     setTest({ status: "loading" });
     setError(null);
     try {
-      const found = await probeVoiceServer(trimmed, key || null);
+      const found = await probeVoiceServer(trimmed, key || null, routes.speechModel);
       if (current !== run.current) return;
-      setTest({ status: "found", models: found });
+      setTest({ status: "found", models: found, untouched: fitVoiceServerRoutes(savedRoutes, found) });
       setRoutes((before) => fitVoiceServerRoutes(before, found));
       void haptics.notification("success");
     } catch (failure) {
@@ -154,6 +200,23 @@ export function VoiceServerScreen() {
         message: text.errorMessage(failure, text.t("mobile.settings.voice.server.probeFailed")),
       });
     }
+  };
+
+  const chooseSpeechModel = async (speechModel: string) => {
+    if (test.status !== "found") return;
+    const current = ++run.current;
+    const before = speechModel === savedRoutes.speechModel ? savedRoutes : routes;
+    setRoute({ speechModel, voice: null });
+    const voices = await probeVoiceServer(trimmed, apiKey.trim() || null, speechModel).then(
+      (found) => found.voices,
+      () => [],
+    );
+    if (current !== run.current) return;
+    const found = { ...test.models, voices };
+    const untouched =
+      speechModel === savedRoutes.speechModel ? fitVoiceServerRoutes(savedRoutes, found) : test.untouched;
+    setTest({ status: "found", models: found, untouched });
+    setRoute(voiceServerSpeechChoice(found, speechModel, before));
   };
 
   const save = async () => {
@@ -192,8 +255,6 @@ export function VoiceServerScreen() {
   const setRoute = (change: Partial<VoiceServerRoutes>) => setRoutes((before) => ({ ...before, ...change }));
   const choices = (route: VoiceServerRoute) =>
     models ? voiceServerModelChoices(models, route) : { options: [], other: false };
-  const speechChoice = (speechModel: string | null) =>
-    models ? voiceServerSpeechChoice(models, speechModel, routes.voice) : {};
   const routeFooter = (route: VoiceServerRoute) => {
     const { options, other } = choices(route);
     if (options.length === 0) return t("mobile.settings.voice.server.missing");
@@ -292,9 +353,11 @@ export function VoiceServerScreen() {
                 disabled={disabled || choices("speech").options.length === 0}
                 label={t("mobile.settings.voice.server.speech")}
                 dark={dark}
-                onValueChange={(speech) =>
-                  setRoute({ speech, ...speechChoice(routes.speechModel ?? choices("speech").options[0] ?? null) })
-                }
+                onValueChange={(speech) => {
+                  setRoute({ speech });
+                  const [first] = choices("speech").options;
+                  if (speech && !routes.speechModel && first) void chooseSpeechModel(first);
+                }}
               />
             </SettingsRow>
             {routes.speech ? (
@@ -303,19 +366,30 @@ export function VoiceServerScreen() {
                 value={routes.speechModel}
                 disabled={disabled}
                 format={shortVoiceServerModel}
-                onChoose={(speechModel) => setRoute(speechChoice(speechModel))}
+                onChoose={(speechModel) => void chooseSpeechModel(speechModel)}
               />
             ) : null}
           </SettingsSection>
           {routes.speech ? (
-            <SettingsSection title={t("mobile.settings.voice.voice")}>
+            <SettingsSection
+              title={t("mobile.settings.voice.voice")}
+              footer={routes.voice === null ? t("mobile.settings.voice.server.connecting") : undefined}
+            >
               <ChoiceRows
-                options={voiceServerVoiceChoices(models, routes.speechModel)}
+                options={routes.voice === null ? [] : voiceServerVoiceChoices(models, routes.speechModel, routes.voice)}
                 value={routes.voice}
                 disabled={disabled}
                 format={(voice) => voice}
                 onChoose={(voice) => setRoute({ voice })}
               />
+              {routes.voice !== null && voiceServerTakesOtherVoice(models, routes.speechModel) ? (
+                <OtherVoiceRow
+                  key={routes.speechModel}
+                  voice={routes.voice}
+                  disabled={disabled}
+                  onChoose={(voice) => setRoute({ voice })}
+                />
+              ) : null}
             </SettingsSection>
           ) : null}
         </>

@@ -750,6 +750,7 @@ export const messages = {
   "mobile.settings.voice.server.speech": "Mluvené odpovědi",
   "mobile.settings.voice.server.missing": "Není na tomto serveru",
   "mobile.settings.voice.server.other": "Další modely na tomto serveru",
+  "mobile.settings.voice.server.otherVoice": "Jiný hlas…",
   "mobile.settings.voice.server.saveFailed": "Hlasový server se nepodařilo uložit.",
   "mobile.settings.voice.server.remove": "Odebrat hlasový server",
   "mobile.settings.voice.server.removeTitle": "Odebrat hlasový server?",

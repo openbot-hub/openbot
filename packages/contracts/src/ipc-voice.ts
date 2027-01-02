@@ -1244,6 +1244,7 @@ export interface VoiceServerSettings {
 export interface VoiceServerConnection {
   address: string;
   apiKey: string | null;
+  speechModel?: string | null;
 }
 
 export interface VoiceServerInput extends VoiceServerConnection {
@@ -1275,7 +1276,7 @@ function isNameList(value: unknown): value is string[] {
   );
 }
 
-function isOptionalName(value: unknown): value is string | null {
+export function isOptionalName(value: unknown): value is string | null {
   return value === null || (isBoundedString(value, VOICE_SERVER_LIMITS.name) && value.length > 0);
 }
 
