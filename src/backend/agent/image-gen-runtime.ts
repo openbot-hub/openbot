@@ -1,6 +1,7 @@
 import type { ImageSize } from "@openbot/contracts/image-size";
 import {
   type AttachmentSummary,
+  type ConversationSnapshot,
   type ImageGenerationInfo,
   imageAspectRatioOf,
   imagePixelSizeText,
@@ -227,6 +228,7 @@ export class ImageGenRuntime {
 
     const savedPath = getString(item, "saved_path");
     const result = kind === "image" ? getString(item, "result") : null;
+    let publishedSnapshot: ConversationSnapshot | null = null;
     yield* Effect.gen({ self: this }, function* () {
       let attachment: AttachmentSummary;
       let size: ImageSize | null = null;
@@ -267,20 +269,6 @@ export class ImageGenRuntime {
           attachment = yield* stageBytes;
         }
       } else attachment = yield* stageBytes;
-      if (operation.interrupted) {
-        yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(Effect.ignore);
-        yield* imageStep(() => {
-          const interruptedSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-          const interruptedMessage = interruptedSnapshot.messages.find((candidate) => candidate.id === item.id);
-          const interruptedMedia = interruptedMessage ? generatedMediaInfo(interruptedMessage) : null;
-          if (interruptedMessage && interruptedMedia) {
-            interruptedMessage.status = "interrupted";
-            interruptedMedia.info.error ??= generationInterruptedText(kind);
-            this.#conversation.emitConversation(interruptedSnapshot);
-          }
-        });
-        return;
-      }
       const latestSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
       const latestMessage = latestSnapshot.messages.find((candidate) => candidate.id === item.id);
       const latestMedia = latestMessage ? generatedMediaInfo(latestMessage) : null;
@@ -309,7 +297,6 @@ export class ImageGenRuntime {
             [attachment.id],
           );
           latestSnapshot.revision = next.revision;
-          this.#conversation.publishConversation(latestSnapshot);
         }),
       );
       if (Result.isFailure(persisted)) {
@@ -325,6 +312,7 @@ export class ImageGenRuntime {
         yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(Effect.ignore);
         return yield* persisted.failure;
       }
+      publishedSnapshot = latestSnapshot;
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {
@@ -339,6 +327,7 @@ export class ImageGenRuntime {
         }),
       ),
     );
+    if (publishedSnapshot) this.#conversation.publishConversation(publishedSnapshot);
   }, Effect.uninterruptible);
 }
 
