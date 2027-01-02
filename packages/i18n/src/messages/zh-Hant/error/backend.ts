@@ -374,6 +374,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "登入地址指向的不是網頁。",
   "error.backend.mcpSignInRequired": "該伺服器要求你登入。選擇「登入」，在瀏覽器中繼續。",
   "error.backend.mcpSignInOnHost": "此伺服器要求登入。請在主機電腦上的 OpenBot 中登入。",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot 暫時無法續期此伺服器的登入，因為它的登入服務返回了錯誤。你仍處於登入狀態。請過幾分鐘再試。",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot 暫時無法續期此伺服器的登入，因為它的登入服務沒有響應。你仍處於登入狀態。請過幾分鐘再試。",
   "error.backend.mcpSignInNeedsHttps": "該伺服器要求登入，而 OpenBot 只透過 https 登入。請把 URL 改為 {url}。",

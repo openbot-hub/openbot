@@ -44,8 +44,8 @@ stays:
 | New token set | Replaced | Kept | Kept | Signed in |
 | `invalid_grant` | Dropped | Kept | Kept | Sign-in needed (`lostAt`) |
 | `invalid_client`, `unauthorized_client` | Dropped | Dropped | Kept | Sign-in needed (`lostAt`) |
-| No connection to the sign-in server | Kept | Kept | Kept | No change |
-| A server error, a rate limit, an answer that never comes | Kept | Kept | Kept | Sign-in needed (`renewalFailedAt`) until a renewal works |
+| No connection to the sign-in server, a server error, a rate limit, a 403 page that is not JSON, an answer that never comes | Kept | Kept | Kept | No change |
+| A different 4xx answer with no OAuth error code, an answer that OpenBot cannot read | Kept | Kept | Kept | Sign-in needed (`renewalFailedAt`) until a renewal works |
 | OpenBot Google app: the host ticket or Signal is not available, a rate limit, a server error, an answer that never comes | Kept | Kept | Kept | No change |
 
 The OpenBot Google app renews through a host ticket of the account service and Signal. A temporary
