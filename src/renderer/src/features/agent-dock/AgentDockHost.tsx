@@ -28,6 +28,7 @@ import {
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
 import { UI_VAULT_REQUEST_FIELDS } from "@openbot/contracts/ui-blocks";
+import { localeDirection } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
@@ -985,6 +986,8 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
 }
 
 function WindowAgentDock(props: { serverId: string }) {
+  const { locale } = useText();
+  const side = () => (localeDirection(locale()) === "rtl" ? "left" : "right");
   const [unsavedDraft, setUnsavedDraft] = createSignal(false);
   reportUnsavedWork("window-agent-dock", () => (unsavedDraft() ? ["draft"] : []));
   const { selectAgent } = useNavigation();
@@ -1019,6 +1022,7 @@ function WindowAgentDock(props: { serverId: string }) {
   return (
     <Show when={dock.hasContent()}>
       <AgentDock
+        side={side()}
         seats={dock.seats()}
         available={dock.available()}
         availableChannels={dock.availableChannels()}
