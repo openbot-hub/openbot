@@ -51,7 +51,8 @@ export const messages = {
     "Sunshine perlu dimulai ulang. Akhiri sesi desktop jarak jauh yang aktif, lalu periksa lagi. Sesi yang aktif tidak akan dimulai ulang.",
   "remoteDesktop.setup.showInFinder": "Tampilkan Sunshine di Finder",
   "remoteDesktop.setup.liveTest": "Uji koneksi langsung",
-  "remoteDesktop.setup.liveTestLocal": "Uji gambar, mouse, dan papan ketik di Mac ini.",
+  "remoteDesktop.setup.liveTestLocal":
+    "Uji gambar di Mac ini. Untuk menguji mouse dan papan ketik, buka pengaturan Desktop jarak jauh Mac ini di komputer lain, lalu klik Uji desktop jarak jauh.",
   "remoteDesktop.setup.liveTestRemote":
     "Pengujian membuka panel sementara di server. Sesi jarak jauh lain harus diakhiri terlebih dahulu. Masukan hanya berlaku di dalam panel.",
   "remoteDesktop.setup.testSummary": "Video: {video} · Gambar: {picture} · Mouse: {mouse} · Papan ketik: {keyboard}",
@@ -66,8 +67,7 @@ export const messages = {
   "remoteDesktop.setup.videoFailed": "Koneksi video uji gagal.",
   "remoteDesktop.setup.inputInstructions":
     "Klik sasaran di panel uji, lalu ketik {code}. Mouse: {mouse}. Papan ketik: {keyboard}.",
-  "remoteDesktop.setup.videoOnly":
-    "Hanya uji video. Pengujian mouse dan papan ketik memerlukan runtime Sunshine yang sudah diperbarui.",
+  "remoteDesktop.setup.localVideoOnly": "Hanya uji gambar. Uji mouse dan papan ketik di komputer lain.",
   "remoteDesktop.setup.pictureConfirmed": "Gambar dikonfirmasi",
   "remoteDesktop.setup.seeDesktop": "Saya dapat melihat desktop saya",
   "remoteDesktop.setup.seeTestPanel": "Saya dapat melihat panel uji",

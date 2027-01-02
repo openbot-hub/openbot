@@ -867,10 +867,6 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#remoteScreen.createLocalTestSession();
   }
 
-  testLocalRemoteDesktop(sessionId: string, action: "start" | "status" | "stop") {
-    return this.#remoteScreen.testLocalSession(sessionId, action);
-  }
-
   closeLocalRemoteDesktopTestSession(sessionId: string) {
     return this.#remoteScreen.closeLocalTestSession(sessionId);
   }
