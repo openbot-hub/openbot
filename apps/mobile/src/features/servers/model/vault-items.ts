@@ -66,6 +66,7 @@ const MOBILE_COUNTRY_CODES = [
   "NL",
   "PL",
   "SE",
+  "TR",
   "US",
 ] as const satisfies readonly VaultCountryCode[];
 
@@ -88,6 +89,7 @@ const COUNTRY_NAMES = {
   NL: "mobile.server.vault.countryName.NL",
   PL: "mobile.server.vault.countryName.PL",
   SE: "mobile.server.vault.countryName.SE",
+  TR: "language.region.tr",
   US: "mobile.server.vault.countryName.US",
 } as const satisfies Record<MobileCountryCode, MobileTextKey>;
 
@@ -163,6 +165,13 @@ const ADDRESS_EXAMPLES = {
     region: "Stockholms län",
     postalCode: "111 51",
     phone: "+46 8 123 456 78",
+  },
+  TR: {
+    address: "Örnek Sokak No. 1",
+    city: "Kadıköy",
+    region: "İstanbul",
+    postalCode: "34710",
+    phone: "+90 216 123 45 67",
   },
   US: {
     address: "1 Market Street",
