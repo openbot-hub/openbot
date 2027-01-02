@@ -2659,13 +2659,26 @@ export class BrowserCdpEngine {
               deadline,
             ),
         };
+        const center = recordValue(plan.center);
+        const useReplacement = Effect.gen({ self: this }, function* () {
+          const replacement = yield* this.#replacementSelectEffect(
+            send,
+            labels,
+            numberValue(center?.x),
+            numberValue(center?.y),
+            resolved.sessionId,
+          );
+          if (replacement === null) return false;
+          selectNodeId = replacement;
+          yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
+          return true;
+        });
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
           if (!isNumber(plan.selectedIndex)) {
             return yield* browserFailure(new Error("Select target returned an invalid keyboard navigation plan."));
           }
           if (firstDesiredIndex !== plan.selectedIndex) {
-            const center = recordValue(plan.center);
             const followReplacedSelect = Effect.gen({ self: this }, function* () {
               const connected = yield* this.#callOnNode(
                 send,
@@ -2674,17 +2687,7 @@ export class BrowserCdpEngine {
                 [],
                 resolved.sessionId,
               );
-              if (connected === true) return;
-              const replacement = yield* this.#replacementSelectEffect(
-                send,
-                labels,
-                numberValue(center?.x),
-                numberValue(center?.y),
-                resolved.sessionId,
-              );
-              if (replacement === null) return;
-              selectNodeId = replacement;
-              yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
+              if (connected !== true) yield* useReplacement;
             });
             const letter = oneLetterReaches(labels, enabledIndices, plan.selectedIndex, firstDesiredIndex);
             const changedByKey =
@@ -2740,6 +2743,7 @@ export class BrowserCdpEngine {
           }
         }
         const applyUntil = Math.min(Date.now() + SELECT_APPLY_WAIT_MS, (deadline ?? Infinity) - SETTLE_RESERVE_MS);
+        const changed = reachedRequested || (plan.multiple && desiredIndices.length === 1);
         for (;;) {
           const selection = recordValue(
             yield* this.#callOnNode(
@@ -2754,6 +2758,12 @@ export class BrowserCdpEngine {
             }`,
               [requestedOptions],
               resolved.sessionId,
+            ).pipe(
+              Effect.catch((failure) =>
+                selectGone.pipe(
+                  Effect.flatMap((gone) => (changed && gone ? Effect.succeed(null) : Effect.fail(failure))),
+                ),
+              ),
             ),
           );
           const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
@@ -2764,11 +2774,13 @@ export class BrowserCdpEngine {
             requestedIndices.every((index) => selectedIndices.includes(index))
           )
             break;
-          const changed = reachedRequested || (plan.multiple && desiredIndices.length === 1);
           if (changed && (yield* selectGone)) {
             if (navigated()) return "reloaded" as const;
-            this.#actionNote = SELECT_GONE_UNCONFIRMED;
-            return;
+            const replaced = !plan.multiple && (yield* useReplacement.pipe(Effect.catch(() => Effect.succeed(false))));
+            if (!replaced) {
+              this.#actionNote = SELECT_GONE_UNCONFIRMED;
+              return;
+            }
           }
           if (Date.now() < applyUntil) {
             yield* Effect.sleep(50);
