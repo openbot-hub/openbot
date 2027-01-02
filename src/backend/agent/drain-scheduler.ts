@@ -15,6 +15,7 @@ import {
   type CyberAccessProgram,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type QueueDelivery,
+  sameAgentModelChoice,
   type TeamRole,
   type WorkflowStepStartWait,
   workspaceAccessEnforced,
@@ -258,6 +259,7 @@ export interface DrainHooks extends TurnInputHooks {
   poolHasOtherAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
   runAgent(agent: AgentSummary, taskId: string | null, laneId: string | null): AgentSummary;
+  modelAgent(agent: AgentSummary, taskId: string): AgentSummary;
   continuedBatch?(deliveryId: string): ReadonlySet<string> | null;
   runStarted(agent: AgentSummary, taskId: string, run: AgentSummary, messageIds: readonly string[]): void;
   runFailsOver(agent: AgentSummary, taskId: string, run: AgentSummary): boolean;
@@ -287,6 +289,7 @@ export interface DrainHooks extends TurnInputHooks {
   stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
+  requestedChannelContexts(agentId: string): Iterable<string>;
   startRequestedChannelContext(agentId: string, channelId: string): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
   newChatBeforeQueued(agentId: string, deliveryIds: readonly string[]): boolean;
@@ -417,7 +420,8 @@ export class DrainScheduler {
   readonly #contextGenerations = new Map<string, number>();
   readonly #busyPeriods = new BusyDatabasePeriods();
   readonly #startRetry = new RoutineStartRetry({
-    retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryRoutineStart(deliveryId, agentId, provider)),
+    retry: (deliveryId, agentId, provider, isCurrent) =>
+      Effect.runFork(this.#retryRoutineStart(deliveryId, agentId, provider, isCurrent)),
   });
   readonly #replyRetry = new RoutineStartRetry({
     retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryReplyStart(deliveryId, agentId, provider)),
@@ -652,6 +656,14 @@ export class DrainScheduler {
     return run && run !== agent ? run : null;
   }
 
+  #ownModelRun(lane: Lane): AgentSummary | null {
+    const taskId = laneTaskId(lane);
+    const agent = this.#store.get(lane.agentId);
+    if (!agent || taskId === null) return null;
+    const run = this.#hooks.modelAgent(agent, taskId);
+    return run === agent ? null : run;
+  }
+
   #mayFailOver(lane: Lane, run: AgentSummary | null): boolean {
     const agent = this.#store.get(lane.agentId);
     const taskId = laneTaskId(lane);
@@ -686,11 +698,7 @@ export class DrainScheduler {
     const agent = ownRun ?? this.#store.get(agentId);
     if (agent && !this.#providers.agentClientCurrent(agent) && this.#processInUse(lane, agent))
       return "agent-client-changing";
-    if (agent && this.#startRetry.agentWaits(agentId)) {
-      const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
-      if (head && this.#startRetry.waiting(head.id, agent.provider) && this.#onlyRoutineRunsQueued(agentId, taskId))
-        return "provider-start";
-    }
+    if (agent && this.#routineWaitsForProviderStart(agentId, agent.provider, taskId)) return "provider-start";
     if (
       agent &&
       this.#signInMissing(agent, this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
@@ -905,6 +913,24 @@ export class DrainScheduler {
     return this.#heldBy({ agentId, taskId: null });
   }
 
+  onlyProviderBlockedRoutinesQueued(agentId: string, provider: AgentProvider): boolean {
+    const queuedCount = this.#mailbox.queuedDeliveryIds(agentId).length;
+    let blockedCount = 0;
+    for (const taskId of [null, ...this.#mailbox.queuedTaskIds(agentId)]) {
+      if (taskId !== null && (this.#tasks.threadId(taskId) === null || this.#ownModelRun({ agentId, taskId })))
+        continue;
+      if (this.#routineWaitsForProviderStart(agentId, provider, taskId))
+        blockedCount += this.#mailbox.laneQueuedIds(agentId, taskId).length;
+    }
+    return blockedCount > 0 && blockedCount === queuedCount;
+  }
+
+  #routineWaitsForProviderStart(agentId: string, provider: AgentProvider, taskId: string | null): boolean {
+    if (!this.#startRetry.agentWaits(agentId)) return false;
+    const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
+    return Boolean(head && this.#startRetry.waiting(head.id, provider) && this.#onlyRoutineRunsQueued(agentId, taskId));
+  }
+
   ownChatQueueHold(agentId: string): string | null {
     return this.#mailbox.nextQueued(agentId, null) ? this.laneHold(agentId, null) : null;
   }
@@ -989,15 +1015,11 @@ export class DrainScheduler {
     );
   }
 
-  scheduleDrain(agentId: string, followUsageLimit = true): void {
+  scheduleDrain(agentId: string, followMoves = true): void {
     this.#slots.round(() => {
-      this.#scheduleAgentDrain(agentId, followUsageLimit);
-      this.retrySlotWaiters();
+      this.#scheduleAgentDrain(agentId, followMoves);
+      this.retrySlotWaiters(followMoves ? undefined : agentId);
     });
-  }
-
-  scheduleChannelDrain(agentId: string, channelId: string): void {
-    this.#scheduleLane({ agentId, taskId: channelLane(channelId) }, false);
   }
 
   scheduleDrains(agentIds: Iterable<string>): void {
@@ -1007,10 +1029,12 @@ export class DrainScheduler {
     });
   }
 
-  #scheduleAgentDrain(agentId: string, followUsageLimit: boolean): void {
+  #scheduleAgentDrain(agentId: string, followMoves: boolean): void {
     this.#drainCalls.set(agentId, (this.#drainCalls.get(agentId) ?? 0) + 1);
     for (const key of this.#providerTurnHolds) if (laneOf(key).agentId === agentId) this.#providerTurnHolds.delete(key);
-    if (!this.#scheduleLane(mainLane(agentId), followUsageLimit)) this.#scheduleSideLanes(agentId);
+    if (!this.#scheduleLane(mainLane(agentId), followMoves)) this.#scheduleSideLanes(agentId, followMoves);
+    for (const channelId of this.#hooks.requestedChannelContexts(agentId))
+      this.#scheduleLane({ agentId, taskId: channelLane(channelId) }, followMoves, false);
   }
 
   #leavesMoveUp(agentId: string, model: string | null, run: RunAccount | undefined): boolean {
@@ -1179,14 +1203,17 @@ export class DrainScheduler {
     return entry;
   }
 
-  retrySlotWaiters(): void {
+  retrySlotWaiters(suppressMovesFor?: string): void {
     if (this.#wakingSlotWaiters || this.#slotWaiters.size === 0) return;
     if (!this.#memory.mayDrain()) {
       this.#wakingSlotWaiters = true;
       try {
         const waiters = [...this.#slotWaiters];
         this.#slotWaiters.clear();
-        for (const key of waiters) this.#scheduleLane(laneOf(key));
+        for (const key of waiters) {
+          const lane = laneOf(key);
+          this.#scheduleLane(lane, lane.agentId !== suppressMovesFor);
+        }
       } finally {
         this.#wakingSlotWaiters = false;
       }
@@ -1204,7 +1231,10 @@ export class DrainScheduler {
         if (free === null) {
           const waiters = this.#slots.prioritizedWaiters(this.#slotWaiters);
           this.#slotWaiters.clear();
-          for (const key of waiters) this.#scheduleLane(laneOf(key));
+          for (const key of waiters) {
+            const lane = laneOf(key);
+            this.#scheduleLane(lane, lane.agentId !== suppressMovesFor);
+          }
           return;
         }
         let started = 0;
@@ -1214,7 +1244,7 @@ export class DrainScheduler {
           const before = this.#scheduledDrains.has(key);
           const lane = laneOf(key);
           const hadQueued = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
-          this.#scheduleLane(lane);
+          this.#scheduleLane(lane, lane.agentId !== suppressMovesFor);
           if (!before && this.#scheduledDrains.has(key) && hadQueued) started += 1;
           else if (this.#slotWaiters.has(key)) break;
         }
@@ -1224,10 +1254,20 @@ export class DrainScheduler {
     });
   }
 
-  #scheduleSideLanes(agentId: string): void {
-    for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
-      if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
-      else this.#recoverIdleLane({ agentId, taskId });
+  #scheduleSideLanes(agentId: string, followMoves: boolean): void {
+    for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)]) {
+      const lane = { agentId, taskId };
+      if (!this.#mailbox.nextQueued(agentId, taskId)) this.#recoverIdleLane(lane);
+      else if (this.#scheduleLane(lane, followMoves, false)) return;
+    }
+  }
+
+  #followQueuedRuntime(lane: Lane, hold: string | null): boolean {
+    return (
+      (hold === null || hold === "sign-in" || hold === "provider-start") &&
+      this.#store.get(lane.agentId)?.pendingRuntime !== undefined &&
+      this.#hooks.followPendingRuntime(lane.agentId)
+    );
   }
 
   #cancelCompactionForRuntimeSwitch(agentId: string): boolean {
@@ -1240,7 +1280,7 @@ export class DrainScheduler {
     return this.#compaction.cancelForRuntimeSwitch(agentId);
   }
 
-  #scheduleLane(lane: Lane, followUsageLimit = true): boolean {
+  #scheduleLane(lane: Lane, followMoves: boolean, followUsageLimit = true): boolean {
     const key = laneKey(lane);
     if (this.#hooks.isStopping() || this.#scheduledDrains.has(key)) return false;
     const hold =
@@ -1248,17 +1288,19 @@ export class DrainScheduler {
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       this.#providerHold(lane) ||
-      (this.#heldByMachine(lane) && "machine");
+      (this.#heldByMachine(lane) && "machine") ||
+      null;
     const onlyWaitsForSignIn =
       hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
+    if (followMoves && this.#followQueuedRuntime(lane, hold)) return true;
     if (
+      followMoves &&
       followUsageLimit &&
       hold === "sign-in" &&
       this.#hooks.followUsageLimit(lane.agentId, !this.waitsForMissingSignIn(lane.agentId))
     )
       return true;
-    if (followUsageLimit && hold === "provider-start" && this.#hooks.followPendingRuntime(lane.agentId)) return true;
-    const moveFailed = lane.taskId === null && !followUsageLimit;
+    const moveFailed = lane.taskId === null && !followMoves;
     if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold, moveFailed);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
@@ -1266,9 +1308,15 @@ export class DrainScheduler {
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
     if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
-    if (hold === "drain-running" && followUsageLimit && this.#store.get(lane.agentId)?.pendingRuntime !== undefined)
+    if (
+      followMoves &&
+      followUsageLimit &&
+      hold === "drain-running" &&
+      this.#store.get(lane.agentId)?.pendingRuntime !== undefined
+    )
       this.#pendingRuntimeAfterDrain.add(lane.agentId);
     if (
+      followMoves &&
       (hold === "drain-running" ||
         hold === "compaction" ||
         hold === "pending-runtime" ||
@@ -1279,8 +1327,9 @@ export class DrainScheduler {
     )
       return true;
     if (
+      followMoves &&
       followUsageLimit &&
-      (!hold || hold === "usage-limit" || hold === "provider-failover") &&
+      (hold === null || hold === "usage-limit" || hold === "provider-failover") &&
       this.#hooks.followUsageLimit(lane.agentId)
     )
       return true;
@@ -1292,7 +1341,7 @@ export class DrainScheduler {
       Effect.runFork(
         Effect.gen({ self: this }, function* () {
           this.#scheduledDrains.delete(key);
-          const exit = yield* Effect.exit(this.#hooks.isStopping() ? Effect.void : this.#drainLane(lane));
+          const exit = yield* Effect.exit(this.#hooks.isStopping() ? Effect.void : this.#drainLane(lane, followMoves));
           if (Exit.isFailure(exit)) yield* this.#holdFailedDrain(lane, exit.cause);
           yield* Deferred.done(completion, exit);
           if (this.#drainTasks.get(key) === completion) this.#drainTasks.delete(key);
@@ -1302,16 +1351,16 @@ export class DrainScheduler {
     return false;
   }
 
-  holdSessionSettings(agentId: string): () => void {
+  holdSessionSettings(agentId: string): (followMoves?: boolean) => void {
     this.#settingsHolds.set(agentId, (this.#settingsHolds.get(agentId) ?? 0) + 1);
     let released = false;
-    return () => {
+    return (followMoves = true) => {
       if (released) return;
       released = true;
       const remaining = (this.#settingsHolds.get(agentId) ?? 1) - 1;
       if (remaining > 0) this.#settingsHolds.set(agentId, remaining);
       else this.#settingsHolds.delete(agentId);
-      this.scheduleDrain(agentId);
+      this.scheduleDrain(agentId, followMoves);
     };
   }
 
@@ -1485,7 +1534,11 @@ export class DrainScheduler {
     return context;
   }
 
-  readonly #drainLane = Effect.fn("DrainScheduler.drainLane")(function* (this: DrainScheduler, lane: Lane) {
+  readonly #drainLane = Effect.fn("DrainScheduler.drainLane")(function* (
+    this: DrainScheduler,
+    lane: Lane,
+    followMoves: boolean,
+  ) {
     if (this.#hooks.isStopping()) return;
     const { agentId, taskId } = lane;
     const key = laneKey(lane);
@@ -1493,7 +1546,9 @@ export class DrainScheduler {
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       this.#providerHold(lane) ||
-      (this.#heldByMachine(lane) && "machine");
+      (this.#heldByMachine(lane) && "machine") ||
+      null;
+    if (followMoves && this.#followQueuedRuntime(lane, hold)) return;
     if (hold) {
       this.#reportHold(lane, hold);
       if (hold === "stopped-turn") this.#recheckStoppedTurn(agentId);
@@ -1502,19 +1557,21 @@ export class DrainScheduler {
       if (hold === "machine" || hold === "pending-runtime") this.#recoverIdleLane(lane);
       if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
       if (
-        hold === "drain-running" ||
-        hold === "compaction" ||
-        hold === "pending-runtime" ||
-        hold === "usage-limit" ||
-        hold === "provider-failover"
+        followMoves &&
+        (hold === "drain-running" ||
+          hold === "compaction" ||
+          hold === "pending-runtime" ||
+          hold === "usage-limit" ||
+          hold === "provider-failover")
       )
         this.#cancelCompactionForRuntimeSwitch(agentId);
-      if (hold !== "machine") this.retrySlotWaiters();
+      if (hold !== "machine") this.retrySlotWaiters(followMoves ? undefined : agentId);
       return;
     }
     this.#reportedHolds.delete(key);
     this.#refusedStarts.delete(key);
     this.#drainingLanes.add(key);
+    let attemptedDelivery = false;
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
       const context = yield* drainStep(() => this.#nextOpenQueued(lane));
@@ -1584,6 +1641,7 @@ export class DrainScheduler {
         }
       }
       this.#usageLimits.tryStarted(agentId, runnerLimitOf(this.#runAgent({ agentId, taskId })));
+      attemptedDelivery = true;
       yield* this.startDelivery(
         context,
         planNote !== null && answerIsHeard(this.#hooks, context.delivery.id)
@@ -1595,15 +1653,17 @@ export class DrainScheduler {
       Effect.ensuring(
         Effect.sync(() => {
           this.#drainingLanes.delete(key);
+          const pendingRuntimeAfterDrain = this.#pendingRuntimeAfterDrain.delete(agentId);
+          const follow = followMoves || attemptedDelivery || pendingRuntimeAfterDrain;
           if (
             this.#requeuedAtLimit.delete(agentId) ||
-            this.#pendingRuntimeAfterDrain.delete(agentId) ||
+            pendingRuntimeAfterDrain ||
             this.#mailbox.nextQueued(agentId) ||
             (laneTaskId(lane) !== null && this.waitsForMissingSignIn(agentId))
           )
-            this.#scheduleLane(mainLane(agentId));
-          this.#scheduleSideLanes(agentId);
-          this.retrySlotWaiters();
+            this.#scheduleLane(mainLane(agentId), follow);
+          this.#scheduleSideLanes(agentId, follow);
+          this.retrySlotWaiters(follow ? undefined : agentId);
         }),
       ),
     );
@@ -3460,8 +3520,23 @@ export class DrainScheduler {
     this.#startRetry.providerResumed(provider);
   }
 
-  forgetStartRetries(agentId: string): void {
-    this.#startRetry.forgetAgent(agentId);
+  ownStartRetryRuns(agentId: string): ReadonlyMap<string, AgentSummary> {
+    const runs = new Map<string, AgentSummary>();
+    for (const deliveryId of this.#mailbox.queuedDeliveryIds(agentId)) {
+      if (!this.#startRetry.tried(deliveryId)) continue;
+      const run = this.#ownModelRun({ agentId, taskId: this.#mailbox.taskIdForDelivery(deliveryId) });
+      if (run) runs.set(deliveryId, run);
+    }
+    return runs;
+  }
+
+  resetStartRetriesAfterRuntimeChange(agentId: string, previousOwnRuns: ReadonlyMap<string, AgentSummary>): void {
+    this.#startRetry.forgetAgent(agentId, (deliveryId) => {
+      const before = previousOwnRuns.get(deliveryId);
+      if (!before || this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return true;
+      const after = this.#ownModelRun({ agentId, taskId: this.#mailbox.taskIdForDelivery(deliveryId) });
+      return !after || !sameAgentModelChoice(before, after) || before.reasoningEffort !== after.reasoningEffort;
+    });
   }
 
   readonly #retryRoutineStart = Effect.fn("DrainScheduler.retryRoutineStart")(function* (
@@ -3469,12 +3544,15 @@ export class DrainScheduler {
     deliveryId: string,
     agentId: string,
     provider: AgentProvider,
+    isCurrent: () => boolean,
   ) {
-    if (this.#hooks.isStopping()) return;
-    if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") {
-      this.#startRetry.forget(deliveryId);
-      return;
-    }
+    const stillQueued = () => {
+      const status = this.#mailbox.getDelivery(deliveryId)?.delivery.status;
+      if (status === "queued") return true;
+      if (status !== "starting" && status !== "running") this.#startRetry.forget(deliveryId);
+      return false;
+    };
+    if (this.#hooks.isStopping() || !isCurrent() || !stillQueued()) return;
     const agent = this.#runAgent({ agentId, taskId: this.#mailbox.taskIdForDelivery(deliveryId) });
     if (!agent || agent.provider !== provider) {
       this.#startRetry.forget(deliveryId);
@@ -3486,6 +3564,9 @@ export class DrainScheduler {
       return;
     }
     yield* this.#providers.refreshProvider(provider).pipe(Effect.ignore);
+    if (this.#hooks.isStopping() || !isCurrent() || !stillQueued()) return;
+    const current = this.#runAgent({ agentId, taskId: this.#mailbox.taskIdForDelivery(deliveryId) });
+    if (!current || current.provider !== provider) return;
     const available = this.#providers
       .status()
       .providers?.some((row) => row.id === provider && row.state === "available");

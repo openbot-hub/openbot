@@ -2410,18 +2410,28 @@ sessions of the chat and of each task thread, so each one gets a handoff on the 
 new provider only stopped for idleness (`ProviderRuntime.wakesAfterIdleStop`), a model that a user or an
 agent chose is saved at once and the CLI starts in the background; a failed start then shows at the next
 message. Any other change waits for the start, and is queued when the agent became busy during that wait
-(#40622, `scripts/opencode-idle-wake-send-e2e.ts`). A
-queued change that fails on an idle agent, such as for a provider that is now off, is removed. A model that a
-person picks on the usage-limit card waits the same way, with `leaveUsageLimit`: the agent still goes back to its
-own model after the reset, and the change is removed when the limit ends first (#43582). While a change to a model
-with usage left waits, the held messages give the reason `model-change`, not `usage-limit`, and the card is hidden. A
-joined server's client queues the same change on `agent-pending-runtime-v1` (see
-[team-api.md](team-api.md)). An update that also changes other fields, a move to a backup model, a
-request on the released agent route (its released protocol has no `pendingRuntime`), and the
-automatic usage-limit, provider-error and endpoint moves still wait for idle work
+(#40622, `scripts/opencode-idle-wake-send-e2e.ts`).
+
+A provider-start retry hold lets the drain apply a pending change before the next retry. A queued
+change that fails on an idle agent, such as for a provider that is now off, is removed. A model that a
+person picks on the usage-limit card can wait the same way, with `leaveUsageLimit`. The agent goes
+back to its own model after the reset, or removes the queued change if the limit ends first (#43582).
+While a change to a model with usage left waits, the hold reason is `model-change` and the card is
+hidden. A joined server's client queues runtime changes on `agent-pending-runtime-v1` (see
+[team-api.md](team-api.md)). The joined server's usage-limit route can queue a switch when the
+client has this capability.
+
+The released agent route and the usage-limit card can switch providers when every queued delivery
+belongs to a routine that inherits the agent's model and provider and waits for a provider-start
+retry. This includes routines in the main lane and in their own threads. Active work or compaction
+blocks this immediate switch. The released agent route refuses a switch with other queued work
+unless a usage limit already holds the agent
 (`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`). A model or
 effort change on the released agent route keeps the queued change, because an older remote client
-cannot see it. The channel threads of the agent
+cannot see it. Automatic moves to a backup model and automatic usage-limit, provider-error and
+endpoint moves keep their existing idle checks. Updates to other fields that require a runtime
+handover also keep their existing idle checks.
+The channel threads of the agent
 (`ChannelStore.contextThreadsForAgent`) are retired too, and their work steps are saved. A channel
 turn also carries its own self-contained context packet. The instance transfer file keeps `taskLimit`, and its server
 preferences keep the host turn limits.
