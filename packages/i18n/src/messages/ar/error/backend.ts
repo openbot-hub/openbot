@@ -453,6 +453,8 @@ export const messages = {
     "لا يستطيع نموذج أحد وكلاء OpenCode قراءة تنسيق الإدخال للأداة {tool} من {name}، لذلك يعمل الوكيل بدون {name} في تلك الدردشة. لاستخدام {name}، اختر نموذجًا آخر وابدأ دردشة جديدة.",
   "error.backend.mcpServerSignInForProvider":
     "تعذّر على {provider} استخدام خادم MCP {name}، لأن الخادم يطلب تسجيل الدخول. افتح {name} في المتجر، التطبيقات، واختر تسجيل الدخول.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "تعذّر على {provider} استخدام خادم MCP {name}، لأن الخادم يحتاج إلى تطبيق تسجيل دخول. افتح {name} في المتجر، التطبيقات، وانقر على اختبار الاتصال، ثم أضف تطبيق تسجيل الدخول.",
   "error.backend.mcpServerKeyForProvider":
     "تعذّر على {provider} استخدام خادم MCP {name}، لأن الخادم يطلب مفتاحًا. افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم أدخل المفتاح الصحيح في الترويسات.",
   "error.backend.mcpServerFailedForProvider":

@@ -497,6 +497,8 @@ export const messages = {
     "Il modello di un agente OpenCode non riesce a leggere il formato di input dello strumento {tool} di {name}, quindi l'agente funziona senza {name} in quella chat. Per usare {name}, scegli un altro modello e avvia una nuova chat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} non è riuscito a usare il server MCP {name} perché il server chiede l’accesso. Apri {name} in Marketplace, App, e scegli Accedi.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} non è riuscito a usare il server MCP {name} perché il server ha bisogno di un’app di accesso. Apri {name} in Marketplace, App, fai clic su Verifica la connessione, poi aggiungi l’app di accesso.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} non è riuscito a usare il server MCP {name} perché il server chiede una chiave. Apri {name} in Marketplace, App, scegli Modifica e inserisci la chiave corretta in Header.",
   "error.backend.mcpServerFailedForProvider":

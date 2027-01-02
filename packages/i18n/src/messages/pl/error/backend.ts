@@ -484,6 +484,8 @@ export const messages = {
     "Model agenta OpenCode nie może odczytać formatu danych wejściowych narzędzia {tool} z {name}, więc agent działa w tym czacie bez {name}. Aby użyć {name}, wybierz inny model i rozpocznij nowy czat.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} nie może użyć serwera MCP {name}, ponieważ serwer wymaga zalogowania. Otwórz {name} w Marketplace, Aplikacje i wybierz Zaloguj się.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} nie może użyć serwera MCP {name}, ponieważ serwer wymaga aplikacji logowania. Otwórz {name} w Marketplace, Aplikacje, kliknij Testuj połączenie, a potem dodaj aplikację logowania.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} nie może użyć serwera MCP {name}, ponieważ serwer wymaga klucza. Otwórz {name} w Marketplace, Aplikacje, wybierz Edytuj i wpisz poprawny klucz w sekcji Nagłówki.",
   "error.backend.mcpServerFailedForProvider":

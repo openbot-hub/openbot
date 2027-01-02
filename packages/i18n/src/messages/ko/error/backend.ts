@@ -467,6 +467,8 @@ export const messages = {
     "OpenCode 에이전트의 모델이 {name}의 도구 {tool} 입력 형식을 읽을 수 없어, 에이전트가 그 채팅에서 {name} 없이 작동해요. {name}을(를) 사용하려면 다른 모델을 선택하고 새 채팅을 시작해 주세요.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버가 로그인을 요청해요. 마켓플레이스, 앱에서 {name}을(를) 열고 로그인을 선택해 주세요.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버에 로그인 앱이 필요해요. 마켓플레이스, 앱에서 {name}을(를) 열고 연결 테스트를 클릭한 다음 로그인 앱을 추가해 주세요.",
   "error.backend.mcpServerKeyForProvider":
     "{provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. 서버가 키를 요청해요. 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 헤더에 올바른 키를 입력해 주세요.",
   "error.backend.mcpServerFailedForProvider":

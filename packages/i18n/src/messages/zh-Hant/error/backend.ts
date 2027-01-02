@@ -418,6 +418,8 @@ export const messages = {
     "某個 OpenCode 智慧體的模型無法讀取 {name} 中工具 {tool} 的輸入格式，因此該智慧體在那個聊天中不使用 {name}。要使用 {name}，請選擇其他模型並開始新聊天。",
   "error.backend.mcpServerSignInForProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器要求登入。請在 市場、應用 中開啟 {name} 並選擇「登入」。",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器需要登入應用。請在 市場、應用 中開啟 {name}，點選「測試連線情況」，然後新增登入應用。",
   "error.backend.mcpServerKeyForProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器要求提供金鑰。請在 市場、應用 中開啟 {name}，選擇「編輯」，然後在「請求標頭」中輸入正確的金鑰。",
   "error.backend.mcpServerFailedForProvider":

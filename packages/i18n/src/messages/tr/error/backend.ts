@@ -474,6 +474,8 @@ export const messages = {
     "Bir OpenCode ajanının modeli, {name} içindeki {tool} aracının giriş biçimini okuyamıyor, bu yüzden ajan o sohbette {name} olmadan çalışır. {name} kullanmak için başka bir model seçin ve yeni bir sohbet başlatın.",
   "error.backend.mcpServerSignInForProvider":
     "{provider}, {name} MCP sunucusunu kullanamadı, çünkü sunucu oturum açmanızı istiyor. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve Oturum aç'ı seçin.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider}, {name} MCP sunucusunu kullanamadı, çünkü sunucu bir oturum açma uygulaması gerektiriyor. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Bağlantıyı dene'ye tıklayın, ardından uygulamayı ekleyin.",
   "error.backend.mcpServerKeyForProvider":
     "{provider}, {name} MCP sunucusunu kullanamadı, çünkü sunucu bir anahtar istiyor. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Düzenle'yi seçin ve Başlıklar altına doğru anahtarı girin.",
   "error.backend.mcpServerFailedForProvider":

@@ -1189,18 +1189,22 @@ export class McpGateway {
       emit(signInText);
       return;
     }
-    const keyText = sourceText("error.backend.mcpServerKeyForProvider", {
-      provider: agentProviderName(provider),
-      name,
-    });
+    const label = { provider: agentProviderName(provider), name };
     Effect.runFork(
       this.#checkUnsigned(config).pipe(
         Effect.flatMap(Fiber.join),
-        Effect.timeoutOrElse({ duration: SIGN_IN_FAILURE_CHECK_MS, orElse: () => Effect.succeed(null) }),
+        Effect.flatMap(({ needs }) => {
+          if (needs === "key") return Effect.succeed(sourceText("error.backend.mcpServerKeyForProvider", label));
+          if (needs !== "sign_in") return Effect.succeed(signInText);
+          return this.signInOffer(config).pipe(
+            Effect.map((offer) =>
+              offer === "refused" ? sourceText("error.backend.mcpServerSignInAppForProvider", label) : signInText,
+            ),
+          );
+        }),
+        Effect.timeoutOrElse({ duration: SIGN_IN_FAILURE_CHECK_MS, orElse: () => Effect.succeed(signInText) }),
         Effect.exit,
-        Effect.flatMap((exit) =>
-          Effect.sync(() => emit(Exit.isSuccess(exit) && exit.value?.needs === "key" ? keyText : signInText)),
-        ),
+        Effect.flatMap((exit) => Effect.sync(() => emit(Exit.isSuccess(exit) ? exit.value : signInText))),
         Effect.forkIn(this.#scope),
       ),
     );

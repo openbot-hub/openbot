@@ -448,6 +448,8 @@ export const messages = {
     "המודל של סוכן OpenCode לא יכול לקרוא את פורמט הקלט של הכלי {tool} מ-{name}, ולכן הסוכן עובד בלי {name} בצ'אט הזה. כדי להשתמש ב-{name}, יש לבחור מודל אחר ולהתחיל צ'אט חדש.",
   "error.backend.mcpServerSignInForProvider":
     "{provider} לא הצליח להשתמש בשרת ה-MCP {name}, כי השרת דורש התחברות. יש לפתוח את {name} בחנות, אפליקציות, ולבחור Sign in.",
+  "error.backend.mcpServerSignInAppForProvider":
+    "{provider} לא הצליח להשתמש בשרת ה-MCP {name}, כי השרת צריך אפליקציית התחברות. יש לפתוח את {name} בחנות, אפליקציות, ללחוץ על בדיקת חיבור, ואחר כך להוסיף את אפליקציית ההתחברות.",
   "error.backend.mcpServerKeyForProvider":
     "{provider} לא הצליח להשתמש בשרת ה-MCP {name}, כי השרת דורש מפתח. יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולהזין את המפתח הנכון בכותרות.",
   "error.backend.mcpServerFailedForProvider":
