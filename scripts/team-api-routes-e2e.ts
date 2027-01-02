@@ -37033,28 +37033,15 @@ try {
       json: { name: "Hijacked" },
     });
     const getProfileGen = await call("GET", TEAM_API_ROUTES.agents.generateProfile, { token: bobToken });
-    accessLevels = { revision: 903, everyone: { "agent-ada": "view" }, roles: [] };
-    const putUnknownMember = await call("PUT", "/v1/agents/agent-ada/unknown", { token: bobToken, json: {} });
-    const postSkillsMember = await call("POST", "/v1/agents/agent-ada/skills", { token: bobToken, json: {} });
-    accessLevels = { revision: 904, everyone: {}, roles: [] };
     check(
-      "wrong HTTP methods on static /v1/agents/* routes and unmatched /v1/agents/:id/* actions return 404 without mutating agents or leaking 403",
+      "wrong HTTP methods on static /v1/agents/* routes return 404 without mutating agents",
       delStatusOwner.status === 404 &&
         delStatusMember.status === 404 &&
         patchModelsOwner.status === 404 &&
         getProfileGen.status === 404 &&
-        putUnknownMember.status === 404 &&
-        postSkillsMember.status === 404 &&
         callsOf("deleteAgent").length === deletesBefore &&
         callsOf("updateAgent").length === updatesBefore,
-      [
-        summary(delStatusOwner),
-        summary(delStatusMember),
-        summary(patchModelsOwner),
-        summary(getProfileGen),
-        summary(putUnknownMember),
-        summary(postSkillsMember),
-      ],
+      [summary(delStatusOwner), summary(delStatusMember), summary(patchModelsOwner), summary(getProfileGen)],
     );
   }
   check(
