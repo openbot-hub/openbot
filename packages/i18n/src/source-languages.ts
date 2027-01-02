@@ -63,21 +63,27 @@ const GMAIL_SEND_FIELD_KEYS = [
   "status.agent.emailSend.original",
 ] as const satisfies readonly (keyof SourceMessages)[];
 
-const GMAIL_SEND_VALUE_KEYS = [
-  "status.agent.gmailSend.noSubject",
-  "status.agent.emailSend.noSignature",
-  "status.agent.emailSend.signatureUnread",
-  "status.agent.emailSend.originalNewPeople",
-  "status.agent.emailSend.originalTooLong",
-] as const satisfies readonly (keyof SourceMessages)[];
-
 type GmailSendTitleKey = (typeof GMAIL_SEND_TITLE_KEYS)[number];
 type GmailSendFieldKey = (typeof GMAIL_SEND_FIELD_KEYS)[number];
-type GmailSendValueKey = (typeof GMAIL_SEND_VALUE_KEYS)[number];
+type GmailSendValueKey =
+  | "status.agent.gmailSend.noSubject"
+  | "status.agent.emailSend.noSignature"
+  | "status.agent.emailSend.signatureUnread"
+  | "status.agent.emailSend.originalNewPeople"
+  | "status.agent.emailSend.originalTooLong";
 type GmailSendActionKey =
   | "status.agent.gmailSend.send"
   | "status.agent.gmailSend.sendAlways"
   | "status.agent.gmailSend.cancel";
+
+const GMAIL_SEND_FIELD_VALUE_KEYS: Partial<Record<GmailSendFieldKey, readonly GmailSendValueKey[]>> = {
+  "status.agent.gmailSend.subject": ["status.agent.gmailSend.noSubject"],
+  "status.agent.emailSend.signature": ["status.agent.emailSend.noSignature", "status.agent.emailSend.signatureUnread"],
+  "status.agent.emailSend.original": [
+    "status.agent.emailSend.originalNewPeople",
+    "status.agent.emailSend.originalTooLong",
+  ],
+};
 
 const GMAIL_SEND_ACTION_KEYS: ReadonlyMap<string, GmailSendActionKey> = new Map([
   ["send", "status.agent.gmailSend.send"],
@@ -94,8 +100,9 @@ function gmailSendFieldKey(field: UiConfirmField): GmailSendFieldKey | undefined
   return GMAIL_SEND_FIELD_KEYS.find((key) => sourceText(key) === field.label);
 }
 
-function gmailSendValueKey(value: string): GmailSendValueKey | undefined {
-  return GMAIL_SEND_VALUE_KEYS.find((key) => sourceText(key) === value);
+function gmailSendValueKey(fieldKey: GmailSendFieldKey | undefined, value: string): GmailSendValueKey | undefined {
+  if (!fieldKey) return undefined;
+  return GMAIL_SEND_FIELD_VALUE_KEYS[fieldKey]?.find((key) => sourceText(key) === value);
 }
 
 function gmailSendActionKey(action: UiAction): GmailSendActionKey | undefined {
@@ -145,7 +152,7 @@ function localizeGmailSendCard(spec: UiConfirmBlock, locale: TranslatedLocale): 
   const localizeValue = (field: UiConfirmField) => {
     if ("select" in field) return field;
     const labelKey = gmailSendFieldKey(field);
-    const valueKey = gmailSendValueKey(field.value);
+    const valueKey = gmailSendValueKey(labelKey, field.value);
     return {
       ...field,
       label: labelKey ? translate(labelKey) : field.label,
