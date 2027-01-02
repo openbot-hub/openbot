@@ -384,6 +384,31 @@ export function sameInstructionsFile(a: InstructionsFileText | null, b: Instruct
   return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated && a.digest === b.digest;
 }
 
+const CHANGED_LINES_CHARACTERS = 4_000;
+
+function changedInstructionLines(before: InstructionsFileText, after: InstructionsFileText): string[] {
+  if (before.truncated || after.truncated) return [];
+  const lines = ({ text }: InstructionsFileText) =>
+    escapeInstructionsTags(redactPostText(text))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const old = new Set(lines(before));
+  const current = new Set(lines(after));
+  const added = [...current].filter((line) => !old.has(line));
+  const removed = [...old].filter((line) => !current.has(line));
+  if ([...added, ...removed].join("\n").length > CHANGED_LINES_CHARACTERS) return [];
+  return [
+    ...(added.length > 0 ? ["New in this file since your last copy. Follow these lines from now on:", ...added] : []),
+    ...(removed.length > 0
+      ? [
+          "Removed from this file since your last copy. Do not follow these lines, also when your earlier answers did:",
+          ...removed,
+        ]
+      : []),
+  ];
+}
+
 export function instructionsFileUpdate(
   delivered: InstructionsFileText | null | undefined,
   current: InstructionsFileText | null,
@@ -402,6 +427,7 @@ export function instructionsFileUpdate(
             ? "Your instruction file is loaded from your workspace now. The text in earlier blocks like this one no longer applies: do not follow it."
             : "Your instruction file is gone or empty. Its earlier text no longer applies.",
         ]),
+    ...(delivered && current ? changedInstructionLines(delivered, current) : []),
     "</openbot_agent_instructions>",
   ].join("\n");
 }

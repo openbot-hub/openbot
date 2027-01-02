@@ -724,6 +724,17 @@ try {
       assert.deepEqual(blocks(added), { context: false, file: true }, "A rule at the end of a long file was not sent.");
       assert.ok(added.text.includes(characters < 128_000 ? "- New rule at the end." : "read the rest in AGENTS.md"));
       assert.deepEqual(blocks(await send(`long-${characters}-delivered`)), none, "A long file was sent twice.");
+      await writeFile(instructionsPath, long);
+      const removed = await send(`long-${characters}-rule-removed`);
+      assert.equal(
+        /Removed from this file.*:\n- New rule at the end\.\n/u.test(removed.text),
+        characters < 128_000,
+        "Only a file that the agent has in full can name its removed lines.",
+      );
+      assert.deepEqual(blocks(removed), { context: false, file: true });
+      await writeFile(instructionsPath, `- New rule at the top.\n${long}`);
+      const top = await send(`long-${characters}-rule-on-top`);
+      assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("Removed from this file"));
     }
 
     await restart();
