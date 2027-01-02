@@ -806,10 +806,10 @@ export function createTurnSteps(deps: {
         });
       }
       for (const message of sent.get(turnId) ?? []) {
-        const asked = Date.parse(message.createdAt ?? "");
+        const asked = Date.parse(message.sentAt ?? message.createdAt ?? "");
         if (!message.exchange || !Number.isFinite(asked)) continue;
         for (const reply of replies.get(message.exchange.messageId) ?? []) {
-          const answered = Date.parse(reply.createdAt ?? "");
+          const answered = Date.parse(reply.sentAt ?? reply.createdAt ?? "");
           if (!reply.exchange || !Number.isFinite(answered)) continue;
           spans.push({
             id: `${REPLY_SPAN_PREFIX}${reply.id}`,

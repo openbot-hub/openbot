@@ -260,7 +260,7 @@ export type ChatMessage =
       id: string;
       kind: "thinking";
       turnId: string | undefined;
-      steps: { id: string; text: string; progress?: true; createdAt?: string }[];
+      steps: { id: string; text: string; progress?: true; createdAt?: string; sentAt?: string }[];
     };
 
 export type ChatBubbleMessage = Extract<ChatMessage, { kind: "message" }>;
@@ -1182,6 +1182,7 @@ export function projectChatMessages(
         id: message.id,
         text: cleanedStepText(message),
         createdAt: message.createdAt,
+        ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
         ...(update ? { progress: true as const } : {}),
       });
       if (update) result.push(projectedMarker(projectedUpdates, message, () => progressBubble(message.id, message)));
@@ -1272,6 +1273,7 @@ function sameThinking(before: ThinkingRow, after: ThinkingRow): boolean {
         step.id === next.id &&
         step.text === next.text &&
         step.createdAt === next.createdAt &&
+        step.sentAt === next.sentAt &&
         step.progress === next.progress
       );
     })
@@ -1363,7 +1365,8 @@ function withStreamedStep(rows: readonly ChatMessage[], note: ConversationMessag
   const stepIndex = row.steps.findLastIndex((step) => step.id === note.id);
   if (stepIndex < 0) return null;
   const steps = row.steps.slice();
-  steps[stepIndex] = { id: note.id, text: cleanedStepText(note), createdAt: note.createdAt };
+  const sentAt = note.sentAt === undefined ? {} : { sentAt: note.sentAt };
+  steps[stepIndex] = { id: note.id, text: cleanedStepText(note), createdAt: note.createdAt, ...sentAt };
   const thinking: ThinkingRow = { ...row, steps };
   knownThinkingRows.set(rowId, thinking);
   const result = rows.slice();
@@ -1571,6 +1574,7 @@ export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | 
             streaming: false,
             status: "completed",
             ...(step.createdAt ? { createdAt: step.createdAt } : {}),
+            ...(step.sentAt ? { sentAt: step.sentAt } : {}),
             progress: true,
           },
         ],
