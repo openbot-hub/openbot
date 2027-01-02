@@ -324,6 +324,7 @@ function CardBody({
       return (
         <DashboardChart
           source={body.source}
+          filters={actions.filters}
           spec={chart}
           title={chart?.title ?? card.title}
           height={chartHeight(card)}

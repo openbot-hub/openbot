@@ -640,6 +640,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
           if (selection() !== null) setSelection(null);
         }}
         onPointerDown={(event) => {
+          suppressClick = false;
           if (event.button !== 0 || event.pointerType === "touch" || !canDragZoom()) return;
           const index = nearestHoverable(event.clientX, event.currentTarget.getBoundingClientRect());
           if (index === null) return;
@@ -651,6 +652,10 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
           hover.select(index, event.clientY - bounds.top);
           const current = dragRange();
           if (!current || index === null) return;
+          if ((event.buttons & 1) === 0) {
+            setDragRange(null);
+            return;
+          }
           const activeDrag = current.active || Math.abs(event.clientX - current.startX) >= DRAG_ZOOM_THRESHOLD;
           if (activeDrag && !current.active) event.currentTarget.setPointerCapture(event.pointerId);
           if (activeDrag) setDragRange({ ...current, current: index, active: true });
@@ -658,7 +663,9 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
         onPointerUp={() => finishDrag(true)}
         onPointerCancel={() => finishDrag(false)}
         onPointerLeave={() => {
-          if (!dragRange()?.active) hover.clear();
+          if (dragRange()?.active) return;
+          setDragRange(null);
+          hover.clear();
         }}
         onBlur={() => hover.clear()}
         onKeyDown={(event) => hover.onKeyDown(event)}

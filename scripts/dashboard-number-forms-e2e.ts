@@ -1025,6 +1025,50 @@ assert.equal(focusedWeek.focus, "2026-W50");
 assert.deepEqual(firstCells(focusedWeek), ["2026-W49", "2026-W50", "2026-W53"]);
 const mondaySpec = parseChatChart("type: line\nWeek,Orders\n2026-11-30,1\n2026-12-07,2\n2026-12-14,3");
 assert.equal(filterDashboardChart(mondaySpec, [focusWeek("2026-W50")], { focus: true }).focus, "2026-12-07");
+const yearEndMonday = filterDashboardChart(mondaySpec, [focusWeek("2026-W49"), focusMonth("2026-12")], { focus: true });
+assert.equal(yearEndMonday.empty, false);
+assert.equal(yearEndMonday.focus, "2026-11-30");
+assert.deepEqual(firstCells(yearEndMonday), firstCells(filterDashboardChart(mondaySpec, [])));
+const viewsSpec = parseChatChart(
+  "type: line\nviews: on\nPlan,Month,Orders\nA,2026-11,1\nA,2026-12,2\nB,2026-11,3\nB,2026-12,4",
+);
+assert.ok(viewsSpec?.views);
+const marked = {
+  ...viewsSpec,
+  markers: [{ row: 0, label: "Launch" }],
+  views: viewsSpec.views.map((view) => ({ ...view, markers: [{ row: 0, label: "Launch" }] })),
+};
+const markedInDecember = filterDashboardChart(marked, [focusMonth("2026-12")]);
+assert.deepEqual(firstCells(markedInDecember), ["2026-12"]);
+assert.equal(markedInDecember.spec?.markers?.length ?? 0, 0);
+for (const view of markedInDecember.spec?.views ?? []) {
+  assert.deepEqual(
+    view.rows.map((row) => row[0]),
+    ["2026-12"],
+  );
+  assert.equal(view.markers?.length ?? 0, 0);
+}
+const mixedViews = parseChatChart(
+  "type: bar\nviews: on\nmarks: bar line\nPlan,Month,Income,Costs\nA,2026-11,1,2\nA,2026-12,3,4\nB,2026-11,5,6\nB,2026-12,7,8",
+);
+assert.equal(mixedViews?.views?.[0]?.plot?.kind, "composed");
+const streamSelect = (value: string): DashboardFilter => ({
+  id: "s",
+  key: "s",
+  label: "S",
+  kind: "select",
+  value,
+  options: ["Income", "Costs", "Savings"].map((option) => ({ value: option, label: option })),
+});
+const costsOnly = filterDashboardChart(mixedViews, [streamSelect("Costs")]);
+assert.deepEqual(
+  costsOnly.spec?.views?.map((view) => [view.plot, view.rows[0]]),
+  [
+    [{ kind: "composed", marks: ["line"] }, ["2026-11", 2]],
+    [{ kind: "composed", marks: ["line"] }, ["2026-11", 6]],
+  ],
+);
+assert.equal(filterDashboardChart(mixedViews, [streamSelect("Savings")]).empty, true);
 const planSpec = parseChatChart("type: gantt\nTask,Start,End\nBuild,2026-12-01,2026-12-07\nTest,2026-12-14,2026-12-20");
 assert.deepEqual(firstCells(filterDashboardChart(planSpec, [focusWeek("2026-W50")])), ["Build"]);
 
@@ -1086,6 +1130,60 @@ await runCauseEffect(
     tabId: store.getSnapshot().tabs?.find((entry) => entry.name === filterSecret)?.id ?? "",
   }),
 );
+
+const financeMonthFilterId = monthFilter.result.filter?.filterId ?? "";
+const filterCount = store.getSnapshot().filters?.length ?? 0;
+for (const id of ["", "no-such-filter"]) {
+  const unknownFilter = await call(`refuse filter.id "${id}"`, {
+    action: "set-filter",
+    tab: "Finance",
+    filter: { id, label: "Ghost", kind: "month" },
+  });
+  assert.equal(unknownFilter.success, false);
+  assert.match(JSON.stringify(unknownFilter), /No filter has this filter\.id/u);
+}
+assert.equal(store.getSnapshot().filters?.length, filterCount);
+assert.ok(
+  await runCauseEffect(
+    store.mutate({
+      type: "set-filter",
+      filterId: financeMonthFilterId,
+      value: "2026-11",
+    }),
+  ),
+);
+const overviewMonth = await call("a filter key with no tab is on Overview", {
+  action: "set-filter",
+  filter: { key: "month", label: "Month", kind: "month", value: "2026-10" },
+});
+assert.notEqual(overviewMonth.result.filter?.filterId, financeMonthFilterId);
+await call("remove the Overview filter by key", { action: "remove-filter", filter: { key: "month" } });
+assert.equal(store.getSnapshot().filters?.find((entry) => entry.id === financeMonthFilterId)?.value, "2026-11");
+assert.equal(store.getSnapshot().filters?.length, filterCount);
+const productFilter = await call("add a filter with a Chinese label", {
+  action: "set-filter",
+  filter: { label: "产品", kind: "select", options: ["A", "B"] },
+});
+const regionFilter = await call("add a second filter with a Chinese label", {
+  action: "set-filter",
+  filter: { label: "地区", kind: "select", options: ["C", "D"] },
+});
+assert.equal(regionFilter.success, true);
+assert.notEqual(productFilter.result.filter?.envVar, regionFilter.result.filter?.envVar);
+assert.equal(store.getSnapshot().filters?.length, filterCount + 2);
+const sharedKey = await call("refuse a filter key that another filter of the tab has", {
+  action: "set-filter",
+  filter: {
+    id: productFilter.result.filter?.filterId,
+    key: store.getSnapshot().filters?.find((entry) => entry.id === regionFilter.result.filter?.filterId)?.key,
+  },
+});
+assert.equal(sharedKey.success, false);
+for (const filter of [productFilter, regionFilter])
+  await call("remove a filter with a Chinese label", {
+    action: "remove-filter",
+    filter: { id: filter.result.filter?.filterId },
+  });
 
 const removedMonth = await call("remove month filter", {
   action: "remove-filter",

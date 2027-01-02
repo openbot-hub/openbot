@@ -20,8 +20,8 @@ import {
   dashboardChartSource,
   dashboardChartType,
   dashboardFilterEnvName,
-  dashboardFilterKey,
   dashboardNearestSize,
+  newDashboardFilterKey,
 } from "@openbot/contracts/ipc";
 import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect } from "effect";
@@ -149,7 +149,7 @@ type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 const IGNORED_FIELDS_NAMED = 5;
 const IGNORED_FIELD_LENGTH = 40;
 const DASHBOARD_LIST_PREVIEW_CHARS = 200;
-const FILTER_RULES = `OpenBot did not save the filter. key: a letter, then a-z, 0-9 or _ (${DASHBOARD_LIMITS.filterKey} characters at most). label: 1 to ${DASHBOARD_LIMITS.filterLabel} characters. options: only for select, 1 to ${DASHBOARD_LIMITS.filterOptions} different texts of at most ${DASHBOARD_LIMITS.filterOptionValue} characters. value: YYYY-Www (ISO week) for week, YYYY-MM for month, YYYY for year, one of the options for select, or null for All.`;
+const FILTER_RULES = `OpenBot did not save the filter. key: a letter, then a-z, 0-9 or _ (${DASHBOARD_LIMITS.filterKey} characters at most), different for each filter of a tab. label: 1 to ${DASHBOARD_LIMITS.filterLabel} characters. options: only for select, 1 to ${DASHBOARD_LIMITS.filterOptions} different texts of at most ${DASHBOARD_LIMITS.filterOptionValue} characters. value: YYYY-Www (ISO week) for week, YYYY-MM for month, YYYY for year, one of the options for select, or null for All.`;
 const DASHBOARD_LIST_MAX_BYTES = 32_000;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
@@ -492,16 +492,12 @@ function findFilterByArgs(
   input: NonNullable<DashboardToolArguments["filter"]> | undefined,
   tab: DashboardCardTab | null | undefined,
 ): { found: DashboardFilter | undefined } | { error: string } {
-  if (input?.id !== undefined) return { found: filters.find((candidate) => candidate.id === input.id) };
-  const key = input?.key?.trim().toLowerCase();
-  if (key === undefined) return { found: undefined };
-  if (tab !== undefined) {
-    const tabId = tab?.id;
-    return { found: filters.find((candidate) => candidate.key === key && candidate.tabId === tabId) };
+  if (input?.id !== undefined) {
+    const found = filters.find((candidate) => candidate.id === input.id);
+    return found ? { found } : { error: "No filter has this filter.id. Use list. Omit filter.id for a new filter." };
   }
-  const matches = filters.filter((candidate) => candidate.key === key);
-  if (matches.length > 1) return { error: "More than one tab has this filter key. Give tab or filter.id." };
-  return { found: matches[0] };
+  const key = input?.key?.trim().toLowerCase();
+  return { found: filters.find((candidate) => candidate.key === key && candidate.tabId === tab?.id) };
 }
 
 function filterChangeFor(
@@ -509,13 +505,14 @@ function filterChangeFor(
   snapshot: DashboardSnapshot,
   tab: DashboardCardTab | null | undefined,
   newId: () => string,
-): { change: AgentDashboardChange; filterKey?: string; filterTabId?: string } | { error: string } {
+): { change: AgentDashboardChange; filterKey?: string; filterTabId?: string | undefined } | { error: string } {
   const filters = snapshot.filters ?? [];
   const input = args.filter;
   const lookup = findFilterByArgs(filters, input, tab);
   if ("error" in lookup) return lookup;
   if (args.action === "remove-filter") {
-    if (!lookup.found) return { error: "remove-filter needs filter.id or filter.key of an existing filter." };
+    if (!lookup.found)
+      return { error: "remove-filter needs filter.id or filter.key of a filter in tab. Omit tab for Overview." };
     return { change: { type: "remove-filter", filterId: lookup.found.id } };
   }
   if (!input) return { error: "set-filter needs filter." };
@@ -530,11 +527,12 @@ function filterChangeFor(
       : kind === "select"
         ? existing?.options
         : undefined;
-  const key = input.key ?? existing?.key ?? dashboardFilterKey(label);
-  const id = existing?.id ?? input.id ?? newId();
+  const filterTabId = tab === undefined ? existing?.tabId : tab?.id;
+  const key = input.key ?? existing?.key ?? newDashboardFilterKey(filters, filterTabId, label);
+  const id = existing?.id ?? newId();
   return {
     filterKey: key.trim().toLowerCase(),
-    filterTabId: tab === undefined ? existing?.tabId : tab?.id,
+    filterTabId,
     change: {
       type: "put-filter",
       filter: {
@@ -560,7 +558,7 @@ function changeFor(
   snapshot: DashboardSnapshot,
   newCardId: () => string,
 ):
-  | { change: AgentDashboardChange; body?: DashboardCardBody; filterKey?: string; filterTabId?: string }
+  | { change: AgentDashboardChange; body?: DashboardCardBody; filterKey?: string; filterTabId?: string | undefined }
   | { error: string } {
   const tabs = snapshot.tabs ?? [];
   const body = args.action === "add" || args.action === "update" ? bodyFrom(args) : null;

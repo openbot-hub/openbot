@@ -1,5 +1,7 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import { type ChatChartSpec, parseChatChart } from "@openbot/contracts/chat-chart";
+import { filterDashboardChart } from "@openbot/contracts/dashboard-filters";
+import { type DashboardFilter, decodeDashboardFilters } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
 import { TextProvider } from "@openbot/ui/text";
@@ -16,6 +18,7 @@ type Scheme = "dark" | "light";
 
 interface ChartViewInput {
   source: string;
+  filters: readonly DashboardFilter[];
   title: string;
   height: number;
   narrow: boolean;
@@ -27,6 +30,8 @@ interface ChartViewInput {
 
 interface ShownChart {
   spec: ChatChartSpec;
+  palette: readonly string[] | undefined;
+  focus: string | undefined;
   input: ChartViewInput;
 }
 
@@ -46,13 +51,24 @@ function translatedLocale(value: unknown): TranslatedLocale {
   return TRANSLATED_LOCALES.find((locale) => locale === value) ?? "en";
 }
 
+function decodeFilters(value: unknown): readonly DashboardFilter[] | null {
+  try {
+    return decodeDashboardFilters(value, new Set()) ?? [];
+  } catch {
+    return null;
+  }
+}
+
 function decodeInput(value: unknown): ChartViewInput | null {
   if (!isDynamicRecord(value)) return null;
-  const { source, title, height, narrow, scroll, locale, formatLocale, scheme } = value;
+  const { source, filters, title, height, narrow, scroll, locale, formatLocale, scheme } = value;
   if (typeof source !== "string" || typeof title !== "string") return null;
   if (typeof height !== "number" || !Number.isFinite(height)) return null;
+  const activeFilters = decodeFilters(filters);
+  if (!activeFilters) return null;
   return {
     source,
+    filters: activeFilters,
     title,
     height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(height))),
     narrow: narrow === true,
@@ -170,7 +186,13 @@ function reportHeight(root: HTMLElement): void {
 }
 
 function ChartView(props: { chart: ShownChart }) {
-  const chartFit = () => ({ height: props.chart.input.height, legend: true, narrow: props.chart.input.narrow });
+  const chartFit = () => ({
+    height: props.chart.input.height,
+    legend: true,
+    narrow: props.chart.input.narrow,
+    palette: props.chart.palette,
+    focus: props.chart.focus,
+  });
   const scrollAttribute = () => (props.chart.input.scroll ? "" : undefined);
   return (
     <TextProvider locale={props.chart.input.locale} formatLocale={props.chart.input.formatLocale}>
@@ -200,14 +222,17 @@ async function mount(root: HTMLElement): Promise<void> {
     clear: touchPin.clear,
     show: (value) => {
       const input = decodeInput(value);
-      const spec = input ? parseChatChart(input.source) : null;
+      const filtered = input
+        ? filterDashboardChart(parseChatChart(input.source), input.filters, { focus: true })
+        : undefined;
+      const spec = filtered?.spec;
       if (!input || !spec) {
         post("unavailable");
         return;
       }
       document.documentElement.dataset.openbotColorScheme = input.scheme;
       document.documentElement.lang = input.locale;
-      setChart({ spec, input });
+      setChart({ spec, palette: filtered.palette, focus: filtered.focus, input });
       requestAnimationFrame(() => post("shown"));
     },
   };

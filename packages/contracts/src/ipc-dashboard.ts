@@ -617,6 +617,25 @@ export function dashboardFilterKey(text: string): string {
   return FILTER_KEY_PATTERN.test(trimmed) ? trimmed : "filter";
 }
 
+export function newDashboardFilterKey(
+  filters: readonly DashboardFilter[] | undefined,
+  tabId: string | undefined,
+  label: string,
+): string {
+  const scoped = dashboardFiltersForTab(filters, tabId);
+  const wanted = label.trim().toLowerCase();
+  const sameLabel = scoped.find((filter) => filter.label.toLowerCase() === wanted);
+  if (sameLabel) return sameLabel.key;
+  const base = dashboardFilterKey(label);
+  const used = new Set(scoped.map((filter) => filter.key));
+  let key = base;
+  for (let count = 2; used.has(key); count += 1) {
+    const suffix = `_${count}`;
+    key = `${base.slice(0, DASHBOARD_LIMITS.filterKey - suffix.length)}${suffix}`;
+  }
+  return key;
+}
+
 export function dashboardFilterEnvName(key: string): string {
   return `OPENBOT_FILTER_${key.toUpperCase()}`;
 }
@@ -857,15 +876,11 @@ function applyPutFilter(current: DashboardSnapshot, draft: DashboardFilterDraft)
   const tabs = tab ? tabsWith(current.tabs ?? [], tab) : current.tabs;
   const tabId = tab?.id;
   const filters = current.filters ?? [];
-  const key = cleanFilterKey(draft.key ?? dashboardFilterKey(draft.label));
-  const existing =
-    filters.find((filter) => filter.id === draft.id) ??
-    filters.find((filter) => filter.tabId === tabId && filter.key === key);
+  const known = filters.find((filter) => filter.id === draft.id);
+  const key = cleanFilterKey(draft.key ?? known?.key ?? newDashboardFilterKey(filters, tabId, draft.label));
+  const existing = known ?? filters.find((filter) => filter.tabId === tabId && filter.key === key);
   if (existing) {
-    if (
-      existing.tabId !== tabId &&
-      filters.some((filter) => filter !== existing && filter.tabId === tabId && filter.key === key)
-    )
+    if (filters.some((filter) => filter !== existing && filter.tabId === tabId && filter.key === key))
       refuse("content");
     const label = cleanFilterText(draft.label, DASHBOARD_LIMITS.filterLabel);
     const options = cleanFilterOptions(draft.kind, draft.options);
@@ -1397,7 +1412,7 @@ function decodeFilterValue(
   }
 }
 
-function decodeFilters(value: unknown, knownTabs: ReadonlySet<string>): DashboardFilter[] | undefined {
+export function decodeDashboardFilters(value: unknown, knownTabs: ReadonlySet<string>): DashboardFilter[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > DASHBOARD_LIMITS.filters) invalid("dashboard filters");
   const ids = new Set<string>();
@@ -1451,7 +1466,7 @@ export function decodeDashboardSnapshot(value: unknown): DashboardSnapshot {
   const placedCards = cards.map((card) =>
     card.tabId === undefined || known.has(card.tabId) ? card : dashboardCardWithoutTab(card),
   );
-  const filters = decodeFilters(value.filters, known);
+  const filters = decodeDashboardFilters(value.filters, known);
   return withContents(value.revision, placedCards, tabs, filters);
 }
 

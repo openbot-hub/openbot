@@ -10,7 +10,7 @@ import {
   MAX_DASHBOARD_WEEK,
   MIN_DASHBOARD_WEEK,
 } from "./dashboard-weeks";
-import type { DashboardFilter } from "./ipc-dashboard";
+import type { DashboardFilter, DashboardFilterOption } from "./ipc-dashboard";
 
 const ISO_YEAR_MONTH = /^((?:19\d{2}|[2-9]\d{3}))[-/](0[1-9]|1[0-2])(?:[-/](\d{2})(?:[T\s].*)?)?$/u;
 const YEAR_ONLY = /^((?:19|20)\d{2})$/u;
@@ -79,6 +79,29 @@ function periodWeek(period: ParsedPeriod | null): number | null {
   return dashboardWeekOfDay(period.year, period.month, period.day);
 }
 
+const WEEK_MS = 7 * 86_400_000;
+
+function datedWeekly(rows: readonly ChatChartRow[]): boolean {
+  const days = rows.map((row) => {
+    const period = parseCellPeriod(row[0]);
+    return period?.day === undefined ? null : periodStartMs(period);
+  });
+  const starts = days.filter((day): day is number => day !== null).sort((left, right) => left - right);
+  if (starts.length < 2 || starts.length !== days.length) return false;
+  const gaps = starts.slice(1).map((day, index) => day - (starts[index] ?? day));
+  return gaps.includes(WEEK_MS) && gaps.every((gap) => gap > 0 && gap % WEEK_MS === 0);
+}
+
+function hasWeeklyDates(spec: ChatChartSpec): boolean {
+  return [spec, ...(spec.views ?? [])].every(({ rows }) => datedWeekly(rows));
+}
+
+function rowCalendarPeriod(row: ChatChartRow, weekly: boolean): ParsedPeriod | null {
+  const period = parseCellPeriod(row[0]);
+  const week = weekly ? periodWeek(period) : null;
+  return week === null ? period : { ...period, ...dashboardWeekMonth(week) };
+}
+
 function periodStartMs(period: ParsedPeriod): number | null {
   if (period.week !== undefined) return dashboardWeekStart(period.week);
   if (period.year === undefined) return null;
@@ -130,6 +153,7 @@ function rowPeriodMatchesMonth(
   spec: ChatChartSpec,
   row: ChatChartRow,
   target: { year: number; month: number },
+  weekly: boolean,
 ): boolean | null {
   if (PERIOD_SKIP_TYPES.has(spec.type)) return null;
   if (spec.type === "gantt")
@@ -138,12 +162,17 @@ function rowPeriodMatchesMonth(
       Date.UTC(target.year, target.month - 1, 1),
       Date.UTC(target.year, target.month, 0, 23, 59, 59, 999),
     );
-  const period = parseCellPeriod(row[0]);
+  const period = rowCalendarPeriod(row, weekly);
   if (!period || period.month === undefined || period.year === undefined) return null;
   return period.year === target.year && period.month === target.month;
 }
 
-function rowPeriodMatchesYear(spec: ChatChartSpec, row: ChatChartRow, targetYear: number): boolean | null {
+function rowPeriodMatchesYear(
+  spec: ChatChartSpec,
+  row: ChatChartRow,
+  targetYear: number,
+  weekly: boolean,
+): boolean | null {
   if (PERIOD_SKIP_TYPES.has(spec.type)) return null;
   if (spec.type === "gantt") {
     const start = parseCellPeriod(row[1]);
@@ -151,7 +180,7 @@ function rowPeriodMatchesYear(spec: ChatChartSpec, row: ChatChartRow, targetYear
     if (start?.year === undefined || end?.year === undefined) return null;
     return start.year <= targetYear && end.year >= targetYear;
   }
-  const period = parseCellPeriod(row[0]);
+  const period = rowCalendarPeriod(row, weekly);
   if (!period || period.year === undefined) return null;
   return period.year === targetYear;
 }
@@ -160,10 +189,16 @@ function normalizedText(cell: ChatChartCell | undefined): string {
   return cell === null || cell === undefined ? "" : String(cell).trim().toLowerCase();
 }
 
+interface RowMeta {
+  plot?: ChatChartSpec["plot"] | undefined;
+  markers?: ChatChartSpec["markers"] | undefined;
+  forecastAfter?: number | undefined;
+}
+
 function remapRowIndices(
   rows: readonly ChatChartRow[],
   kept: readonly number[],
-  spec: Pick<ChatChartSpec, "plot" | "markers" | "forecastAfter">,
+  spec: RowMeta,
 ): Pick<ChatChartSpec, "rows" | "plot" | "markers" | "forecastAfter"> {
   const indexMap = new Map<number, number>();
   const nextRows: ChatChartRow[] = [];
@@ -216,9 +251,9 @@ function remapRowIndices(
 
 function applyRowFilter(
   rows: readonly ChatChartRow[],
-  meta: Pick<ChatChartSpec, "plot" | "markers" | "forecastAfter">,
+  meta: RowMeta,
   test: (row: ChatChartRow) => boolean | null,
-): { changed: boolean; result: Pick<ChatChartSpec, "rows" | "plot" | "markers" | "forecastAfter"> } {
+): Pick<ChatChartSpec, "rows" | "plot" | "markers" | "forecastAfter"> | null {
   let applicable = false;
   const kept: number[] = [];
   rows.forEach((row, index) => {
@@ -226,8 +261,7 @@ function applyRowFilter(
     if (matched !== null) applicable = true;
     if (matched === true) kept.push(index);
   });
-  if (!applicable) return { changed: false, result: { rows, ...meta } };
-  return { changed: true, result: remapRowIndices(rows, kept, meta) };
+  return applicable ? remapRowIndices(rows, kept, meta) : null;
 }
 
 function canProjectSeries(spec: ChatChartSpec): boolean {
@@ -236,56 +270,50 @@ function canProjectSeries(spec: ChatChartSpec): boolean {
   return kind === undefined || kind === "composed" || kind === "lollipop";
 }
 
-function applySelectSeriesFilter(
-  spec: ChatChartSpec,
-  filter: DashboardFilter,
-): { spec: ChatChartSpec; changed: boolean } {
-  if (!canProjectSeries(spec) || filter.value === null || !filter.options?.length) return { spec, changed: false };
-  const optionSet = new Set(filter.options.map((option) => option.value.trim().toLowerCase()));
-  const optionLabels = new Set(filter.options.map((option) => (option.label ?? option.value).trim().toLowerCase()));
-  const selectedOption = filter.options.find((option) => option.value === filter.value);
-  const targetValues = new Set(
-    [filter.value, selectedOption?.label]
-      .filter((text): text is string => Boolean(text))
-      .map((text) => text.trim().toLowerCase()),
-  );
-  const series = spec.columns.slice(1);
-  const recognized = series.some((name) => {
-    const lower = name.trim().toLowerCase();
-    return optionSet.has(lower) || optionLabels.has(lower);
-  });
-  if (!recognized) return { spec, changed: false };
-  const keptSeriesIndices = series
-    .map((name, index) => ({ lower: name.trim().toLowerCase(), index }))
-    .filter(({ lower }) => targetValues.has(lower))
-    .map(({ index }) => index);
-  if (keptSeriesIndices.length === 0) return { spec: { ...spec, rows: [] }, changed: true };
+interface SelectNames {
+  known: (name: string) => boolean;
+  selected: (name: string) => boolean;
+}
+
+function selectNames(filter: DashboardFilter): SelectNames | null {
+  if (filter.kind !== "select" || filter.value === null || !filter.options?.length) return null;
+  const names = (options: readonly DashboardFilterOption[]) =>
+    new Set(options.flatMap((option) => [option.value, option.label ?? option.value]).map(normalizedText));
+  const known = names(filter.options);
+  const selected = names(filter.options.filter((option) => option.value === filter.value));
+  return { known: (name) => known.has(name), selected: (name) => selected.has(name) };
+}
+
+function applySelectSeriesFilter(spec: ChatChartSpec, names: SelectNames): { spec: ChatChartSpec; changed: boolean } {
+  if (!canProjectSeries(spec)) return { spec, changed: false };
+  const series = spec.columns.slice(1).map(normalizedText);
+  if (!series.some(names.known)) return { spec, changed: false };
+  const keptSeriesIndices = series.flatMap((name, index) => (names.selected(name) ? [index] : []));
   const keepCols = [0, ...keptSeriesIndices.map((index) => index + 1)];
-  const projectRow = (row: ChatChartRow): ChatChartRow => keepCols.map((col) => row[col] ?? null);
-  const plot =
-    spec.plot?.kind === "composed"
-      ? {
-          kind: "composed" as const,
-          marks: keptSeriesIndices.map((index) =>
-            spec.plot?.kind === "composed" ? (spec.plot.marks[index] ?? "bar") : "bar",
-          ),
-        }
-      : spec.plot;
+  const project = <T extends RowMeta & { rows: readonly ChatChartRow[] }>(part: T): T => {
+    if (keptSeriesIndices.length === 0) return { ...part, rows: [] };
+    const { plot } = part;
+    return {
+      ...part,
+      rows: part.rows.map((row) => keepCols.map((col) => row[col] ?? null)),
+      ...(plot?.kind === "composed"
+        ? { plot: { kind: "composed", marks: keptSeriesIndices.map((index) => plot.marks[index] ?? "bar") } }
+        : {}),
+    };
+  };
   return {
     changed: true,
     spec: {
-      ...spec,
+      ...project(spec),
       columns: keepCols.map((col) => spec.columns[col] ?? ""),
-      rows: spec.rows.map(projectRow),
-      ...(plot === undefined ? {} : { plot }),
-      ...(spec.views ? { views: spec.views.map((view) => ({ ...view, rows: view.rows.map(projectRow) })) } : {}),
+      ...(spec.views ? { views: spec.views.map(project) } : {}),
     },
   };
 }
 
 type RowTest = (row: ChatChartRow) => boolean | null;
 
-function periodTest(spec: ChatChartSpec, filter: DashboardFilter): RowTest | null {
+function periodTest(spec: ChatChartSpec, filter: DashboardFilter, weekly: boolean): RowTest | null {
   if (filter.value === null) return null;
   if (filter.kind === "week") {
     const target = dashboardWeekIndex(filter.value);
@@ -293,11 +321,11 @@ function periodTest(spec: ChatChartSpec, filter: DashboardFilter): RowTest | nul
   }
   if (filter.kind === "month") {
     const target = parseTargetMonth(filter.value);
-    return target ? (row) => rowPeriodMatchesMonth(spec, row, target) : null;
+    return target ? (row) => rowPeriodMatchesMonth(spec, row, target, weekly) : null;
   }
   if (filter.kind === "year") {
     const target = parseTargetYear(filter.value);
-    return target === null ? null : (row) => rowPeriodMatchesYear(spec, row, target);
+    return target === null ? null : (row) => rowPeriodMatchesYear(spec, row, target, weekly);
   }
   return null;
 }
@@ -314,8 +342,8 @@ function rowUnit(rows: readonly ChatChartRow[], period: ParsedPeriod | null): "d
   return new Set(weeks).size === weeks.length ? "week" : "day";
 }
 
-function focusedPeriod(spec: ChatChartSpec, filter: DashboardFilter): string | undefined {
-  const test = canFocusRow(spec) ? periodTest(spec, filter) : null;
+function focusedPeriod(spec: ChatChartSpec, filter: DashboardFilter, weekly: boolean): string | undefined {
+  const test = canFocusRow(spec) ? periodTest(spec, filter, weekly) : null;
   if (!test || spec.views?.some((view) => test([view.label]) !== null)) return undefined;
   const labels = (spec.views ?? [spec]).map(({ rows }) => {
     const matches = rows.filter((row) => test(row) === true);
@@ -327,33 +355,37 @@ function focusedPeriod(spec: ChatChartSpec, filter: DashboardFilter): string | u
   return labels.every((label) => label === first) ? first : undefined;
 }
 
-function applySingleFilter(spec: ChatChartSpec, filter: DashboardFilter): { spec: ChatChartSpec; changed: boolean } {
+function specWithViews(spec: ChatChartSpec, views: readonly ChatChartView[]): ChatChartSpec {
+  const first = views[0];
+  const { plot: _plot, markers: _markers, forecastAfter: _forecastAfter, ...base } = spec;
+  return {
+    ...base,
+    rows: first?.rows ?? [],
+    ...(first?.plot === undefined ? {} : { plot: first.plot }),
+    ...(first?.markers === undefined ? {} : { markers: first.markers }),
+    ...(first?.forecastAfter === undefined ? {} : { forecastAfter: first.forecastAfter }),
+    views,
+  };
+}
+
+function applySingleFilter(
+  spec: ChatChartSpec,
+  filter: DashboardFilter,
+  weekly: boolean,
+): { spec: ChatChartSpec; changed: boolean } {
   if (filter.value === null) return { spec, changed: false };
-  let test = periodTest(spec, filter);
-  if (filter.kind === "select" && filter.options?.length) {
-    const optionValues = new Set(filter.options.map((option) => option.value.trim().toLowerCase()));
-    const optionLabels = new Set(filter.options.map((option) => (option.label ?? option.value).trim().toLowerCase()));
-    const selectedOption = filter.options.find((option) => option.value === filter.value);
-    const targets = new Set(
-      [filter.value, selectedOption?.label]
-        .filter((text): text is string => Boolean(text))
-        .map((text) => text.trim().toLowerCase()),
-    );
+  let test = periodTest(spec, filter, weekly);
+  const names = selectNames(filter);
+  if (names) {
     const col = spec.type === "scatter" ? 2 : spec.type === "gantt" ? 3 : 0;
-    const matchesOption = (row: ChatChartRow) => {
+    const listed = [spec, ...(spec.views ?? [])].some(({ rows }) =>
+      rows.some((row) => names.known(normalizedText(row[col]))),
+    );
+    if (!listed) return applySelectSeriesFilter(spec, names);
+    test = (row) => {
       const value = normalizedText(row[col]);
-      return value !== "" && (optionValues.has(value) || optionLabels.has(value));
+      return value === "" ? null : names.selected(value);
     };
-    const rowMatched =
-      spec.rows.some(matchesOption) || (spec.views?.some((view) => view.rows.some(matchesOption)) ?? false);
-    if (rowMatched) {
-      test = (row) => {
-        const value = normalizedText(row[col]);
-        return value === "" ? null : targets.has(value);
-      };
-    } else {
-      return applySelectSeriesFilter(spec, filter);
-    }
   }
   if (!test) return { spec, changed: false };
   if (spec.views) {
@@ -365,37 +397,22 @@ function applySingleFilter(spec: ChatChartSpec, filter: DashboardFilter): { spec
       if (matched === true) keptByLabel.push(view);
     }
     if (viewLabelApplicable) {
-      const first = keptByLabel[0];
-      const { plot: _plot, markers: _markers, forecastAfter: _forecastAfter, ...base } = spec;
-      return {
-        changed: true,
-        spec: {
-          ...base,
-          rows: first?.rows ?? [],
-          ...(first?.plot === undefined ? {} : { plot: first.plot }),
-          ...(first?.markers === undefined ? {} : { markers: first.markers }),
-          ...(first?.forecastAfter === undefined ? {} : { forecastAfter: first.forecastAfter }),
-          views: keptByLabel,
-        },
-      };
+      return { changed: true, spec: specWithViews(spec, keptByLabel) };
     }
   }
   const main = applyRowFilter(spec.rows, spec, test);
   let viewsChanged = false;
-  const views: ChatChartView[] | undefined = spec.views?.map((view) => {
+  const views = spec.views?.map((view): ChatChartView => {
     const filtered = applyRowFilter(view.rows, view, test);
-    if (filtered.changed) viewsChanged = true;
-    return { ...view, ...filtered.result };
+    if (!filtered) return view;
+    viewsChanged = true;
+    return { label: view.label, ...filtered };
   });
-  if (!main.changed && !viewsChanged) return { spec, changed: false };
+  if (!main && !viewsChanged) return { spec, changed: false };
   const { plot: _plot, markers: _markers, forecastAfter: _forecastAfter, ...base } = spec;
   return {
     changed: true,
-    spec: {
-      ...base,
-      ...main.result,
-      ...(views === undefined ? {} : { views }),
-    },
+    spec: { ...(main ? { ...base, ...main } : spec), ...(views === undefined ? {} : { views }) },
   };
 }
 
@@ -430,8 +447,9 @@ function weekMonthKey(week: number): string {
 export function dashboardChartPeriods(spec: ChatChartSpec): string[] {
   if (PERIOD_SKIP_TYPES.has(spec.type) || spec.type === "gantt") return [];
   const rows = [...spec.rows, ...(spec.views?.flatMap((view) => view.rows) ?? [])];
+  const weekly = hasWeeklyDates(spec);
   const periods = rows.flatMap((row) => {
-    const period = parseCellPeriod(row[0]);
+    const period = rowCalendarPeriod(row, weekly);
     if (period?.year === undefined) return [];
     if (period.month === undefined) return [`${period.year}`];
     const week = periodWeek(period);
@@ -509,11 +527,12 @@ function wholeWeekFilters(
   spec: ChatChartSpec,
   filters: readonly DashboardFilter[],
   focus: boolean,
+  weekly: boolean,
 ): readonly DashboardFilter[] {
   const filter = filters.find((entry) => entry.kind === "week" && entry.value !== null);
   const week = filter?.value ? dashboardWeekIndex(filter.value) : null;
-  if (!filter || week === null || (focus && focusedPeriod(spec, filter) !== undefined)) return filters;
-  const test = periodTest(spec, filter);
+  if (!filter || week === null || (focus && focusedPeriod(spec, filter, weekly) !== undefined)) return filters;
+  const test = periodTest(spec, filter, weekly);
   const applies = [spec, ...(spec.views ?? [])].some(({ rows }) => rows.some((row) => test?.(row) != null));
   return applies ? filters.filter((entry) => !weekCoversFilter(week, entry)) : filters;
 }
@@ -527,15 +546,16 @@ export function filterDashboardChart(
   let current = spec;
   let changed = false;
   const focused = new Set<string>();
-  for (const filter of wholeWeekFilters(spec, filters, options.focus === true)) {
+  const weekly = hasWeeklyDates(spec);
+  for (const filter of wholeWeekFilters(spec, filters, options.focus === true, weekly)) {
     if (filter.value === null) continue;
-    const period = options.focus ? focusedPeriod(current, filter) : undefined;
+    const period = options.focus ? focusedPeriod(current, filter, weekly) : undefined;
     if (period !== undefined) {
       focused.add(period);
       changed = true;
       continue;
     }
-    const next = applySingleFilter(current, filter);
+    const next = applySingleFilter(current, filter, weekly);
     if (next.changed) {
       current = next.spec;
       changed = true;
@@ -552,9 +572,8 @@ export function filterDashboardChart(
   if (current.views) {
     const views = current.views.filter((view) => view.rows.length >= minRows);
     if (views.length === 0) return { spec: null, filtered: true, empty: true };
-    const first = views[0];
     return {
-      spec: first ? { ...current, rows: first.rows, views } : current,
+      spec: specWithViews(current, views),
       filtered: true,
       empty: false,
       palette,
