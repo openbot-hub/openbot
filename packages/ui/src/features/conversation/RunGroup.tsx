@@ -528,6 +528,16 @@ const DOCK_IN: KeyframeAnimationOptions = { duration: 340, easing: "cubic-bezier
 const DOCK_OUT: KeyframeAnimationOptions = { ...DOCK_IN, duration: 260 };
 const PILL_IN: KeyframeAnimationOptions = { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 const PILL_OUT: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)" };
+const PILL_SHOWN: Keyframe = { transform: "translateY(0) scale(1)", opacity: 1 };
+const PILL_AWAY: Keyframe = { transform: "translateY(-10px) scale(0.96)", opacity: 0 };
+
+export function showPill(element: HTMLElement): Animation | undefined {
+  return prefersReducedMotion() ? undefined : element.animate([PILL_AWAY, PILL_SHOWN], PILL_IN);
+}
+
+export function hidePill(element: HTMLElement): Animation | undefined {
+  return prefersReducedMotion() ? undefined : element.animate([PILL_SHOWN, PILL_AWAY], PILL_OUT);
+}
 
 function offset(from: DOMRect, to: DOMRect): string {
   return `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
@@ -576,13 +586,7 @@ export function RunDock(props: RunDockProps) {
         return;
       }
       const animation = isSubagentPill
-        ? bar.animate(
-            [
-              { transform: "translateY(0) scale(1)", opacity: 1 },
-              { transform: "translateY(-10px) scale(0.96)", opacity: 0 },
-            ],
-            PILL_OUT,
-          )
+        ? hidePill(bar)
         : target
           ? bar.animate(
               [
@@ -613,13 +617,7 @@ export function RunDock(props: RunDockProps) {
       restoreFocus = false;
       if (prefersReducedMotion()) return;
       if (untrack(shown)?.kind === "subagents") {
-        element.animate(
-          [
-            { transform: "translateY(-10px) scale(0.96)", opacity: 0 },
-            { transform: "translateY(0) scale(1)", opacity: 1 },
-          ],
-          PILL_IN,
-        );
+        showPill(element);
         return;
       }
       const from = props.cardHeader?.();

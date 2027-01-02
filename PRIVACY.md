@@ -2384,8 +2384,9 @@ Network traffic can also occur when:
   the server gets up to three languages of the browser with the recording, and downloads the packs of
   these languages that it does not have.
   When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the
-  background the next time it recognizes speech, and uses the files that it has until then. The
-  request carries no user data.
+  background the next time it recognizes speech, and uses the files that it has until then. OpenBot
+  does the same for the English pack of TinyASR, at the next start or the next time it recognizes
+  speech. The request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in

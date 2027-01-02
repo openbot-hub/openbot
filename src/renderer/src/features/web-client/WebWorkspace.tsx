@@ -3781,7 +3781,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks,
       tabs,
       waits: threadWaits(),
-      canChat: canChatWithAgent,
       threads: (agentId) => threadsOf(workspace.profiles().find((agent) => agent.id === agentId)),
     });
   });
@@ -6004,6 +6003,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     void select(id);
                   }}
                   agentWaits={agentWaits()}
+                  queueOf={(agentId) => workspace.state.queues[agentId]}
                   teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
                   takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}

@@ -245,6 +245,7 @@ export interface DrainHooks extends TurnInputHooks {
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
   prepareGame(agent: AgentSummary): void;
   runsSubagents(agentId: string): boolean;
+  acceptsEdits(agentId: string): boolean;
   redactMcp(text: string): string;
   hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
@@ -2600,6 +2601,9 @@ export class DrainScheduler {
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
+            ...(client.provider === "hermes" || client.provider === "acp"
+              ? { acceptsEdits: () => this.#hooks.acceptsEdits(agent.id) }
+              : {}),
             approvalsReviewer: this.#threads.approvalsReviewer(client),
             sandboxPolicy,
             ...(client.provider === "codex" || client.provider === "claude" || client.provider === "openrouter"

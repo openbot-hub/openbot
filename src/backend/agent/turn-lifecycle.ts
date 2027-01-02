@@ -2591,6 +2591,11 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
+    const subagents = snapshot.messages.flatMap((message) =>
+      message.turnId !== undefined && requestTurnIds.has(message.turnId)
+        ? (message.subagents ?? []).map(({ title, status }) => ({ title: redact(title), status }))
+        : [],
+    );
     const shownMessageIds = new Set([...requestTurnIds].flatMap((id) => this.#shownMessages.get(id) ?? []));
     const toldNotes =
       deliveries.filter(({ delivery }) => this.#hooks.tellsNotes?.(delivery.id)).length > 1
@@ -2650,6 +2655,7 @@ export class TurnLifecycle {
       ...(shownFiles.length > 0 ? { shownFiles } : {}),
       ...(shownMessages.length > 0 ? { shownMessages } : {}),
       ...(shownCards.length > 0 ? { shownCards } : {}),
+      ...(subagents.length > 0 ? { subagents } : {}),
       continuations,
       ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
@@ -4740,6 +4746,18 @@ export class TurnLifecycle {
         const keyAnswer = notification.method === "item/completed" ? mcpSavedKeyAnswer(source.provider, item) : null;
         if (keyAnswer) this.#hooks.noteMcpKeyAnswer(source.provider, threadId, keyAnswer.toolName, keyAnswer.refused);
         const workspace = this.#store.get(agentId)?.workspacePath;
+        if (
+          notification.method === "item/started" &&
+          isRecord(params) &&
+          params.writesUnasked === true &&
+          writesFiles(item) &&
+          workspace
+        )
+          yield* this.#instructions.beforeUnaskedWrite(
+            agentId,
+            workspace,
+            getArray(params, "filePaths").filter(isString),
+          );
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
           const written = writesFiles(item) ? getArray(params, "filePaths").filter(isString) : [];
           if (written.length > 0) yield* this.#instructions.agentWrote(agentId, workspace, written);

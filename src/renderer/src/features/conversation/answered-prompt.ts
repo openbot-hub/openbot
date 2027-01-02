@@ -28,6 +28,10 @@ interface ShownPrompt {
   closed: boolean;
 }
 
+export function questionHoldsTurn(prompt: Prompt | undefined, activeTurnId: string | null | undefined): boolean {
+  return prompt !== undefined && !prompt.detached && prompt.turnId === activeTurnId;
+}
+
 const samePrompt = (left: Prompt, right: Prompt): boolean =>
   promptRequestKey(left.turnId, left.requestId) === promptRequestKey(right.turnId, right.requestId);
 

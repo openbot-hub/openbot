@@ -208,6 +208,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
   }
 
+  askBeforeEdits(asks: (externalThreadId: string) => boolean): void {
+    for (const [threadId, { child, sessionId }] of this.#sessions)
+      if (asks(threadId)) child.askBeforeEdits?.((id) => id === sessionId);
+  }
+
   backgroundWorkThreads(): string[] {
     return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
       child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],

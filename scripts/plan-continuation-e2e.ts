@@ -111,6 +111,7 @@ interface FakeTurn {
   background?: string;
   subagent?: string;
   later?: string;
+  codexHelpers?: { name: string; ends: "completed" | "interrupted" }[];
   wakes?: (string | string[])[];
   commands?: string[];
   folder?: string;
@@ -196,6 +197,12 @@ const finish = (turn) => {
   (turn.script.commands || []).forEach((command, index) => {
     const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: turn.script.folder || "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.codexHelpers || []).forEach(({ name, ends }, index) => {
+    for (const kind of ["started", ends]) {
+      const step = { type: "subAgentActivity", id: "helper-" + kind + "-" + turn.turnId + "-" + index, kind, agentThreadId: "helper-" + turn.turnId + "-" + index, agentPath: "/root/" + name };
+      write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+    }
   });
   (turn.script.searches || []).forEach((query, index) => {
     const step = { type: "webSearch", id: "search-" + turn.turnId + "-" + index, query, action: { type: "search", query } };
@@ -9336,6 +9343,44 @@ try {
     await runCauseEffect(current.service.deleteAgent(agent.id));
     return { shown: shown.length };
   });
+
+  await check(
+    "the finish check gets the name and status of each Codex subagent, also after a continuation",
+    async () => {
+      const agent = await createAgent("Inspector");
+      const id = await send(
+        agent.id,
+        `Let three subagents review the files, then give me one combined review. ${verdicts(
+          { verdict: "continue", missing: "Give one combined review." },
+          { verdict: "done" },
+        )}${plan(
+          {
+            steps: [],
+            codexHelpers: [
+              { name: "old_terms", ends: "completed" },
+              { name: "new_terms", ends: "interrupted" },
+              { name: ROUTINE_TOKEN, ends: "completed" },
+            ],
+            commands: ["diff old.txt new.txt"],
+            answer: "Combined review: the price goes up.",
+          },
+          { steps: [], answer: "I checked again, and my review stays correct." },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      await waitFor("the chat to end", () => queuesEnded(agent.id));
+      const ran = loggedChecks().filter((entry) => entry.text.includes("Let three subagents review the files"));
+      assert.equal(ran.length, 2, "The request has one check for each turn.");
+      for (const { text } of ran) {
+        const rows = /<subagents>\n([\s\S]*?)\n<\/subagents>/.exec(text)?.[1]?.split("\n") ?? [];
+        assert.deepEqual(rows.slice(0, 2), ['- "old_terms" (completed)', '- "new_terms" (stopped)']);
+        assert.equal(rows.length, 3);
+        assert.ok(!text.includes(ROUTINE_TOKEN), "The check gets no key from the name of a subagent.");
+      }
+      await runCauseEffect(current.service.deleteAgent(agent.id));
+      return { checks: ran.length };
+    },
+  );
 
   report.passed = true;
 } catch (error) {

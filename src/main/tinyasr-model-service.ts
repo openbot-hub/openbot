@@ -6,14 +6,17 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { VoiceModelStatus } from "@openbot/contracts/ipc";
 import {
-  TINYASR_DEFAULT_PACK_ID,
   TINYASR_DETECTOR_ID,
   TINYASR_LID_FILE,
   TINYASR_PACKS,
+  TINYASR_PREVIOUS_DEFAULT_PACK,
   type TinyAsrGzFile,
+  type TinyAsrPack,
   tinyAsrFilesForLanguages,
   tinyAsrPackById,
-  tinyAsrPacksForLanguages,
+  tinyAsrPackForLanguage,
+  tinyAsrPackRemovable,
+  tinyAsrPackToRead,
 } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -28,6 +31,7 @@ import {
 
 const logger = createOpenBotLogger("tinyasr-model-service");
 const TINYASR_DEFAULT_LANGUAGE = "en";
+const TINYASR_DEFAULT_PACK_NAME = tinyAsrPackForLanguage(TINYASR_DEFAULT_LANGUAGE)?.unpackedName;
 const LANGUAGES_RETRY_MS = 600_000;
 
 type TinyAsrModelStatus = Omit<VoiceModelStatus, "modelId"> & { modelId: "tinyasr" };
@@ -86,6 +90,10 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     return this.#directory;
   }
 
+  packToRead(language: string): TinyAsrPack | undefined {
+    return tinyAsrPackToRead(language, (name) => existsSync(join(this.#directory, name)));
+  }
+
   #requiredFiles(explicitLanguage?: string | null): TinyAsrGzFile[] {
     return tinyAsrFilesForLanguages(this.#targetLanguages(), {
       explicitLanguage: explicitLanguage !== undefined ? explicitLanguage : this.#explicitLanguage?.(),
@@ -97,7 +105,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     explicitLanguage?: string | null,
   ) {
     if (this.#status.phase === "downloading" || this.#removal || this.#packRemoval) return this.#copyStatus();
-    if (this.#status.phase === "error" && !(yield* this.#isComplete(this.#requiredFiles(explicitLanguage))))
+    if (this.#status.phase === "error" && !(yield* this.#isUsable(this.#requiredFiles(explicitLanguage))))
       return this.#copyStatus();
     return yield* this.#readStatus(explicitLanguage);
   }).bind(this);
@@ -107,9 +115,13 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   readonly prepare = Effect.fn("TinyAsrModel.prepare")(function* (
     this: TinyAsrModelService,
     explicitLanguage?: string | null,
-    options?: { background?: boolean | undefined },
+    options?: { background?: boolean | undefined; replacePrevious?: boolean | undefined },
   ) {
     const background = options?.background === true;
+    const isDone = () => {
+      const files = this.#requiredFiles(explicitLanguage);
+      return options?.replacePrevious ? this.#isComplete(files) : this.#isUsable(files);
+    };
     while (this.#removal || this.#packRemoval || this.#preparation) {
       if (this.#removal) {
         yield* Fiber.await(this.#removal);
@@ -121,15 +133,17 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
       }
       const preparation = this.#preparation;
       if (!preparation) continue;
+      if (!options?.replacePrevious && (yield* isDone()))
+        return { modelId: this.modelId, phase: "ready" as const, progress: 100, message: null };
       if (!background) this.#backgroundOnly = false;
       const running = yield* Fiber.join(preparation);
-      if (running.phase !== "ready" || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) return running;
+      if (running.phase !== "ready" || (yield* isDone())) return running;
     }
     this.#cancelled = false;
     this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
-        if (yield* this.#isComplete(this.#requiredFiles(explicitLanguage))) {
+        if (yield* isDone()) {
           if (this.#status.phase !== "ready") this.#setStatus({ phase: "ready", progress: 100, message: null });
           return this.#copyStatus();
         }
@@ -139,7 +153,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           return this.#copyStatus();
         }
         if (this.#cancelled) {
-          this.#setStatus({ phase: "missing", progress: null, message: null });
+          yield* this.#setCancelledStatus(explicitLanguage);
           return this.#copyStatus();
         }
         const controller = new AbortController();
@@ -166,7 +180,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           }).pipe(Effect.ensuring(Effect.sync(() => controller.abort()))),
         );
         if (Result.isFailure(downloaded) && this.#cancelled) {
-          this.#setStatus({ phase: "missing", progress: null, message: null });
+          yield* this.#setCancelledStatus(explicitLanguage);
         } else if (Result.isFailure(downloaded)) {
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
@@ -206,9 +220,13 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   readonly addLanguages = Effect.fn("TinyAsrModel.addLanguages")(function* (
     this: TinyAsrModelService,
     languages: readonly string[],
+    options?: { replacePrevious?: boolean | undefined },
   ) {
     const removals = this.#languageRemovals;
-    const files = tinyAsrFilesForLanguages([TINYASR_DEFAULT_LANGUAGE, ...languages]);
+    const required = tinyAsrFilesForLanguages([TINYASR_DEFAULT_LANGUAGE, ...languages]);
+    const files = options?.replacePrevious
+      ? required
+      : required.filter((file) => file.unpackedName !== TINYASR_DEFAULT_PACK_NAME);
     const wanted = Effect.filter(files, (file) =>
       Date.now() < (this.#languageRetryAt.get(file.name) ?? 0)
         ? Effect.succeed(false)
@@ -216,8 +234,11 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     );
     if ((yield* wanted).length === 0) return false;
     const download = Effect.gen({ self: this }, function* () {
+      if (this.#preparation) yield* Fiber.await(this.#preparation);
+      if (options?.replacePrevious && this.#cancelled) return;
       const missing = yield* wanted;
-      if (!(yield* this.#isComplete(tinyAsrPacksForLanguages([TINYASR_DEFAULT_LANGUAGE])))) return;
+      const english = required.filter((file) => file.unpackedName === TINYASR_DEFAULT_PACK_NAME);
+      if (!(yield* this.#isUsable(english))) return;
       const controller = new AbortController();
       this.#languageAbort = controller;
       for (const file of missing) {
@@ -269,7 +290,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     endHost: Effect.Effect<void>,
   ) {
     const entry = tinyAsrPackById(packId);
-    if (!entry || entry.id === TINYASR_DEFAULT_PACK_ID) return yield* this.downloadedPackIds();
+    const downloaded = yield* this.downloadedPackIds();
+    if (!entry || !tinyAsrPackRemovable(entry.id, downloaded)) return downloaded;
     while (this.#removal || this.#packRemoval) {
       if (this.#removal) yield* Fiber.await(this.#removal);
       if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
@@ -430,11 +452,11 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   }
 
   #readStatus(explicitLanguage?: string | null): Effect.Effect<TinyAsrModelStatus, VoiceOperationError> {
-    return this.#isComplete(this.#requiredFiles(explicitLanguage)).pipe(
-      Effect.map((complete) => {
-        if (!complete && (this.#preparation || this.#removal || this.#status.phase === "downloading"))
+    return this.#isUsable(this.#requiredFiles(explicitLanguage)).pipe(
+      Effect.map((usable) => {
+        if (!usable && (this.#preparation || this.#removal || this.#status.phase === "downloading"))
           return this.#copyStatus();
-        this.#status = complete
+        this.#status = usable
           ? { phase: "ready", progress: 100, message: null }
           : { phase: "missing", progress: null, message: null };
         return this.#copyStatus();
@@ -442,10 +464,33 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     );
   }
 
+  #setCancelledStatus(explicitLanguage?: string | null): Effect.Effect<void, VoiceOperationError> {
+    return this.#isUsable(this.#requiredFiles(explicitLanguage)).pipe(
+      Effect.map((usable) =>
+        this.#setStatus(
+          usable
+            ? { phase: "ready", progress: 100, message: null }
+            : { phase: "missing", progress: null, message: null },
+        ),
+      ),
+    );
+  }
+
   #isComplete(files: readonly TinyAsrGzFile[]): Effect.Effect<boolean, VoiceOperationError> {
     return Effect.gen({ self: this }, function* () {
       for (const file of files) {
         if (!(yield* this.#isVerified(file))) return false;
+      }
+      return true;
+    });
+  }
+
+  #isUsable(files: readonly TinyAsrGzFile[]): Effect.Effect<boolean, VoiceOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      for (const file of files) {
+        if (yield* this.#isVerified(file)) continue;
+        if (file.unpackedName !== TINYASR_DEFAULT_PACK_NAME) return false;
+        if (!(yield* this.#isVerified(TINYASR_PREVIOUS_DEFAULT_PACK))) return false;
       }
       return true;
     });

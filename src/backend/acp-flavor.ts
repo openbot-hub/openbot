@@ -14,6 +14,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import type { Effect } from "effect";
+import type { AcpEditApproval } from "./acp-configuration";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
@@ -216,6 +217,7 @@ export interface AcpFlavor {
   confirmsUnlistedModel?(model: string): boolean;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
+  editApproval?: AcpEditApproval;
   closeKeepsSession?: true;
   probeCloseDelayMs?: number;
   sessionFiles?(argv: readonly string[], sessionId: string): readonly string[];
@@ -692,7 +694,7 @@ function grokCompactionNotice(method: string, params: DynamicRecord): AcpCompact
 }
 
 const HERMES_LOST_TURNS: NonNullable<AcpFlavor["lostTurns"]> = {
-  refusal: /\bunknown_execution\b/u,
+  refusal: /\bunknown_execution\b|\bMode changes wait for the lost turn\b/u,
   unsent: /\(nothing was submitted\)/u,
   discard: (sessionId) => ["sessions", "discard", sessionId, "--yes"],
 };
@@ -912,7 +914,17 @@ const HERMES_SESSION_MCP_SINCE = "0.22.3";
 
 const HERMES_TURN_STALL_MS = 12 * 60_000;
 
+const HERMES_EDIT_APPROVAL: AcpEditApproval = {
+  configId: "edit_approval_policy",
+  asks: "ask",
+  unasked: "session",
+  busy: /\bMode changes apply when the session is idle\b/u,
+  notice:
+    /^Mode changes (?:apply when the session is idle; try again after this turn\.|wait for the lost turn: [^\n]*)\s*$/u,
+};
+
 const HERMES_SHARED_FLAVOR: AcpFlavor = {
+  editApproval: HERMES_EDIT_APPROVAL,
   turnStallMs: HERMES_TURN_STALL_MS,
   reopenKeepsPrompts: true,
   lostTurns: HERMES_LOST_TURNS,
@@ -1263,6 +1275,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 };
 
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  editApproval: HERMES_EDIT_APPROVAL,
   turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: "unconfined-working-directory",
   retriesRefusedRequestsTyped: true,

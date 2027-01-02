@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -10,6 +10,8 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { agentInstructionsRevealPath, readAgentInstructionsFile } from "./workspace-instructions";
+
+const AGENT_WRITE_LAG_MS = 1_000;
 
 interface Baseline {
   text: string | null;
@@ -73,6 +75,13 @@ const targetsInstructionFile = Effect.fn("InstructionsChanges.targetsFile")(func
   return false;
 });
 
+const changedJustNow = (workspace: string) =>
+  agentInstructionsRevealPath(workspace).pipe(
+    Effect.flatMap((file) => Effect.tryPromise(() => stat(file))),
+    Effect.map(({ mtimeMs }) => Date.now() - mtimeMs < AGENT_WRITE_LAG_MS),
+    Effect.orElseSucceed(() => true),
+  );
+
 export class InstructionsChanges {
   readonly #agents = new Map<string, Baseline>();
   readonly #saving = new Map<string, string>();
@@ -113,6 +122,18 @@ export class InstructionsChanges {
     if (!(yield* targetsInstructionFile(workspace, paths))) return;
     const text = yield* currentText(workspace);
     if (text !== null) baseline.beforeWrites.push(text);
+  });
+
+  readonly beforeUnaskedWrite = Effect.fn("InstructionsChanges.beforeUnaskedWrite")(function* (
+    this: InstructionsChanges,
+    agentId: string,
+    workspace: string,
+    paths: readonly string[],
+  ) {
+    const baseline = this.#agents.get(agentId);
+    if (!baseline || !(yield* targetsInstructionFile(workspace, paths))) return;
+    const text = yield* currentText(workspace);
+    if (text !== null && !(yield* changedJustNow(workspace))) baseline.beforeWrites.push(text);
   });
 
   readonly agentWrote = Effect.fn("InstructionsChanges.agentWrote")(function* (

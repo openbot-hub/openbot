@@ -1274,6 +1274,12 @@ export class DelegatedSubagentRunner {
           model: model.id,
           effort: model.defaultReasoningEffort,
           ...(sandboxPolicy ? { sandboxPolicy } : {}),
+          ...(client.provider === "hermes" || client.provider === "acp"
+            ? {
+                acceptsEdits: () =>
+                  useTools && !readOnly && !workspaceAccessEnforced(parent) && this.#deps.autoApproves(parent.id),
+              }
+            : {}),
           ...(client.provider === "codex" ? this.#cyberAccessProgram(parent, model.id, accountId) : {}),
         },
         decodeRecordResponse,

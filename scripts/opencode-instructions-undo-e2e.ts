@@ -38,6 +38,7 @@ interface Scenario {
   shellWrite?: string;
   failedEdit?: boolean;
   readCommands?: string[];
+  unasked?: boolean;
   expectedBefore: string;
 }
 
@@ -77,13 +78,21 @@ const SCENARIOS: Scenario[] = [
     readCommands: ["cat {file}", "cp {file} {file}.bak"],
     expectedBefore: OUTSIDE_EDIT,
   },
+  {
+    name: "outside edit, Hermes writes without a question",
+    approvals: "automatic",
+    outsideEdit: OUTSIDE_EDIT,
+    unasked: true,
+    expectedBefore: OUTSIDE_EDIT,
+  },
 ];
 
 const report: { passed: boolean; scenarios: ScenarioResult[]; error?: string } = { passed: false, scenarios: [] };
 
 async function run(scenario: Scenario, index: number): Promise<ScenarioResult> {
   const folder = join(root, `scenario-${index}`);
-  const executable = join(folder, "bin", "opencode");
+  const provider = scenario.unasked ? "hermes" : "opencode";
+  const executable = join(folder, "bin", provider);
   const log = join(folder, "agent.jsonl");
   const plan = join(folder, "plan.json");
   await installFakeAgent(executable, "opencode-instructions-write", { FAKE_LOG: log, FAKE_PLAN: plan });
@@ -94,11 +103,12 @@ async function run(scenario: Scenario, index: number): Promise<ScenarioResult> {
       shellWrite: scenario.shellWrite ?? null,
       failedEdit: scenario.failedEdit === true,
       readCommands: scenario.readCommands ?? [],
+      unasked: scenario.unasked === true,
       goFile: join(folder, "go"),
       writes: [AGENT_FIRST, AGENT_SECOND],
     }),
   );
-  process.env.OPENBOT_OPENCODE_PATH = executable;
+  process.env[scenario.unasked ? "OPENBOT_HERMES_PATH" : "OPENBOT_OPENCODE_PATH"] = executable;
 
   const database = new OpenBotDatabase(join(folder, "user-data"));
   const store = new AgentStore(join(folder, "user-data"), home, database);
@@ -108,8 +118,8 @@ async function run(scenario: Scenario, index: number): Promise<ScenarioResult> {
     mailbox,
     browser,
     requestTimeoutMs: 5_000,
-    preferredProvider: "opencode",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((id) => id !== provider),
     approvalAutomation: {
       autoApproves: () => scenario.approvals === "automatic",
       set: () => Effect.succeed({ defaultAutoApprove: scenario.approvals === "automatic", autoApproveOverrides: {} }),
@@ -181,7 +191,11 @@ try {
   for (const [index, scenario] of SCENARIOS.entries()) {
     const result = await run(scenario, index + 1);
     report.scenarios.push(result);
-    assert.equal(result.permissionsAccepted, 2, `${scenario.name}: OpenBot accepts both writes.`);
+    assert.equal(
+      result.permissionsAccepted,
+      scenario.unasked ? 0 : 2,
+      `${scenario.name}: OpenBot accepts each write that the agent asks for.`,
+    );
     assert.equal(
       result.approvalCards,
       scenario.approvals === "ask-first" ? 2 : 0,
