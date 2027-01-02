@@ -18,7 +18,6 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useMotionPreferences } from "@/features/settings/model/motion";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Reply } from "@/shared/ui/icons";
 import { ChatNoHoldAreaContext, ChatSwipeGestureContext, ChatTimeRevealContext } from "./chat-swipe-gesture";
@@ -27,32 +26,29 @@ const HOLD_MS = 500;
 const PRESS_DELAY_MS = 120;
 const PRESSED_SCALE = 0.96;
 const MAX_EDGE_TRAVEL = 6;
-const PRESS_MOTION = isIOS ? ReduceMotion.Never : ReduceMotion.System;
 const PRESS_IN = {
   duration: HOLD_MS - PRESS_DELAY_MS,
   easing: Easing.out(Easing.quad),
-  reduceMotion: PRESS_MOTION,
+  reduceMotion: ReduceMotion.Never,
 };
-const RELEASE = { duration: 300, dampingRatio: isIOS ? 1 : 0.7, reduceMotion: PRESS_MOTION };
+const RELEASE = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.Never };
 const SETTLE = { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.System };
 const TIMES_SETTLE = { duration: 450, dampingRatio: 0.78, reduceMotion: ReduceMotion.System };
 const TIMES_OVERSCROLL = 0.4;
 const REPLY_OVERSCROLL = 0.15;
 
 const systemReduced = makeMutable(true);
-if (isIOS) {
-  let changed = false;
-  AccessibilityInfo.addEventListener("reduceMotionChanged", (enabled) => {
-    changed = true;
-    systemReduced.set(enabled);
-  });
-  void AccessibilityInfo.isReduceMotionEnabled().then(
-    (enabled) => {
-      if (!changed) systemReduced.set(enabled);
-    },
-    (error: unknown) => console.warn("Could not read Reduce Motion:", error),
-  );
-}
+let reducedMotionChanged = false;
+AccessibilityInfo.addEventListener("reduceMotionChanged", (enabled) => {
+  reducedMotionChanged = true;
+  systemReduced.set(enabled);
+});
+void AccessibilityInfo.isReduceMotionEnabled().then(
+  (enabled) => {
+    if (!reducedMotionChanged) systemReduced.set(enabled);
+  },
+  (error: unknown) => console.warn("Could not read Reduce Motion:", error),
+);
 
 function resisted(distance: number, limit: number, part: number): number {
   "worklet";
@@ -159,21 +155,18 @@ export function ChatMessageGesture({
         if (startsIn(noHoldAreas, event)) manager.fail();
       })
       .onBegin(() => {
-        let scale = PRESSED_SCALE;
-        if (isIOS) {
-          if (!animations || systemReduced.get()) return;
-          const height = measure(bubble)?.height;
-          if (!height || height <= 0) return;
-          scale = Math.max(scale, 1 - (2 * MAX_EDGE_TRAVEL) / height);
-        }
-        pressScale.set(withDelay(PRESS_DELAY_MS, withTiming(scale, PRESS_IN), PRESS_MOTION));
+        if (!animations || systemReduced.get()) return;
+        const height = measure(bubble)?.height;
+        if (!height || height <= 0) return;
+        const scale = Math.max(PRESSED_SCALE, 1 - (2 * MAX_EDGE_TRAVEL) / height);
+        pressScale.set(withDelay(PRESS_DELAY_MS, withTiming(scale, PRESS_IN), ReduceMotion.Never));
       })
       .onStart(() => {
         pressScale.set(withSpring(1, RELEASE));
         scheduleOnRN(hold);
       })
       .onFinalize((_, success) => {
-        if (!isIOS || !success) pressScale.set(withSpring(1, RELEASE));
+        if (!success) pressScale.set(withSpring(1, RELEASE));
       });
     return Gesture.Race(swipe, times, press);
   }, [canReply, canHold, canRevealTime, offset, pressScale, listSwipe, timeReveal, noHoldAreas, animations, bubble]);
