@@ -169,7 +169,7 @@ const MARK_ONLINE = "DELETE FROM host_presence WHERE slot = 1";
 const GENERATION = "SELECT generation FROM host_state WHERE slot = 1";
 
 const SEED_GENERATION = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
-ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation, excluded.generation)`;
+ON CONFLICT(slot) DO UPDATE SET generation = excluded.generation WHERE host_state.generation < excluded.generation`;
 
 const INVALIDATE = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
 ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation + 1, excluded.generation)
