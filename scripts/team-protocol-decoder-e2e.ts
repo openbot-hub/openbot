@@ -14,6 +14,8 @@ import {
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import { sourceText } from "@openbot/i18n/source";
+import { Deferred, Effect } from "effect";
 import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-admin-actions-v1";
 import { TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-archive-threads-v1";
 import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-auto-answer-v1";
@@ -46,6 +48,7 @@ import {
 import { shownTurnProgress } from "../packages/team-client/src/turn-progress";
 import { decodeConversationWithReadState } from "../src/main/remote-conversation-decoding";
 import { decodeRemoteBody } from "../src/main/remote-server-http";
+import { SignInRelayClient } from "../src/main/sign-in-relay-client";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE_PATH = resolve(ROOT, "packages/contracts/src/team-protocol/fixtures/decoder-edge-cases.json");
@@ -280,6 +283,48 @@ step("decodeRemoteBody keeps all UI block extensions when capabilities are negot
   assert.equal(plainSecond?.location, undefined);
   assert.equal(plainSecond?.health, undefined);
 });
+
+await (async () => {
+  try {
+    const cancelledFlows: string[] = [];
+    const polled = await Effect.runPromise(Deferred.make<void>());
+    const relay = new SignInRelayClient({
+      openExternal: async () => undefined,
+      language: { locale: "en", translate: sourceText },
+      ownListener: () => null,
+      deepLinkRedirectUrl: () => undefined,
+    });
+    const runPromise = Effect.runPromise(
+      relay.run("remote-1\0https://mcp.example", {
+        start: Effect.succeed({ flowId: "flow-cancel-1" }),
+        status: () =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(polled, undefined);
+            return { authorizeUrl: null, callback: null, result: null };
+          }),
+        complete: () => Effect.succeed({ authorizeUrl: null, callback: null, result: null }),
+        cancel: (flowId) =>
+          Effect.sync(() => {
+            cancelledFlows.push(flowId);
+          }),
+      }),
+    );
+    await Effect.runPromise(Deferred.await(polled));
+    assert.equal(relay.cancel("remote-1\0https://mcp.example"), true);
+    const result = await runPromise;
+    assert.equal(result.toolCount, 0);
+    assert.equal(typeof result.error, "string");
+    assert.deepEqual(cancelledFlows, ["flow-cancel-1"]);
+    assert.equal(relay.cancel("remote-1\0https://mcp.example"), false);
+    steps.push({ name: "SignInRelayClient.cancel stops active flow and cancels remote relay", passed: true });
+  } catch (error) {
+    steps.push({
+      name: "SignInRelayClient.cancel stops active flow and cancels remote relay",
+      passed: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+})();
 
 await mkdir(resolve(ROOT, ".openbot-build/team-protocol-decoder-e2e"), { recursive: true });
 const failed = steps.filter((entry) => !entry.passed);

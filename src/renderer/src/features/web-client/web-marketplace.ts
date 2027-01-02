@@ -129,6 +129,8 @@ export function createWebMarketplaceCalls(
         return result ?? signInOnHostTab(serverId, config);
       },
       cancelMcpSignIn: async (input, serverId) => {
+        if (relay.cancel(input.url)) return;
+        if (!hostSignIn.hostTab()) return;
         await runTeamRequest(cancelMcpSignIn(request(serverId), input));
       },
     },
