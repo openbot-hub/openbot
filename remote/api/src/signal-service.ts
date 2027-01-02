@@ -673,7 +673,7 @@ export class SignalService {
     string,
     { hostId: string; botId: string; chatId: string; linkedAt: number; expiresAt: number }
   >();
-  readonly #telegramCallbacks = new Map<string, { socketId: string; expiresAt: number }>();
+  readonly #telegramCallbacks = new Map<string, { socketId: string; chatId: string; expiresAt: number }>();
   readonly #telegramCalls = new Map<string, Set<Fiber.Fiber<void>>>();
   readonly #telegramUnlinkedNoticeTimes = new Map<string, number>();
   readonly #telegramLinkRefusalTimes = new Map<string, number>();
@@ -976,6 +976,9 @@ export class SignalService {
           if (linkedAt >= (this.#telegramRouteFloor.get(route) ?? 0)) continue;
           if (this.#telegramChats.get(route) === peer.socket.id) this.#telegramChats.delete(route);
           this.#queue.dropRoute(queueRouteKey("telegram", route));
+          this.#telegramLinks.delete(route);
+          const separator = route.indexOf(":");
+          if (separator > 0) this.#purgeTelegramCallbacksForChat(route.slice(0, separator), route.slice(separator + 1));
         }
       }
       if (peer.discordGuilds) {
@@ -1507,6 +1510,7 @@ export class SignalService {
         }
       }
       if (peer.discordSession) this.#discordSessions.delete(peer.discordSession);
+      this.#purgeTelegramCallbacksForSocket(socket.id);
     }
     for (const connection of this.#socketConnections(socket.id)) {
       if (connection.client.id === socket.id) {
@@ -1657,9 +1661,38 @@ export class SignalService {
     for (const peer of this.#hostPeers(hostId)) {
       if (peer.claims.authEpoch >= authEpoch) continue;
       if (peer.connectionId) this.#dropConnection(peer.connectionId, peer.socket.id);
+      if (peer.discordSession) this.#discordSessions.delete(peer.discordSession);
+      if (peer.peer === "ingress") this.#detachIngressRoutes(peer);
       this.#fail(peer.socket, "session_revoked", "Remote access was revoked.", 1008);
     }
+    this.teamRelays.checkAccess();
     return true;
+  }
+
+  #detachIngressRoutes(peer: AuthenticatedPeer): void {
+    const socketId = peer.socket.id;
+    if (peer.slackTeams)
+      for (const route of peer.slackTeams.keys())
+        if (this.#slackTeams.get(route) === socketId) this.#slackTeams.delete(route);
+    if (peer.telegramChats)
+      for (const route of peer.telegramChats.keys())
+        if (this.#telegramChats.get(route) === socketId) this.#telegramChats.delete(route);
+    if (peer.discordGuilds)
+      for (const guildId of peer.discordGuilds.keys())
+        if (this.#discordGuilds.get(guildId) === socketId) this.#discordGuilds.delete(guildId);
+    if (peer.webhookRoutes)
+      for (const routeId of peer.webhookRoutes.keys())
+        if (this.#webhookRoutes.get(routeId) === socketId) this.#webhookRoutes.delete(routeId);
+    if (peer.githubRepositories) {
+      for (const route of peer.githubRepositories) {
+        const hosts = this.#githubRepositories.get(route);
+        if (hosts?.get(peer.claims.hostId) !== socketId) continue;
+        hosts.delete(peer.claims.hostId);
+        if (hosts.size === 0) this.#githubRepositories.delete(route);
+      }
+    }
+    if (this.#watchRelays.get(peer.claims.hostId) === socketId) this.#watchRelays.delete(peer.claims.hostId);
+    this.#purgeTelegramCallbacksForSocket(socketId);
   }
 
   revokeSlackRoute(appId: string, teamId: string, through: number): void {
@@ -1677,6 +1710,8 @@ export class SignalService {
     if (floor > through) return;
     this.#telegramRouteFloor.set(route, through + 1);
     this.#telegramChats.delete(route);
+    this.#telegramLinks.delete(route);
+    this.#purgeTelegramCallbacksForChat(botId, chatId);
     this.#queue.dropRoute(queueRouteKey("telegram", route));
   }
 
@@ -1745,7 +1780,13 @@ export class SignalService {
 
   deliverDiscord(guildId: string, delivery: DiscordDelivery, forwarded = false): boolean {
     const socketId = this.#discordGuilds.get(guildId);
-    const ingress = socketId ? this.#peers.get(socketId) : undefined;
+    const candidate = socketId ? this.#peers.get(socketId) : undefined;
+    const ingress =
+      candidate &&
+      candidate.claims.sessionExpiresAt > Math.floor(Date.now() / 1_000) &&
+      !this.#isRevoked(candidate.claims)
+        ? candidate
+        : undefined;
     const frame = { type: "discord-delivery", version: 1, guildId, delivery } as const;
     const message = encodeSignalServerMessage(frame);
     if (Buffer.byteLength(message, "utf8") > SIGNAL_MESSAGE_BYTES_LIMIT) {
@@ -1776,7 +1817,13 @@ export class SignalService {
   discordCaller(token: string, guildId: string | null): DiscordCaller {
     const socketId = this.#discordSessions.get(discordSessionKey(token));
     const peer = socketId ? this.#peers.get(socketId) : undefined;
-    if (!socketId || !peer) return { ok: false, code: "unauthorized" };
+    if (
+      !socketId ||
+      !peer ||
+      peer.claims.sessionExpiresAt <= Math.floor(Date.now() / 1_000) ||
+      this.#isRevoked(peer.claims)
+    )
+      return { ok: false, code: "unauthorized" };
     if (guildId !== null && this.#discordGuilds.get(guildId) !== socketId) return { ok: false, code: "unknown_guild" };
     return { ok: true, hostId: peer.claims.hostId };
   }
@@ -1791,6 +1838,28 @@ export class SignalService {
   acceptGoogleTokenRequest(claims: RemoteTicketClaims, now = Date.now()): "ok" | "unauthorized" | "rate_limited" {
     if (claims.role !== "host" || this.#isRevoked(claims)) return "unauthorized";
     return this.#acceptRateKey(`google-host:${claims.hostId}`, now, GOOGLE_TOKEN_RATE_FACTOR) ? "ok" : "rate_limited";
+  }
+
+  telegramGrantAllowed(grant: {
+    botId: string;
+    chatId?: number | undefined;
+    hostId?: string | undefined;
+    authEpoch?: number | undefined;
+    linkedAt?: number | undefined;
+  }): boolean {
+    if (
+      grant.hostId !== undefined &&
+      grant.authEpoch !== undefined &&
+      (this.#revokedEpochs.get(grant.hostId) ?? 0) > grant.authEpoch
+    )
+      return false;
+    if (
+      grant.chatId !== undefined &&
+      grant.linkedAt !== undefined &&
+      (this.#telegramRouteFloor.get(telegramRouteKey(grant.botId, String(grant.chatId))) ?? 0) > grant.linkedAt
+    )
+      return false;
+    return true;
   }
 
   googleMcpQuota(
@@ -2381,7 +2450,7 @@ export class SignalService {
       );
       return false;
     }
-    if (callbackQueryId) this.#rememberCallback(telegramRouteKey(botId, callbackQueryId), ingress.socket.id);
+    if (callbackQueryId) this.#rememberCallback(telegramRouteKey(botId, callbackQueryId), ingress.socket.id, chatId);
     this.#metrics.telegramDeliveries += 1;
     this.#send(ingress.socket, frame);
     return true;
@@ -2507,21 +2576,44 @@ export class SignalService {
     this.#fork(this.#telegram.bot.call(botId, "sendMessage", { chat_id: Number(chatId), text: sourceText(key) }));
   }
 
-  #rememberCallback(key: string, socketId: string, now = Date.now()): void {
+  #rememberCallback(key: string, socketId: string, chatId: string, now = Date.now()): void {
     for (const [callback, entry] of this.#telegramCallbacks) {
       if (entry.expiresAt > now && this.#telegramCallbacks.size < MAXIMUM_TELEGRAM_CALLBACKS) break;
       this.#telegramCallbacks.delete(callback);
     }
     this.#telegramCallbacks.delete(key);
-    this.#telegramCallbacks.set(key, { socketId, expiresAt: now + TELEGRAM_CALLBACK_TTL_MILLISECONDS });
+    this.#telegramCallbacks.set(key, { socketId, chatId, expiresAt: now + TELEGRAM_CALLBACK_TTL_MILLISECONDS });
+  }
+
+  #purgeTelegramCallbacksForChat(botId: string, chatId: string): void {
+    const prefix = `${botId}:`;
+    for (const [key, entry] of this.#telegramCallbacks) {
+      if (key.startsWith(prefix) && entry.chatId === chatId) this.#telegramCallbacks.delete(key);
+    }
+  }
+
+  #purgeTelegramCallbacksForSocket(socketId: string): void {
+    for (const [key, entry] of this.#telegramCallbacks) {
+      if (entry.socketId === socketId) this.#telegramCallbacks.delete(key);
+    }
   }
 
   #telegramCallAllowed(peer: AuthenticatedPeer, call: TelegramCall): boolean {
-    if (!this.#telegram?.bot.hasBot(call.botId)) return false;
+    if (
+      !this.#telegram?.bot.hasBot(call.botId) ||
+      peer.claims.sessionExpiresAt <= Math.floor(Date.now() / 1_000) ||
+      this.#isRevoked(peer.claims)
+    )
+      return false;
     if (call.method === "getMe") return true;
     if (call.method === "answerCallbackQuery") {
       const callback = this.#telegramCallbacks.get(telegramRouteKey(call.botId, call.params.callback_query_id));
-      return Boolean(callback && callback.socketId === peer.socket.id && callback.expiresAt > Date.now());
+      return Boolean(
+        callback &&
+          callback.socketId === peer.socket.id &&
+          callback.expiresAt > Date.now() &&
+          this.#telegramChats.get(telegramRouteKey(call.botId, callback.chatId)) === peer.socket.id,
+      );
     }
     return this.#telegramChats.get(telegramRouteKey(call.botId, String(call.params.chat_id))) === peer.socket.id;
   }
@@ -2552,7 +2644,15 @@ export class SignalService {
       }
       this.#telegramCalls.set(socket.id, pending);
       this.#metrics.telegramCalls += 1;
-      const fiber = yield* runTelegramCall(telegram, call).pipe(
+      const linkedAt =
+        call.method === "getFile" || call.method === "sendDocument"
+          ? peer.telegramChats?.get(telegramRouteKey(call.botId, String(call.params.chat_id)))
+          : undefined;
+      const fiber = yield* runTelegramCall(telegram, call, {
+        hostId: peer.claims.hostId,
+        authEpoch: peer.claims.authEpoch,
+        linkedAt,
+      }).pipe(
         Effect.flatMap((result) =>
           Effect.sync(() => {
             if (result.ok && call.method === "answerCallbackQuery")
@@ -2741,6 +2841,7 @@ export class SignalService {
         this.#rememberCallback(
           telegramRouteKey(frame.telegramCallback.botId, frame.telegramCallback.queryId),
           peer.socket.id,
+          frame.telegramCallback.chatId,
         );
       this.#metrics.queuedDeliveriesFlushed += 1;
       this.#send(peer.socket, { type: "queued-delivery", version: 1, id: frame.id, sealed: frame.sealed });

@@ -46,10 +46,14 @@ export interface QueuedFrame {
   id: string;
   route: string;
   sealed: string;
-  telegramCallback: { botId: string; queryId: string } | null;
+  telegramCallback: { botId: string; chatId: string; queryId: string } | null;
 }
 
-interface QueueEntry extends QueuedFrame {
+interface QueueEntry {
+  id: string;
+  route: string;
+  sealed: string;
+  telegramCallback: { botId: string; queryId: string } | null;
   ingressRoute: IngressRoute;
   order: number;
   sentTo: string | null;
@@ -65,7 +69,7 @@ export interface HandedOverQueue {
     route: IngressRoute;
     routeKey: string;
     sealed: string;
-    telegramCallback: QueuedFrame["telegramCallback"];
+    telegramCallback: { botId: string; queryId: string } | null;
     expiresAt: number;
   }[];
 }
@@ -185,7 +189,7 @@ export class IngressQueue {
     routeKey: string,
     wakes: boolean,
     message: QueuedSignalMessage,
-    telegramCallback: QueuedFrame["telegramCallback"] = null,
+    telegramCallback: { botId: string; queryId: string } | null = null,
   ): Effect.fn.Return<OfflineOutcome> {
     const order = ++this.#order;
     if (!this.#waker) return "unavailable";
@@ -314,7 +318,7 @@ export class IngressQueue {
     route: IngressRoute,
     routeKey: string,
     message: QueuedSignalMessage,
-    telegramCallback: QueuedFrame["telegramCallback"],
+    telegramCallback: { botId: string; queryId: string } | null,
   ): Effect.fn.Return<Exclude<OfflineOutcome, "hosted">> {
     const queueKey = this.#keys.get(hostId);
     if (!queueKey) return "unavailable";
@@ -369,7 +373,15 @@ export class IngressQueue {
       if (!entry.sealed) sealing.add(entry.route);
       if (!entry.sealed || sealing.has(entry.route) || entry.sentTo === socketId || !holds(entry.route)) continue;
       entry.sentTo = socketId;
-      ready.push({ id: entry.id, route: entry.route, sealed: entry.sealed, telegramCallback: entry.telegramCallback });
+      ready.push({
+        id: entry.id,
+        route: entry.route,
+        sealed: entry.sealed,
+        telegramCallback:
+          entry.telegramCallback && entry.ingressRoute.platform === "telegram"
+            ? { ...entry.telegramCallback, chatId: entry.ingressRoute.chatId }
+            : null,
+      });
     }
     return ready;
   }

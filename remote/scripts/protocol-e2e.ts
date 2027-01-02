@@ -6,10 +6,17 @@ import { join, resolve } from "node:path";
 import { googleAppsMonth } from "@openbot/contracts/google-apps-usage";
 import { createStoredHostGrantKeyPair } from "@openbot/contracts/host-grant";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
+import { DISCORD_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/discord-route";
 import { GITHUB_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/github-route";
 import { GOOGLE_APPS_RECEIPT_AUDIENCE, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
+import type { SignalClientMessage } from "@openbot/contracts/signal-protocol/messages";
 import { SLACK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/slack-route";
+import {
+  TELEGRAM_FILES_PATH,
+  TELEGRAM_ROUTE_AUDIENCE,
+  TELEGRAM_UPLOADS_PATH,
+} from "@openbot/contracts/signal-protocol/telegram-route";
 import { REMOTE_TICKET_AUDIENCE, type RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
 import { WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/webhook-route";
 import { Effect, Layer, ManagedRuntime, Result } from "effect";
@@ -24,7 +31,8 @@ import { IngressForward } from "../api/src/ingress-forward";
 import { IngressQueue, queueRouteKey } from "../api/src/ingress-queue";
 import { type RemoteTokenProvider, SignalService, SignalTokens } from "../api/src/signal-service";
 import { sealSnapshotInTurns, writeSnapshotFile } from "../api/src/state-snapshot";
-import { RemoteTokenError, RemoteTokenService } from "../api/src/tokens";
+import { TelegramBotApi } from "../api/src/telegram";
+import { RemoteTokenError, RemoteTokenService, TelegramFileTokens } from "../api/src/tokens";
 import { TurnRelays } from "../api/src/turn-relays";
 
 const OUT = resolve(import.meta.dirname, "../../.openbot-build/remote-protocol-e2e");
@@ -267,6 +275,7 @@ await check("Team mailbox resolves pending requests on disconnect", async () => 
 
 function makeTestSocket(id: string, ip = "127.0.0.1") {
   const sent: string[] = [];
+  const waiters = new Set<() => void>();
   let closed: { code?: number; reason?: string } | null = null;
   const socket = {
     id,
@@ -277,12 +286,32 @@ function makeTestSocket(id: string, ip = "127.0.0.1") {
     ping() {},
     send(payload: string) {
       sent.push(payload);
+      for (const wake of waiters) wake();
     },
     close(code?: number, reason?: string) {
       closed = { code, reason };
+      for (const wake of waiters) wake();
     },
   };
-  return { socket, sent, closed: () => closed };
+  const waitForSent = (match: (payload: string) => boolean, timeoutMs = 5_000): Promise<string> => {
+    const existing = sent.find(match);
+    if (existing !== undefined) return Promise.resolve(existing);
+    return new Promise((resolveSent, rejectSent) => {
+      const timer = setTimeout(() => {
+        waiters.delete(checkSent);
+        rejectSent(new Error("Timed out waiting for Signal socket message."));
+      }, timeoutMs);
+      const checkSent = () => {
+        const found = sent.find(match);
+        if (found === undefined) return;
+        clearTimeout(timer);
+        waiters.delete(checkSent);
+        resolveSent(found);
+      };
+      waiters.add(checkSent);
+    });
+  };
+  return { socket, sent, closed: () => closed, waitForSent };
 }
 
 async function makeSigningFixture(signalId: string, sessionSecret = "f".repeat(48)) {
@@ -882,6 +911,177 @@ await check(
     await runtime.dispose();
   },
 );
+
+await check("Discord and Telegram revocations synchronously block calls, callbacks, and file grants", async () => {
+  const tgServer = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const path = new URL(req.url).pathname;
+      if (path.includes("/getFile"))
+        return Response.json({ ok: true, result: { file_path: "docs/a.txt", file_size: 4 } });
+      if (path.startsWith("/file/")) return new Response("data", { headers: { "Content-Type": "text/plain" } });
+      return Response.json({ ok: true, result: true });
+    },
+  });
+  try {
+    const { jwks, sessionSecret, tokens, sign } = await makeSigningFixture("sig-dt");
+    const telegram = {
+      bot: new TelegramBotApi({
+        bots: [{ botId: "123456", token: "123456:secret" }],
+        webhookSecret: "w".repeat(32),
+        webhookOrigin: null,
+        apiOrigin: `http://127.0.0.1:${tgServer.port}`,
+      }),
+      files: new TelegramFileTokens("x".repeat(48)),
+    };
+    const service = new SignalService(tokens, 16, 16, 200, { discord: true, telegram });
+    const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+    const config = readRemoteApiConfig({
+      REMOTE_TLS_DISABLED: "true",
+      REMOTE_CONTROL_PLANE_URL: "http://127.0.0.1:9",
+      REMOTE_TICKET_PUBLIC_KEYS: jwks,
+      REMOTE_SESSION_SECRET: sessionSecret,
+      REMOTE_AUTH_WEBHOOK_SECRET: "a".repeat(48),
+      TURN_SHARED_SECRET: "t".repeat(48),
+      TURN_HOST: "turn.example",
+      SIGNAL_ID: "sig-dt",
+    });
+    const app = createRemoteApiApp(
+      config,
+      service,
+      runtime,
+      new TurnRelays(config),
+      new SignalEntry(config),
+      () => null,
+      makeTestAppOptions(sessionSecret),
+    );
+    const now = Math.floor(Date.now() / 1_000);
+    const hostTicket = await sign(
+      {
+        jti: randomUUID(),
+        sessionId: "sess-dt-1",
+        hostId: "host-dt-1",
+        userId: "user-dt-1",
+        membershipId: "mem-dt-1",
+        role: "host",
+        authEpoch: 1,
+        protocolMinimum: 2,
+        protocolMaximum: 2,
+        sessionExpiresAt: now + 3_600,
+      },
+      REMOTE_TICKET_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const telegramRoute = await sign(
+      {
+        hid: "host-dt-1",
+        chats: [
+          { botId: "123456", id: "100", linkedAt: now },
+          { botId: "123456", id: "200", linkedAt: now },
+        ],
+      },
+      TELEGRAM_ROUTE_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const discordRoute = await sign(
+      { hid: "host-dt-1", guilds: [{ id: "111111111111111111", linkedAt: now }] },
+      DISCORD_ROUTE_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const peer = makeTestSocket("dt-1");
+    service.connect(peer.socket);
+    const dispatch = async (payload: SignalClientMessage) => {
+      const effect = service.dispatchRaw(peer.socket, JSON.stringify(payload));
+      if (effect) await runtime.runPromise(effect);
+    };
+    await dispatch({ type: "hello", version: 1, peer: "ingress", token: hostTicket, telegramRoute, discordRoute });
+    const sessionMsg = peer.sent
+      .map((text) => decodeSignalServerMessage(JSON.parse(text)))
+      .find((entry) => entry?.type === "discord-session");
+    if (sessionMsg?.type !== "discord-session") throw new Error("Missing discord-session.");
+
+    service.deliverTelegram("123456", "100", Buffer.from('{"update_id":1}'), "cb-100");
+    await dispatch({
+      type: "telegram-call",
+      version: 1,
+      requestId: "req-file",
+      botId: "123456",
+      method: "getFile",
+      params: { chat_id: 100, file_id: "F1" },
+    });
+    await dispatch({
+      type: "telegram-call",
+      version: 1,
+      requestId: "req-up",
+      botId: "123456",
+      method: "sendDocument",
+      params: { chat_id: 100, file_name: "a.txt" },
+    });
+    const fileRes = decodeSignalServerMessage(
+      JSON.parse(
+        await peer.waitForSent((text) => text.includes('"telegram-call-result"') && text.includes('"req-file"')),
+      ),
+    );
+    const upRes = decodeSignalServerMessage(
+      JSON.parse(
+        await peer.waitForSent((text) => text.includes('"telegram-call-result"') && text.includes('"req-up"')),
+      ),
+    );
+    assert.equal(fileRes?.type === "telegram-call-result" && fileRes.ok, true);
+    assert.equal(upRes?.type === "telegram-call-result" && upRes.ok, true);
+    const fileToken =
+      fileRes?.type === "telegram-call-result" && fileRes.ok && "fileToken" in fileRes.result
+        ? fileRes.result.fileToken
+        : "";
+    const uploadToken =
+      upRes?.type === "telegram-call-result" && upRes.ok && "uploadToken" in upRes.result
+        ? upRes.result.uploadToken
+        : "";
+
+    service.revokeTelegramRoute("123456", "100", now + 5);
+    await dispatch({
+      type: "telegram-call",
+      version: 1,
+      requestId: "req-cb",
+      botId: "123456",
+      method: "answerCallbackQuery",
+      params: { callback_query_id: "cb-100" },
+    });
+    const cbRes = decodeSignalServerMessage(
+      JSON.parse(
+        await peer.waitForSent((text) => text.includes('"telegram-call-result"') && text.includes('"req-cb"')),
+      ),
+    );
+    assert.equal(cbRes?.type === "telegram-call-result" && cbRes.ok, false);
+    assert.equal(
+      (await app.handle(new Request(`http://signal.test${TELEGRAM_FILES_PATH}/${fileToken}`, { method: "GET" })))
+        .status,
+      404,
+    );
+    assert.equal(
+      (
+        await app.handle(
+          new Request(`http://signal.test${TELEGRAM_UPLOADS_PATH}/${uploadToken}`, { method: "POST", body: "hi" }),
+        )
+      ).status,
+      404,
+    );
+
+    service.revoke("host-dt-1", 2);
+    assert.deepEqual(service.discordCaller(sessionMsg.token, "111111111111111111"), {
+      ok: false,
+      code: "unauthorized",
+    });
+    assert.equal(service.deliverDiscord("111111111111111111", { kind: "removed" }), false);
+    service.close();
+    await runtime.dispose();
+  } finally {
+    tgServer.stop(true);
+  }
+});
 
 signal.close();
 mkdirSync(OUT, { recursive: true });

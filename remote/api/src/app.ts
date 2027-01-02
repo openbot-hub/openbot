@@ -883,7 +883,7 @@ export function createRemoteApiApp(
     if (uploadToken !== null) {
       const telegram = signal.telegram;
       const grant = telegram?.files.consumeUpload(uploadToken);
-      if (!telegram || !grant) {
+      if (!telegram || !grant || !signal.telegramGrantAllowed(grant)) {
         await request.body?.cancel();
         return emptyResponse(404);
       }
@@ -909,7 +909,7 @@ export function createRemoteApiApp(
     if (fileToken !== null) {
       const telegram = signal.telegram;
       const grant = telegram?.files.verifyFile(fileToken);
-      if (!telegram || !grant) return emptyResponse(404);
+      if (!telegram || !grant || !signal.telegramGrantAllowed(grant)) return emptyResponse(404);
       const response = await runtime.runPromise(telegram.bot.download(grant.botId, grant.filePath)).catch(() => null);
       const declaredLength = Number(response?.headers.get("content-length") ?? "0");
       if (

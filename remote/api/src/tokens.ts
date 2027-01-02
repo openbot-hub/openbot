@@ -1046,12 +1046,19 @@ export function verifyTelegramWebhookSecret(actual: string, expected: string): b
 export interface TelegramFileGrant {
   botId: string;
   filePath: string;
+  chatId?: number;
+  hostId?: string;
+  authEpoch?: number;
+  linkedAt?: number;
 }
 
 export interface TelegramUploadGrant {
   botId: string;
   chatId: number;
   fileName: string;
+  hostId?: string;
+  authEpoch?: number;
+  linkedAt?: number;
   messageThreadId?: number;
   replyParameters?: TelegramReplyParameters;
 }
@@ -1059,12 +1066,19 @@ export interface TelegramUploadGrant {
 const telegramFileGrantSchema = z.object({
   botId: z.string().regex(TELEGRAM_BOT_ID_PATTERN),
   filePath: z.string().min(1).max(1_024),
+  chatId: z.int().optional(),
+  hostId: z.string().min(1).max(256).optional(),
+  authEpoch: z.int().nonnegative().optional(),
+  linkedAt: z.int().nonnegative().optional(),
   exp: z.int(),
 });
 const telegramUploadGrantSchema = z.object({
   botId: z.string().regex(TELEGRAM_BOT_ID_PATTERN),
   chatId: z.int(),
   fileName: z.string().min(1).max(255),
+  hostId: z.string().min(1).max(256).optional(),
+  authEpoch: z.int().nonnegative().optional(),
+  linkedAt: z.int().nonnegative().optional(),
   messageThreadId: z.int().positive().optional(),
   replyParameters: z
     .object({ message_id: z.int().positive(), allow_sending_without_reply: z.boolean().optional() })
@@ -1090,7 +1104,8 @@ export class TelegramFileTokens {
   verifyFile(token: string, nowSeconds = Math.floor(Date.now() / 1_000)): TelegramFileGrant | null {
     const claims = verifyGrant(this.#fileKey, token, telegramFileGrantSchema);
     if (!claims || claims.exp <= nowSeconds) return null;
-    return { botId: claims.botId, filePath: claims.filePath };
+    const { exp: _exp, ...grant } = claims;
+    return grant;
   }
 
   issueUpload(grant: TelegramUploadGrant, nowSeconds = Math.floor(Date.now() / 1_000)): string {
