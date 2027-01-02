@@ -10183,7 +10183,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     params: CreateElicitationRequest,
   ): Effect.fn.Return<CreateElicitationResponse, ProviderClientOperationError> {
     const properties = getRecord(getRecord(params, "requestedSchema"), "properties") ?? {};
-    const { questions, typedTextFields } = acpElicitationQuestions(
+    const { questions, typedTextFields, takesText } = acpElicitationQuestions(
       params,
       this.#flavor.elicitationQuestionInTitle === true,
     );
@@ -10196,7 +10196,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         options: null,
       });
     }
-    const result = yield* this.#requestUserInput("session/elicitation", { ...params, questions });
+    const result = yield* this.#requestUserInput("session/elicitation", {
+      ...params,
+      questions,
+      answersTakeText: takesText,
+    });
     const answers = isRecord(result.answers) ? result.answers : null;
     if (!answers) return { action: "decline" };
     const content: Record<string, ElicitationContentValue> = {};

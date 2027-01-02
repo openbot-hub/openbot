@@ -2527,6 +2527,12 @@ not cover a changed file, a sent message or a passed test. After an earlier chec
 the earlier notes: at the end of the prompt, `gpt-6-luna` did not follow it. A native web search shows its query and
 the titles and addresses that it found. `scripts/finish-check-bench.ts` has these cases, and
 `scripts/codex-code-mode-mcp-e2e.ts` checks the outputs of a new and a resumed chat with the installed CLI.
+Codex reports a subagent as `subAgentActivity`, which only updates the card in the chat and is no tool step. The check
+then said that no subagent ran, asked for the finished review again and stopped the request (#47583). The check now
+gets the name and status of each subagent from the cards of the request, for all providers. It does not get their
+reports: with the cut reports, `gpt-6-luna` argued with their text and rejected a correct answer in 3 of 21 runs.
+The line above the list says that OpenBot recorded them and what each status means: a text that only said that they can
+be missing from the tool steps made the check ask for proof.
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
@@ -2836,9 +2842,17 @@ thread and opens it again when it is archived. The sender's outgoing `exchange` 
 such a thread, its running and waiting requests end and do not move to the owner's main chat. The sender
 gets a note for each one, which says that it must not send the request again unless the user asks. A
 follow-up has the same limits as a new thread; when it is refused, it does not go to the main chat. A
-completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
-with its title, progress and Stop (`src/renderer/src/awaiting-replies.ts`). A row opens its thread in the
-side panel, beside the sender's chat ([Side panel](side-panel.md)).
+completed turn of the thread stays read, as delegated work in the main chat does.
+
+On desktop and in the web client, the requests of one turn to other agents show in one card below the
+first request (`src/renderer/src/agent-task-cards.ts`, `AgentTaskCards`). It is the card that a channel uses
+(`TaskCard`). Each row shows the picture of the agent, the thread title or the request, and one line: the
+progress, the reply, or why the agent waits. A row opens the thread in the side panel, beside the sender's
+chat ([Side panel](side-panel.md)), or the chat of the agent. Requests to channels, and replies whose request
+is not loaded, show in a card of their own. While the work runs and the card is out of view, the bar at the
+top of the chat shows the same header. The bar also stays while a question of an agent has no answer, until
+the user writes the next message in that chat; running work shows before it. A card with one task has no
+header: the card and the bar show only the row. A thread shows the cards of its own requests.
 
 A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
 provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.
@@ -3400,6 +3414,12 @@ turn ends after `ACP_QUIET_RUN_SETTLE_MS` (20 s) with no reply step. This is bef
 any other turn. No wake is planned and the chat shows no waiting row, so a report that the CLI writes after the
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
+
+An accepted `channel_result` tells an agent with `quietAnswerMarker` to answer only `[[no-update]]`, as
+`routine_no_update` does, and each other agent to write no more text. Before, the CLI refused the empty
+answer, and the model wrote a filler such as "Done.", which stayed in the channel history as a work note
+(#47585). `ChannelService` does not show a marker of a turn that posted its result, also in a routine run that
+shows a marker from its instructions.
 
 An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
 its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that

@@ -41,6 +41,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
+  AgentPromptQuestion,
   AgentReasoningEffort,
   AgentRuntimePrompt,
   AgentRuntimeSnapshot,
@@ -542,7 +543,7 @@ import type { StudioShareHost } from "./agent/studio-share";
 import { openStudioStarter } from "./agent/studio-starter";
 import { DelegatedSubagentFailed, DelegatedSubagentRunner } from "./agent/subagent-delegation";
 import { keepTeammateApprovals } from "./agent/teammate-limits";
-import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
+import { questionText, TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
   codexRunningTurnId,
@@ -2529,6 +2530,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       personAnsweredPrompt: (requestId, answers) => this.#teammateQuestions.answeredByPerson(requestId, answers),
       promptDetached: (requestId) => this.#teammateQuestions.detached(requestId),
       asksTeammate: (requestId) => this.#teammateQuestions.asksRequester(requestId),
+      askOwner: (agentId, turnId, questions) => this.#askOwner(agentId, turnId, questions),
       apiKeys: options.agentApiKeys ?? null,
       codexSubagentParent: (...args) => this.#turn.codexSubagentParent(...args),
       lateAnswerTarget: (agentId, publicThreadId) => {
@@ -4798,6 +4800,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   approvalExecutionThreadId(requestId: string | number): string | undefined {
     return this.#attention.approvalExecutionThreadId(requestId);
+  }
+
+  #askOwner(agentId: string, turnId: string, questions: readonly AgentPromptQuestion[]): string | null {
+    let note: string | null;
+    try {
+      note = this.channels.askOwner(agentId, turnId, this.#mcp.redact(redactText(questionText(questions))));
+    } catch (error) {
+      logger.warn("A channel question did not reach the member who gave the task.", {
+        agentId,
+        error: toLogValue(error),
+      });
+      return null;
+    }
+    if (note !== null)
+      Effect.runFork(
+        this.channels.wake().pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() =>
+              logger.warn("A channel question did not start its answer.", { agentId, error: toLogValue(cause) }),
+            ),
+          ),
+          Effect.forkIn(this.#scope),
+        ),
+      );
+    return note;
   }
 
   #relayTeammateQuestion(event: AgentEvent): void {

@@ -1,13 +1,19 @@
-import { CHANNEL_ASSIGNMENT_LIMIT } from "@openbot/contracts/ipc";
+import {
+  type AgentPromptQuestion,
+  CHANNEL_ASSIGNMENT_LIMIT,
+  CHANNEL_QUESTION_ID_PREFIX,
+  type ChannelMessage,
+  type ChannelTask,
+  cancelEndsOtherChannelWork,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Button } from "@openbot/ui";
-import type { AgentMessage, ComposerAgent } from "@openbot/ui/data";
+import type { AgentMessage, AgentProfile, ComposerAgent } from "@openbot/ui/data";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
 import { ChannelAvatar } from "@openbot/ui/features/channels/ChannelAvatar";
 import { type ChannelMessageWait, ChannelMessageWaitList } from "@openbot/ui/features/channels/ChannelMessageWaitList";
-import { ChannelStoppedTasks } from "@openbot/ui/features/channels/ChannelStoppedTasks";
-import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
-import { createSignal, Show } from "solid-js";
+import { createChannelTaskCards } from "@openbot/ui/features/channels/ChannelTaskCard";
+import { createMemo, createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { ConversationChannelSource } from "../src/features/conversation/conversation-types";
 import { StoryConversation } from "./conversation-story-support";
@@ -85,12 +91,28 @@ export const CHANNEL_STORY_MESSAGES: AgentMessage[] = [
   channelStoryAgentMessage("m6", CHANNEL_STORY_RESEARCH.id, "I am checking the source of the 12%…", "13:05", true),
 ];
 
+export interface ChannelStoryPart {
+  id: string;
+  agentId: string;
+  title: string;
+  state: ChannelTask["state"];
+  says?: string;
+  error?: string;
+  question?: { text: string; answer?: string };
+}
+
+export interface ChannelStoryWork {
+  replyId: string;
+  parts: readonly ChannelStoryPart[];
+}
+
 export interface ChannelStoryProps {
+  work?: ChannelStoryWork;
+  agents?: readonly AgentProfile[];
   name?: string;
   messages?: AgentMessage[];
   workers?: ChannelWorker[];
-  awaiting?: AwaitingReplyItem[];
-  stopped?: { id: string; ownerAgentId: string; instruction: string; error: string; assignmentCount?: number }[];
+  stopped?: (Pick<ChannelTask, "id" | "ownerAgentId" | "instruction" | "error"> & Partial<ChannelTask>)[];
   archived?: boolean;
   scheduled?: boolean;
   activeTurnId?: string | null;
@@ -102,11 +124,206 @@ export interface ChannelStoryProps {
     waits: ChannelMessageWait[];
     working: string[];
   };
+  prompt?: AgentPromptQuestion[];
+}
+
+function storyTask(task: Partial<ChannelTask> & Pick<ChannelTask, "id" | "ownerAgentId" | "instruction">): ChannelTask {
+  return {
+    channelId: "story-channel",
+    rootTaskId: task.id,
+    parentTaskId: null,
+    requestMessageId: task.id,
+    expectedResult: "",
+    attachmentDraftIds: [],
+    sourceMessageIds: [],
+    dependencies: [],
+    resources: [],
+    state: "paused",
+    assignmentCount: 1,
+    error: null,
+    revision: 1,
+    ...task,
+  };
+}
+
+function storyEntry(
+  entry: Pick<ChannelMessage, "id" | "sequence" | "author"> & { text: string; createdAt?: string | undefined },
+  taskId: string | null,
+): ChannelMessage {
+  const { text, createdAt, ...rest } = entry;
+  return {
+    ...rest,
+    channelId: "story-channel",
+    taskId,
+    superseded: false,
+    message: {
+      id: entry.id,
+      author: entry.author.kind === "member" ? "user" : "assistant",
+      text,
+      createdAt: createdAt ?? storyCreatedAt("09:15"),
+      status: "completed",
+    },
+  };
+}
+
+function storyWork(work: ChannelStoryWork, requestMessageId: string, name: (id: string) => string) {
+  const rootTaskId = `${work.replyId}-work`;
+  const isDone = work.parts.every((part) => part.state === "completed");
+  const tasks = [
+    storyTask({
+      id: rootTaskId,
+      ownerAgentId: CHANNEL_STORY_CHIEF.id,
+      instruction: "",
+      requestMessageId,
+      state: isDone ? "completed" : "running",
+      assignmentCount: work.parts.length,
+    }),
+  ];
+  const talk: ChannelMessage[] = [];
+  const say = (taskId: string, agentId: string, text: string) =>
+    talk.push(
+      storyEntry(
+        {
+          id: `${taskId}-says`,
+          sequence: 10_000 + talk.length,
+          author: { kind: "agent", id: agentId, name: name(agentId) },
+          text,
+        },
+        taskId,
+      ),
+    );
+  for (const part of work.parts) {
+    tasks.push(
+      storyTask({
+        id: part.id,
+        rootTaskId,
+        parentTaskId: rootTaskId,
+        requestMessageId: work.replyId,
+        ownerAgentId: part.agentId,
+        instruction: part.title,
+        state: part.state,
+        error: part.error ?? null,
+      }),
+    );
+    if (part.says) say(part.id, part.agentId, part.says);
+    if (!part.question) continue;
+    const questionId = `${part.id}-question`;
+    tasks.push(
+      storyTask({
+        id: questionId,
+        rootTaskId,
+        parentTaskId: part.id,
+        requestMessageId: `${CHANNEL_QUESTION_ID_PREFIX}${part.id}`,
+        sourceMessageIds: [`${CHANNEL_QUESTION_ID_PREFIX}${part.id}`],
+        ownerAgentId: CHANNEL_STORY_CHIEF.id,
+        instruction: part.question.text,
+        state: part.question.answer ? "completed" : "running",
+      }),
+    );
+    if (part.question.answer) say(questionId, CHANNEL_STORY_CHIEF.id, part.question.answer);
+  }
+  return { rootTaskId, tasks, talk };
 }
 
 export function StoryChannelConversation(props: ChannelStoryProps) {
   const name = () => props.name ?? "Project room";
-  const agentName = (id: string | null) => STORY_AGENTS.find((agent) => agent.id === id)?.name ?? "Unassigned";
+  const agents = () => props.agents ?? STORY_AGENTS;
+  const agentName = (id: string | null) => agents().find((agent) => agent.id === id)?.name ?? "Unassigned";
+  const messages = () => props.messages ?? CHANNEL_STORY_MESSAGES;
+  const messageIds = createMemo(() => new Set(messages().map((message) => message.id)));
+  const requestMessageId = createMemo(() => messages().findLast((message) => message.author === "you")?.id);
+  const channelTask = (task: Parameters<typeof storyTask>[0]) =>
+    storyTask({ requestMessageId: requestMessageId() ?? "", ...task });
+  const [changes, setChanges] = createSignal<ReadonlyMap<string, Partial<ChannelTask>>>(new Map());
+  const [limit, setLimit] = createSignal(CHANNEL_ASSIGNMENT_LIMIT);
+  const change = async (id: string, next: Partial<ChannelTask>) => {
+    setChanges((current) => new Map(current).set(id, next));
+    return true;
+  };
+  const retryAt = Date.now() + 60_000;
+  const work = createMemo(() => props.work && storyWork(props.work, requestMessageId() ?? "", agentName));
+  const channelTasks = createMemo(() => {
+    const retrying = props.scheduled
+      ? [
+          channelTask({
+            id: "retrying",
+            ownerAgentId: CHANNEL_STORY_RESEARCH.id,
+            instruction: "Check the images for the launch post",
+            state: "waiting",
+            retry: { attempt: 1, limit: 3, at: retryAt },
+          }),
+        ]
+      : [];
+    return [...(props.stopped ?? []).map(channelTask), ...retrying, ...(work()?.tasks ?? [])].map((task) => ({
+      ...task,
+      ...changes().get(task.id),
+    }));
+  });
+  const channelMessages = createMemo(() => [
+    ...messages().map((message, sequence) => {
+      const agentId = message.senderAgentId;
+      return storyEntry(
+        {
+          id: message.id,
+          sequence,
+          author: agentId
+            ? { kind: "agent", id: agentId, name: agentName(agentId) }
+            : { kind: "member", id: "member-self", name: "You" },
+          text: message.body,
+          createdAt: message.createdAt,
+        },
+        message.id === props.work?.replyId ? (work()?.rootTaskId ?? null) : null,
+      );
+    }),
+    ...(work()?.talk ?? []),
+  ]);
+  const [answered, setAnswered] = createSignal(false);
+  const prompt = createMemo(() =>
+    props.prompt && !answered()
+      ? {
+          type: "prompt" as const,
+          requestId: "story-question",
+          agentId: CHANNEL_STORY_CHIEF.id,
+          threadId: "story-thread",
+          turnId: "story-turn",
+          questions: props.prompt,
+        }
+      : undefined,
+  );
+  const tasks = createChannelTaskCards({
+    tasks: channelTasks,
+    messages: channelMessages,
+    drawn: (entry) => messageIds().has(entry.id),
+    archived: () => props.archived === true,
+    askingAgentIds: () => new Set(prompt() ? [CHANNEL_STORY_CHIEF.id] : []),
+    agents,
+    members: () => members,
+    name: agentName,
+    channelName: name,
+    waitReason: () => undefined,
+    canMove: () => true,
+    pending: () => false,
+    retrySupported: () => true,
+    onResume: (id, agentId) =>
+      change(id, { state: "running", error: null, ...(agentId ? { ownerAgentId: agentId } : {}) }),
+    onCancel: () => (id) => change(id, { state: "cancelled" }),
+    onStop: () => (id) => void change(id, { state: "paused", error: sourceText("error.backend.channelTaskStopped") }),
+    cancelEndsOtherWork: (id) => cancelEndsOtherChannelWork(channelTasks(), id),
+    assignmentLimit: () => ({
+      limit: limit(),
+      onLimit: async (next) => {
+        setLimit(next);
+        return true;
+      },
+    }),
+    onRetry: (id, _revision, type) =>
+      change(
+        id,
+        type === "retry-now"
+          ? { state: "running", retry: undefined }
+          : { state: "paused", error: sourceText("error.backend.channelTaskStopped"), retry: undefined },
+      ),
+  });
   const source: ConversationChannelSource = {
     id: "story-channel",
     name,
@@ -122,8 +339,6 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
     browserOwner: () => null,
     workingTurns: () => [],
     interactionAgentName: () => undefined,
-    awaitingReplies: () => props.awaiting ?? [],
-    stopAwaitingReply: fn(),
     replyView: () => ({ messages: [], tasks: [] }),
     voiceAgent: () => CHANNEL_STORY_CHIEF,
     HeaderTitle: () => (
@@ -137,75 +352,32 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
     ),
     SettingsPane: () => null,
     MessageStatus: (status) => (
-      <Show when={props.messageWaits?.messageId === status.messageId ? props.messageWaits : undefined}>
-        {(shown) => (
-          <ChannelMessageWaitList
-            waits={shown().waits}
-            agents={shown().agents}
-            working={shown().working}
-            onReassign={fn()}
-          />
-        )}
-      </Show>
-    ),
-    AboveComposer: () => {
-      const [resolved, setResolved] = createSignal<string[]>([]);
-      const [paused, setPaused] = createSignal(false);
-      const [limit, setLimit] = createSignal(CHANNEL_ASSIGNMENT_LIMIT);
-      const changeLimit = async (next: number) => {
-        setLimit(next);
-        return true;
-      };
-      const resolve = async (id: string) => {
-        setResolved((ids) => [...ids, id]);
-        return true;
-      };
-      const pending = {
-        id: "retrying",
-        ownerAgentId: CHANNEL_STORY_RESEARCH.id,
-        instruction: "Check the images for the launch post",
-        revision: 1,
-        error: null,
-        retry: { attempt: 1, limit: 3, at: Date.now() + 60000 },
-      };
-      const scheduled = () => (props.scheduled && !paused() && !resolved().includes(pending.id) ? [pending] : []);
-      const tasks = () =>
-        [
-          ...(props.stopped ?? []),
-          ...(paused()
-            ? [
-                {
-                  ...pending,
-                  state: "paused" as const,
-                  error: sourceText("error.backend.channelTaskStopped"),
-                  retry: undefined,
-                },
-              ]
-            : []),
-        ]
-          .filter((task) => !resolved().includes(task.id))
-          .map((task) => ({ ...task, revision: 1 }));
-      return (
-        <ChannelStoppedTasks
-          tasks={tasks()}
-          agents={STORY_AGENTS}
-          scheduled={scheduled()}
-          activity={[...tasks(), ...scheduled()]}
-          pending={false}
-          members={members}
-          name={agentName}
-          onResume={resolve}
-          onCancel={resolve}
-          cancelEndsOtherWork={() => Boolean(props.awaiting?.length)}
-          assignmentLimit={{ limit: limit(), onLimit: changeLimit }}
-          onRetry={async (id, _revision, type) => {
-            if (type === "retry-now") return resolve(id);
-            setPaused(true);
-            return true;
-          }}
+      <>
+        <Show when={props.messageWaits?.messageId === status.messageId ? props.messageWaits : undefined}>
+          {(shown) => (
+            <ChannelMessageWaitList
+              waits={shown().waits}
+              agents={shown().agents}
+              working={shown().working}
+              onReassign={fn()}
+            />
+          )}
+        </Show>
+        <tasks.MessageTasks
+          messageId={status.messageId}
+          selectedTaskId={status.selectedTaskId}
+          onOpenTask={status.onOpenTask}
         />
-      );
-    },
+      </>
+    ),
+    AboveComposer: (selection) => (
+      <tasks.OtherTasks selectedTaskId={selection.selectedTaskId} onOpenTask={selection.onOpenTask} />
+    ),
+    hasTask: (taskId) => channelTasks().some((task) => task.id === taskId),
+    TaskPanel: tasks.TaskPanel,
+    TaskBar: tasks.TaskBar,
+    taskCardIds: tasks.cardIds,
+    barCardIds: tasks.barCardIds,
     EmptyState: () => (
       <div class="channel-empty">
         <ChannelAvatar members={members} agents={STORY_AGENTS} />
@@ -221,10 +393,15 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
       agent={undefined}
       modelOptions={[]}
       mentionAgents={STORY_AGENTS.slice(0, 3)}
-      messages={props.messages ?? CHANNEL_STORY_MESSAGES}
+      messages={messages()}
       activeTurnId={props.activeTurnId ?? null}
       unreadCount={props.unreadCount ?? 0}
       firstUnreadMessageId={props.firstUnreadMessageId ?? null}
+      prompt={prompt()}
+      onAnswerPrompt={async () => {
+        setAnswered(true);
+        return true;
+      }}
     />
   );
 }

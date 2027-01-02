@@ -401,6 +401,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "כתובת ההתחברות אינה דף אינטרנט.",
   "error.backend.mcpSignInRequired": "השרת הזה דורש התחברות. יש לבחור Sign in כדי להמשיך בדפדפן.",
   "error.backend.mcpSignInOnHost": "השרת הזה דורש התחברות. יש להתחבר אליו ב-OpenBot במחשב המארח.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot לא הצליח לחדש עכשיו את הכניסה לשרת הזה, כי שירות הכניסה שלו החזיר שגיאה. הכניסה שלך עדיין פעילה. נסה שוב בעוד כמה דקות.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot לא הצליח לחדש עכשיו את הכניסה לשרת הזה, כי שירות הכניסה שלו לא ענה. הכניסה שלך עדיין פעילה. נסה שוב בעוד כמה דקות.",
   "error.backend.mcpSignInNeedsHttps":

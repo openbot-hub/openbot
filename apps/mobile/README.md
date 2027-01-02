@@ -674,8 +674,9 @@ conversation settings, GPT live voice and Gemini live voice. Only one live voice
 - TinyASR downloads one pack for English and one for each preferred language and the Dictation language
   (`tinyasr-languages.ts`), and its own Silero VAD, because it cannot read the older version in the app. With
   more than one language, it also downloads the language detector. When TinyASR is in use and the languages
-  change, the app downloads the missing pack and uses the packs that it has until then. An app start tries a
-  failed download again. A download deletes the packs of languages that are not used any more. The TinyASR
+  change, the app downloads the missing pack and uses the packs that it has until then. This also applies when
+  a new version of the app has a new English pack: the app uses the previous one (`previousFiles`) until the
+  download is complete. An app start tries a failed download again. A download deletes the packs of languages that are not used any more. The TinyASR
   grades come from the FLEURS error rates that the TinyASR project publishes.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.

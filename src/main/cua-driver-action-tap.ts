@@ -1678,6 +1678,10 @@ export class CuaDriverActionTap {
     yield* this.#endDriverSessions(upstream, sessions);
   });
 
+  refreshSession(connectionId: string, label: string): void {
+    if (this.#upstream) this.#refreshSession(this.#upstream, { connectionId, label });
+  }
+
   turnStarted(agentId: string, threadId: string, allowFold = true): void {
     const running = this.#runningThreadIds.get(agentId) ?? new Set<string>();
     running.add(threadId);
@@ -2433,7 +2437,7 @@ export class CuaDriverActionTap {
     }
     if (!this.#unnamedConnections.has(connectionId)) return settle;
     const refresh = () => {
-      if (this.#unnamedConnections.has(connectionId)) this.#refreshConnectionSession(upstream, connectionId);
+      if (this.#unnamedConnections.has(connectionId)) this.#refreshSession(upstream, { connectionId, label: null });
     };
     refresh();
     const timer = setInterval(refresh, CONNECTION_SESSION_REFRESH_MS);
@@ -2445,9 +2449,9 @@ export class CuaDriverActionTap {
     };
   }
 
-  #refreshConnectionSession(upstream: string, connectionId: string): void {
+  #refreshSession(upstream: string, session: DriverSession): void {
     Effect.runFork(
-      callDriverSession(upstream, GET_CONFIG_TOOL, { connectionId, label: null }).pipe(
+      callDriverSession(upstream, GET_CONFIG_TOOL, session).pipe(
         Effect.catch((failure) =>
           Effect.sync(() =>
             logger.debug("Computer Use tap did not refresh a session", { error: toLogValue(failure.cause) }),

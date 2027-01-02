@@ -1,17 +1,14 @@
-import type { ChannelMessage, ChannelTask } from "@openbot/contracts/ipc";
+import {
+  CHANNEL_REPLY_ID_PREFIX,
+  type ChannelMessage,
+  type ChannelTask,
+  isChannelQuestionTask,
+} from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
-export const CHANNEL_REPLY_ID_PREFIX = "channel-reply-";
 export const CHANNEL_REPLY_LIMIT = 2;
+export const CHANNEL_QUESTION_LIMIT = 3;
 export const CHANNEL_REPLY_CHARACTERS = 2_000;
-
-export function isReplyTask(task: ChannelTask): boolean {
-  return (
-    task.parentTaskId !== null &&
-    task.requestMessageId.startsWith(CHANNEL_REPLY_ID_PREFIX) &&
-    task.sourceMessageIds[0] === task.requestMessageId
-  );
-}
 
 function requestReplyCount(tasks: readonly ChannelTask[], root: ChannelTask): number {
   const roots = new Set(
@@ -23,7 +20,8 @@ function requestReplyCount(tasks: readonly ChannelTask[], root: ChannelTask): nu
     (item) =>
       item.parentTaskId !== null &&
       roots.has(item.rootTaskId) &&
-      item.sourceMessageIds[0]?.startsWith(CHANNEL_REPLY_ID_PREFIX) === true,
+      item.sourceMessageIds[0]?.startsWith(CHANNEL_REPLY_ID_PREFIX) === true &&
+      !isChannelQuestionTask(item),
   ).length;
 }
 
@@ -79,4 +77,12 @@ export function channelReplySender(sender: { id: string; name: string }): string
 
 export function channelReplyExpectedResult(sender: { id: string; name: string }): string {
   return `This is a reply from channel member ${sender.name} (${sender.id}) to your message, not a message from the user and not an assignment. ${sender.name} waits for your answer. Answer it in one short message: answer its question, say if you agree, or say what you disagree with and why. Your message goes back to ${sender.name}. Do not thank. Do not use channel_reply, channel_assign or channel_transfer, and do not change the channel.`;
+}
+
+export function channelQuestionSender(sender: { id: string; name: string }): string {
+  return `Question from channel member ${sender.name} (${sender.id}), who works for you on this request. It is not a message from the user.`;
+}
+
+export function channelQuestionExpectedResult(sender: { id: string; name: string }): string {
+  return `${sender.name} (${sender.id}) works for you on this request and cannot continue without your answer. You gave out this work, so you answer: decide with the request, the chat and your own knowledge, and write the answer in one short message. Your message goes back to ${sender.name}. When you cannot decide, because only the user knows the fact or has the preference, ask with your question tool and then give the answer. Do not approve a payment, a deletion, a message to a person, or access for the user. Do not thank. Do not use channel_reply, channel_assign or channel_transfer, and do not change the channel.`;
 }

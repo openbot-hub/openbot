@@ -32,6 +32,7 @@ interface ModelFile extends SpeechModelFile {
 export function createModelDownload(options: {
   directory: string;
   files: readonly ModelFile[] | (() => readonly ModelFile[]);
+  previousFiles?: readonly ModelFile[];
   unload: () => Promise<void>;
   isUsable?: (isStored: (name: string) => boolean) => boolean;
 }) {
@@ -59,9 +60,10 @@ export function createModelDownload(options: {
   function storedNames(): string[] {
     const directory = modelDirectory();
     if (!directory?.exists) return [];
-    return currentFiles()
+    const names = [...currentFiles(), ...(options.previousFiles ?? [])]
       .filter((item) => isStored(directory, item))
       .map((item) => item.unpackedName ?? item.name);
+    return [...new Set(names)];
   }
 
   function isUsable(directory: Directory): boolean {

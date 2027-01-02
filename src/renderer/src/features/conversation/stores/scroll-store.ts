@@ -37,6 +37,7 @@ import {
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
+import { questionHoldsTurn } from "../answered-prompt";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
@@ -298,7 +299,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       const now = Date.now();
       const owner = `${deps.props.server?.id ?? "local"}:${conversationOwnerId(deps.props) ?? ""}`;
       const prompt = deps.props.channel ? undefined : deps.props.prompt;
-      const closesForMessage = prompt !== undefined && !prompt.detached && prompt.turnId === deps.props.activeTurnId;
+      const closesForMessage = questionHoldsTurn(prompt, deps.props.activeTurnId);
       if (waitingQuestion?.owner !== owner) waitingQuestion = undefined;
       if (prompt && closesForMessage) {
         const key = JSON.stringify([prompt.turnId, String(prompt.requestId)]);

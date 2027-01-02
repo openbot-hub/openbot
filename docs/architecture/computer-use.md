@@ -1015,6 +1015,25 @@ answers, the driver refuses with the reason `browser_consent_unanswered`. The hi
 find the prompts with `list_windows`, to ask the person to answer or cancel them, and never to answer one
 itself (#36324).
 
+#### An approved Chrome connection on a shared computer
+
+Chrome asks "Allow remote debugging?" for each new connection, and the connection ends with its driver
+session. `RemoteComputerUse` ends the session of an agent on a shared computer after 5 minutes with no call,
+and the driver ends each idle session after 5 minutes too. So a pause between two turns caused a new prompt
+(#47577). After `browser_prepare` attached to a running browser, `RemoteComputerUse` keeps that session for
+1 hour after the agent's last call:
+
+- It sends `get_config` each minute in each named session that has a connection. The tap sends this call directly to
+  the driver, so it does not count as an action of the agent. A call with no name does not keep a named session.
+- After 5 minutes with no call the session is paused. `active()` is then false: the display can turn off, and
+  the highlight stops. The tray menu still shows "Stop <agent name>" (`chromeAgents`).
+- Stop, the end of sharing and a restart of the driver (also when the person turns off access to browser
+  profiles) end the session at once. When Chrome closes, a paused session ends in 1 minute.
+- A session with a mouse button that the agent holds down ends after 5 minutes, because the end of the
+  session releases the button.
+
+An agent on the same computer does not use `RemoteComputerUse`. The 5 minutes of the driver still apply to it.
+
 On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
 displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
 compares titles. It refuses with `browser_binding_ambiguous` when more than one browser window has a tab with a
@@ -1024,7 +1043,8 @@ uses the window tools.
 
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
-persistence and revocation. The test window starts with remote debugging on. The report is `.openbot-build/computer-use-chrome/report.json`.
+persistence and revocation, and that a shared computer keeps the connection in a pause. To run it on Linux, set
+`OPENBOT_E2E_CHROME` to a Chrome or Chromium program. The test window starts with remote debugging on. The report is `.openbot-build/computer-use-chrome/report.json`.
 
 ### One session for each agent
 

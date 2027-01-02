@@ -8,6 +8,7 @@ import {
   type AgentSummary,
   CHANNEL_ASSIGNMENT_LIMIT,
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
+  CHANNEL_ASSIGNMENT_LIMIT_MAX,
   type ChannelMessage,
   type ChannelTask,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
@@ -51,15 +52,29 @@ interface Report {
     acceptedHandoffs: number;
     shownHandoffs: number;
     handoffsWithQuote: number;
-    ninthAccepted: boolean | null;
-    rootState: string;
-    rootError: string | null;
+    reviewedAt: number[];
     refusedLimits: number[];
     raisedLimit: number | null;
-    acceptedAfterRaise: number;
-    refusedAfterRaise: boolean;
-    countAfterRaise: number;
+    reviewedAfterRaise: number[];
+    countAtMaximum: number;
+    rootState: string;
+    rootError: string | null;
   } | null;
+  handedWork: {
+    failedPart?: { part: string; personIsTold: boolean; lead: string; textNamesPart: boolean };
+    finishedWithout?: string[];
+    stoppedByPerson?: string[];
+    oldStop?: string;
+    dependentOfAbandoned?: {
+      abandoned: string;
+      dependent: string;
+      dependencies: number;
+      personIsTold: boolean;
+      owner: string;
+    };
+    heldLead?: { lead: string; personIsTold: boolean };
+    question?: { owner: string | null; leadAsksPerson: boolean; answerReturned: boolean; handoffs: number };
+  };
   replacements: Record<string, { owner: string | null; state: string; error: string | null }[]>;
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
@@ -72,7 +87,14 @@ interface Report {
   passed: boolean;
   failure?: string;
 }
-const report: Report = { cases: {}, guard: null, replacements: {}, repliesToAnotherAgent: {}, passed: false };
+const report: Report = {
+  cases: {},
+  guard: null,
+  handedWork: {},
+  replacements: {},
+  repliesToAnotherAgent: {},
+  passed: false,
+};
 
 const agent = (id: string, name: string) => agentSummary({ id, name });
 const lead = agent("agent-lead", "Chief of Staff");
@@ -240,6 +262,13 @@ try {
         .filter(isActiveAssignment)
         .map((item) => ({ ...item, state: "completed" as const })),
     });
+
+  const close = (channelId: string) => {
+    settle(channelId);
+    service.store.update(service.store.get(channelId), {
+      tasks: service.store.tasks(channelId).map((task) => ({ ...task, state: "cancelled" })),
+    });
+  };
 
   const outcome = (
     channelId: string,
@@ -803,7 +832,12 @@ try {
     });
   };
   const sourceMessageId = guarded.root.requestMessageId;
-  const handOff = async (attempt: number): Promise<boolean> => {
+  const storedRoot = () => {
+    const root = service.store.tasks(guarded.channelId).find((task) => task.id === guarded.root.id);
+    assert.ok(root);
+    return root;
+  };
+  const handOff = async (attempt: number): Promise<{ accepted: boolean; reason: string }> => {
     runLead();
     const answer = await runCauseEffect(
       service.tool(guarded.channelId, lead.id, turnId, randomUUID(), "channel_assign", {
@@ -813,42 +847,48 @@ try {
         sourceMessageIds: [sourceMessageId],
       }),
     );
-    return typeof answer === "object" && answer !== null && "accepted" in answer && answer.accepted === true;
+    assert.ok(typeof answer === "object" && answer !== null);
+    return {
+      accepted: "accepted" in answer && answer.accepted === true,
+      reason: "reason" in answer ? String(answer.reason) : "",
+    };
   };
-  let acceptedHandoffs = 0;
-  let ninthAccepted: boolean | null = null;
-  for (let attempt = 0; attempt <= CHANNEL_ASSIGNMENT_LIMIT; attempt++) {
-    const accepted = await handOff(attempt);
-    if (attempt < CHANNEL_ASSIGNMENT_LIMIT) {
-      assert.equal(accepted, true, `Handoff ${attempt + 1} was refused.`);
-      acceptedHandoffs += 1;
-    } else ninthAccepted = accepted;
-  }
-  const guardedRoot = service.store.tasks(guarded.channelId).find((task) => task.id === guarded.root.id);
-  assert.ok(guardedRoot);
+  const handOffUntil = async (limit: number): Promise<number[]> => {
+    const reviews: number[] = [];
+    while (storedRoot().assignmentCount < limit) {
+      const count = storedRoot().assignmentCount;
+      const first = await handOff(count);
+      if (first.accepted) continue;
+      assert.match(first.reason, /look at the work before you give out more/u);
+      assert.equal(storedRoot().state, "running", "The review stopped the main task.");
+      assert.equal(storedRoot().assignmentCount, count, "The refused handoff was counted.");
+      reviews.push(count);
+      assert.equal((await handOff(count)).accepted, true, "The lead could not continue after its review.");
+    }
+    return reviews;
+  };
+  const reviewedAt = await handOffUntil(CHANNEL_ASSIGNMENT_LIMIT + 1);
   const messages = service.store.messages(guarded.channelId);
   const handoffs = messages.filter(isChannelHandoff);
+  const acceptedHandoffs = storedRoot().assignmentCount;
   report.guard = {
     acceptedHandoffs,
     shownHandoffs: handoffs.length,
     handoffsWithQuote: handoffs.filter(({ message }) => message.replyToMessageId).length,
-    ninthAccepted,
-    rootState: guardedRoot.state,
-    rootError: guardedRoot.error,
+    reviewedAt,
     refusedLimits: [],
     raisedLimit: null,
-    acceptedAfterRaise: 0,
-    refusedAfterRaise: false,
-    countAfterRaise: 0,
+    reviewedAfterRaise: [],
+    countAtMaximum: 0,
+    rootState: "",
+    rootError: null,
   };
   assert.equal(handoffs.length, acceptedHandoffs, "The chat does not recognize each handoff.");
   assert.deepEqual(
     handoffs,
     messages.filter(({ message }) => /^(Ana|Ben): Part \d/u.test(message.text)),
   );
-  assert.equal(ninthAccepted, false, "The handoff after the limit was accepted.");
-  assert.equal(guardedRoot.state, "paused");
-  assert.equal(guardedRoot.error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+  assert.deepEqual(reviewedAt, [CHANNEL_ASSIGNMENT_LIMIT]);
 
   const setLimit = (limit: number) =>
     parseChannelCommand({
@@ -861,16 +901,20 @@ try {
     assert.throws(() => setLimit(limit));
     report.guard.refusedLimits.push(limit);
   }
-  const storedRoot = () => {
-    const root = service.store.tasks(guarded.channelId).find((task) => task.id === guarded.root.id);
-    assert.ok(root);
-    return root;
-  };
-  const raised = CHANNEL_ASSIGNMENT_LIMIT * 2;
+  const raised = CHANNEL_ASSIGNMENT_LIMIT * 3;
   await runCauseEffect(service.command(setLimit(raised), PERSON));
   report.guard.raisedLimit = service.store.get(guarded.channelId).assignmentLimit ?? null;
   assert.equal(report.guard.raisedLimit, raised);
-  assert.equal(storedRoot().state, "paused", "A higher limit continued the task without a person.");
+  report.guard.reviewedAfterRaise = await handOffUntil(CHANNEL_ASSIGNMENT_LIMIT_MAX);
+  assert.deepEqual(report.guard.reviewedAfterRaise, [raised, raised * 2]);
+  assert.equal((await handOff(CHANNEL_ASSIGNMENT_LIMIT_MAX)).accepted, false);
+  const stoppedRoot = storedRoot();
+  report.guard.countAtMaximum = stoppedRoot.assignmentCount;
+  report.guard.rootState = stoppedRoot.state;
+  report.guard.rootError = stoppedRoot.error;
+  assert.equal(stoppedRoot.assignmentCount, CHANNEL_ASSIGNMENT_LIMIT_MAX);
+  assert.equal(stoppedRoot.state, "paused", "The lead passed the fixed maximum without the person.");
+  assert.equal(stoppedRoot.error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
   await runCauseEffect(
     service.command(
       {
@@ -884,15 +928,7 @@ try {
     ),
   );
   assert.equal(storedRoot().assignmentCount, 0);
-  for (let attempt = 0; attempt < raised; attempt++) {
-    assert.equal(await handOff(attempt), true, `Handoff ${attempt + 1} of ${raised} was refused.`);
-    report.guard.acceptedAfterRaise += 1;
-  }
-  report.guard.refusedAfterRaise = !(await handOff(raised));
-  report.guard.countAfterRaise = storedRoot().assignmentCount;
-  assert.ok(report.guard.refusedAfterRaise, "The handoff after the raised limit was accepted.");
-  assert.equal(report.guard.countAfterRaise, raised);
-  assert.equal(storedRoot().error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+  close(guarded.channelId);
 
   const FAILURE = "The agent could not reach its provider.";
   const taskById = (channelId: string, id: string) => {
@@ -983,6 +1019,247 @@ try {
     return { channelId, rootId: root.id, turnId, originalId: original.taskId };
   };
 
+  const startPart = async (channelId: string, taskId: string, owner: AgentSummary) => {
+    const partTurn = randomUUID();
+    const assignment = await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.taskId === taskId && isActiveAssignment(item)),
+      `the turn of ${owner.name}`,
+    );
+    const part = taskById(channelId, taskId);
+    service.store.update(service.store.get(channelId), {
+      tasks: [{ ...part, state: "running" }],
+      assignments: [
+        {
+          ...assignment,
+          state: "running",
+          turnId: partTurn,
+          taskRevision: part.revision,
+          awaitedTaskIds: [...part.dependencies],
+        },
+      ],
+    });
+    return partTurn;
+  };
+  const failTurn = async (channelId: string, turnId: string, agentId: string) => {
+    const { threadId } = service.store.context(channelId, agentId);
+    service.event({ type: "turn-completed", agentId, threadId, turnId, status: "failed" });
+    await untilDefined(
+      () => service.store.assignments(channelId).find((item) => item.turnId === turnId && !isActiveAssignment(item)),
+      "the turn to fail",
+    );
+  };
+  const nextTurnText = async (channelId: string, taskId: string) => {
+    const assignment = await untilDefined(
+      () =>
+        service.store
+          .assignments(channelId)
+          .find((item) => item.taskId === taskId && isActiveAssignment(item) && item.deliveryId),
+      "the next turn",
+    );
+    const delivery = mailbox.getDelivery(assignment.deliveryId ?? "");
+    assert.ok(delivery);
+    return (await runCauseEffect(service.prepare(delivery)))?.text ?? "";
+  };
+  const twoParts = async (name: string) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const notes = await give(channelId, turnId, writer, "Write the launch notes.");
+    const check = await give(channelId, turnId, reviewer, "Check the launch notes.", { dependencies: [notes.taskId] });
+    assert.ok(notes.accepted && check.accepted);
+    await endTurn(channelId, turnId, lead.id);
+    assert.equal(taskById(channelId, root.id).state, "waiting");
+    return { channelId, rootId: root.id, notesId: notes.taskId, checkId: check.taskId };
+  };
+
+  const activeWork = service.store.allAssignmentsInStates(["queued", "starting", "running"]);
+  for (const channelId of new Set(activeWork.map((item) => item.channelId))) close(channelId);
+  const broken = await twoParts("A failed part wakes the lead");
+  await failTurn(broken.channelId, await startPart(broken.channelId, broken.notesId, writer), writer.id);
+  const stoppedText = await nextTurnText(broken.channelId, broken.rootId);
+  const failedPart = taskById(broken.channelId, broken.notesId);
+  report.handedWork.failedPart = {
+    part: failedPart.state,
+    personIsTold: failedPart.failure !== undefined,
+    lead: taskById(broken.channelId, broken.rootId).state,
+    textNamesPart: stoppedText.includes(broken.notesId),
+  };
+  assert.deepEqual(report.handedWork.failedPart, {
+    part: "failed",
+    personIsTold: false,
+    lead: "queued",
+    textNamesPart: true,
+  });
+  assert.match(stoppedText, /You are responsible for them/u);
+  const askedOnPhone = (channelId: string) => {
+    const { tasks } = service.store.page(channelId);
+    return [channelStoppedRuns(tasks), channelTasksNeedingAction(tasks, true)].map((list) =>
+      list.map((task) => task.id),
+    );
+  };
+  assert.deepEqual(askedOnPhone(broken.channelId), [[], []], "The phone asks about a part that the lead handles.");
+  const decideTurn = await startLead(broken.channelId, broken.rootId);
+  const again = await give(broken.channelId, decideTurn, writer, "Write the launch notes.", {
+    replacesTaskIds: [broken.notesId],
+  });
+  assert.equal(again.accepted, true, "The lead could not give the part to the same member again.");
+  await endTurn(broken.channelId, decideTurn, lead.id);
+  assert.equal(taskById(broken.channelId, broken.rootId).state, "waiting");
+  await finishPart(broken.channelId, again.taskId, writer);
+  await finishPart(broken.channelId, broken.checkId, reviewer);
+  const completeTurn = await startLead(broken.channelId, broken.rootId);
+  await endTurn(broken.channelId, completeTurn, lead.id);
+  assert.equal(taskById(broken.channelId, broken.rootId).state, "completed");
+  assert.equal(taskById(broken.channelId, broken.notesId).state, "cancelled");
+  close(broken.channelId);
+
+  const without = await twoParts("The lead finishes without the failed part");
+  await failTurn(without.channelId, await startPart(without.channelId, without.notesId, writer), writer.id);
+  const withoutTurn = await startLead(without.channelId, without.rootId);
+  await endTurn(without.channelId, withoutTurn, lead.id);
+  report.handedWork.finishedWithout = [without.rootId, without.notesId, without.checkId].map(
+    (id) => taskById(without.channelId, id).state,
+  );
+  assert.deepEqual(report.handedWork.finishedWithout, ["completed", "cancelled", "cancelled"]);
+  close(without.channelId);
+
+  const byPerson = await twoParts("A person stops a part");
+  await startPart(byPerson.channelId, byPerson.notesId, writer);
+  await runCauseEffect(
+    service.command(
+      {
+        type: "stop",
+        operationId: randomUUID(),
+        channelId: byPerson.channelId,
+        taskId: byPerson.notesId,
+        recipientAgentId: null,
+      },
+      PERSON,
+    ),
+  );
+  await runCauseEffect(service.wake());
+  report.handedWork.stoppedByPerson = [byPerson.rootId, byPerson.notesId].map(
+    (id) => taskById(byPerson.channelId, id).state,
+  );
+  assert.equal(taskById(byPerson.channelId, byPerson.rootId).state, "waiting", "The lead undid the stop of a person.");
+  close(byPerson.channelId);
+
+  const awaited = await twoParts("Another request waits for an abandoned part");
+  const otherRootId = randomUUID();
+  const dependentId = randomUUID();
+  const awaitedRoot = taskById(awaited.channelId, awaited.rootId);
+  const awaitedPart = taskById(awaited.channelId, awaited.notesId);
+  await startPart(awaited.channelId, awaited.notesId, writer);
+  service.store.update(service.store.get(awaited.channelId), {
+    tasks: [
+      { ...awaitedRoot, id: otherRootId, rootTaskId: otherRootId, state: "waiting", dependencies: [dependentId] },
+      {
+        ...awaitedPart,
+        id: dependentId,
+        rootTaskId: otherRootId,
+        parentTaskId: otherRootId,
+        ownerAgentId: reviewer.id,
+        state: "queued",
+        dependencies: [awaited.notesId],
+      },
+    ],
+  });
+  const awaitedTurn = service.store
+    .assignments(awaited.channelId)
+    .find((item) => item.taskId === awaited.notesId && isActiveAssignment(item))?.turnId;
+  await failTurn(awaited.channelId, awaitedTurn ?? "", writer.id);
+  const abandonTurn = await startLead(awaited.channelId, awaited.rootId);
+  await endTurn(awaited.channelId, abandonTurn, lead.id);
+  const waitingPart = taskById(awaited.channelId, dependentId);
+  report.handedWork.dependentOfAbandoned = {
+    abandoned: taskById(awaited.channelId, awaited.notesId).state,
+    dependent: waitingPart.state,
+    dependencies: waitingPart.dependencies.length,
+    personIsTold: waitingPart.failure !== undefined,
+    owner: taskById(awaited.channelId, otherRootId).state,
+  };
+  assert.deepEqual(report.handedWork.dependentOfAbandoned, {
+    abandoned: "cancelled",
+    dependent: "failed",
+    dependencies: 0,
+    personIsTold: false,
+    owner: "queued",
+  });
+  close(awaited.channelId);
+
+  const held = await twoParts("A part that a person stopped holds the lead");
+  patchTask(held.channelId, held.checkId, { dependencies: [], state: "paused", error: "Stopped by a person." });
+  await failTurn(held.channelId, await startPart(held.channelId, held.notesId, writer), writer.id);
+  report.handedWork.heldLead = {
+    lead: taskById(held.channelId, held.rootId).state,
+    personIsTold: taskById(held.channelId, held.notesId).failure !== undefined,
+  };
+  assert.deepEqual(report.handedWork.heldLead, { lead: "waiting", personIsTold: true });
+  const heldPartId = randomUUID();
+  service.store.update(service.store.get(held.channelId), {
+    tasks: [
+      { ...taskById(held.channelId, held.notesId), id: heldPartId, parentTaskId: held.notesId },
+      { ...taskById(held.channelId, held.rootId), state: "running" },
+    ],
+  });
+  assert.ok(
+    !askedOnPhone(held.channelId)
+      .flat()
+      .some((id) => id === heldPartId || id === held.notesId),
+    "The phone asks about a nested part that the lead handles.",
+  );
+  close(held.channelId);
+
+  const old = await twoParts("Work that stopped before this version");
+  patchTask(old.channelId, old.notesId, { state: "failed", error: FAILURE });
+  await runCauseEffect(service.wake());
+  await runCauseEffect(service.recover());
+  report.handedWork.oldStop = taskById(old.channelId, old.rootId).state;
+  assert.equal(report.handedWork.oldStop, "waiting", "An update started old stopped work.");
+  assert.deepEqual(askedOnPhone(old.channelId), [[old.notesId], [old.notesId]], "The phone hides old stopped work.");
+  close(old.channelId);
+
+  const asking = await twoParts("A question goes to the lead");
+  const questions = () =>
+    service.store.tasks(asking.channelId).filter((task) => task.requestMessageId.startsWith("channel-reply-question-"));
+  const askTurn = await startPart(asking.channelId, asking.notesId, writer);
+  const owners = [service.questionOwner(writer.id, askTurn), service.questionOwner(writer.id, randomUUID())];
+  assert.deepEqual(owners, [lead.name, null], "Only the turn of handed work has an owner for its questions.");
+  const askNote = service.askOwner(writer.id, askTurn, "Which date is correct?");
+  assert.match(askNote ?? "", /went to Chief of Staff/u);
+  await endTurn(asking.channelId, askTurn, writer.id);
+  const [question] = questions();
+  assert.ok(question);
+  assert.equal(taskById(asking.channelId, asking.notesId).state, "waiting", "The part did not wait for its answer.");
+  const questionText = await nextTurnText(asking.channelId, question.id);
+  assert.ok(questionText.includes("Which date is correct?"));
+  const answerTurn = await startPart(asking.channelId, question.id, lead);
+  assert.equal(service.questionOwner(lead.id, answerTurn), null, "The lead cannot ask the person.");
+  const answerNote = service.askOwner(lead.id, answerTurn, "Which date do you want?");
+  service.store.update(service.store.get(asking.channelId), {
+    messages: [agentMessage(asking.channelId, question.id, lead, "Use 14 January.")],
+  });
+  await endTurn(asking.channelId, answerTurn, lead.id);
+  const answeredText = await nextTurnText(asking.channelId, asking.notesId);
+  report.handedWork.question = {
+    owner: question.ownerAgentId,
+    leadAsksPerson: answerNote === null,
+    answerReturned: answeredText.includes("Use 14 January."),
+    handoffs: taskById(asking.channelId, asking.rootId).assignmentCount,
+  };
+  assert.deepEqual(report.handedWork.question, {
+    owner: lead.id,
+    leadAsksPerson: true,
+    answerReturned: true,
+    handoffs: 2,
+  });
+  const moreTurn = await startPart(asking.channelId, asking.notesId, writer);
+  assert.match(service.askOwner(writer.id, moreTurn, "Which one? ".repeat(200)) ?? "", /shorter form/u);
+  assert.equal(questions().length, 1, "A question that was too long went out.");
+  for (const text of ["Second?", "Third?"]) assert.match(service.askOwner(writer.id, moreTurn, text) ?? "", /went to/u);
+  assert.match(service.askOwner(writer.id, moreTurn, "Fourth?") ?? "", /decide with what you have/u);
+  assert.equal(questions().length, 3, "An agent asked its lead without a limit.");
+  close(asking.channelId);
+
   const swapped = await withFailedPart("Replacement, then the limit");
   const siblingId = randomUUID();
   service.store.update(service.store.get(swapped.channelId), {
@@ -1019,7 +1296,7 @@ try {
   assert.equal(taskById(swapped.channelId, swapped.originalId).state, "cancelled");
   assert.deepEqual(taskById(swapped.channelId, swapped.rootId).dependencies, [replacement.taskId, siblingId]);
   assert.deepEqual(taskById(swapped.channelId, siblingId).dependencies, [replacement.taskId]);
-  patchTask(swapped.channelId, swapped.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  patchTask(swapped.channelId, swapped.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT_MAX });
   assert.equal((await give(swapped.channelId, swapped.turnId, writer, "One more part.")).accepted, false);
   note("replacedAtLimit", swapped.channelId);
   assert.equal(taskById(swapped.channelId, replacement.taskId).error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
@@ -1060,7 +1337,7 @@ try {
     true,
     "OpenBot asked for the same failed subtask two times in one turn.",
   );
-  patchTask(unrelated.channelId, unrelated.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  patchTask(unrelated.channelId, unrelated.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT_MAX });
   assert.equal((await give(unrelated.channelId, unrelated.turnId, writer, "One more part.")).accepted, false);
   note("unrelatedAtLimit", unrelated.channelId);
   const untouched = taskById(unrelated.channelId, unrelated.originalId);
@@ -1084,7 +1361,7 @@ try {
   const followUpTurn = await startLead(followedUp.channelId, followedUp.rootId);
   const third = await give(followedUp.channelId, followUpTurn, reviewer, "Write the launch notes instead.");
   assert.equal(third.accepted, true);
-  patchTask(followedUp.channelId, followedUp.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  patchTask(followedUp.channelId, followedUp.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT_MAX });
   assert.equal((await give(followedUp.channelId, followUpTurn, writer, "One more part.")).accepted, false);
   await resumeTask(followedUp.channelId, followedUp.rootId);
   note("followUpAfterContinue", followedUp.channelId);
@@ -1185,10 +1462,16 @@ try {
   patchTask(restarted.channelId, restarted.originalId, { state: "failed", error: FAILURE });
   assert.deepEqual(
     shownAsStopped(restarted.channelId),
-    [[restarted.originalId], [restarted.originalId], [restarted.originalId]],
-    "A part that a person restarted is hidden after it fails.",
+    [[restarted.originalId], [], []],
+    "The phone asks the person about a failed part that the open lead handles.",
   );
   await command(restarted.channelId, restarted.rootId, "stop");
+  const afterStop = shownAsStopped(restarted.channelId);
+  assert.deepEqual(afterStop[1], [restarted.rootId], "The phone does not show the run that the person stopped.");
+  assert.ok(
+    afterStop[2]?.includes(restarted.originalId),
+    "A part that a person restarted is hidden after it fails and the lead stops.",
+  );
   await command(restarted.channelId, restarted.rootId, "resume");
   note("restartedAfterContinue", restarted.channelId);
   assert.equal(

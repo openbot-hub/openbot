@@ -424,6 +424,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Bu sunucu oturum açmanızı istiyor. Tarayıcınızda devam etmek için Oturum aç'ı seçin.",
   "error.backend.mcpSignInOnHost": "Bu sunucu oturum açılmasını istiyor. Ana makinedeki OpenBot'ta oturum açın.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot bu sunucudaki oturumu şu anda yenileyemedi, çünkü sunucunun oturum açma hizmeti hata verdi. Oturumun hâlâ açık. Birkaç dakika sonra yeniden dene.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot bu sunucudaki oturumu şu anda yenileyemedi, çünkü sunucunun oturum açma hizmeti yanıt vermedi. Oturumun hâlâ açık. Birkaç dakika sonra yeniden dene.",
   "error.backend.mcpSignInNeedsHttps":

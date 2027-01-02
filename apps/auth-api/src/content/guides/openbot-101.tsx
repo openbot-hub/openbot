@@ -160,10 +160,11 @@ export function OpenBot101() {
         assignment to start work.
       </p>
       <p>
-        You can stop a task. Stopped tasks show in one list above the message box, where you can continue a task,
-        reassign it to another agent or select <strong>Cancel task</strong>. <strong>Delete channel</strong> moves a
-        channel to <strong>Deleted channels</strong>, where you can preview it or choose{" "}
-        <strong>Restore channel</strong>.
+        When agents give tasks to each other, the channel shows the tasks in one card. The agent that gives out a task
+        answers the questions about it. You can stop a task. A stopped task shows in the same card, where you can
+        continue it, reassign it to another agent or select <strong>Cancel task</strong>.{" "}
+        <strong>Delete channel</strong> moves a channel to <strong>Deleted channels</strong>, where you can preview it
+        or choose <strong>Restore channel</strong>.
       </p>
       <ArticleImage
         src={aChannel}
