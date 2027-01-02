@@ -210,7 +210,7 @@ import {
 import { claudeUpdateText, LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
-import { homeSkillRoot, skillFolderNames } from "./home-skills";
+import { skillFolderNames } from "./home-skills";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { rememberedServerKey } from "./mcp-http-lists";
 import { MCP_STDIO_PROBE_TIMEOUT_MS, mcpServerAnswer } from "./mcp-probe";
@@ -350,15 +350,10 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   const sharedApiHost = customClaudeApiHost(
     projectSettings.map(settingsBaseUrl).filter(isString).at(-1) ?? processEnvironment.ANTHROPIC_BASE_URL,
   );
-  const pluginSkillDirectories = sources.includes("user")
-    ? (yield* claudeEnabledPluginPaths(configDirectory, userSettings)).map((path) => join(path, "skills"))
-    : [];
   const skillDirectories = [
     ...new Set([
       ...(sources.includes("user") ? [join(configDirectory, "skills")] : []),
-      ...(sources.includes("project") ? [join(cwd, ".claude", "skills")] : []),
-      ...extraSkillDirectories,
-      ...pluginSkillDirectories,
+      ...(sources.includes("project") ? [join(cwd, ".claude", "skills"), ...extraSkillDirectories] : []),
     ]),
   ];
   const ownSkills = new Set((yield* Effect.forEach(skillDirectories, skillFolderNames)).flatMap((names) => [...names]));
@@ -1308,10 +1303,8 @@ function claudeUserPluginPath(record: unknown): string | null {
   return record.scope === undefined || record.scope === "user" ? record.installPath : null;
 }
 
-const claudeEnabledPluginPaths = Effect.fn("claudeEnabledPluginPaths")(function* (
-  directory: string,
-  settings: DynamicRecord,
-) {
+const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
+  const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
   const enabled = isDynamicRecord(settings.enabledPlugins)
     ? Object.entries(settings.enabledPlugins).flatMap(([id, on]) => (on === true ? [id] : []))
     : [];
@@ -1326,18 +1319,12 @@ const claudeEnabledPluginPaths = Effect.fn("claudeEnabledPluginPaths")(function*
   const present = yield* Effect.forEach(paths, (path) =>
     Effect.tryPromise(() => stat(path)).pipe(Effect.option, Effect.map(Option.isSome)),
   );
-  return paths.filter((_, index) => present[index]);
-});
-
-const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
-  const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
-  const paths = yield* claudeEnabledPluginPaths(directory, settings);
   const setup: ClaudeHomeSetup = {
     hooks:
       settings.disableAllHooks !== true && isDynamicRecord(settings.hooks) && Object.keys(settings.hooks).length > 0
         ? settings.hooks
         : null,
-    plugins: paths.map((path) => ({ type: "local", path })),
+    plugins: paths.filter((_, index) => present[index]).map((path) => ({ type: "local", path })),
   };
   return setup;
 });
@@ -3443,17 +3430,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           cliEnvironment,
           config.excludedInstructionFiles,
           usesLocalMcpRelay,
-          [
-            ...(!sideloadFlagsRefused && skillPlugin ? [join(config.cwd, ".claude", "skills")] : []),
-            ...(!sideloadFlagsRefused && homeSkillPlugin ? [homeSkillRoot()] : []),
-            ...(!sideloadFlagsRefused && userSkillPlugin && externalUserSetupDirectory
-              ? [join(externalUserSetupDirectory, "skills")]
-              : []),
-            ...(settingSources.includes("project")
-              ? config.additionalDirectories.map((directory) => join(directory, ".claude", "skills"))
-              : []),
-            ...(!sideloadFlagsRefused ? (homeSetup?.plugins ?? []).map((plugin) => join(plugin.path, "skills")) : []),
-          ],
+          config.additionalDirectories.map((directory) => join(directory, ".claude", "skills")),
         );
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {

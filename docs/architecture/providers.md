@@ -123,9 +123,9 @@ Claude Code adds its own system prompt, tools, and skill listing to each Claude 
 `claude-client.ts` turns off the bundled skills that cannot work in an OpenBot agent, lists the
 bundled coding skills by name only, and turns off Remote Control, commit attribution, and the tools and
 agent types made for a Claude Code host (`CLAUDE_HOST_TOOLS`). These flag settings come before the
-user, project and local settings, so the client leaves out a skill override for any user, workspace,
-added-folder, `~/.agents/skills`, or enabled-plugin skill of the same name, and each key that a settings
-file that the query loads sets. Git instructions and the built-in
+user, project and local settings, so the client leaves out a skill override for any user, project,
+or added-folder skill of the same name, and each key that a settings file that the query loads sets.
+Git instructions and the built-in
 `general-purpose`, `Explore`, `Plan` and `web-fetch` agents stay. `bun run bench:claude-prompt-settings`
 runs real Haiku turns and reports the prompt tokens, tools, and skills of each settings variant in
 `.openbot-build/claude-prompt-settings-bench/report.json`. `bun run smoke:claude-agent` runs one agent

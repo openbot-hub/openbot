@@ -6,4 +6,4 @@
 ### Fixed
 
 - Load skills from `~/.claude/skills` on added Claude accounts and local servers when "Use my Claude Code setup" is on.
-- Stop OpenBot's Claude skill overrides from disabling a user, workspace-only, added-folder, `~/.agents/skills`, or enabled-plugin skill of the same name (such as `design`).
+- Stop OpenBot's Claude skill overrides from disabling a project skill of the same name (such as `design`) in an added project folder.

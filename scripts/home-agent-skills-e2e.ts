@@ -367,8 +367,8 @@ try {
   );
   assert.equal(
     workspaceOnlyOverrides.design,
-    undefined,
-    "skillOverrides leaves out design when a workspace-only agent defines .claude/skills/design.",
+    "off",
+    "skillOverrides keeps bundled design off when workspace-only loads skills under the openbot: plugin prefix.",
   );
 
   await writeSkill(join(homeSkills, "design"), "design", "Home design skill.");
@@ -376,8 +376,8 @@ try {
   await rm(join(homeSkills, "design"), { recursive: true });
   assert.equal(
     homeSkillOverrides.design,
-    undefined,
-    "skillOverrides leaves out design when ~/.agents/skills defines design.",
+    "off",
+    "skillOverrides keeps bundled design off when ~/.agents/skills loads under the agents: plugin prefix.",
   );
 
   await writeSkill(join(personalPlugin, "skills", "design"), "design", "Plugin design skill.");
@@ -385,14 +385,14 @@ try {
   await rm(join(personalPlugin, "skills", "design"), { recursive: true });
   assert.equal(
     pluginSkillOverrides.design,
-    undefined,
-    "skillOverrides leaves out design when an enabled Claude plugin defines skills/design.",
+    "off",
+    "skillOverrides keeps bundled design off when an enabled plugin loads under its plugin prefix.",
   );
   report.checks.overridePreservation = {
     addedFolder: addedFolderOverrides.design === undefined,
-    workspaceOnly: workspaceOnlyOverrides.design === undefined,
-    homeSkill: homeSkillOverrides.design === undefined,
-    pluginSkill: pluginSkillOverrides.design === undefined,
+    workspaceOnly: workspaceOnlyOverrides.design === "off",
+    homeSkill: homeSkillOverrides.design === "off",
+    pluginSkill: pluginSkillOverrides.design === "off",
   };
 
   const cli = spawnSync("claude", ["--version"], { encoding: "utf8", env: { ...process.env, HOME: realHome } });
