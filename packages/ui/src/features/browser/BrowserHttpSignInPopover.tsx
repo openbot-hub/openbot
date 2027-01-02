@@ -15,6 +15,7 @@ export interface BrowserHttpSignInPopoverProps {
 
 function focusIsFree(): boolean {
   const active = document.activeElement;
+  if (active?.matches(".browser-live-view-input")) return true;
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return false;
   return !(active instanceof HTMLElement && active.isContentEditable);
 }

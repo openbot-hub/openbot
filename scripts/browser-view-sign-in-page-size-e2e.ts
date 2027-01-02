@@ -65,6 +65,7 @@ interface Report {
     missingContextFramesAcked: number;
     decodeFailureAcks: number[];
     decodeFailureClick: { x: number; y: number };
+    composedKeys: string[];
     supersededAcks: number[];
     restartedStreamAcks: number[];
     unmountAcksAfterTeardown: number;
@@ -739,6 +740,8 @@ async function runLiveViewRecoveryTests(): Promise<NonNullable<Report["liveViewR
   setGlobal("HTMLElement", dom.window.HTMLElement);
   setGlobal("HTMLCanvasElement", dom.window.HTMLCanvasElement);
   setGlobal("MouseEvent", dom.window.MouseEvent);
+  setGlobal("KeyboardEvent", dom.window.KeyboardEvent);
+  setGlobal("CompositionEvent", dom.window.CompositionEvent);
   setGlobal("WheelEvent", dom.window.WheelEvent);
   setGlobal("Event", dom.window.Event);
   setGlobal("CustomEvent", dom.window.CustomEvent);
@@ -812,6 +815,39 @@ async function runLiveViewRecoveryTests(): Promise<NonNullable<Report["liveViewR
       decodeFailureAcks = [...decodeFailureSession.acks];
     } finally {
       await decodeFailureSession.close();
+    }
+
+    const compositionSession = await openEndToEndLiveView(harness, dom, {
+      getContext: () => ({ drawImage: () => undefined }),
+      createImageBitmap: async () => ({ width: 1000, height: 500, close: () => undefined }),
+    });
+    let composedKeys: string[] = [];
+    try {
+      compositionSession.emitFrame(makeFrame(1, 1000, 500));
+      await waitUntil("composition frame acked", () => compositionSession.acks.includes(1));
+      const field = compositionSession.container.querySelector("textarea");
+      assert.ok(field !== null, "The live view must have a text field, so that an input method can start.");
+      const press = (key: string, code: string, keyCode: number) =>
+        field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, code, keyCode }));
+      const release = (key: string, code: string) =>
+        field.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key, code }));
+      assert.equal(press("Process", "KeyN", 229), true, "The input method must get its own keys.");
+      field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      release("n", "KeyN");
+      field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "你好" }));
+      assert.equal(press("a", "KeyA", 65), false, "The live view must send a normal key itself.");
+      release("a", "KeyA");
+      const sentKeys = () =>
+        compositionSession.dispatched.flatMap((item) => (item.type === "key" ? [`${item.action}:${item.key}`] : []));
+      await waitUntil("composed text and the next key", () => sentKeys().includes("up:a"));
+      composedKeys = sentKeys();
+      assert.deepEqual(composedKeys, [
+        ...["down:你", "char:你", "up:你"],
+        ...["down:好", "char:好", "up:好"],
+        ...["down:a", "char:a", "up:a"],
+      ]);
+    } finally {
+      await compositionSession.close();
     }
 
     const firstDecodeGate = Deferred.makeUnsafe<FakeBitmap>();
@@ -947,6 +983,7 @@ async function runLiveViewRecoveryTests(): Promise<NonNullable<Report["liveViewR
       missingContextFramesAcked: missingContextCount,
       decodeFailureAcks,
       decodeFailureClick,
+      composedKeys,
       supersededAcks,
       restartedStreamAcks,
       unmountAcksAfterTeardown,

@@ -159,6 +159,29 @@
   object-fit: contain;
 }
 
+.browser-live-view:has([data-focus-ring]:focus) canvas {
+  outline: auto;
+}
+
+.browser-live-view-input {
+  position: absolute;
+  width: auto;
+  max-width: 50%;
+  min-height: 0;
+  max-height: 50%;
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  overflow: hidden;
+  background: var(--openbot-bg-surface-raised);
+  field-sizing: content;
+  opacity: 0;
+  pointer-events: none;
+  resize: none;
+}
+
+.browser-live-view-input[data-composing] {
+  opacity: 1;
+}
+
 .browser-live-view-dialog-scrim {
   position: absolute;
   display: flex;

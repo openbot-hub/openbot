@@ -874,13 +874,14 @@ function attachAppInput(
       void window.webContents.executeJavaScript(
         `(() => {
           const active = document.activeElement;
-          if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
-            active.select();
-            return;
-          }
-          if (active instanceof HTMLCanvasElement) {
+          if (active instanceof HTMLCanvasElement || active?.matches(".browser-live-view-input")) {
+            if (active.matches("[data-composing]")) return;
             const key = { key: "a", code: "KeyA", ctrlKey: ${input.control}, metaKey: ${input.meta}, bubbles: true };
             active.dispatchEvent(new KeyboardEvent("keydown", key));
+            return;
+          }
+          if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+            active.select();
             return;
           }
           if (!(active instanceof HTMLElement) || !active.isContentEditable) return;

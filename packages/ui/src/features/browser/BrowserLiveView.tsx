@@ -7,7 +7,7 @@ import {
   type BrowserLiveViewFileChooser,
   type BrowserLiveViewInput,
 } from "@openbot/contracts/ipc";
-import { AlertDialog, Button, ErrorReference, Globe2, toast } from "@openbot/ui";
+import { AlertDialog, Button, ErrorReference, Globe2, Textarea, toast } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, Show } from "solid-js";
@@ -65,6 +65,13 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     reference: null,
   });
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
+  const [field, setField] = createSignal<HTMLTextAreaElement>();
+  const [composing, setComposing] = createSignal(false);
+  const [focusRing, setFocusRing] = createSignal(false);
+  const [pressedAt, setPressedAt] = createSignal({ x: 0.5, y: 0.5 });
+  let composition: "none" | "active" | "dropped" = "none";
+  let focusing = false;
+  const sentKeys = new Set<string>();
   const [liveTabId, setLiveTabId] = createSignal<string>();
   const [frame, setFrame] = createSignal<{ sequence: number; width: number; height: number }>();
   const [dialog, setDialog] = createSignal<BrowserLiveViewDialog | null>(null);
@@ -285,6 +292,56 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     return { x, y, sequence: size.sequence };
   };
 
+  const focusField = () => {
+    focusing = true;
+    field()?.focus({ preventScroll: true });
+    focusing = false;
+  };
+
+  const dropComposition = () => {
+    if (composition !== "active") return;
+    composition = "dropped";
+    field()?.blur();
+  };
+
+  const typeText = (text: string) => {
+    if (text) props.onPersonPress?.();
+    for (const character of text) {
+      const typed = character === "\n" ? { key: "Enter", code: "Enter" } : { key: character, code: "" };
+      send({ type: "key", action: "down", ...typed });
+      if (character !== "\n") send({ type: "key", action: "char", ...typed, text: character });
+      send({ type: "key", action: "up", ...typed });
+    }
+  };
+
+  const endComposition = (event: CompositionEvent & { currentTarget: HTMLTextAreaElement }) => {
+    if (composition === "active") typeText(event.data);
+    composition = "none";
+    setComposing(false);
+    event.currentTarget.value = "";
+  };
+
+  const typeInput = (event: InputEvent & { currentTarget: HTMLTextAreaElement }) => {
+    if (event.isComposing || composition !== "none") return;
+    if (event.inputType === "insertLineBreak") typeText("\n");
+    else if (event.inputType === "insertText" && event.data) typeText(event.data);
+    event.currentTarget.value = "";
+  };
+
+  const press = (event: MouseEvent) => {
+    event.preventDefault();
+    if (composition === "active") field()?.blur();
+    const bounds = canvas()?.getBoundingClientRect();
+    if (bounds && bounds.width > 0 && bounds.height > 0) {
+      setPressedAt({
+        x: (event.clientX - bounds.left) / bounds.width,
+        y: (event.clientY - bounds.top) / bounds.height,
+      });
+    }
+    focusField();
+    pointer(event, "down");
+  };
+
   const pointer = (event: MouseEvent, action: "move" | "down" | "up") => {
     const at = point(event);
     if (!at) return;
@@ -327,6 +384,14 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   };
 
   const key = (event: KeyboardEvent, action: "down" | "up") => {
+    if (action === "up" && !sentKeys.delete(event.code)) return;
+    if (action === "down") {
+      if (event.isComposing || event.keyCode === 229) {
+        if (!MODIFIER_KEYS.has(event.key)) props.onPersonPress?.();
+        return;
+      }
+      sentKeys.add(event.code);
+    }
     const letter = clipboardLetter(event);
     if (letter !== "v" || !props.clipboard) event.preventDefault();
     send({ type: "key", action, key: event.key, code: event.code, modifiers: modifiers(event) });
@@ -364,17 +429,22 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   createEffect(
     () =>
       props.focus === true && state.live && liveTabId() === props.tabId
-        ? { element: canvas(), onFocused: props.onFocused }
+        ? { element: field(), onFocused: props.onFocused }
         : undefined,
     (request) => {
       if (!request?.element) return;
-      request.element.focus({ preventScroll: true });
+      focusField();
       request.onFocused?.();
     },
   );
 
   createEffect(
-    () => canvas(),
+    () => props.tabId,
+    () => dropComposition,
+  );
+
+  createEffect(
+    () => field(),
     (element) => {
       if (!element) return;
       const document = element.ownerDocument;
@@ -395,15 +465,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     <div class="browser-live-view">
       <canvas
         ref={setCanvas}
-        tabindex="0"
         role="img"
         aria-label={t("browser.liveView.label")}
         hidden={!state.live}
         onMouseMove={(event) => pointer(event, "move")}
-        onMouseDown={(event) => {
-          canvas()?.focus();
-          pointer(event, "down");
-        }}
+        onMouseDown={press}
         onMouseUp={(event) => pointer(event, "up")}
         onContextMenu={(event) => event.preventDefault()}
         onWheel={(event) => {
@@ -420,8 +486,31 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
             modifiers: modifiers(event),
           });
         }}
+      />
+      <Textarea
+        ref={setField}
+        data-cuelume-type={undefined}
+        class="browser-live-view-input"
+        rows={1}
+        aria-label={t("browser.liveView.label")}
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck={false}
+        hidden={!state.live}
+        data-draft-saved=""
+        data-composing={composing() ? "" : undefined}
+        data-focus-ring={focusRing() ? "" : undefined}
+        style={composingPlace(pressedAt())}
         onKeyDown={(event) => key(event, "down")}
         onKeyUp={(event) => key(event, "up")}
+        onInput={typeInput}
+        onCompositionStart={() => {
+          composition = "active";
+          setComposing(true);
+        }}
+        onCompositionEnd={endComposition}
+        onFocus={(event) => setFocusRing(!focusing && (focusRing() || event.relatedTarget !== null))}
         onBlur={() => props.onPersonLeave?.()}
       />
       <Show when={!state.live}>
@@ -452,7 +541,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault();
-                  canvas()?.focus({ preventScroll: true });
+                  focusField();
                 }}
                 onInteractOutside={(event) => event.preventDefault()}
                 onEscapeKeyDown={ignoreEscapeOutsideView}
@@ -497,7 +586,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
             onFiles={(files) => answerFiles(chooser.id, files)}
             onCancel={() => cancelFiles(chooser.id)}
             onEscapeKeyDown={ignoreEscapeOutsideView}
-            onRestoreFocus={() => canvas()?.focus({ preventScroll: true })}
+            onRestoreFocus={() => focusField()}
           />
         )}
       </Show>
@@ -540,6 +629,13 @@ function writeClipboard(text: Promise<Blob>): Promise<void> {
   if (typeof ClipboardItem !== "undefined")
     return navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
   return text.then((blob) => blob.text()).then((value) => navigator.clipboard.writeText(value));
+}
+
+function composingPlace(at: { x: number; y: number }): Record<string, string> {
+  return {
+    [at.x < 0.5 ? "left" : "right"]: `${Math.min(at.x, 1 - at.x) * 100}%`,
+    [at.y < 0.5 ? "top" : "bottom"]: `calc(${Math.min(at.y, 1 - at.y) * 100}% + var(--openbot-space-4))`,
+  };
 }
 
 function modifiers(event: MouseEvent | KeyboardEvent): number {
