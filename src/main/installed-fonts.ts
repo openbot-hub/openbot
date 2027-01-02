@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { isAppFontFamily } from "@openbot/contracts/app-appearance";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
+import { DOCKLESS_APPKIT } from "./mac-dockless-script";
 
 const logger = createOpenBotLogger("installed-fonts");
 
@@ -38,7 +39,7 @@ function fontListCommand(platform: NodeJS.Platform): FontCommand {
           "-l",
           "JavaScript",
           "-e",
-          'ObjC.import("AppKit"); ObjC.deepUnwrap($.NSFontManager.sharedFontManager.availableFontFamilies).join("\\n")',
+          `${DOCKLESS_APPKIT}ObjC.deepUnwrap($.NSFontManager.sharedFontManager.availableFontFamilies).join("\\n")`,
         ],
       };
     case "win32":

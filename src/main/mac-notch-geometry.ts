@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
+import { DOCKLESS_APPKIT } from "./mac-dockless-script";
 
 const READ_TIMEOUT_MS = 5_000;
-const NOTCH_SCRIPT = `
-ObjC.import("AppKit");
+const NOTCH_SCRIPT = `${DOCKLESS_APPKIT}
 const screens = $.NSScreen.screens;
 const readings = [];
 for (let index = 0; index < screens.count; index += 1) {
