@@ -186,7 +186,7 @@ export const messages = {
   "server.add.currency.label": "Valyuta",
   "server.add.billing.monthly": "Oylik",
   "server.add.billing.yearly": "Yillik",
-  "server.add.billing.save": "{percent}% tejang",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "Maqsad",
   "server.add.use.personal": "Shaxsiy",
   "server.add.use.work": "Ish",

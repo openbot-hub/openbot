@@ -112,7 +112,7 @@ export const messages = {
   "server.add.currency.label": "통화",
   "server.add.billing.monthly": "월간",
   "server.add.billing.yearly": "연간",
-  "server.add.billing.save": "{percent}% 절약",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "용도",
   "server.add.use.personal": "개인",
   "server.add.use.work": "업무",

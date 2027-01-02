@@ -116,7 +116,7 @@ export const messages = {
   "server.add.currency.label": "Para cinsi",
   "server.add.billing.monthly": "Her ay",
   "server.add.billing.yearly": "Her yıl",
-  "server.add.billing.save": "%{percent} tasarruf",
+  "server.add.billing.save": "−%{percent}",
   "server.add.use.label": "Kullanım",
   "server.add.use.personal": "Kişisel",
   "server.add.use.work": "İş",

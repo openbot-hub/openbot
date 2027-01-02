@@ -119,7 +119,7 @@ export const messages = {
   "server.add.currency.label": "Денежная единица",
   "server.add.billing.monthly": "В месяц",
   "server.add.billing.yearly": "В год",
-  "server.add.billing.save": "Выгода {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "Использование",
   "server.add.use.personal": "Личное",
   "server.add.use.work": "Рабочее",

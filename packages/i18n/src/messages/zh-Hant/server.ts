@@ -112,7 +112,7 @@ export const messages = {
   "server.add.currency.label": "幣種",
   "server.add.billing.monthly": "月付",
   "server.add.billing.yearly": "年付",
-  "server.add.billing.save": "節省 {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "用途",
   "server.add.use.personal": "個人",
   "server.add.use.work": "工作",

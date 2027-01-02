@@ -191,7 +191,7 @@ export const messages = {
   "server.add.currency.label": "Měna",
   "server.add.billing.monthly": "Měsíčně",
   "server.add.billing.yearly": "Ročně",
-  "server.add.billing.save": "Ušetřete {percent} %",
+  "server.add.billing.save": "−{percent} %",
   "server.add.use.label": "Použití",
   "server.add.use.personal": "Osobní",
   "server.add.use.work": "Pracovní",

@@ -178,7 +178,7 @@ export const messages = defineMessages("server", {
   "server.add.currency.label": "Currency",
   "server.add.billing.monthly": "Monthly",
   "server.add.billing.yearly": "Yearly",
-  "server.add.billing.save": "Save {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "Use",
   "server.add.use.personal": "Personal",
   "server.add.use.work": "Work",

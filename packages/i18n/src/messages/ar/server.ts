@@ -119,7 +119,7 @@ export const messages = {
   "server.add.currency.label": "العملة",
   "server.add.billing.monthly": "شهريًا",
   "server.add.billing.yearly": "سنويًا",
-  "server.add.billing.save": "وفّر {percent}%",
+  "server.add.billing.save": "\u200E−{percent}%",
   "server.add.use.label": "الاستخدام",
   "server.add.use.personal": "شخصي",
   "server.add.use.work": "عمل",

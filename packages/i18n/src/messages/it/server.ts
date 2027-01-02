@@ -116,7 +116,7 @@ export const messages = {
   "server.add.currency.label": "Valuta",
   "server.add.billing.monthly": "Al mese",
   "server.add.billing.yearly": "All’anno",
-  "server.add.billing.save": "Risparmi il {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "Uso",
   "server.add.use.personal": "Personale",
   "server.add.use.work": "Lavoro",

@@ -118,7 +118,7 @@ export const messages = {
   "server.add.currency.label": "Valuta",
   "server.add.billing.monthly": "Maandelijks",
   "server.add.billing.yearly": "Jaarlijks",
-  "server.add.billing.save": "Bespaar {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.license.minimum": {
     one: "Er is nu {count} licentie toegewezen, dus je kunt niet minder kiezen.",
     other: "Er zijn nu {count} licenties toegewezen, dus je kunt niet minder kiezen.",

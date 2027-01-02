@@ -107,7 +107,7 @@ export const messages = {
   "server.add.currency.label": "สกุลเงิน",
   "server.add.billing.monthly": "รายเดือน",
   "server.add.billing.yearly": "รายปี",
-  "server.add.billing.save": "ประหยัด {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "การใช้งาน",
   "server.add.use.personal": "ส่วนตัว",
   "server.add.use.work": "งาน",

@@ -178,7 +178,7 @@ export const messages = {
   "server.add.currency.label": "Mata uang",
   "server.add.billing.monthly": "Bulanan",
   "server.add.billing.yearly": "Tahunan",
-  "server.add.billing.save": "Hemat {percent}%",
+  "server.add.billing.save": "−{percent}%",
   "server.add.use.label": "Gunakan",
   "server.add.use.personal": "Pribadi",
   "server.add.use.work": "Kerja",

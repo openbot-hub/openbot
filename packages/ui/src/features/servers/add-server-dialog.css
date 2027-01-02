@@ -159,6 +159,12 @@
   transition: color var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
+.hosted-billing[data-billing] .hosted-billing-control {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-inline: var(--openbot-space-3);
+}
+
 .hosted-billing-control[data-checked] {
   color: var(--openbot-text-primary);
 }

@@ -113,7 +113,7 @@ export const messages = {
   "server.add.currency.label": "מטבע",
   "server.add.billing.monthly": "חודשי",
   "server.add.billing.yearly": "שנתי",
-  "server.add.billing.save": "חיסכון של {percent}%",
+  "server.add.billing.save": "\u200E−{percent}%",
   "server.add.use.label": "שימוש",
   "server.add.use.personal": "אישי",
   "server.add.use.work": "עבודה",
