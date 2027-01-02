@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   activeDashboardPublication,
@@ -11,6 +12,7 @@ import {
   type DashboardPagesSnapshot,
   dashboardPagePublicOutdated,
   isDashboardPagePassword,
+  isDashboardPageRevision,
   type Routine,
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
@@ -32,6 +34,7 @@ import {
 } from "../dashboard-pages-store";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { StoredStateFailure } from "../stored-state-effects";
+import { DashboardPageFileError, readDashboardPageHtmlFile } from "./dashboard-page-files";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 const logger = createOpenBotLogger("dashboard-page-tools");
@@ -62,6 +65,8 @@ export interface DashboardPageToolAccess {
   mayPublish?: () => boolean;
   visible?: (agentId: string) => boolean;
   redact?: (text: string) => string;
+  /** Work root for htmlFile reads. Without it htmlFile is refused. */
+  workspacePath?: string | undefined;
 }
 
 const PAGE_CARD_NEXT =
@@ -100,6 +105,12 @@ export const dashboardPageToolSchema = z.strictObject({
   title: z.string().max(DASHBOARD_PAGE_LIMITS.title).optional(),
   markdown: z.string().max(DASHBOARD_PAGE_LIMITS.markdown).optional(),
   html: z.string().max(DASHBOARD_PAGE_LIMITS.html).optional(),
+  htmlFile: z.string().max(INPUT_LIMITS.path).optional(),
+  htmlSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .optional(),
+  ifRevision: z.string().min(1).max(28).optional(),
   sources: z.array(z.string().max(DASHBOARD_PAGE_LIMITS.source)).max(DASHBOARD_PAGE_LIMITS.sources).optional(),
   routineId: z.string().nullable().optional(),
   icon: z.enum(DASHBOARD_PAGE_ICONS).nullable().optional(),
@@ -110,12 +121,12 @@ export const dashboardPageToolSchema = z.strictObject({
 
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
   "Dashboard reports: list, read (offset for long pages), show (chat card), remove; link via chatLink (publicUrl on request).",
-  `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), routineId; with pageId updates own page (replace for exact edits).`,
+  `write: create with title, icon, markdown|html|htmlFile (in your workspace), <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), routineId; with pageId updates own page (replace for exact edits, ifRevision for a conditional write, htmlSha256 to pin the HTML).`,
   'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). HTML: preview first.',
   "publish/unpublish: direct owner/admin request only; confirm private data; password 8-128ch/null.",
 ].join(" ");
 
-type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;
+export type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;
 
 const SAVE_FAILED = "OpenBot could not save the Dashboard page.";
 const NO_PAGE = "No Dashboard page has this pageId. List the pages first.";
@@ -134,6 +145,57 @@ const PUBLISH_UNAVAILABLE =
 const PUBLISH_NOT_PERMITTED =
   "Only a direct request from a server owner or admin in OpenBot can publish a Dashboard page. Ask them to publish it in the page options.";
 const BAD_PASSWORD = `password needs ${DASHBOARD_PAGE_LIMITS.passwordMin} to ${DASHBOARD_PAGE_LIMITS.passwordMax} characters, or null to remove it.`;
+const HTML_FILE_NEEDS_WORKSPACE = "This OpenBot cannot read htmlFile for this agent.";
+const HTML_FILE_MIXED = "Use htmlFile on its own, without html, markdown or replace.";
+const HTML_FILE_EMPTY = "htmlFile is empty. Write the rendered HTML first.";
+const HTML_FILE_REDACTED = "htmlFile contains the hidden text [redacted]. Write the whole page without hidden text.";
+const HTML_SHA_MISMATCH = "htmlSha256 does not match the HTML.";
+const BAD_IF_REVISION = "ifRevision is not a valid page revision.";
+
+function htmlFileErrorMessage(code: DashboardPageFileError["code"]): string {
+  switch (code) {
+    case "file-missing":
+      return "htmlFile was not found in your workspace.";
+    case "file-outside-workspace":
+      return "htmlFile must be inside your workspace.";
+    case "not-regular-file":
+      return "htmlFile must be a regular file.";
+    case "file-too-large":
+    case "content-too-large":
+      return `htmlFile is too large. A page HTML can have at most ${DASHBOARD_PAGE_LIMITS.html} characters.`;
+    case "invalid-utf8":
+      return "htmlFile is not valid UTF-8.";
+    case "file-unreadable":
+      return "htmlFile could not be read.";
+    case "bad-file-path":
+      return "htmlFile is not a valid path.";
+    case "no-workspace":
+      return HTML_FILE_NEEDS_WORKSPACE;
+  }
+}
+
+type PreparedWrite = { args: DashboardPageToolArguments } | { error: string };
+
+async function prepareWriteArguments(
+  args: DashboardPageToolArguments,
+  workspacePath: string | undefined,
+): Promise<PreparedWrite> {
+  if (args.htmlFile === undefined) return { args };
+  if (args.html !== undefined || args.markdown !== undefined || args.replace !== undefined) {
+    return { error: HTML_FILE_MIXED };
+  }
+  if (workspacePath === undefined) return { error: HTML_FILE_NEEDS_WORKSPACE };
+  try {
+    const html = await readDashboardPageHtmlFile(workspacePath, args.htmlFile);
+    if (html.trim().length === 0) return { error: HTML_FILE_EMPTY };
+    if (html.includes("[redacted]")) return { error: HTML_FILE_REDACTED };
+    const { htmlFile: _htmlFile, ...rest } = args;
+    return { args: { ...rest, html } };
+  } catch (error) {
+    if (error instanceof DashboardPageFileError) return { error: htmlFileErrorMessage(error.code) };
+    throw error;
+  }
+}
 
 function nextRefreshAt(page: DashboardPage, routines: readonly DashboardPageRoutine[]): string | undefined {
   const routine = routines.find((candidate) => candidate.id === page.routineId);
@@ -329,6 +391,7 @@ function writeChange(
   const existing = args.pageId === undefined ? undefined : findPage(snapshot, args.pageId);
   if (args.pageId !== undefined && !existing) return { error: NO_PAGE };
   if (existing && existing.agentId !== agentId) return { error: NOT_YOURS };
+  if (args.ifRevision !== undefined && !isDashboardPageRevision(args.ifRevision)) return { error: BAD_IF_REVISION };
   if (args.markdown !== undefined && args.html !== undefined) return { error: "Give markdown or html, not both." };
   const hiddenPart = hiddenPartWhenShown(args);
   if (hiddenPart) return { error: hiddenPartError(hiddenPart) };
@@ -337,12 +400,17 @@ function writeChange(
   if (replacing && "error" in replacing) return replacing;
   const content = replacing?.content ?? writtenContent(args, existing);
   if (title === undefined || content === undefined) return { error: "A new page needs title and markdown or html." };
+  if (args.htmlSha256 !== undefined) {
+    if (!("html" in content) || createHash("sha256").update(content.html, "utf8").digest("hex") !== args.htmlSha256)
+      return { error: HTML_SHA_MISMATCH };
+  }
   const pageId = existing?.id ?? newPageId();
   return {
     pageId,
     created: !existing,
     change: {
       type: "write",
+      ...(args.ifRevision === undefined ? {} : { ifRevision: args.ifRevision }),
       ...(existing
         ? {
             edit: {
@@ -472,6 +540,7 @@ function readPagePart(
   listed: ReturnType<typeof listedPage>,
   content: string,
   offset: number,
+  revision: string,
   extraNext?: string,
 ): OpenBotToolResponse {
   if (offset > 0 && offset >= content.length)
@@ -480,6 +549,7 @@ function readPagePart(
   const suffix = extraNext ? ` ${extraNext}` : "";
   const result = (part: string, nextOffset: number) => ({
     page: listed,
+    revision,
     offset: start,
     totalLength: content.length,
     part,
@@ -503,9 +573,13 @@ function readPage(
   const page = dashboardPageForSharing(stored);
   const listed = listedPage(page, agentId, routines);
   const content = page.html ?? page.markdown ?? "";
-  if (offset !== undefined) return readPagePart(listed, content, offset);
+  if (offset !== undefined) return readPagePart(listed, content, offset, page.revision);
   const result = {
-    page: { ...listed, ...(page.html === undefined ? { markdown: page.markdown ?? "" } : { html: page.html }) },
+    page: {
+      ...listed,
+      revision: page.revision,
+      ...(page.html === undefined ? { markdown: page.markdown ?? "" } : { html: page.html }),
+    },
     next: CHAT_LINK_NEXT,
   };
   return openBotToolResult(
@@ -538,58 +612,69 @@ export function runDashboardPageTool(
     mayPublish = () => false,
     visible = () => true,
     redact = redactText,
+    workspacePath,
   }: DashboardPageToolAccess = {},
 ): Effect.Effect<OpenBotToolResponse, StoredStateFailure> {
-  const snapshot = withoutDashboardPageAgents(pages.getSnapshot(), visible);
-  if (args.action === "list")
-    return Effect.succeed(
-      openBotToolResult(
+  return Effect.gen(function* () {
+    const snapshot = withoutDashboardPageAgents(pages.getSnapshot(), visible);
+    if (args.action === "list")
+      return openBotToolResult(
         boundedListedPages(
           snapshot.pages.map((page) => listedPage(dashboardPageForSharing(page, false), agentId, routines)),
         ),
+      );
+    if (args.action === "read") return readPage(snapshot, agentId, args, routines);
+    if (args.action === "show") return showPage(snapshot, args.pageId, onSaved);
+    if (args.action === "publish") return yield* publishPage(pages, snapshot, agentId, args, mayPublish, redact);
+    if (args.action === "unpublish") return yield* unpublishPage(pages, snapshot, agentId, args, redact);
+    let plannedArgs = args;
+    if (args.action === "write" && args.htmlFile !== undefined) {
+      const prepared = yield* Effect.tryPromise({
+        try: () => prepareWriteArguments(args, workspacePath),
+        catch: (cause) => new StoredStateFailure({ cause }),
+      });
+      if ("error" in prepared) return openBotToolFailure(prepared.error);
+      plannedArgs = prepared.args;
+    }
+    const planned = plannedChange(plannedArgs, agentId, snapshot, routines, newPageId);
+    if ("error" in planned) return openBotToolFailure(planned.error);
+    return yield* pages.mutate(planned.change).pipe(
+      Effect.map((next) => {
+        if (planned.change.type === "remove") return openBotToolResult({ pageId: planned.pageId, removed: true });
+        const stored = findPage(next, planned.pageId);
+        const page = stored && dashboardPageForSharing(stored, false);
+        const refresh = page ? nextRefreshAt(page, routines) : undefined;
+        const carded = page
+          ? onSaved({ pageId: page.id, title: page.title, action: planned.created ? "created" : "updated" })
+          : false;
+        const publication = page && activeDashboardPublication(page);
+        const outdated = page !== undefined && dashboardPagePublicOutdated(page);
+        const iconMissing = planned.created && page !== undefined && page.icon === undefined;
+        const hasButtons = stored?.markdown?.includes(`](${DASHBOARD_PAGE_ACTION_SCHEME}`) === true;
+        const hint = [
+          carded ? PAGE_CARD_NEXT : "",
+          hasButtons ? PAGE_BUTTONS_NEXT : "",
+          outdated ? PUBLIC_COPY_OLDER : "",
+          iconMissing ? ICON_MISSING : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return openBotToolResult({
+          pageId: planned.pageId,
+          ...(stored ? { revision: stored.revision } : {}),
+          ...(page ? { chatLink: chatLink(page) } : {}),
+          ...(planned.created ? { created: true } : { updated: true }),
+          ...(refresh === undefined ? {} : { nextRefreshAt: refresh }),
+          ...(publication === undefined ? {} : { publicUrl: publication.publicUrl }),
+          ...(outdated ? { publicCopyOutdated: true } : {}),
+          ...(hint === "" ? {} : { next: hint }),
+        });
+      }),
+      Effect.catch((failure) =>
+        failure.cause instanceof DashboardPageChangeRefused
+          ? Effect.succeed(openBotToolFailure(failure.cause.message))
+          : Effect.fail(new StoredStateFailure({ cause: new Error(SAVE_FAILED) })),
       ),
     );
-  if (args.action === "read") return Effect.succeed(readPage(snapshot, agentId, args, routines));
-  if (args.action === "show") return Effect.succeed(showPage(snapshot, args.pageId, onSaved));
-  if (args.action === "publish") return publishPage(pages, snapshot, agentId, args, mayPublish, redact);
-  if (args.action === "unpublish") return unpublishPage(pages, snapshot, agentId, args, redact);
-  const planned = plannedChange(args, agentId, snapshot, routines, newPageId);
-  if ("error" in planned) return Effect.succeed(openBotToolFailure(planned.error));
-  return pages.mutate(planned.change).pipe(
-    Effect.map((next) => {
-      if (planned.change.type === "remove") return openBotToolResult({ pageId: planned.pageId, removed: true });
-      const stored = findPage(next, planned.pageId);
-      const page = stored && dashboardPageForSharing(stored, false);
-      const refresh = page ? nextRefreshAt(page, routines) : undefined;
-      const carded = page
-        ? onSaved({ pageId: page.id, title: page.title, action: planned.created ? "created" : "updated" })
-        : false;
-      const publication = page && activeDashboardPublication(page);
-      const outdated = page !== undefined && dashboardPagePublicOutdated(page);
-      const iconMissing = planned.created && page !== undefined && page.icon === undefined;
-      const hasButtons = stored?.markdown?.includes(`](${DASHBOARD_PAGE_ACTION_SCHEME}`) === true;
-      const hint = [
-        carded ? PAGE_CARD_NEXT : "",
-        hasButtons ? PAGE_BUTTONS_NEXT : "",
-        outdated ? PUBLIC_COPY_OLDER : "",
-        iconMissing ? ICON_MISSING : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      return openBotToolResult({
-        pageId: planned.pageId,
-        ...(page ? { chatLink: chatLink(page) } : {}),
-        ...(planned.created ? { created: true } : { updated: true }),
-        ...(refresh === undefined ? {} : { nextRefreshAt: refresh }),
-        ...(publication === undefined ? {} : { publicUrl: publication.publicUrl }),
-        ...(outdated ? { publicCopyOutdated: true } : {}),
-        ...(hint === "" ? {} : { next: hint }),
-      });
-    }),
-    Effect.catch((failure) =>
-      failure.cause instanceof DashboardPageChangeRefused
-        ? Effect.succeed(openBotToolFailure(failure.cause.message))
-        : Effect.fail(new StoredStateFailure({ cause: new Error(SAVE_FAILED) })),
-    ),
-  );
+  });
 }
