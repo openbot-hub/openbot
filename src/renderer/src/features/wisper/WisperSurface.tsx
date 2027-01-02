@@ -589,8 +589,8 @@ export function WisperSurface() {
 
     async function followSystemDefault(): Promise<void> {
       const check = ++defaultCheck;
-      await mic.opened();
       const devices = await navigator.mediaDevices.enumerateDevices();
+      await mic.opened();
       if (check !== defaultCheck || disposed || !keepMicWarm || suspended || microphoneId) return;
       if (mic.isBusy()) {
         pendingDeviceRecheck = true;
@@ -748,7 +748,10 @@ export function WisperSurface() {
 
       try {
         const started = await mic.startRecording(captureId);
-        if (currentId !== event.id || finishedId === event.id) return;
+        if (currentId !== event.id || finishedId === event.id) {
+          if (pendingDeviceRecheck) handleDeviceChange();
+          return;
+        }
         if (!started) {
           finishedId = event.id;
           mic.cancelRecording(captureId, keepMicWarm && !suspended);
@@ -759,7 +762,10 @@ export function WisperSurface() {
         }
         capturedAt = performance.now();
       } catch (cause) {
-        if (currentId !== event.id || finishedId === event.id) return;
+        if (currentId !== event.id || finishedId === event.id) {
+          if (pendingDeviceRecheck) handleDeviceChange();
+          return;
+        }
         finishedId = event.id;
         mic.cancelRecording(captureId, keepMicWarm && !suspended);
         if (pendingDeviceRecheck) handleDeviceChange();
