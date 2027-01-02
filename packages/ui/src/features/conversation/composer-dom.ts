@@ -189,8 +189,7 @@ export function insertPlainText(editor: HTMLDivElement, text: string): void {
     }
   }
   const caretRange = rangeFromTextOffsets(editor, caretOffset, caretOffset);
-  selection?.removeAllRanges();
-  selection?.addRange(caretRange);
+  selection?.collapse(caretRange.startContainer, caretRange.startOffset);
 }
 
 function applyListEdit(
