@@ -77,7 +77,10 @@ function CreditPacks({
   const [chosenCurrency, setCurrency] = useState<BillingCurrency | null>(null);
   const currency = chosenCurrency ?? defaultCurrency;
   const columnWidth = useColumnWidth();
-  const width = Math.floor((Math.min(MAX_GRID_WIDTH, columnWidth - CONTENT_INSET) - GRID_GAP) / 2);
+  const [gridWidth, setGridWidth] = useState<number | null>(null);
+  const windowRoom = Math.min(MAX_GRID_WIDTH, columnWidth - CONTENT_INSET);
+  const tooWide = gridWidth !== null && gridWidth < windowRoom - GRID_GAP;
+  const width = Math.floor(((tooWide ? gridWidth : windowRoom) - GRID_GAP) / 2);
   const numberFont = useFont(interExtraBold, STICKER_NUMBER_SIZE);
   const unitFont = useFont(interBold, STICKER_UNIT_SIZE);
   const fonts = { number: numberFont, unit: unitFont };
@@ -101,7 +104,11 @@ function CreditPacks({
       <Typography.Heading type="h4" className="px-1">
         {t("mobile.settings.offers.packsTitle")}
       </Typography.Heading>
-      <View className="flex-row flex-wrap justify-between pt-3" style={{ rowGap: 28 }}>
+      <View
+        className="flex-row flex-wrap justify-between pt-3"
+        style={{ rowGap: 28 }}
+        onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+      >
         {packs.map((stop, order) => (
           <CreditPackCard
             key={stop.index}
