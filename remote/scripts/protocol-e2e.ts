@@ -1,15 +1,20 @@
 import { strict as assert } from "node:assert";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createStoredHostGrantKeyPair } from "@openbot/contracts/host-grant";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
-import type { RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
-import { Effect } from "effect";
+import { REMOTE_TICKET_AUDIENCE, type RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
+import { WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/webhook-route";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import { createRemoteCommandMailbox, decodeRemoteTeamCommand } from "../../packages/team-client/src/remote-peer";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../../packages/team-client/src/webrtc-framing";
 import { IngressQueue, queueRouteKey } from "../api/src/ingress-queue";
-import { SignalService } from "../api/src/signal-service";
-import { RemoteTokenError } from "../api/src/tokens";
+import { SignalService, SignalTokens } from "../api/src/signal-service";
+import { sealSnapshotInTurns, writeSnapshotFile } from "../api/src/state-snapshot";
+import { RemoteTokenError, RemoteTokenService } from "../api/src/tokens";
 
 const OUT = resolve(import.meta.dirname, "../../.openbot-build/remote-protocol-e2e");
 const checks: Array<{ name: string; passed: boolean; error?: string }> = [];
@@ -247,6 +252,167 @@ await check("Team mailbox resolves pending requests on disconnect", async () => 
   );
   mailbox.dispose();
   assert.equal(mailbox.outstanding().length, 0);
+});
+
+function makeTestSocket(id: string, ip = "127.0.0.1") {
+  const sent: string[] = [];
+  let closed: { code?: number; reason?: string } | null = null;
+  const socket = {
+    id,
+    ip,
+    bufferedBytes() {
+      return 0;
+    },
+    ping() {},
+    send(payload: string) {
+      sent.push(payload);
+    },
+    close(code?: number, reason?: string) {
+      closed = { code, reason };
+    },
+  };
+  return { socket, sent, closed: () => closed };
+}
+
+async function makeSigningFixture(signalId: string, sessionSecret = "f".repeat(48)) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = await exportJWK(publicKey);
+  jwk.kid = "audit-key";
+  jwk.alg = "ES256";
+  const jwks = JSON.stringify({ keys: [jwk] });
+  const tokens = new RemoteTokenService(
+    {
+      ticketJwks: jwks,
+      ticketJwksUrl: null,
+      sessionSecret,
+      turnSecret: "t".repeat(48),
+      turnPort: 3478,
+      turnTlsPort: 5349,
+      signalId,
+    },
+    () => Effect.succeed(true),
+    {
+      turnHost: () => "turn.example",
+      validateSlackRoute: (_hostId, teams) => Effect.succeed(teams.map((t) => `${t.appId}:${t.id}`)),
+      validateTelegramRoute: (_hostId, chats) => Effect.succeed(chats),
+      linkTelegramChat: () => Effect.fail(new RemoteTokenError({ message: "unused" })),
+      validateDiscordRoute: (_hostId, guilds) => Effect.succeed(guilds.map((g) => g.id)),
+      validateWebhookRoute: (_hostId, routes) => Effect.succeed(routes.map((r) => r.id)),
+    },
+  );
+  const sign = (payload: JWTPayload, aud: string, iat: number, exp: number) =>
+    new SignJWT(payload)
+      .setProtectedHeader({ alg: "ES256", kid: "audit-key", typ: "JWT" })
+      .setAudience(aud)
+      .setIssuedAt(iat)
+      .setExpirationTime(exp)
+      .sign(privateKey);
+  return { jwks, sessionSecret, tokens, sign };
+}
+
+await check("Webhook route floors hash route IDs in snapshots and accept legacy raw floors", async () => {
+  const { sessionSecret, tokens, sign } = await makeSigningFixture("sig-floor");
+  const service = new SignalService(tokens, 16, 16, 200, { webhookFloorSecret: sessionSecret });
+  const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+  const now = Math.floor(Date.now() / 1_000);
+  const hostTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-floor-1",
+      hostId: "host-floor-1",
+      userId: "user-floor-1",
+      membershipId: "mem-floor-1",
+      role: "host",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const secretRouteId = "mcp-secret-route-id-floor";
+  const webhookRoute = await sign(
+    { hid: "host-floor-1", routes: [{ id: secretRouteId, linkedAt: now }] },
+    WEBHOOK_ROUTE_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const peer = makeTestSocket("s-floor-1");
+  service.connect(peer.socket);
+  const effect = service.dispatchRaw(
+    peer.socket,
+    JSON.stringify({ type: "hello", version: 1, peer: "ingress", token: hostTicket, webhookRoute }),
+  );
+  if (effect) await runtime.runPromise(effect);
+  const dir = mkdtempSync(join(tmpdir(), "signal-floor-"));
+  try {
+    const chunks = await sealSnapshotInTurns(
+      {
+        version: 1,
+        signalId: "sig-floor",
+        writtenAt: Date.now(),
+        lastAuthEventAt: null,
+        ticketCutoff: now - 10,
+        routeCutoff: now - 10,
+        trusted: tokens.exportTrustedResumeTokenIterable(),
+        refusals: service.exportRefusals(),
+      },
+      sessionSecret,
+    );
+    await Effect.runPromise(writeSnapshotFile(dir, chunks));
+    const snapshotText = readFileSync(join(dir, "signal-state.json"), "utf8");
+    assert.equal(snapshotText.includes(secretRouteId), false);
+    assert.equal(
+      service.exportRefusals().webhookRouteFloors.every(([key]) => key.startsWith("h:")),
+      true,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const upgraded = new SignalService(tokens, 16, 16, 200, { webhookFloorSecret: sessionSecret });
+  for (const _ of upgraded.importRefusalSteps([
+    {
+      usedTicketIds: [],
+      revokedEpochs: [],
+      revokedSessions: [],
+      endedHostSessions: [],
+      slackRouteFloors: [],
+      telegramRouteFloors: [],
+      discordRouteFloors: [],
+      webhookRouteFloors: [[secretRouteId, now + 10]],
+    },
+  ])) {
+  }
+  const staleTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-floor-2",
+      hostId: "host-floor-1",
+      userId: "user-floor-1",
+      membershipId: "mem-floor-1",
+      role: "host",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const peer2 = makeTestSocket("s-floor-2");
+  upgraded.connect(peer2.socket);
+  const effect2 = upgraded.dispatchRaw(
+    peer2.socket,
+    JSON.stringify({ type: "hello", version: 1, peer: "ingress", token: staleTicket, webhookRoute }),
+  );
+  if (effect2) await runtime.runPromise(effect2);
+  assert.equal(upgraded.holdsWebhookRoute(secretRouteId), false);
+  service.close();
+  upgraded.close();
+  await runtime.dispose();
 });
 
 signal.close();

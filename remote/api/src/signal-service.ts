@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { googleAppsTierChanged } from "@openbot/contracts/google-apps-usage";
 import { isRawP256PublicKey } from "@openbot/contracts/host-grant";
 import type { DiscordDelivery } from "@openbot/contracts/signal-protocol/discord-api";
@@ -423,6 +423,7 @@ export interface SignalServiceOptions {
   fork?: (work: Effect.Effect<unknown>) => void;
   isEntry?: () => boolean;
   homeWatch?: boolean;
+  webhookFloorSecret?: string | null;
 }
 
 class NotEntryError extends Schema.TaggedError<NotEntryError>()("NotEntryError", {}) {}
@@ -674,6 +675,7 @@ export class SignalService {
   readonly #discordRouteFloor = new Map<string, number>();
   readonly #webhookRoutes = new Map<string, string>();
   readonly #webhookRouteFloor = new Map<string, number>();
+  readonly #webhookFloorSecret: string | null;
   readonly #githubRepositories = new Map<string, Map<string, string>>();
   readonly #discordSessions = new Map<string, string>();
   readonly #discordEnabled: boolean;
@@ -794,6 +796,7 @@ export class SignalService {
     this.#queue = new IngressQueue(options.routeWaker ?? null, { fork: this.#fork });
     this.#hostWaker = options.hostWaker ?? null;
     this.#homeWatch = options.homeWatch === true;
+    this.#webhookFloorSecret = options.webhookFloorSecret ?? null;
   }
 
   get telegram(): SignalTelegram | null {
@@ -897,7 +900,18 @@ export class SignalService {
     raise(this.#slackRouteFloor, refusals.slackRouteFloors);
     raise(this.#telegramRouteFloor, refusals.telegramRouteFloors);
     raise(this.#discordRouteFloor, refusals.discordRouteFloors);
-    raise(this.#webhookRouteFloor, refusals.webhookRouteFloors);
+    raise(
+      this.#webhookRouteFloor,
+      refusals.webhookRouteFloors.map(([key, value]) => [this.#webhookFloorKey(key), value] as const),
+    );
+  }
+
+  #webhookFloorKey(routeId: string): string {
+    if (routeId.startsWith("h:")) return routeId;
+    const digest = this.#webhookFloorSecret
+      ? createHmac("sha256", this.#webhookFloorSecret).update(`webhook-route-floor:${routeId}`).digest("base64url")
+      : createHash("sha256").update(`webhook-route-floor:${routeId}`).digest("base64url");
+    return `h:${digest}`;
   }
 
   #settleRefusals(): void {
@@ -1593,9 +1607,10 @@ export class SignalService {
   }
 
   revokeWebhookRoute(routeId: string, through: number): void {
-    const floor = this.#webhookRouteFloor.get(routeId) ?? 0;
+    const floorKey = this.#webhookFloorKey(routeId);
+    const floor = this.#webhookRouteFloor.get(floorKey) ?? 0;
     if (floor > through) return;
-    this.#webhookRouteFloor.set(routeId, through + 1);
+    this.#webhookRouteFloor.set(floorKey, through + 1);
     this.#webhookRoutes.delete(routeId);
     this.#endMcpRouteWait(routeId);
     this.#queue.forget(queueRouteKey("webhook", routeId));
@@ -1882,7 +1897,7 @@ export class SignalService {
   });
 
   #holdWebhookRoute(route: WebhookRoute, socketId: string): void {
-    this.#webhookRouteFloor.set(route.id, route.linkedAt);
+    this.#webhookRouteFloor.set(this.#webhookFloorKey(route.id), route.linkedAt);
     this.#webhookRoutes.set(route.id, socketId);
     this.#endMcpRouteWait(route.id);
   }
@@ -1897,7 +1912,11 @@ export class SignalService {
         ? MCP_RECONNECT_WAIT_AFTER_CLEAN_CLOSE_MILLISECONDS
         : MCP_RECONNECT_WAIT_MILLISECONDS;
     for (const [routeId, linkedAt] of peer.webhookRoutes) {
-      if (this.#webhookRoutes.has(routeId) || linkedAt < (this.#webhookRouteFloor.get(routeId) ?? 0)) continue;
+      if (
+        this.#webhookRoutes.has(routeId) ||
+        linkedAt < (this.#webhookRouteFloor.get(this.#webhookFloorKey(routeId)) ?? 0)
+      )
+        continue;
       this.#mcpRouteReturnDeadlines.set(routeId, now + wait);
     }
   }
@@ -3193,7 +3212,7 @@ export class SignalService {
             peer.ingressResume?.discord?.set(guild.id, guild);
           }
           for (const route of webhookRoute.routes) {
-            if (route.linkedAt < (this.#webhookRouteFloor.get(route.id) ?? 0)) continue;
+            if (route.linkedAt < (this.#webhookRouteFloor.get(this.#webhookFloorKey(route.id)) ?? 0)) continue;
             this.#holdWebhookRoute(route, socket.id);
             peer.ingressResume?.webhook?.set(route.id, route);
           }
@@ -3397,7 +3416,7 @@ export class SignalService {
           if (message.telegramRoute) resume.telegram ??= new Map();
         }
         for (const route of webhookRoute.routes) {
-          if (route.linkedAt < (this.#webhookRouteFloor.get(route.id) ?? 0)) continue;
+          if (route.linkedAt < (this.#webhookRouteFloor.get(this.#webhookFloorKey(route.id)) ?? 0)) continue;
           this.#holdWebhookRoute(route, socket.id);
           peer.webhookRoutes ??= new Map();
           peer.webhookRoutes.set(route.id, route.linkedAt);
@@ -3496,7 +3515,7 @@ export class SignalService {
     const webhook = held(
       resume.webhook,
       (key) => this.#webhookRoutes.get(key),
-      (key) => this.#webhookRouteFloor.get(key) ?? 0,
+      (key) => this.#webhookRouteFloor.get(this.#webhookFloorKey(key)) ?? 0,
       (route) => route.linkedAt,
       WEBHOOK_ROUTES_LIMIT,
     );
@@ -3667,7 +3686,7 @@ export class SignalService {
   }
 
   #webhookRouteHeir(closing: AuthenticatedPeer, routeId: string): AuthenticatedPeer | null {
-    const floor = this.#webhookRouteFloor.get(routeId) ?? 0;
+    const floor = this.#webhookRouteFloor.get(this.#webhookFloorKey(routeId)) ?? 0;
     return (
       this.#liveIngressCopies(closing.claims.hostId).findLast(
         (peer) =>
