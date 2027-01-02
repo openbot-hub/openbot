@@ -538,6 +538,150 @@ await check("Google OAuth proxy binds receipt verification to the server UTC mon
   }
 });
 
+await check("Membership revocations, imported refusals, turn-refresh, and trusted resume cache hold", async () => {
+  const { tokens, sign } = await makeSigningFixture("sig-revoke");
+  const service = new SignalService(tokens, 16, 16, 200);
+  const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+  const now = Math.floor(Date.now() / 1_000);
+  const send = async (
+    peer: ReturnType<typeof makeTestSocket>,
+    message: Record<string, string | number | boolean | null>,
+  ) => {
+    const effect = service.dispatchRaw(peer.socket, JSON.stringify(message));
+    if (effect) await runtime.runPromise(effect);
+  };
+  const hostTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-rev-host",
+      hostId: "host-rev",
+      userId: "user-host",
+      membershipId: "mem-host",
+      role: "host",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const hostPeer = makeTestSocket("rev-host");
+  service.connect(hostPeer.socket);
+  await send(hostPeer, { type: "hello", version: 1, peer: "host", token: hostTicket, multiplex: true });
+
+  const memberTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-rev-client",
+      hostId: "host-rev",
+      userId: "user-member",
+      membershipId: "mem-rev",
+      role: "member",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now - 100,
+    now + 300,
+  );
+  const c1 = makeTestSocket("rev-c1");
+  service.connect(c1.socket);
+  await send(c1, { type: "hello", version: 1, peer: "client", token: memberTicket });
+  const r1: string = JSON.parse(c1.sent.find((text) => text.includes('"ready"')) ?? "{}").resumeToken;
+  const d1 = service.disconnectSyncOrEffect(c1.socket, 1000);
+  if (d1) await runtime.runPromise(d1);
+
+  const c2 = makeTestSocket("rev-c2");
+  service.connect(c2.socket);
+  await send(c2, { type: "hello", version: 1, peer: "client", token: r1 });
+  const r2: string = JSON.parse(c2.sent.find((text) => text.includes('"ready"')) ?? "{}").resumeToken;
+
+  service.revokeMembership("host-rev", "mem-rev", now - 50);
+  assert.equal(c2.closed()?.code, 1008);
+  assert.equal(tokens.verifyTrustedResumeSync(r2), "async");
+
+  c2.sent.length = 0;
+  await send(c2, { type: "turn-refresh", version: 1, connectionId: null });
+  assert.equal(
+    c2.sent.some((text) => text.includes('"session_revoked"')),
+    true,
+  );
+
+  const c3 = makeTestSocket("rev-c3");
+  service.connect(c3.socket);
+  await send(c3, { type: "hello", version: 1, peer: "client", token: r2 });
+  assert.equal(c3.closed()?.code, 1008);
+
+  const trustedBefore = [...tokens.exportTrustedResumeTokenIterable()].length;
+  const badTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-rev-client",
+      hostId: "host-rev",
+      userId: "user-member",
+      membershipId: "mem-rev",
+      role: "member",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now - 100,
+    now + 300,
+  );
+  const badPeer = makeTestSocket("rev-bad");
+  service.connect(badPeer.socket);
+  await send(badPeer, { type: "hello", version: 1, peer: "client", token: badTicket });
+  assert.equal([...tokens.exportTrustedResumeTokenIterable()].length, trustedBefore);
+
+  const impTicket = await sign(
+    {
+      jti: randomUUID(),
+      sessionId: "sess-imp",
+      hostId: "host-rev",
+      userId: "user-imp",
+      membershipId: "mem-imp",
+      role: "member",
+      authEpoch: 1,
+      protocolMinimum: 2,
+      protocolMaximum: 2,
+      sessionExpiresAt: now + 3_600,
+    },
+    REMOTE_TICKET_AUDIENCE,
+    now,
+    now + 300,
+  );
+  const impPeer = makeTestSocket("rev-imp");
+  service.connect(impPeer.socket);
+  await send(impPeer, { type: "hello", version: 1, peer: "client", token: impTicket });
+  hostPeer.sent.length = 0;
+  for (const _ of service.importRefusalSteps([
+    {
+      usedTicketIds: [],
+      revokedEpochs: [],
+      revokedSessions: [["sess-imp", now + 3_600]],
+      endedHostSessions: [["host-rev", [["sess-imp", now + 3_600]]]],
+      slackRouteFloors: [],
+      telegramRouteFloors: [],
+      discordRouteFloors: [],
+      webhookRouteFloors: [],
+    },
+  ])) {
+  }
+  assert.equal(impPeer.closed()?.code, 1008);
+  assert.equal(
+    hostPeer.sent.some((text) => text.includes('"sessions-ended"') && text.includes("sess-imp")),
+    true,
+  );
+  service.close();
+  await runtime.dispose();
+});
+
 signal.close();
 mkdirSync(OUT, { recursive: true });
 const report = {

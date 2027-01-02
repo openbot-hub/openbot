@@ -96,7 +96,7 @@ import {
   WEBHOOK_LEGACY_DELIVERY_BODY_BYTES_LIMIT,
   type WebhookDeliveryStatus,
 } from "./protocol";
-import type { SignalRefusals } from "./state-snapshot";
+import type { SignalRefusals, TrustedResumeTokenEntry } from "./state-snapshot";
 import { type TeamRelaySocket, TeamRelays } from "./team-relay";
 import { runTelegramCall, type SignalTelegram, type TelegramAnswer, telegramFailure } from "./telegram";
 import {
@@ -176,7 +176,7 @@ export interface RemoteTokenProvider {
   verifyWatchTicket?(token: string): Effect.Effect<WatchTicketClaims, RemoteTokenError>;
   revokeHost?(hostId: string, authEpoch: number): void;
   revokeSession?(sessionId: string): void;
-  revokeRefusedTrust?(refused: (token: { hostId: string; sessionId: string; authEpoch: number }) => boolean): void;
+  revokeRefusedTrust?(refused: (token: TrustedResumeTokenEntry[1]) => boolean): void;
 }
 
 export class SignalTokens extends Context.Service<SignalTokens, RemoteTokenProvider>()(
@@ -717,6 +717,7 @@ export class SignalService {
   readonly #revokedSessions = new Map<string, number>();
   readonly #revokedMemberships = new Map<string, number>();
   readonly #endedHostSessions = new Map<string, Map<string, number>>();
+  readonly #importedEndedSessions: Array<readonly [string, string, number]> = [];
   readonly #rateWindows = new Map<string, RateWindow>();
   readonly #ipRateWindows = new Map<string, RateWindow>();
   readonly #userRateWindows = new Map<string, RateWindow>();
@@ -895,7 +896,11 @@ export class SignalService {
     if (refusals.revokedSessions.length > 0) this.#revokedSessionsOrdered = false;
     raise(this.#revokedMemberships, refusals.revokedMemberships ?? []);
     for (const [hostId, sessions] of refusals.endedHostSessions) {
-      for (const [sessionId, expiresAt] of sessions) this.#rememberEndedHostSession(hostId, sessionId, expiresAt);
+      const existing = this.#endedHostSessions.get(hostId);
+      for (const [sessionId, expiresAt] of sessions) {
+        if (!existing?.has(sessionId)) this.#importedEndedSessions.push([hostId, sessionId, expiresAt]);
+        this.#rememberEndedHostSession(hostId, sessionId, expiresAt);
+      }
     }
     raise(this.#slackRouteFloor, refusals.slackRouteFloors);
     raise(this.#telegramRouteFloor, refusals.telegramRouteFloors);
@@ -922,8 +927,62 @@ export class SignalService {
     this.#reorderExpiringMap(this.#revokedSessions);
     this.#revokedSessionsOrdered = true;
     this.#lastRevokedSessionExp = lastMapValue(this.#revokedSessions);
+    this.#enforceImportedRefusals();
     this.teamRelays.checkAccess();
     this.#tokens.revokeRefusedTrust?.((token) => this.refusesTrust(token));
+  }
+
+  #enforceImportedRefusals(): void {
+    const nowSeconds = Math.floor(Date.now() / 1_000);
+    if (this.#importedEndedSessions.length > 0) {
+      const byHost = new Map<string, string[]>();
+      for (const [hostId, sessionId, expiresAt] of this.#importedEndedSessions) {
+        if (expiresAt <= nowSeconds) continue;
+        const list = byHost.get(hostId) ?? [];
+        if (!list.includes(sessionId)) list.push(sessionId);
+        byHost.set(hostId, list);
+      }
+      this.#importedEndedSessions.length = 0;
+      for (const [hostId, sessionIds] of byHost) {
+        for (const socketId of this.#hosts.get(hostId) ?? []) {
+          const host = this.#peers.get(socketId);
+          if (host) this.#send(host.socket, { type: "sessions-ended", version: 1, sessionIds });
+        }
+      }
+    }
+    for (const peer of [...this.#peers.values()]) {
+      if (peer.peer === "client" && this.#isRevoked(peer.claims)) {
+        if (peer.connectionId) this.#dropConnection(peer.connectionId, peer.socket.id);
+        this.#fail(peer.socket, "session_revoked", "Remote access was revoked.", 1008);
+        continue;
+      }
+      if (peer.peer !== "ingress") continue;
+      if (peer.slackTeams) {
+        for (const [route, linkedAt] of peer.slackTeams) {
+          if (linkedAt >= (this.#slackRouteFloor.get(route) ?? 0)) continue;
+          if (this.#slackTeams.get(route) === peer.socket.id) this.#slackTeams.delete(route);
+        }
+      }
+      if (peer.telegramChats) {
+        for (const [route, linkedAt] of peer.telegramChats) {
+          if (linkedAt >= (this.#telegramRouteFloor.get(route) ?? 0)) continue;
+          if (this.#telegramChats.get(route) === peer.socket.id) this.#telegramChats.delete(route);
+        }
+      }
+      if (peer.discordGuilds) {
+        for (const [guildId, linkedAt] of peer.discordGuilds) {
+          if (linkedAt >= (this.#discordRouteFloor.get(guildId) ?? 0)) continue;
+          if (this.#discordGuilds.get(guildId) === peer.socket.id) this.#discordGuilds.delete(guildId);
+        }
+      }
+      if (peer.webhookRoutes) {
+        for (const [routeId, linkedAt] of peer.webhookRoutes) {
+          if (linkedAt >= (this.#webhookRouteFloor.get(this.#webhookFloorKey(routeId)) ?? 0)) continue;
+          if (this.#webhookRoutes.get(routeId) === peer.socket.id) this.#webhookRoutes.delete(routeId);
+          this.#endMcpRouteWait(routeId);
+        }
+      }
+    }
   }
 
   #reorderExpiringMap(map: Map<string, number>): void {
@@ -933,8 +992,16 @@ export class SignalService {
     for (const [key, expiresAt] of sorted) map.set(key, expiresAt);
   }
 
-  refusesTrust(token: { hostId: string; sessionId: string; authEpoch: number }): boolean {
-    return (this.#revokedEpochs.get(token.hostId) ?? 0) > token.authEpoch || this.#sessionRevoked(token.sessionId);
+  refusesTrust(token: TrustedResumeTokenEntry[1]): boolean {
+    if ((this.#revokedEpochs.get(token.hostId) ?? 0) > token.authEpoch) return true;
+    if (this.#sessionRevoked(token.sessionId)) return true;
+    if (
+      token.membershipId !== undefined &&
+      token.ticketIat !== undefined &&
+      this.#membershipRevoked(token.hostId, token.membershipId, token.ticketIat)
+    )
+      return true;
+    return false;
   }
 
   socketCounts(): SignalSocketCounts {
@@ -1212,6 +1279,10 @@ export class SignalService {
     if (message.type === "turn-refresh") {
       const now = Date.now();
       const nowSeconds = Math.floor(now / 1_000);
+      if (this.#isRevoked(peer.claims)) {
+        this.#fail(socket, "session_revoked", "Remote access was revoked.", 1008);
+        return null;
+      }
       if (peer.claims.sessionExpiresAt <= nowSeconds) {
         this.#fail(socket, "authentication_required", "The remote session expired.", 1008);
         return null;
@@ -1778,10 +1849,17 @@ export class SignalService {
     const key = membershipKey(hostId, membershipId);
     this.#revokedMemberships.set(key, Math.max(this.#revokedMemberships.get(key) ?? 0, revokedAt));
     for (const peer of this.#hostPeers(hostId)) {
-      if (peer.peer !== "client" || peer.claims.membershipId !== membershipId || peer.claims.iat > revokedAt) continue;
+      if (
+        peer.peer !== "client" ||
+        peer.claims.membershipId !== membershipId ||
+        (peer.claims.ticketIat ?? peer.claims.iat) > revokedAt
+      )
+        continue;
       if (peer.connectionId) this.#dropConnection(peer.connectionId, peer.socket.id);
       this.#fail(peer.socket, "session_revoked", "Remote access was revoked.", 1008);
     }
+    this.#tokens.revokeRefusedTrust?.((token) => this.refusesTrust(token));
+    this.teamRelays.checkAccess();
   }
 
   #rememberEndedHostSession(hostId: string, sessionId: string, expiresAt: number): void {
@@ -2762,6 +2840,26 @@ export class SignalService {
       this.#fail(socket, "rate_limited", "Too many active remote connections.", 1008);
       return null;
     }
+    const host = message.peer === "client" ? this.#currentHost(claims.hostId) : null;
+    if (message.peer === "client" && !host && message.waitForHost !== true) {
+      this.#fail(socket, "host_unavailable", "The host is offline.", 1013);
+      return null;
+    }
+    if (message.peer === "client" && host && !hostAcceptsClient(host, claims)) {
+      this.#fail(socket, "host_unavailable", "The host does not accept server peers.", 1013);
+      return null;
+    }
+    const existing =
+      message.peer === "client" && host ? this.#connectionForSession(claims.hostId, claims.sessionId) : null;
+    if (
+      message.peer === "client" &&
+      host &&
+      !host.multiplex &&
+      this.#hostConnectionCount(claims.hostId) > (existing === null ? 0 : 1)
+    ) {
+      this.#fail(socket, "host_busy", "The host already has an active remote session.", 1013);
+      return null;
+    }
     const resumeToken = this.#tokens.issueResumeTokenSync(claims, nowSeconds);
     if (usedInitialTicket) this.#rememberUsedTicket(claims.jti, claims.exp);
     const peer: AuthenticatedPeer = {
@@ -2829,8 +2927,7 @@ export class SignalService {
       if (this.#drain) this.#sendHostGoAway(claims.hostId);
       return null;
     }
-    const host = this.#currentHost(claims.hostId);
-    if (!host && message.waitForHost === true) {
+    if (!host) {
       if (replaced && peer.resumed) peer.releasedConnectionId = replaced.releasedConnectionId;
       if (replaced && this.#peers.has(replaced.socket.id)) this.#replaceClientPeer(replaced);
       if (peer.goAway && this.#homeWatch) this.#rememberHostWait(peer);
@@ -2845,25 +2942,6 @@ export class SignalService {
         drain.waitingSessions.add(claims.sessionId);
         this.#send(socket, { type: "go-away", version: 1, withinMs: clientGoAwayWindow(drain) });
       }
-      return null;
-    }
-    if (!host) {
-      this.#removePeer(socket.id);
-      this.#clearPeerExpiration(socket.id);
-      this.#fail(socket, "host_unavailable", "The host is offline.", 1013);
-      return null;
-    }
-    if (!hostAcceptsClient(host, claims)) {
-      this.#removePeer(socket.id);
-      this.#clearPeerExpiration(socket.id);
-      this.#fail(socket, "host_unavailable", "The host does not accept server peers.", 1013);
-      return null;
-    }
-    const existing = this.#connectionForSession(claims.hostId, claims.sessionId);
-    if (!host.multiplex && this.#hostConnectionCount(claims.hostId) > (existing === null ? 0 : 1)) {
-      this.#removePeer(socket.id);
-      this.#clearPeerExpiration(socket.id);
-      this.#fail(socket, "host_busy", "The host already has an active remote session.", 1013);
       return null;
     }
     if (existing) this.#replaceClientSignal(existing);
@@ -3048,8 +3126,6 @@ export class SignalService {
               }
             }
           }
-          step = "ticket";
-          const resumeToken = yield* tokens.issueResumeToken(claims);
           step = "revoked";
           if (this.#isRevoked(claims))
             return yield* new RemoteTokenError({ message: "Revoked ticket or ended session." });
@@ -3075,7 +3151,6 @@ export class SignalService {
             discordRoute,
             webhookRoute,
             githubRoute,
-            resumeToken,
             continued,
             routeKinds: requestedRouteKinds(message, resumedRoutes),
           };
@@ -3111,17 +3186,8 @@ export class SignalService {
           socket.close(1013, HOMED_ELSEWHERE_REASON);
           return;
         }
-        const {
-          claims,
-          slackRoute,
-          telegramRoute,
-          discordRoute,
-          webhookRoute,
-          githubRoute,
-          resumeToken,
-          continued,
-          routeKinds,
-        } = authentication.success;
+        const { claims, slackRoute, telegramRoute, discordRoute, webhookRoute, githubRoute, continued, routeKinds } =
+          authentication.success;
         const replaced = message.peer === "client" ? this.#clientForSession(claims) : null;
         if (
           message.peer === "client" &&
@@ -3130,6 +3196,35 @@ export class SignalService {
           this.#fail(socket, "rate_limited", "Too many active remote connections.", 1008);
           return;
         }
+        const clientHost = message.peer === "client" ? this.#currentHost(claims.hostId) : null;
+        if (message.peer === "client" && !clientHost && message.waitForHost !== true) {
+          this.#fail(socket, "host_unavailable", "The host is offline.", 1013);
+          return;
+        }
+        if (message.peer === "client" && clientHost && !hostAcceptsClient(clientHost, claims)) {
+          this.#fail(socket, "host_unavailable", "The host does not accept server peers.", 1013);
+          return;
+        }
+        const existingBefore =
+          message.peer === "client" && clientHost ? this.#connectionForSession(claims.hostId, claims.sessionId) : null;
+        if (
+          message.peer === "client" &&
+          clientHost &&
+          !clientHost.multiplex &&
+          this.#hostConnectionCount(claims.hostId) > (existingBefore === null ? 0 : 1)
+        ) {
+          this.#fail(socket, "host_busy", "The host already has an active remote session.", 1013);
+          return;
+        }
+        const issuedResume = yield* tokens.issueResumeToken(claims).pipe(Effect.result);
+        if (Result.isFailure(issuedResume)) {
+          this.#metrics.authenticationFailures += 1;
+          this.#metrics.authenticationFailureReasons.invalid += 1;
+          this.#fail(socket, "authentication_required", "Remote ticket is invalid or expired.", 1008);
+          return;
+        }
+        if (!this.#sockets.has(socket.id) || this.#peers.has(socket.id)) return;
+        const resumeToken = issuedResume.success;
         if (usedInitialTicket) this.#rememberUsedTicket(claims.jti, claims.exp);
         const peer: AuthenticatedPeer = {
           socket,
@@ -4062,15 +4157,17 @@ export class SignalService {
     sessionId: string;
     membershipId?: string;
     iat?: number;
+    ticketIat?: number;
     role: string;
     authEpoch: number;
   }): boolean {
     if ((this.#revokedEpochs.get(claims.hostId) ?? 0) > claims.authEpoch) return true;
     if (claims.role === "host") return false;
+    const issuedAt = claims.ticketIat ?? claims.iat;
     if (
       claims.membershipId !== undefined &&
-      claims.iat !== undefined &&
-      this.#membershipRevoked(claims.hostId, claims.membershipId, claims.iat)
+      issuedAt !== undefined &&
+      this.#membershipRevoked(claims.hostId, claims.membershipId, issuedAt)
     )
       return true;
     return this.#sessionRevoked(claims.sessionId);
