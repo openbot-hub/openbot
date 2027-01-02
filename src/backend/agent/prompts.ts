@@ -1149,7 +1149,7 @@ type HealthToolResult =
   | { status: "declined"; next: string }
   | { status: "expired"; next: string }
   | { status: "notSaved"; text: string; next: string }
-  | { status: "saved"; entries: { type: HealthType; status: HealthWriteResult | undefined }[]; next: string }
+  | { status: "saved"; entries: { type: HealthType; status: HealthWriteResult | undefined }[]; next?: string }
   | { status: "shared"; text: string; next: string }
   | {
       status: "shared";
@@ -1295,6 +1295,19 @@ function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
   ].filter(Boolean);
 }
 
+function healthWriteNext(results: readonly HealthWriteResult[]): { next?: string } {
+  const denied = results.includes("denied");
+  const failed = results.includes("failed");
+  if (!denied && !failed) return {};
+  const next = [
+    results.includes("saved") ? "" : "No entry was saved.",
+    denied ? "denied: the user did not allow OpenBot to save this type in Apple Health." : "",
+    failed ? "failed: the iPhone could not save this entry, and the reason is not known." : "",
+    "Tell the user which entries were not saved.",
+  ];
+  return { next: next.filter(Boolean).join(" ") };
+}
+
 function healthResultValue(request: UiBlockHealthRequest, text: string): HealthToolResult {
   if (!text)
     return {
@@ -1312,7 +1325,7 @@ function healthResultValue(request: UiBlockHealthRequest, text: string): HealthT
     return {
       status: "saved",
       entries: request.entries.map((entry, index) => ({ type: entry.type, status: written.results[index] })),
-      next: "denied: the user did not allow OpenBot to save this type in Apple Health. Tell the user which entries were not saved.",
+      ...healthWriteNext(written.results),
     };
   }
   const read = decodeHealthReadAnswer(text);

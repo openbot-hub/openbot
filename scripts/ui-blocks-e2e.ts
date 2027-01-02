@@ -7,6 +7,7 @@ import {
   type HealthReadAnswer,
   type HealthReadRequest,
   type HealthWriteRequest,
+  type HealthWriteResult,
   type UiBlockHealthRequest,
 } from "@openbot/contracts/health";
 import {
@@ -841,6 +842,32 @@ try {
     ]);
     assert.equal(message?.uiBlock?.state.outcome, "Saved to Apple Health");
   });
+
+  await step(
+    "the agent hears about a refused or failed Apple Health entry only when there is one (#47416)",
+    async () => {
+      const next = async (turnId: string, results: HealthWriteResult[]) => {
+        const { id } = askHealth(turnId, HEALTH_WRITE);
+        await answer(id, { health: [encodeHealthWriteAnswer({ results })] }, MEMBER);
+        const value = client.answers.get(id)?.value;
+        assert.deepEqual(
+          value?.entries?.map((entry: { status: string }) => entry.status),
+          results,
+        );
+        return value?.next ?? "";
+      };
+      assert.equal(await next("turn-health-saved", ["saved", "saved", "saved"]), "");
+      const denied = await next("turn-health-denied", ["saved", "denied", "saved"]);
+      assert.match(denied, /denied: .*did not allow/);
+      assert.doesNotMatch(denied, /failed:|No entry was saved/);
+      const failed = await next("turn-health-failed", ["saved", "failed", "saved"]);
+      assert.match(failed, /failed: /);
+      assert.doesNotMatch(failed, /denied|did not allow|No entry was saved/);
+      const none = await next("turn-health-none", ["denied", "failed", "failed"]);
+      assert.match(none, /^No entry was saved\. denied: .* failed: /);
+      return { denied, failed, none };
+    },
+  );
 
   await step("an answer typed on a computer saves nothing in Apple Health", async () => {
     const { id, message } = askHealth("turn-health-3", HEALTH_WRITE);
