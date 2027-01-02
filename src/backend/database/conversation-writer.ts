@@ -1054,6 +1054,14 @@ function keptUnsavedImage(
   };
 }
 
+function keptCompletedStatus(
+  existing: ConversationMessage,
+  imported: ConversationMessage,
+): Pick<ConversationMessage, "status"> | null {
+  if (existing.status !== "completed" || imported.imageGeneration || imported.videoGeneration) return null;
+  return { status: existing.status };
+}
+
 function storedMessageKey(core: DatabaseCore, threadId: string, messageId: string): DynamicRecord | null {
   return databaseRow(
     core
@@ -1095,6 +1103,7 @@ export function mergeImportedMessage(
   return {
     ...existing,
     ...imported,
+    ...keptCompletedStatus(existing, imported),
     ...(existing.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE || existing.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE
       ? { itemType: existing.itemType }
       : {}),
