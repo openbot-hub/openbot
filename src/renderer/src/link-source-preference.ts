@@ -3,7 +3,7 @@ import { createShortcutPreference } from "./send-shortcut-preference";
 
 const preference = createShortcutPreference<boolean>(
   "openbot:link-source",
-  (stored) => stored !== "false",
+  (stored) => stored === "true",
   (shown) => String(shown),
 );
 
