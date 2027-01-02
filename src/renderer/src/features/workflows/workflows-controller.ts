@@ -59,6 +59,7 @@ import { webhookFailureCode } from "../../webhook-failure-code";
 import { createGitHubConnector } from "../connectors/github-connector";
 import { unavailableGitHubConnectorPort } from "../connectors/github-connector-port";
 import { workflowCache as cache, type StoredWorkflow } from "./workflow-cache";
+import { isWorkflowMissing } from "./workflow-missing";
 import type { WorkflowHost } from "./workflows-port";
 
 const CACHED_WORKFLOWS = 20;
@@ -297,6 +298,8 @@ export function createWorkflowsController(
   const noteUnsaved = () => setUnsaved(pending !== undefined || writing > 0);
   let previewRequest = 0;
   let opens = 0;
+  let firstOpen: number | undefined;
+  let missingId: string | undefined;
 
   let writes: Promise<void> = Promise.resolve();
   const queued = <T>(task: () => Promise<T>): Promise<T> => {
@@ -471,6 +474,9 @@ export function createWorkflowsController(
     details?.catch(() => undefined);
     const list = listed ?? (await host.workflows.list());
     if (disposed) return;
+    const listedIds = new Set(list.map((summary) => summary.id));
+    const unlisted = untrack(summaries).filter((summary) => !listedIds.has(summary.id));
+    const after = untrack(() => workflowAfter(workflowId, new Set(unlisted.map((summary) => summary.id))));
     library = list;
     setSummaries(list);
     pruneTabs(list);
@@ -485,9 +491,22 @@ export function createWorkflowsController(
       if (first) loadAfterWrites(() => load(first.id));
       return;
     }
-    if (superseded() || !list.some((summary) => summary.id === workflowId)) return;
-    const [next, page, versions, github] = await (details ?? readDetail(workflowId));
-    if (disposed || superseded()) return;
+    if (superseded() || workflowId === "") return;
+    let answer: Awaited<ReturnType<typeof readDetail>>;
+    try {
+      answer = await (details ?? readDetail(workflowId));
+    } catch (error) {
+      if (disposed || superseded()) return;
+      if (isWorkflowMissing(error)) {
+        dropMissing(workflowId);
+        if (ticket === undefined || ticket !== firstOpen) leaveMissing(workflowId, after);
+        return;
+      }
+      if (!listedIds.has(workflowId)) return;
+      throw error;
+    }
+    if (disposed || superseded() || !listedIds.has(workflowId)) return;
+    const [next, page, versions, github] = answer;
     const open = stored();
     const shown = open?.detail.summary.id === workflowId ? open.detail : undefined;
     const known = shown && bases.get(workflowId);
@@ -645,6 +664,13 @@ export function createWorkflowsController(
     } catch (error) {
       saving = undefined;
       settleOwnEvent(workflowId, false);
+      if (isWorkflowMissing(error) && (await host.workflows.get(workflowId).then(() => false, isWorkflowMissing))) {
+        const after = untrack(() => workflowAfter(workflowId));
+        dropMissing(workflowId);
+        sayMissing();
+        leaveMissing(workflowId, after);
+        return;
+      }
       return saveFailed(edit, error);
     }
     saving = undefined;
@@ -998,6 +1024,7 @@ export function createWorkflowsController(
   });
   const openFirst = async () => {
     const ticket = ++opens;
+    firstOpen = ticket;
     const asked = untrack(() => requested?.workflowId());
     const remembered = hostKey === undefined ? undefined : (readStored(lastWorkflowKey(hostKey)) ?? undefined);
     const known = asked ?? (current === "" ? remembered : current);
@@ -1008,6 +1035,7 @@ export function createWorkflowsController(
       const shown = cached(known);
       if (shown && stored()?.detail.summary.id !== known) show(shown);
       if (await readOpening(known, ticket)) return;
+      if (asked !== undefined && asked === missingId) sayMissing();
     }
     if (disposed || ticket !== opens) return;
     const list = library ?? (await host.workflows.list());
@@ -1153,6 +1181,26 @@ export function createWorkflowsController(
     const index = listed.findIndex((summary) => summary.id === workflowId);
     return neighbor ?? rest[Math.min(Math.max(index, 0), rest.length - 1)]?.id;
   };
+  const sayMissing = () => toast.info(t("error.workflow.missing"), { id: "workflow-missing" });
+  const dropMissing = (workflowId: string) => {
+    missingId = workflowId;
+    if (pending?.workflowId === workflowId) failedSaves = 0;
+    dropPending(workflowId);
+    bases.delete(workflowId);
+    dropSummary(workflowId);
+  };
+  const leaveMissing = (workflowId: string, after: string | undefined) =>
+    write(async () => {
+      if (disposed || workflowId !== current) return;
+      sayMissing();
+      const next = after ?? untrack(shownSummaries)[0]?.id;
+      if (next === undefined) {
+        showNone();
+        return;
+      }
+      leaveShown(next);
+      open(next);
+    });
   const commitDelete = (workflowId: string) => {
     queued(() => tracked("delete", () => host.workflows.delete(workflowId))).then(
       () => {

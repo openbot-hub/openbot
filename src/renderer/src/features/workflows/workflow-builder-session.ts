@@ -40,6 +40,7 @@ import {
   pickChanges,
   touchedIds,
 } from "./workflow-builder-changes";
+import { isWorkflowMissing } from "./workflow-missing";
 import type { OwnSaveListener } from "./workflows-controller";
 import type { WorkflowBuilderEvent, WorkflowHost } from "./workflows-port";
 
@@ -231,7 +232,9 @@ export function createWorkflowBuilderSession(options: {
         if (disposed) return;
         applySession(session);
       })
-      .catch(errorToast);
+      .catch((error: unknown) => {
+        if (!isWorkflowMissing(error)) errorToast(error);
+      });
   };
 
   const applyConversation = (snapshot: ConversationSnapshot) => {
