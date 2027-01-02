@@ -13,7 +13,15 @@ UPDATE_UNIT=openbot-instance-update
 BACKUP_UNIT=openbot-instance-backup
 LOCKS=/run
 LXCFS=/var/lib/lxcfs
-LXCFS_FILES=(proc/cpuinfo proc/stat proc/meminfo proc/swaps)
+LXCFS_FILES=(proc/stat proc/meminfo proc/swaps)
+LXCFS_COMPOSE=(--file "$HERE/lxcfs.yaml")
+case "$(uname -m)" in
+  aarch64|arm64) ;;
+  *)
+    LXCFS_FILES+=(proc/cpuinfo)
+    LXCFS_COMPOSE+=(--file "$HERE/lxcfs-cpuinfo.yaml")
+    ;;
+esac
 LXCFS_DROP_IN=/etc/systemd/system/lxcfs.service.d/openbot.conf
 REQUIRED_FILES=(.config/OpenBot/openbot.db .local/share/keyrings/login.keyring .config/openbot-container/keyring-password)
 SHARED_DATABASE=OpenBot/Shared/Data/agent-data.db
@@ -72,7 +80,7 @@ compose() {
   check_name "$name"
   [ -f "$(env_file "$name")" ] || fail "There is no instance $name."
   local files=(--file "$COMPOSE")
-  if lxcfs_ready; then files+=(--file "$HERE/lxcfs.yaml"); fi
+  if lxcfs_ready; then files+=("${LXCFS_COMPOSE[@]}"); fi
   docker compose --project-name "openbot-$name" "${files[@]}" --env-file "$(env_file "$name")" "$@"
 }
 
