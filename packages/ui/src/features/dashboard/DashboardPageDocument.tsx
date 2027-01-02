@@ -97,6 +97,7 @@ export type DashboardPageDocumentProps = Readonly<{
   publishing?: DashboardPagePublishing | undefined;
   remoteContent?: boolean | undefined;
   htmlSource?: string | null | undefined;
+  onPageCopyText?: ((text: string) => Promise<void>) | undefined;
   actionsMount?: HTMLElement | undefined;
   modelPicker?: DashboardModelPicker | undefined;
 }>;
@@ -1393,6 +1394,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
                   onOpenLink={props.onOpenLink}
                   onQuote={props.readOnly ? undefined : quoteVisual}
                   onMessage={props.readOnly ? undefined : draftVisual}
+                  onCopyText={props.onPageCopyText}
                   remoteContent={props.remoteContent}
                 />
               </div>
