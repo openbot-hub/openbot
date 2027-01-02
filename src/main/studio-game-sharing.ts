@@ -299,10 +299,12 @@ export class StudioGameSharing implements StudioShareHost {
 
   #finishStopped(agentId: string, game: SharedGame): Effect.Effect<void, StudioShareFailure> {
     return this.collectAnswers(agentId).pipe(
-      Effect.flatMap((collected) =>
-        collected
-          ? this.#deleteLiveData(game).pipe(
-              Effect.andThen(() => this.#options.store.forgetSite(game.siteId).pipe(rewrap)),
+      Effect.flatMap((collected) => (collected ? this.#deleteLiveData(game) : Effect.succeed(false))),
+      Effect.flatMap((deleted) =>
+        deleted
+          ? this.#options.store.forgetSite(game.siteId).pipe(
+              Effect.andThen(() => this.#options.store.forgetLiveDelete(game.siteId)),
+              rewrap,
             )
           : Effect.void,
       ),
@@ -377,6 +379,40 @@ export class StudioGameSharing implements StudioShareHost {
           return this.#finishStopped(agentId, game).pipe(Effect.ignore);
         }),
       { concurrency: COLLECTED_AT_ONCE, discard: true },
+    ).pipe(Effect.andThen(() => this.#retryLiveDeletes()));
+  }
+
+  #matchesActiveLiveGame(pending: { url: string; ownerKey: string }): boolean {
+    return this.#options.store
+      .liveGames()
+      .some(
+        ([, game]) =>
+          !game.stopped &&
+          !isExpired(game.expiresAt) &&
+          game.url === pending.url &&
+          game.live?.ownerKey === pending.ownerKey,
+      );
+  }
+
+  #retryLiveDeletes(): Effect.Effect<void> {
+    return Effect.forEach(
+      this.#options.store.pendingLiveDeletes(),
+      (pending) =>
+        Effect.suspend(() => {
+          if (!this.#running) return Effect.void;
+          if (this.#matchesActiveLiveGame(pending))
+            return this.#options.store.forgetLiveDelete(pending.siteId).pipe(Effect.ignore);
+          return this.#deleteLiveData({
+            url: pending.url,
+            expiresAt: pending.expiresAt,
+            live: { ownerKey: pending.ownerKey },
+          }).pipe(
+            Effect.flatMap((deleted) =>
+              deleted ? this.#options.store.forgetLiveDelete(pending.siteId).pipe(Effect.ignore) : Effect.void,
+            ),
+          );
+        }),
+      { concurrency: COLLECTED_AT_ONCE, discard: true },
     );
   }
 
@@ -391,12 +427,42 @@ export class StudioGameSharing implements StudioShareHost {
     if (online.length > 0) yield* store.clearEndDates(online).pipe(Effect.ignore);
   });
 
-  #deleteLiveData({ url, live, expiresAt }: SharedGame): Effect.Effect<void> {
-    if (!live || isPastGrace(expiresAt)) return Effect.void;
+  #deleteLiveData({
+    url,
+    live,
+    expiresAt,
+  }: {
+    url: string;
+    expiresAt: number;
+    live?: Pick<LiveKeys, "ownerKey"> | undefined;
+  }): Effect.Effect<boolean> {
+    if (!live || isPastGrace(expiresAt)) return Effect.succeed(true);
     return deleteLiveData({ url, live }).pipe(
-      Effect.asVoid,
+      Effect.as(true),
       Effect.catch(({ cause }) =>
-        Effect.sync(() => logger.warn("Could not delete the data of a shared app.", { cause: toLogValue(cause) })),
+        Effect.sync(() => {
+          logger.warn("Could not delete the data of a shared app.", { cause: toLogValue(cause) });
+          return false;
+        }),
+      ),
+    );
+  }
+
+  #deleteOrQueueLiveData(game: SharedGame): Effect.Effect<void, StudioShareFailure> {
+    const { live } = game;
+    if (!live || isPastGrace(game.expiresAt)) return Effect.void;
+    return this.#deleteLiveData(game).pipe(
+      Effect.flatMap((deleted) =>
+        deleted
+          ? this.#options.store.forgetLiveDelete(game.siteId).pipe(rewrap)
+          : this.#options.store
+              .requestLiveDelete({
+                siteId: game.siteId,
+                url: game.url,
+                expiresAt: game.expiresAt,
+                ownerKey: live.ownerKey,
+              })
+              .pipe(rewrap),
       ),
     );
   }
@@ -492,7 +558,7 @@ export class StudioGameSharing implements StudioShareHost {
           Effect.andThen(() =>
             game.live && this.#options.signedIn() ? this.#deleteSite(game).pipe(Effect.ignore) : Effect.void,
           ),
-          Effect.andThen(() => this.#deleteLiveData(game)),
+          Effect.andThen(() => this.#deleteOrQueueLiveData(game)),
           Effect.andThen(forget),
         );
       }).pipe(Effect.tap(() => Effect.sync(this.resumeDeletes))),
@@ -516,7 +582,8 @@ export class StudioGameSharing implements StudioShareHost {
 
   signInChanged = (): void => {
     this.resumeDeletes();
-    if (this.#running && this.#options.signedIn()) Effect.runFork(this.clearOldEndDates());
+    if (this.#running && this.#options.signedIn())
+      Effect.runFork(this.clearOldEndDates().pipe(Effect.andThen(() => this.#retryLiveDeletes())));
   };
 
   resumeDeletes = (): void => {
@@ -818,7 +885,7 @@ export class StudioGameSharing implements StudioShareHost {
     if (Buffer.byteLength(html) + Buffer.byteLength(remix?.text ?? "") > HOSTED_SITE_UPLOAD_LIMITS.totalBytes)
       return { kind: "refused", problem: "large" };
     if (!previous) yield* this.#requireCollectedAnswers(agent.id);
-    if (saved?.stopped) yield* this.#deleteLiveData(saved);
+    if (saved?.stopped) yield* this.#deleteOrQueueLiveData(saved);
     const live = usesLiveFeatures(source) ? (previous?.live ?? (yield* createLiveKeys().pipe(rewrap))) : undefined;
     if (previous && live && !previous.live)
       yield* store.set(agent.id, { ...previous, live, contentHash: "" }).pipe(rewrap);
@@ -892,7 +959,7 @@ export class StudioGameSharing implements StudioShareHost {
         const publish = sites.publish(input, [folder]);
         const publishAgain = (gone: SharedGame) =>
           this.#requireCollectedAnswers(agentId).pipe(
-            Effect.andThen(() => this.#deleteLiveData(gone)),
+            Effect.andThen(() => this.#deleteOrQueueLiveData(gone)),
             Effect.andThen(publish),
           );
         const write = (name: string, text: string) => writeFile(join(directory, name), text, { mode: 0o600 });
