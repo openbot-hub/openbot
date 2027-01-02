@@ -124,6 +124,7 @@ import {
   HANDOFF_START,
   informationalTaskTurn,
   isPastedTextFile,
+  reactionTurn,
   requestPreview,
 } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
@@ -254,6 +255,7 @@ import {
   type RoutineFailureReport,
   type RoutineFailureWithdrawal,
   settleQuietChannelTurn,
+  settleQuietReactionTurn,
   settleQuietRoutineTurn,
   teammateRequest,
   teammateUpdate,
@@ -3271,7 +3273,8 @@ export class TurnLifecycle {
       (running.compacted && deliveries.every(({ delivery }) => isCompactCommand(delivery.text))) ||
       (continuesPlan && !repliesBeforeStepList) ||
       deliveries.every(({ delivery }) => this.#quietTeammateTurnDelivery(delivery)) ||
-      (this.#noUpdateTurns.has(turnId) && this.#quietRoutineTurn(agentId, threadId, deliveries, true))
+      (this.#noUpdateTurns.has(turnId) &&
+        (this.#quietRoutineTurn(agentId, threadId, deliveries, true) || reactionTurn(deliveries)))
     )
       return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
@@ -3329,14 +3332,16 @@ export class TurnLifecycle {
       return false;
     }
     const taskUpdate = informationalTaskTurn(deliveries);
+    const reaction = reactionTurn(deliveries);
     if (
-      taskUpdate &&
       compactionFailure === null &&
       !failedSilently &&
-      !running.acted &&
-      !this.#reportedFailures.has(turnId)
-    )
+      !this.#reportedFailures.has(turnId) &&
+      ((taskUpdate && !running.acted) || reaction)
+    ) {
+      if (reaction) dropEmptyAttempts(messages, turnId);
       return false;
+    }
     const notesSteps = taskUpdate || NO_ANSWER_CHECKED_PROVIDERS.has(source.provider);
     if (!notesSteps && source.provider !== "cursor") return false;
     if (deliveries.every(({ delivery }) => this.#mailbox.answersHandledRequest(delivery.id))) {
@@ -4422,8 +4427,9 @@ export class TurnLifecycle {
     return (
       deliveries.some(({ delivery }) => !this.#askedAgain.has(delivery.id)) &&
       deliveries.every(
-        ({ delivery, planContinuation, resumeAfterUsageLimit, restartedResult }) =>
+        ({ delivery, reaction, planContinuation, resumeAfterUsageLimit, restartedResult }) =>
           delivery.sender.kind === "user" &&
+          reaction !== true &&
           !this.#refusedRetries.has(delivery.id) &&
           this.#mailbox.messagingOrigin(delivery.id) === null &&
           !isSlashCommand(delivery.text) &&
@@ -6145,7 +6151,8 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (
       this.#continuesQuietTurns(running?.continues, deliveries) ||
-      this.#quietResultTurn(this.#threadSnapshot(agentId, threadId), turnId, deliveries)
+      this.#quietResultTurn(this.#threadSnapshot(agentId, threadId), turnId, deliveries) ||
+      reactionTurn(deliveries)
     ) {
       this.#acceptNoUpdate(agentId, threadId, turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
@@ -6215,7 +6222,8 @@ export class TurnLifecycle {
     return (
       this.#continuesQuietTurns(running.continues, deliveries) ||
       this.#quietRoutineTurn(agentId, threadId, deliveries, true) ||
-      this.#quietResultTurn(this.#threadSnapshot(agentId, threadId), turnId, deliveries)
+      this.#quietResultTurn(this.#threadSnapshot(agentId, threadId), turnId, deliveries) ||
+      reactionTurn(deliveries)
     );
   }
 
@@ -7437,37 +7445,49 @@ export class TurnLifecycle {
             !deliveries.some(({ delivery }) => this.#mailbox.steeredIntoOtherWork(delivery.id)) &&
             writesOnlyText(snapshot, turnId) &&
             this.#resultsAfterAnswer(snapshot, turnId, deliveries)));
+      const quietReaction =
+        settles &&
+        reactionTurn(deliveries) &&
+        !answeredBeforeNoUpdate &&
+        ((noUpdateCalled && writesOnlyText(snapshot, turnId)) ||
+          (writesNoAnswer(snapshot, turnId) && isNoUpdateAnswer(answerText ?? "")));
       const quietTurn =
         settles &&
         (this.#continuesQuietTurns(running?.continues, deliveries) ||
           this.#quietRoutineTurn(agentId, snapshot.threadId, deliveries, noUpdateCalled, resultSent) ||
           (routineRun && routineRunTurn(deliveries) && (noUpdateCalled || isNoUpdateAnswer(answerText ?? ""))) ||
-          lateResult);
+          lateResult ||
+          quietReaction);
       const silentUpdate =
         settles &&
-        running?.acted === false &&
+        !quietTurn &&
         writesNoAnswer(snapshot, turnId) &&
-        (this.#ownTaskReports(deliveries) ||
-          this.#continuesOnlyClosedWaits(deliveries) ||
-          (reportedError === undefined && running.narration === null && informationalTaskTurn(deliveries)));
+        ((running?.acted === false &&
+          (this.#ownTaskReports(deliveries) ||
+            this.#continuesOnlyClosedWaits(deliveries) ||
+            (reportedError === undefined && running.narration === null && informationalTaskTurn(deliveries)))) ||
+          (reportedError === undefined && running?.narration === null && reactionTurn(deliveries)));
       if (silentUpdate) dropEmptyAttempts(snapshot.messages, turnId);
       const includesRoutine = deliveries.some(({ delivery }) => delivery.sender.kind === "routine");
       const heldAnswer = routineRun ? answerBeforeContinuation(snapshot.messages, deliveries, turnId) : undefined;
+      const quietReactionRemovedIds: string[] = [];
       const quiet =
         silentUpdate ||
         (settles &&
-          (quietTurn
-            ? settleQuietRoutineTurn(
-                snapshot,
-                turnId,
-                noUpdateCalled || answeredRequestTurn(deliveries, snapshot, turnId, this.#followsUpOwnAnswer),
-                running?.client.provider ?? this.#store.get(agentId)?.provider,
-                routineRunTurn(deliveries),
-                this.#callTextEndsRun(agentId, snapshot.threadId, deliveries),
-              )
-            : quietChannelRun
-              ? settleQuietChannelTurn(snapshot, turnId)
-              : !channelTurn && !includesRoutine && dropNoUpdateAnswers(snapshot, turnId)));
+          (quietReaction
+            ? settleQuietReactionTurn(snapshot, turnId, quietReactionRemovedIds)
+            : quietTurn
+              ? settleQuietRoutineTurn(
+                  snapshot,
+                  turnId,
+                  noUpdateCalled || answeredRequestTurn(deliveries, snapshot, turnId, this.#followsUpOwnAnswer),
+                  running?.client.provider ?? this.#store.get(agentId)?.provider,
+                  routineRunTurn(deliveries),
+                  this.#callTextEndsRun(agentId, snapshot.threadId, deliveries),
+                )
+              : quietChannelRun
+                ? settleQuietChannelTurn(snapshot, turnId)
+                : !channelTurn && !includesRoutine && dropNoUpdateAnswers(snapshot, turnId)));
       if (quiet && quietTurn) {
         keepNewest(this.#quietTurns, turnId);
         if (includesRoutine && heldAnswer === undefined)
@@ -7507,6 +7527,7 @@ export class TurnLifecycle {
         reportedFailure === undefined &&
         running !== undefined &&
         !silentUpdate &&
+        !(quiet && reactionTurn(deliveries)) &&
         !channelTurn &&
         !this.#onlyWelcomed(snapshot, turnId, deliveries, trace) &&
         (!taskTurn || laneTaskId !== null) &&
@@ -8058,7 +8079,12 @@ export class TurnLifecycle {
       let reportedTo: string | null = null;
       if (routineDelivery && runReport)
         reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, runReport, snapshot);
-      this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
+      this.#conversation.emitConversation(
+        snapshot,
+        "turn.completed",
+        { turnId, status: outcome },
+        quietReactionRemovedIds.length > 0 ? quietReactionRemovedIds : undefined,
+      );
       const teammateThread =
         laneTaskId !== null && this.#servesTeammateThread(agentId, laneTaskId)
           ? { taskId: laneTaskId, threadId: publicThreadId }

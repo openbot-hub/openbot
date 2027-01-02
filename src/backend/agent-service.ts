@@ -687,6 +687,7 @@ import type { LeftAgentFolder } from "./left-agent-folders";
 import type { LinkWallet } from "./link-wallet";
 import {
   channelLane,
+  type EnqueueReactionUpdate,
   KEPT_DRAFT_SWEEP_INTERVAL_MS,
   type MailboxStore,
   MESSAGING_LANE,
@@ -1087,6 +1088,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #messageReads = Semaphore.makeUnsafe(1);
   readonly #serverRecapReads = Semaphore.makeUnsafe(1);
   readonly #leftFolderCheck = Semaphore.makeUnsafe(1);
+  readonly #reactionLocks = new Map<string, { lock: Semaphore.Semaphore; pending: number }>();
   readonly #backfillProviderHistory = coalescedPasses(() =>
     this.#boot.backfillProviderHistory().pipe(
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void)),
@@ -2554,6 +2556,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
+      reactionDelivery: (deliveryId) => mailbox.isReactionDelivery(deliveryId),
       sendLateAnswer: (
         agentId,
         { taskId, untilNextRun, requestTurnId, workflowStepId },
@@ -13439,6 +13442,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     fromScript = false,
     privileged = true,
     reaction = false,
+    reactionUpdate?: EnqueueReactionUpdate,
   ) {
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
@@ -13486,6 +13490,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(reaction ? { reaction } : {}),
+        ...(reactionUpdate ? { reactionUpdate } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
       })
@@ -13533,9 +13539,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
-    if (!welcome && !agentSetup && !takeoverAnswer && delivery.delivery.sender.kind === "user")
+    if (!welcome && !agentSetup && !takeoverAnswer && !reaction && delivery.delivery.sender.kind === "user")
       this.#checkFeedback(snapshot);
-    if (!task && !welcome && !takeoverAnswer) {
+    if (!task && !welcome && !takeoverAnswer && !reaction) {
       const { text, attachments } = delivery.delivery;
       yield* this.#updateMessagePreview(
         agent.id,
@@ -13561,7 +13567,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const compacts = this.#drain.compactsTypedCommand(runAgent, delivery.delivery.id);
     if (targetThreadId) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
-      else if (!welcome && !agentSetup && !lateAnswer && !compacts)
+      else if (!welcome && !agentSetup && !lateAnswer && !reaction && !compacts)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
       this.#noteClosedQuestions(
         delivery.delivery.id,
@@ -13572,17 +13578,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromScript || continuesStep) return;
+      if (!targetThreadId || fromScript || continuesStep || reaction) return;
       if (waitingTurnId && !this.#stopHolds(agent.id, task?.taskId ?? null, waitingTurnId))
         this.#attention.releaseForUserMessage(agent.id, targetThreadId, waitingTurnId, privileged, spoken, fromOwner);
     });
     const openWelcome =
-      !task && !welcome && !agentSetup && !lateAnswer && !answersQuestion && delivery.delivery.sender.kind === "user"
+      !task &&
+      !welcome &&
+      !agentSetup &&
+      !lateAnswer &&
+      !reaction &&
+      !answersQuestion &&
+      delivery.delivery.sender.kind === "user"
         ? this.#mailbox.openWelcomeDelivery(agent.id)
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
     if (!runsOnClaude && !compacts) yield* releaseQuestions;
-    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep;
+    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep || reaction;
     const busyMessageMode = waitsForTurn ? "queue" : relayed?.steers ? "steer" : agent.busyMessageMode;
     yield* this.#steerWhenBusy(
       busyMessageMode ? { ...agent, busyMessageMode } : agent,
@@ -14076,48 +14088,101 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sender?: ConversationMessageSender,
     privileged = true,
   ) {
-    const agent = yield* this.#store.existing(input.agentId).pipe(toLifecycleFailed("load reaction agent"));
-    const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
-    if (!snapshot.messages.some((message) => message.id === input.messageId)) {
-      const [message] = this.#store.database.readConversationMessages(agent.id, agent.threadId, [input.messageId]);
-      if (message) snapshot.messages.push(message);
-    }
-    const message = snapshot.messages.find((candidate) => candidate.id === input.messageId);
-    if (!message) {
-      return yield* new AgentLifecycleFailed({
-        operation: "set message reaction",
-        cause: new Error(sourceText("error.agent.messageUnavailable")),
-      });
-    }
-    const previous = this.#mailbox.reactionFor(agent.id, input.messageId);
-    const answer =
-      message.author === "assistant" && message.status === "completed" && input.emoji !== previous ? input.emoji : null;
-    const saveReaction = (emoji: SetMessageReactionInput["emoji"]) =>
-      this.#mailbox.setReaction(agent.id, input.messageId, { kind: "user" }, emoji).pipe(
-        toLifecycleFailed("set message reaction"),
-        Effect.tap(() =>
-          Effect.sync(() => {
+    yield* this.#withReactionLock(
+      input.agentId,
+      input.messageId,
+      Effect.gen({ self: this }, function* () {
+        const agent = yield* this.#store.existing(input.agentId).pipe(toLifecycleFailed("load reaction agent"));
+        const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
+        if (!snapshot.messages.some((message) => message.id === input.messageId)) {
+          const [message] = this.#store.database.readConversationMessages(agent.id, agent.threadId, [input.messageId]);
+          if (message) snapshot.messages.push(message);
+        }
+        const message = snapshot.messages.find((candidate) => candidate.id === input.messageId);
+        if (!message) {
+          return yield* new AgentLifecycleFailed({
+            operation: "set message reaction",
+            cause: new Error(sourceText("error.agent.messageUnavailable")),
+          });
+        }
+        const previous = this.#mailbox.reactionFor(agent.id, input.messageId);
+        const staleQueuedIds =
+          input.emoji !== previous ? this.#mailbox.queuedReactionDeliveryIds(agent.id, input.messageId) : [];
+        const answer =
+          message.author === "assistant" && message.status === "completed" && input.emoji !== previous
+            ? input.emoji
+            : null;
+        if (staleQueuedIds.length > 0) this.#mailbox.holdStopped(staleQueuedIds);
+        yield* Effect.gen({ self: this }, function* () {
+          let cancelledIds: readonly string[] = [];
+          if (answer) {
+            yield* this.#sendUserMessage(
+              { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
+              sender,
+              undefined,
+              undefined,
+              false,
+              false,
+              undefined,
+              false,
+              false,
+              privileged,
+              true,
+              {
+                agentId: agent.id,
+                messageId: input.messageId,
+                actor: { kind: "user" },
+                emoji: input.emoji,
+                cancelDeliveryIds: staleQueuedIds,
+              },
+            );
+            cancelledIds = staleQueuedIds.filter(
+              (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "cancelled",
+            );
+          } else {
+            cancelledIds = yield* this.#mailbox
+              .setReaction(agent.id, input.messageId, { kind: "user" }, input.emoji, staleQueuedIds)
+              .pipe(toLifecycleFailed("set message reaction"));
             this.#mailboxSync.syncMailboxMessages(snapshot);
             this.#conversation.emitConversation(snapshot);
-          }),
-        ),
-      );
-    yield* saveReaction(input.emoji);
-    if (!answer) return;
-    yield* this.#sendUserMessage(
-      { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
-      sender,
-      undefined,
-      undefined,
-      false,
-      false,
-      undefined,
-      false,
-      false,
-      privileged,
-      true,
-    ).pipe(Effect.tapError(() => saveReaction(previous).pipe(Effect.ignore)));
+          }
+          if (cancelledIds.length > 0) {
+            for (const deliveryId of cancelledIds) yield* this.#drain.withdrawLimitWaitNotes(deliveryId, agent.id);
+            if (!answer) {
+              this.#mailboxSync.emitQueue(agent.id);
+              this.#drain.scheduleDrain(agent.id);
+            }
+          }
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (staleQueuedIds.length > 0) this.#drain.releaseStarts(staleQueuedIds);
+            }),
+          ),
+        );
+      }),
+    );
   }, Effect.uninterruptible).bind(this);
+
+  #withReactionLock<A, E>(agentId: string, messageId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    const key = `${agentId}\u0000${messageId}`;
+    return Effect.suspend(() => {
+      const existing = this.#reactionLocks.get(key);
+      const entry = existing ?? { lock: Semaphore.makeUnsafe(1), pending: 0 };
+      if (!existing) this.#reactionLocks.set(key, entry);
+      entry.pending += 1;
+      return entry.lock
+        .withPermits(1)(effect)
+        .pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              entry.pending -= 1;
+              if (entry.pending === 0 && this.#reactionLocks.get(key) === entry) this.#reactionLocks.delete(key);
+            }),
+          ),
+        );
+    });
+  }
 
   #deliveryThreadId(deliveryId: string): string | null {
     const assignment = this.channels.store.assignmentForDelivery(deliveryId);

@@ -111,6 +111,15 @@ export function isNoUpdateToolCall(item: ThreadItem): boolean {
   return callsOpenBotTool(item, ROUTINE_NO_UPDATE_TOOL);
 }
 
+export function isAcceptedNoUpdateToolCall(item: ThreadItem): boolean {
+  return (
+    isNoUpdateToolCall(item) &&
+    item.success !== false &&
+    getString(item, "status") !== "failed" &&
+    getString(item, "status") !== "declined"
+  );
+}
+
 export function isCloseWaitCall(item: ThreadItem): boolean {
   return callsOpenBotTool(item, CLOSE_WAIT_TOOL);
 }
@@ -333,6 +342,34 @@ export function settleQuietChannelTurn(snapshot: ConversationSnapshot, turnId: s
   for (const [index, message] of snapshot.messages.entries()) {
     if (answers.has(message)) snapshot.messages[index] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
   }
+  return true;
+}
+
+export function isQuietReactionTextMessage(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    (message.itemType === undefined ||
+      message.itemType === "agentMessage" ||
+      message.itemType === "final_answer" ||
+      message.itemType === "commentary") &&
+    !hasNonTextContent(message)
+  );
+}
+
+export function settleQuietReactionTurn(
+  snapshot: ConversationSnapshot,
+  turnId: string,
+  removedIds?: string[],
+): boolean {
+  let kept = 0;
+  for (const message of snapshot.messages) {
+    if (message.turnId === turnId && isQuietReactionTextMessage(message)) {
+      removedIds?.push(message.id);
+      continue;
+    }
+    snapshot.messages[kept++] = message;
+  }
+  snapshot.messages.length = kept;
   return true;
 }
 

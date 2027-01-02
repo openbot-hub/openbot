@@ -1274,6 +1274,7 @@ export interface AttentionRegistryOptions {
     kind?: LateAnswerKind,
   ): void;
   takeoverAnswerDelivery?(deliveryId: string): boolean;
+  reactionDelivery?(deliveryId: string): boolean;
   userAnswerLimitMs?: number;
   autoAnswerRetryDelaysMs?: readonly number[];
   releasedTakeoverLimitMs?: number;
@@ -1339,6 +1340,7 @@ export class AttentionRegistry {
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
+  readonly #reactionDelivery: (deliveryId: string) => boolean;
   readonly #userAnswerLimitMs: number;
   readonly #autoAnswerRetryDelaysMs: readonly number[];
   readonly #releasedTakeoverLimitMs: number;
@@ -1405,6 +1407,7 @@ export class AttentionRegistry {
     this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#takeoverAnswerDelivery = options.takeoverAnswerDelivery ?? (() => false);
+    this.#reactionDelivery = options.reactionDelivery ?? (() => false);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
     this.#autoAnswerRetryDelaysMs = options.autoAnswerRetryDelaysMs ?? AUTO_ANSWER_RETRY_DELAYS_MS;
     this.#releasedTakeoverLimitMs = options.releasedTakeoverLimitMs ?? RELEASED_TAKEOVER_LIMIT_MS;
@@ -5383,7 +5386,10 @@ export class AttentionRegistry {
     const snapshot = this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId);
     const inTurn = snapshot.messages.filter((message) => message.turnId === pending.turnId);
     const welcomeTurn = inTurn.some(
-      (message) => message.itemType === AGENT_WELCOME_ITEM_TYPE && !this.#takeoverAnswerDelivery(message.id),
+      (message) =>
+        message.itemType === AGENT_WELCOME_ITEM_TYPE &&
+        !this.#takeoverAnswerDelivery(message.id) &&
+        !this.#reactionDelivery(message.id),
     );
     const firstQuestion = inTurn.find((message) => message.questionPrompt)?.id === pending.messageId;
     const id = welcomeAnswerMessageId(pending.turnId, pending.id);

@@ -214,7 +214,7 @@ export function promptMessage(
           itemType: AGENT_EXCHANGE_ITEM_TYPE,
           exchange: incomingAgentExchange(delivery, delivery.sender.agentId, context?.senderTaskId),
         }
-      : context?.takeoverAnswer
+      : context?.takeoverAnswer || context?.reaction
         ? { itemType: AGENT_WELCOME_ITEM_TYPE }
         : {}),
   };

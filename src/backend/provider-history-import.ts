@@ -12,11 +12,12 @@ import { isNoUpdateCallText } from "./agent/no-update-call-text";
 import { isHostNoteId } from "./agent/prompts";
 import {
   isAcceptedFailureReport,
+  isAcceptedNoUpdateToolCall,
   isCloseWaitCall,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
-  isNoUpdateToolCall,
+  isQuietReactionTextMessage,
   isRoutineNoUpdateLookalike,
   isRoutinePlaceholderAnswer,
   isTextAnswer,
@@ -338,7 +339,9 @@ function importCompletedTurn(
     const completed = fragment.status === undefined || fragment.status === "completed";
     const routine = completed ? answers.routine : "none";
     const routineKeep =
-      routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
+      routine === "none"
+        ? null
+        : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun, answers.reactionsOnly);
     const routineRun = routine !== "none" && answers.routinesOnly;
     const hidesNoResponse =
       answers.teammateUpdatesOnly || routineRun || (yield* providerSync(() => selfStartedClaudeTurn(input, fragment)));
@@ -480,18 +483,26 @@ function answerFlags() {
   let similar = false;
   let similarFiller = false;
   let callText = false;
+  let visible = false;
   return {
     add(item: ThreadItem) {
       if (item.type !== "agentMessage" || item.phase === "commentary" || !item.text || typeof item.text !== "string")
         return;
-      if (isNoUpdateAnswer(item.text)) marker = true;
-      else if (isRoutineNoUpdateLookalike(item.text)) {
+      if (isNoUpdateAnswer(item.text)) {
+        marker = true;
+        return;
+      }
+      if (item.text.trim() !== "") visible = true;
+      if (isRoutineNoUpdateLookalike(item.text)) {
         if (isFillerAnswer(item.text)) similarFiller = true;
         else similar = true;
       } else if (isNoResponseRequestedAnswer(item.text)) noResponse = true;
       else if (isFillerAnswer(item.text)) filler = true;
       else if (isNoUpdateCallText(item.text)) callText = true;
       else report = true;
+    },
+    hasVisibleAnswer() {
+      return visible;
     },
     summary(routinesOnly: boolean, callTextEndsRun: boolean) {
       return {
@@ -507,6 +518,7 @@ interface TurnAnswers {
   readonly routine: RoutineTurnAnswers;
   readonly teammateUpdatesOnly: boolean;
   readonly routinesOnly: boolean;
+  readonly reactionsOnly: boolean;
   readonly callTextEndsRun: boolean;
 }
 
@@ -521,9 +533,11 @@ function routineTurnAnswers(
     let foundDelivery = false;
     let requestsOnly = true;
     let routineOnly = true;
+    let reactionsOnly = true;
     let callTextEndsRun = true;
     let replied = true;
     let noUpdateCalled = false;
+    let answeredBeforeNoUpdate = false;
     let waitClosed = false;
     let failureReported = false;
     let failureQuestioned = false;
@@ -538,6 +552,7 @@ function routineTurnAnswers(
       routine,
       teammateUpdatesOnly: teammateUpdates && prompts > 0,
       routinesOnly: routineOnly && !failureReported,
+      reactionsOnly: reactionsOnly && foundDelivery,
       callTextEndsRun: routineOnly && callTextEndsRun && foundDelivery,
     });
     const query = { sessionId: input.sessionId, turnId, afterIndex: -1, limit: TURN_PAGE_SIZE };
@@ -551,6 +566,7 @@ function routineTurnAnswers(
           if (context?.waitClosed) waitClosed = true;
           prompts += 1;
           teammateUpdates &&= delivery !== undefined && teammateUpdate(delivery);
+          const reactionDelivery = context?.reaction === true;
           const continuesQuietRun =
             delivery !== undefined &&
             input.quietTeammateThread === true &&
@@ -563,12 +579,13 @@ function routineTurnAnswers(
           if (skippableTaskReport) reportsTask = true;
           const eligible =
             delivery !== undefined &&
-            ((input.quietTeammateThread === true &&
-              quietTeammateTurnDelivery(
-                delivery,
-                (request) => input.requestAnswered?.(request.id) === true,
-                followsUpOwnAnswer,
-              )) ||
+            (reactionDelivery ||
+              (input.quietTeammateThread === true &&
+                quietTeammateTurnDelivery(
+                  delivery,
+                  (request) => input.requestAnswered?.(request.id) === true,
+                  followsUpOwnAnswer,
+                )) ||
               (delivery.sender.kind === "routine" && input.quietRoutineDelivery(delivery.id)) ||
               continuesQuietRun ||
               skippableTaskReport);
@@ -580,13 +597,15 @@ function routineTurnAnswers(
           foundDelivery = true;
           requestsOnly &&= teammateRequest(delivery, followsUpOwnAnswer);
           routineOnly &&= delivery?.sender.kind === "routine";
+          reactionsOnly &&= reactionDelivery;
           callTextEndsRun &&= delivery !== undefined && input.noUpdateCallTextEndsRun?.(delivery.id) === true;
           replied &&= delivery !== undefined && input.requestReplied?.(delivery.id) === true;
           if (delivery?.status === "completed" && delivery.error !== null) failureReported = true;
         }
         answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
-        if (isNoUpdateToolCall(item)) {
+        if (isAcceptedNoUpdateToolCall(item)) {
+          if (!noUpdateCalled && (answers.hasVisibleAnswer() || imageGenerated)) answeredBeforeNoUpdate = true;
           noUpdateCalled = true;
           quietCallStands = !failureQuestioned;
         }
@@ -604,6 +623,18 @@ function routineTurnAnswers(
     const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
     if (waitClosed && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
+    if (reactionsOnly) {
+      const hasStoredReport =
+        storedTurnReport(input, liveTurnId) || (liveTurnId !== turnId && storedTurnReport(input, turnId));
+      if (
+        !answeredBeforeNoUpdate &&
+        !imageGenerated &&
+        !hasStoredReport &&
+        (quietCallStands || (signaled && !reported && !filler))
+      )
+        return turnAnswers("quiet");
+      return turnAnswers("answered");
+    }
     if (quietCallStands)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");
     if (requestsOnly)
@@ -678,10 +709,12 @@ function keptRoutineMessage(
   routine: Exclude<RoutineTurnAnswers, "none">,
   provider: AgentProviderId,
   callTextEndsRun: boolean,
+  reactionsOnly = false,
 ) {
   const narration = quietNarration(provider);
   return (message: ConversationMessage): ConversationMessage[] => {
     if (message.author !== "assistant") return [message];
+    if (reactionsOnly && routine === "quiet") return isQuietReactionTextMessage(message) ? [] : [message];
     if (routine === "replied" && isTextAnswer(message) && isFillerAnswer(message.text)) return [];
     if (routine === "quiet" || routine === "replied") {
       return keptQuietAnswer(message) || narration(message)

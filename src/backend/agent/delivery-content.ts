@@ -499,6 +499,10 @@ export function informationalTaskTurn(deliveries: readonly DeliveryContext[]): b
   return deliveries.length > 0 && deliveries.every((item) => item.informationalTaskUpdate);
 }
 
+export function reactionTurn(deliveries: readonly DeliveryContext[]): boolean {
+  return deliveries.length > 0 && deliveries.every((item) => item.reaction === true);
+}
+
 export interface TaskReportState {
   taskId: string;
   title: string;
@@ -1160,7 +1164,18 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ? (sources.executionText ??
         (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files."))
       : "";
-  if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
+  if (delivery.sender.kind === "user" && context.reaction && delivery.replyToMessageId) {
+    text = [
+      `The user reacted ${displayText} to your message ${delivery.replyToMessageId}. This is an emoji reaction, not a typed chat message.`,
+      "--- reacted message ---",
+      referencedMessage
+        ? referencedMessageText(referencedMessage, agentNames, sources.tags)
+        : "(The reacted message is unavailable.)",
+      "--- reaction guidance ---",
+      "Only act or reply if the reacted message asked for confirmation, offered a next step, or clearly calls for action from this reaction.",
+      `If the reaction is simply acknowledgement, praise, or appreciation with nothing to do, do not send a chat reply — end the turn silently by outputting only ${ROUTINE_NO_UPDATE_MARKER} (or calling openbot.${ROUTINE_NO_UPDATE_TOOL} when available).`,
+    ].join("\n");
+  } else if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
     const replyText = referencedMessage ? withoutWholeMessageQuote(displayText, referencedMessage.text) : displayText;
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,

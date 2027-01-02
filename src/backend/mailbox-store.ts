@@ -219,6 +219,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  reaction?: true;
   fromScript?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
@@ -510,12 +511,22 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  reaction?: boolean;
+  reactionUpdate?: EnqueueReactionUpdate;
   fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
   sourcePaths?: string[];
   idempotencyKey?: string;
+}
+
+export interface EnqueueReactionUpdate {
+  agentId: string;
+  messageId: string;
+  actor: ConversationReactionActor;
+  emoji: MessageReaction | null;
+  cancelDeliveryIds?: readonly string[];
 }
 
 interface FileIndex {
@@ -562,6 +573,7 @@ export interface DeliveryContext extends UsageLimitState {
   turnStarts?: DeliveryTurnStarts;
   waitClosed?: true;
   takeoverAnswer?: true;
+  reaction?: true;
   workflowRunReport?: WorkflowRunReport;
 }
 
@@ -1307,6 +1319,7 @@ export class MailboxStore {
           ? { reminder: true as const, ...(input.reminder.ref ? { reminderRef: input.reminder.ref } : {}) }
           : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.reaction ? { reaction: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
@@ -1322,6 +1335,7 @@ export class MailboxStore {
         createdAt,
       }));
 
+      const changesBefore = this.#snapshotChanges();
       this.#state.messages.push(message);
       recordRestartActivity();
       this.#state.deliveries.push(...deliveries);
@@ -1331,6 +1345,15 @@ export class MailboxStore {
       this.#changes.messageIds.add(messageId);
       for (const delivery of deliveries) this.#changes.deliveryIds.add(delivery.id);
       for (const draft of usedDrafts) this.#changes.draftIds.add(draft.id);
+      const stagedReaction = input.reactionUpdate
+        ? this.#stageReactionChange(
+            input.reactionUpdate.agentId,
+            input.reactionUpdate.messageId,
+            input.reactionUpdate.actor,
+            input.reactionUpdate.emoji,
+            input.reactionUpdate.cancelDeliveryIds,
+          )
+        : null;
       try {
         const thread = input.unsavedThread;
         if (thread) {
@@ -1341,6 +1364,7 @@ export class MailboxStore {
           this.#clearChanges();
         } else this.#persist();
       } catch (error) {
+        stagedReaction?.rollback();
         const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
         this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
         this.#state.deliveries = this.#state.deliveries.filter((candidate) => !deliveryIds.has(candidate.id));
@@ -1352,6 +1376,7 @@ export class MailboxStore {
             this.#state.drafts.push(draft);
           }
         }
+        this.#restoreChanges(changesBefore);
         yield* removeTransfers;
         throw error;
       }
@@ -1753,6 +1778,20 @@ export class MailboxStore {
 
   isTakeoverAnswerDelivery(deliveryId: string): boolean {
     return this.#messageOfDelivery(deliveryId)?.takeoverAnswer === true;
+  }
+
+  isReactionDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.reaction === true;
+  }
+
+  queuedReactionDeliveryIds(agentId: string, replyToMessageId: string): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => {
+        const message = messages.get(delivery.messageId);
+        return message?.reaction === true && message.replyToMessageId === replyToMessageId;
+      })
+      .map((delivery) => delivery.id);
   }
 
   isHiddenTriggerDelivery(deliveryId: string): boolean {
@@ -3320,51 +3359,99 @@ export class MailboxStore {
     return byAgent;
   }
 
+  #stageReactionChange(
+    agentId: string,
+    messageId: string,
+    actor: ConversationReactionActor,
+    emoji: MessageReaction | null,
+    cancelDeliveryIds: readonly string[] = [],
+  ): {
+    changed: boolean;
+    cancelledIds: string[];
+    rollback(): void;
+  } {
+    const previousReactions = [...this.#state.reactions];
+    const previousRevision = this.#reactionsRevision;
+    const index = this.#state.reactions.findIndex(
+      (reaction) =>
+        reaction.agentId === agentId && reaction.messageId === messageId && reactionActorsEqual(reaction.actor, actor),
+    );
+    let reactionChanged = false;
+    if (emoji === null) {
+      if (index >= 0) {
+        this.#state.reactions.splice(index, 1);
+        reactionChanged = true;
+      }
+    } else if (index >= 0) {
+      this.#state.reactions[index] = {
+        agentId,
+        messageId,
+        emoji,
+        actor,
+        updatedAt: new Date().toISOString(),
+      };
+      reactionChanged = true;
+    } else {
+      this.#state.reactions.push({
+        agentId,
+        messageId,
+        emoji,
+        actor,
+        updatedAt: new Date().toISOString(),
+      });
+      reactionChanged = true;
+    }
+    const reactionKey = mailboxReactionRowKey(agentId, messageId, actor);
+    if (reactionChanged) {
+      this.#reactionsRevision += 1;
+      this.#changes.reactionKeys.add(reactionKey);
+    }
+    const cancelled: Array<{ delivery: StoredDelivery; previousStatus: StoredDelivery["status"] }> = [];
+    for (const deliveryId of new Set(cancelDeliveryIds)) {
+      const delivery = this.#deliveryById(deliveryId);
+      if (!delivery || delivery.recipientAgentId !== agentId || delivery.status !== "queued") continue;
+      cancelled.push({ delivery, previousStatus: delivery.status });
+      delivery.status = "cancelled";
+      this.#syncMutatedDelivery(delivery);
+      this.#changes.deliveryIds.add(delivery.id);
+    }
+    return {
+      changed: reactionChanged || cancelled.length > 0,
+      cancelledIds: cancelled.map(({ delivery }) => delivery.id),
+      rollback: () => {
+        if (reactionChanged) {
+          this.#state.reactions = previousReactions;
+          this.#reactionsRevision = previousRevision;
+          this.#keptReactionsByAgent = undefined;
+        }
+        for (const { delivery, previousStatus } of cancelled) {
+          delivery.status = previousStatus;
+          this.#syncMutatedDelivery(delivery);
+        }
+      },
+    };
+  }
+
   setReaction = Effect.fn("MailboxStore.setReaction")(function* (
     this: MailboxStore,
     agentId: string,
     messageId: string,
     actor: ConversationReactionActor,
     emoji: MessageReaction | null,
-  ): Effect.fn.Return<void, StoredStateFailure> {
+    cancelDeliveryIds: readonly string[] = [],
+  ): Effect.fn.Return<string[], StoredStateFailure> {
     try {
-      const previousReactions = [...this.#state.reactions];
-      const index = this.#state.reactions.findIndex(
-        (reaction) =>
-          reaction.agentId === agentId &&
-          reaction.messageId === messageId &&
-          reactionActorsEqual(reaction.actor, actor),
-      );
-      if (emoji === null) {
-        if (index < 0) return;
-        this.#state.reactions.splice(index, 1);
-      } else if (index >= 0) {
-        this.#state.reactions[index] = {
-          agentId,
-          messageId,
-          emoji,
-          actor,
-          updatedAt: new Date().toISOString(),
-        };
-      } else {
-        this.#state.reactions.push({
-          agentId,
-          messageId,
-          emoji,
-          actor,
-          updatedAt: new Date().toISOString(),
-        });
-      }
-      this.#reactionsRevision += 1;
-      const reactionKey = mailboxReactionRowKey(agentId, messageId, actor);
-      this.#changes.reactionKeys.add(reactionKey);
+      const changesBefore = this.#snapshotChanges();
+      const staged = this.#stageReactionChange(agentId, messageId, actor, emoji, cancelDeliveryIds);
+      if (!staged.changed) return [];
       try {
         this.#persist("reaction.updated");
       } catch (error) {
-        this.#state.reactions = previousReactions;
-        this.#changes.reactionKeys.delete(reactionKey);
+        staged.rollback();
+        this.#restoreChanges(changesBefore);
         throw error;
       }
+      return staged.cancelledIds;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -6823,6 +6910,7 @@ export class MailboxStore {
       ...(delivery.startingAt ? { startingAt: delivery.startingAt } : {}),
       ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+      ...(message.reaction ? { reaction: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
       managedAttachments: message.attachments.map((attachment) => ({
         ...toAttachmentSummary(attachment),
@@ -8053,6 +8141,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.reaction === undefined || value.reaction === true) &&
     (value.fromScript === undefined || value.fromScript === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
@@ -8183,7 +8272,12 @@ function recordFinishedQueueEdit(delivery: StoredDelivery, editId: string, outco
 }
 
 function isHiddenTrigger(message: StoredMessage): boolean {
-  return message.welcome === true || message.reminder === true || message.takeoverAnswer === true;
+  return (
+    message.welcome === true ||
+    message.reminder === true ||
+    message.takeoverAnswer === true ||
+    message.reaction === true
+  );
 }
 
 function isChatMessageFromPerson(message: StoredMessage): boolean {
@@ -8191,6 +8285,7 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.sender.kind === "user" &&
     message.welcome !== true &&
     message.reminder !== true &&
+    message.reaction !== true &&
     message.channelId === undefined &&
     message.messaging === undefined &&
     message.messagingReturn === undefined
