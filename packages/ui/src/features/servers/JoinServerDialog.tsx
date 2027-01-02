@@ -23,7 +23,7 @@ import {
 } from "@openbot/ui";
 import { motionDuration, prefersReducedMotion } from "@openbot/ui/utils";
 import type { UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createSignal, flush, onCleanup, onSettled, Show, untrack } from "solid-js";
 import inviteBridge from "../../assets/servers/invite-bridge.webp";
 import { useText } from "../../text";
 
@@ -37,6 +37,7 @@ interface JoinServerDialogProps {
 type DialogPhase = "idle" | "previewing" | "joining";
 
 const INVITE_URL_PLACEHOLDER = "https://openbot.run/join?…";
+const PASTE_INPUT_TYPES = new Set(["insertFromPaste", "insertFromDrop"]);
 
 export function JoinServerDialog(props: JoinServerDialogProps) {
   const { t, format, errorDetails } = useText();
@@ -82,8 +83,7 @@ export function JoinServerDialog(props: JoinServerDialogProps) {
     (untrack(preview) ? joinButton : inviteInput)?.focus({ preventScroll: true });
   }
 
-  function changeInvite(value: string): void {
-    const pasted = value.length - inviteUrl().length > 1;
+  function changeInvite(value: string, pasted = false): void {
     currentReview += 1;
     setInviteUrl(value);
     setPreview(null);
@@ -215,7 +215,9 @@ export function JoinServerDialog(props: JoinServerDialogProps) {
                         autocomplete="off"
                         placeholder={INVITE_URL_PLACEHOLDER}
                         value={inviteUrl()}
-                        onValueChange={changeInvite}
+                        onInput={(event) =>
+                          flush(() => changeInvite(event.currentTarget.value, PASTE_INPUT_TYPES.has(event.inputType)))
+                        }
                         maxlength={INPUT_LIMITS.inviteUrl}
                         spellcheck={false}
                         disabled={closing()}
