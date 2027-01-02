@@ -55,7 +55,6 @@ const SOURCES: readonly FileSource[] = [
       isString(fileId) && isString(threadId) && isString(messageId) && isString(createdAt)
         ? [{ kind: "message", fileId, threadId, messageId, createdAt }]
         : [],
-    recheck: true,
   },
   {
     sql: `SELECT rowid AS row_key, CASE
@@ -75,7 +74,6 @@ const SOURCES: readonly FileSource[] = [
           : [],
       );
     },
-    recheck: true,
   },
   {
     sql: `SELECT rowid AS row_key, NULL AS run_id, NULL AS step_id, graph_json AS text
