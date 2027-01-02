@@ -685,6 +685,7 @@ import type { LeftAgentFolder } from "./left-agent-folders";
 import type { LinkWallet } from "./link-wallet";
 import {
   channelLane,
+  type EnqueueReactionUpdate,
   KEPT_DRAFT_SWEEP_INTERVAL_MS,
   type MailboxStore,
   MESSAGING_LANE,
@@ -13352,6 +13353,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     fromScript = false,
     privileged = true,
     reaction = false,
+    reactionUpdate?: EnqueueReactionUpdate,
   ) {
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
@@ -13400,6 +13402,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
         ...(reaction ? { reaction } : {}),
+        ...(reactionUpdate ? { reactionUpdate } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
       })
@@ -14020,19 +14023,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           message.author === "assistant" && message.status === "completed" && input.emoji !== previous
             ? input.emoji
             : null;
-        const saveReaction = (emoji: SetMessageReactionInput["emoji"]) =>
-          this.#mailbox.setReaction(agent.id, input.messageId, { kind: "user" }, emoji).pipe(
-            toLifecycleFailed("set message reaction"),
-            Effect.tap(() =>
-              Effect.sync(() => {
-                this.#mailboxSync.syncMailboxMessages(snapshot);
-                this.#conversation.emitConversation(snapshot);
-              }),
-            ),
-          );
         if (staleQueuedIds.length > 0) this.#mailbox.holdStopped(staleQueuedIds);
         yield* Effect.gen({ self: this }, function* () {
-          yield* saveReaction(input.emoji);
+          let cancelledIds: readonly string[] = [];
           if (answer) {
             yield* this.#sendUserMessage(
               { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
@@ -14046,11 +14039,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               false,
               privileged,
               true,
-            ).pipe(Effect.tapError(() => saveReaction(previous).pipe(Effect.ignore)));
+              {
+                agentId: agent.id,
+                messageId: input.messageId,
+                actor: { kind: "user" },
+                emoji: input.emoji,
+                cancelDeliveryIds: staleQueuedIds,
+              },
+            );
+            cancelledIds = staleQueuedIds.filter(
+              (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "cancelled",
+            );
+          } else {
+            cancelledIds = yield* this.#mailbox
+              .setReaction(agent.id, input.messageId, { kind: "user" }, input.emoji, staleQueuedIds)
+              .pipe(toLifecycleFailed("set message reaction"));
+            this.#mailboxSync.syncMailboxMessages(snapshot);
+            this.#conversation.emitConversation(snapshot);
           }
-          for (const deliveryId of staleQueuedIds) {
-            if (this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued")
-              yield* this.cancelQueuedMessage(agent.id, deliveryId).pipe(Effect.ignore);
+          if (cancelledIds.length > 0) {
+            for (const deliveryId of cancelledIds) yield* this.#drain.withdrawLimitWaitNotes(deliveryId, agent.id);
+            if (!answer) {
+              this.#mailboxSync.emitQueue(agent.id);
+              this.#drain.scheduleDrain(agent.id);
+            }
           }
         }).pipe(
           Effect.ensuring(

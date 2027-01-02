@@ -769,8 +769,9 @@ export class ConversationRuntime {
       activeTurnId: snapshot.activeTurnId,
       messageCount: snapshot.messages.length,
     },
+    deletedMessageIds?: readonly string[],
   ): void {
-    this.#emitConversation(snapshot, eventType, detail);
+    this.#emitConversation(snapshot, eventType, detail, undefined, deletedMessageIds);
   }
 
   emitReplacedMessage(snapshot: ConversationSnapshot, messageId: string, eventType: string): void {
@@ -821,6 +822,7 @@ export class ConversationRuntime {
     eventType: string,
     detail: unknown,
     replacedMessageId?: string,
+    deletedMessageIds?: readonly string[],
   ): void {
     if (snapshot.threadId && this.#forgottenExecutionThreads.has(snapshot.threadId)) return;
     this.#takeReplacedMessageEmit(snapshot);
@@ -833,7 +835,7 @@ export class ConversationRuntime {
     const unchanged = this.#conversationSignatures.get(snapshot.threadId ?? snapshot.agentId) === signature;
     const turnEnd = isTurnEndEvent(eventType);
     const cached = this.#cachedSnapshot(snapshot);
-    if (unchanged && !turnEnd) {
+    if (unchanged && !turnEnd && !deletedMessageIds?.length) {
       if (cached && cached.signature === signature && cached.activeTurnId === snapshot.activeTurnId) {
         const now = Date.now();
         cached.usedAt = now;
@@ -875,6 +877,7 @@ export class ConversationRuntime {
         !cached ||
         changedMessages.length > 0 ||
         removedMessageIds.length > 0 ||
+        (deletedMessageIds?.length ?? 0) > 0 ||
         cached.activeTurnId !== snapshot.activeTurnId ||
         turnEnd
       ) {
@@ -884,6 +887,7 @@ export class ConversationRuntime {
           activeTurnId: snapshot.activeTurnId,
           changedMessages,
           removedMessageIds,
+          ...(deletedMessageIds?.length ? { deletedMessageIds } : {}),
           eventType,
           detail,
           timestampsNormalized: true,

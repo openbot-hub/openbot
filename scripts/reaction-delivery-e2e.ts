@@ -45,6 +45,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { importProviderHistory } = await import("../src/backend/provider-history-import");
 
 type FakeTurnAction =
   | { kind: "reply"; text: string }
@@ -577,6 +578,201 @@ try {
     false,
   );
   report.checks.push("replace-failure-rollback");
+
+  // 10. Database write failures during removal or replacement surface the error and preserve badge + stale queued delivery atomically.
+  const releaseDbFail = await startBusyTurn(agent.id, "Long task 6.", {
+    kind: "reply",
+    text: ROUTINE_NO_UPDATE_MARKER,
+  });
+  await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "🎉" }));
+  const queuedBeforeDbFail = mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id);
+  assert.equal(queuedBeforeDbFail.length, 1);
+  const originalApplyMailboxChanges = database.applyMailboxChanges.bind(database);
+  database.applyMailboxChanges = () => {
+    throw new Error("simulated sqlite write failure");
+  };
+  try {
+    await assert.rejects(() =>
+      runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: null })),
+    );
+    assert.equal(mailbox.reactionFor(agent.id, confirmMessage.id), "🎉");
+    assert.deepEqual(mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id), queuedBeforeDbFail);
+
+    await assert.rejects(() =>
+      runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "🔥" })),
+    );
+    assert.equal(mailbox.reactionFor(agent.id, confirmMessage.id), "🎉");
+    assert.deepEqual(mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id), queuedBeforeDbFail);
+  } finally {
+    database.applyMailboxChanges = originalApplyMailboxChanges;
+  }
+  const turnsBeforeDbFailRelease = client.startedTurns.length;
+  releaseDbFail();
+  await waitFor(
+    "queued reaction turn after db failure rollback",
+    async () => client.startedTurns.length >= turnsBeforeDbFailRelease + 1 && (await isIdle(agent.id)),
+  );
+  assert.ok(client.startedTurns.at(-1)?.text.includes(`The user reacted 🎉 to your message ${confirmMessage.id}.`));
+  assert.equal(
+    client.startedTurns
+      .slice(turnsBeforeDbFailRelease)
+      .some((turn) => turn.text.includes(`The user reacted 🔥 to your message ${confirmMessage.id}.`)),
+    false,
+  );
+  report.checks.push("cancel-db-failure-rollback");
+
+  // 11. Quiet reaction trailing text stays hidden across DB reload and provider history import.
+  const turnsBeforeQuietImport = client.startedTurns.length;
+  const trailingText = "Noted after reload, no reply needed.";
+  client.queueAction({ kind: "no-update-tool", textAfter: trailingText });
+  await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "❤️" }));
+  await waitFor(
+    "quiet reaction turn before history import",
+    async () => client.startedTurns.length >= turnsBeforeQuietImport + 1 && (await isIdle(agent.id)),
+  );
+  const quietTurn = client.startedTurns.at(-1);
+  assert.ok(quietTurn);
+  const threadId = (await readConversation(agent.id)).threadId;
+  assert.ok(threadId);
+  const liveAfterQuiet = database.readLatestConversation(agent.id, threadId);
+  assert.equal(
+    liveAfterQuiet.messages.some((message) => message.text.includes(trailingText)),
+    false,
+  );
+  const quietDelivery = mailbox.findDeliveryByTurn(quietTurn.turnId)?.delivery;
+  assert.ok(quietDelivery, "expected completed reaction delivery for quiet turn");
+  const deletedRow = database.connection
+    .prepare("SELECT 1 AS found FROM projection_deleted_thread_messages WHERE thread_id = ? AND message_id = ?")
+    .get(threadId, `message-${quietTurn.turnId}`);
+  assert.ok(deletedRow, "expected durable deletion record for removed quiet reaction trailing text");
+
+  const session = database.activeProviderSession(threadId, "codex");
+  assert.ok(session, "expected active codex provider session");
+  await runCauseEffect(
+    importProviderHistory({
+      database,
+      readHistory: (_request, consume) =>
+        Effect.gen(function* () {
+          // Turn A: replays the exact live message ID without a tool call (guarded by durable deletion).
+          yield* consume({
+            turnId: quietTurn.turnId,
+            status: "completed",
+            complete: true,
+            items: [
+              {
+                type: "userMessage",
+                id: `${quietTurn.turnId}:prompt`,
+                clientId: quietDelivery.id,
+                content: [{ type: "text", text: quietTurn.text }],
+              },
+              {
+                type: "agentMessage",
+                id: `message-${quietTurn.turnId}`,
+                text: trailingText,
+                phase: "final_answer",
+              },
+            ],
+          });
+          // Turn B: fresh provider IDs with routine_no_update + commentary + trailing text (guarded by routineTurnAnswers).
+          yield* consume({
+            turnId: "imported-quiet-reaction-turn",
+            status: "completed",
+            complete: true,
+            items: [
+              {
+                type: "userMessage",
+                id: "imported-quiet-reaction-prompt",
+                clientId: quietDelivery.id,
+                content: [{ type: "text", text: quietTurn.text }],
+              },
+              {
+                type: "agentMessage",
+                id: "imported-quiet-reaction-commentary",
+                text: "Checking reaction before silencing...",
+                phase: "commentary",
+              },
+              {
+                type: "dynamicToolCall",
+                id: "imported-quiet-reaction-no-update",
+                tool: ROUTINE_NO_UPDATE_TOOL,
+                status: "completed",
+              },
+              {
+                type: "agentMessage",
+                id: "imported-quiet-reaction-trailing",
+                text: "Trailing text after no-update on import.",
+                phase: "final_answer",
+              },
+            ],
+          });
+          // Turn C: actionable reaction reply without routine_no_update remains visible after import.
+          yield* consume({
+            turnId: "imported-actionable-reaction-turn",
+            status: "completed",
+            complete: true,
+            items: [
+              {
+                type: "userMessage",
+                id: "imported-actionable-reaction-prompt",
+                clientId: quietDelivery.id,
+                content: [{ type: "text", text: quietTurn.text }],
+              },
+              {
+                type: "agentMessage",
+                id: "imported-actionable-reaction-reply",
+                text: "Actionable reply preserved on import.",
+                phase: "final_answer",
+              },
+            ],
+          });
+          // Turn D: visible reply written BEFORE routine_no_update remains visible after import.
+          yield* consume({
+            turnId: "imported-answered-before-no-update-turn",
+            status: "completed",
+            complete: true,
+            items: [
+              {
+                type: "userMessage",
+                id: "imported-answered-before-prompt",
+                clientId: quietDelivery.id,
+                content: [{ type: "text", text: quietTurn.text }],
+              },
+              {
+                type: "agentMessage",
+                id: "imported-answered-before-reply",
+                text: "Visible reply before no-update.",
+                phase: "final_answer",
+              },
+              {
+                type: "dynamicToolCall",
+                id: "imported-answered-before-no-update",
+                tool: ROUTINE_NO_UPDATE_TOOL,
+                status: "completed",
+              },
+            ],
+          });
+        }),
+      sessionId: session.id,
+      provider: "codex",
+      externalSessionId: session.externalSessionId,
+      agentId: agent.id,
+      publicThreadId: threadId,
+      cwd: home,
+      findDelivery: (deliveryId) => mailbox.deliveryForProviderMessage(agent.id, deliveryId),
+      findMessageDelivery: (messageId) => mailbox.deliveryForMessage(messageId, agent.id),
+      redactModelText: (text) => text,
+      quietRoutineDelivery: () => false,
+    }),
+  );
+
+  const reloaded = database.readLatestConversation(agent.id, threadId);
+  const reloadedTexts = visibleMessages(reloaded.messages).map((message) => message.text);
+  assert.equal(reloadedTexts.includes(trailingText), false);
+  assert.equal(reloadedTexts.includes("Checking reaction before silencing..."), false);
+  assert.equal(reloadedTexts.includes("Trailing text after no-update on import."), false);
+  assert.ok(reloadedTexts.includes("Actionable reply preserved on import."));
+  assert.ok(reloadedTexts.includes("Visible reply before no-update."));
+  report.checks.push("quiet-reaction-history-import-reload");
 
   report.passed = true;
 } catch (error) {

@@ -7452,11 +7452,12 @@ export class TurnLifecycle {
       if (silentUpdate) dropEmptyAttempts(snapshot.messages, turnId);
       const includesRoutine = deliveries.some(({ delivery }) => delivery.sender.kind === "routine");
       const heldAnswer = routineRun ? answerBeforeContinuation(snapshot.messages, deliveries, turnId) : undefined;
+      const quietReactionRemovedIds: string[] = [];
       const quiet =
         silentUpdate ||
         (settles &&
           (quietReaction
-            ? settleQuietReactionTurn(snapshot, turnId)
+            ? settleQuietReactionTurn(snapshot, turnId, quietReactionRemovedIds)
             : quietTurn
               ? settleQuietRoutineTurn(
                   snapshot,
@@ -8060,7 +8061,12 @@ export class TurnLifecycle {
       let reportedTo: string | null = null;
       if (routineDelivery && runReport)
         reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, runReport, snapshot);
-      this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
+      this.#conversation.emitConversation(
+        snapshot,
+        "turn.completed",
+        { turnId, status: outcome },
+        quietReactionRemovedIds.length > 0 ? quietReactionRemovedIds : undefined,
+      );
       const teammateThread =
         laneTaskId !== null && this.#servesTeammateThread(agentId, laneTaskId)
           ? { taskId: laneTaskId, threadId: publicThreadId }
