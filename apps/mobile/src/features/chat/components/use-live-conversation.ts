@@ -68,6 +68,7 @@ import {
 } from "../model/live-conversation";
 import type { OutboxMessage } from "../model/outbox";
 import { type SpokenTurn, spokenMarkdown, withSpokenReply, withWholeAnswer } from "../model/spoken-reply";
+import { noWordsNotice } from "../model/voice-dictation";
 import { useVoiceDictation, type VoiceDictation } from "./use-voice-dictation";
 
 const REPLY_GRACE_MS = 5_000;
@@ -390,6 +391,7 @@ function createController({
   let heardAt: number | null = null;
   let heardChangedAt = 0;
   let heardSettled: boolean | undefined;
+  let noWords = false;
   let late: LateWords | null = null;
   let quietStop = false;
   let answerComplete = false;
@@ -421,6 +423,22 @@ function createController({
     held = next;
     setReplyHeld(next);
   };
+
+  function showNoWords(): void {
+    if (noWords || !open || exiting || muted || phase !== "listening") return;
+    noWords = true;
+    supportLog.add("warn", "app", "Voice conversation: speech was heard, but no words were recognized");
+    setState((current) => (current.error ? current : { ...current, error: currentText().t(noWordsNotice.message) }));
+  }
+
+  function forgetNoWords(): void {
+    if (!noWords) return;
+    noWords = false;
+    const shown = currentText().t(noWordsNotice.message);
+    setState((current) => (current.error === shown ? { ...current, error: null } : current));
+  }
+
+  const heardNoWords = () => !heard.trim() && heardSettled === true && userSpokeAt !== null;
 
   const turnEndSilence = () => useVoiceSettings.getState().turnPauseMs;
   const hearsVoice = () => conversationAudioSupported && dictation()?.capture === true;
@@ -534,6 +552,7 @@ function createController({
   }
 
   function checkTurnEnd(now: number): void {
+    if (heardNoWords() && now - (userSpokeAt ?? now) >= turnEndSilence()) showNoWords();
     if (phase !== "listening" || !heard.trim() || heardAt === null) return;
     if (now - heardAt >= MAX_TURN_MS) {
       endTurn();
@@ -737,8 +756,11 @@ function createController({
     const own = generation;
     void dictation()
       ?.finish()
-      .then(() => {
-        if (own === generation && open) deliver(heard.trim());
+      .then((end) => {
+        if (own !== generation || !open) return;
+        const text = heard.trim();
+        deliver(text);
+        if (!text && end === "empty") showNoWords();
       });
   }
 
@@ -1056,8 +1078,11 @@ function createController({
       supportLog.add("warn", "app", "Voice conversation: the microphone stopped 3 times in a row, muted");
       shortListens = 0;
       setMuted(true);
-    } else if (sessionListened && input().enabled && input().foreground) listen();
-    else setMuted(true);
+    } else if (sessionListened && input().enabled && input().foreground) {
+      const wordless = heardNoWords();
+      listen();
+      if (wordless) showNoWords();
+    } else setMuted(true);
   }
 
   function setSpeaker(agentId: string | null): void {
@@ -1086,6 +1111,7 @@ function createController({
   function connection(online: boolean): void {
     if (!open || exiting || goodbyeTimer) return;
     if (!online && phase !== "offline") {
+      forgetNoWords();
       drop();
       dictation()?.cancel();
       setPhase("offline");
@@ -1141,6 +1167,7 @@ function createController({
         return;
       }
       if (!open || (phase !== "listening" && phase !== "sending")) return;
+      if (text.trim()) forgetNoWords();
       const changed = text.trim() !== heard.trim();
       heard = text;
       heardSettled = settled;
@@ -1203,6 +1230,7 @@ function createController({
       muted = false;
       cueStarted = false;
       cueDue = true;
+      noWords = false;
       prepareReplyVoice();
       startedAt = performance.now();
       turns = 0;
@@ -1222,6 +1250,7 @@ function createController({
     },
     toggleMute(): void {
       if (!open || exiting) return;
+      forgetNoWords();
       setMuted(!muted);
       void haptics.selection();
       if (muted && held) stopSpeaking();

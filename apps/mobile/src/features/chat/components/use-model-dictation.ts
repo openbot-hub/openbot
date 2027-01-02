@@ -470,7 +470,7 @@ export function useModelDictation({
             current,
             pcm,
             (text) => {
-              showText(current, text);
+              showText(current, text, true);
               settle();
             },
             early,
