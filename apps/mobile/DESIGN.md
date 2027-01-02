@@ -318,6 +318,8 @@ layout as an iPad.
   list keeps the fold width; the rail gives the detail the rest of the window. A small bar on the divider
   is always visible in both modes, because it is the only sign that the pane can change its size. It gets
   stronger during a drag. The divider is an `adjustable` element for screen readers.
+- The rail has no "Needs you" section, so the chats of that section come first in the rail, after the
+  pins, with their badges. Each chat that the full list shows stays in the rail.
 - The bar of the pane fits 320 pt: the connection state takes the room that the buttons leave. On
   iOS its 48 pt buttons, and the chat header's beside it, are centred in the native bar height
   (`NATIVE_BAR_HEIGHT`: 50 pt on iPad, 44 pt on iPhone), so they line up with the native bar buttons

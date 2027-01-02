@@ -531,7 +531,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     attentionQueue.supported &&
     !attentionQueue.isPending &&
     (attentionQueue.online || attentionQueue.data !== undefined);
-  const waitingChatIds = queueShown ? NO_CHAT_IDS : listedWaitingChatIds;
   const chatIdsOutOfList = queueShown ? queueChatIds : listedWaitingChatIds;
   const unreadChatIds = useMemo(
     () =>
@@ -544,6 +543,17 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [chatOrder, listedUnreadAgentIds, openChannels],
   );
   const [dragging, setDragging] = useState(false);
+  const waitingItems = useMemo(
+    () =>
+      mobileWaitingItems(
+        sidebar?.layout ?? null,
+        unpinnedAgents.filter((agent) => chatIdsOutOfList.has(agent.id)),
+        [...channelsById.values()].filter(
+          (channel) => chatIdsOutOfList.has(channel.id) && !pinnedChannelIds.includes(channel.id),
+        ),
+      ),
+    [sidebar?.layout, unpinnedAgents, chatIdsOutOfList, channelsById, pinnedChannelIds],
+  );
   const sortedItems = useMemo(() => {
     const layout = sidebar?.layout ?? null;
     const listedAgents = unpinnedAgents.filter((agent) => !chatIdsOutOfList.has(agent.id));
@@ -552,13 +562,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     );
     const aside = chatOrder === "unread-group" ? unreadChatIds : null;
     return [
-      ...mobileWaitingItems(
-        layout,
-        unpinnedAgents.filter((agent) => waitingChatIds.has(agent.id)),
-        [...channelsById.values()].filter(
-          (channel) => waitingChatIds.has(channel.id) && !pinnedChannelIds.includes(channel.id),
-        ),
-      ),
+      ...(queueShown ? [] : waitingItems),
       ...(aside
         ? mobileUnreadItems(
             layout,
@@ -576,10 +580,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   }, [
     sidebar?.layout,
     unpinnedAgents,
-    waitingChatIds,
+    queueShown,
+    waitingItems,
     chatIdsOutOfList,
     openChannels,
-    channelsById,
     pinnedChannelIds,
     folderPins,
     chatOrder,
@@ -588,6 +592,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   ]);
   const listDrag: ListDrag = dragging ? (chatOrder === "manual" ? "live" : "frozen") : null;
   const { hold: orderHold, items } = useListOrderHold(sortedItems, listDrag);
+  const railItems = useMemo(
+    () => (queueShown && !dragging && waitingItems.length > 0 ? [...waitingItems, ...items] : items),
+    [queueShown, dragging, waitingItems, items],
+  );
   const insets = useSafeAreaInsets();
   const barTop = useBarTop();
   const focused = useIsFocused();
@@ -1044,7 +1052,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       header={openServersButton}
       pinnedAgents={pinnedAgents}
       pinnedChannels={pinnedChannels}
-      items={items}
+      items={railItems}
       serverId={activeServer.id}
       channelAgents={channelAgents}
       headerHeight={PANE_BAR_HEIGHT}
