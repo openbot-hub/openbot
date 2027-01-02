@@ -1,5 +1,6 @@
 import { countConversationMemoryChanges } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import { matchingSourceKeys } from "@openbot/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
@@ -21,9 +22,18 @@ const MEMORY_ACTION_LABEL = {
   notChanged: "chat.steps.notChanged",
 } as const;
 
+const ASK_TOOL_NAME = /\bask_user\b/u;
+
+function mayBeQuestionStep(step: AgentStep): boolean {
+  if (step.kind !== "progress" || step.error) return false;
+  const key = matchingSourceKeys(step.text)[0];
+  return key === "status.agent.toolStepWorking" || (key === "status.agent.toolUsing" && ASK_TOOL_NAME.test(step.text));
+}
+
 export function AgentStepList(props: {
   steps: readonly AgentStep[];
   live: boolean;
+  waitingForAnswer?: boolean | undefined;
   id?: string | undefined;
   focus?: { id: string } | null | undefined;
 }) {
@@ -39,6 +49,9 @@ export function AgentStepList(props: {
   });
   const capped = () => contentHeight() > STEPS_MAX_HEIGHT;
   const scrolls = () => !props.live && capped();
+  const newest = (index: number) => props.live && index === props.steps.length - 1;
+  const asks = (step: AgentStep, index: number) =>
+    props.waitingForAnswer === true && newest(index) && mayBeQuestionStep(step);
   const offset = () => (props.live && capped() ? STEPS_MAX_HEIGHT - contentHeight() : 0);
   return (
     <section
@@ -60,7 +73,9 @@ export function AgentStepList(props: {
               data-focused={props.focus?.id === step().id ? "" : undefined}
             >
               <StepIcon kind={step().kind} />
-              <StepBody step={step()} newest={props.live && index() === props.steps.length - 1} />
+              <Show when={asks(step(), index())} fallback={<StepBody step={step()} newest={newest(index())} />}>
+                <span class="agent-step-text">{t("chat.activity.waitingForAnswer")}</span>
+              </Show>
             </li>
           )}
         </For>
