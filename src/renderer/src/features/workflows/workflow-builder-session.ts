@@ -39,7 +39,7 @@ import {
   pickChanges,
   touchedIds,
 } from "./workflow-builder-changes";
-import { builderDraft, changeBuilderDraft } from "./workflow-builder-drafts";
+import { builderDraft, changeBuilderDraft, hasContent } from "./workflow-builder-drafts";
 import type { OwnSaveListener } from "./workflows-controller";
 import type { WorkflowBuilderEvent, WorkflowHost } from "./workflows-port";
 
@@ -642,7 +642,7 @@ export function createWorkflowBuilderSession(options: {
     void host.builder.discardFile(id).catch(() => undefined);
   };
 
-  const hasDraft = () => draft().text.trim().length > 0 || draft().attachments.length > 0;
+  const hasDraft = () => hasContent(draft());
   const canSend = () => pendingImages().length === 0 && hasDraft();
 
   const send = async (steps: readonly BuilderStep[]): Promise<boolean> => {
@@ -659,13 +659,16 @@ export function createWorkflowBuilderSession(options: {
     if (!disposed) startTurn(before, stepIds);
     const started = turn;
     try {
-      const task = await host.workflows.builderSend({
-        workflowId,
-        text,
-        ...(stepIds.length ? { stepIds } : {}),
-        ...(files.length ? { attachmentDraftIds: files } : {}),
-        clientMessageId: crypto.randomUUID(),
-      });
+      const task = await host.workflows.builderSend(
+        {
+          workflowId,
+          text,
+          ...(stepIds.length ? { stepIds } : {}),
+          ...(files.length ? { attachmentDraftIds: files } : {}),
+          clientMessageId: crypto.randomUUID(),
+        },
+        serverId,
+      );
       changeDraft((current) => ({
         text: current.text === text ? "" : current.text,
         attachments: current.attachments.filter((file) => !files.includes(file.id)),

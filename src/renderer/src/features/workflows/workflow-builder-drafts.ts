@@ -13,7 +13,7 @@ const EMPTY_BUILDER_DRAFT: BuilderDraft = { text: "", attachments: [], sending: 
 
 const [drafts, setDrafts] = createSignal<Drafts>({});
 
-const hasContent = (draft: BuilderDraft) => draft.text.trim() !== "" || draft.attachments.length > 0;
+export const hasContent = (draft: BuilderDraft) => draft.text.trim() !== "" || draft.attachments.length > 0;
 
 export function builderDraft(serverId: string, workflowId: string): BuilderDraft {
   return drafts()[serverId]?.[workflowId] ?? EMPTY_BUILDER_DRAFT;

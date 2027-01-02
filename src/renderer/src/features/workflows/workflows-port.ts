@@ -67,12 +67,17 @@ import { workflowPlaces, workflowSlackWorkspaces, workflowTelegramChats } from "
 
 type WorkflowsApi = OpenBotDesktopApi["workflows"];
 type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog";
-type UnboundMethod = "run" | "keepPicture" | "folders" | "folderAction" | "setSpot";
+type UnboundMethod = "run" | "keepPicture" | "folders" | "folderAction" | "setSpot" | "builderSend";
 type BoundWorkflowsApi = {
   [Name in Exclude<keyof WorkflowsApi, NoInputMethod | UnboundMethod>]: (
     input: Parameters<WorkflowsApi[Name]>[0],
   ) => ReturnType<WorkflowsApi[Name]>;
-} & { [Name in NoInputMethod]: () => ReturnType<WorkflowsApi[Name]> };
+} & { [Name in NoInputMethod]: () => ReturnType<WorkflowsApi[Name]> } & {
+  builderSend(
+    input: Parameters<WorkflowsApi["builderSend"]>[0],
+    serverId: string,
+  ): ReturnType<WorkflowsApi["builderSend"]>;
+};
 
 export type WorkflowBuilderEvent = TaskEvent | Extract<AgentEvent, { type: "error" }>;
 
