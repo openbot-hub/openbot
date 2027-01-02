@@ -187,7 +187,7 @@ function keptByAgent(agentId: string, threadId: string | null = null): KeptFileO
 function keptByChannel(contexts: ReadonlyMap<string, string>): KeptFileOwner {
   const [firstThread = null] = contexts.values();
   return ({ sender }) => {
-    const ownerAgentId = sender.kind === "agent" ? sender.agentId : undefined;
+    const ownerAgentId = firstThread !== null && sender.kind === "agent" ? sender.agentId : undefined;
     return { ownerAgentId, ownerThreadId: contexts.get(ownerAgentId ?? "") ?? firstThread };
   };
 }
@@ -4196,13 +4196,13 @@ export class MailboxStore {
     try {
       const previous = this.#stateBeforeRemoval();
       const removedMessageIds = new Set<string>();
+      const removedFilePaths = new Set<string>();
       const channelThreads = new Set(channelThreadIds);
       const removedGenerated = this.#state.generatedAttachments.filter(
         (attachment) =>
           attachment.ownerAgentId === agentId &&
           !(attachment.ownerThreadId && channelThreads.has(attachment.ownerThreadId)),
       );
-      const removedTransferRoots = new Set<string>();
       const messages = this.#messagesById();
       const queueAgentIds = new Set<string>();
       const tasks = new Map<string, string>();
@@ -4219,16 +4219,14 @@ export class MailboxStore {
       const remainingMessageIds = new Set(this.#state.deliveries.map((delivery) => delivery.messageId));
       this.#state.messages = this.#state.messages.filter((message) => {
         const keep = remainingMessageIds.has(message.id) || message.channelId !== undefined;
-        if (!keep) removedMessageIds.add(message.id);
         if (!keep) {
+          removedMessageIds.add(message.id);
           for (const attachment of messageFiles(message)) {
-            const transferRoot = this.#files.transferRootForPath(attachment.path);
-            if (transferRoot) removedTransferRoots.add(transferRoot);
+            if (!attachment.deletedAt) removedFilePaths.add(attachment.path);
           }
         }
         return keep;
       });
-      for (const messageId of removedMessageIds) removedTransferRoots.add(this.#files.transferRoot(messageId));
       this.#state.pausedAgentIds = this.#state.pausedAgentIds.filter((id) => id !== agentId);
       this.#state.reactions = this.#state.reactions.filter(
         (reaction) => reaction.agentId !== agentId && !removedMessageIds.has(reaction.messageId),
@@ -4239,21 +4237,12 @@ export class MailboxStore {
       this.#state.generatedAttachments = this.#state.generatedAttachments.filter(
         (attachment) => !removedGenerated.includes(attachment),
       );
+      for (const attachment of removedGenerated) {
+        if (!attachment.deletedAt) removedFilePaths.add(attachment.path);
+      }
+      const deletions = this.#unreferencedRemovalTargets(removedMessageIds, removedFilePaths);
       try {
-        this.#persist(
-          "mailbox.agent-data-deleted",
-          `mailbox:hard-delete:${randomUUID()}`,
-          [
-            ...removedTransferRoots,
-            ...removedGenerated
-              .map(
-                (attachment) =>
-                  this.#files.generatedRootForPath(attachment.path) ?? this.#files.transferRootForPath(attachment.path),
-              )
-              .filter((path): path is string => path !== null),
-          ],
-          true,
-        );
+        this.#persist("mailbox.agent-data-deleted", `mailbox:hard-delete:${randomUUID()}`, deletions, true);
       } catch (error) {
         this.#state = previous;
         throw error;
@@ -4279,13 +4268,11 @@ export class MailboxStore {
         this.#state.messages.filter((message) => message.channelId === channelId).map((message) => message.id),
       );
       const removedThreadIds = new Set(threadIds);
-      const removedTransferRoots = new Set<string>();
+      const removedFilePaths = new Set<string>();
       for (const message of this.#state.messages) {
         if (!removedMessageIds.has(message.id)) continue;
-        removedTransferRoots.add(this.#files.transferRoot(message.id));
         for (const attachment of messageFiles(message)) {
-          const transferRoot = this.#files.transferRootForPath(attachment.path);
-          if (transferRoot) removedTransferRoots.add(transferRoot);
+          if (!attachment.deletedAt) removedFilePaths.add(attachment.path);
         }
       }
       const removedGenerated = this.#state.generatedAttachments.filter(
@@ -4304,17 +4291,11 @@ export class MailboxStore {
         (attachment) => !removedGenerated.includes(attachment),
       );
       for (const attachment of removedGenerated) {
-        const root =
-          this.#files.generatedRootForPath(attachment.path) ?? this.#files.transferRootForPath(attachment.path);
-        if (root) removedTransferRoots.add(root);
+        if (!attachment.deletedAt) removedFilePaths.add(attachment.path);
       }
+      const deletions = this.#unreferencedRemovalTargets(removedMessageIds, removedFilePaths);
       try {
-        this.#persist(
-          "mailbox.channel-data-deleted",
-          `mailbox:channel-delete:${randomUUID()}`,
-          [...removedTransferRoots],
-          true,
-        );
+        this.#persist("mailbox.channel-data-deleted", `mailbox:channel-delete:${randomUUID()}`, deletions, true);
       } catch (error) {
         this.#state = previous;
         throw error;
@@ -4324,6 +4305,31 @@ export class MailboxStore {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  #unreferencedRemovalTargets(removedMessageIds: ReadonlySet<string>, removedFilePaths: ReadonlySet<string>): string[] {
+    const inUsePaths = new Set<string>();
+    const inUseRoots = new Set<string>();
+    for (const record of this.#fileRecords()) {
+      if (record.deletedAt) continue;
+      inUsePaths.add(record.path);
+      const generatedRoot = this.#files.generatedRootForPath(record.path);
+      if (generatedRoot) inUseRoots.add(generatedRoot);
+      const transferRoot = this.#files.transferRootForPath(record.path);
+      if (transferRoot) inUseRoots.add(transferRoot);
+    }
+    const targets = new Set<string>();
+    for (const messageId of removedMessageIds) {
+      const root = this.#files.transferRoot(messageId);
+      if (!inUseRoots.has(root)) targets.add(root);
+    }
+    for (const path of removedFilePaths) {
+      if (inUsePaths.has(path)) continue;
+      const root = this.#files.generatedRootForPath(path) ?? this.#files.transferRootForPath(path);
+      if (root && !inUseRoots.has(root)) targets.add(root);
+      else if (root) targets.add(path);
+    }
+    return [...targets];
+  }
 
   chainOriginAgentId(messageId: string): string | null {
     const visited = new Set<string>();
@@ -5678,8 +5684,13 @@ export class MailboxStore {
       const previous = structuredClone(message);
       const previousOutcomes = delivery.finishedEditOutcomes ? { ...delivery.finishedEditOutcomes } : undefined;
       const oldAttachmentPaths = message.attachments
-        .filter((attachment) => !keepIds.has(attachment.id))
+        .filter((attachment) => !keepIds.has(attachment.id) && !attachment.deletedAt)
         .map((attachment) => attachment.path);
+      const managedOldPaths = new Map<string, string | null>();
+      for (const path of oldAttachmentPaths) {
+        if (managedOldPaths.has(path)) continue;
+        managedOldPaths.set(path, yield* this.#files.managedTransferFile(path).pipe(toStoredStateFailure));
+      }
       let newAttachmentPaths: string[] = [];
       let releasedOwned: StoredDraft[] = [];
       const updated = yield* Effect.result(
@@ -5731,11 +5742,16 @@ export class MailboxStore {
             this.#changes.messageIds.add(message.id);
             this.#changes.deliveryIds.add(delivery.id);
             for (const id of [...draftIds, ...releasedOwned.map((draft) => draft.id)]) this.#changes.draftIds.add(id);
-            this.#persist(
-              "message.updated",
-              `mailbox:message-updated:${deliveryId}:${randomUUID()}`,
-              oldAttachmentPaths,
+            const inUse = new Set(
+              this.#fileRecords()
+                .filter((record) => !record.deletedAt)
+                .map((record) => record.path),
             );
+            const deletions = [...new Set(oldAttachmentPaths)].flatMap((path) => {
+              const managed = inUse.has(path) ? null : managedOldPaths.get(path);
+              return managed ? [managed] : [];
+            });
+            this.#persist("message.updated", `mailbox:message-updated:${deliveryId}:${randomUUID()}`, deletions);
           } catch (cause) {
             return yield* new StoredStateFailure({ cause });
           }
