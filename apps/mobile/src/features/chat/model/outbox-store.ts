@@ -51,6 +51,7 @@ export interface OutboxSnapshot {
   online: ReadonlySet<string>;
   editing: ReadonlySet<string>;
   storageFailed: boolean;
+  unsaved: ReadonlySet<string>;
 }
 
 export interface OutboxDraft {
@@ -84,6 +85,7 @@ export class OutboxStore {
     online: new Set(),
     editing: new Set(),
     storageFailed: false,
+    unsaved: new Set(),
   };
   private readonly listeners = new Set<() => void>();
   private readonly memoryFiles = new Map<string, ChatAttachment[]>();
@@ -99,6 +101,7 @@ export class OutboxStore {
   private editing: ReadonlySet<string> = new Set();
   private online: ReadonlySet<string> = new Set();
   private storageFailed = false;
+  private readonly unsaved = new Set<string>();
   private loaded = false;
   private loading: Promise<void> | null = null;
   private canSave = true;
@@ -264,7 +267,7 @@ export class OutboxStore {
         await storage.removeFiles(message.clientMessageId).catch(() => undefined);
         return;
       }
-      this.storageFailed = true;
+      this.unsaved.add(message.clientMessageId);
       this.publish();
     }
   }
@@ -371,6 +374,7 @@ export class OutboxStore {
 
   private async forget(clientMessageId: string): Promise<void> {
     this.memoryFiles.delete(clientMessageId);
+    if (this.unsaved.delete(clientMessageId)) this.publish();
     await this.persist();
     await this.options.storage?.removeFiles(clientMessageId).catch(() => undefined);
   }
@@ -428,10 +432,8 @@ export class OutboxStore {
     try {
       while (this.dirty && storage && this.canSave) {
         this.dirty = false;
-        const saved = this.messages.filter((message) => !hasUnsavedFiles(message));
-        const complete = saved.length === this.messages.length;
-        await storage.save({ version: 1, messages: saved });
-        if (complete && this.storageFailed) {
+        await storage.save({ version: 1, messages: this.messages.filter((message) => !hasUnsavedFiles(message)) });
+        if (this.storageFailed) {
           this.storageFailed = false;
           this.publish();
         }
@@ -621,6 +623,7 @@ export class OutboxStore {
       online: this.online,
       editing: this.editing,
       storageFailed: this.storageFailed,
+      unsaved: new Set(this.unsaved),
     };
     for (const listener of this.listeners) listener();
   }
@@ -634,6 +637,10 @@ const UPLOAD_TRY_LIMIT = 3;
 
 function notSentRetryDelay(attempt: number): number {
   return Math.min(NOT_SENT_RETRY_FIRST_MS * 2 ** attempt, NOT_SENT_RETRY_MAX_MS);
+}
+
+export function outboxNotSaved(snapshot: OutboxSnapshot, message: OutboxMessage): boolean {
+  return snapshot.storageFailed || snapshot.unsaved.has(message.clientMessageId);
 }
 
 function fileUnavailable(error: unknown): boolean {
