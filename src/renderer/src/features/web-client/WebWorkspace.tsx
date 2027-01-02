@@ -5861,7 +5861,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         channel={channelView.source}
                         threads={channelThreads()}
                         notice={<ChannelErrorNotice />}
-                        platform="darwin"
                         connectors={connectors}
                         onOpenMarketplaceApp={openSuggestedApp}
                         agentStatus={workspace.state.status === "online" ? providerAdmin.status() : CONNECTING_STATUS}
