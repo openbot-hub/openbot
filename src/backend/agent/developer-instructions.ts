@@ -766,6 +766,15 @@ export function stoppedMediaNote(credits: number | null, missing?: { userTold: b
   ].join("\n");
 }
 
+const LONG_CHAT_START = "<openbot_long_chat>";
+
+export const LONG_CHAT_NOTE = [
+  LONG_CHAT_START,
+  'This note is from OpenBot, not from the user. This chat is long, and the setting "Agent starts new chats" is on. In the turn that completes the current job, save what later work needs (decisions, open points, file paths) in your memory or in files. Then call openbot.start_new_chat and finish your answer.',
+  "Do not call it in the middle of a job, while the user will probably continue this job or still has to answer you, or while a teammate or background work is not done: wait for a later turn that completes the job. Do not mention this note.",
+  "</openbot_long_chat>",
+].join("\n");
+
 const STOPPED_PROGRAMS_START = "<openbot_stopped_programs>";
 
 export function stoppedProgramLine({ name, ports, stoppedAt }: StoppedProgram): string {
@@ -841,13 +850,14 @@ export function isTurnContextBlock(text: string): boolean {
     DECLINED_ACTION_START,
     OPENBOT_STOP_START,
     STOPPED_PROGRAMS_START,
+    LONG_CHAT_START,
     "<openbot_lost_background_work>",
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_picture_access|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_picture_access|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_long_chat|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

@@ -187,7 +187,10 @@ export function attachmentIpcHandlers({
     }
     if (action === "download") {
       const filePath = await chooseSavePath(getMainWindow(), translate, basename(name) || basename(path));
-      if (filePath) await copyFile(path, filePath);
+      if (filePath) {
+        await copyFile(path, filePath);
+        await ensureOwnerWritable(filePath);
+      }
       return;
     }
     await open();
@@ -526,7 +529,10 @@ export function openAttachmentForServer(
       const attachment = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
       if (!attachment) throw new Error(sourceText("error.attachment.unavailable"));
       if (input.action === "save") {
-        await saveInDownloads(attachment.name, (path) => copyFile(attachment.path, path, constants.COPYFILE_EXCL));
+        await saveInDownloads(attachment.name, async (path) => {
+          await copyFile(attachment.path, path, constants.COPYFILE_EXCL);
+          await ensureOwnerWritable(path);
+        });
         return;
       }
       const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
@@ -534,6 +540,7 @@ export function openAttachmentForServer(
       const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
       if (!filePath) return;
       await copyFile(attachment.path, filePath);
+      await ensureOwnerWritable(filePath);
     },
     remote: async (target) => {
       const chosenPath =
@@ -590,6 +597,14 @@ async function cacheRemoteFile(
   await writeFile(target, downloaded.bytes, { mode: 0o600 });
   await chmod(target, 0o600);
   return target;
+}
+
+export async function ensureOwnerWritable(path: string): Promise<void> {
+  if (process.platform === "win32") return;
+  try {
+    const mode = (await stat(path)).mode & 0o777;
+    if ((mode & 0o200) === 0) await chmod(path, mode | 0o200);
+  } catch {}
 }
 
 async function openPath(path: string): Promise<void> {

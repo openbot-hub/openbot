@@ -697,7 +697,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   "agent.starts-new-chats": {
     title: "Agent starts new chats",
     place: `${AGENT} > Advanced. On a joined server, only the owner or an admin can change this.`,
-    about: "Let the agent start a new chat by itself when the context is full.",
+    about:
+      "When the main chat gets long, the agent saves notes and starts a new chat after the current job. Other agents can also start one for it. When off, the chat is only compacted.",
     words: "context compaction reset",
   },
   "agent.plan-card": {

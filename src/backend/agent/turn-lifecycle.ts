@@ -5043,6 +5043,7 @@ export class TurnLifecycle {
           this.#clearCompactionDeadline(threadId);
           this.#compaction.observeCompaction(threadId, status === "completed" ? "completed" : "failed");
         }
+        if (status === "failed") this.#compaction.longChatNoteLost(threadId, turnId);
         this.#compaction.threadTurnEnded(threadId);
         if (this.#compaction.isCompactionTurn(threadId, turnId)) {
           this.#runningTurns.delete(turnId);
@@ -8541,9 +8542,11 @@ export class TurnLifecycle {
           });
           return Effect.succeed(isRequestTimeout(error.cause, "thread/revert") ? "unknown" : "kept");
         }),
-        Effect.tap((outcome) =>
-          outcome === "kept" ? Effect.void : (this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void),
-        ),
+        Effect.tap((outcome) => {
+          if (outcome === "kept") return Effect.void;
+          this.#compaction.longChatNoteLost(threadId, turnId);
+          return this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        }),
       );
   }
 

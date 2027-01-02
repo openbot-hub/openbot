@@ -61,6 +61,7 @@ const lines = fs.existsSync(transcript)
   : [];
 const copy = lines.some((entry) => entry.type === "custom-title" && entry.customTitle === "OpenBot (background compaction)");
 let parentUuid = lines.filter((entry) => typeof entry.uuid === "string" && ["user", "assistant", "system"].includes(entry.type)).at(-1)?.uuid ?? null;
+let sizeUnknown = false;
 let contextTokens = fs.existsSync(tokensFile) ? Number(fs.readFileSync(tokensFile, "utf8")) : 0;
 const setTokens = (value) => {
   contextTokens = value;
@@ -90,7 +91,7 @@ const compact = (message) => {
     content: "This session is being continued from a previous conversation that ran out of context. Summary." } });
   fs.appendFileSync(transcript, "\\n");
   write(frame({ type: "system", subtype: "compact_boundary", uuid: boundary,
-    compact_metadata: { trigger: "manual", pre_tokens: contextTokens, post_tokens: ${COPY_TOKENS} } }));
+    compact_metadata: { trigger: "manual", pre_tokens: contextTokens, ...(sizeUnknown ? {} : { post_tokens: ${COPY_TOKENS} }) } }));
   setTokens(${COPY_TOKENS});
   write(frame({ type: "system", subtype: "status", status: null, compact_result: "success", uuid: randomUUID() }));
   result(message, "Compacted.");
@@ -102,6 +103,7 @@ const turn = (message) => {
   if (text === "/compact") {
     if (!copy) {
       log({ event: "live-compact" });
+      sizeUnknown = true;
       compact(message);
       return;
     }
@@ -119,7 +121,8 @@ const turn = (message) => {
     return;
   }
   const tokens = Number(/TOKENS=(\\d+)/.exec(text)?.[1] ?? contextTokens);
-  log({ event: "turn", prompt: text.slice(-80), uuid: message.uuid, tokens });
+  log({ event: "turn", prompt: text.slice(-80), uuid: message.uuid, tokens,
+    longChatNotes: text.split("<openbot_long_chat>").length - 1 });
   if (tokens === 600000)
     fs.appendFileSync(transcript, JSON.stringify({ type: "file-history-snapshot", messageId: message.uuid,
       snapshot: { note: "文".repeat(24000) } }) + "\\r\\n");
@@ -164,6 +167,12 @@ const turn = (message) => {
       cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1000 } } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
+  if (text.includes("FAILS")) {
+    write(frame({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["Stand-in failure."], uuid: randomUUID(),
+      user_message_uuid: message.uuid, user_message_uuids: [message.uuid], duration_ms: 1, duration_api_ms: 1, num_turns: 1,
+      total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] }));
+    return;
+  }
   if (!text.includes("HOLD")) {
     result(message, "Answer " + tokens + ".");
     return;
@@ -181,7 +190,7 @@ const controlResponse = (request) => {
     threshold = size - ${COMPACT_BUFFER};
     log({ event: "new-size", tokens: size });
   }
-  return request.subtype === "get_context_usage"
+  return request.subtype === "get_context_usage" && !sizeUnknown
     ? { totalTokens: contextTokens, rawMaxTokens: 1000000, autoCompactThreshold: threshold, isAutoCompactEnabled: true, categories: [] }
     : {};
 };`,
@@ -261,6 +270,7 @@ interface LogEntry {
   uuid: string | undefined;
   tokens: number | undefined;
   prompt: string;
+  longChatNotes: number;
 }
 
 const readLog = (path: string): LogEntry[] =>
@@ -277,6 +287,7 @@ const readLog = (path: string): LogEntry[] =>
         uuid: getString(entry, "uuid") ?? undefined,
         tokens: typeof entry.tokens === "number" ? entry.tokens : undefined,
         prompt: getString(entry, "prompt") ?? "",
+        longChatNotes: typeof entry.longChatNotes === "number" ? entry.longChatNotes : 0,
       } satisfies LogEntry,
     ];
   });
@@ -751,6 +762,95 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   return result;
 }
 
+interface LongChatReport {
+  allowed: boolean;
+  notes: Record<string, number>;
+  errors: string[];
+  failures: string[];
+}
+
+async function runLongChatCase(allowed: boolean): Promise<LongChatReport> {
+  const dir = join(root, `long-chat-${allowed}`);
+  const userData = join(dir, "user-data");
+  const logPath = join(dir, "claude.jsonl");
+  mkdirSync(userData, { recursive: true });
+  const unused = join(dir, "unused");
+  await writeFile(claudeExecutable, standIn(logPath, unused, unused, unused), { mode: 0o755 });
+  const report: LongChatReport = { allowed, notes: {}, errors: [], failures: [] };
+  const calls: Calls = { prepared: [], applied: [], discardOnApply: false, compactWindow: null };
+  const database = new OpenBotDatabase(userData);
+  const start = () => {
+    const store = new AgentStore(userData, home, database);
+    const agents = new AgentService({
+      store,
+      mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
+      browser,
+      preferredProvider: "claude",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
+      clientFactory: (_provider, cli) => new CompactingStandIn(new ClaudeAgentClient(cli), calls),
+      cacheExpiryCompaction: () => false,
+      backgroundCompaction: () => false,
+    });
+    agents.on("event", (event) => {
+      if (event.type === "error") report.errors.push(event.message);
+    });
+    return agents;
+  };
+  let agents = start();
+  const ended = (agentId: string) =>
+    !agents
+      .listQueue(agentId)
+      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Long chat",
+        description: "Checks the note about a long chat.",
+        avatarSeed: "long-chat",
+        avatarHue: null,
+        initialMessage: "Start TOKENS=300000.",
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowNewChat: allowed }));
+    await waitFor("the first turn", () => ended(agent.id) && readLog(logPath).some((e) => e.event === "turn"));
+    const send = async (name: string, text: string) => {
+      const before = readLog(logPath).length;
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+      await waitFor(name, () => ended(agent.id) && readLog(logPath).length > before);
+      const turns = readLog(logPath)
+        .slice(before)
+        .filter((entry) => entry.event === "turn");
+      report.notes[name] = turns.reduce((count, entry) => count + entry.longChatNotes, 0);
+    };
+    await send("short chat", "Second TOKENS=390000.");
+    await send("grows past half", "Third TOKENS=450000.");
+    await send("command", "/context TOKENS=450000");
+    await send("long chat, failed turn", "Fourth TOKENS=455000 FAILS.");
+    await send("after the failed turn", "Fifth TOKENS=460000.");
+    await send("already told", "Sixth TOKENS=470000.");
+    await runCauseEffect(agents.stop());
+    agents = start();
+    await runCauseEffect(agents.initialize());
+    await send("after a restart", "Seventh TOKENS=480000.");
+    await send("compaction", "/compact");
+    await runCauseEffect(agents.stop());
+    agents = start();
+    await runCauseEffect(agents.initialize());
+    await send("after the compaction", "Eighth TOKENS=60000.");
+    await send("told after the compaction", "Ninth TOKENS=70000.");
+    const told = new Set(["long chat, failed turn", "after the failed turn", "after the compaction"]);
+    for (const [name, notes] of Object.entries(report.notes))
+      if (notes !== (allowed && told.has(name) ? 1 : 0)) report.failures.push(`${name}: ${notes} notes.`);
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+  }
+  return report;
+}
+
 async function runLargeTranscriptInNode(): Promise<CaseReport> {
   const bundle = join(OUT, "large-transcript.mjs");
   await rm(LARGE_TRANSCRIPT_REPORT, { force: true });
@@ -796,7 +896,11 @@ async function runCasesInBun(): Promise<CaseReport[]> {
   return cases;
 }
 
-const report: { passed: boolean; cases: CaseReport[]; error?: string } = { passed: false, cases: [] };
+const report: { passed: boolean; cases: CaseReport[]; longChats: LongChatReport[]; error?: string } = {
+  passed: false,
+  cases: [],
+  longChats: [],
+};
 const largeTranscriptOnly = process.argv.includes(LARGE_TRANSCRIPT_FLAG);
 
 try {
@@ -805,8 +909,9 @@ try {
   else {
     const [cases, large] = await Promise.all([runCasesInBun(), runLargeTranscriptInNode()]);
     report.cases.push(...cases, large);
+    for (const allowed of [true, false]) report.longChats.push(await runLongChatCase(allowed));
   }
-  report.passed = report.cases.every((entry) => entry.failures.length === 0);
+  report.passed = [...report.cases, ...report.longChats].every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {

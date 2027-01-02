@@ -2927,6 +2927,14 @@ is in the main chat before the new chat starts. It then follows the same rules a
 it does not stop a turn in the main chat, and a queued message that runs first ends it (#36173). When
 the user stops the run, the request ends. A teammate's request replaces it.
 
+The agent does not see the size of its chat, so OpenBot tells it (#47422). When "Agent starts new chats"
+is on, the next turn in the agent's main chat carries one `<openbot_long_chat>` note when the chat
+reaches half of its compaction point (`LONG_CHAT_SHARE` in `context-compaction.ts`), and one after each
+completed compaction. The note asks the agent to save notes and call `openbot.start_new_chat` in the turn
+that completes the current job. The agent chooses the moment; OpenBot never starts the new chat itself.
+Side threads, channel tasks, chat apps, routine threads and slash commands get no note. The state is saved
+with the context size of the session, so a restart does not send the note again. A failed turn sends it again.
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate

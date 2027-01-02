@@ -568,6 +568,10 @@ subtask that had already failed or paused keeps its state and its own reason. **
 **Reassign** on a parent task skip a subtask, with its own subtasks, that a person's follow-up replaced
 (`The parent request changed.`) and that the parent no longer has in its `dependencies` (#19970). They
 do not skip it when a task that starts again depends on it, or after a person continued it.
+The lists of stopped tasks on desktop, in the web client and on the phone leave out such a replaced
+subtask, also after the request is complete (`withoutReplacedChannelTasks`). They keep it when an open
+task depends on it. The host uses the same rule when a person deletes a message and when messages
+expire, so a replaced subtask that no person can see does not hold its request message.
 
 A failed subtask holds its parent until a person continues it or the parent's agent replaces it. When
 an agent calls `channel_assign` while its task waits for a failed subtask, the host refuses the call

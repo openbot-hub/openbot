@@ -431,7 +431,9 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window." }));
     await waitForProvider("the unknown size", () => settled() && state() && !state()?.usage);
     const outgrownUsage = state()?.usage;
-    await waitForProvider("the saved size to go", () => oldDatabase.activeThreadContextUsage().size === 0);
+    await waitForProvider("the saved size to go", () =>
+      [...oldDatabase.activeThreadContextUsage().values()].every(({ usage }) => usage === null),
+    );
     await runCauseEffect(service.compactAgentContext(agent.id));
     await waitForProvider("the compaction with an unknown size", () => state()?.compaction?.status === "completed");
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window. Again." }));

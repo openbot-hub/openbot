@@ -117,9 +117,7 @@ export function StorageOverview(props: StorageOverviewProps) {
     [...props.conversations].sort((left, right) => right.bytes - left.bytes).slice(0, LARGEST_CHATS),
   );
   const filesBytes = () =>
-    props.leavesFilesOut
-      ? (groups().find((entry) => entry.group === "files")?.bytes ?? 0)
-      : props.files.reduce((sum, file) => sum + file.size, 0);
+    groups().find((entry) => entry.group === "files")?.bytes ?? props.files.reduce((sum, file) => sum + file.size, 0);
   const agentName = (agentId: string) =>
     props.agents?.find((agent) => agent.id === agentId)?.name ?? missingAgentName();
   const canOpen = (agentId: string) => {

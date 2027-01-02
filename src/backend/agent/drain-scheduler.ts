@@ -8,6 +8,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   type AgentModelOption,
   type AgentSummary,
+  agentNewChatAllowed,
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
@@ -93,7 +94,7 @@ import {
   type TaskReportState,
   zonedTime,
 } from "./delivery-content";
-import { localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
+import { LONG_CHAT_NOTE, localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import type { FailureContext } from "./failure-signal";
 import { handoffHasHistory, handoffOnlyHasStoppedSteers, unsentHandoff } from "./handoff-history";
@@ -2169,11 +2170,24 @@ export class DrainScheduler {
           .filter(({ delivery: reply }) => !this.#keepsOwnRetry(reply.id))
           .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
           .slice(0, UNREAD_REPLIES_IN_TURN);
+      let longChatNoteThreadId: string | null = null;
+      const takesLongChatNote = (providerThreadId: string) => {
+        const current = this.#store.get(agent.id);
+        return (
+          startsOwnThreadTurn &&
+          taskId === null &&
+          !informationalTaskTurn(batch) &&
+          current !== undefined &&
+          agentNewChatAllowed(current, this.#store.agentDefaults()) &&
+          this.#conversation.publicThreadId(agent.id, providerThreadId) === current.threadId &&
+          this.#compaction.longChatNoteDue(agent, providerThreadId)
+        );
+      };
       const stopNoteFor = (providerThreadId: string) => {
         const stopNote = reminder ? undefined : this.#hooks.stopNote(providerThreadId);
         if (stopNote) sentStopNotes.set(providerThreadId, stopNote);
         const notes = [stopNote, stoppedPrograms].flatMap((note) => (note ? [note.text] : []));
-        return notes.length > 0 ? { openBotStopNote: notes.join("\n") } : {};
+        return notes.length > 0 ? notes.join("\n") : undefined;
       };
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
@@ -2306,14 +2320,18 @@ export class DrainScheduler {
             : undefined;
           const bigFiles = client.onRunner ? yield* this.#hooks.bigFiles(threadAgent) : undefined;
           const input = yield* drainStep(() => inputForThread(providerThreadId));
-          const stopNotes = stopNoteFor(providerThreadId);
+          const stopNote = stopNoteFor(providerThreadId);
+          longChatNoteThreadId = takesLongChatNote(providerThreadId) ? providerThreadId : null;
+          const turnNotes = [stopNote, longChatNoteThreadId ? LONG_CHAT_NOTE : undefined].filter(
+            (note) => note !== undefined,
+          );
           if (client.provider === "codex" && !reminder && !channelDelivery && !messagingDelivery && !ownSession) {
             const handoff = sentHandoffs.get(providerThreadId);
             const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n\n");
             deliveryStart.removablePrompt = {
               text: handoff ? text.replace(`${handoff}${CURRENT_MESSAGE_SEPARATOR}`, () => "") : text,
               handoff,
-              stopNote: stopNotes.openBotStopNote,
+              stopNote,
               onceNotes: [
                 unreadRepliesNote(unreadReplies, agentNames),
                 shownReports.length > 0 ? shownReportsNote(shownReports) : null,
@@ -2360,7 +2378,7 @@ export class DrainScheduler {
             ...(client.unsentPrompt ? { handoff: sentHandoffs.get(providerThreadId) } : {}),
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
-            ...stopNotes,
+            ...(turnNotes.length > 0 ? { openBotStopNote: turnNotes.join("\n") } : {}),
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
             ...(bigFiles !== undefined ? { openBotBigFiles: bigFiles } : {}),
@@ -2481,6 +2499,7 @@ export class DrainScheduler {
       if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId), response.turn.id);
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
+      if (longChatNoteThreadId === threadId) this.#compaction.longChatNoteSent(threadId, response.turn.id);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

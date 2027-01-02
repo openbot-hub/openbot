@@ -1,14 +1,19 @@
-import type { BrowserElement, BrowserSnapshot } from "@openbot/contracts/ipc";
+import type {
+  BrowserActionHistoryEntry,
+  BrowserDiagnosticEntry,
+  BrowserElement,
+  BrowserSnapshot,
+} from "@openbot/contracts/ipc";
 import { SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } from "./browser-cdp-snapshot";
 import { splitsSurrogatePair } from "./model-text-limit";
 
-const TEXT_CONTEXT_WORDS = 6;
+const TEXT_CONTEXT_WORDS = 3;
 const MAX_TEXT_EDITS = 600;
 export const MAX_DELIVERED_SNAPSHOT_BYTES = 32 * 1024;
-const DEFAULT_MAX_NAME_CHARS = 240;
-const STAGE1_NAME_CHARS = 120;
-const STAGE1_VALUE_CHARS = 300;
-const STAGE1_DESCRIPTION_CHARS = 120;
+const DEFAULT_MAX_NAME_CHARS = 120;
+const DEFAULT_MAX_VALUE_CHARS = 300;
+const DEFAULT_MAX_DESCRIPTION_CHARS = 120;
+const MAX_DELIVERED_DIAGNOSTIC_MESSAGE_CHARS = 240;
 const STAGE2_TEXT_LIMITS = [10_000, 4_000] as const;
 
 const DEFAULT_FALSE_STATES = new Set(["disabled:false", "focused:false", "readonly:false", "required:false"]);
@@ -30,6 +35,7 @@ interface ElementBodyOptions {
 interface DeliveredElement {
   ref: string;
   body: string;
+  rawSignature?: string;
 }
 
 export interface DeliveredSnapshot {
@@ -37,6 +43,8 @@ export interface DeliveredSnapshot {
   turnId: string;
   revision: number;
   url: string;
+  title: string;
+  viewport: BrowserSnapshot["viewport"];
   focus: BrowserSnapshot["focus"];
   elements: ReadonlyMap<string, DeliveredElement>;
   frames?: Readonly<Record<string, string>>;
@@ -58,12 +66,19 @@ interface SnapshotDiff {
   textChanges?: TextChange[];
 }
 
-type CompactSnapshotBase = Omit<BrowserSnapshot, "elements">;
+type DeliveredDiagnostic = Omit<BrowserDiagnosticEntry, "timestamp">;
+type DeliveredAction = Omit<BrowserActionHistoryEntry, "timestamp">;
 
-type DiffSnapshotBase = Omit<CompactSnapshotBase, "text" | "truncated" | "focus" | "diagnostics"> & {
+type CompactSnapshotBase = Omit<BrowserSnapshot, "elements" | "truncated" | "focus" | "diagnostics" | "actions"> & {
   truncated?: true;
   focus?: BrowserSnapshot["focus"];
-  diagnostics?: BrowserSnapshot["diagnostics"];
+  diagnostics?: DeliveredDiagnostic[];
+  actions?: DeliveredAction[];
+};
+
+type DiffSnapshotBase = Omit<CompactSnapshotBase, "text" | "title" | "viewport"> & {
+  title?: BrowserSnapshot["title"];
+  viewport?: BrowserSnapshot["viewport"];
 };
 
 export type FullSnapshotPayload = CompactSnapshotBase & {
@@ -176,10 +191,40 @@ function elementLine(element: BrowserElement, options?: ElementBodyOptions): str
   return `${element.ref} ${elementBody(element, options)}`;
 }
 
+function compactDiagnostic(entry: BrowserDiagnosticEntry): DeliveredDiagnostic {
+  const { timestamp: _timestamp, method, status, message, ...rest } = entry;
+  const redundantNetworkFields =
+    entry.kind === "network" &&
+    method !== undefined &&
+    status !== undefined &&
+    message.startsWith(`${method} ${status}`);
+  return {
+    ...rest,
+    message: clipField(message, MAX_DELIVERED_DIAGNOSTIC_MESSAGE_CHARS),
+    ...(redundantNetworkFields || method === undefined ? {} : { method }),
+    ...(redundantNetworkFields || status === undefined ? {} : { status }),
+  };
+}
+
+function compactAction(entry: BrowserActionHistoryEntry): DeliveredAction {
+  const { timestamp: _timestamp, ...rest } = entry;
+  return rest;
+}
+
+function sameViewport(a: BrowserSnapshot["viewport"], b: BrowserSnapshot["viewport"]): boolean {
+  return (
+    a.mode === b.mode &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.deviceScaleFactor === b.deviceScaleFactor &&
+    a.preset === b.preset
+  );
+}
+
 export function elementBody(element: BrowserElement, options?: ElementBodyOptions): string {
   const focused = element.states.includes("focused:true");
-  const maxNameChars = options?.maxNameChars ?? DEFAULT_MAX_NAME_CHARS;
-  const name = !focused ? clipField(element.name, maxNameChars) : element.name;
+  const name =
+    !focused && options?.maxNameChars !== undefined ? clipField(element.name, options.maxNameChars) : element.name;
   const tokens: string[] = [];
   if (element.role) tokens.push(element.role);
   tokens.push(JSON.stringify(name));
@@ -193,7 +238,9 @@ export function elementBody(element: BrowserElement, options?: ElementBodyOption
       ? clipField(element.description, options.maxDescriptionChars)
       : element.description;
   if (value !== null) tokens.push(`value=${JSON.stringify(value)}`);
-  if (description) tokens.push(`description=${JSON.stringify(description)}`);
+  const dedupeDescription = options !== undefined;
+  if (description && (!dedupeDescription || (description !== element.name && description !== name)))
+    tokens.push(`description=${JSON.stringify(description)}`);
   for (const state of element.states) {
     if (!DEFAULT_FALSE_STATES.has(state)) tokens.push(state);
   }
@@ -213,17 +260,21 @@ function compactSnapshotBase(
   overrides?: {
     text?: string;
     truncated?: boolean;
-    diagnostics?: BrowserSnapshot["diagnostics"];
-    actions?: BrowserSnapshot["actions"];
+    diagnostics?: DeliveredDiagnostic[];
+    actions?: DeliveredAction[];
   },
 ): CompactSnapshotBase {
-  const { elements: _elements, ...rest } = snapshot;
+  const { elements: _elements, truncated, focus, diagnostics, actions, ...rest } = snapshot;
+  const effectiveTruncated = overrides?.truncated ?? truncated;
+  const effectiveDiagnostics = overrides?.diagnostics ?? diagnostics.map(compactDiagnostic);
+  const effectiveActions = overrides?.actions ?? actions.map(compactAction);
   return {
     ...rest,
     ...(overrides?.text !== undefined ? { text: overrides.text } : {}),
-    ...(overrides?.truncated !== undefined ? { truncated: overrides.truncated } : {}),
-    ...(overrides?.diagnostics !== undefined ? { diagnostics: overrides.diagnostics } : {}),
-    ...(overrides?.actions !== undefined ? { actions: overrides.actions } : {}),
+    ...(effectiveTruncated ? { truncated: true as const } : {}),
+    ...(focus !== null ? { focus } : {}),
+    ...(effectiveDiagnostics.length > 0 ? { diagnostics: effectiveDiagnostics } : {}),
+    ...(effectiveActions.length > 0 ? { actions: effectiveActions } : {}),
   };
 }
 
@@ -231,14 +282,25 @@ function payloadBytes(payload: DeliveredSnapshotPayload): number {
   return Buffer.byteLength(JSON.stringify(payload), "utf8");
 }
 
-export function fullSnapshotPayload(snapshot: BrowserSnapshot): FullSnapshotPayload {
+export function fullSnapshotPayload(
+  snapshot: BrowserSnapshot,
+  maxBytes = MAX_DELIVERED_SNAPSHOT_BYTES,
+): FullSnapshotPayload {
   const mainUrl = redactedMainUrl(snapshot.url);
   const allFrames = hoistedFrames(snapshot.elements, mainUrl);
-  let elements = snapshot.elements.map((element) => elementLine(element, { mainUrl, hoistedFrames: allFrames }));
+  const elements = snapshot.elements.map((element) =>
+    elementLine(element, {
+      mainUrl,
+      hoistedFrames: allFrames,
+      maxNameChars: DEFAULT_MAX_NAME_CHARS,
+      maxValueChars: DEFAULT_MAX_VALUE_CHARS,
+      maxDescriptionChars: DEFAULT_MAX_DESCRIPTION_CHARS,
+    }),
+  );
   let text = snapshot.text;
   let truncated = snapshot.truncated;
-  let diagnostics = snapshot.diagnostics;
-  let actions = snapshot.actions;
+  let diagnostics = snapshot.diagnostics.map(compactDiagnostic);
+  let actions = snapshot.actions.map(compactAction);
   const build = (): FullSnapshotPayload => {
     const frames = usedFrames(snapshot.elements, elements.length, allFrames);
     return {
@@ -248,41 +310,30 @@ export function fullSnapshotPayload(snapshot: BrowserSnapshot): FullSnapshotPayl
     };
   };
   let payload = build();
-  if (payloadBytes(payload) <= MAX_DELIVERED_SNAPSHOT_BYTES) return payload;
-  elements = snapshot.elements.map((element) =>
-    elementLine(element, {
-      mainUrl,
-      hoistedFrames: allFrames,
-      maxNameChars: STAGE1_NAME_CHARS,
-      maxValueChars: STAGE1_VALUE_CHARS,
-      maxDescriptionChars: STAGE1_DESCRIPTION_CHARS,
-    }),
-  );
-  payload = build();
-  if (payloadBytes(payload) <= MAX_DELIVERED_SNAPSHOT_BYTES) return payload;
+  if (payloadBytes(payload) <= maxBytes) return payload;
   for (const limit of STAGE2_TEXT_LIMITS) {
     if (text.length > limit) {
       text = safeSlice(text, limit);
       truncated = true;
       payload = build();
-      if (payloadBytes(payload) <= MAX_DELIVERED_SNAPSHOT_BYTES) return payload;
+      if (payloadBytes(payload) <= maxBytes) return payload;
     }
   }
-  while (elements.length > 0 && payloadBytes(payload) > MAX_DELIVERED_SNAPSHOT_BYTES) {
+  while (elements.length > 0 && payloadBytes(payload) > maxBytes) {
     elements.pop();
     truncated = true;
     payload = build();
   }
-  if (payloadBytes(payload) <= MAX_DELIVERED_SNAPSHOT_BYTES) return payload;
+  if (payloadBytes(payload) <= maxBytes) return payload;
   actions = [...actions];
   diagnostics = [...diagnostics];
-  while ((actions.length > 0 || diagnostics.length > 0) && payloadBytes(payload) > MAX_DELIVERED_SNAPSHOT_BYTES) {
+  while ((actions.length > 0 || diagnostics.length > 0) && payloadBytes(payload) > maxBytes) {
     if (actions.length > 0 && actions.length >= diagnostics.length) actions.shift();
     else diagnostics.shift();
     payload = build();
   }
-  while (text.length > 0 && payloadBytes(payload) > MAX_DELIVERED_SNAPSHOT_BYTES) {
-    const excess = payloadBytes(payload) - MAX_DELIVERED_SNAPSHOT_BYTES;
+  while (text.length > 0 && payloadBytes(payload) > maxBytes) {
+    const excess = payloadBytes(payload) - maxBytes;
     text = safeSlice(text, Math.max(0, text.length - Math.max(1, excess)));
     truncated = true;
     payload = build();
@@ -296,6 +347,16 @@ function elementKey(ref: string): string {
 
 function lineBody(line: string, ref: string): string {
   return line.slice(ref.length + 1);
+}
+
+function elementRawSignature(element: BrowserElement): string | undefined {
+  if (
+    element.name.length <= DEFAULT_MAX_NAME_CHARS &&
+    (element.value === null || element.value.length <= DEFAULT_MAX_VALUE_CHARS) &&
+    (!element.description || element.description.length <= DEFAULT_MAX_DESCRIPTION_CHARS)
+  )
+    return undefined;
+  return JSON.stringify([element.name, element.value, element.description ?? ""]);
 }
 
 function deliveredState(
@@ -314,13 +375,20 @@ function deliveredState(
     if (!element || line === undefined) continue;
     const key = elementKey(element.ref);
     const body = lineBody(line, element.ref);
-    elements.set(key, { ref: knownRefs?.get(key) ?? element.ref, body });
+    const rawSignature = elementRawSignature(element);
+    elements.set(key, {
+      ref: knownRefs?.get(key) ?? element.ref,
+      body,
+      ...(rawSignature !== undefined ? { rawSignature } : {}),
+    });
   }
   return {
     threadId: reader.threadId,
     turnId: reader.turnId,
     revision: snapshot.revision,
     url: snapshot.url,
+    title: snapshot.title,
+    viewport: snapshot.viewport,
     focus: snapshot.focus,
     elements,
     ...(frames ? { frames } : {}),
@@ -346,14 +414,17 @@ export function deliverSnapshot(
   reader: SnapshotReader,
   referenceFloor: number | null,
   isCurrentReference: (ref: string) => boolean,
+  maxBytes = MAX_DELIVERED_SNAPSHOT_BYTES,
 ): { payload: DeliveredSnapshotPayload; delivered: DeliveredSnapshot } {
-  const full = fullSnapshotPayload(snapshot);
   const base =
     snapshot.elementsNote === SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE
       ? null
       : baseFor(snapshot, previous, reader, referenceFloor);
-  if (!base)
+  if (!base) {
+    const full = fullSnapshotPayload(snapshot, maxBytes);
     return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
+  }
+  const full = fullSnapshotPayload(snapshot, Math.max(maxBytes, MAX_DELIVERED_SNAPSHOT_BYTES));
   const added: string[] = [];
   const changed: string[] = [];
   const knownRefs = new Map<string, string>();
@@ -371,7 +442,12 @@ export function deliverSnapshot(
       frameId !== null && base.frames && Object.hasOwn(base.frames, frameId) ? base.frames[frameId] : undefined;
     const frameChanged = frameId !== null && full.frames?.[frameId] !== baseFrameUrl;
     if (!known) added.push(line);
-    else if (known.body !== lineBody(line, element.ref) || frameChanged || !isCurrentReference(known.ref))
+    else if (
+      known.body !== lineBody(line, element.ref) ||
+      known.rawSignature !== elementRawSignature(element) ||
+      frameChanged ||
+      !isCurrentReference(known.ref)
+    )
       changed.push(line);
     else knownRefs.set(key, known.ref);
   }
@@ -388,9 +464,9 @@ export function deliverSnapshot(
     textChanges === null || (textChanges.length > 0 && JSON.stringify(textChanges).length >= full.text.length);
   const {
     text: _text,
-    truncated,
-    focus,
-    diagnostics,
+    title: _title,
+    viewport: _viewport,
+    focus: _focus,
     ...rest
   } = compactSnapshotBase(snapshot, {
     truncated: full.truncated === true,
@@ -405,18 +481,23 @@ export function deliverSnapshot(
     ...(removed.length > 0 ? { removed } : {}),
     ...(!fullText && textChanges && textChanges.length > 0 ? { textChanges } : {}),
   };
-  const focusChanged = JSON.stringify(focus) !== JSON.stringify(base.focus);
+  const focusChanged = JSON.stringify(snapshot.focus) !== JSON.stringify(base.focus);
   const payload: DiffSnapshotPayload = {
     ...rest,
-    ...(truncated ? { truncated: true as const } : {}),
-    ...(focus !== null || focusChanged ? { focus } : {}),
-    ...(diagnostics.length > 0 ? { diagnostics } : {}),
+    ...(snapshot.title === base.title ? {} : { title: snapshot.title }),
+    ...(sameViewport(snapshot.viewport, base.viewport) ? {} : { viewport: snapshot.viewport }),
+    ...(snapshot.focus !== null || focusChanged ? { focus: snapshot.focus } : {}),
     ...(Object.keys(diffFrames).length > 0 ? { frames: diffFrames } : {}),
     ...(fullText ? { text: full.text } : {}),
     diff,
   };
-  if (payloadBytes(payload) >= payloadBytes(full))
-    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
+  if (payloadBytes(payload) >= payloadBytes(full) || payloadBytes(payload) > maxBytes) {
+    const fallback = maxBytes < MAX_DELIVERED_SNAPSHOT_BYTES ? fullSnapshotPayload(snapshot, maxBytes) : full;
+    return {
+      payload: fallback,
+      delivered: deliveredState(snapshot, reader, fallback.elements, fallback.text, fallback.frames),
+    };
+  }
   return { payload, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames, knownRefs) };
 }
 

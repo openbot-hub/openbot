@@ -1,9 +1,9 @@
-import type { ChannelMessage, ChannelTask } from "@openbot/contracts/ipc";
+import { type ChannelMessage, type ChannelTask, withoutReplacedChannelTasks } from "@openbot/contracts/ipc";
 
 import type { MobileAgentActivity } from "../../workspace/model/agent-activity";
 
 export function channelTasksNeedingAction(tasks: readonly ChannelTask[], canRetry: boolean) {
-  return tasks.filter(
+  return withoutReplacedChannelTasks(tasks).filter(
     (task) =>
       task.state === "failed" ||
       task.state === "paused" ||
@@ -21,7 +21,7 @@ export function channelRunAgentIds(tasks: readonly ChannelTask[], rootTaskId: st
 
 export function channelStoppedRuns(tasks: readonly ChannelTask[]) {
   const roots = new Map<string, ChannelTask>();
-  for (const task of tasks) {
+  for (const task of withoutReplacedChannelTasks(tasks)) {
     if (!((task.state === "paused" || task.state === "failed") && task.error)) continue;
     if (!roots.has(task.rootTaskId) || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }

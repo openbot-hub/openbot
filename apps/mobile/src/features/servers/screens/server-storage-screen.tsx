@@ -155,9 +155,8 @@ export function ServerStorageScreen() {
   const agentRows = [...usage.agents].sort((left, right) => right.bytes - left.bytes);
   const chats = [...usage.conversations].sort((left, right) => right.bytes - left.bytes).slice(0, LARGEST_CHATS);
   const filesLeftOut = leavesFilesOut(usage);
-  const filesBytes = filesLeftOut
-    ? (groups.find((group) => group.key === "files")?.bytes ?? 0)
-    : usage.files.reduce((sum, file) => sum + file.size, 0);
+  const filesBytes =
+    groups.find((group) => group.key === "files")?.bytes ?? usage.files.reduce((sum, file) => sum + file.size, 0);
   const removable = canAdministerServer(server.role)
     ? usage.breakdown.flatMap((entry) =>
         entry.removable && entry.bytes > 0 && isOneOf(CLEARABLE_STORAGE_CATEGORIES, entry.category)

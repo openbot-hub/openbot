@@ -15,7 +15,7 @@ const STRUCTURED_TEXT_LABEL = "structuredContent JSON:";
 
 const MAX_STRUCTURED_TEXT_CHARS = 24_576;
 
-const ELEMENT_ADDRESS_NOTE = "Use element_token as snapshot_id:row using this snapshot_id and the tree row number.";
+const ELEMENT_ADDRESS_NOTE = "element_token is snapshot_id:row";
 
 const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 
@@ -98,28 +98,65 @@ const PASSWORD_HELPER_LEAD =
   "The driver sent nothing (in run_steps, earlier steps ran). A background KDE password helper (polkit-kde-authentication-agent-1, ksecretd, kwalletd) blocked all app input, sometimes falsely when no prompt is open, and the named helper may not own the open prompt. Call list_windows now, after this refusal and before you answer, and read the entry of every password helper, not only of the one that the driver names. Do this after each refusal. If any has width and height > 0, a prompt is open: ask the user to answer it and wait. If all are 0, tell the user a KDE helper is blocking input and no prompt is visible; ask them to answer any prompt or do this step manually. Do not retry input, stop helpers, or change driver settings. If the user retries or asks about this later, call list_windows again before you answer.";
 
 const REPEATED_TEXT_MIN_CHARS = 40;
-const OMIT_IF_IN_TEXT_KEYS: ReadonlySet<string> = new Set(["tree_markdown", "tree_diff"]);
+const OMIT_IF_IN_TEXT_KEYS: ReadonlySet<string> = new Set(["tree_markdown", "tree_diff", "tree_markdown_bounds"]);
+const ALWAYS_OMIT_KEYS: ReadonlySet<string> = new Set([
+  "walk_ms",
+  "capture_id",
+  "screenshot_composited",
+  "screenshot_mime_type",
+]);
+const OMIT_WHEN_TRUE_KEYS: ReadonlySet<string> = new Set([
+  "screenshot_frame_valid",
+  "elements_complete",
+  "bounds_complete",
+]);
+const EMPTY_OMIT_ARRAY_KEYS: ReadonlySet<string> = new Set(["observations", "dialogs", "warnings"]);
+const PRESERVED_OBJECT_KEYS: ReadonlySet<string> = new Set([
+  "next_call",
+  "refusal",
+  "window_bounds",
+  "screenshot_error",
+  "occluding_window",
+]);
 const PRESERVED_METADATA_KEYS: ReadonlySet<string> = new Set([
-  "snapshot_id",
+  "screenshot_width",
+  "screenshot_height",
+  "screenshot_original_width",
+  "frame_scale",
+  "screenshot_file_path",
+  "degraded",
+  "degraded_reason",
   "since",
   "since_status",
-  "degraded_reason",
-  "element_token",
   "code",
+  "hint",
+  "message",
+  "popup",
+  "snapshot_id",
+  "element_token",
   "effect",
   "status",
   "retryable",
 ]);
-const TRIVIAL_STEP_KEYS: ReadonlySet<string> = new Set(["index", "ok"]);
+const TRIVIAL_STEP_KEYS: ReadonlySet<string> = new Set([
+  "index",
+  "tool",
+  "ok",
+  "phase",
+  "duration_ms",
+  "elapsed_ms",
+  "delivery_mode",
+  "path",
+]);
 
-export function rewriteCallAnswer(
+export function rewriteCallAnswerRecord(
   parsed: DynamicRecord,
   tool?: string,
   atPoint = false,
   waylandShell: LinuxDesktopShell | null = null,
   onWindows = false,
-): string | null {
-  if (parsed.ok === false) return refusalWithMessage(parsed);
+): DynamicRecord | null {
+  if (parsed.ok === false) return refusalRecord(parsed);
   if (parsed.ok !== true) return null;
   const changed =
     withUnconfirmedPress(parsed.result, tool) ??
@@ -137,7 +174,7 @@ export function rewriteCallAnswer(
     (waylandShell === "kde" ? withPasswordHelperLead(parsed.result) : null);
   const copied = withStructuredText(changed ?? parsed.result, tool) ?? changed;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
-  return result ? JSON.stringify({ ...parsed, result }) : null;
+  return result ? { ...parsed, result } : null;
 }
 
 function withUnconfirmedPress(result: unknown, tool: string | undefined): DynamicRecord | null {
@@ -474,10 +511,10 @@ function withErrorReason(result: unknown): DynamicRecord | null {
   return { ...result, structuredContent: { ...structured, ...code, message } };
 }
 
-function refusalWithMessage(answer: DynamicRecord): string | null {
+function refusalRecord(answer: DynamicRecord): DynamicRecord | null {
   const { error, exit_code: exitCode } = answer;
   if (typeof error !== "string" || error.length === 0) return null;
-  return JSON.stringify({
+  return {
     ok: true,
     result: {
       content: [{ type: "text", text: error }],
@@ -488,7 +525,7 @@ function refusalWithMessage(answer: DynamicRecord): string | null {
         message: error,
       },
     },
-  });
+  };
 }
 
 function withStructuredText(result: unknown, tool?: string): DynamicRecord | null {
@@ -497,7 +534,7 @@ function withStructuredText(result: unknown, tool?: string): DynamicRecord | nul
   if (!isDynamicRecord(structured)) return null;
   const texts = textItems(result.content);
   if (texts.some((text) => text.startsWith(STRUCTURED_TEXT_LABEL))) return null;
-  const copy = compactCopy(structured, texts, tool === RUN_STEPS_TOOL);
+  const copy = compactCopy(structured, texts, tool);
   if (Object.keys(copy).length === 0) return null;
   return { ...result, content: [...result.content, { type: "text", text: structuredText(copy) }] };
 }
@@ -512,33 +549,78 @@ function compactCopyArray(items: readonly unknown[], texts: readonly string[]): 
   return items.map((entry) => {
     if (isRepeatedText(entry, texts)) return "[see above]";
     if (Array.isArray(entry)) return compactCopyArray(entry, texts);
-    if (isDynamicRecord(entry)) return compactCopy(entry, texts, false);
+    if (isDynamicRecord(entry)) return compactCopy(entry, texts, undefined);
     return entry;
   });
 }
 
-function compactRunSteps(steps: readonly unknown[], texts: readonly string[]): readonly unknown[] | null {
-  const compacted = compactCopyArray(steps, texts);
-  const summarized = texts.some((text) => /\bsteps?\b|\bok\b/u.test(text));
-  if (
-    summarized &&
-    compacted.length > 0 &&
-    compacted.every(
-      (step) =>
-        isDynamicRecord(step) && step.ok === true && Object.keys(step).every((key) => TRIVIAL_STEP_KEYS.has(key)),
+function isTrivialRunStep(step: unknown, texts: readonly string[]): boolean {
+  if (!isDynamicRecord(step) || step.ok !== true) return false;
+  for (const [key, value] of Object.entries(step)) {
+    if (TRIVIAL_STEP_KEYS.has(key)) continue;
+    if (key === "effect" && value === "confirmed") continue;
+    if (
+      key === "message" &&
+      typeof value === "string" &&
+      (value === "Sent" || value.length === 0 || isInTexts(value, texts))
     )
-  ) {
-    return null;
+      continue;
+    return false;
   }
-  return compacted;
+  return true;
 }
 
-function compactCopy(structured: DynamicRecord, texts: readonly string[], isRunSteps: boolean): DynamicRecord {
+function compactRunSteps(steps: readonly unknown[], texts: readonly string[]): readonly unknown[] | null {
+  const summarized = texts.some((text) => /\bsteps?\b|\bok\b/u.test(text));
+  if (!summarized) return compactCopyArray(steps, texts);
+  if (steps.length > 0 && steps.every((step) => isTrivialRunStep(step, texts))) return null;
+  const kept: unknown[] = [];
+  let omittedAny = false;
+  for (const [index, step] of steps.entries()) {
+    if (isTrivialRunStep(step, texts)) {
+      omittedAny = true;
+      continue;
+    }
+    const compacted = isDynamicRecord(step)
+      ? compactCopy(step, texts, undefined)
+      : Array.isArray(step)
+        ? compactCopyArray(step, texts)
+        : step;
+    if (omittedAny && isDynamicRecord(compacted) && !Object.hasOwn(compacted, "index")) {
+      kept.push({ index, ...compacted });
+    } else {
+      kept.push(compacted);
+    }
+  }
+  return kept.length > 0 ? kept : null;
+}
+
+function compactCopy(
+  structured: DynamicRecord,
+  texts: readonly string[],
+  tool: string | undefined,
+  isObservation = false,
+): DynamicRecord {
   const elements = structured.elements;
   const hasElements = Array.isArray(elements);
   const fields: Array<[string, unknown]> = [];
   for (const [key, rawValue] of Object.entries(structured)) {
     if (hasElements && (key === "elements" || key === "_note")) continue;
+    if (ALWAYS_OMIT_KEYS.has(key)) continue;
+    if (OMIT_WHEN_TRUE_KEYS.has(key) && rawValue === true) continue;
+    if (key === "degraded" && rawValue === false) continue;
+    if (key === "returned_element_count" && typeof rawValue === "number" && rawValue === structured.element_count)
+      continue;
+    if (EMPTY_OMIT_ARRAY_KEYS.has(key) && Array.isArray(rawValue) && rawValue.length === 0) continue;
+    if (isObservation && key === "ok" && rawValue === true && texts.some((text) => /\bok\b/iu.test(text))) continue;
+    if (
+      isObservation &&
+      key === "tool" &&
+      typeof rawValue === "string" &&
+      rawValue.length > 0 &&
+      isInTexts(rawValue, texts)
+    )
+      continue;
     if (
       OMIT_IF_IN_TEXT_KEYS.has(key) &&
       typeof rawValue === "string" &&
@@ -546,21 +628,80 @@ function compactCopy(structured: DynamicRecord, texts: readonly string[], isRunS
       isInTexts(rawValue, texts)
     )
       continue;
+    if (isVerbatimHeaderField(key, rawValue, texts)) continue;
+    if (PRESERVED_OBJECT_KEYS.has(key)) {
+      fields.push([key, rawValue]);
+      continue;
+    }
     if (!PRESERVED_METADATA_KEYS.has(key) && isRepeatedText(rawValue, texts)) continue;
-    if (isRunSteps && key === "steps" && Array.isArray(rawValue)) {
+    if (tool === RUN_STEPS_TOOL && key === "steps" && Array.isArray(rawValue)) {
       const steps = compactRunSteps(rawValue, texts);
       if (steps !== null) fields.push([key, steps]);
+      continue;
+    }
+    if (key === "observation" && isDynamicRecord(rawValue)) {
+      const observation = compactCopy(rawValue, texts, undefined, true);
+      if (Object.keys(observation).length > 0) fields.push([key, observation]);
+      continue;
+    }
+    if (isObservation && key === "state" && isDynamicRecord(rawValue)) {
+      const state = compactCopy(rawValue, texts, undefined, false);
+      if (Object.keys(state).length > 0) fields.push([key, state]);
       continue;
     }
     const nextValue = Array.isArray(rawValue)
       ? compactCopyArray(rawValue, texts)
       : isDynamicRecord(rawValue)
-        ? compactCopy(rawValue, texts, false)
+        ? compactCopy(rawValue, texts, undefined, false)
         : rawValue;
     fields.push([key, nextValue]);
   }
   const address = hasElements && elements.length > 0 ? elementAddress(elements, structured.snapshot_id) : {};
   return { ...Object.fromEntries(fields), ...address };
+}
+
+function isVerbatimHeaderField(key: string, value: unknown, texts: readonly string[]): boolean {
+  if (key === "pid" && (typeof value === "number" || (typeof value === "string" && value.length > 0)))
+    return hasKeyValueInTexts(texts, "pid", value);
+  if (key === "window_id" && (typeof value === "number" || (typeof value === "string" && value.length > 0)))
+    return hasKeyValueInTexts(texts, "window_id", value);
+  if (key === "snapshot_id" && typeof value === "string" && value.length > 0)
+    return hasKeyValueInTexts(texts, "snapshot_id", value);
+  if (key === "element_count" && typeof value === "number")
+    return hasKeyValueInTexts(texts, "elements", value) || hasKeyValueInTexts(texts, "element_count", value);
+  return false;
+}
+
+function isKeyChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x5f
+  );
+}
+
+function isValueChar(code: number): boolean {
+  return isKeyChar(code) || code === 0x2d;
+}
+
+function hasBoundedToken(
+  text: string,
+  token: string,
+  isBeforeChar: (code: number) => boolean,
+  isAfterChar: (code: number) => boolean,
+): boolean {
+  let at = text.indexOf(token);
+  while (at >= 0) {
+    const beforeOk = at === 0 || !isBeforeChar(text.charCodeAt(at - 1));
+    const end = at + token.length;
+    const afterOk = end === text.length || !isAfterChar(text.charCodeAt(end));
+    if (beforeOk && afterOk) return true;
+    at = text.indexOf(token, at + 1);
+  }
+  return false;
+}
+
+function hasKeyValueInTexts(texts: readonly string[], label: string, value: string | number): boolean {
+  const token = `${label}=${String(value)}`;
+  return texts.some((text) => hasBoundedToken(text, token, isKeyChar, isValueChar));
 }
 
 function elementAddress(elements: readonly unknown[], snapshotId: unknown): DynamicRecord {

@@ -16,8 +16,13 @@ import {
   conversationSubagentsText,
   isChannelHandoff,
   parseChannelCommand,
+  withoutReplacedChannelTasks,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import {
+  channelStoppedRuns,
+  channelTasksNeedingAction,
+} from "../apps/mobile/src/features/channels/model/channel-task-actions";
 import { channelFailure } from "../src/backend/channel-effects";
 import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
 import type { ChannelService } from "../src/backend/channel-service";
@@ -1108,6 +1113,36 @@ try {
   assert.equal(taskById(stoppedByPerson.channelId, stoppedByPerson.originalId).state, "paused");
   settle(stoppedByPerson.channelId);
 
+  const shownAsStopped = (channelId: string) => {
+    const page = service.store.page(channelId);
+    const lists = [
+      withoutReplacedChannelTasks(page.tasks).filter((task) => task.state === "paused" || task.state === "failed"),
+      channelStoppedRuns(page.tasks),
+      channelTasksNeedingAction(page.tasks, true),
+    ];
+    return lists.map((tasks) => tasks.map((task) => task.id));
+  };
+  const answered = await afterFollowUp("A finished request shows no stopped task");
+  assert.deepEqual(shownAsStopped(answered.channelId), [[], [], []], "A replaced part shows as a stopped task.");
+  await endTurn(answered.channelId, await startLead(answered.channelId, answered.rootId), lead.id);
+  assert.equal(taskById(answered.channelId, answered.rootId).state, "completed");
+  assert.equal(taskById(answered.channelId, answered.originalId).error, PARENT_CHANGED);
+  note("finishedAfterFollowUp", answered.channelId);
+  assert.deepEqual(shownAsStopped(answered.channelId), [[], [], []], "A finished request still shows a stopped task.");
+  const answeredRequest = taskById(answered.channelId, answered.originalId).requestMessageId;
+  const nextDay = new Date(Date.now() + 86_400_000).toISOString();
+  assert.ok(
+    service.expiredMessages(answered.channelId, nextDay, 0).ids.includes(answeredRequest),
+    "A replaced part keeps the finished request from expiring.",
+  );
+  await Effect.runPromise(
+    service.deleteMessage(
+      { channelId: answered.channelId, messageId: answeredRequest },
+      { memberId: PERSON.id, deleteAny: true },
+    ),
+  );
+  settle(answered.channelId);
+
   const needed = await afterFollowUp("Continue starts a replaced part that new work needs");
   const nestedId = randomUUID();
   service.store.update(service.store.get(needed.channelId), {
@@ -1125,6 +1160,11 @@ try {
     dependencies: [needed.originalId],
   });
   assert.equal(dependent.accepted, true);
+  assert.deepEqual(
+    shownAsStopped(needed.channelId).map((ids) => ids.includes(needed.originalId)),
+    [true, true, true],
+    "A replaced part that open work waits for is hidden.",
+  );
   await command(needed.channelId, needed.rootId, "stop");
   await command(needed.channelId, needed.rootId, "resume");
   note("neededAfterContinue", needed.channelId);
@@ -1142,6 +1182,12 @@ try {
 
   const restarted = await afterFollowUp("Continue starts a part that a person restarted");
   await command(restarted.channelId, restarted.originalId, "resume");
+  patchTask(restarted.channelId, restarted.originalId, { state: "failed", error: FAILURE });
+  assert.deepEqual(
+    shownAsStopped(restarted.channelId),
+    [[restarted.originalId], [restarted.originalId], [restarted.originalId]],
+    "A part that a person restarted is hidden after it fails.",
+  );
   await command(restarted.channelId, restarted.rootId, "stop");
   await command(restarted.channelId, restarted.rootId, "resume");
   note("restartedAfterContinue", restarted.channelId);

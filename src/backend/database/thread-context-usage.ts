@@ -4,9 +4,12 @@ import { isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 import { databaseRows, requiredStringColumn } from "./database-rows";
 import { cachedStatement } from "./statement-cache";
 
+export type LongChatNoteState = "due" | "sent";
+
 export interface StoredContextUsage {
-  usage: AgentContextUsage;
+  usage: AgentContextUsage | null;
   providerLimit: number | null;
+  longChatNote?: LongChatNoteState | undefined;
 }
 
 export function saveThreadContextUsage(
@@ -56,6 +59,9 @@ export function activeThreadContextUsage(db: DatabaseSync): Map<string, StoredCo
 
 function decodeStoredUsage(json: string): StoredContextUsage | null {
   const value = JSON.parse(json);
-  if (!isDynamicRecord(value) || !isAgentContextUsage(value.usage)) return null;
-  return { usage: value.usage, providerLimit: isNumber(value.providerLimit) ? value.providerLimit : null };
+  if (!isDynamicRecord(value)) return null;
+  const usage = isAgentContextUsage(value.usage) ? value.usage : null;
+  const longChatNote = value.longChatNote === "due" || value.longChatNote === "sent" ? value.longChatNote : undefined;
+  if (!usage && !longChatNote) return null;
+  return { usage, providerLimit: isNumber(value.providerLimit) ? value.providerLimit : null, longChatNote };
 }

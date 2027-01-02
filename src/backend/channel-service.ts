@@ -13,6 +13,7 @@ import {
   agentAccessRank,
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   CHANNEL_CHANGE_ITEM_TYPE,
+  CHANNEL_PARENT_CHANGED_ERROR,
   CHANNEL_WAIT_FOLDER_NAME_LIMIT,
   type Channel,
   type ChannelCommand,
@@ -42,6 +43,7 @@ import {
   sameAgentModelChoice,
   settingLinkEvent,
   type UpdateChannelMemoryInput,
+  withoutReplacedChannelTasks,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
@@ -894,15 +896,14 @@ export class ChannelService {
           if (!message) return yield* new MessageDeleteRefused({ reason: "not-found" });
           if (!access.deleteAny && !(message.author.kind === "member" && message.author.id === access.memberId))
             return yield* new MessageDeleteRefused({ reason: "forbidden" });
-          const tasks = yield* channelSync(() => this.store.tasks(input.channelId));
+          const open = yield* channelSync(() => this.#tasksKeepingMessages(input.channelId));
           if (
             message.message.status === "streaming" ||
-            tasks.some(
+            open.some(
               (task) =>
-                !terminal(task) &&
-                (task.id === message.taskId ||
-                  task.requestMessageId === message.id ||
-                  task.sourceMessageIds.includes(message.id)),
+                task.id === message.taskId ||
+                task.requestMessageId === message.id ||
+                task.sourceMessageIds.includes(message.id),
             )
           )
             return yield* new MessageDeleteRefused({ reason: "busy" });
@@ -916,8 +917,12 @@ export class ChannelService {
       ),
   );
 
+  #tasksKeepingMessages(channelId: string): ChannelTask[] {
+    return withoutReplacedChannelTasks(this.store.tasks(channelId)).filter((task) => !terminal(task));
+  }
+
   expiredMessages(channelId: string, before: string, after: number): { ids: string[]; next: number | null } {
-    const open = this.store.tasks(channelId).filter((task) => !terminal(task));
+    const open = this.#tasksKeepingMessages(channelId);
     const openTasks = new Set(open.map((task) => task.id));
     const openMessages = new Set(open.flatMap((task) => [task.requestMessageId, ...task.sourceMessageIds]));
     const { messages, next } = this.store.messagesBefore(channelId, before, after);
@@ -1268,7 +1273,7 @@ export class ChannelService {
           changes.push({
             ...child,
             state: "paused",
-            error: PARENT_REQUEST_CHANGED,
+            error: CHANNEL_PARENT_CHANGED_ERROR,
             revision: child.revision + 1,
             retry: undefined,
           });
@@ -2218,7 +2223,7 @@ export class ChannelService {
                             retry: undefined,
                             state: "paused",
                             revision: item.revision + 1,
-                            error: PARENT_REQUEST_CHANGED,
+                            error: CHANNEL_PARENT_CHANGED_ERROR,
                           }),
                         ),
                       { ...task, state: "cancelled" },
@@ -5838,7 +5843,6 @@ const ACTIVE_ASSIGNMENT_STATES: readonly ChannelAssignment["state"][] = ["starti
 const UNFINISHED_TASK_STATES: readonly ChannelTask["state"][] = ["queued", "running", "waiting", "paused"];
 const STOPPED_TASK_STATES: readonly ChannelTask["state"][] = ["paused", "failed", "cancelled"];
 const FAILED_PART_CHARACTERS = 300;
-const PARENT_REQUEST_CHANGED = "The parent request changed.";
 function channelCandidate(message: ConversationMessage): boolean {
   return (
     message.author === "assistant" ||
@@ -5930,7 +5934,7 @@ function branchWithoutReplacedWork(tasks: readonly ChannelTask[], id: string): C
     const awaited = branch.get(keptId)?.dependencies ?? [];
     for (const task of tasks) {
       const replaced =
-        task.error === PARENT_REQUEST_CHANGED && byId.get(keptId)?.dependencies.includes(task.id) === false;
+        task.error === CHANNEL_PARENT_CHANGED_ERROR && byId.get(keptId)?.dependencies.includes(task.id) === false;
       if ((task.parentTaskId === keptId && !replaced) || (branch.has(task.id) && awaited.includes(task.id)))
         kept.add(task.id);
     }
