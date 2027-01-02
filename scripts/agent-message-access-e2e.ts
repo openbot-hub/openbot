@@ -1251,10 +1251,21 @@ async function checkTeammateReads() {
       (unread(coordinator.id) ?? 0) > 0,
     `${unread(worker.id)} ${scoutUnread} ${unread(coordinator.id)}`,
   );
+  const previousDeliveries = new Set(agents.listQueue(coordinator.id).deliveries.map(({ id }) => id));
   await ask(coordinator.id, "STEP:reads-chain-silent");
+  const replies = agents
+    .listQueue(coordinator.id)
+    .deliveries.filter(
+      ({ id, sender }) => !previousDeliveries.has(id) && sender.kind === "agent" && sender.agentId === worker.id,
+    );
   pass(
-    "A teammate's work on another agent's answer is unread when the asking agent does not get it",
-    unread(worker.id) === 1 && unread(scout.id) === 0,
+    "The coordinator receives both replies after the worker asks the scout",
+    replies.length === 2 && replies.every(({ status }) => status === "completed"),
+    JSON.stringify(replies.map(({ status }) => status)),
+  );
+  pass(
+    "Forwarded answers leave no unread messages for the worker or scout",
+    unread(worker.id) === 0 && unread(scout.id) === 0,
     `${unread(worker.id)} ${unread(scout.id)}`,
   );
   await markRead(worker.id);
