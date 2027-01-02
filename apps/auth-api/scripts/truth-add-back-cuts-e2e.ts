@@ -45,6 +45,7 @@ const ACTIVITY_OUTAGE_CANDIDATES = candidates("act-out-");
 const BATCH_REVOKE = "h-batch-revoke";
 const BATCH_MEMBER = "h-batch-member";
 const BATCH_FLUSH_RACE = "h-batch-flush-race";
+const BATCH_END_RACE = "h-batch-end-race";
 const SINK_LIMIT_MS = 15_000;
 const LATE_SINK_MS = 18_000;
 const ACTIVITY_REVOKED = "act-revoked";
@@ -80,6 +81,7 @@ const HOSTS = [
   BATCH_REVOKE,
   BATCH_MEMBER,
   BATCH_FLUSH_RACE,
+  BATCH_END_RACE,
   REGISTER_REPEAT,
   REGISTER_ROTATE,
   REGISTER_OTHER,
@@ -654,6 +656,42 @@ async function runSide(side: SideName): Promise<SideResult> {
         endedSessions: raceRemoved.endedSessions,
         d1Sessions: raceRows,
         pending: raceObject?.pending,
+      },
+    );
+
+    const endRaceStarted = await start("a", BATCH_END_RACE);
+    const endRaceAlarm = call(OBJECT, { op: "alarm-copy", hostIds: [BATCH_END_RACE] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const endRaceForced = call(OBJECT, { op: "flush", hostId: BATCH_END_RACE });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const endRaceEnded = await end("a", endRaceStarted.sessionId);
+    const endRaceForcedResult = await endRaceForced;
+    await endRaceAlarm;
+    await call(OBJECT, { op: "flush", hostId: BATCH_END_RACE });
+    const endRaceD1Row = (await sessions(BATCH_END_RACE)).find((row) => row.session_id === endRaceStarted.sessionId);
+    const endRaceSynced = await call(OBJECT, {
+      op: "remove-member",
+      hostId: BATCH_END_RACE,
+      membershipId: membershipId(BATCH_END_RACE, "f"),
+    });
+    const endRaceObject = (await call(OBJECT, { op: "object", hostId: BATCH_END_RACE })).object;
+    const endRaceTicket = await ticket(OBJECT, "a", endRaceStarted.sessionId);
+    check(
+      "batch cut: an in-flight alarm copy does not delete an ended outbox row after a forced flush",
+      false,
+      endRaceStarted.ok &&
+        endRaceForcedResult.ok &&
+        endRaceEnded.ok &&
+        endRaceSynced.ok &&
+        endRaceD1Row !== undefined &&
+        endRaceD1Row.ended_at !== null &&
+        !(endRaceObject?.sessions.includes(endRaceStarted.sessionId ?? "") ?? true) &&
+        !endRaceTicket.ok,
+      {
+        sessionId: endRaceStarted.sessionId,
+        d1Row: endRaceD1Row,
+        objectSessions: endRaceObject?.sessions,
+        ticket: { ok: endRaceTicket.ok, code: endRaceTicket.code },
       },
     );
 
