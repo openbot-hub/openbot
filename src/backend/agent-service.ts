@@ -3568,6 +3568,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.runFork(options.gameBuild.prepare(gameProject(agent)).pipe(Effect.forkIn(this.#scope)));
         },
         runsSubagents: (agentId) => this.#turn.runsSubagents(agentId),
+        acceptsEdits: (agentId) => this.#attention.answersForAgent(agentId),
         redactMcp: (text) => this.#mcp.redact(text),
         ...turnInputHooks,
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
@@ -5644,8 +5645,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return false;
   }
 
+  #askBeforeEdits(): void {
+    for (const client of this.#providers.runningClients())
+      client.askBeforeEdits?.((threadId) => {
+        const agentId = this.#conversation.agentForThread(threadId);
+        return agentId !== undefined && !this.#attention.answersForAgent(agentId);
+      });
+  }
+
   notifyAgentsChanged(): void {
     this.#attention.answerGrantedRequests();
+    this.#askBeforeEdits();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
   }
 
@@ -7774,6 +7784,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#stopComputerUse(agent.id).pipe(Effect.forkIn(this.#scope));
     if (previous && workspaceAccessEnforced(previous) && !workspaceAccessEnforced(agent))
       this.#attention.answerGrantedRequests();
+    if (previous && !workspaceAccessEnforced(previous) && workspaceAccessEnforced(agent)) this.#askBeforeEdits();
     this.#announceProfile(agent, previous);
     if (
       providerChanged ||
