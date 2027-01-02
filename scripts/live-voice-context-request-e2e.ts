@@ -1770,6 +1770,19 @@ try {
     promised,
   );
   assert.equal(await wordsLeft("only a goodbye", () => server.userSays("Goodbye.")), "");
+  const { session: ciaoCall } = await startAgain();
+  server.voiceSays("Ciao, I am here.");
+  const beforeCiao = delivered.length;
+  await request("ciao-first", "Ciao.");
+  assert.equal(delivered.length, beforeCiao + 1, '"ciao" as the first words goes to the agent (#46752)');
+  server.voiceSays("Ciao!");
+  server.voiceSays("Ciao! Come", false);
+  server.userSays("Ciao.");
+  server.handoff("ciao-last", "Ciao.");
+  await setImmediate();
+  assert.equal(delivered.length, beforeCiao + 1, '"ciao" after a reply is a goodbye (#46752)');
+  const afterCiao = await Effect.runPromise(voice.stop(ciaoCall.sessionId, owner.memberId));
+  assert.equal(afterCiao.unsentWords, "");
   assert.equal(
     await wordsLeft("the last sentence is still open", () => server.userSays("Call the printer", false)),
     "Call the printer",

@@ -862,6 +862,7 @@ function liveCall(messages: ConversationMessage[] = [userMessage]) {
     chat: { read: () => store.get(AGENT), watch: (listener) => store.subscribe(AGENT, listener) },
     sessionId: "call-1",
     agentName: () => "Nova",
+    agentReplied: () => false,
     listen: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

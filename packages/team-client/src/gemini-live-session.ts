@@ -12,6 +12,8 @@ import {
 import {
   comparableWords,
   type GoodbyeWait,
+  REPLY_ECHO_MS,
+  startsWithCiao,
   voiceCallEnding,
   waitForGoodbye,
 } from "@openbot/contracts/voice-call-ending";
@@ -292,6 +294,10 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
+  let userSpoke = false;
+  let agentReplied = false;
+  let previousReply: SpokenReply = newReply();
+  let interruptedReplies: SpokenReply[] = [];
   let reply: SpokenReply = newReply();
   let replyDone = true;
   let overheard: SpokenReply | null = null;
@@ -471,12 +477,20 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   function startReply(): void {
     if (!replyDone) return;
     replyDone = false;
+    previousReply = reply;
     reply = newReply();
+  }
+
+  function noteInterruptedReply(): void {
+    const since = performance.now() - REPLY_ECHO_MS;
+    interruptedReplies = [previousReply, reply].filter(({ startedAt }) => startedAt >= since);
+    if (audio.playing() || interruptedTurn) interruptedReplies.push(reply);
   }
 
   function startLine(): void {
     const now = performance.now();
     dropEcho();
+    noteInterruptedReply();
     const isReplyStart = now - reply.startedAt <= ECHO_START_MS;
     const wordsWait = userLine.trim() !== "" || unsentWords.length > 0 || now - unheardSince <= QUICK_SPEECH_MS;
     overheard = isReplyStart && !wordsWait ? reply : null;
@@ -488,6 +502,8 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     dropEcho();
     const said = userLine.trim();
     if (said && !wasSent(said)) unsentWords.push(said);
+    if (said) userSpoke = true;
+    if (userSpoke && assistantLine.trim()) agentReplied = true;
     heard.push(...heardLines("user", userLine), ...heardLines("assistant", assistantLine));
     userLine = "";
     assistantLine = "";
@@ -509,17 +525,18 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   function endOrSendSettled(): void {
     const pending = settling;
     if (!pending) return;
-    const said = userLine.trim() || pending.request;
+    const goodbye = isGoodbye(userLine.trim() || pending.request);
     void sendSettled();
-    endWhenAsked(said);
+    if (goodbye) endCall();
   }
 
   function isGoodbye(said: string): boolean {
-    return voiceCallEnding(said, deps.agentName()) !== null;
+    const mayHearCiao = interruptedReplies.some(({ words }) => startsWithCiao(words));
+    return voiceCallEnding(said, deps.agentName(), agentReplied && !mayHearCiao) !== null;
   }
 
-  function endWhenAsked(said: string): void {
-    if (disposed || failed || ending || !isGoodbye(said)) return;
+  function endCall(): void {
+    if (disposed || failed || ending) return;
     ending = waitForGoodbye(deps.end, step === "speaking");
     updateMicrophone();
     if (ready) send({ realtimeInput: { audioStreamEnd: true } });
@@ -805,6 +822,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     if (heardText) {
       if (!settling && assistantLine.trim() && !mayBeEcho()) flushLines();
       unheardSince = Number.NEGATIVE_INFINITY;
+      if (!reportsSpeech && !userLine.trim()) noteInterruptedReply();
       userLine += heardText;
       if (!hearing) transcriptDue = false;
       hearSpeech(heardText);
@@ -832,7 +850,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     }
     if (content.turnComplete === true) {
       if (!settling && !interruptedTurn) {
-        endWhenAsked(userLine);
+        if (isGoodbye(userLine)) endCall();
         if (!(hearing && mayBeEcho())) flushLines();
       }
       replyDone = true;

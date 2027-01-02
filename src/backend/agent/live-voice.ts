@@ -18,7 +18,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { LIVE_VOICE_WORDS_LIMIT } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
+import { type CallReplies, createCallReplies, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, REDACTED_UNSCANNED } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
@@ -354,6 +354,7 @@ interface LiveSession {
   assistantLine: number | null;
   userLine: OpenUserLine | null;
   userLines: number;
+  readonly callReplies: CallReplies;
   userSpoke: Deferred.Deferred<void>;
   unheardAt: number | null;
   lastAsk: SentAsk | null;
@@ -440,6 +441,7 @@ export class LiveVoice {
       assistantLine: null,
       userLine: null,
       userLines: 0,
+      callReplies: createCallReplies(),
       userSpoke: Deferred.makeUnsafe<void>(),
       unheardAt: null,
       lastAsk: null,
@@ -683,7 +685,8 @@ export class LiveVoice {
       .map((line) => line.text)
       .join("\n");
     if (!text && !said) return;
-    if ([text, said].every((line) => !line || voiceCallEnding(line, session.agentName))) {
+    const agentReplied = session.callReplies.repliedBeforeUser();
+    if ([text, said].every((line) => !line || voiceCallEnding(line, session.agentName, agentReplied))) {
       session.unsentLines.push(...spokenWords(entries, partial, userLines));
       session.heard.splice(0, entries.length);
       return;
@@ -1289,7 +1292,10 @@ function wordsNotSent(session: LiveSession): string {
       !all.some((other, at) => includesWords(other, text) && (at < index || !includesWords(text, other))),
   );
   return [...spoken.filter((line) => !requests.some((text) => includesWords(text, line))), ...requests]
-    .filter((line) => requestWords(line) && !voiceCallEnding(line, session.agentName))
+    .filter(
+      (line) =>
+        requestWords(line) && !voiceCallEnding(line, session.agentName, session.callReplies.repliedBeforeUser()),
+    )
     .join(" ")
     .replace(/\s+/gu, " ")
     .trim();
@@ -1314,6 +1320,7 @@ const settleTranscript = Effect.fn("LiveVoice.settleTranscript")(function* (
 
 function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], final: boolean, text: string): void {
   const clean = text.trim();
+  if (text) session.callReplies.hear(role, text, final);
   trackLine(session, role, final, text, clean);
   if (role !== "user" || !clean) return;
   Deferred.doneUnsafe(session.userSpoke, Effect.void);

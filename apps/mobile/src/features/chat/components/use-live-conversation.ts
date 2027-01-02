@@ -405,6 +405,7 @@ function createController({
   let shortListens = 0;
   let startedAt = 0;
   let turns = 0;
+  let agentReplied = false;
 
   const update = (change: Partial<LiveConversationState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
@@ -521,7 +522,7 @@ function createController({
 
   function mayEndEarly(text: string): boolean {
     const { channel, agentName } = input();
-    return !channel && soundsFinished(text) && !voiceCallEnding(text, agentName);
+    return !channel && soundsFinished(text) && !voiceCallEnding(text, agentName, agentReplied);
   }
 
   function endsEarly(quietMs: number, now: number): boolean {
@@ -747,7 +748,7 @@ function createController({
       listen();
       return;
     }
-    const ending = voiceCallEnding(text, input().agentName);
+    const ending = voiceCallEnding(text, input().agentName, agentReplied);
     if (ending) {
       leave(text, ending);
       return;
@@ -812,6 +813,7 @@ function createController({
         onPart: (part: string) => {
           if (own !== generation) return;
           heardPart = part;
+          if (turns > 0) agentReplied = true;
           if (held) return;
           if (phase !== "speaking" || betweenUpdates) {
             if (pauseTimer) clearTimeout(pauseTimer);
@@ -1206,6 +1208,7 @@ function createController({
       prepareReplyVoice();
       startedAt = performance.now();
       turns = 0;
+      agentReplied = false;
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       mobileAnalytics.track("voice_conversation_action", {

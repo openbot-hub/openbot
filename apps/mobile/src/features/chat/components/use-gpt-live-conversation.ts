@@ -6,7 +6,12 @@ import {
   type LiveVoiceSessionResponse,
   type LiveVoiceStartRequest,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import {
+  createCallReplies,
+  type GoodbyeWait,
+  voiceCallEnding,
+  waitForGoodbye,
+} from "@openbot/contracts/voice-call-ending";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { useEffect, useRef, useState } from "react";
 import { type AlertButton, AppState } from "react-native";
@@ -166,6 +171,7 @@ function createController({
   let startedAt = 0;
   let turns = 0;
   let heardUser = false;
+  let callReplies = createCallReplies();
 
   const update = (change: Partial<GptLiveState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
@@ -183,7 +189,7 @@ function createController({
   }
 
   function endWhenAsked(said: string): void {
-    if (ending || exiting || !voiceCallEnding(said, input().agentName)) return;
+    if (ending || exiting || !voiceCallEnding(said, input().agentName, callReplies.repliedBeforeUser())) return;
     ending = waitForGoodbye(end, phase === "speaking");
     if (phase === "listening") setPhase("thinking");
     updateMicrophone();
@@ -226,10 +232,12 @@ function createController({
 
   function trackSpokenWords(id: string): SpokenWords {
     const { serverId, chat, keepWords } = input();
+    const replies = callReplies;
     return createSpokenWords({
       chat,
       sessionId: id,
       agentName: () => input().agentName,
+      agentReplied: () => replies.repliedBeforeUser(),
       listen: (listener) =>
         subscribeLiveVoiceEvents((from, event) => {
           if (from === serverId) listener(event);
@@ -346,6 +354,7 @@ function createController({
     if (!turn || !open || exiting) return;
     if (turn.step === "user-started") {
       if (ending) return;
+      callReplies.userStarts(phase === "speaking");
       silenceNextReply = false;
       if (silencedTurn === null) setReplyAudible(true);
       heard = "";
@@ -359,6 +368,7 @@ function createController({
       if (phase !== "speaking" && !silenceNextReply) setPhase("thinking");
     } else if (turn.step === "reply-started") {
       ending?.replyStarted();
+      callReplies.replyStarts();
       currentReply = turn.id;
       routeCall();
       if (silenceNextReply) {
@@ -563,6 +573,7 @@ function createController({
         if (!exiting) failEnded(event.error);
         return;
       }
+      callReplies.hear(event.role, event.text, event.final);
       if (event.role === "user" && event.text.trim()) heardUser = true;
       if (event.role === "user") heard = event.final ? event.text : heard + event.text;
       else said = event.final ? event.text : said + event.text;
@@ -596,6 +607,7 @@ function createController({
       startedAt = performance.now();
       turns = 0;
       heardUser = false;
+      callReplies = createCallReplies();
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       presence.set(withTiming(1, PRESENCE_OPEN));

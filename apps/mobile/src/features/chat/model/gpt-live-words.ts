@@ -87,12 +87,14 @@ export function createSpokenWords({
   chat,
   sessionId,
   agentName,
+  agentReplied,
   listen,
   keep,
 }: {
   chat: SpokenWordsChat;
   sessionId: string;
   agentName: () => string;
+  agentReplied: () => boolean;
   listen: (listener: (event: LiveVoiceEvent) => void) => () => void;
   keep: (words: string) => void;
 }): SpokenWords {
@@ -183,7 +185,7 @@ export function createSpokenWords({
     dropSentLines();
     stopListening();
     stopWatching();
-    const unsent = lines.map(({ text }) => text).filter((text) => !voiceCallEnding(text, agentName()));
+    const unsent = lines.map(({ text }) => text).filter((text) => !voiceCallEnding(text, agentName(), agentReplied()));
     if (!hostEnded) finishing.stop();
     if (unsent.length > 0) keep(unsent.join(" "));
     finishing.finished();

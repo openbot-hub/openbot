@@ -1,6 +1,11 @@
 import type { OpenBotDesktopApi, VoiceLiveEvent, WhisperLanguage } from "@openbot/contracts/ipc";
 import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
-import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import {
+  createCallReplies,
+  type GoodbyeWait,
+  voiceCallEnding,
+  waitForGoodbye,
+} from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
@@ -62,6 +67,7 @@ export function createCodexLiveConversation(
   let failed = false;
   let sessionId: string | null = null;
   let heardUser = false;
+  const callReplies = createCallReplies();
   let starting = false;
   const endedEarly = new Map<string, string | null>();
   let peer: RTCPeerConnection | undefined;
@@ -178,14 +184,16 @@ export function createCodexLiveConversation(
       failEnded(event.error);
       return;
     }
-    if (event.type === "transcript" && event.role === "user") {
+    if (event.type !== "transcript") return;
+    callReplies.hear(event.role, event.text, event.final);
+    if (event.role === "user") {
       if (event.text.trim()) heardUser = true;
       if (event.final) endWhenAsked(event.text);
     }
   });
 
   function endWhenAsked(heard: string): void {
-    if (ending || !voiceCallEnding(heard, deps.agentName())) return;
+    if (ending || !voiceCallEnding(heard, deps.agentName(), callReplies.repliedBeforeUser())) return;
     ending = waitForGoodbye(deps.end, step === "speaking");
     updateMicrophone();
   }
@@ -219,6 +227,7 @@ export function createCodexLiveConversation(
     const turn = event.turn;
     if (typeof turn !== "object" || turn === null || !("id" in turn) || !("role" in turn)) return;
     if (event.type === "turn.created" && turn.role === "user") {
+      callReplies.userStarts(step === "speaking");
       silenceNextReply = false;
       holding = false;
       if (silencedTurn === null) reply.muted = false;
@@ -227,6 +236,7 @@ export function createCodexLiveConversation(
       if (step !== "speaking" && !silenceNextReply) setStep("thinking");
     } else if (event.type === "turn.created" && turn.role === "assistant") {
       ending?.replyStarted();
+      callReplies.replyStarts();
       currentReply = turn.id;
       if (silenceNextReply) {
         silenceNextReply = false;

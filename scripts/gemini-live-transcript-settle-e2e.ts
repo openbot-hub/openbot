@@ -21,7 +21,7 @@ import {
 import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
+import { createCallReplies, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -189,6 +189,15 @@ class AudioNodeStub {
   addEventListener(): void {}
   getFloatTimeDomainData(): void {}
 }
+class AudioSourceStub extends AudioNodeStub {
+  onended: (() => void) | null = null;
+  start(): void {}
+  stop(): void {}
+}
+const playedSources: AudioSourceStub[] = [];
+function endPlayback(): void {
+  for (const source of playedSources.splice(0)) source.onended?.();
+}
 class AudioContextStub {
   readonly currentTime = 0;
   readonly sampleRate = 48_000;
@@ -201,7 +210,11 @@ class AudioContextStub {
     duration: length / rate,
     copyToChannel: () => undefined,
   });
-  createBufferSource = () => Object.assign(new AudioNodeStub(), { start: () => undefined, stop: () => undefined });
+  createBufferSource = () => {
+    const source = new AudioSourceStub();
+    playedSources.push(source);
+    return source;
+  };
   close = async () => undefined;
 }
 const track = { enabled: true, stop: () => undefined, addEventListener(): void {} };
@@ -509,7 +522,13 @@ const endingPhrases = [
   "Do widzenia",
   "Dobra, na razie",
   "Пока!",
+  "Listo, chao.",
+  "Dale, chao",
+  "Pues chao",
+  "Muchas gracias, ciao.",
+  "Listo, ciao",
 ];
+const ciaoPhrases = ["Ciao", "Ciao!", `Ciao ${agent.name}`];
 const otherPhrases = [
   "Thanks",
   "Thanks for the help.",
@@ -526,17 +545,96 @@ const otherPhrases = [
   "Nie, na razie nie",
   "Нет, пока нет",
   "好的，先这样吧",
+  "Listo",
+  "Dale, gracias",
+  "Pues",
+  "Ciao, come stai?",
+  "Listo, dile chao a Tom",
   "",
 ];
 check(
   "a clear goodbye ends the call",
-  endingPhrases.every((phrase) => voiceCallEnding(phrase, agent.name) !== null),
-  endingPhrases.filter((phrase) => !voiceCallEnding(phrase, agent.name)),
+  endingPhrases.every((phrase) => voiceCallEnding(phrase, agent.name, false) !== null),
+  endingPhrases.filter((phrase) => !voiceCallEnding(phrase, agent.name, false)),
 );
 check(
   "thanks alone and a request with a goodbye word do not end the call",
-  otherPhrases.every((phrase) => voiceCallEnding(phrase, agent.name) === null),
-  otherPhrases.filter((phrase) => voiceCallEnding(phrase, agent.name)),
+  otherPhrases.every((phrase) => voiceCallEnding(phrase, agent.name, true) === null),
+  otherPhrases.filter((phrase) => voiceCallEnding(phrase, agent.name, true)),
+);
+
+check(
+  '"ciao" alone is a goodbye only after a reply (#46752)',
+  ciaoPhrases.every(
+    (phrase) =>
+      voiceCallEnding(phrase, agent.name, false) === null && voiceCallEnding(phrase, agent.name, true) !== null,
+  ),
+  ciaoPhrases,
+);
+
+type CallEvent =
+  | readonly ["user" | "assistant", string, boolean?]
+  | number
+  | "reply starts"
+  | "user starts"
+  | "user starts over the reply";
+function ciaoEnds(...events: CallEvent[]): boolean {
+  const replies = createCallReplies();
+  for (const event of events)
+    if (typeof event === "number") advance(event);
+    else if (event === "reply starts") replies.replyStarts();
+    else if (typeof event === "string") replies.userStarts(event !== "user starts");
+    else replies.hear(event[0], event[1], event[2] ?? true);
+  return voiceCallEnding("Ciao", agent.name, replies.repliedBeforeUser()) !== null;
+}
+const firstCiao: CallEvent[] = ["user starts", ["user", "Ciao"], "reply starts"];
+const ciaoAnswer: CallEvent = ["assistant", "Ciao! Come posso aiutarti?"];
+const ciaoCases = {
+  first: ciaoEnds(...firstCiao),
+  afterReply: ciaoEnds(...firstCiao, ciaoAnswer, 2_500, "user starts", ["user", "Ciao"]),
+  overOtherReply: ciaoEnds(...firstCiao, ["assistant", "Dimmi pure."], "user starts over the reply", ["user", "Ciao"]),
+  beforeLateWords: ciaoEnds(
+    ...firstCiao,
+    ciaoAnswer,
+    2_500,
+    "user starts",
+    "reply starts",
+    ["assistant", "Ciao!", false],
+    ["user", "Ciao"],
+  ),
+  echo: ciaoEnds(...firstCiao, ciaoAnswer, "user starts over the reply", ["user", "Ciao"]),
+  echoAfterShortReply: ciaoEnds(...firstCiao, ["assistant", "Ciao!"], 1_400, "user starts", ["user", "Ciao"]),
+  echoAfterNextReplyStarts: ciaoEnds(
+    ...firstCiao,
+    ["assistant", "Ciao!"],
+    800,
+    "reply starts",
+    ["assistant", "Hai due email.", false],
+    300,
+    "user starts over the reply",
+    ["user", "Ciao"],
+  ),
+  echoAfterNotice: ciaoEnds(
+    ...firstCiao,
+    ["assistant", "Un momento."],
+    ["assistant", "Ciao! Come", false],
+    "user starts over the reply",
+    ["user", "Ciao"],
+  ),
+};
+check(
+  '"ciao" in a GPT live call ends it after a reply, also when the words come late, but not as an echo of the reply (#46752)',
+  isDeepStrictEqual(ciaoCases, {
+    first: false,
+    afterReply: true,
+    overOtherReply: true,
+    beforeLateWords: true,
+    echo: false,
+    echoAfterShortReply: false,
+    echoAfterNextReplyStarts: false,
+    echoAfterNotice: false,
+  }),
+  ciaoCases,
 );
 
 const goodbyeSocket = await startCall();
@@ -2626,6 +2724,134 @@ check(
   Object.entries(ownRequests).every(([text, sent]) => sent === text) && answersTheVoice.sent === chosen,
   { ownRequests, answersTheVoice },
 );
+
+track.enabled = true;
+const ciaoSocket = await startCall();
+const endingsBeforeCiao = endings;
+const asksBeforeCiao = asks.length;
+const says = (text: string) => ciaoSocket.receive({ serverContent: { outputTranscription: { text } } });
+says("Ciao, I am Ada.");
+ciaoSocket.receive(turnComplete);
+ciaoSocket.receive(transcript("Ciao"));
+says("Ciao!");
+ciaoSocket.receive(toolCall("call-ciao", "Ciao"));
+advance(2_000);
+ciaoSocket.receive(turnComplete);
+advance(10_000);
+check(
+  '"ciao" as the first words of the user goes to the agent and keeps the call open (#46752)',
+  endings === endingsBeforeCiao && track.enabled && asks.length === asksBeforeCiao + 1,
+  { endings: endings - endingsBeforeCiao, asks: asks.slice(asksBeforeCiao), microphone: track.enabled },
+);
+ciaoSocket.receive(transcript("Ciao"));
+says("Ciao!");
+ciaoSocket.receive(turnComplete);
+const microphoneAfterCiao = track.enabled;
+advance(10_000);
+await Bun.sleep(0);
+check(
+  '"ciao" after a reply ends the call and is not sent to the agent (#46752)',
+  endings === endingsBeforeCiao + 1 && !microphoneAfterCiao && asks.length === asksBeforeCiao + 1,
+  { endings: endings - endingsBeforeCiao, asks: asks.slice(asksBeforeCiao), microphone: microphoneAfterCiao },
+);
+
+const ciaoReply = "Ciao! Come posso aiutarti?";
+async function afterGreeting(
+  run: (call: SocketStub) => void,
+  greeting = heardAs("Ciao"),
+  reply = ciaoReply,
+): Promise<number> {
+  track.enabled = true;
+  const call = await startCall();
+  const before = endings;
+  receiveAll(call, ...greeting);
+  replyPart(call, reply);
+  run(call);
+  advance(10_000);
+  await Bun.sleep(0);
+  const ended = endings - before;
+  if (ended === 0) disposeConversation();
+  await Bun.sleep(0);
+  advance(5_000);
+  return ended;
+}
+const echoEndings: Record<string, number> = {};
+for (const delay of [300, 1_000, 1_800])
+  echoEndings[`cut off after ${delay} ms`] = await afterGreeting((call) => {
+    advance(delay);
+    receiveAll(call, speechStarts, interrupts, speechEnds, transcript("Ciao"));
+    replyPart(call, "Dimmi pure.");
+    call.receive(turnComplete);
+  });
+echoEndings["written in parts"] = await afterGreeting((call) => {
+  advance(300);
+  receiveAll(call, speechStarts, transcript("Ciao"), turnComplete, transcript(" come posso aiutarti"));
+});
+echoEndings["with no speech events"] = await afterGreeting(
+  (call) => {
+    receiveAll(call, interrupts, transcript("Ciao"));
+    replyPart(call, "Dimmi pure.");
+    call.receive(turnComplete);
+  },
+  [transcript("Ciao")],
+);
+for (const delay of [100, 300, 600, 900])
+  for (const hasSpeechEvents of [true, false])
+    echoEndings[`short reply, ${delay} ms after its sound, ${hasSpeechEvents ? "speech events" : "no speech events"}`] =
+      await afterGreeting(
+        (call) => {
+          call.receive(turnComplete);
+          advance(500);
+          endPlayback();
+          advance(delay);
+          if (hasSpeechEvents) receiveAll(call, speechStarts, speechEnds);
+          call.receive(transcript("Ciao"));
+          replyPart(call, "Dimmi pure.");
+          call.receive(turnComplete);
+        },
+        hasSpeechEvents ? heardAs("Ciao") : [transcript("Ciao")],
+        "Ciao!",
+      );
+check(
+  'a reply that starts with "ciao" and comes back through the microphone does not end the call (#46752)',
+  Object.values(echoEndings).every((ended) => ended === 0),
+  echoEndings,
+);
+const endedAfterReply = await afterGreeting((call) => {
+  call.receive(turnComplete);
+  endPlayback();
+  advance(2_500);
+  say(call, "Ciao");
+  replyPart(call, "Ciao!");
+  call.receive(turnComplete);
+});
+const echoOverNextReply = await afterGreeting(
+  (call) => {
+    call.receive(turnComplete);
+    advance(500);
+    endPlayback();
+    replyPart(call, "Hai due email.");
+    advance(300);
+    receiveAll(call, speechStarts, speechEnds, transcript("Ciao"), turnComplete);
+  },
+  heardAs("Ciao"),
+  "Ciao!",
+);
+check(
+  'the echo of a short "ciao" reply does not end the call when the next reply already plays (#46752)',
+  echoOverNextReply === 0,
+  echoOverNextReply,
+);
+const lateGoodbye = await afterGreeting((call) => {
+  call.receive(turnComplete);
+  endPlayback();
+  advance(2_500);
+  receiveAll(call, speechStarts, speechEnds);
+  replyPart(call, "Ciao!");
+  receiveAll(call, transcript("Ciao"), turnComplete);
+});
+check('"ciao" that arrives after its answer starts ends the call (#46752)', lateGoodbye === 1, lateGoodbye);
+check('"ciao" from the user after such a reply is over ends the call (#46752)', endedAfterReply === 1, endedAfterReply);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

@@ -19,10 +19,18 @@ export interface GoodbyeWait {
   cancel(): void;
 }
 
+export interface CallReplies {
+  hear(role: "user" | "assistant", text: string, final: boolean): void;
+  replyStarts(): void;
+  userStarts(overReply: boolean): void;
+  repliedBeforeUser(): boolean;
+}
+
 export const GOODBYE_LIMIT_MS = 8_000;
 const GOODBYE_START_MS = 3_000;
 const GOODBYE_TAIL_MS = 600;
 const ENDING_LENGTH_LIMIT = 120;
+export const REPLY_ECHO_MS = 2_000;
 
 const SHARED_ENDINGS = ["bye", "bye bye", "goodbye"];
 const SHARED_APPROVALS = ["ok", "okay"];
@@ -305,11 +313,30 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "no eso es todo gracias",
       "no gracias eso es todo",
       "gracias nada más",
+      "ciao gracias",
+      ...[
+        ...[
+          "gracias",
+          "muchas gracias",
+          "bueno",
+          "bien",
+          "vale",
+          "perfecto",
+          "listo",
+          "dale",
+          "pues",
+          "entonces",
+          "ya",
+        ],
+        ...["eso es todo", "nada más", "chao", "adiós", "hasta luego"],
+      ].map((words) => `${words} ciao`),
     ],
     unclearEndings: ["hasta mañana"],
     answers: ["sí"],
-    approvals: ["bueno", "bien", "vale", "perfecto", "genial"],
+    approvals: ["bueno", "bien", "vale", "perfecto", "genial", "listo", "dale"],
     fillers: [
+      "pues",
+      "entonces",
       "gracias",
       "muchas gracias",
       "por la ayuda",
@@ -983,6 +1010,8 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
   },
 };
 
+const CIAO: EndingPhrases = { goodbye: "Ciao!", endings: ["ciao"], answers: [], approvals: [], fillers: [] };
+
 function spokenForm(text: string): string {
   return text
     .normalize("NFC")
@@ -1066,11 +1095,64 @@ function onlyEndsCall(heard: string, phrases: EndingPhrases, agentName: string):
   return finished?.has("ended") === true || finished?.has("unclearlyEnded") === true;
 }
 
-export function voiceCallEnding(heard: string, agentName = ""): VoiceCallEnding | null {
+export function voiceCallEnding(
+  heard: string,
+  agentName: string | undefined,
+  agentReplied: boolean,
+): VoiceCallEnding | null {
   if (heard.length > ENDING_LENGTH_LIMIT) return null;
   for (const [language, phrases] of Object.entries(PHRASES))
-    if (onlyEndsCall(heard, phrases, agentName)) return { language, goodbye: phrases.goodbye };
-  return null;
+    if (onlyEndsCall(heard, phrases, agentName ?? "")) return { language, goodbye: phrases.goodbye };
+  return agentReplied && onlyEndsCall(heard, CIAO, agentName ?? "") ? { language: "it", goodbye: CIAO.goodbye } : null;
+}
+
+export function startsWithCiao(reply: string): boolean {
+  return /^(?:ciao|chao|chau|tchau)(?: |$)/u.test(spokenForm(reply));
+}
+
+export function createCallReplies(): CallReplies {
+  let agentLine = "";
+  let agentLineOpen = false;
+  let mayHearCiao = false;
+  let replyStartedAt = Number.NEGATIVE_INFINITY;
+  let ciaoStartedAt = Number.NEGATIVE_INFINITY;
+  let userSpoke = false;
+  let userLineOpen = false;
+  let agentSpoke = false;
+  let replied = false;
+  let repliedBefore = false;
+  return {
+    hear(role, text, final) {
+      const hasWords = text.trim() !== "";
+      if (role === "user") {
+        if (hasWords && !userLineOpen) {
+          repliedBefore = replied;
+          userSpoke = true;
+          userLineOpen = true;
+        }
+        if (final) userLineOpen = false;
+        return;
+      }
+      if (hasWords) {
+        agentLine = final || !agentLineOpen ? text : agentLine + text;
+        agentLineOpen = true;
+        agentSpoke = true;
+        if (startsWithCiao(agentLine)) ciaoStartedAt = replyStartedAt;
+      }
+      if (!final) return;
+      agentLineOpen = false;
+      if (agentSpoke && userSpoke) replied = true;
+      agentSpoke = false;
+    },
+    replyStarts() {
+      replyStartedAt = performance.now();
+    },
+    userStarts(overReply) {
+      const isCiaoStart = performance.now() - ciaoStartedAt <= REPLY_ECHO_MS;
+      mayHearCiao = isCiaoStart || (overReply && startsWithCiao(agentLine));
+    },
+    repliedBeforeUser: () => repliedBefore && !mayHearCiao,
+  };
 }
 
 export function waitForGoodbye(end: () => void, replying: boolean): GoodbyeWait {
