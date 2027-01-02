@@ -126,7 +126,6 @@ export interface GitHubMcpProxyOptions {
 interface Upstream {
   id: symbol;
   textTools: Set<string>;
-  readTools: Set<string>;
   clients: Set<Client>;
   current: Session | null;
 }
@@ -146,6 +145,7 @@ export class GitHubMcpProxy {
   readonly #upstreams = new Map<string, Upstream>();
   readonly #results = new GitHubMcpResults();
   readonly #activeTools = new Set<ActiveTool>();
+  readonly #readTools = new Set<string>();
   #server: HttpServer | null = null;
   #port: number | null = null;
 
@@ -327,8 +327,8 @@ export class GitHubMcpProxy {
         for (const tool of tools) {
           if (tool.outputSchema) user.textTools.delete(tool.name);
           else user.textTools.add(tool.name);
-          if (tool.annotations?.readOnlyHint) user.readTools.add(tool.name);
-          else user.readTools.delete(tool.name);
+          if (tool.annotations?.readOnlyHint) this.#readTools.add(tool.name);
+          else this.#readTools.delete(tool.name);
         }
         if (!params?.cursor) tools.push(GITHUB_PAGE_TOOL);
         return { ...result, tools: textPages ? tools.map(({ outputSchema: _schema, ...tool }) => tool) : tools };
@@ -342,7 +342,7 @@ export class GitHubMcpProxy {
       const name = isDynamicRecord(args) && isString(args.repo) ? args.repo : null;
       const token = this.#toolToken(userToken, owner, name);
       const access = { user: user.id, source: user.id, owner, name, revoked: false };
-      const writes = !user.readTools.has(params.name);
+      const writes = !this.#readTools.has(params.name);
       let sent = false;
       let noAnswer = GITHUB_TOOL_SERVER_UNREACHABLE;
       return runCauseEffect(
@@ -453,7 +453,7 @@ export class GitHubMcpProxy {
   #upstream(token: string): Upstream {
     let upstream = this.#upstreams.get(token);
     if (!upstream) {
-      upstream = { id: Symbol(), current: null, clients: new Set(), textTools: new Set(), readTools: new Set() };
+      upstream = { id: Symbol(), current: null, clients: new Set(), textTools: new Set() };
       this.#upstreams.set(token, upstream);
     }
     return upstream;

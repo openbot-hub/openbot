@@ -70,12 +70,13 @@ async function verify(): Promise<void> {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("The tool server has no port.");
+  let userToken = "ghu_e2e_1";
   const proxy = new GitHubMcpProxy({
     upstreamUrl: `https://${process.env.OPENBOT_E2E_HOST}:${address.port}/mcp`,
     fetch: (url, init) => sessionFetch(url, init),
     writeFetch: (url, init) => ownConnectionFetch(url, init),
     secret: () => "e2e",
-    userToken: () => Effect.succeed("ghu_e2e"),
+    userToken: () => Effect.succeed(userToken),
     repositoryToken: () => null,
     canRead: () => Effect.succeed(true),
     refused: () => Effect.void,
@@ -118,6 +119,11 @@ async function verify(): Promise<void> {
   check(
     "a read with a lost answer still gets its answer",
     (await call("get_me", "r", { lose: true })).includes("done"),
+  );
+  userToken = "ghu_e2e_2";
+  check(
+    "a read after a token renewal with a lost answer still gets its answer",
+    (await call("get_me", "renewed", { lose: true })).includes("done"),
   );
   await client.close();
   await Effect.runPromise(proxy.stop());
