@@ -23,6 +23,7 @@ const EXTERNAL_MEMORY_RESULT_LIMIT = 16_000;
 interface ExternalMemoryCall {
   tool: string;
   arguments: McpToolArguments;
+  limit?: number;
 }
 
 const EXTERNAL_MEMORY_TOOLS: Readonly<
@@ -39,9 +40,10 @@ const EXTERNAL_MEMORY_TOOLS: Readonly<
       tool: "retain",
       arguments: singleBank ? { content: text } : { bank_id: scope, content: text },
     }),
-    search: (query, _limit, scope, singleBank) => ({
+    search: (query, limit, scope, singleBank) => ({
       tool: "recall",
       arguments: singleBank ? { query } : { bank_id: scope, query },
+      limit,
     }),
   },
   mem0: {
@@ -82,7 +84,33 @@ function sentText(text: string, redact: (text: string) => string): string {
 function answerText(answer: unknown): string {
   const content = isRecord(answer) && Array.isArray(answer.content) ? answer.content : [];
   const texts = content.flatMap((item) => (isRecord(item) && isString(item.text) ? [item.text] : []));
-  return (texts.length > 0 ? texts.join("\n") : JSON.stringify(answer ?? null)).slice(0, EXTERNAL_MEMORY_RESULT_LIMIT);
+  return texts.length > 0 ? texts.join("\n") : JSON.stringify(answer ?? null);
+}
+
+function limitRecall(text: string, limit: number): string {
+  const parsed = Result.try((): unknown => JSON.parse(text));
+  if (Result.isFailure(parsed)) return text;
+  const recall = parsed.success;
+  if (!isRecord(recall) || !Array.isArray(recall.results)) return text;
+  const { results, contexts } = recall;
+  const keep = (count: number) => {
+    const kept = results.slice(0, count);
+    const refs = new Set(kept.map((fact) => (isRecord(fact) ? fact.context_ref : undefined)));
+    return JSON.stringify({
+      ...recall,
+      results: kept,
+      ...(isRecord(contexts)
+        ? { contexts: Object.fromEntries(Object.entries(contexts).filter(([ref]) => refs.has(ref))) }
+        : {}),
+    });
+  };
+  let count = Math.min(limit, results.length);
+  let limited = keep(count);
+  while (count > 1 && limited.length > EXTERNAL_MEMORY_RESULT_LIMIT) {
+    count -= 1;
+    limited = keep(count);
+  }
+  return limited;
 }
 
 function requestCall(request: ExternalMemoryRequest, serverUrl: string): ExternalMemoryCall | OpenBotToolResponse {
@@ -132,7 +160,9 @@ export const handleExternalMemoryTool = Effect.fn("ExternalMemory.handleTool")(f
     return openBotToolFailure(redact(redactSecrets(servers.redact(profileToolErrorMessage(outcome.failure.cause)))));
   const answer = outcome.success;
   if ("error" in answer) return openBotToolFailure(redact(redactSecrets(answer.error)));
-  const text = redact(redactSecrets(answerText(answer.result)));
+  const answered = answerText(answer.result);
+  const limited = call.limit === undefined ? answered : limitRecall(answered, call.limit);
+  const text = redact(redactSecrets(limited.slice(0, EXTERNAL_MEMORY_RESULT_LIMIT)));
   const failed = isRecord(answer.result) && answer.result.isError === true;
   if (failed) return openBotToolFailure(text);
   return params.tool === "remember"
