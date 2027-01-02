@@ -7,6 +7,7 @@ import {
   type CustomProviderSummary,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   defaultProviderModel,
+  firstChatModel,
   type HostProviderAccounts,
   modelsMissingOnAll,
 } from "@openbot/contracts/ipc";
@@ -115,7 +116,7 @@ export function choiceOnAccount(
   const moved = { ...choice, providerAccountId: accountId };
   if (offered.some((option) => option.id === model)) return moved;
   const startable = offered.filter((option) => option.listing !== "kept");
-  const next = startable.find((option) => option.id === defaultProviderModel(provider)) ?? startable[0];
+  const next = startable.find((option) => option.id === defaultProviderModel(provider)) ?? firstChatModel(startable);
   if (!next) return moved;
   return {
     ...moved,
