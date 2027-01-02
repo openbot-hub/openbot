@@ -132,6 +132,8 @@ const ACCOUNT_FORMS = new Map([
 ]);
 const GROUP = "120363000000000001@g.us";
 const OTHER_GROUP = "120363000000000002@g.us";
+const COMMUNITY = "120363000000000003@g.us";
+const COMMUNITY_ANNOUNCEMENTS = "120363000000000004@g.us";
 const HANDOFF_GROUP = "120363000000029430@g.us";
 const OWNER_GROUP = "120363000000007941@g.us";
 const MEMBER = "48600100900";
@@ -346,6 +348,13 @@ class FakeSocket implements WhatsAppSocket {
     return {
       [GROUP]: group(GROUP, "Team", this.#phone.members),
       [OTHER_GROUP]: group(OTHER_GROUP, "Family"),
+      [COMMUNITY]: { ...group(COMMUNITY, "Runners"), isCommunity: true },
+      [COMMUNITY_ANNOUNCEMENTS]: {
+        ...group(COMMUNITY_ANNOUNCEMENTS, "Runners"),
+        announce: true,
+        isCommunityAnnounce: true,
+        linkedParent: COMMUNITY,
+      },
     };
   }
 
@@ -2342,8 +2351,9 @@ async function run() {
       async () => {
         const groups = await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
         assert.deepEqual(
-          groups.groups.map((entry) => entry.name),
-          ["Family", "Team"],
+          groups.groups.map((entry) => entry.id),
+          [OTHER_GROUP, COMMUNITY_ANNOUNCEMENTS, GROUP],
+          "Add group must list the announcements chat of a community, and not the community (#41860).",
         );
         const input = parseWhatsAppSenderInput({
           workspaceId: OWNER,
@@ -3393,6 +3403,14 @@ async function run() {
             2,
             "A refused post was sent again apart.",
           );
+
+          phone.refused.set(GROUP, "420");
+          const notAllowed = await post({ text: "Not allowed" }).finally(() => phone.refused.delete(GROUP));
+          const notAllowedText = notAllowed.contentItems[0]?.text ?? "";
+          assert.equal(notAllowed.success, false, "A post that WhatsApp does not allow counted as sent.");
+          assert.match(notAllowedText, /Add group/, "The refusal does not say what the user can do (#41860).");
+          assert.doesNotMatch(notAllowedText, /whatsapp_420/);
+          assert.equal(phone.textsTo(GROUP).filter((text) => text === "Not allowed").length, 1, "It was sent again.");
 
           const sockets = phone.sockets.length;
           phone.dropNext = GROUP;

@@ -393,6 +393,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     for (const group of groups) handle.chats.rememberGroup(group.id, group.subject);
     const list: WhatsAppGroupList = {
       groups: groups
+        .filter((group) => !group.isCommunity)
         .map((group) => ({ id: group.id, name: (group.subject?.trim() || group.id).slice(0, MESSAGING_LIMITS.name) }))
         .sort((left, right) => left.name.localeCompare(right.name))
         .slice(0, MESSAGING_LIMITS.groups),
