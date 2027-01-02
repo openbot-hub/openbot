@@ -431,6 +431,14 @@
   }
 }
 
+@media (max-width: 720px) {
+  .post-prose table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 560px) {
   .post-grid {
     grid-template-columns: minmax(0, 1fr);
