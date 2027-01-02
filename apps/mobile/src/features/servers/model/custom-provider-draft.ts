@@ -29,14 +29,26 @@ export interface CustomProviderDraft {
   headers: PairItem[];
 }
 
-const CUSTOM_PROVIDER_PRESETS = ["ollama", "lmstudio", "openai-compatible"] as const;
+const CUSTOM_PROVIDER_PRESETS = ["ollama", "lmstudio", "elia", "openai-compatible"] as const;
 export type CustomProviderPreset = (typeof CUSTOM_PROVIDER_PRESETS)[number];
+
+export const ELIA_API_BASE_URL = "https://api.elia.run/v1";
 
 export function isCustomProviderPreset(value: unknown): value is CustomProviderPreset {
   return isOneOf(CUSTOM_PROVIDER_PRESETS, value);
 }
 
 export function presetCustomProviderDraft(preset: CustomProviderPreset): CustomProviderDraft {
+  if (preset === "elia")
+    return {
+      name: "Elia",
+      id: "elia",
+      idEdited: false,
+      baseUrl: ELIA_API_BASE_URL,
+      apiKey: "",
+      models: [{ key: "", value: "" }],
+      headers: [],
+    };
   const server = preset === "openai-compatible" ? null : DEFAULT_MODEL_SERVERS[preset];
   return {
     name: server?.name ?? "",

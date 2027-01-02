@@ -1,7 +1,9 @@
 import { DEFAULT_MODEL_SERVERS, type DefaultModelServerId, detectedModelServerKey } from "@openbot/contracts/ipc";
 import type { DetectedProvider, ProviderDetection } from "./detected-providers";
 
-export type CustomProviderPresetId = "ollama" | "lmstudio" | "openai-compatible" | "acp";
+export type CustomProviderPresetId = "ollama" | "lmstudio" | "elia" | "openai-compatible" | "acp";
+
+export const ELIA_API_BASE_URL = "https://api.elia.run/v1";
 
 export type LocalServerProbe = { status: "checking" } | { status: "running"; models: number };
 
@@ -27,6 +29,8 @@ export function presetSetupProvider(
   detection: ProviderDetection | undefined,
 ): DetectedProvider {
   if (preset === "acp") return { kind: "agent", key: "", id: "", name: "", command: "", args: "" };
+  if (preset === "elia")
+    return { kind: "models", key: "", id: "elia", name: "Elia", baseUrl: ELIA_API_BASE_URL, models: [] };
   if (preset === "openai-compatible") return { kind: "models", key: "", id: "", name: "", baseUrl: "", models: [] };
   const found = foundServer(detection, preset);
   if (found) return found;
