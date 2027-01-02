@@ -21,7 +21,7 @@ import { teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current"
 import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
-import { teeLogLines } from "@openbot/logging";
+import { teeLogLines, toLogValue } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -746,6 +746,28 @@ async function mcpCallsNameTheSignIn() {
         activity.every((entry) => entry.endsWith(": provider_unavailable")) &&
         saved().join() === "0,0,0,0",
       { reason, refused, activity, saved: saved() },
+    );
+
+    await runCauseEffect(
+      service.agents.saveMcpServer({
+        config: mcpServerConfig({
+          id: "",
+          name: "note-app",
+          enabled: false,
+          url: "https://note-app.example.invalid/mcp",
+          headers: [{ key: "X-Note", value: reason }],
+        }),
+      }),
+    );
+    const refusal = await Effect.runPromise(
+      Effect.flip(service.agents.sendMessage({ agentId, text: "CHAT-REFUSED", clientMessageId: "chat-refused" })),
+    );
+    const unavailable = service.agents.providerUnavailable(refusal);
+    const loggedRefusal = JSON.stringify(toLogValue(unavailable));
+    pass(
+      "The log of a provider that cannot start masks a value of an MCP server, also in the cause of the error",
+      unavailable !== null && !loggedRefusal.includes(reason),
+      loggedRefusal,
     );
 
     const requests = join(service.store.mcpRoot, "requests");

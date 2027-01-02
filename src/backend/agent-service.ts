@@ -13375,9 +13375,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   providerUnavailable(failure: unknown): ProviderUnavailableError | null {
     if (!(failure instanceof AgentLifecycleFailed) || failure.operation !== ENSURE_MESSAGE_PROVIDER) return null;
     const { cause } = failure;
-    return new ProviderUnavailableError(this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)), {
-      cause,
-    });
+    return new ProviderUnavailableError(this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)));
   }
 
   #noteClosedQuestions(deliveryId: string, threadId: string, titles: readonly string[]): void {
