@@ -227,6 +227,7 @@ const Agents = createSimpleContext({
         resetAgentSetupDraft();
         setAgentSetupError(null);
         setAgentSetupOpen(true);
+        if (untrack(windowPage.page) === "agents") windowPage.showAgents();
       }
       hostAccounts.schedule();
     }

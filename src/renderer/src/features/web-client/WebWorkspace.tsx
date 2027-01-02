@@ -3014,7 +3014,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return hostId ? (readChannelSelection()[props.accountId]?.[hostId] ?? null) : null;
   };
   const { appFocused } = usePlatform();
-  const chatShown = () => mobilePane() === "conversation" && !pageCovered();
+  const chatShown = () => (!phone() || mobilePane() === "conversation") && !pageCovered();
   const canMarkRead = () => document.hasFocus() && chatShown();
   let channelBaseline: { scope: string; channels: ChannelSummary[] } | null = null;
   const channels = createChannelsController({
@@ -3274,7 +3274,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const serverOnboarding = () =>
     agentFormOpen() && firstAgent() && serverSetupChoice() === null ? providerSettings() : undefined;
   createEffect(firstAgent, (first) => {
-    if (first && !untrack(channelOpen)) setCreating(true);
+    if (first && !untrack(channelOpen)) {
+      setCreating(true);
+      setMobilePane("conversation");
+    }
   });
   const chatHistory = createWebChatHistory({
     current: () => {
@@ -4070,6 +4073,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   async function openAgentChat(id: string) {
     setCreating(false);
     setHeldUnreadAgentId(null);
+    setMobilePane("conversation");
     showAgents();
     setMessageFocusRequest(null);
     channels.close();
@@ -4206,7 +4210,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   function showAgentsPage() {
     const listShown = page() === "agents" && mobilePane() === "workspace";
     showAgents();
-    setMobilePane(phone() && listShown ? "conversation" : "workspace");
+    if (phone()) setMobilePane(listShown ? "conversation" : "workspace");
     if (!phone() && layout.sidebarClosed()) layout.setSidebarClosed(false);
   }
   function setAgentHidden(agentId: string, hidden: boolean): void {
