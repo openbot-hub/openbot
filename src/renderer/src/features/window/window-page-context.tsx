@@ -54,7 +54,7 @@ const context = createSimpleContext({
     const settings = useSettings();
     const serverSettings = useServerSettings();
     const usage = useUsage();
-    const { activeServerId, hostStatus, servers } = useServers();
+    const { activeServerId, hostStatus, servers, setAddServerOpen } = useServers();
     const { signedInAccount } = useAuth();
     const credits = createCreditsSummary(
       () => appPort().credits,
@@ -158,7 +158,10 @@ const context = createSimpleContext({
 
     createEffect(activeServerId, (serverId, previous) => {
       if (previous === undefined || serverId === previous || !serverId) return;
-      if (previous) closeCredits();
+      if (previous) {
+        setAddServerOpen(false);
+        closeCredits();
+      }
       if (untrack(serverSettings.serverSettingsOpen)) untrack(() => serverSettings.openServerSettings(serverId, null));
     });
 
