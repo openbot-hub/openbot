@@ -579,6 +579,8 @@ export const messages = {
     "{provider} 拒绝压缩此聊天。OpenBot 已使用最近的聊天记录启动新的 {provider} 会话，并重新发送了你的消息。智能体可能会忘记较早的细节。",
   "error.provider.claudeApiKeyNoCredit":
     "该 Anthropic API 密钥没有 API 额度。Claude 套餐不支付使用 API 密钥的请求。请在 Anthropic Console 中充值，或在设置中登录 Claude，并在智能体的模型菜单中选择 Claude 账号。",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "该 Anthropic API 密钥没有 API 额度。如需使用 Claude Max、Ultra 或 Team 套餐的每月 API 额度，请在 claude.ai 的账单设置中关联此密钥所属的组织。你也可以在 Anthropic Console 中充值，或在设置中登录 Claude，并在模型菜单中选择该账号。",
   "error.provider.claudeAccountNoCredit":
     "你的 Claude 账户额度余额不足。部分请求（例如快速模式）即使在 Claude 套餐仍有用量时也会使用用量额度。请在你的 Claude 账户中添加用量额度，或在智能体的模型菜单中选择其他模型。",
   "error.provider.claudeSpendLimitReached":

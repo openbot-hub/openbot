@@ -665,6 +665,8 @@ export const messages = {
     "{provider} がこのチャットの圧縮を拒否しました。OpenBot は最近のチャット履歴を引き継いだ新しい {provider} セッションを開始し、メッセージをもう一度送信しました。エージェントは古い詳細を忘れることがあります。",
   "error.provider.claudeApiKeyNoCredit":
     "Anthropic API キーに API クレジットがありません。Claude のプランは API キーでのリクエストには使われません。Anthropic Console でクレジットを追加するか、設定で Claude にサインインして、エージェントのモデルメニューで Claude アカウントを選択してください。",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "Anthropic API キーに API クレジットがありません。Claude Max、Ultra、Team プランの毎月の API クレジットを使うには、claude.ai の請求設定でこのキーの組織をリンクしてください。Anthropic Console でクレジットを追加するか、設定で Claude にサインインして、モデルメニューでそのアカウントを選択することもできます。",
   "error.provider.claudeAccountNoCredit":
     "Claude アカウントのクレジット残高が不足しています。高速モードなど一部のリクエストは、Claude のプランに使用量が残っていても使用クレジットを使います。Claude アカウントで使用クレジットを追加するか、エージェントのモデルメニューで別のモデルを選択してください。",
   "error.provider.claudeSpendLimitReached":

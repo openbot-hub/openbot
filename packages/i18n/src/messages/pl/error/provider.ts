@@ -648,6 +648,8 @@ export const messages = {
     "{provider} odmówił skompaktowania tego czatu. OpenBot rozpoczął nową sesję {provider} z ostatnią historią czatu i ponownie wysłał Twoją wiadomość. Agent może zapomnieć starsze szczegóły.",
   "error.provider.claudeApiKeyNoCredit":
     "Klucz API Anthropic nie ma środków API. Plan Claude nie płaci za zapytania z kluczem API. Doładuj środki w Anthropic Console albo zaloguj się do Claude w Ustawieniach i wybierz konto Claude w menu modeli agenta.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "Klucz API Anthropic nie ma środków API. Aby użyć miesięcznych środków API planu Claude Max, Ultra lub Team, połącz organizację klucza w rozliczeniach na claude.ai. Możesz też doładować środki w Anthropic Console albo zalogować się do Claude w Ustawieniach i wybrać to konto w menu modeli.",
   "error.provider.claudeAccountNoCredit":
     "Saldo środków na koncie Claude jest za niskie. Niektóre zapytania, na przykład w trybie szybkim, korzystają ze środków na użycie, także gdy plan Claude ma jeszcze limit. Doładuj środki na użycie na koncie Claude albo wybierz inny model w menu modeli agenta.",
   "error.provider.claudeSpendLimitReached":

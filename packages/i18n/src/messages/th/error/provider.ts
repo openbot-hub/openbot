@@ -582,6 +582,8 @@ export const messages = {
     "{provider} ปฏิเสธการบีบอัดแชทนี้ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชทล่าสุดและส่งข้อความของคุณอีกครั้งแล้ว เอเจนต์อาจลืมรายละเอียดเก่า",
   "error.provider.claudeApiKeyNoCredit":
     "ยอดเครดิตของ Anthropic API key ต่ำเกินไป แพ็กเกจ Claude ไม่ได้จ่ายค่าคำขอที่ใช้ API key เพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชี Claude ในเมนูโมเดลของเอเจนต์",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "ยอดเครดิตของ Anthropic API key ต่ำเกินไป หากต้องการใช้เครดิต API รายเดือนของแพ็กเกจ Claude Max, Ultra หรือ Team ให้เชื่อมโยงองค์กรของ API key นี้ในการตั้งค่าการชำระเงินบน claude.ai หรือเพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชีนั้นในเมนูโมเดล",
   "error.provider.claudeAccountNoCredit":
     "ยอดเครดิตของบัญชี Claude ต่ำเกินไป คำขอบางอย่าง เช่น โหมดเร็ว ใช้เครดิตการใช้งานแม้แพ็กเกจ Claude ของคุณยังมีการใช้งานเหลืออยู่ เพิ่มเครดิตการใช้งานในบัญชี Claude หรือเลือกโมเดลอื่นในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeSpendLimitReached":

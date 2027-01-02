@@ -7188,7 +7188,7 @@ function claudeTurnError(
   const text = String(error);
   if (!openBotKey && CLAUDE_EXTERNAL_KEY_REFUSED.test(text))
     return sourceText("error.provider.claudeExternalApiKeyRefused");
-  if (apiKey && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeApiKeyNoCredit");
+  if (apiKey && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeApiKeyCreditTooLow");
   if (claudeAccount && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeAccountNoCredit");
   if (billing && CLAUDE_MEMBER_SPEND_LIMIT.test(text)) return sourceText("error.provider.claudeSpendLimitReached");
   if (CLAUDE_CLOUDFLARE_BLOCK.test(text)) return sourceText("error.provider.claudeServiceBlocked");

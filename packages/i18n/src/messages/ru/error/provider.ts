@@ -648,6 +648,8 @@ export const messages = {
     "{provider} отказался сжать этот чат. OpenBot начал новый сеанс {provider} с недавней историей чата и отправил ваше сообщение ещё раз. Агент может забыть более старые подробности.",
   "error.provider.claudeApiKeyNoCredit":
     "На API-ключе Anthropic нет кредитов API. Тариф Claude не оплачивает запросы с API-ключом. Пополните кредиты в Anthropic Console или войдите в Claude в настройках и выберите аккаунт Claude в меню моделей агента.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "На API-ключе Anthropic нет кредитов. Чтобы использовать ежемесячные кредиты API тарифа Claude Max, Ultra или Team, привяжите организацию ключа в настройках платежей на claude.ai. Или пополните кредиты в Anthropic Console, или войдите в Claude в настройках и выберите этот аккаунт в меню моделей.",
   "error.provider.claudeAccountNoCredit":
     "На аккаунте Claude слишком мало кредитов. Некоторые запросы, например в быстром режиме, расходуют кредиты использования, даже когда в тарифе Claude ещё есть лимит. Пополните кредиты использования в аккаунте Claude или выберите другую модель в меню моделей агента.",
   "error.provider.claudeSpendLimitReached":

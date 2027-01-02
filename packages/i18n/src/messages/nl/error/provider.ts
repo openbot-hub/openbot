@@ -651,6 +651,8 @@ export const messages = {
     "{provider} heeft geweigerd deze chat te comprimeren. OpenBot heeft een nieuwe {provider}-sessie gestart met de recente chatgeschiedenis en je bericht opnieuw verstuurd. De agent kan oudere details vergeten.",
   "error.provider.claudeApiKeyNoCredit":
     "De Anthropic-API-sleutel heeft geen API-tegoed. Een Claude-abonnement betaalt geen verzoeken met een API-sleutel. Voeg tegoed toe in de Anthropic Console, of log bij Instellingen in bij Claude en kies het Claude-account in het modelmenu van de agent.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "De Anthropic-API-sleutel heeft geen tegoed. Koppel voor het maandelijkse API-tegoed van Claude Max, Ultra of Team de organisatie van de sleutel bij de facturering op claude.ai. Of voeg tegoed toe in de Anthropic Console, of log bij Instellingen in bij Claude en kies dat account in het modelmenu.",
   "error.provider.claudeAccountNoCredit":
     "Het tegoed van je Claude-account is te laag. Sommige verzoeken, zoals de snelle modus, gebruiken gebruikstegoed, ook als je Claude-abonnement nog gebruik over heeft. Voeg gebruikstegoed toe in je Claude-account, of kies een ander model in het modelmenu van de agent.",
   "error.provider.claudeSpendLimitReached":

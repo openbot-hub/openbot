@@ -672,6 +672,8 @@ export const messages = {
     "{provider} a refusé de compacter cette discussion. OpenBot a démarré une nouvelle session {provider} avec l'historique récent de la discussion et a renvoyé votre message. L'agent peut oublier des détails plus anciens.",
   "error.provider.claudeApiKeyNoCredit":
     "La clé API Anthropic n'a pas de crédit API. Un forfait Claude ne paie pas les requêtes faites avec une clé API. Ajoutez du crédit dans l'Anthropic Console, ou connectez-vous à Claude dans les réglages et sélectionnez le compte Claude dans le menu des modèles de l'agent.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "La clé API Anthropic n'a pas de crédit. Pour utiliser les crédits API mensuels de Claude Max, Ultra ou Team, associez l'organisation de la clé dans la facturation sur claude.ai. Ou ajoutez du crédit dans l'Anthropic Console, ou connectez-vous à Claude dans les réglages et choisissez ce compte.",
   "error.provider.claudeAccountNoCredit":
     "Le solde de crédits de votre compte Claude est trop bas. Certaines requêtes, comme le mode rapide, utilisent des crédits d’utilisation même si votre forfait Claude n’est pas épuisé. Ajoutez des crédits dans votre compte Claude, ou choisissez un autre modèle dans le menu des modèles de l’agent.",
   "error.provider.claudeSpendLimitReached":

@@ -28,6 +28,7 @@ const CODE_ROOTS = [
 const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
+  "error.provider.claudeApiKeyNoCredit",
   "error.provider.opencodeContextTooSmall",
   "error.agent.deleteFolderInUse",
   "error.agent.deleteFolderLocked",

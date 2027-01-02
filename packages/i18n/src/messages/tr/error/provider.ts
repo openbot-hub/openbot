@@ -652,6 +652,8 @@ export const messages = {
     "{provider} bu sohbeti sıkıştırmayı reddetti. OpenBot son sohbet geçmişiyle yeni bir {provider} oturumu başlattı ve mesajınızı yeniden gönderdi. Temsilci eski ayrıntıları unutabilir.",
   "error.provider.claudeApiKeyNoCredit":
     "Anthropic API anahtarında API kredisi yok. Claude planı, API anahtarıyla yapılan istekleri ödemez. Anthropic Console'da kredi ekleyin ya da Ayarlar'da Claude'da oturum açıp ajanın model menüsünde Claude hesabını seçin.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "Anthropic API anahtarında API kredisi yok. Claude Max, Ultra veya Team planının aylık API kredisi için anahtarın kuruluşunu claude.ai faturalandırma ayarlarında bağlayın. Ya da Anthropic Console'da kredi ekleyin veya Ayarlar'da Claude'da oturum açıp model menüsünde o hesabı seçin.",
   "error.provider.claudeAccountNoCredit":
     "Claude hesabınızın kredi bakiyesi çok düşük. Hızlı mod gibi bazı istekler, Claude planınızda kullanım kalsa da kullanım kredisi harcar. Claude hesabınıza kullanım kredisi ekleyin ya da ajanın model menüsünde başka bir model seçin.",
   "error.provider.claudeSpendLimitReached":

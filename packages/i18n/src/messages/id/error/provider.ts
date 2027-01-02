@@ -651,6 +651,8 @@ export const messages = {
     "{provider} menolak memadatkan obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan terbaru dan mengirim ulang pesan Anda. Agen mungkin melupakan detail lama.",
   "error.provider.claudeApiKeyNoCredit":
     "Saldo kredit kunci API Anthropic terlalu rendah. Paket Claude tidak menanggung biaya permintaan dengan kunci API. Tambahkan kredit di Anthropic Console atau masuk ke Claude di Pengaturan dan pilih akun Claude di menu model agen.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "Saldo kredit kunci API Anthropic terlalu rendah. Untuk memakai kredit API bulanan paket Claude Max, Ultra, atau Team, tautkan organisasi kunci ini di pengaturan tagihan claude.ai. Atau tambahkan kredit di Anthropic Console, atau masuk ke Claude di Pengaturan dan pilih akun itu di menu model.",
   "error.provider.claudeAccountNoCredit":
     "Saldo kredit akun Claude Anda terlalu rendah. Beberapa permintaan, seperti mode cepat, menggunakan kredit pemakaian meskipun kuota paket Claude Anda masih tersisa. Tambahkan kredit pemakaian di akun Claude atau pilih model lain di menu model agen.",
   "error.provider.claudeSpendLimitReached":

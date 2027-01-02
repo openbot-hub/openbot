@@ -666,6 +666,8 @@ export const messages = {
     "{provider} ha rifiutato di compattare questa chat. OpenBot ha avviato una nuova sessione {provider} con la cronologia recente della chat e ha inviato di nuovo il tuo messaggio. L'agente può dimenticare i dettagli meno recenti.",
   "error.provider.claudeApiKeyNoCredit":
     "La chiave API di Anthropic non ha credito API. Un piano Claude non paga le richieste fatte con una chiave API. Aggiungi credito nella Anthropic Console, oppure accedi a Claude nelle Impostazioni e seleziona l'account Claude nel menu dei modelli dell'agente.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "La chiave API di Anthropic non ha credito. Per usare i crediti mensili di Claude Max, Ultra o Team, collega l'organizzazione della chiave nella fatturazione su claude.ai. Oppure aggiungi credito in Anthropic Console, o accedi a Claude nelle Impostazioni e seleziona l'account nel menu dei modelli.",
   "error.provider.claudeAccountNoCredit":
     "Il saldo crediti del tuo account Claude è troppo basso. Alcune richieste, come la modalità veloce, usano crediti di utilizzo anche se il tuo piano Claude non è esaurito. Aggiungi crediti nel tuo account Claude, oppure scegli un altro modello nel menu dei modelli dell'agente.",
   "error.provider.claudeSpendLimitReached":

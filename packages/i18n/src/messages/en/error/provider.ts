@@ -635,6 +635,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} refused to compact this chat. OpenBot started a new {provider} session with the recent chat history and sent your message again. The agent can forget older details.",
   "error.provider.claudeApiKeyNoCredit":
     "The credit balance of the Anthropic API key is too low. A Claude plan does not pay for requests with an API key. Add credit in the Anthropic Console, or sign in to Claude in Settings and select the Claude account in the agent's model menu.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "The credit balance of the Anthropic API key is too low. To use the monthly API credits of a Claude Max, Ultra or Team plan, link the key's organization in the claude.ai billing settings. Or add credit in Anthropic Console, or sign in to Claude in Settings and select that account in the model menu.",
   "error.provider.claudeAccountNoCredit":
     "Your Claude account's credit balance is too low. Some requests, such as fast mode, use usage credits also when your Claude plan has usage left. Add usage credits in your Claude account, or select a different model in the agent's model menu.",
   "error.provider.claudeSpendLimitReached":

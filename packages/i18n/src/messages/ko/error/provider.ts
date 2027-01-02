@@ -645,6 +645,8 @@ export const messages = {
     "{provider}에서 이 채팅의 압축을 거부했습니다. OpenBot이 최근 채팅 기록으로 새 {provider} 세션을 시작하고 메시지를 다시 보냈습니다. 에이전트가 오래된 세부 정보를 잊을 수 있습니다.",
   "error.provider.claudeApiKeyNoCredit":
     "Anthropic API 키에 API 크레딧이 없어요. Claude 플랜은 API 키로 보낸 요청에 사용되지 않아요. Anthropic Console에서 크레딧을 추가하거나, 설정에서 Claude에 로그인한 다음 에이전트의 모델 메뉴에서 Claude 계정을 선택하세요.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "Anthropic API 키에 API 크레딧이 없어요. Claude Max, Ultra, Team 플랜의 월간 API 크레딧을 쓰려면 claude.ai의 결제 설정에서 이 키의 조직을 연결하세요. Anthropic Console에서 크레딧을 추가하거나, 설정에서 Claude에 로그인한 다음 모델 메뉴에서 그 계정을 선택할 수도 있어요.",
   "error.provider.claudeAccountNoCredit":
     "Claude 계정의 크레딧 잔액이 너무 적어요. 빠른 모드 같은 일부 요청은 Claude 플랜에 사용량이 남아 있어도 사용 크레딧을 써요. Claude 계정에서 사용 크레딧을 추가하거나, 에이전트의 모델 메뉴에서 다른 모델을 선택하세요.",
   "error.provider.claudeSpendLimitReached":

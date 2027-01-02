@@ -625,6 +625,8 @@ export const messages = {
     "رفض {provider} ضغط هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير وأرسل رسالتك مرة أخرى. قد ينسى الوكيل التفاصيل الأقدم.",
   "error.provider.claudeApiKeyNoCredit":
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
+  "error.provider.claudeApiKeyCreditTooLow":
+    "لا يوجد رصيد API في مفتاح Anthropic API. لاستخدام رصيد API الشهري لخطة Claude Max أو Ultra أو Team، اربط مؤسسة المفتاح في إعدادات الفوترة على claude.ai. أو أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر ذلك الحساب في قائمة النماذج.",
   "error.provider.claudeAccountNoCredit":
     "رصيد حسابك على Claude منخفض جدًا. بعض الطلبات، مثل الوضع السريع، تستخدم أرصدة الاستخدام حتى إذا بقي استخدام في خطة Claude. أضف أرصدة استخدام في حسابك على Claude، أو اختر نموذجًا آخر في قائمة نموذج الوكيل.",
   "error.provider.claudeSpendLimitReached":
