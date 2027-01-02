@@ -17,6 +17,7 @@ import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
 import { openBotToolResult } from "./openbot-tool-result";
@@ -223,12 +224,30 @@ const readSchema = z
         ? `There is no cursor argument. ${READ_CURSOR_HINT}`
         : undefined,
   })
-  .refine(
-    (value) =>
-      !(value.messageId && value.before) &&
-      (value.offset === undefined || Boolean(value.messageId)) &&
-      (value.workStepsOffset === undefined || Boolean(value.messageId && value.includeWorkSteps)),
-  );
+  .superRefine((value, ctx) => {
+    if (value.messageId && value.before) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["before"],
+        message:
+          "Do not pass both messageId and before. Use messageId to read one message, or before to page older messages.",
+      });
+    }
+    if (value.offset !== undefined && !value.messageId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["offset"],
+        message: "offset requires messageId.",
+      });
+    }
+    if (value.workStepsOffset !== undefined && (!value.messageId || !value.includeWorkSteps)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["workStepsOffset"],
+        message: "workStepsOffset requires both messageId and includeWorkSteps: true.",
+      });
+    }
+  });
 const cursorSchema = z.strictObject({
   version: z.literal(1),
   threadId: id,
@@ -326,9 +345,9 @@ interface WaitingEntry {
   messageId: string;
   createdAt: string;
   text: string;
-  offset: number;
-  nextOffset: number | null;
-  totalCharacters: number;
+  offset?: number;
+  nextOffset?: number | null;
+  totalCharacters?: number;
   attachments?: string[];
 }
 
@@ -418,10 +437,16 @@ interface ThreadEntry extends ThreadProgress {
 const REQUEST_EXCERPT = 200;
 const REPLY_EXCERPT = 400;
 
+function safeSlice(text: string, end: number): string {
+  if (end <= 0) return "";
+  if (end >= text.length) return text;
+  return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
+}
+
 function excerptText(text: string, size: number): string {
   const line = text.replace(/\s+/gu, " ").trim();
   if (line.length <= size) return line;
-  const cut = line.slice(0, size - 1);
+  const cut = safeSlice(line, size - 1);
   const space = cut.lastIndexOf(" ");
   return `${space > size / 2 ? cut.slice(0, space) : cut}…`;
 }
@@ -450,9 +475,9 @@ interface HistoryEntry {
   status?: "interrupted" | "failed" | "notStarted";
   questionStatus?: "answered" | "cancelled" | "expired" | "unresolved";
   text: string;
-  offset: number;
-  nextOffset: number | null;
-  totalCharacters: number;
+  offset?: number;
+  nextOffset?: number | null;
+  totalCharacters?: number;
   attachments?: { id: string; name: string; mimeType: string; size: number }[];
   beforeNewChat?: true;
   workSteps?: string;
@@ -630,14 +655,14 @@ export class HistoryTools {
       refusePastEnd("offset", offset, text.length);
       const start = terms.length && match < text.length ? Math.max(0, match - 100) : offset;
       const excerpt = text.slice(start, start + size);
+      const next = start + excerpt.length < text.length ? start + excerpt.length : null;
       return [
         {
           messageId: message.id,
           createdAt: message.createdAt,
           text: excerpt,
-          offset: start,
-          nextOffset: start + excerpt.length < text.length ? start + excerpt.length : null,
-          totalCharacters: text.length,
+          ...(start > 0 || next !== null ? { offset: start, totalCharacters: text.length } : {}),
+          ...(next !== null ? { nextOffset: next } : {}),
           ...(attachments.length > 0 ? { attachments } : {}),
         },
       ];
@@ -993,8 +1018,15 @@ export class HistoryTools {
       }
       let offset = read?.offset ?? 0;
       refusePastEnd("offset", offset, text.length);
-      if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
-      const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
+      if (search) {
+        offset = match < text.length ? Math.max(0, match - 100) : 0;
+        if (offset > 0 && splitsSurrogatePair(text, offset)) offset += 1;
+      }
+      const rawEnd = Math.min(text.length, offset + (search ? 400 : 12000));
+      const excerptEnd = rawEnd < text.length && splitsSurrogatePair(text, rawEnd) ? rawEnd - 1 : rawEnd;
+      const excerpt = text.slice(offset, Math.max(offset, excerptEnd));
+      const initialNextOffset = offset + excerpt.length < text.length ? offset + excerpt.length : null;
+      const includeSliceMeta = Boolean(search) || offset > 0 || initialNextOffset !== null;
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
       const answeredBy = message.uiBlock?.state.respondedBy;
       const entry: HistoryEntry = {
@@ -1014,9 +1046,12 @@ export class HistoryTools {
           : {}),
         text: excerpt,
         ...(matchedTools.length ? { matchedTools } : {}),
-        offset,
-        nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
-        totalCharacters: text.length,
+        ...(includeSliceMeta ? { offset, totalCharacters: text.length } : {}),
+        ...(search
+          ? { nextOffset: initialNextOffset }
+          : initialNextOffset !== null
+            ? { nextOffset: initialNextOffset }
+            : {}),
         ...(attachments.length > 0 ? { attachments } : {}),
         ...(visual && !read?.messageId
           ? {
@@ -1030,6 +1065,8 @@ export class HistoryTools {
           : {}),
       };
       if (row.progressNote) entry.progress = PROGRESS_NOTE_HINT;
+      let fullStepText: string | null = null;
+      let stepOffset = 0;
       if (read?.includeWorkSteps) {
         const session = sessions.find((candidate) => candidate.id === row.providerSessionId);
         if (session && !captures.has(session.id)) captures.set(session.id, yield* this.#options.capturedSteps(session));
@@ -1047,15 +1084,20 @@ export class HistoryTools {
           turnSteps.set(turnId, steps);
         }
         const steps = turnId ? turnSteps.get(turnId) : undefined;
-        const stepText = redact(steps ?? "Captured work steps are unavailable.");
-        const stepOffset = read.workStepsOffset ?? 0;
-        refusePastEnd("workStepsOffset", stepOffset, stepText.length);
-        let size = Math.min(4000, stepText.length - stepOffset);
-        while (JSON.stringify(JSON.stringify(stepText.slice(stepOffset, stepOffset + size))).length > 6000)
+        fullStepText = redact(steps ?? "Captured work steps are unavailable.");
+        stepOffset = read.workStepsOffset ?? 0;
+        refusePastEnd("workStepsOffset", stepOffset, fullStepText.length);
+        let size = Math.min(4000, fullStepText.length - stepOffset);
+        while (JSON.stringify(JSON.stringify(fullStepText.slice(stepOffset, stepOffset + size))).length > 6000)
           size = Math.floor(size / 2);
-        entry.workSteps = stepText.slice(stepOffset, stepOffset + size);
+        const stepEnd =
+          stepOffset + size < fullStepText.length && splitsSurrogatePair(fullStepText, stepOffset + size)
+            ? stepOffset + size - 1
+            : stepOffset + size;
+        entry.workSteps = fullStepText.slice(stepOffset, Math.max(stepOffset, stepEnd));
         entry.workStepsOffset = stepOffset;
-        entry.nextWorkStepsOffset = stepOffset + size < stepText.length ? stepOffset + size : null;
+        entry.nextWorkStepsOffset =
+          stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
       }
       result.messages.push(entry);
       result.nextCursor = nextCursor(message.id);
@@ -1075,13 +1117,45 @@ export class HistoryTools {
         const original = entry.text;
         while (low < high) {
           const mid = Math.ceil((low + high) / 2);
-          entry.text = original.slice(0, mid);
-          entry.nextOffset = offset + mid;
+          entry.text = safeSlice(original, mid);
+          entry.offset = offset;
+          entry.totalCharacters = text.length;
+          entry.nextOffset = offset + entry.text.length;
           if (JSON.stringify(openBotToolResult(result)).length <= maximum) low = mid;
           else high = mid - 1;
         }
-        entry.text = original.slice(0, low);
-        entry.nextOffset = offset + low < text.length ? offset + low : null;
+        entry.text = safeSlice(original, low);
+        const clippedNext = offset + entry.text.length < text.length ? offset + entry.text.length : null;
+        if (search || offset > 0 || clippedNext !== null) {
+          entry.offset = offset;
+          entry.totalCharacters = text.length;
+          if (search || clippedNext !== null) entry.nextOffset = clippedNext;
+          else delete entry.nextOffset;
+        } else {
+          delete entry.offset;
+          delete entry.totalCharacters;
+          delete entry.nextOffset;
+        }
+        if (
+          fullStepText !== null &&
+          entry.workSteps !== undefined &&
+          JSON.stringify(openBotToolResult(result)).length > maximum
+        ) {
+          const originalSteps = entry.workSteps;
+          let stepLow = 0;
+          let stepHigh = originalSteps.length;
+          while (stepLow < stepHigh) {
+            const mid = Math.ceil((stepLow + stepHigh) / 2);
+            entry.workSteps = safeSlice(originalSteps, mid);
+            entry.nextWorkStepsOffset =
+              stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
+            if (JSON.stringify(openBotToolResult(result)).length <= maximum) stepLow = mid;
+            else stepHigh = mid - 1;
+          }
+          entry.workSteps = safeSlice(originalSteps, stepLow);
+          entry.nextWorkStepsOffset =
+            stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
+        }
       }
     }
     if (!more) result.nextCursor = null;

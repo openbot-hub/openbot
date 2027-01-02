@@ -13,6 +13,8 @@ const STEPS_CHARACTERS = 3_500;
 const STEP_TURN_CHARACTERS = 1_500;
 const HEADER_CHARACTERS = 2_000;
 const RECENT_CHARACTERS = 22_500;
+const INITIAL_LATEST_CHARACTERS = 4_000;
+const MAX_SINGLE_MESSAGE_CHARACTERS = 8_000;
 const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 const ROUTINE_MESSAGE_CHARACTERS = 2_000;
 type HistoryRow = ReturnType<OpenBotDatabase["readAgentHistory"]>["messages"][number];
@@ -140,7 +142,7 @@ export function renderProviderHandoff(
   const kept = new Map<string, string>();
   let recentSize = 0;
   for (const row of history.latest) {
-    const text = historyExcerpt(render(row.message, names), 8000);
+    const text = historyExcerpt(render(row.message, names), INITIAL_LATEST_CHARACTERS);
     kept.set(row.message.id, text);
     recentSize += text.length + 2;
   }
@@ -149,7 +151,7 @@ export function renderProviderHandoff(
   const recentBudget = RECENT_CHARACTERS + (STEPS_CHARACTERS - stepSize);
   for (const row of history.recent) {
     if (kept.has(row.message.id)) continue;
-    const text = render(row.message, names);
+    const text = historyExcerpt(render(row.message, names), MAX_SINGLE_MESSAGE_CHARACTERS);
     if (recentSize + text.length + 2 <= recentBudget) {
       kept.set(row.message.id, text);
       recentSize += text.length + 2;
@@ -162,7 +164,8 @@ export function renderProviderHandoff(
   let spare = HANDOFF_CHARACTERS - HEADER_CHARACTERS - stepSize - olderSize - recentSize;
   for (const row of history.latest) {
     const previous = kept.get(row.message.id) ?? "";
-    const expanded = historyExcerpt(render(row.message, names), previous.length + Math.max(0, spare));
+    const targetLimit = Math.min(MAX_SINGLE_MESSAGE_CHARACTERS, previous.length + Math.max(0, spare));
+    const expanded = historyExcerpt(render(row.message, names), targetLimit);
     kept.set(row.message.id, expanded);
     spare -= expanded.length - previous.length;
   }
@@ -176,10 +179,8 @@ export function renderProviderHandoff(
   const packet = [
     header,
     recentText,
-    "--- older excerpts ---",
-    ...older.toReversed(),
-    "--- captured work steps ---",
-    ...(stepLines.length ? stepLines.toReversed() : ["Captured work steps are unavailable."]),
+    ...(older.length > 0 ? ["--- older excerpts ---", ...older.toReversed()] : []),
+    ...(stepLines.length > 0 ? ["--- captured work steps ---", ...stepLines.toReversed()] : []),
     ...(history.hasOlder ? ["More history is available through history_search/history_read."] : []),
     HANDOFF_END,
   ].join("\n\n");

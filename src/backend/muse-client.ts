@@ -154,6 +154,7 @@ interface MuseThread {
   instructionsConfirmed: boolean;
   roots: string[];
   dynamicToolsKey: string | null;
+  appliedModel: string | null;
   mcp: LocalMcpSession;
   appRelays: AppRelays;
   turn: MuseTurn | null;
@@ -453,10 +454,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       case "turn/steer": {
         const thread = yield* this.#thread(params);
         if (!thread.turn) return yield* providerFailure(new Error(sourceText("error.provider.museNoActiveTurn")));
+        const input = yield* musePrompt(params);
+        if (input.some((item) => item.type === "text" && item.text?.trimStart().startsWith("/") === true)) {
+          thread.appliedModel = null;
+        }
         yield* this.#command("turn/steer", {
           sessionId: thread.id,
           expectedTurnId: thread.turn.id,
-          input: yield* musePrompt(params),
+          input,
         });
         if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(thread.id, params.input);
         return { turn: { id: thread.turn.id, status: "inProgress" }, turnId: thread.turn.id };
@@ -790,26 +795,30 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   ) {
     const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
     const failed = new Set<string>();
-    const relayed = yield* Effect.forEach(apps, (app) => {
-      const accepts = acceptsOf.get(app.name);
-      const ownsPageTool = "type" in app && unproxiedHttp.has(app.name);
-      const relayStdio =
-        !("type" in app) &&
-        (app.cwd !== undefined || (!this.#options.confine && app.name !== COMPUTER_USE_MCP_SERVER_NAME));
-      if (!accepts && !ownsPageTool && !relayStdio) return Effect.succeed([app]);
-      return this.#relayApp(app, accepts, ownsPageTool, cwd, relays).pipe(
-        Effect.map((server) => [server]),
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            logger.warn("Muse opens a chat without an app, because its relay did not start.", {
-              reason: this.#failureReason(error.cause),
-            });
-            failed.add(app.name);
-            return [];
-          }),
-        ),
-      );
-    });
+    const relayed = yield* Effect.forEach(
+      apps,
+      (app) => {
+        const accepts = acceptsOf.get(app.name);
+        const ownsPageTool = "type" in app && unproxiedHttp.has(app.name);
+        const relayStdio =
+          !("type" in app) &&
+          (app.cwd !== undefined || (!this.#options.confine && app.name !== COMPUTER_USE_MCP_SERVER_NAME));
+        if (!accepts && !ownsPageTool && !relayStdio) return Effect.succeed([app]);
+        return this.#relayApp(app, accepts, ownsPageTool, cwd, relays).pipe(
+          Effect.map((server) => [server]),
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              logger.warn("Muse opens a chat without an app, because its relay did not start.", {
+                reason: this.#failureReason(error.cause),
+              });
+              failed.add(app.name);
+              return [];
+            }),
+          ),
+        );
+      },
+      { concurrency: "unbounded" },
+    );
     return { apps: relayed.flat(), failed };
   });
 
@@ -922,6 +931,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
             ? instructions
             : null;
       const instructionsConfirmed = held !== undefined ? held.instructionsConfirmed : instructionsSent !== null;
+      const model = getString(params, "model");
       const thread: MuseThread = {
         id,
         cwd,
@@ -930,6 +940,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         instructionsConfirmed,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
         dynamicToolsKey: nextToolsKey,
+        appliedModel: !resume && model && model !== "default" ? model : null,
         mcp: bridge,
         appRelays,
         turn: null,
@@ -941,7 +952,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         museRuns: false,
       };
       this.#threads.set(id, thread);
-      const model = getString(params, "model");
       const open = this.#command(resume ? "session/resume" : "session/start", {
         sessionId: id,
         config: { mcpServers },
@@ -1083,13 +1093,18 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (thread.turn) return yield* providerFailure(new Error(sourceText("error.provider.museBusy")));
     const host = yield* this.#ensureHost();
     const model = getString(params, "model");
-    if (model && model !== "default")
+    if (model && model !== "default" && model !== thread.appliedModel) {
       yield* this.#command("session/setModel", { sessionId: thread.id, model: { modelId: model, providerId: "meta" } });
+      thread.appliedModel = model;
+    }
     const input = compact ? [] : yield* musePrompt(params);
     const sendInstructions = !compact && thread.instructions && thread.instructionsSent !== thread.instructions;
     if (sendInstructions) this.#turnContext.resend(thread.id);
     const first = input[0];
     const command = first?.type === "text" && first.text?.startsWith("/") === true;
+    if (input.some((item) => item.type === "text" && item.text?.trimStart().startsWith("/") === true)) {
+      thread.appliedModel = null;
+    }
     if (!compact)
       input.unshift(
         ...this.#turnContext.take(thread.id, params, command).map((text) => ({ type: "text" as const, text })),

@@ -37,6 +37,24 @@ const MAX_PAGE_BINARY_BLOCKS = 4;
 const MAX_PAGE_BINARY_BYTES = MAX_BINARY_BLOCK_BYTES;
 const MAX_EXTERNAL_TOOL_DESCRIPTION_CHARS = 1_500;
 const MAX_EXTERNAL_PROP_DESCRIPTION_CHARS = 500;
+const TIGHT_EXTERNAL_PROP_DESCRIPTION_CHARS = 120;
+const MAX_EXTERNAL_SCHEMA_SOFT_BYTES = 8_000;
+const MAX_EXTERNAL_SCHEMA_HARD_BYTES = 12_000;
+const MAX_EXTERNAL_SCHEMA_DEEP_DESCRIPTION_DEPTH = 2;
+const MAX_EXTERNAL_SERVER_INSTRUCTIONS_CHARS = 3_200;
+const INITIALIZE_HEAD_CHARS = 2_000;
+const INITIALIZE_TRUNCATION_MARKER = "\n...[instructions truncated]...\n";
+const OMITTED_BLOCKS_RESERVE_BYTES = 96;
+const MINIFY_JSON_MIN_SAVINGS_RATIO = 0.15;
+const MCP_UI_META_KEYS = [
+  "ui",
+  "ui/resourceUri",
+  "openai/outputTemplate",
+  "openai/visibility",
+  "openai/fileParams",
+  "openai/widgetDescription",
+  "anthropic/maxResultSizeChars",
+] as const;
 const PAGE_LIFETIME_MS = 5 * 60_000;
 const EVENT_END = /\r\n\r\n|\n\n|\r\r/u;
 const CURSOR_PATTERN = /^([a-f0-9-]{36})\.([1-9]\d{0,6})$/u;
@@ -204,12 +222,22 @@ function textPayloadSize(result: CallToolResult): number {
   return total;
 }
 
-function withoutLargeMetadata<T extends Pick<ContentBlock, "_meta">>(item: T): T {
-  if (!item._meta || byteSize(item._meta) <= MAX_RESULT_METADATA_BYTES) return item;
-  return { ...item, _meta: undefined };
+function retainedUiMeta(meta: DynamicRecord): DynamicRecord | undefined {
+  const entries = MCP_UI_META_KEYS.filter((key) => key in meta && meta[key] !== undefined).map(
+    (key) => [key, meta[key]] as const,
+  );
+  if (entries.length === 0) return undefined;
+  const kept = Object.fromEntries(entries);
+  return byteSize(kept) <= MAX_RESULT_METADATA_BYTES ? kept : undefined;
 }
 
-function largeResultWithoutMetadata(result: CallToolResult): CallToolResult {
+function withoutLargeMetadata<T extends Pick<ContentBlock, "_meta">>(item: T): T {
+  if (!item._meta || byteSize(item._meta) <= MAX_RESULT_METADATA_BYTES) return item;
+  const kept = isDynamicRecord(item._meta) ? retainedUiMeta(item._meta) : undefined;
+  return { ...item, _meta: kept };
+}
+
+function withoutOversizedResultMetadata(result: CallToolResult): CallToolResult {
   const content = result.content.map((item) => {
     const block = withoutLargeMetadata(item);
     if (block.type !== "resource") return block;
@@ -218,7 +246,7 @@ function largeResultWithoutMetadata(result: CallToolResult): CallToolResult {
   });
   const kept = withoutLargeMetadata(result);
   if (kept === result && content.every((block, index) => block === result.content[index])) return result;
-  return textPayloadSize(result) > MCP_RESULT_BYTES ? { ...kept, content } : result;
+  return { ...kept, content };
 }
 
 function hasOversizedBinaryBlock(content: readonly ContentBlock[]): boolean {
@@ -237,15 +265,109 @@ function exceedsPageBinaryCap(content: readonly ContentBlock[]): boolean {
   return false;
 }
 
+function isJsonNumberStart(code: number): boolean {
+  return code === 0x2d || (code >= 0x30 && code <= 0x39);
+}
+
+function isJsonNumberChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) || code === 0x2e || code === 0x65 || code === 0x45 || code === 0x2b || code === 0x2d
+  );
+}
+
+function jsonNumbersRoundTripExactly(text: string): boolean {
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (inString) {
+      if (code === 0x5c) index += 1;
+      else if (code === 0x22) inString = false;
+      continue;
+    }
+    if (code === 0x22) {
+      inString = true;
+      continue;
+    }
+    if (!isJsonNumberStart(code)) continue;
+    let end = index + 1;
+    while (end < text.length && isJsonNumberChar(text.charCodeAt(end))) end += 1;
+    const token = text.slice(index, end);
+    const numeric = Number(token);
+    if (!Number.isFinite(numeric) || JSON.stringify(numeric) !== token) return false;
+    index = end - 1;
+  }
+  return true;
+}
+
+function stripJsonWhitespace(text: string): string {
+  let output = "";
+  let chunkStart = 0;
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (inString) {
+      if (code === 0x5c) index += 1;
+      else if (code === 0x22) inString = false;
+      continue;
+    }
+    if (code === 0x22) {
+      inString = true;
+      continue;
+    }
+    if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) {
+      if (index > chunkStart) output += text.slice(chunkStart, index);
+      chunkStart = index + 1;
+    }
+  }
+  if (chunkStart === 0) return text;
+  return chunkStart < text.length ? output + text.slice(chunkStart) : output;
+}
+
 function isDuplicateStructuredBlock(block: ContentBlock, structuredContent: DynamicRecord, json: string): boolean {
   if (block.type !== "text") return false;
   if (block.text === json) return true;
-  if (/(?<![\d.])\d{16,}(?![\d.])/u.test(block.text)) return false;
   try {
-    return isDeepStrictEqual(JSON.parse(block.text), structuredContent);
+    return isDeepStrictEqual(JSON.parse(block.text), structuredContent) && jsonNumbersRoundTripExactly(block.text);
   } catch {
     return false;
   }
+}
+
+function minifyJsonTextBlock(block: ContentBlock): ContentBlock {
+  if (block.type !== "text") return block;
+  const trimmed = block.text.trim();
+  if ((!trimmed.startsWith("{") && !trimmed.startsWith("[")) || !trimmed.includes("\n")) return block;
+  try {
+    JSON.parse(trimmed);
+    const compact = stripJsonWhitespace(trimmed);
+    if (
+      Buffer.byteLength(compact, "utf8") <=
+      Buffer.byteLength(block.text, "utf8") * (1 - MINIFY_JSON_MIN_SAVINGS_RATIO)
+    )
+      return { ...block, text: compact };
+  } catch {}
+  return block;
+}
+
+function compactResultContent(result: CallToolResult): CallToolResult {
+  let next = result;
+  if (next.structuredContent) {
+    const structuredContent = next.structuredContent;
+    const json = JSON.stringify(structuredContent);
+    if (next.content.some((block) => isDuplicateStructuredBlock(block, structuredContent, json))) {
+      let keptStructured = false;
+      const { structuredContent: _removed, ...rest } = next;
+      const dedupedContent = next.content.flatMap((block) => {
+        if (block.type !== "text" || !isDuplicateStructuredBlock(block, structuredContent, json)) return [block];
+        if (keptStructured) return [];
+        keptStructured = true;
+        return [{ ...block, text: json }];
+      });
+      next = { ...rest, content: dedupedContent };
+    }
+  }
+  const minified = next.content.map(minifyJsonTextBlock);
+  return minified.every((block, index) => block === next.content[index]) ? next : { ...next, content: minified };
 }
 
 function textBlockBytes(text: string): number {
@@ -300,23 +422,36 @@ function claudeSavesToFile(result: CallToolResult): boolean {
 }
 
 function truncateWithoutCursor(input: CallToolResult): CallToolResult {
-  const rawTextBytes = textPayloadSize(input);
-  if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(input.content))
+  const stripped = withoutOversizedResultMetadata(input);
+  const rawTextBytes = textPayloadSize(stripped);
+  if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(stripped.content))
     return tooLargeMcpResult(input.isError === true);
-  const result = safeMcpResult(input);
+  const result = compactResultContent(safeMcpResult(stripped));
   if (textPayloadSize(result) <= MCP_RESULT_BYTES && !exceedsPageBinaryCap(result.content)) return result;
   const { content, structuredContent, ...metadata } = result;
+  const missingStructured = structuredContent !== undefined ? dataMissingFromText(content, structuredContent) : null;
+  const textCandidateCount =
+    content.filter((block) => !isBinaryMediaBlock(block)).length + (missingStructured !== null ? 1 : 0);
   const kept: ContentBlock[] = [];
-  let remaining = PAGE_CONTENT_BYTES - byteSize({ ...metadata, content: [] });
+  let remaining =
+    PAGE_CONTENT_BYTES -
+    byteSize({ ...metadata, content: [] }) -
+    (textCandidateCount > 1 ? OMITTED_BLOCKS_RESERVE_BYTES : 0);
   let binaryCount = 0;
   let binaryBytes = 0;
   let omittedBinaryCount = 0;
+  let omittedTextCount = 0;
   const pushText = (raw: string) => {
-    if (remaining <= 64) return;
+    if (remaining <= 64) {
+      omittedTextCount += 1;
+      return;
+    }
     const fitted = fitTextBlockToBytes(raw, remaining);
     if (fitted) {
       kept.push({ type: "text", text: fitted.text });
       remaining -= fitted.used;
+    } else {
+      omittedTextCount += 1;
     }
   };
   for (const block of content) {
@@ -336,8 +471,12 @@ function truncateWithoutCursor(input: CallToolResult): CallToolResult {
       pushText(`[Resource ${block.resource.uri}]\n${block.resource.text}`);
     else pushText(JSON.stringify(block));
   }
-  const missingStructured = structuredContent !== undefined ? dataMissingFromText(content, structuredContent) : null;
   if (missingStructured !== null) pushText(missingStructured);
+  if (omittedTextCount > 0 && kept.length > 0)
+    kept.push({
+      type: "text",
+      text: `... [${omittedTextCount} more ${omittedTextCount === 1 ? "block" : "blocks"} omitted]`,
+    });
   if (omittedBinaryCount > 0)
     kept.push({
       type: "text",
@@ -356,10 +495,11 @@ export class McpResultPages {
       const masked = safeMcpResult(input);
       if (claudeSavesToFile(masked)) return masked;
     }
-    const rawTextBytes = textPayloadSize(input);
-    if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(input.content))
+    const stripped = withoutOversizedResultMetadata(input);
+    const rawTextBytes = textPayloadSize(stripped);
+    if (rawTextBytes > MAX_PENDING_MCP_RESULT_BYTES || hasOversizedBinaryBlock(stripped.content))
       return tooLargeMcpResult(input.isError === true);
-    const result = safeMcpResult(input);
+    const result = compactResultContent(safeMcpResult(stripped));
     const totalTextBytes = textPayloadSize(result);
     if (totalTextBytes <= MCP_RESULT_BYTES && !exceedsPageBinaryCap(result.content)) return result;
     if (totalTextBytes > MAX_PENDING_MCP_RESULT_BYTES) return tooLargeMcpResult(result.isError === true);
@@ -375,18 +515,6 @@ export class McpResultPages {
       first = { ...metadata, content: [{ type: "text", text }] };
       if (byteSize(first) > PAGE_CONTENT_BYTES) return tooLargeMcpResult(result.isError === true);
       items = [...parts, ...content.filter((block) => !isDuplicateStructuredBlock(block, structuredContent, json))];
-    } else if (structuredContent) {
-      const json = JSON.stringify(structuredContent);
-      if (content.some((block) => isDuplicateStructuredBlock(block, structuredContent, json))) {
-        first = { ...metadata, content: [] };
-        let keptStructured = false;
-        items = content.flatMap((block) => {
-          if (!isDuplicateStructuredBlock(block, structuredContent, json)) return [block];
-          if (keptStructured) return [];
-          keptStructured = true;
-          return [{ type: "text" as const, text: json }];
-        });
-      }
     }
 
     const pages: ContentBlock[][] = [];
@@ -489,8 +617,7 @@ export class McpResultPages {
     if (!Array.isArray(message.result.content)) return message;
     const decoded = CallToolResultSchema.safeParse(message.result);
     if (!decoded.success) return message;
-    const result = largeResultWithoutMetadata(decoded.data);
-    const bounded = paginate ? this.first(result, scope, claudeFiles) : truncateWithoutCursor(result);
+    const bounded = paginate ? this.first(decoded.data, scope, claudeFiles) : truncateWithoutCursor(decoded.data);
     if (bounded === decoded.data) return message;
     return { ...message, result: bounded };
   }
@@ -621,6 +748,73 @@ function compactExternalSchema(value: DynamicRecord, keepIds: boolean): DynamicR
   return changed ? Object.fromEntries(entries) : value;
 }
 
+function trimSchemaDescriptionsArray(
+  items: readonly unknown[],
+  maxChars: number,
+  maxDepth: number,
+  depth: number,
+): readonly unknown[] {
+  let changed = false;
+  const mapped = items.map((item) => {
+    const next = Array.isArray(item)
+      ? trimSchemaDescriptionsArray(item, maxChars, maxDepth, depth)
+      : isDynamicRecord(item)
+        ? trimSchemaDescriptions(item, maxChars, maxDepth, depth)
+        : item;
+    if (next !== item) changed = true;
+    return next;
+  });
+  return changed ? mapped : items;
+}
+
+function trimSchemaDescriptionsMap(
+  map: DynamicRecord,
+  maxChars: number,
+  maxDepth: number,
+  depth: number,
+): DynamicRecord {
+  let changed = false;
+  const entries = Object.entries(map).map(([name, value]) => {
+    const next = Array.isArray(value)
+      ? trimSchemaDescriptionsArray(value, maxChars, maxDepth, depth + 1)
+      : isDynamicRecord(value)
+        ? trimSchemaDescriptions(value, maxChars, maxDepth, depth + 1)
+        : value;
+    if (next !== value) changed = true;
+    return [name, next] as const;
+  });
+  return changed ? Object.fromEntries(entries) : map;
+}
+
+function trimSchemaDescriptions(value: DynamicRecord, maxChars: number, maxDepth: number, depth = 0): DynamicRecord {
+  let changed = false;
+  const entries: Array<[string, unknown]> = [];
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "description" && isString(item)) {
+      if (depth > maxDepth) {
+        changed = true;
+        continue;
+      }
+      const trimmed = capDescription(item, maxChars);
+      if (trimmed !== item) changed = true;
+      entries.push([key, trimmed]);
+      continue;
+    }
+    const next = EXTERNAL_SCHEMA_VALUES.has(key)
+      ? item
+      : EXTERNAL_SCHEMA_MAPS.has(key) && isDynamicRecord(item)
+        ? trimSchemaDescriptionsMap(item, maxChars, maxDepth, depth)
+        : Array.isArray(item)
+          ? trimSchemaDescriptionsArray(item, maxChars, maxDepth, depth + 1)
+          : isDynamicRecord(item)
+            ? trimSchemaDescriptions(item, maxChars, maxDepth, depth + 1)
+            : item;
+    if (next !== item) changed = true;
+    entries.push([key, next]);
+  }
+  return changed ? Object.fromEntries(entries) : value;
+}
+
 export function compactExternalTool(tool: unknown) {
   if (!isDynamicRecord(tool) || tool.name === MCP_RESULT_PAGE_TOOL.name) return tool;
   let changed = false;
@@ -638,19 +832,9 @@ export function compactExternalTool(tool: unknown) {
   if ("_meta" in next) {
     const meta = next._meta;
     if (isDynamicRecord(meta)) {
-      const entries = (
-        [
-          "ui",
-          "ui/resourceUri",
-          "openai/outputTemplate",
-          "openai/visibility",
-          "openai/fileParams",
-          "openai/widgetDescription",
-          "anthropic/maxResultSizeChars",
-        ] as const
-      )
-        .filter((key) => key in meta && meta[key] !== undefined)
-        .map((key) => [key, meta[key]] as const);
+      const entries = MCP_UI_META_KEYS.filter((key) => key in meta && meta[key] !== undefined).map(
+        (key) => [key, meta[key]] as const,
+      );
       if (entries.length === 0) {
         const { _meta: _removedMeta, ...rest } = next;
         next = rest;
@@ -673,13 +857,56 @@ export function compactExternalTool(tool: unknown) {
     }
   }
   if (isDynamicRecord(next.inputSchema)) {
-    const compacted = compactExternalSchema(next.inputSchema, schemaHasRef(next.inputSchema));
+    let compacted = compactExternalSchema(next.inputSchema, schemaHasRef(next.inputSchema));
+    if (byteSize(compacted) > MAX_EXTERNAL_SCHEMA_SOFT_BYTES) {
+      compacted = trimSchemaDescriptions(compacted, TIGHT_EXTERNAL_PROP_DESCRIPTION_CHARS, Number.POSITIVE_INFINITY);
+      if (byteSize(compacted) > MAX_EXTERNAL_SCHEMA_HARD_BYTES)
+        compacted = trimSchemaDescriptions(
+          compacted,
+          TIGHT_EXTERNAL_PROP_DESCRIPTION_CHARS,
+          MAX_EXTERNAL_SCHEMA_DEEP_DESCRIPTION_DEPTH,
+        );
+    }
     if (compacted !== next.inputSchema) {
       next = { ...next, inputSchema: compacted };
       changed = true;
     }
   }
   return changed ? next : tool;
+}
+
+export function withBoundedInitialize<T extends object>(message: T): T {
+  if (!("result" in message) || !isDynamicRecord(message.result) || !isString(message.result.instructions))
+    return message;
+  const redacted = redactPostText(message.result.instructions);
+  let bounded = redacted;
+  if (redacted.length > MAX_EXTERNAL_SERVER_INSTRUCTIONS_CHARS) {
+    let headEnd = INITIALIZE_HEAD_CHARS;
+    if (headEnd > 0 && redacted.charCodeAt(headEnd - 1) >= 0xd800 && redacted.charCodeAt(headEnd - 1) <= 0xdbff)
+      headEnd -= 1;
+    const tailLimit = MAX_EXTERNAL_SERVER_INSTRUCTIONS_CHARS - headEnd - INITIALIZE_TRUNCATION_MARKER.length;
+    let tailStart = Math.max(headEnd, redacted.length - tailLimit);
+    if (
+      tailStart < redacted.length &&
+      redacted.charCodeAt(tailStart) >= 0xdc00 &&
+      redacted.charCodeAt(tailStart) <= 0xdfff
+    )
+      tailStart += 1;
+    bounded = `${redacted.slice(0, headEnd).trimEnd()}${INITIALIZE_TRUNCATION_MARKER}${redacted.slice(tailStart).trimStart()}`;
+  }
+  if (bounded === message.result.instructions) return message;
+  return { ...message, result: { ...message.result, instructions: bounded } };
+}
+
+export function asksForInitialize(body: Buffer | null): boolean {
+  if (!body || body.length === 0 || !body.includes('"initialize"')) return false;
+  try {
+    return [JSON.parse(body.toString("utf8"))]
+      .flat()
+      .some((message) => isDynamicRecord(message) && message.method === "initialize");
+  } catch {
+    return false;
+  }
 }
 
 export function withBoundedTools<T extends object>(message: T, appendPageTool = true): T {

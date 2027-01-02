@@ -20,13 +20,16 @@ import {
   type BrowserToolArguments,
   parseBrowserToolCall,
 } from "../browser-tools";
-import { boundedScriptValue, capHeadTailText } from "../model-text-limit";
+import { boundedScriptValue, capHeadTailText, splitsSurrogatePair } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
 import { rememberNewest } from "../remember-newest";
 
 const TAB_PREFIX = "chrome:";
 const OPENED_TABS_LIMIT = 200;
-const LISTED_TAB_URL_MAX_CHARS = 240;
+const LISTED_TAB_URL_MAX_CHARS = 200;
+const LISTED_TAB_TITLE_MAX_CHARS = 120;
+const CLIENT_TABS_MAX_BYTES = 12_000;
+const CLIENT_TABS_MAX_COUNT = 30;
 
 export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
   code: Schema.Literals(CLIENT_BROWSER_FAILURE_CODES),
@@ -84,20 +87,52 @@ function sharedTab(memberId: string, chrome: string, tab: ClientTab): ClientTab 
 
 type ListedClientTab = ClientTab & { urlCut?: true };
 
+function safeSlice(text: string, limit: number): string {
+  if (limit <= 0) return "";
+  if (limit >= text.length) return text;
+  return text.slice(0, splitsSurrogatePair(text, limit) ? limit - 1 : limit);
+}
+
 function trimListedTabUrl(url: string): { url: string; cut: boolean } {
   if (url.length <= LISTED_TAB_URL_MAX_CHARS) return { url, cut: false };
   const queryStart = url.search(/[?#]/u);
   if (queryStart > 0 && queryStart <= LISTED_TAB_URL_MAX_CHARS - 2) {
-    return { url: `${url.slice(0, queryStart + 1)}…`, cut: true };
+    return { url: `${safeSlice(url, queryStart + 1)}…`, cut: true };
   }
-  return { url: `${url.slice(0, LISTED_TAB_URL_MAX_CHARS - 1)}…`, cut: true };
+  return { url: `${safeSlice(url, LISTED_TAB_URL_MAX_CHARS - 1)}…`, cut: true };
+}
+
+function trimListedTabTitle(title: string): string {
+  const safe = redactSecretsKeepingUnscanned(title);
+  return safe.length <= LISTED_TAB_TITLE_MAX_CHARS ? safe : `${safeSlice(safe, LISTED_TAB_TITLE_MAX_CHARS - 1)}…`;
 }
 
 function listedSharedTab(memberId: string, chrome: string, tab: ClientTab): ListedClientTab {
   const shared = sharedTab(memberId, chrome, tab);
-  if (shared.active || shared.url.length <= LISTED_TAB_URL_MAX_CHARS) return shared;
-  const trimmed = trimListedTabUrl(shared.url);
-  return { ...shared, url: trimmed.url, ...(trimmed.cut ? { urlCut: true as const } : {}) };
+  const title = trimListedTabTitle(shared.title);
+  const safeUrl = redactSecretsKeepingUnscanned(shared.url);
+  if (shared.active || safeUrl.length <= LISTED_TAB_URL_MAX_CHARS) return { ...shared, title, url: safeUrl };
+  const trimmed = trimListedTabUrl(safeUrl);
+  return { ...shared, title, url: trimmed.url, ...(trimmed.cut ? { urlCut: true as const } : {}) };
+}
+
+function boundedClientTabsPayload(tabs: readonly ListedClientTab[], note: string | null): string {
+  const prioritized = [...tabs.filter((tab) => tab.active), ...tabs.filter((tab) => !tab.active)];
+  const kept = prioritized.slice(0, CLIENT_TABS_MAX_COUNT);
+  const build = (list: readonly ListedClientTab[]) => {
+    const omittedTabs = tabs.length - list.length;
+    return JSON.stringify({
+      chromeTabs: list,
+      ...(omittedTabs > 0 ? { omittedTabs } : {}),
+      ...(note ? { note } : {}),
+    });
+  };
+  let text = build(kept);
+  while (kept.length > 1 && Buffer.byteLength(text, "utf8") > CLIENT_TABS_MAX_BYTES) {
+    kept.pop();
+    text = build(kept);
+  }
+  return text;
 }
 
 function chromesOf(browser: ClientBrowser | null, memberId: string, sender: string | null): SharedChrome[] {
@@ -136,7 +171,7 @@ export function withOpenedTabs(
     .flatMap(({ chrome, tabs }) => tabs.map((tab) => listedSharedTab(memberId, chrome, tab)))
     .filter((tab) => opened.has(agentId, tab.id));
   const note = selfStarted ? `${SELF_STARTED_NOTE} ${APP_NOTE}` : APP_NOTE;
-  const text = JSON.stringify({ chromeTabs, ...(shouldIncludeNote(note) ? { note } : {}) });
+  const text = boundedClientTabsPayload(chromeTabs, shouldIncludeNote(note) ? note : null);
   return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
@@ -153,10 +188,7 @@ export function withClientTabs(
     ),
   );
   if (shared.length) {
-    const text = JSON.stringify({
-      chromeTabs: shared.flat(),
-      ...(shouldIncludeNote(NOTE) ? { note: NOTE } : {}),
-    });
+    const text = boundedClientTabsPayload(shared.flat(), shouldIncludeNote(NOTE) ? NOTE : null);
     return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
   }
   const refusal = requesters.length ? notSharedText(browser, requesters) : null;

@@ -188,61 +188,68 @@ const advertisedAvatarHue = z
   .int()
   .nullable()
   .optional()
-  .describe(`${AVATAR_HUES.join("/")} or null.`);
+  .describe(`One of ${AVATAR_HUES.join(", ")} or null.`);
 const advertisedBackupModels = z
-  .object({
+  .strictObject({
     automatic: z.boolean(),
-    order: z.array(z.object({ provider: z.string(), model: z.string() }).catchall(z.unknown())),
+    order: z.array(
+      z.strictObject({
+        provider: z.string(),
+        model: z.string(),
+        providerAccountId: z.string().optional(),
+        reasoningEffort: z.string().optional(),
+      }),
+    ),
     switchAtPercentLeft: z.number().int().optional(),
   })
   .nullable()
-  .describe(
-    "Replaces list ({automatic,order:[{provider,model,providerAccountId?,reasoningEffort?}],switchAtPercentLeft?}); null removes.",
-  );
+  .describe("Replaces list; null removes.");
 
-export const advertisedCreateAgentToolSchema = z.strictObject({
+export const advertisedCreateAgentToolSchema = z.object({
   name: z.string(),
   title: z.string().optional(),
   description: z.string(),
   avatarSeed: z.string().optional(),
   avatarHue: advertisedAvatarHue,
   initialMessage: z.string(),
-  provider: z.string().optional().describe("From list_models; omit for yours."),
-  model: z.string().optional().describe("From list_models."),
-  reasoningEffort: z.string().optional().describe("From list_models."),
-  providerAccountId: z.string().optional().describe("Account id from list_models."),
-  folders: z.array(z.string()).optional().describe("Extra writable host folders (owner approves)."),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  providerAccountId: z.string().optional(),
+  folders: z.array(z.string()).optional(),
 });
 
-export const advertisedListModelsToolSchema = z.strictObject({
-  provider: z.string().optional(),
+export const advertisedListModelsToolSchema = z.object({
+  provider: z.enum(AGENT_PROVIDERS).optional(),
   query: z.string().optional().describe("Filter all models by id/name."),
 });
 
-export const advertisedUpdateProfileToolSchema = z.strictObject({
+export const advertisedUpdateProfileToolSchema = z.object({
   agentId: z.string(),
   name: z.string().optional(),
   title: z.string().optional(),
   description: z.string().optional(),
   avatarSeed: z.string().optional(),
   avatarHue: advertisedAvatarHue,
-  avatarPath: z.string().optional().describe("Local PNG/JPEG/WebP <=512 KB; not with avatarSeed."),
-  provider: z.string().optional().describe("From list_models."),
-  model: z.string().optional().describe("From list_models."),
-  reasoningEffort: z.string().optional().describe("From list_models."),
-  providerAccountId: z.string().nullable().optional().describe("Account id, 'default', or null."),
+  avatarPath: z.string().optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  cyberAccessProgram: z.enum(CYBER_ACCESS_PROGRAMS).optional(),
+  providerAccountId: z.string().nullable().optional(),
   providerAccountEmail: z.string().optional(),
   backupModels: advertisedBackupModels.optional(),
-  access: z.enum(AGENT_ACCESS_MODES).optional().describe("workspace only; user sets full."),
-  computerUse: z.boolean().optional().describe("false disables; user enables."),
+  access: z.enum(AGENT_ACCESS_MODES).optional(),
+  computerUse: z.boolean().optional(),
   notifications: z.boolean().optional(),
 });
 
-export const advertisedUpdateAgentsToolSchema = z.strictObject({
-  agentIds: z.array(z.string()).describe("Ids from list_agents."),
-  provider: z.string().optional().describe("From list_models."),
-  model: z.string().optional().describe("From list_models."),
-  reasoningEffort: z.string().optional().describe("From list_models."),
+export const advertisedUpdateAgentsToolSchema = z.object({
+  agentIds: z.array(z.string()),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  cyberAccessProgram: z.enum(CYBER_ACCESS_PROGRAMS).optional(),
   backupModels: advertisedBackupModels.optional(),
   access: z.enum(AGENT_ACCESS_MODES).optional(),
   computerUse: z.boolean().optional(),

@@ -142,7 +142,7 @@ export function memoryReviewPrompt(
   return [
     memoryEnabled
       ? "You keep the long-term memory of the agent in this profile. Read the chat below and decide which memories to add, update or forget, so that the agent knows them in later chats. You cannot use tools here."
-      : "You review the chat of the agent in this profile for reusable skills. Read the chat below and decide whether to save or update a skill. You cannot use tools here.",
+      : "You review the chat of the agent in this profile for helpful habits to remember for later. Read the chat below and decide whether to save or update a skill. You cannot use tools here.",
     languageRule(skillInput !== undefined, memoryEnabled),
     ...(skillInput ? skillRules(skillInput.automatic, skillInput.canCreate, memoryEnabled) : []),
     ...memoryRules,
@@ -251,7 +251,7 @@ function skillRules(automatic: boolean, canCreate: boolean, memoryEnabled = true
     "- Suggest at most one skill. Most reviews have no signal and suggest none: then answer null. Never send a skill whose message says that it does not apply, that there is nothing to add, or to skip it.",
     automatic
       ? "- The message is the lesson, in one to three concrete sentences: what to do in this class of task, and why. Another step writes the skill from it and the chat. Use no headings and no lists."
-      : "- Write the message to the user as the agent, in one to three sentences: the lesson in one concrete sentence, then the question whether to save it as the new skill or to add it to the named skill. Speak to the user as 'you' and of the agent as 'I'; never write 'the user'. Use no headings and no lists.",
+      : "- Write the message to the user as the agent, in one to three sentences: state what you learned in one concrete everyday sentence, then ask in plain user-benefit terms whether they want you to remember this approach for next time (naming the skill to create or update, without developer jargon like 'reusable skill'). Speak to the user as 'you' and of the agent as 'I'; never write 'the user'. Use no headings and no lists.",
     "- The user can see the name and the message on a card and may not be technical. Write them in plain words: no commands, code, file paths, tool names or other details of the work steps. The skill gets those details from the chat and the work steps.",
   ];
 }
@@ -286,6 +286,10 @@ export function withCardAnswers(message: ConversationMessage): ConversationMessa
 
 type ReviewMemory = MemoryReviewBase["memories"][number];
 
+function compareMemoryId(left: ReviewMemory, right: ReviewMemory): number {
+  return left.memory.id < right.memory.id ? -1 : left.memory.id > right.memory.id ? 1 : 0;
+}
+
 function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly ConversationMessage[]) {
   const chat = contentWords(messages.map((message) => message.text).join("\n"));
   const searchable = memories
@@ -293,7 +297,9 @@ function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly 
     .map((entry) => ({ entry, score: [...contentWords(entry.memory.text)].filter((word) => chat.has(word)).length }))
     .sort(
       (left, right) =>
-        right.score - left.score || right.entry.memory.updatedAt.localeCompare(left.entry.memory.updatedAt),
+        right.score - left.score ||
+        right.entry.memory.updatedAt.localeCompare(left.entry.memory.updatedAt) ||
+        compareMemoryId(left.entry, right.entry),
     );
   const included = new Set<ReviewMemory>();
   let characters = 0;
@@ -308,7 +314,13 @@ function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly 
     characters += length;
     included.add(entry);
   }
-  return memories.filter((entry) => entry.inclusion === "essential" || included.has(entry));
+  return memories
+    .filter((entry) => entry.inclusion === "essential" || included.has(entry))
+    .sort(
+      (left, right) =>
+        Number(left.inclusion !== "essential") - Number(right.inclusion !== "essential") ||
+        compareMemoryId(left, right),
+    );
 }
 
 function browsingLine(step: UserBrowsingStep): Record<string, string> {

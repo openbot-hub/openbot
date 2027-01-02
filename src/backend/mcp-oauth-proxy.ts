@@ -51,6 +51,7 @@ import { type IdleLimit, isNoAnswerInTime, NoAnswerInTime, unansweredResponse, w
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
 import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
 import {
+  asksForInitialize,
   asksForToolsList,
   boundedAnswerRewriter,
   CLAUDE_RESULT_FILES_HEADER,
@@ -63,6 +64,7 @@ import {
   pageReadRequest,
   tooLargeMcpResult,
   toolCallOverflowTarget,
+  withBoundedInitialize,
   withBoundedTools,
 } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
@@ -518,6 +520,7 @@ export class McpOAuthProxy {
     }
     const refusedCallId =
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
+    const initializes = method === "GET" || (method === "POST" && asksForInitialize(held.body));
     const listsTools = scope !== null && method === "POST" && asksForToolsList(held.body);
     const firstToolsPages = listsTools ? firstToolsListIds(held.body) : null;
     const callsTool = scope !== null && (method === "GET" || toolCallNames(held.body).length > 0);
@@ -534,14 +537,18 @@ export class McpOAuthProxy {
         )
       : null;
     const resultRewriter =
-      scope !== null && (listsTools || callsTool)
+      (scope !== null && (listsTools || callsTool)) || initializes
         ? boundedAnswerRewriter(
             upstream.headers.get("content-type"),
             (message) => {
+              const initialized = initializes ? withBoundedInitialize(message) : message;
               const listed = listsTools
-                ? withBoundedTools(message, firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages))
-                : message;
-              return callsTool ? this.#pages.boundMessage(listed, scope, true, claudeFiles) : listed;
+                ? withBoundedTools(
+                    initialized,
+                    firstToolsPages !== null && hasFirstToolsListId(initialized, firstToolsPages),
+                  )
+                : initialized;
+              return callsTool && scope !== null ? this.#pages.boundMessage(listed, scope, true, claudeFiles) : listed;
             },
             overflow,
             claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_PENDING_MCP_RESULT_BYTES,

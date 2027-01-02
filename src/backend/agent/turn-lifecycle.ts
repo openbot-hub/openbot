@@ -269,7 +269,12 @@ import {
   type RoutineReportCheckResult,
 } from "./routine-report-check";
 import type { RoutineReport } from "./routine-report-retries";
-import { type ActiveRoutine, ROUTINE_REST_CHECK_DEADLINE_MS, type RoutineRestCheckInput } from "./routine-rest-check";
+import {
+  type ActiveRoutine,
+  mayRoutineDoRest,
+  ROUTINE_REST_CHECK_DEADLINE_MS,
+  type RoutineRestCheckInput,
+} from "./routine-rest-check";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import type { SilentTurnCandidate } from "./silent-turns";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
@@ -2814,6 +2819,7 @@ export class TurnLifecycle {
         name: redact(routine.name),
         task: redact(routine.task),
       }));
+      if (!mayRoutineDoRest({ request, openWork, answer, routines })) return false;
       return yield* check(agentId, taskId, {
         request,
         ...(earlierAnswers ? { earlierAnswers } : {}),
@@ -8137,8 +8143,15 @@ export class TurnLifecycle {
           snapshot.messages.filter((message) => ids.has(message.id)),
         );
       }
+      const skipSuggestion =
+        this.#mailbox.laneQueuedIds(agentId, null).length > 0 ||
+        snapshot.messages.some(
+          (message) => message.questionPrompt?.resolution === null || message.uiBlock?.state.status === "pending",
+        ) ||
+        (isTrivialPromptForSuggestion(deliveries) && !(latestAssistant?.text.includes("?") ?? false));
       if (
         directChat &&
+        !skipSuggestion &&
         this.#promptSuggestions.offer(threadId, {
           agentId,
           publicThreadId,
@@ -10615,12 +10628,22 @@ function startedTaskReports(params: unknown): Map<string, string[]> {
 
 const SHORT_ACK_MAX_CHARACTERS = 30;
 const SHORT_ACK_TEXT = /^(?:thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
+const TRIVIAL_SUGGESTION_TEXT =
+  /^(?:ok|okay|got it|sounds good|cool|great|perfect|nice|understood|noted|np|no problem|thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
 
-function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+function matchesShortUserText(deliveries: readonly DeliveryContext[], pattern: RegExp): boolean {
   if (deliveries.length !== 1) return false;
   const entry = deliveries[0];
   if (!entry || entry.managedAttachments.length > 0 || entry.delivery.attachments.length > 0 || entry.voiceMessage)
     return false;
   const text = entry.delivery.text.trim();
-  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && SHORT_ACK_TEXT.test(text);
+  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && pattern.test(text);
+}
+
+function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+  return matchesShortUserText(deliveries, SHORT_ACK_TEXT);
+}
+
+function isTrivialPromptForSuggestion(deliveries: readonly DeliveryContext[]): boolean {
+  return matchesShortUserText(deliveries, TRIVIAL_SUGGESTION_TEXT);
 }

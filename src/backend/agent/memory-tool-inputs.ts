@@ -36,20 +36,18 @@ export const setMemoryInclusionInput = z.strictObject({
 export const MEMORY_RECALL_TOOL_DEFINITIONS = [
   {
     name: "search_memories",
-    description:
-      "Search your saved memories; archived matches are restored. Returns committed entries and their selection revisions. Search terms are words, not query operators.",
+    description: "Search memories (plain words).",
     shape: searchMemoriesInput.shape,
   },
   {
     name: "list_memories",
-    description:
-      "Read a bounded page of your saved memories for review or maintenance. Pass nextCursor as after to continue. Search is usually better for a specific fact.",
+    description: "List a page of saved memories (pass nextCursor as after).",
     shape: listMemoriesInput.shape,
   },
   {
     name: "set_memory_inclusion",
     description:
-      "Stage selection of memories to include in every prompt. Use essential only for facts needed across tasks, and searchable for other facts. Read current revisions with search_memories or list_memories. Changes commit together only after a successful turn, within the prompt budget. User-controlled choices cannot be changed. This never deletes memory text.",
+      "Stage essential vs searchable memory inclusion using revision from search_memories/list_memories (commits at turn end; never deletes).",
     shape: setMemoryInclusionInput.shape,
   },
 ];

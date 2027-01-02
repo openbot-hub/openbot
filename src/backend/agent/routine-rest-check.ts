@@ -119,3 +119,127 @@ export function routineRestCheckPrompt(input: RoutineRestCheckInput): string {
 export function routineDoesRest(result: RoutineRestCheckResult): boolean {
   return result.routineDoesRest && result.leftNow.trim() === "";
 }
+
+const ROUTINE_REST_CUE =
+  /\b(?:routine|schedule|scheduled|cron|recurring|recurrence|every\s+(?:day|hour|week|month|morning|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+)|daily|hourly|weekly|monthly|nightly|tomorrow|later|next\s+(?:run|time|hour|day|week|month)|wait|waiting|poll|polling|watch|watching|monitor|monitoring|check\s+back|follow\s+up|webhook|trigger|timer|alarm|reminder|automati(?:c|cally)|background)\b/iu;
+const NON_ASCII_LETTER = /(?![A-Za-z])\p{L}/u;
+const WORD_TOKEN = /\p{L}[\p{L}\p{N}_-]+/gu;
+const DOMAIN_ACRONYMS: ReadonlySet<string> = new Set(["pr", "ci", "db", "ai", "qa", "ui", "ux"]);
+const STOPWORDS: ReadonlySet<string> = new Set([
+  "the",
+  "and",
+  "for",
+  "that",
+  "this",
+  "with",
+  "from",
+  "are",
+  "was",
+  "were",
+  "will",
+  "would",
+  "could",
+  "should",
+  "have",
+  "has",
+  "had",
+  "not",
+  "but",
+  "can",
+  "all",
+  "any",
+  "out",
+  "now",
+  "you",
+  "your",
+  "our",
+  "their",
+  "into",
+  "then",
+  "than",
+  "also",
+  "just",
+  "only",
+  "still",
+  "when",
+  "what",
+  "where",
+  "which",
+  "while",
+  "about",
+  "after",
+  "before",
+  "been",
+  "being",
+  "does",
+  "did",
+  "done",
+  "each",
+  "more",
+  "most",
+  "some",
+  "such",
+  "very",
+  "here",
+  "there",
+  "they",
+  "them",
+  "make",
+  "need",
+  "want",
+  "check",
+  "run",
+  "task",
+  "work",
+]);
+
+function addStem(tokens: Set<string>, stem: string): void {
+  if (stem.length >= 3 && !STOPWORDS.has(stem)) tokens.add(stem);
+}
+
+function contentTokens(text: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const match of text.toLowerCase().matchAll(WORD_TOKEN)) {
+    const word = match[0];
+    if (word.length === 2) {
+      if (DOMAIN_ACRONYMS.has(word)) tokens.add(word);
+      continue;
+    }
+    if (STOPWORDS.has(word)) continue;
+    tokens.add(word);
+    if (word.length === 3 && word.endsWith("s") && DOMAIN_ACRONYMS.has(word.slice(0, 2))) {
+      tokens.add(word.slice(0, 2));
+      continue;
+    }
+    if (word.length >= 5) {
+      if (word.endsWith("ing")) {
+        addStem(tokens, word.slice(0, -3));
+      } else if (word.endsWith("es")) {
+        addStem(tokens, word.slice(0, -2));
+        addStem(tokens, word.slice(0, -1));
+      } else if (word.endsWith("ed")) {
+        addStem(tokens, word.slice(0, -2));
+        addStem(tokens, word.slice(0, -1));
+      } else if (word.endsWith("s")) {
+        addStem(tokens, word.slice(0, -1));
+      }
+    }
+  }
+  return tokens;
+}
+
+export function mayRoutineDoRest(
+  input: Pick<RoutineRestCheckInput, "request" | "openWork" | "answer" | "routines">,
+): boolean {
+  if (input.routines.length === 0) return false;
+  const combined = [...input.request, ...input.openWork, input.answer].join("\n");
+  if (ROUTINE_REST_CUE.test(combined) || NON_ASCII_LETTER.test(combined)) return true;
+  const tokens = contentTokens(combined);
+  for (const routine of input.routines.slice(0, ROUTINES_SHOWN)) {
+    const routineText = `${routine.name}\n${routine.task}`;
+    for (const token of contentTokens(routineText)) {
+      if (tokens.has(token)) return true;
+    }
+  }
+  return false;
+}

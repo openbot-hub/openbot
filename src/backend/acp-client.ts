@@ -4291,23 +4291,26 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const reachable = new Map(stdio.servers.map((server) => [server.name, server]));
     const closes: Effect.Effect<void>[] = [stdio.close];
     const close = Effect.suspend(() =>
-      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { discard: true }),
+      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { concurrency: "unbounded", discard: true }),
     );
     const resultsAsText = this.#flavor.mcpResultsAsText;
-    const filtered = yield* Effect.forEach(servers, (server) =>
-      Effect.gen(function* () {
-        const accepts = acceptsOf.get(server.name);
-        const target = reachable.get(server.name);
-        if (!accepts || !target || !("type" in target)) return server;
-        const ownsPageTool = unproxiedHttp.has(server.name) && !stdio.byName.has(server.name);
-        const relay = yield* Effect.uninterruptible(
-          startMcpToolFilterRelay(target, accepts, { ownsPageTool, resultsAsText }).pipe(
-            toProviderClientOperationError,
-            Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
-          ),
-        );
-        return relay.server;
-      }),
+    const filtered = yield* Effect.forEach(
+      servers,
+      (server) =>
+        Effect.gen(function* () {
+          const accepts = acceptsOf.get(server.name);
+          const target = reachable.get(server.name);
+          if (!accepts || !target || !("type" in target)) return server;
+          const ownsPageTool = unproxiedHttp.has(server.name) && !stdio.byName.has(server.name);
+          const relay = yield* Effect.uninterruptible(
+            startMcpToolFilterRelay(target, accepts, { ownsPageTool, resultsAsText }).pipe(
+              toProviderClientOperationError,
+              Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
+            ),
+          );
+          return relay.server;
+        }),
+      { concurrency: "unbounded" },
     ).pipe(Effect.onError(() => close));
     return { servers: filtered, close };
   });
@@ -4918,11 +4921,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.promptsSinceInstructions += 1;
     const first = blocks[0];
     const command = first?.type === "text" && isSlashCommand(first.text);
+    const instructionsChanged = thread.instructionsSent !== thread.developerInstructions;
+    const periodicRefresh =
+      !instructionsChanged &&
+      thread.contextUsed === null &&
+      thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS;
     const sendInstructions =
-      !command &&
-      Boolean(thread.developerInstructions) &&
-      (thread.instructionsSent !== thread.developerInstructions ||
-        (thread.contextUsed === null && thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS));
+      !command && Boolean(thread.developerInstructions) && (instructionsChanged || periodicRefresh);
     if (sendInstructions) this.#turnContext.resend(thread.id);
     blocks.unshift(
       ...this.#turnContext.take(thread.id, params, command).map((text) => ({ type: "text" as const, text })),
@@ -6376,7 +6381,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return sent;
     turn.continuedWithoutEffort = true;
     const reset = yield* Effect.result(
-      this.#configuration.applyConfig(thread, thread.currentModelId, null, this.#models),
+      this.#configuration.applyConfig(thread, thread.currentModelId, null, this.#models, false, true),
     );
     if (turnEnded(thread, turn)) return Result.succeed({ stopReason: "cancelled" } satisfies PromptResponse);
     if (Result.isFailure(reset)) {
@@ -6410,6 +6415,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { sessionId: thread.id, ...restore },
       method,
     );
+    this.#configuration.resetThread(thread);
     if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt, Date.now());
     thread.restore = restore;
     thread.configOptions = restored.configOptions ?? thread.configOptions;

@@ -108,6 +108,7 @@ export class AcpConfiguration {
   #modelSetsOverlapped = false;
   #modelSetTimedOut: ClientSideConnection | null = null;
   readonly #unconfirmedSets = new WeakMap<AcpConfigurationState, Set<string>>();
+  readonly #appliedModelEffort = new WeakMap<AcpConfigurationState, string>();
   readonly #modelConfigMissing = new WeakSet<ClientSideConnection>();
   #probe: { connection: ClientSideConnection; sessionId: string } | null = null;
   readonly #probeLock = Semaphore.makeUnsafe(1);
@@ -128,6 +129,10 @@ export class AcpConfiguration {
 
   sessionSettings(options: SessionConfigOption[]): AgentSessionSettingsSnapshot {
     return sessionSettingsSnapshot(options, this.#effortCategories);
+  }
+
+  resetThread(thread: AcpConfigurationState): void {
+    this.#appliedModelEffort.delete(thread);
   }
   readonly discoverModels = Effect.fn("AcpConfiguration.discoverModels")(function* (
     this: AcpConfiguration,
@@ -393,6 +398,7 @@ export class AcpConfiguration {
     effort: string | null,
     models: AcpModel[],
     requireModel = false,
+    force = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     thread.requestedEffort = effort;
     for (const [category, value] of [
@@ -405,13 +411,19 @@ export class AcpConfiguration {
         if (currentModel && currentModel.usesModelReasoningEffort !== null) {
           const effort = listedEffort(value, (level) => currentModel.supportedReasoningEfforts.includes(level));
           if (currentModel.usesModelReasoningEffort && effort) {
-            yield* this.#timed("session/set_model", () =>
-              this.#connection(thread).request("session/set_model", {
-                sessionId: thread.id,
-                modelId: thread.currentModelId,
-                _meta: { reasoningEffort: currentModel.reasoningEffortWireValues.get(effort) ?? effort },
-              }),
-            );
+            const wireValue = currentModel.reasoningEffortWireValues.get(effort) ?? effort;
+            const key = `${thread.currentModelId}\0${wireValue}`;
+            if (force || this.#appliedModelEffort.get(thread) !== key) {
+              this.#appliedModelEffort.delete(thread);
+              yield* this.#timed("session/set_model", () =>
+                this.#connection(thread).request("session/set_model", {
+                  sessionId: thread.id,
+                  modelId: thread.currentModelId,
+                  _meta: { reasoningEffort: wireValue },
+                }),
+              );
+              this.#appliedModelEffort.set(thread, key);
+            }
           }
           continue;
         }
@@ -441,6 +453,7 @@ export class AcpConfiguration {
       if (modelConfigId) {
         const configId = option?.id ?? modelConfigId;
         if ((option?.currentValue ?? thread.currentModelId) !== value) {
+          this.#appliedModelEffort.delete(thread);
           const connection = yield* providerSync(() => this.#connection(thread));
           const response = this.#modelConfigMissing.has(connection)
             ? null
@@ -458,6 +471,7 @@ export class AcpConfiguration {
             yield* this.#setModel(thread, value, models);
           }
         }
+        if (thread.currentModelId !== value) this.#appliedModelEffort.delete(thread);
         thread.currentModelId = value;
         continue;
       }
@@ -485,13 +499,19 @@ export class AcpConfiguration {
         return yield* this.#modelNotOffered(value, models);
       const selected = offered ?? (notListed ? value : undefined);
       if (!selected) continue;
+      const processWide = category === "model" && this.options.processWideModel === true;
       if (
+        !force &&
+        !processWide &&
         this.options.setsConfigOnlyOnChange &&
         (listed || confirmsUnlisted) &&
         option.currentValue === selected &&
         !this.#unconfirmedSets.get(thread)?.has(option.id)
       ) {
-        if (category === "model") thread.currentModelId = selected;
+        if (category === "model") {
+          if (thread.currentModelId !== selected) this.#appliedModelEffort.delete(thread);
+          thread.currentModelId = selected;
+        }
         continue;
       }
       for (const [configId, configValue] of listed ? [] : Object.entries(unlisted?.config ?? {})) {
@@ -505,13 +525,15 @@ export class AcpConfiguration {
         thread.configOptions = response.configOptions;
       }
       const connection = yield* providerSync(() => this.#connection(thread));
-      const processWide = category === "model" && this.options.processWideModel === true;
       if (processWide) {
         if (this.#processModel?.connection === connection && this.#processModel.value === selected) {
+          if (thread.currentModelId !== selected) this.#appliedModelEffort.delete(thread);
           thread.currentModelId = selected;
-          thread.configOptions = thread.configOptions.map((entry) =>
-            entry === option ? { ...option, currentValue: selected } : entry,
-          );
+          if (option.currentValue !== selected) {
+            thread.configOptions = thread.configOptions.map((entry) =>
+              entry === option ? { ...option, currentValue: selected } : entry,
+            );
+          }
           continue;
         }
         this.#processModel = null;
@@ -566,7 +588,10 @@ export class AcpConfiguration {
         listsValue(response.configOptions, option.id, selected) ||
         (confirmsUnlisted === true && selectsValue(response.configOptions, option.id, selected));
       if (notListed && !confirmed) return yield* this.#modelNotOffered(value, models);
-      if (category === "model") thread.currentModelId = selected;
+      if (category === "model") {
+        thread.currentModelId = selected;
+        this.#appliedModelEffort.delete(thread);
+      }
     }
     this.learnSessionEfforts(thread);
   });
@@ -643,6 +668,7 @@ export class AcpConfiguration {
     models: readonly AcpModel[],
   ): Effect.Effect<void, ProviderClientOperationError> {
     this.#processModel = null;
+    this.#appliedModelEffort.delete(thread);
     return this.#timed("session/set_model", () =>
       this.#connection(thread).request("session/set_model", {
         sessionId: thread.id,

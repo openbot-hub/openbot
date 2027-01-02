@@ -19,6 +19,7 @@ import {
 import { MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
 import type { AcpMcpServer, McpToolFilter } from "./mcp-provider-shapes";
 import {
+  asksForInitialize,
   asksForToolCall,
   asksForToolsList,
   boundedAnswerRewriter,
@@ -29,6 +30,7 @@ import {
   McpResultPages,
   pageReadRequest,
   toolCallOverflowTarget,
+  withBoundedInitialize,
   withBoundedTools,
 } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
@@ -118,21 +120,23 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     else if (!upstream.ok) return yield* mcpCall(async () => upstream.body?.cancel());
     response.flushHeaders();
     const stream = upstream.body ?? new Blob().stream();
+    const initializes = method === "GET" || asksForInitialize(body);
     const listsTools = method === "GET" || asksForToolsList(body);
     const firstToolsPages = method === "POST" && listsTools ? firstToolsListIds(body) : null;
     const callsTool = method === "GET" || asksForToolCall(body);
     const rewriter =
-      listsTools || callsTool || (asked && isRemembered(asked))
+      initializes || listsTools || callsTool || (asked && isRemembered(asked))
         ? boundedAnswerRewriter(
             upstream.headers.get("content-type"),
             (message) => {
-              session?.observe(asked, message);
+              const initialized = initializes ? withBoundedInitialize(message) : message;
+              session?.observe(asked, initialized);
               const filtered = listsTools
                 ? withBoundedTools(
-                    accepts ? withAcceptedTools(message, accepts) : message,
-                    firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages),
+                    accepts ? withAcceptedTools(initialized, accepts) : initialized,
+                    firstToolsPages !== null && hasFirstToolsListId(initialized, firstToolsPages),
                   )
-                : message;
+                : initialized;
               if (!callsTool) return filtered;
               const normalized = resultsAsText ? withResultAsText(filtered) : filtered;
               return pages.boundMessage(normalized, scope, true, claudeFiles);
@@ -192,8 +196,9 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
 async function forwardedAnswer(upstream: Response, id: string | number | undefined) {
   const found: DynamicRecord[] = [];
   const reader = boundedAnswerRewriter(upstream.headers.get("content-type"), (message) => {
-    if (message.id === id) found.push(message);
-    return message;
+    const bounded = withBoundedInitialize(message);
+    if (bounded.id === id) found.push(bounded);
+    return bounded;
   });
   const decoder = new TextDecoder();
   for await (const chunk of upstream.body ?? []) {

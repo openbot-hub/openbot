@@ -25,20 +25,18 @@ export type RoutineFlowTools = Pick<RoutineFlowsShape, "canvas" | "connect" | "d
 export const ROUTINE_FLOW_TOOL_DEFINITIONS = [
   {
     name: "list_routine_flows",
-    description:
-      "List an agent's routines, yours when you omit agentId, with links and last-run steps, and why any step was skipped. A link hands one agent's answer in a run to the next agent.",
+    description: "List routines for self or agentId with handoff links and last-run steps.",
     shape: listSchema.shape,
   },
   {
     name: "connect_routine_agents",
     description:
-      "Add a link to a routine flow: after fromAgentId answers in a run of routineId, its answer goes to toAgentId with the optional instruction. fromAgentId must be the routine's own agent or an agent the flow already reaches. The link applies to runs that start after it is made.",
+      "Link routineId so fromAgentId's answer passes to toAgentId (optional instruction); applies to future runs.",
     shape: connectSchema.shape,
   },
   {
     name: "disconnect_routine_agents",
-    description:
-      "Remove one link from a routine flow by its linkId from list_routine_flows. Links that only this link kept in the flow are removed too.",
+    description: "Remove a routine flow link by linkId from list_routine_flows (drops orphaned downstream links).",
     shape: disconnectSchema.shape,
   },
 ] as const;

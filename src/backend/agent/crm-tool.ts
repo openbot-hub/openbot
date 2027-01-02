@@ -7,7 +7,7 @@ import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);
-const cursor = z.string().min(1).max(256).describe("next of the last page");
+const cursor = z.string().min(1).max(256);
 const limit = z.number().int().min(1).max(100).optional();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "Use YYYY-MM-DD.");
 const timestamp = z.string().min(1).max(64);
@@ -95,9 +95,9 @@ const changeSchema = z.discriminatedUnion("kind", [
 ]);
 
 const findSchema = z.strictObject({
-  query: z.string().trim().min(1).max(200).optional().describe("text or customer number"),
-  status: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("id or label"),
-  tag: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("id or label"),
+  query: z.string().trim().min(1).max(200).optional(),
+  status: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
+  tag: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
   payment: z.enum(["late", "open", "paid-up"]).optional(),
   cursor: cursor.optional(),
   limit,
@@ -116,8 +116,6 @@ const proposeSchema = z.strictObject({
   reason: z.string().trim().min(1).max(CRM_LIMITS.reason),
 });
 
-const advertisedObjectSchema = z.unknown().meta({ type: "object" });
-
 const advertisedChangeSchema = z
   .object({
     kind: z.enum([
@@ -132,21 +130,14 @@ const advertisedChangeSchema = z
       "payment-paid",
       "payment-split",
     ]),
-    customer: advertisedObjectSchema.optional(),
-    patch: advertisedObjectSchema.optional(),
-    tags: z.array(z.string()).optional(),
-    plan: advertisedObjectSchema.optional(),
-    payment: advertisedObjectSchema.optional(),
-    paymentIds: z.array(z.string()).optional(),
-    parts: z.array(z.object({ amount: z.string(), dueOn: z.string() })).optional(),
   })
   .catchall(z.unknown());
 
-const advertisedProposeSchema = z.strictObject({
+const advertisedProposeSchema = z.object({
   changes: z
     .array(advertisedChangeSchema)
     .describe(
-      "By kind: customer-create{customer:{name,currency,contactName?,contactEmail?,phone?,billingEmail?,domain?,taxId?,address?,stripeCustomerId?,notes?,status?,ownerAgentId?,method?:stripe|transfer|crypto|paypal|cash,tags?}}, customer-update{customerId,patch}, customer-tags{customerId,tags}, plan-create{plan:{customerId,name,amount,every:month|quarter|year|once,startsOn}}, plan-update{planId,patch}, plan-end{planId,endsOn}, payment-create{payment:{customerId,label,amount,dueOn,method?,paidAt?}}, payment-update{paymentId,patch}, payment-paid{paymentIds,paidAt|null}, payment-split{paymentId,parts:[{amount,dueOn}]}.",
+      `customer-create{customer:{name,currency,tags?,...fields}}|customer-update{customerId,patch}|customer-tags{customerId,tags}|plan-create{plan:{customerId,name,amount,every,startsOn}}|plan-update{planId,patch}|plan-end{planId,endsOn}|payment-create{payment:{customerId,label,amount,dueOn,method?,paidAt?}}|payment-update{paymentId,patch}|payment-paid{paymentIds,paidAt|null}|payment-split{paymentId,parts:[{amount,dueOn}]}. fields: contactName,contactEmail,phone,billingEmail,domain,taxId,address,stripeCustomerId,notes,status,ownerAgentId,method(${CRM_METHODS.join("|")}),currency. every: ${CRM_EVERY.join("|")}.`,
     ),
   createMissingLabels: z.boolean().optional(),
   reason: z.string(),
@@ -155,14 +146,12 @@ const advertisedProposeSchema = z.strictObject({
 export const CRM_TOOL_DEFINITIONS = [
   {
     name: "crm_find",
-    description:
-      "Find CRM customers: id, number, name, status, tags, money due. No filter: also lists all statuses and tags. Private fields are hidden.",
+    description: "Find CRM customers (id, number, name, status, tags, due); unfiltered also lists statuses and tags.",
     shape: findSchema.shape,
   },
   {
     name: "crm_customer",
-    description:
-      "Read one CRM customer: fields, plans, open and recent payments, recent activity. Amounts are decimal text with currency.",
+    description: "Read one CRM customer: fields, plans, payments, recent activity (decimal amounts).",
     shape: customerSchema.shape,
   },
   {
@@ -173,7 +162,7 @@ export const CRM_TOOL_DEFINITIONS = [
   {
     name: "crm_propose",
     description:
-      "Propose CRM changes (all or none): customers, tags, plans, payments. A person approves first; a trusted agent's customer changes apply at once. Rows with a source are read-only.",
+      "Propose atomic CRM changes (customers, tags, plans, payments); owner/admin approves unless trusted agent.",
     shape: proposeSchema.shape,
     advertisedSchema: advertisedProposeSchema,
   },

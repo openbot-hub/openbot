@@ -40,16 +40,17 @@ import {
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
 import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
-import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
+import { mayRoutineDoRest, routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import { sideQuestionPrompt } from "../src/backend/agent/side-question";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
 import { stepLabel } from "../src/backend/agent/step-labels";
 import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
-import { threadTitlePrompt } from "../src/backend/agent/thread-title";
+import { fastThreadTitle, threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
   browserToolsPrimer,
+  deferredCallArgumentsError,
   discoverTools,
   resolveDeferredTool,
   visibleDynamicTools,
@@ -81,6 +82,7 @@ import {
   MCP_RESULT_BYTES,
   MCP_RESULT_PAGE_TOOL,
   McpResultPages,
+  withBoundedInitialize,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
 import { boundPlacesResult } from "../src/backend/messaging/messaging-threads";
@@ -2627,6 +2629,163 @@ const CASES: readonly CheckCase[] = [
       assert.ok(serializedMetaTools.includes('"openai/visibility":"private"'));
       assert.ok(serializedMetaTools.includes('"anthropic/maxResultSizeChars":12000'));
       assert.equal(serializedMetaTools.includes("unusedKey"), false);
+    },
+  },
+  {
+    name: "tool_search expands synonyms, scores multi-query batches independently, and tool_call suggests closest names",
+    run: () => {
+      const dbSearch = discoverTools(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c1",
+          namespace: "openbot",
+          tool: "tool_search",
+          arguments: { query: "sqlite database" },
+        },
+        "claude",
+      );
+      assert.equal(
+        dbSearch.tools.some((tool) => tool.name === "openbot.list_tables" || tool.name === "openbot.query_data"),
+        true,
+      );
+      const multi = discoverTools(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c2",
+          namespace: "openbot",
+          tool: "tool_search",
+          arguments: { queries: ["email", "sqlite", "crm"], limit: 6 },
+        },
+        "claude",
+      );
+      const ready = multi.tools.filter((tool) => "inputSchema" in tool).map((tool) => tool.name);
+      assert.equal(
+        ready.some((name) => name.includes("email")),
+        true,
+      );
+      assert.equal(
+        ready.some((name) => name.includes("table") || name.includes("data")),
+        true,
+      );
+      assert.equal(
+        ready.some((name) => name.includes("crm")),
+        true,
+      );
+      const error = deferredCallArgumentsError(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c3",
+          namespace: "openbot",
+          tool: "tool_call",
+          arguments: { name: "openbot.send_email", arguments: {} },
+        },
+        "claude",
+      );
+      assert.equal(typeof error === "string" && error.includes("openbot.email_send"), true);
+    },
+  },
+  {
+    name: "withBoundedInitialize caps server instructions and McpResultPages minifies and dedupes under 36 KB",
+    run: () => {
+      const boundedInit = withBoundedInitialize({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          protocolVersion: "2025-06-18",
+          instructions: `${"Important server guidance. ".repeat(200)}FINAL_SAFETY_RULE`,
+        },
+      });
+      assert.equal(
+        typeof boundedInit.result.instructions === "string" &&
+          boundedInit.result.instructions.length <= 3_200 &&
+          boundedInit.result.instructions.includes("FINAL_SAFETY_RULE"),
+        true,
+      );
+      const pages = new McpResultPages();
+      const obj = { items: Array.from({ length: 40 }, (_, i) => ({ id: i, label: `item-${i}`, active: true })) };
+      const pretty = JSON.stringify(obj, null, 2);
+      const result = pages.first(
+        {
+          content: [{ type: "text", text: pretty }],
+          structuredContent: obj,
+        },
+        "scope-minify",
+        false,
+      );
+      const textBlock = result.content[0];
+      assert.equal(textBlock?.type === "text" && textBlock.text.length < pretty.length, true);
+      assert.equal("structuredContent" in result, false);
+    },
+  },
+  {
+    name: "fastThreadTitle and mayRoutineDoRest short-circuit clean cases without LLM calls",
+    run: () => {
+      assert.equal(fastThreadTitle("Fix login redirect bug"), "Fix login redirect bug");
+      assert.equal(fastThreadTitle("can you check this?"), null);
+      assert.equal(fastThreadTitle("why did that fail?"), null);
+      assert.equal(fastThreadTitle("https://example.com/issue/42"), null);
+      assert.equal(fastThreadTitle("hello"), null);
+      const weatherRoutine = {
+        name: "Morning weather",
+        task: "Check Berlin forecast at 8am",
+        timezone: "UTC",
+        scheduled: { schedule: { kind: "daily" as const, time: "08:00" }, nextRunAt: "2027-01-03T08:00:00Z" },
+      };
+      assert.equal(
+        mayRoutineDoRest({
+          request: ["Fix the TypeScript error in foo.ts"],
+          openWork: ["Update the return type in foo.ts"],
+          answer: "I checked foo.ts.",
+          routines: [weatherRoutine],
+        }),
+        false,
+      );
+      assert.equal(
+        mayRoutineDoRest({
+          request: ["Keep checking the weather forecast tomorrow"],
+          openWork: ["Send the Berlin forecast update"],
+          answer: "I will monitor it.",
+          routines: [weatherRoutine],
+        }),
+        true,
+      );
+    },
+  },
+  {
+    name: "TurnContext persists sharedComputers and pictureAccess across resume",
+    run: () => {
+      const persisted = parseDeliveredTurnContext(
+        JSON.parse(
+          JSON.stringify(
+            deliveredTurnContextFromParams(
+              {
+                openBotSharedComputers: `${SHARED_COMPUTERS_START}\nmac-1\n</openbot_shared_computers>`,
+                pictureAccess: "free-plan",
+              },
+              false,
+            ),
+          ),
+        ),
+      );
+      assert.ok(persisted?.sharedComputers);
+      assert.equal(persisted?.pictureAccess, "free-plan");
+      const tc = new TurnContext();
+      tc.set("th-persist", { deliveredTurnContext: persisted }, true);
+      const first = tc.take(
+        "th-persist",
+        {
+          openBotSharedComputers: `${SHARED_COMPUTERS_START}\nmac-1\n</openbot_shared_computers>`,
+          openBotPictureAccess: "free-plan",
+        },
+        false,
+      );
+      assert.equal(
+        first.some((block) => block.includes(SHARED_COMPUTERS_START) || block.includes("<openbot_picture_access>")),
+        false,
+      );
     },
   },
 ];

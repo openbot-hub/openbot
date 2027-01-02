@@ -400,6 +400,8 @@ interface PiThread {
   closed: boolean;
   gate: Semaphore.Semaphore;
   configured: boolean;
+  appliedModel: string | null;
+  appliedEffort: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
   workSince: number | null;
@@ -712,6 +714,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     keepSession = true,
   ) {
     thread.closed = true;
+    thread.appliedModel = null;
+    thread.appliedEffort = null;
     this.#disarmIdle(thread);
     if (thread.preparing) yield* Fiber.interrupt(thread.preparing);
     yield* Effect.gen(function* () {
@@ -1355,6 +1359,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         closed: false,
         gate: Semaphore.makeUnsafe(1),
         configured,
+        appliedModel: null,
+        appliedEffort: null,
         idleRelease: null,
         idleSince: 0,
         workSince: null,
@@ -1490,10 +1496,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     params: unknown,
   ) {
     const model = getString(params, "model");
-    if (model) {
+    if (model && model !== thread.appliedModel) {
       const selection = piModelSelection(this.provider, model);
       if (!selection) return yield* providerFailure(new Error(sourceText("error.provider.piModelInvalid")));
+      thread.appliedModel = null;
+      thread.appliedEffort = null;
       yield* selectPiModel(thread.rpc, this.provider, selection);
+      thread.appliedModel = model;
     }
     if (this.options.serviceTiers && thread.keyExtension && isRecord(params) && "serviceTier" in params)
       yield* writePiServiceTier(thread.keyExtension.path, params.serviceTier).pipe(
@@ -1507,11 +1516,17 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ),
       );
     const effort = getString(params, "effort") ?? getString(params, "reasoningEffort");
-    if (effort)
-      yield* piSetupRequest(thread.rpc, this.provider, {
-        type: "set_thinking_level",
-        level: effort === "none" ? "off" : effort,
-      });
+    if (effort) {
+      const level = effort === "none" ? "off" : effort;
+      if (level !== thread.appliedEffort) {
+        thread.appliedEffort = null;
+        yield* piSetupRequest(thread.rpc, this.provider, {
+          type: "set_thinking_level",
+          level,
+        });
+        thread.appliedEffort = level;
+      }
+    }
     if (!model && !effort) return;
     const saved = isRecord(thread.params) ? thread.params : {};
     thread.params = { ...saved, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
@@ -1532,12 +1547,20 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     params: unknown,
   ) {
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
+    if ((thread.appliedModel !== null || thread.appliedEffort !== null) && (yield* sessionFileMissing(thread.id))) {
+      thread.appliedModel = null;
+      thread.appliedEffort = null;
+    }
     yield* this.#configure(thread, params).pipe(Effect.catch((failure) => this.#lostSession(thread, failure)));
     const prompt = yield* piPrompt(params);
     if (this.options.profileGeneration && prompt.images && !(yield* this.#modelReadsImages(thread)))
       return yield* providerFailure(new Error(sourceText("error.workflow.modelImageUnsupported")));
     if (!this.#running) return yield* providerFailure(new Error(sourceText("error.provider.piStopped")));
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
+    if (prompt.message.trimStart().startsWith("/")) {
+      thread.appliedModel = null;
+      thread.appliedEffort = null;
+    }
     const context = this.#turnContext.take(thread.id, params, prompt.message.startsWith("/"));
     const message = context.length > 0 ? [...context, prompt.message].join("\n\n") : prompt.message;
     const turn = this.#openTurn(
@@ -1757,6 +1780,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (!turn || turn.id !== getString(params, "expectedTurnId") || turn.stopped || turn.finishing)
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     const prompt = yield* piPrompt(params);
+    if (prompt.message.trimStart().startsWith("/")) {
+      thread.appliedModel = null;
+      thread.appliedEffort = null;
+    }
     yield* thread.rpc
       .request({ type: "steer", ...prompt }, this.options.requestTimeoutMs)
       .pipe(

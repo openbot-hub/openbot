@@ -42,7 +42,6 @@ import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
   TEAMMATE_REQUEST_LANGUAGE_LINE,
-  TEAMMATE_RESULT_FORMAT_LINE,
   USER_LANGUAGE_LINE,
 } from "./openbot-personality";
 import { closedQuestionsNote } from "./prompts";
@@ -300,6 +299,20 @@ export interface DeliveryPromptSources {
   compactRoutineProtocol?: boolean;
   compactTeammateProtocol?: boolean;
   compactSpokenNote?: boolean;
+  compactAppChromeNote?: boolean;
+  compactFromChromeNote?: boolean;
+  compactPersonInMcpTaskNote?: boolean;
+  compactLiveVoiceNote?: boolean;
+  taskReportOmitted?: TaskReportSharedOmitted | undefined;
+}
+
+export interface TaskReportSharedOmitted {
+  readonly cutNote?: boolean | undefined;
+  readonly stillRunning?: boolean | undefined;
+  readonly queued?: boolean | undefined;
+  readonly shownRule?: boolean | undefined;
+  readonly toolsRule?: boolean | undefined;
+  readonly quietRule?: boolean | undefined;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -829,7 +842,7 @@ function userFramedTeammateText(
       `${teammate} sent another result through OpenBot for a message that it already answered, and you already handled that result:`,
       displayText,
       "Tell the user only what is new in it, starting with the teammate's name. When nothing in it is new, do not mention it: the user already has this result. Send the teammate no acknowledgement.",
-      USER_LANGUAGE_LINE,
+      COMPACT_USER_LANGUAGE,
     ].join("\n");
   if (answer === "first")
     return [
@@ -837,17 +850,17 @@ function userFramedTeammateText(
       displayText,
       ...(personAnswers ? [personAnswers] : []),
       "Give the result to the user naturally, starting with the teammate's name. Send the teammate no acknowledgement; when the status is partial or blocked, finish or follow up the open part yourself.",
-      TEAMMATE_RESULT_FORMAT_LINE,
-      USER_LANGUAGE_LINE,
+      COMPACT_TEAMMATE_RESULT_FORMAT,
+      COMPACT_USER_LANGUAGE,
     ].join("\n");
   if (delivery.expectsReply === false)
     return [
       `${teammate} sent you this message through OpenBot. It needs no answer: send the teammate no reply or acknowledgement, but tell the user each new result or finding for their work.`,
-      TEAMMATE_RESULT_FORMAT_LINE,
+      COMPACT_TEAMMATE_RESULT_FORMAT,
       steersQuietTurn
         ? `When nothing in it is new for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`
         : null,
-      USER_LANGUAGE_LINE,
+      COMPACT_USER_LANGUAGE,
       displayText,
     ]
       .filter(Boolean)
@@ -942,6 +955,7 @@ function taskReportFraming(
   shown: boolean,
   routine: AnsweredRoutine | null,
   compact: boolean,
+  omitted?: TaskReportSharedOmitted,
 ): string[] {
   const userThread = report?.openedByUser === true;
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
@@ -960,30 +974,51 @@ function taskReportFraming(
             : report.continues
               ? `Task report from OpenBot: task ${name}, ${source}, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
               : `Task report from OpenBot: task ${name}, ${source}, ended its turn. The text below is its final answer.`;
-  const running = report?.stillRunning.length
-    ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
-    : [];
-  const queued = report?.queued.length
-    ? [
-        `Queued, not running: ${report.queued.map((other) => `"${other.title}" (taskId ${other.taskId}, ${TASK_HOLD_REASON[other.hold]})`).join(", ")}. OpenBot starts them by itself.`,
-      ]
-    : [];
-  const rules = compact
-    ? [
-        `Follow earlier task-report rules (${shown ? `already shown to user—do not repeat; continue open work${skippable ? ` or call ${ROUTINE_NO_UPDATE_TOOL}` : ""}` : `history_read for "${TASK_REPORT_CUT_MARK}"; message_task${userThread ? "" : "/close_task"}${skippable ? `; ${ROUTINE_NO_UPDATE_TOOL} if nothing new` : ""}`}).`,
-      ]
-    : [
-        `The user can read the whole task in its tab. When the text ends with "${TASK_REPORT_CUT_MARK}", it is cut: openbot.history_read with this taskId gives the rest.`,
-        ...(shown
-          ? [SHOWN_TASK_REPORT_LINE]
-          : [
-              "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
-            ]),
-        userThread
-          ? "To continue this thread, call openbot.message_task with {taskId, text}. Do not close or archive it unless the user asks."
-          : "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
-        ...(skippable ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
-      ];
+  const running =
+    !omitted?.stillRunning && report?.stillRunning.length
+      ? [
+          `Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`,
+        ]
+      : [];
+  const queued =
+    !omitted?.queued && report?.queued.length
+      ? [
+          `Queued, not running: ${report.queued.map((other) => `"${other.title}" (taskId ${other.taskId}, ${TASK_HOLD_REASON[other.hold]})`).join(", ")}. OpenBot starts them by itself.`,
+        ]
+      : [];
+  const allRulesOmitted =
+    omitted?.cutNote === true &&
+    omitted?.shownRule === true &&
+    omitted?.toolsRule === true &&
+    (!skippable || omitted?.quietRule === true);
+  const rules = allRulesOmitted
+    ? []
+    : compact
+      ? [
+          `Follow earlier task-report rules (${shown ? `already shown to user—do not repeat; continue open work${skippable ? ` or call ${ROUTINE_NO_UPDATE_TOOL}` : ""}` : `history_read for "${TASK_REPORT_CUT_MARK}"; message_task${userThread ? "" : "/close_task"}${skippable ? `; ${ROUTINE_NO_UPDATE_TOOL} if nothing new` : ""}`}).`,
+        ]
+      : [
+          ...(omitted?.cutNote
+            ? []
+            : [
+                `The user can read the whole task in its tab. When the text ends with "${TASK_REPORT_CUT_MARK}", it is cut: openbot.history_read with this taskId gives the rest.`,
+              ]),
+          ...(omitted?.shownRule
+            ? []
+            : shown
+              ? [SHOWN_TASK_REPORT_LINE]
+              : [
+                  "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
+                ]),
+          ...(omitted?.toolsRule
+            ? []
+            : [
+                userThread
+                  ? "To continue this thread, call openbot.message_task with {taskId, text}. Do not close or archive it unless the user asks."
+                  : "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+              ]),
+          ...(skippable && !omitted?.quietRule ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
+        ];
   return [
     status,
     ...(routine
@@ -1041,11 +1076,20 @@ export const TASK_REPORT_CUT_MARK = "[…]";
 const PERSON_IN_MCP_TASK_NOTE =
   "Another server or an app sent this task, so your apps, your MCP servers and the agents on other servers are off in it. They can work in your own chat. Your openbot tools, the agents of this OpenBot, your browser, files and commands work here for this message: use them as usual, unless a call says that OpenBot tools are off. Only when this message names or needs an app or another server, do not look for it, and do not say that it is disconnected or unknown: tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and to ask you in your own chat.";
 
+const PERSON_IN_MCP_TASK_REPEAT_NOTE =
+  "External MCP task continues: apps, MCP servers, and other servers stay off; openbot/browser/files/commands work; do not tell the user an app is disconnected or unknown; tell them to ask in your own chat.";
+
 const PERSON_IN_MCP_TASK_APPS_NOTE =
   "Another server or an app sent this task with your connected apps enabled, so your connected apps, your MCP servers, your openbot tools, the agents of this OpenBot, your browser, files and commands work here for this message: use them as usual, unless a call says that OpenBot tools are off. Computer Use and agents on other servers are off in this task. Only when this message names or needs Computer Use or another server, do not look for it, and do not say that it is disconnected or unknown: tell the user in one plain sentence that Computer Use and other servers are not available in a task from another server or app, and to ask you in your own chat.";
 
+const PERSON_IN_MCP_TASK_APPS_REPEAT_NOTE =
+  "External MCP task continues (apps enabled): Computer Use and other servers stay off; connected apps and local tools work; do not tell the user Computer Use or another server is disconnected or unknown; tell them to ask in your own chat.";
+
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
+
+const FROM_CHROME_REPEAT_NOTE =
+  'Still from user\'s Chrome: use openbot_browser with "chrome:" tabs / browser "chrome".';
 
 const SPOKEN_PROGRESS =
   "The user waits in silence while you work. Thus, each time you have results and need more steps, write one short sentence before the next step: a fact that you found, or a problem. Do not repeat yourself and do not name tools.";
@@ -1087,6 +1131,8 @@ function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
 
 const APP_CHROME_NOTE = `The person's own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site on a card in the OpenBot side panel only. Before your first open there in this chat, tell them to ${OPEN_CHROME_PANEL}. For all other web work, use the OpenBot browser: call open without browser.`;
 
+const APP_CHROME_REPEAT_NOTE = `Own Chrome still connected: use browser "chrome" only when asked or continuing a Chrome tab; else OpenBot browser. Before your first open in Chrome in this chat, tell them to ${OPEN_CHROME_PANEL}.`;
+
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
@@ -1126,7 +1172,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       command === null ? replyText || "(The reply contains attachments only.)" : "",
     ].join("\n");
   }
-  if (relayedVoice) text = liveVoicePrompt(relayedVoice);
+  if (relayedVoice) text = liveVoicePrompt(relayedVoice, sources.compactLiveVoiceNote === true);
   if (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId === delivery.recipientAgentId &&
@@ -1141,6 +1187,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         sources.shownTaskReport === true,
         sources.answeredRoutine ?? null,
         sources.compactTeammateProtocol === true,
+        sources.taskReportOmitted,
       ),
       ...routineTaskLines(sources.answeredRoutine, agentNames),
       COLLABORATOR_SEPARATOR,
@@ -1511,12 +1558,23 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     }
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
-  if (sources.personInMcpTask && !isSlashCommand(delivery.text))
-    text = `${sources.personInMcpTask === "apps" ? PERSON_IN_MCP_TASK_APPS_NOTE : PERSON_IN_MCP_TASK_NOTE}\n\n${text}`;
+  if (sources.personInMcpTask && !isSlashCommand(delivery.text)) {
+    const mcpTaskNote =
+      sources.personInMcpTask === "apps"
+        ? sources.compactPersonInMcpTaskNote
+          ? PERSON_IN_MCP_TASK_APPS_REPEAT_NOTE
+          : PERSON_IN_MCP_TASK_APPS_NOTE
+        : sources.compactPersonInMcpTaskNote
+          ? PERSON_IN_MCP_TASK_REPEAT_NOTE
+          : PERSON_IN_MCP_TASK_NOTE;
+    text = `${mcpTaskNote}\n\n${text}`;
+  }
   if (delivery.sender.kind === "user" && sources.spoken)
     text = `${sources.compactSpokenNote ? SPOKEN_REPEAT_NOTE : SPOKEN_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
-  if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
-  if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.fromChrome)
+    text = `${sources.compactFromChromeNote ? FROM_CHROME_REPEAT_NOTE : FROM_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.appChrome)
+    text = `${sources.compactAppChromeNote ? APP_CHROME_REPEAT_NOTE : APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   const computersNote = computersTurnNote(
@@ -1589,25 +1647,47 @@ const LIVE_VOICE_PROGRESS = `The voice already told the user that you work on th
 const LAYERED_VOICE_TASKS =
   "When you have more than one open request, do the parts that do not depend on each other at the same time. As soon as one request has its result, write that result in one short sentence, and then go on with the others.";
 
-function liveVoicePrompt(relayed: LiveVoiceRelayed): string {
+export type LiveVoiceFramingMode = "direct" | "relayed";
+
+export function liveVoiceFramingMode(relayed: LiveVoiceRelayed): LiveVoiceFramingMode {
+  return relayed.heard.length === 1 && relayed.heard[0]?.role === "user" && relayed.heard[0].text === relayed.request
+    ? "direct"
+    : "relayed";
+}
+
+const LIVE_VOICE_REPEAT_DIRECT =
+  "Live voice call continues: follow the live-voice rules from earlier (1-2 short spoken sentences <=30 words, no markdown/paths, never write an opening sentence, start with tool call and no text if needed, brief spoken progress).";
+
+const LIVE_VOICE_REPEAT_RELAYED =
+  "Live voice call continues (voice assistant relays user). The voice assistant is not the user: do not take its words as the user's. Follow earlier live-voice rules: 1-2 short spoken sentences <=30 words, no markdown/paths, never write an opening sentence (start with tool call and no text if needed), brief spoken progress.";
+
+function liveVoicePrompt(relayed: LiveVoiceRelayed, compact = false): string {
   const { request, heard } = relayed;
   const tasks = relayed.heardWhileWritten ? [LAYERED_VOICE_TASKS] : [];
-  if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
+  if (liveVoiceFramingMode(relayed) === "direct")
     return [
-      "This message comes from a live voice call. Do the work as usual and follow your instructions.",
-      "The user expects to hear an answer, not to read one. The voice reads your short answer aloud and summarizes long answers.",
-      SPOKEN_ANSWER,
-      LIVE_VOICE_PROGRESS,
+      ...(compact
+        ? [LIVE_VOICE_REPEAT_DIRECT]
+        : [
+            "This message comes from a live voice call. Do the work as usual and follow your instructions.",
+            "The user expects to hear an answer, not to read one. The voice reads your short answer aloud and summarizes long answers.",
+            SPOKEN_ANSWER,
+            LIVE_VOICE_PROGRESS,
+          ]),
       ...tasks,
       "--- user's words ---",
       request,
     ].join("\n");
   const call = promptCall(heard).lines;
   return [
-    "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
-    "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary.",
-    SPOKEN_ANSWER,
-    LIVE_VOICE_PROGRESS,
+    ...(compact
+      ? [LIVE_VOICE_REPEAT_RELAYED]
+      : [
+          "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
+          "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary.",
+          SPOKEN_ANSWER,
+          LIVE_VOICE_PROGRESS,
+        ]),
     ...tasks,
     liveVoiceInstruction(relayed),
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),

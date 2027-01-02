@@ -42,7 +42,7 @@ import {
   type BrowserViewViewport,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactSecretsKeepingUnscanned, redactText, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
   type AuthenticationResponseDetails,
@@ -267,6 +267,7 @@ import {
   boundedScriptValue,
   cutModelText,
   cutStringValue,
+  splitsSurrogatePair,
 } from "./model-text-limit";
 import { isWebProtocol, websiteMatchesOrigin } from "./password-vault";
 import { allowPinchZoom, blockPinchZoom } from "./pinch-zoom";
@@ -880,13 +881,37 @@ function otherChatTabsNote(count: number, listsTabsUnderAt: boolean): string {
     : `${unavailable} The user cannot give a tab to this chat. When the user gave the address, open it in this chat now. Otherwise, offer to open the page again in this chat, or to continue in your own chat in OpenBot. A page that you open again starts fresh: unsaved text and an unfinished sign-in stay in the other tab.`;
 }
 
-type ToolTab = Omit<BrowserTab, "loading" | "recording" | "diagnosticErrorCount"> & {
+const TOOL_TAB_URL_MAX_CHARS = 200;
+const TOOL_TABS_MAX_BYTES = 20_000;
+
+type ToolTab = Omit<
+  BrowserTab,
+  "ownerThreadId" | "ownerAgentId" | "loading" | "recording" | "diagnosticErrorCount" | "canGoBack" | "canGoForward"
+> & {
   loading?: true;
   recording?: true;
   diagnosticErrorCount?: number;
+  canGoBack?: true;
+  canGoForward?: true;
+  urlCut?: true;
   chat: string;
   otherChatWorking?: true;
 };
+
+function isDefaultTabEnvironment(environment: NonNullable<BrowserTab["environment"]>): boolean {
+  return environment.viewport.mode === "fill" && environment.colorScheme === "system" && !environment.reducedMotion;
+}
+
+function trimToolTabUrl(url: string): { url: string; cut: boolean } {
+  if (url.length <= TOOL_TAB_URL_MAX_CHARS) return { url, cut: false };
+  const queryStart = url.search(/[?#]/u);
+  if (queryStart > 0 && queryStart <= TOOL_TAB_URL_MAX_CHARS - 2) {
+    const end = queryStart + 1;
+    return { url: `${url.slice(0, splitsSurrogatePair(url, end) ? end - 1 : end)}…`, cut: true };
+  }
+  const end = TOOL_TAB_URL_MAX_CHARS - 1;
+  return { url: `${url.slice(0, splitsSurrogatePair(url, end) ? end - 1 : end)}…`, cut: true };
+}
 
 export interface BrowserAgentChat {
   agentId: string;
@@ -5166,6 +5191,7 @@ export class BrowserHost {
   #toolTabs(params: DynamicToolCallParams): {
     tabs: ToolTab[];
     activeTabId: string | null;
+    omittedTabs?: number;
     otherChatTabs?: number;
     note?: string;
   } {
@@ -5177,34 +5203,50 @@ export class BrowserHost {
     );
     const now = Date.now();
     const allTabs = this.listTabs().filter((tab) => !tab.userControl);
-    const tabs = allTabs
-      .filter((tab) => this.#canUseToolTab(params, tab, chatOf))
-      .map((listed): ToolTab => {
-        const { elementNotes: _userNotes, loading, recording, diagnosticErrorCount, ...tab } = listed;
-        const hostTab = this.#tabs.get(tab.id);
-        const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
-        const engine = hostTab?.engine;
-        const scrubbed = engine ? { ...tab, title: engine.scrubText(tab.title), url: engine.scrubText(tab.url) } : tab;
-        const lastChat = hostTab?.lastToolChat ?? dormantTab?.lastToolChat;
-        const turns = hostTab?.activeToolTurns ?? dormantTab?.pendingToolTurns;
-        const working =
-          otherChatTabIds.has(tab.id) ||
-          (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
-          (lastChat !== undefined &&
-            lastChat.threadId !== params.threadId &&
-            now - lastChat.at < OTHER_CHAT_WORKING_MS);
-        return {
-          ...scrubbed,
-          ...(loading ? { loading: true as const } : {}),
-          ...(recording ? { recording: true as const } : {}),
-          ...(diagnosticErrorCount !== undefined && diagnosticErrorCount > 0 ? { diagnosticErrorCount } : {}),
-          chat: this.#tabChat(params, listed, chatOf),
-          ...(working ? { otherChatWorking: true as const } : {}),
-        };
-      });
-    const activeTabId = tabs.some((tab) => tab.id === this.#activeTabId)
+    const visibleTabs = allTabs.filter((tab) => this.#canUseToolTab(params, tab, chatOf));
+    const activeTabId = visibleTabs.some((tab) => tab.id === this.#activeTabId)
       ? this.#activeTabId
-      : (tabs.at(-1)?.id ?? null);
+      : (visibleTabs.at(-1)?.id ?? null);
+    const tabs = visibleTabs.map((listed): ToolTab => {
+      const {
+        elementNotes: _userNotes,
+        ownerThreadId: _ownerThreadId,
+        ownerAgentId: _ownerAgentId,
+        loading,
+        recording,
+        diagnosticErrorCount,
+        canGoBack,
+        canGoForward,
+        environment,
+        ...tab
+      } = listed;
+      const hostTab = this.#tabs.get(tab.id);
+      const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
+      const engine = hostTab?.engine;
+      const scrubbedTitle = engine ? engine.scrubText(tab.title) : redactSecretsKeepingUnscanned(tab.title);
+      const scrubbedUrl = engine ? engine.scrubText(tab.url) : redactSecretsKeepingUnscanned(tab.url);
+      const trimmedUrl = tab.id === activeTabId ? { url: scrubbedUrl, cut: false } : trimToolTabUrl(scrubbedUrl);
+      const lastChat = hostTab?.lastToolChat ?? dormantTab?.lastToolChat;
+      const turns = hostTab?.activeToolTurns ?? dormantTab?.pendingToolTurns;
+      const working =
+        otherChatTabIds.has(tab.id) ||
+        (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
+        (lastChat !== undefined && lastChat.threadId !== params.threadId && now - lastChat.at < OTHER_CHAT_WORKING_MS);
+      return {
+        ...tab,
+        title: scrubbedTitle,
+        url: trimmedUrl.url,
+        ...(trimmedUrl.cut ? { urlCut: true as const } : {}),
+        ...(environment && !isDefaultTabEnvironment(environment) ? { environment } : {}),
+        ...(loading ? { loading: true as const } : {}),
+        ...(recording ? { recording: true as const } : {}),
+        ...(canGoBack ? { canGoBack: true as const } : {}),
+        ...(canGoForward ? { canGoForward: true as const } : {}),
+        ...(diagnosticErrorCount !== undefined && diagnosticErrorCount > 0 ? { diagnosticErrorCount } : {}),
+        chat: this.#tabChat(params, listed, chatOf),
+        ...(working ? { otherChatWorking: true as const } : {}),
+      };
+    });
     const ownerAgentId = params.ownerAgentId ?? null;
     const otherChatTabs =
       ownerAgentId === null
@@ -5217,12 +5259,24 @@ export class BrowserHost {
         : []),
       ...(otherChatTabs === 0 ? [] : [otherChatTabsNote(otherChatTabs, chatOf(params.threadId) !== null)]),
     ];
-    return {
-      tabs,
-      activeTabId,
-      ...(otherChatTabs === 0 ? {} : { otherChatTabs }),
-      ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
+    const build = (list: ToolTab[]) => {
+      const omittedTabs = tabs.length - list.length;
+      return {
+        tabs: list,
+        activeTabId,
+        ...(omittedTabs > 0 ? { omittedTabs } : {}),
+        ...(otherChatTabs === 0 ? {} : { otherChatTabs }),
+        ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
+      };
     };
+    const full = build(tabs);
+    if (Buffer.byteLength(JSON.stringify(full), "utf8") <= TOOL_TABS_MAX_BYTES) return full;
+    const kept = [...tabs];
+    while (kept.length > 1 && Buffer.byteLength(JSON.stringify(build(kept)), "utf8") > TOOL_TABS_MAX_BYTES) {
+      const dropIndex = kept.findIndex((tab) => tab.id !== activeTabId);
+      kept.splice(dropIndex === -1 ? kept.length - 1 : dropIndex, 1);
+    }
+    return build(kept);
   }
 
   #cachedAgentChat(): (threadId: string) => BrowserAgentChat | null {

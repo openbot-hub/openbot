@@ -31,13 +31,16 @@ export function dataMissingFromText(content: readonly unknown[], structuredConte
   const texts = content.flatMap((item) =>
     isDynamicRecord(item) && item.type === "text" && isString(item.text) ? [readText(item.text)] : [],
   );
-  const shown = fields.every(
+  const missing = fields.filter(
     ([name, value]) =>
-      texts.some(({ json }) => isDynamicRecord(json) && hasField(json, name, value)) ||
-      (FIELDS_SENT_AS_BARE_TEXT.has(name) &&
-        (texts.some((text) => isTextOf(text, value)) || isListOfTexts(value, texts))),
+      !(
+        texts.some(({ json }) => isDynamicRecord(json) && hasField(json, name, value)) ||
+        (FIELDS_SENT_AS_BARE_TEXT.has(name) &&
+          (texts.some((text) => isTextOf(text, value)) || isListOfTexts(value, texts)))
+      ),
   );
-  return shown ? null : jsonWithoutBinaryText(structuredContent);
+  if (missing.length === 0) return null;
+  return jsonWithoutBinaryText(missing.length === fields.length ? structuredContent : Object.fromEntries(missing));
 }
 
 export function jsonWithoutBinaryText(data: DynamicRecord): string {

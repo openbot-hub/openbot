@@ -1,5 +1,6 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { jsonWithoutBinaryText } from "../backend/mcp-result-text";
 import { withBrowserSetupHint } from "./cua-driver-browser-setup";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
@@ -502,10 +503,8 @@ function withErrorReason(result: unknown): DynamicRecord | null {
   if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
   const structured = result.structuredContent ?? {};
   if (!isDynamicRecord(structured) || Object.hasOwn(structured, "message")) return null;
-  const message = textItems(result.content)
-    .filter((text) => text.length > 0 && !text.startsWith(STRUCTURED_TEXT_LABEL))
-    .join("\n");
-  if (message.length === 0) return null;
+  const message = textItems(result.content).find((text) => text.length > 0 && !text.startsWith(STRUCTURED_TEXT_LABEL));
+  if (message === undefined) return null;
   const marked = ["code", "refusal", "status"].some((key) => Object.hasOwn(structured, key));
   const code = marked ? {} : { code: "tool_invocation_failed" };
   return { ...result, structuredContent: { ...structured, ...code, message } };
@@ -724,9 +723,9 @@ function isRepeatedText(value: unknown, texts: readonly string[]): boolean {
 }
 
 function structuredText(copy: DynamicRecord): string {
-  const json = jsonWithoutBinaryText(copy);
+  const json = redactSecretsKeepingUnscanned(jsonWithoutBinaryText(copy));
   if (json.length <= MAX_STRUCTURED_TEXT_CHARS) return `${STRUCTURED_TEXT_LABEL}\n${json}`;
   const lastKept = json.charCodeAt(MAX_STRUCTURED_TEXT_CHARS - 1);
   const end = lastKept >= 0xd800 && lastKept <= 0xdbff ? MAX_STRUCTURED_TEXT_CHARS - 1 : MAX_STRUCTURED_TEXT_CHARS;
-  return `${STRUCTURED_TEXT_LABEL}\n${json.slice(0, end)}\n[OpenBot cut this copy at ${MAX_STRUCTURED_TEXT_CHARS} of ${json.length} characters. Ask the tool for less: get_window_state takes query and max_elements.]`;
+  return `${STRUCTURED_TEXT_LABEL}\n${json.slice(0, end)}\n[OpenBot cut this copy at ${end} of ${json.length} characters. Ask the tool for less: get_window_state takes query and max_elements.]`;
 }

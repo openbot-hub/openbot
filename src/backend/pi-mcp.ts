@@ -448,64 +448,67 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
       discard: true,
     }),
   );
-  const entries = yield* Effect.forEach(Object.entries(servers), ([name, server]) =>
-    Effect.gen(function* () {
-      if (server.type === "http") {
-        if (!relay?.boundHttpServers?.has(name))
+  const entries = yield* Effect.forEach(
+    Object.entries(servers),
+    ([name, server]) =>
+      Effect.gen(function* () {
+        if (server.type === "http") {
+          if (!relay?.boundHttpServers?.has(name))
+            return {
+              name: piMcpServerName("external", name),
+              config: { ...server, headers: values(server.headers), exposure: "deferred", description: name },
+            };
+          const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
+          const started = yield* Effect.uninterruptible(
+            startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, undefined, {
+              ownsPageTool: true,
+            }).pipe(
+              toProviderClientOperationError,
+              Effect.tap((opened) => Effect.sync(() => closers.push(() => opened.close))),
+            ),
+          );
           return {
             name: piMcpServerName("external", name),
-            config: { ...server, headers: values(server.headers), exposure: "deferred", description: name },
+            config: {
+              type: "http",
+              url: started.server.url,
+              headers: values(Object.fromEntries(started.server.headers.map((header) => [header.name, header.value]))),
+              exposure: "deferred",
+              description: name,
+            },
           };
-        const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
+        }
+        if (!relay || (name === COMPUTER_USE_MCP_SERVER_NAME && relay.confine === false))
+          return {
+            name: piMcpServerName("external", name),
+            config: {
+              ...server,
+              env: { ...values(server.env), [PI_MCP_SERVER_VARIABLE]: "1" },
+              exposure: "deferred",
+              description: name,
+            },
+          };
         const started = yield* Effect.uninterruptible(
-          startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, undefined, {
-            ownsPageTool: true,
-          }).pipe(
-            toProviderClientOperationError,
-            Effect.tap((opened) => Effect.sync(() => closers.push(() => opened.close))),
-          ),
+          startStdioMcpRelay({
+            command: server.command,
+            args: server.args,
+            env: { ...relay.environment, ...server.env },
+            cwd: server.cwd ?? relay.cwd,
+            advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
+          }).pipe(Effect.tap((opened) => Effect.sync(() => closers.push(() => opened.close())))),
         );
         return {
           name: piMcpServerName("external", name),
           config: {
             type: "http",
-            url: started.server.url,
-            headers: values(Object.fromEntries(started.server.headers.map((header) => [header.name, header.value]))),
+            url: started.url,
+            headers: values({ Authorization: `Bearer ${started.token}` }),
             exposure: "deferred",
             description: name,
           },
         };
-      }
-      if (!relay || (name === COMPUTER_USE_MCP_SERVER_NAME && relay.confine === false))
-        return {
-          name: piMcpServerName("external", name),
-          config: {
-            ...server,
-            env: { ...values(server.env), [PI_MCP_SERVER_VARIABLE]: "1" },
-            exposure: "deferred",
-            description: name,
-          },
-        };
-      const started = yield* Effect.uninterruptible(
-        startStdioMcpRelay({
-          command: server.command,
-          args: server.args,
-          env: { ...relay.environment, ...server.env },
-          cwd: server.cwd ?? relay.cwd,
-          advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
-        }).pipe(Effect.tap((opened) => Effect.sync(() => closers.push(() => opened.close())))),
-      );
-      return {
-        name: piMcpServerName("external", name),
-        config: {
-          type: "http",
-          url: started.url,
-          headers: values({ Authorization: `Bearer ${started.token}` }),
-          exposure: "deferred",
-          description: name,
-        },
-      };
-    }),
+      }),
+    { concurrency: "unbounded" },
   ).pipe(Effect.onError(() => closeRelays.pipe(Effect.orDie)));
   const bridge = local.servers.map((server) => ({
     name: piMcpServerName("local", server.name),

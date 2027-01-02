@@ -10,6 +10,12 @@ export const ROUTINE_REPORT_CHECK_DEADLINE_MS = 30_000;
 const NOTES_SHOWN = 8;
 const NOTE_CHARACTERS = 2_000;
 const TOTAL_NOTES_CHARACTERS = 12_000;
+const SHORT_ANSWER_CHARACTERS = 600;
+const SHORT_ANSWER_NOTE_SHARE = 0.7;
+const NON_ASCII_NOTE_SHARE = 0.85;
+const NON_ASCII_LETTER = /(?![A-Za-z])\p{L}/u;
+const BACK_REFERENCE =
+  /\b(?:above|earlier|already|previous(?:ly)?|as mentioned|see (?:chat|above|below|earlier)|shared (?:above|earlier)|posted (?:above|earlier)|listed (?:above|earlier)|no change|unchanged|same as (?:before|above|earlier))\b/iu;
 const TASK_CHARACTERS = 4_000;
 const ANSWER_CHARACTERS = 4_000;
 const REPORT_PART_SEPARATOR = "\n\n";
@@ -36,8 +42,9 @@ export function notesLongerThanAnswer(
   answer: ConversationMessage,
   provider: AgentProviderRef | undefined,
 ): ConversationMessage[] {
-  const length = answer.text.trim().length;
-  return messages
+  const trimmed = answer.text.trim();
+  const length = trimmed.length;
+  const candidates = messages
     .slice(0, messages.indexOf(answer))
     .filter(
       (message) =>
@@ -49,6 +56,12 @@ export function notesLongerThanAnswer(
         message.text.trim().length > length,
     )
     .slice(-NOTES_SHOWN);
+  if (candidates.length === 0) return [];
+  const longest = Math.max(...candidates.map((message) => message.text.trim().length));
+  const requiredShare = NON_ASCII_LETTER.test(trimmed) ? NON_ASCII_NOTE_SHARE : SHORT_ANSWER_NOTE_SHARE;
+  if (length >= SHORT_ANSWER_CHARACTERS && length >= longest * requiredShare && !BACK_REFERENCE.test(trimmed))
+    return [];
+  return candidates;
 }
 
 export function addReportToAnswer(

@@ -63,7 +63,7 @@ export const DIRECT_BROWSER_TOOL_DEFINITIONS = BROWSER_TOOL_DEFINITIONS.filter((
 
 const DIRECT_BROWSER_DYNAMIC_TOOLS = BROWSER_DYNAMIC_TOOLS.map((namespace) => ({
   ...namespace,
-  description: "Private browser; call other tools via openbot.tool_call.",
+  description: "Private browser.",
   tools: namespace.tools.filter((tool) => DIRECT_BROWSER_NAMES.has(tool.name)),
 }));
 
@@ -129,6 +129,8 @@ const OPENBOT_CATALOG_DOMAINS = [
   "sites",
   "dashboard",
   "html",
+  "widgets",
+  "backdrop",
   "media",
   "health",
   "keys",
@@ -140,8 +142,8 @@ function catalogNames(catalog: typeof BUILTIN_TOOL_CATALOG): string {
   if (catalog.some((tool) => tool.name === "openbot.web_search")) extras.push("web_search");
   if (catalog.some((tool) => tool.name === "openbot.wait_for_command"))
     extras.push("wait_for_command", "download_file");
-  const openbot = [...OPENBOT_CATALOG_DOMAINS, ...extras].join(", ");
-  return `openbot (${openbot}); openbot_browser (open, tabs, snapshot, click, type, forms, scripts, vault).`;
+  const openbot = [...OPENBOT_CATALOG_DOMAINS, ...extras].join(",");
+  return `openbot(${openbot}); browser(tabs,snapshot,actions,forms,scripts,vault).`;
 }
 
 const qualifiedName = z.string().trim().min(1).max(160);
@@ -262,13 +264,17 @@ const callSchema = z
   .strictObject({ ...callShape, arguments: callArgumentsObject })
   .refine((input) => input.name !== undefined || input.tool !== undefined);
 
+const advertisedCallShape = {
+  name: qualifiedName.optional(),
+  arguments: callArgumentsObject.optional(),
+};
 const KIMI_ARGUMENT_VALUE = { anyOf: ["string", "number", "boolean", "object", "array"].map((type) => ({ type })) };
 const kimiCallShape = {
-  ...callShape,
+  ...advertisedCallShape,
   arguments: callArgumentsObject.meta({ additionalProperties: KIMI_ARGUMENT_VALUE }).optional(),
 };
 
-const TOOL_SEARCH_DESCRIPTION = "Search catalog; call via tool_call.";
+const TOOL_SEARCH_DESCRIPTION = "Search tools (tool_call runs).";
 
 function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG, directNames: ReadonlySet<string> = DIRECT_NAMES) {
   return [
@@ -280,13 +286,13 @@ function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG, directNames: Read
     },
     {
       name: "tool_describe",
-      description: "Load up to 10 tool schemas and guidance.",
+      description: "Get tool schemas.",
       shape: describeShape,
     },
     {
       name: "tool_call",
-      description: "Run catalog tool by name + JSON args.",
-      shape: callShape,
+      description: "Run tool.",
+      shape: advertisedCallShape,
     },
   ];
 }
@@ -301,7 +307,11 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
         type: "function" as const,
         name: definition.name,
         description: definition.description,
-        inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
+        inputSchema: advertisedJsonSchema(
+          "advertisedSchema" in definition && definition.advertisedSchema
+            ? definition.advertisedSchema
+            : z.object(definition.shape),
+        ),
       })),
     },
     ...DIRECT_BROWSER_DYNAMIC_TOOLS,
@@ -556,15 +566,36 @@ function stem(word: string): string {
 
 const STEM_WEIGHT = 0.75;
 const SYNONYM_WEIGHT = 0.5;
-const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
-  [
-    ["send", "post", "deliver"],
-    ["file", "document", "pdf", "attachment"],
-  ].flatMap((group) => {
-    const stems = group.map(stem);
-    return stems.map((term) => [term, stems.filter((other) => other !== term)] as const);
-  }),
-);
+const SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ["send", "post", "deliver"],
+  ["file", "document", "pdf", "attachment", "upload"],
+  ["database", "db", "sqlite", "sql", "table", "tables"],
+  ["cron", "schedule", "recurring", "timer", "routine", "alarm"],
+  ["proactivity", "followup", "followups", "reminder", "reminders"],
+  ["email", "mail", "inbox", "draft", "gmail", "outlook"],
+  ["login", "signin", "password", "credential", "2fa", "totp", "captcha", "oauth", "auth"],
+  ["pay", "payment", "checkout", "billing"],
+  ["subagent", "delegate", "spawn", "parallel", "teammate"],
+  ["secret", "token", "env", "apikey"],
+  ["chart", "metric", "kpi", "report", "dashboard", "stats"],
+  ["section", "sidebar"],
+  ["browser", "webpage", "website", "url", "tab"],
+  ["memory", "memories", "remember", "forget", "recall"],
+  ["widget", "homescreen", "backdrop", "wallpaper"],
+  ["trigger", "automation", "workflow"],
+];
+const SYNONYMS: ReadonlyMap<string, readonly string[]> = (() => {
+  const map = new Map<string, Set<string>>();
+  for (const group of SYNONYM_GROUPS) {
+    const stems = [...new Set(group.map(stem))];
+    for (const term of stems) {
+      const target = map.get(term) ?? new Set<string>();
+      for (const other of stems) if (other !== term) target.add(other);
+      map.set(term, target);
+    }
+  }
+  return new Map([...map.entries()].map(([term, others]) => [term, [...others]] as const));
+})();
 
 type SearchText = { words: ReadonlySet<string>; stems: ReadonlySet<string> };
 type SearchFields = { name: SearchText; description: SearchText };
@@ -834,6 +865,42 @@ export function deferredCallArgumentsError(
   return note ? `${error} ${note}` : error;
 }
 
+function charBigrams(text: string): ReadonlySet<string> {
+  const grams = new Set<string>();
+  for (let index = 0; index < text.length - 1; index++) grams.add(text.slice(index, index + 2));
+  return grams;
+}
+
+function toolNameSuggestions(catalog: typeof BUILTIN_TOOL_CATALOG, rawName: string): string[] {
+  const short = rawName.toLowerCase().replace(/^(?:openbot|openbot_browser)\./u, "");
+  const queryWords = words(short);
+  if (queryWords.length === 0) return [];
+  const queryStems = new Set(queryWords.map(stem));
+  const termSet = new Set(queryWords);
+  const index = searchIndex(catalog);
+  const rawBigrams = charBigrams(short);
+  return catalog
+    .map((entry, position) => {
+      const fields = index.fields[position];
+      let score = fields ? searchScore(index, fields, termSet) : 0;
+      const toolWords = words(entry.tool);
+      const matched = toolWords.filter((word) => termSet.has(word) || queryStems.has(stem(word))).length;
+      if (matched > 0) score += 2 * (matched / Math.max(toolWords.length, queryWords.length));
+      if (rawBigrams.size > 0) {
+        const entryBigrams = charBigrams(entry.tool.toLowerCase());
+        let overlap = 0;
+        for (const gram of rawBigrams) if (entryBigrams.has(gram)) overlap++;
+        const dice = (2 * overlap) / (rawBigrams.size + entryBigrams.size);
+        if (dice >= 0.45) score += dice * 2;
+      }
+      return { name: entry.name, score };
+    })
+    .filter((candidate) => candidate.score >= 0.9)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((candidate) => candidate.name);
+}
+
 function refusedCallError(params: DynamicToolCallParams, provider: AgentProviderId): string | null {
   const parsed = parseCall(params);
   if (!parsed.success) {
@@ -850,9 +917,10 @@ function refusedCallError(params: DynamicToolCallParams, provider: AgentProvider
   const namespace = dot < 0 ? null : name.slice(0, dot);
   const short = namespace === null || catalog.some((tool) => tool.namespace === namespace) ? name.slice(dot + 1) : "";
   const [match, other] = short ? catalog.filter((tool) => tool.tool === short) : [];
-  return match && !other
-    ? sourceText("error.agent.toolCallUnknownToolSuggest", { name: match.name })
-    : sourceText("error.agent.toolCallUnknownTool");
+  if (match && !other) return sourceText("error.agent.toolCallUnknownToolSuggest", { name: match.name });
+  const base = sourceText("error.agent.toolCallUnknownTool");
+  const suggestions = toolNameSuggestions(catalog, name);
+  return suggestions.length > 0 ? `${base} Closest: ${suggestions.join(", ")}.` : base;
 }
 
 const ANTIGRAVITY_CALL_KEYS: ReadonlySet<string> = new Set([
@@ -957,40 +1025,83 @@ function compactParamSummary(schema: DynamicRecord): string | undefined {
   return summary ? `${summary}…` : `${first.slice(0, MAX_PARAM_SUMMARY_CHARS - 1)}…`;
 }
 
+function scoreQueryMatches(catalog: typeof BUILTIN_TOOL_CATALOG, index: SearchIndex, query: string) {
+  const terms = new Set(words(query));
+  const termStems = new Set([...terms].map(stem));
+  const wantsChannel = [...terms].some((term) => CHANNEL_WORDS.has(term));
+  return catalog
+    .map((entry, position) => {
+      const exact = query === entry.name || query === entry.tool;
+      const toolWords = words(entry.tool);
+      const matchedWords = toolWords.filter((word) => terms.has(word) || termStems.has(stem(word))).length;
+      const strong = exact || (toolWords.length > 0 && matchedWords === toolWords.length);
+      const fields = index.fields[position];
+      let score = fields ? searchScore(index, fields, terms) : 0;
+      if (score > 0 && toolWords.length > 0 && matchedWords > 0) {
+        score *= 0.6 + 0.4 * (matchedWords / toolWords.length);
+      }
+      if (score > 0 && !wantsChannel && entry.tool.startsWith("channel_")) score *= 0.5;
+      return { entry, index: position, exact, strong, matchedWords, score };
+    })
+    .filter((result) => result.exact || result.score > 0)
+    .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score || a.index - b.index);
+}
+
 export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   if (params.tool === "tool_search") {
     const search = searchTerms(params);
     if (!search) throw new Error(sourceText("error.agent.toolRequestInvalid"));
     const { queries, terms } = search;
+    const limit = search.limit ?? 5;
     const index = searchIndex(catalog);
-    const termStems = new Set([...terms].map(stem));
-    const wantsChannel = [...terms].some((term) => CHANNEL_WORDS.has(term));
-    const matches = catalog
-      .map((entry, position) => {
-        const exact = queries.some((query) => query === entry.name || query === entry.tool);
-        const toolWords = words(entry.tool);
-        const matchedWords = toolWords.filter((word) => terms.has(word) || termStems.has(stem(word))).length;
-        const strong = exact || (toolWords.length > 0 && matchedWords === toolWords.length);
-        const fields = index.fields[position];
-        let score = fields ? searchScore(index, fields, terms) : 0;
-        if (score > 0 && toolWords.length > 0 && matchedWords > 0) {
-          score *= 0.6 + 0.4 * (matchedWords / toolWords.length);
+    const perQuery = queries.map((query) => scoreQueryMatches(catalog, index, query));
+    const exactEntries = new Set(perQuery.flatMap((list) => list.filter((match) => match.exact).map((m) => m.entry)));
+    const found: { entry: (typeof catalog)[number]; strong: boolean; matchedWords: number }[] = [];
+    if (perQuery.length <= 1) {
+      for (const match of (perQuery[0] ?? []).slice(0, limit)) {
+        found.push({ entry: match.entry, strong: match.strong, matchedWords: match.matchedWords });
+      }
+    } else {
+      const seen = new Set<(typeof catalog)[number]>();
+      const cursors = perQuery.map(() => 0);
+      while (found.length < limit) {
+        let progressed = false;
+        for (let queryIndex = 0; queryIndex < perQuery.length && found.length < limit; queryIndex++) {
+          const list = perQuery[queryIndex] ?? [];
+          let cursor = cursors[queryIndex] ?? 0;
+          while (cursor < list.length) {
+            const candidate = list[cursor++];
+            if (!candidate || seen.has(candidate.entry)) continue;
+            seen.add(candidate.entry);
+            found.push({ entry: candidate.entry, strong: candidate.strong, matchedWords: candidate.matchedWords });
+            progressed = true;
+            break;
+          }
+          cursors[queryIndex] = cursor;
         }
-        if (score > 0 && !wantsChannel && entry.tool.startsWith("channel_")) score *= 0.5;
-        return { entry, index: position, exact, strong, matchedWords, score };
-      })
-      .filter((result) => result.exact || result.score > 0)
-      .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score || a.index - b.index);
-    const found = matches
-      .slice(0, search.limit ?? 5)
-      .map(({ entry, strong, matchedWords }) => ({ entry, strong, matchedWords }));
-    const ready = new Set(
-      found
-        .filter((result) => result.strong)
-        .slice(0, READY_SEARCH_RESULTS)
-        .map(({ entry }) => entry),
-    );
+        if (!progressed) break;
+      }
+    }
+    const ready = new Set<(typeof catalog)[number]>();
+    if (perQuery.length > 1) {
+      const maxReady = Math.min(limit, Math.max(READY_SEARCH_RESULTS, perQuery.length));
+      for (const list of perQuery) {
+        if (ready.size >= maxReady) break;
+        const top = list[0];
+        if (top && found.some((item) => item.entry === top.entry)) ready.add(top.entry);
+      }
+      if (ready.size < READY_SEARCH_RESULTS) {
+        for (const item of found) {
+          if (ready.size >= READY_SEARCH_RESULTS) break;
+          if (item.strong) ready.add(item.entry);
+        }
+      }
+    } else {
+      for (const item of found.filter((result) => result.strong).slice(0, READY_SEARCH_RESULTS)) {
+        ready.add(item.entry);
+      }
+    }
     const workflowSearch = [...terms].some((term) => WORKFLOW_WORDS.has(term));
     const canvasSearch = [...terms].some((term) => CANVAS_WORDS.has(term));
     const exactWorkflowReadList =
@@ -1004,7 +1115,7 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     if (workflowSearch) {
       for (const entry of ready) {
         if (simpleWorkflowReadList && WORKFLOW_TOOLS.includes(entry)) continue;
-        if (!matches.some((match) => match.entry === entry && match.exact)) ready.delete(entry);
+        if (!exactEntries.has(entry)) ready.delete(entry);
       }
     }
     if (canvasSearch || (workflowSearch && !simpleWorkflowReadList)) {

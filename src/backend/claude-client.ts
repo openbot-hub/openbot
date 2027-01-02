@@ -672,6 +672,7 @@ interface ThreadRuntime {
   contextRequest: number;
   liveContext: { messageId: string; usedTokens: number } | null;
   compacting: boolean;
+  compactedSinceStart: boolean;
   config: ThreadConfig;
   modelSdkValues: ReadonlyMap<string, string>;
   queryOptions: Options;
@@ -1091,12 +1092,12 @@ function missesAnswerAfterReaction(turn: ActiveTurn): boolean {
 const RELOADED_SKILL_NOTE =
   'OpenBot note, not a message from the user. When the text of this skill starts with "(Reload of", it is a copy saved before the conversation was compacted, and the skill possibly changed since then. In that case, call the Skill tool for this skill one more time now, and follow the answer to that call, not the saved copy. Do not mention this note.';
 
-function currentSkillAfterReload(): HookCallbackMatcher {
+function currentSkillAfterReload(compacted: () => boolean): HookCallbackMatcher {
   return {
     matcher: "Skill",
     hooks: [
       async (input) =>
-        input.hook_event_name === "PostToolUse"
+        input.hook_event_name === "PostToolUse" && compacted()
           ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: RELOADED_SKILL_NOTE } }
           : {},
     ],
@@ -1576,6 +1577,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       matcher: "compact",
       hooks: Array.from({ length: COMPACTION_CONTEXT_HOOKS }, (_, part) => async (input) => {
         if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
+        const runtime = this.#threads.get(threadId);
+        if (runtime) runtime.compactedSinceStart = true;
         if (!waiting.delete(part)) {
           parts = this.#compactionContextParts(threadId, config);
           for (let other = 0; other < COMPACTION_CONTEXT_HOOKS; other += 1) if (other !== part) waiting.add(other);
@@ -1626,7 +1629,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : {
             SessionStart: [this.#contextAfterCompaction(threadId, config), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload(), noteAfterQuietCall(config.channelTools), ...teammateSend],
+            PostToolUse: [
+              currentSkillAfterReload(() => this.#threads.get(threadId)?.compactedSinceStart === true),
+              noteAfterQuietCall(config.channelTools),
+              ...teammateSend,
+            ],
             PostToolBatch: [
               claudePermissionRuleHook({ cwd: config.cwd, configDirectory: this.#configDirectory(), sources }),
             ],
@@ -3593,6 +3600,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       contextRequest: 0,
       liveContext: null,
       compacting: false,
+      compactedSinceStart: resume,
       config,
       modelSdkValues,
       queryOptions,
@@ -5347,6 +5355,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (message.type === "conversation_reset") {
+      runtime.compactedSinceStart = false;
       this.#turnContext.resend(runtime.id);
       const turn = runtime.activeTurn;
       if (turn && message.trigger === "clear" && clearsOwnPrompt(turn, message)) turn.clearedConversation = true;
@@ -5355,6 +5364,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     if (message.type === "system" && message.subtype === "compact_boundary") {
       runtime.compacting = false;
+      runtime.compactedSinceStart = true;
       this.#turnContext.noteCompaction(runtime.id);
       this.emit("notification", {
         method: "openbot/context-compaction",
@@ -6824,39 +6834,45 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
   const inherited = Object.fromEntries(
     Object.entries(environment).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-  const relayed: Record<string, ClaudeMcpServer> = {};
-  for (const [name, server] of Object.entries(servers)) {
-    relayed[name] = server;
-    if (server.type !== "stdio" || (!server.cwd && (!relayPlainStdio || name === COMPUTER_USE_MCP_SERVER_NAME)))
-      continue;
-    const relay = yield* startStdioMcpRelay({
-      command: server.command,
-      args: server.args,
-      env: { ...inherited, ...server.env },
-      cwd: server.cwd ?? defaultCwd,
-      launchProcess,
-      advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
-      claudeFiles: true,
-      onRefreshFailed: () => lostServer(name, ""),
-    }).pipe(
-      Effect.uninterruptible,
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          queryLogger.warn(
-            server.cwd
-              ? "Claude starts an MCP server without its working directory."
-              : "Claude starts an MCP server without its result relay.",
-            { error: error.cause },
-          );
-          return null;
-        }),
-      ),
-    );
-    if (!relay) continue;
-    relays.push({ ...relay, name });
-    relayed[name] = { type: "http", url: relay.url, headers: { Authorization: `Bearer ${relay.token}` } };
-  }
-  return relayed;
+  const entries = yield* Effect.forEach(
+    Object.entries(servers),
+    ([name, server]) =>
+      Effect.gen(function* () {
+        if (server.type !== "stdio" || (!server.cwd && (!relayPlainStdio || name === COMPUTER_USE_MCP_SERVER_NAME)))
+          return [name, server] as const;
+        const relay = yield* startStdioMcpRelay({
+          command: server.command,
+          args: server.args,
+          env: { ...inherited, ...server.env },
+          cwd: server.cwd ?? defaultCwd,
+          launchProcess,
+          advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
+          claudeFiles: true,
+          onRefreshFailed: () => lostServer(name, ""),
+        }).pipe(
+          Effect.tap((started) => Effect.sync(() => relays.push({ ...started, name }))),
+          Effect.uninterruptible,
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              queryLogger.warn(
+                server.cwd
+                  ? "Claude starts an MCP server without its working directory."
+                  : "Claude starts an MCP server without its result relay.",
+                { error: error.cause },
+              );
+              return null;
+            }),
+          ),
+        );
+        if (!relay) return [name, server] as const;
+        return [
+          name,
+          { type: "http" as const, url: relay.url, headers: { Authorization: `Bearer ${relay.token}` } },
+        ] as const;
+      }),
+    { concurrency: "unbounded" },
+  );
+  return Object.fromEntries(entries);
 });
 
 const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(function* (
@@ -6866,42 +6882,51 @@ const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(funct
   relays: ClaudeMcpRelay[],
   remembers: (name: string, url: string, headers: Record<string, string>) => McpHttpRelayOptions["remembers"],
 ) {
-  const filtered = { ...servers };
   const filterByServer = new Map(filters.map((filter) => [filter.server, filter.accepts]));
-  for (const [name, server] of Object.entries(servers)) {
-    if (server.type !== "http") continue;
-    const accepts = filterByServer.get(name);
-    const ownsPageTool = boundedHttpServers.has(name);
-    const remembered = remembers(name, server.url, server.headers);
-    if (!accepts && !ownsPageTool && !remembered) continue;
-    const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
-    const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts, {
-      ownsPageTool,
-      claudeFiles: true,
-      remembers: remembered,
-    }).pipe(
-      Effect.uninterruptible,
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          queryLogger.warn(
-            accepts
-              ? "Claude gets an MCP server with tools that it refuses."
-              : "Claude gets an MCP server without its result relay.",
-            { error: error.cause },
-          );
-          return null;
-        }),
-      ),
-    );
-    if (!relay) continue;
-    relays.push({ name, close: () => relay.close, connected: relay.connected });
-    filtered[name] = {
-      type: "http",
-      url: relay.server.url,
-      headers: Object.fromEntries(relay.server.headers.map((header) => [header.name, header.value])),
-    };
-  }
-  return filtered;
+  const entries = yield* Effect.forEach(
+    Object.entries(servers),
+    ([name, server]) =>
+      Effect.gen(function* () {
+        if (server.type !== "http") return [name, server] as const;
+        const accepts = filterByServer.get(name);
+        const ownsPageTool = boundedHttpServers.has(name);
+        const remembered = remembers(name, server.url, server.headers);
+        if (!accepts && !ownsPageTool && !remembered) return [name, server] as const;
+        const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
+        const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts, {
+          ownsPageTool,
+          claudeFiles: true,
+          remembers: remembered,
+        }).pipe(
+          Effect.tap((started) =>
+            Effect.sync(() => relays.push({ name, close: () => started.close, connected: started.connected })),
+          ),
+          Effect.uninterruptible,
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              queryLogger.warn(
+                accepts
+                  ? "Claude gets an MCP server with tools that it refuses."
+                  : "Claude gets an MCP server without its result relay.",
+                { error: error.cause },
+              );
+              return null;
+            }),
+          ),
+        );
+        if (!relay) return [name, server] as const;
+        return [
+          name,
+          {
+            type: "http" as const,
+            url: relay.server.url,
+            headers: Object.fromEntries(relay.server.headers.map((header) => [header.name, header.value])),
+          },
+        ] as const;
+      }),
+    { concurrency: "unbounded" },
+  );
+  return Object.fromEntries(entries);
 });
 
 type ClaudeMcpRelay = Pick<StdioMcpRelay, "close" | "connected"> & { name: string };
