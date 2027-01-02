@@ -19,6 +19,7 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  LOCAL_SERVER_ID,
   localVoiceModelBytes,
   type QueueDelivery,
   type QueueSnapshot,
@@ -98,6 +99,7 @@ import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import type { KeptVoiceRecording } from "./stores/voice-store";
+import { useThreadSuggestion } from "./thread-suggestion";
 import { VoiceLanguageChoice } from "./VoiceLanguageChoice";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
@@ -296,11 +298,17 @@ export function ConversationComposer() {
     const fix = controller.feedbackFixes()[composerDraftKey(target)];
     return fix && currentDraft().text.trim() ? { target, fix } : undefined;
   };
+  const channelSuggestion = useThreadSuggestion({
+    serverId: () => props.server?.id ?? LOCAL_SERVER_ID,
+    threadIds: () => channel?.memberThreadIds() ?? [],
+    messages: () => props.messages,
+  });
   const promptSuggestion = () => {
     const key = currentChatConversationKey();
     if (
       !key ||
-      channel ||
+      channel?.readOnly() ||
+      (channel && channel.workingTurns().length > 0) ||
       props.activeTurnId ||
       !agentReady() ||
       replyTarget() ||
@@ -309,9 +317,12 @@ export function ConversationComposer() {
       voicePhase() !== "idle"
     )
       return null;
-    return suggestionForLatestTurn(controller.promptSuggestions[key], props.messages);
+    return channel
+      ? channelSuggestion.text()
+      : suggestionForLatestTurn(controller.promptSuggestions[key], props.messages);
   };
   const dismissPromptSuggestion = () => {
+    if (channel) channelSuggestion.dismiss();
     const key = currentChatConversationKey();
     if (key) controller.clearPromptSuggestion(key);
   };

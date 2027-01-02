@@ -835,6 +835,7 @@ export interface TurnHooks {
   ): Effect.Effect<void>;
   channelFollowUpStopped(turnId: string, messageIds: readonly string[]): void;
   channelWaitsForMember(deliveryId: string): boolean;
+  channelSettlesForPerson(deliveryId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
     deliveryId: string,
@@ -8130,10 +8131,18 @@ export class TurnLifecycle {
         !transientRoutine &&
         deliveries.length > 0 &&
         !this.#hooks.inMessagingLane(agentId, publicThreadId);
-      const directChat =
-        mainChat &&
+      const answersPerson =
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
         deliveries.some(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id));
+      const directChat = mainChat && answersPerson;
+      const sideChat =
+        outcome === "completed" &&
+        answersPerson &&
+        !quiet &&
+        !continuation &&
+        !routineRun &&
+        (laneTaskId !== null ||
+          (channelTurn && deliveries.every(({ delivery }) => this.#hooks.channelSettlesForPerson(delivery.id))));
       if (mainChat && deliveries.every(({ delivery }) => delivery.sender.kind === "agent")) {
         const ids = new Set(deliveries.map(({ delivery }) => delivery.id));
         this.#hooks.followUpResults(agentId, [
@@ -8162,13 +8171,13 @@ export class TurnLifecycle {
         );
       }
       const skipSuggestion =
-        this.#mailbox.laneQueuedIds(agentId, null).length > 0 ||
+        this.#mailbox.laneQueuedIds(agentId, this.#laneForThread(agentId, threadId)).length > 0 ||
         snapshot.messages.some(
           (message) => message.questionPrompt?.resolution === null || message.uiBlock?.state.status === "pending",
         ) ||
         (isTrivialPromptForSuggestion(deliveries) && !(latestAssistant?.text.includes("?") ?? false));
       if (
-        directChat &&
+        (directChat || sideChat) &&
         !skipSuggestion &&
         this.#promptSuggestions.offer(threadId, {
           agentId,

@@ -515,6 +515,7 @@ interface SideThreads {
 interface SideThreadChannel {
   name: string;
   rows: AgentMessage[];
+  threadIds: ReadonlySet<string>;
   ownMessage: (message: AgentMessage) => boolean;
 }
 

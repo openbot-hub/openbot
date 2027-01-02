@@ -113,6 +113,7 @@ import type {
   SidePanelPane,
   SideThread,
 } from "./conversation-types";
+import { threadSuggestionKey } from "./prompt-suggestions";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -1981,6 +1982,8 @@ export function createConversationViewScope(props: ConversationProps) {
     clearConversationError,
     clearSubmittedDraft: (target, submitted) => {
       controller.clearPromptSuggestion(composerDraftKey(target));
+      for (const threadId of channel?.memberThreadIds() ?? [])
+        controller.clearPromptSuggestion(threadSuggestionKey(target.serverId, threadId));
       clearSubmittedDraft(target, submitted);
     },
     setConversationError,

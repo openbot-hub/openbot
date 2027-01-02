@@ -47,6 +47,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
+import { useThreadSuggestion } from "./thread-suggestion";
 import { linesUntilTrace, type TurnStepLines } from "./turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
@@ -168,6 +169,14 @@ export function ConversationThread() {
     { equals: sameList },
   );
   const messages = createProjectedAgentMessages(visibleMessages, () => props.agent?.id);
+  const threadSuggestion = useThreadSuggestion({
+    serverId: () => props.server?.id ?? LOCAL_SERVER_ID,
+    threadIds: () => {
+      const open = props.threads?.open;
+      return open ? [open.threadId] : [];
+    },
+    messages,
+  });
   const answeredPrompt = createAnsweredPrompt({
     prompt: () => props.prompt,
     messages,
@@ -472,6 +481,8 @@ export function ConversationThread() {
             threads={taggableThreads()}
             onOpenTag={openTaggedReference}
             draft={draft()?.text ?? ""}
+            suggestion={questionShown() ? null : threadSuggestion.text()}
+            onDismissSuggestion={threadSuggestion.dismiss}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(threadComposer.openDraftKey())}

@@ -3146,6 +3146,16 @@ export class ChannelService {
     return task?.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id)) === true;
   }
 
+  settlesForPerson(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    if (!task || assignment.pendingRevision !== null || !this.#answersPerson(task) || this.waitsForMember(deliveryId))
+      return false;
+    return this.store
+      .tasks(task.channelId)
+      .every((other) => other.id === task.id || (other.state !== "queued" && other.state !== "running"));
+  }
+
   readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
     this: ChannelService,
     deliveryId: string,

@@ -311,6 +311,8 @@ export interface AgentThreadViewProps {
   downloads?: AttachmentDownloads | undefined;
   onDraftChange: (text: string) => void;
   draftSaved?: boolean | undefined;
+  suggestion?: string | null | undefined;
+  onDismissSuggestion?: (() => void) | undefined;
   onPasteFiles?:
     | ((
         files: File[],
@@ -851,6 +853,17 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const key = voicePlaceholder(voicePhase(), props.voice?.livePreview);
     return key ? t(key) : undefined;
   };
+  const suggestion = () =>
+    !canSend() ||
+    !props.task ||
+    props.task.activeTurnId ||
+    props.replyTo ||
+    props.approval ||
+    props.waitsForAnswer ||
+    editingQueued() ||
+    voicePhase() !== "idle"
+      ? null
+      : props.suggestion;
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -861,6 +874,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (draftEmpty() || sending() || voiceBusy() || props.uploadFailed) return;
     setSending(true);
     if (voiceDownloading()) props.voice?.onCancel();
+    props.onDismissSuggestion?.();
     try {
       await props.onSend(text);
     } finally {
@@ -1822,6 +1836,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               value={props.draft}
               draftSaved={props.draftSaved}
               placeholder={voiceStatusText() ?? (props.replyTo ? t("composer.placeholder.reply") : placeholder())}
+              suggestion={suggestion()}
+              onDismissSuggestion={props.onDismissSuggestion}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}
               quoteRequest={quoteRequest()}

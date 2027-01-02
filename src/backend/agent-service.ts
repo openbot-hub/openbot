@@ -4009,6 +4009,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
         channelFollowUpStopped: (turnId, messageIds) => this.channels.followUpStopped(turnId, messageIds),
         channelWaitsForMember: (deliveryId) => this.channels.waitsForMember(deliveryId),
+        channelSettlesForPerson: (deliveryId) => this.channels.settlesForPerson(deliveryId),
         channelResultPosted: (deliveryId) => {
           const assignment = this.channels.store.assignmentForDelivery(deliveryId);
           return (

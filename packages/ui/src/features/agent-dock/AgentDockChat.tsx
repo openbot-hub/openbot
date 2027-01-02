@@ -75,6 +75,7 @@ export interface AgentDockChatModel {
   takeover?: AgentDockTakeover | null | undefined;
   usageLimit?: AgentDockUsageLimit | null | undefined;
   loadFailed?: boolean | undefined;
+  suggestion?: string | null | undefined;
 }
 
 export interface AgentDockChatAnswers {
@@ -737,6 +738,7 @@ export function AgentDockChat(props: {
         agents={props.agents}
         draft={props.draft}
         placeholder={composerPlaceholder()}
+        suggestion={props.chat.working || props.chat.wait || answering() ? null : props.chat.suggestion}
         focusRequest={props.focusRequest}
         attachments={props.attachments}
         sending={props.sending}
