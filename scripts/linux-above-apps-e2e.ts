@@ -267,6 +267,7 @@ export interface Desktop {
   move: (x: number, y: number) => void;
   button: (pressed: boolean) => void;
   click: () => void;
+  rightClick: () => void;
   type: (text: string) => Promise<void>;
   key: (name: "Return" | "Escape") => void;
   workspace: (index: number) => void;
@@ -279,6 +280,7 @@ function x11Desktop(session: Session): Desktop {
       run(session, "xdotool", ["mousemove", String(Math.round(x * SCALE)), String(Math.round(y * SCALE))]),
     button: (pressed) => run(session, "xdotool", [pressed ? "mousedown" : "mouseup", "1"]),
     click: () => run(session, "xdotool", ["click", "1"]),
+    rightClick: () => run(session, "xdotool", ["click", "3"]),
     type: async (text) => void run(session, "xdotool", ["type", "--delay", "40", text]),
     key: (name) => run(session, "xdotool", ["key", name]),
     workspace: (index) => run(session, "wmctrl", ["-s", String(index)]),
@@ -293,8 +295,8 @@ function gnomeDesktop(session: Session): Desktop {
     "global.e2eKeyboard ??= seat.create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);" +
     "const now = imports.gi.GLib.get_monotonic_time();";
   const input = (body: string) => shell(session, `(() => { ${devices} ${body}; return 'ok'; })()`);
-  const button = (pressed: boolean) =>
-    input(`global.e2ePointer.notify_button(now, C.BUTTON_PRIMARY, C.ButtonState.${pressed ? "PRESSED" : "RELEASED"})`);
+  const button = (pressed: boolean, name = "PRIMARY") =>
+    input(`global.e2ePointer.notify_button(now, C.BUTTON_${name}, C.ButtonState.${pressed ? "PRESSED" : "RELEASED"})`);
   input("");
   const pointerAt = (x: number, y: number) =>
     shell(
@@ -319,6 +321,10 @@ function gnomeDesktop(session: Session): Desktop {
     click: () => {
       button(true);
       button(false);
+    },
+    rightClick: () => {
+      button(true, "SECONDARY");
+      button(false, "SECONDARY");
     },
     type: async (text) => {
       for (const character of text) {

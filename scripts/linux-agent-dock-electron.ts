@@ -1,7 +1,7 @@
 import type { AgentDockAgent, AgentDockInputRect, AgentDockPresentation } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { Effect, Schema } from "effect";
-import { type BrowserWindow, screen } from "electron";
+import { type BrowserWindow, Menu, screen } from "electron";
 import { AgentDockWindowController } from "../src/main/agent-dock-window";
 import { agentDockIpcHandlers } from "../src/main/ipc/agent-dock-handlers";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
@@ -88,9 +88,22 @@ const PRESENTATION: AgentDockPresentation = {
 };
 
 const sent: string[] = [];
+let openMenu: string[] | null = null;
 const regions: { at: number; rects: AgentDockInputRect[] }[] = [];
 
 let controller: AgentDockWindowController;
+
+const buildMenu = Menu.buildFromTemplate.bind(Menu);
+Menu.buildFromTemplate = (template) => {
+  const menu = buildMenu(template);
+  menu.on("menu-will-show", () => {
+    openMenu = menu.items.map((item) => item.label);
+  });
+  menu.on("menu-will-close", () => {
+    openMenu = null;
+  });
+  return menu;
+};
 
 const dockWindow = (): BrowserWindow | undefined => aboveAppsWindows()[0];
 
@@ -138,6 +151,7 @@ async function run(command: Command): Promise<void> {
         regions,
         rendererErrors,
         unhandled: [...unhandled],
+        openMenu,
         x11: usesX11Windows(),
         aboveAppsWindows: aboveAppsWindows().length,
       });
