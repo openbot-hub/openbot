@@ -147,6 +147,14 @@ const NEWEST_STORED_TIME_SQL = `SELECT MAX(created_at) AS created_at FROM projec
     WHERE thread_id = $thread AND group_start IS NOT NULL ORDER BY group_start DESC LIMIT 1
   )`;
 
+const CLOCK_CORRECTION_MS = 60_000;
+const EARLIEST_CORRECT_CLOCK_MS = Date.UTC(2027, 0, 1);
+
+function withOrderTime(message: ConversationMessage, createdAt: string, sentAt: string | undefined) {
+  const { sentAt: _sentAt, ...rest } = message;
+  return { ...rest, createdAt, ...(sentAt === undefined ? {} : { sentAt }) };
+}
+
 export function keepNewMessagesAfterStored(
   db: DatabaseSync,
   threadId: string,
@@ -157,7 +165,8 @@ export function keepNewMessagesAfterStored(
   if (!(floor > Date.now())) return false;
   const storedTime = cachedStatement(
     db,
-    "SELECT created_at FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+    `SELECT created_at, json_extract(message_json, '$.sentAt') AS sent_at
+     FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?`,
   );
   let changed = false;
   const unstored: Array<{ index: number; message: ConversationMessage; createdAt: number }> = [];
@@ -168,7 +177,7 @@ export function keepNewMessagesAfterStored(
     if (stored) {
       const storedAt = requiredStringColumn(stored, "created_at");
       if (Date.parse(storedAt) > Date.parse(message.createdAt)) {
-        messages[index] = { ...message, createdAt: storedAt };
+        messages[index] = withOrderTime(message, storedAt, optionalStringColumn(stored, "sent_at") ?? undefined);
         changed = true;
       }
       continue;
@@ -177,13 +186,16 @@ export function keepNewMessagesAfterStored(
     if (Number.isFinite(createdAt)) unstored.push({ index, message, createdAt });
   }
   unstored.sort((left, right) => left.createdAt - right.createdAt);
+  const clockIsBehind = Date.now() < EARLIEST_CORRECT_CLOCK_MS;
   for (const { index, message, createdAt } of unstored) {
     if (createdAt > floor) {
       floor = createdAt;
       continue;
     }
     floor += 1;
-    messages[index] = { ...message, createdAt: new Date(floor).toISOString() };
+    const corrected = !clockIsBehind && floor - createdAt >= CLOCK_CORRECTION_MS;
+    const sentAt = message.sentAt ?? (corrected ? message.createdAt : undefined);
+    messages[index] = withOrderTime(message, new Date(floor).toISOString(), sentAt);
     changed = true;
   }
   return changed;

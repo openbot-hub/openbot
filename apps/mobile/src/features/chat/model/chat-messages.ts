@@ -128,7 +128,7 @@ interface RoutineQuietAnswer {
 }
 
 export type ChatMessage =
-  | { id: string; kind: "meet"; call: MeetTranscript<ConversationMessage>; createdAt: string }
+  | { id: string; kind: "meet"; call: MeetTranscript<ConversationMessage>; createdAt: string; sentAt?: string }
   | {
       id: string;
       kind: "channel-routing";
@@ -207,6 +207,7 @@ export type ChatMessage =
       routineId?: string;
       prompt: ConversationQuestionPrompt;
       createdAt?: string;
+      sentAt?: string;
       uiBlock?: ConversationUiBlock | undefined;
     }
   | {
@@ -233,6 +234,7 @@ export type ChatMessage =
       failureRetry?: TurnRetryOffer;
       failureOnReply?: true;
       createdAt?: string;
+      sentAt?: string;
       reactions?: readonly ConversationReaction[] | undefined;
       progress?: true;
     }
@@ -258,7 +260,7 @@ export type ChatMessage =
       id: string;
       kind: "thinking";
       turnId: string | undefined;
-      steps: { id: string; text: string; progress?: true; createdAt?: string }[];
+      steps: { id: string; text: string; progress?: true; createdAt?: string; sentAt?: string }[];
     };
 
 export type ChatBubbleMessage = Extract<ChatMessage, { kind: "message" }>;
@@ -516,6 +518,7 @@ function progressBubble(id: string, message: ConversationMessage): Extract<ChatM
     streaming: false,
     status: message.status,
     createdAt: message.createdAt,
+    ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
     progress: true,
   };
 }
@@ -668,6 +671,7 @@ function projectQuestion(
     prompt,
     uiBlock: message.uiBlock,
     createdAt: message.createdAt,
+    ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
   };
   projectedQuestions.set(message, { routineId, row });
   return row;
@@ -687,7 +691,7 @@ function projectRoutineMarker(
   const answers = marker.runId ? quietAnswers.get(marker.runId) : undefined;
   const card =
     marker.runId && message.id === routineCardMessageId(marker.runId)
-      ? { runId: marker.runId, createdAt: message.createdAt }
+      ? { runId: marker.runId, createdAt: message.sentAt ?? message.createdAt }
       : undefined;
   const project = (): ChatMessage => ({
     id: card ? message.id : `routine:${message.id}`,
@@ -1016,7 +1020,13 @@ export function projectChatMessages(
       if (next) {
         if (next !== meeting) {
           meeting = next;
-          result.push({ id: next.id ?? message.id, kind: "meet", call: next, createdAt: message.createdAt });
+          result.push({
+            id: next.id ?? message.id,
+            kind: "meet",
+            call: next,
+            createdAt: message.createdAt,
+            ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
+          });
         }
         continue;
       }
@@ -1172,6 +1182,7 @@ export function projectChatMessages(
         id: message.id,
         text: cleanedStepText(message),
         createdAt: message.createdAt,
+        ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
         ...(update ? { progress: true as const } : {}),
       });
       if (update) result.push(projectedMarker(projectedUpdates, message, () => progressBubble(message.id, message)));
@@ -1239,6 +1250,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
       videoGeneration: message.videoGeneration,
       replyToMessageId: message.replyToMessageId,
       createdAt: message.createdAt,
+      ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
       reactions: messageReactions(message),
     };
   projectedBubbles.set(message, { readerKey: reader.key, replaced, bubble });
@@ -1261,6 +1273,7 @@ function sameThinking(before: ThinkingRow, after: ThinkingRow): boolean {
         step.id === next.id &&
         step.text === next.text &&
         step.createdAt === next.createdAt &&
+        step.sentAt === next.sentAt &&
         step.progress === next.progress
       );
     })
@@ -1352,7 +1365,8 @@ function withStreamedStep(rows: readonly ChatMessage[], note: ConversationMessag
   const stepIndex = row.steps.findLastIndex((step) => step.id === note.id);
   if (stepIndex < 0) return null;
   const steps = row.steps.slice();
-  steps[stepIndex] = { id: note.id, text: cleanedStepText(note), createdAt: note.createdAt };
+  const sentAt = note.sentAt === undefined ? {} : { sentAt: note.sentAt };
+  steps[stepIndex] = { id: note.id, text: cleanedStepText(note), createdAt: note.createdAt, ...sentAt };
   const thinking: ThinkingRow = { ...row, steps };
   knownThinkingRows.set(rowId, thinking);
   const result = rows.slice();
@@ -1560,6 +1574,7 @@ export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | 
             streaming: false,
             status: "completed",
             ...(step.createdAt ? { createdAt: step.createdAt } : {}),
+            ...(step.sentAt ? { sentAt: step.sentAt } : {}),
             progress: true,
           },
         ],

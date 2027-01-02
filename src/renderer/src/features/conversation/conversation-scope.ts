@@ -15,6 +15,7 @@ import {
   type ConversationMessageSender,
   customProviderOfModel,
   isCustomProviderHarness,
+  LOCAL_SERVER_ID,
   type McpSignInRelayPage,
   type RetryTurnInput,
   relayableSignInLink,
@@ -92,6 +93,7 @@ import { createAnsweredPrompt } from "./answered-prompt";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
+import { createChatRunner, mayChooseRunner } from "./chat-runner";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { useConversationController } from "./conversation-controller-context";
@@ -263,10 +265,24 @@ export function createConversationViewScope(props: ConversationProps) {
   const channel = untrack(() => props.channel);
   const agentReady = () => props.agentStatus.phase === "ready";
   const sideThreadOpen = () => props.threads?.open !== undefined;
+  const { view: chatRunner, runsAtHome } = createChatRunner(() => {
+    const { runners } = conversationRuntime(props);
+    const { agent, server } = props;
+    const openId = props.threads?.open?.id;
+    if (channel || !runners || !agent || !mayChooseRunner(server)) return undefined;
+    return {
+      calls: runners,
+      serverId: server?.id ?? LOCAL_SERVER_ID,
+      agentId: agent.id,
+      taskId: openId === undefined || openId === DRAFT_THREAD_ID ? null : openId,
+    };
+  });
   const providerUpdateRequired = () =>
-    props.agentStatus.providers?.find(
-      (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
-    );
+    runsAtHome()
+      ? props.agentStatus.providers?.find(
+          (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
+        )
+      : undefined;
   const {
     drafts: agentDrafts,
     setDrafts: setAgentDrafts,
@@ -1917,6 +1933,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setPastePreviews,
     attachmentImports,
     agentReady: () => agentReady() && !providerUpdateRequired(),
+    providerUpdateRequired: () => providerUpdateRequired() !== undefined,
     canSend: () => (agentReady() || sendsLater()) && !providerUpdateRequired(),
     sendsLater,
     drafts,
@@ -4427,6 +4444,8 @@ export function createConversationViewScope(props: ConversationProps) {
     voicePhase,
     voiceThreadKey,
     voiceModelProgress,
+    chatRunner,
+    runsAtHome,
   };
 }
 

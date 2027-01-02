@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { arch, release as osRelease, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -110,6 +110,8 @@ export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function
             Effect.uninterruptible,
           );
           yield* archiveCall(() => copyFile(attachment.sourcePath, target)).pipe(Effect.uninterruptible);
+          if (process.platform !== "win32")
+            yield* archiveCall(() => chmod(target, 0o600)).pipe(Effect.ignore, Effect.uninterruptible);
         }
         if (process.platform === "win32") {
           yield* archiveCall(() =>

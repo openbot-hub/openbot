@@ -198,6 +198,23 @@ class Chat {
     await this.finish(id);
   }
 
+  shownTimes(): Map<string, string>[] {
+    this.read();
+    const stored = this.host.database.readLatestConversation(this.agentId, this.threadId).messages;
+    const live = this.host.conversation.ensureSnapshot(this.agentId, this.threadId).messages;
+    return [stored, live].map(
+      (messages) => new Map(messages.map((message) => [message.text, message.sentAt ?? message.createdAt])),
+    );
+  }
+
+  expectShownNear(names: readonly string[], time: number, when: string): void {
+    for (const shown of this.shownTimes())
+      for (const text of turns(...names)) {
+        const at = Date.parse(shown.get(text) ?? "");
+        assert.ok(Math.abs(at - time) < 60_000, `${text} shows ${shown.get(text)} ${when}`);
+      }
+  }
+
   read(): { stored: string[]; live: string[]; times: Map<string, string> } {
     const agent = this.host.store.list().find((candidate) => candidate.id === this.agentId);
     assert.ok(agent);
@@ -399,6 +416,68 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     joinedTurnContinues(chat, (id, turnId) => chat.pauseForPlan(id, turnId)),
   "a joined message keeps its place when its turn continues after an app restart": (chat) =>
     joinedTurnContinues(chat, (id) => chat.pauseForRestart(id)),
+  "new messages show the correct time after a clock that was years ahead": async (chat) => {
+    await chat.turn("before");
+    const wrong = NativeDate.UTC(2043, 0, 1, 16, 29);
+    clockOffsetMs = wrong - NativeDate.now();
+    await chat.turn("wrong clock");
+    clockOffsetMs = 0;
+    const corrected = Date.now();
+    await chat.turn("corrected");
+    clockOffsetMs = 7 * HOUR_MS;
+    const later = Date.now();
+    await chat.turn("later");
+    const check = (when: string) => {
+      chat.expectOrder(turns("before", "wrong clock", "corrected", "later"), when);
+      chat.expectShownNear(["wrong clock"], wrong, when);
+      chat.expectShownNear(["before", "corrected"], corrected, when);
+      chat.expectShownNear(["later"], later, when);
+    };
+    check("before the restart");
+    await chat.restart();
+    check("after the restart");
+    chat.replayEvents();
+    await chat.restart();
+    check("after a replay of the events");
+  },
+  "a message that waited after the correction shows the time when it started": async (chat) => {
+    clockOffsetMs = NativeDate.UTC(2043, 0, 1) - NativeDate.now();
+    await chat.turn("wrong clock");
+    clockOffsetMs = 0;
+    const running = await chat.send("running prompt");
+    await chat.start(running, "turn-running");
+    const waiting = await chat.send("waiting prompt");
+    await chat.say("turn-running", "running answer");
+    await chat.finish(running);
+    clockOffsetMs = 2 * HOUR_MS;
+    const started = Date.now();
+    await chat.start(waiting, "turn-waiting");
+    await chat.say("turn-waiting", "waiting answer");
+    await chat.finish(waiting);
+    chat.expectShownNear(["waiting"], started, "after the start");
+    await chat.restart();
+    chat.expectShownNear(["waiting"], started, "after the restart");
+  },
+  "new messages show the correct time when the first start had a clock that was years ahead": async () => {
+    clockOffsetMs = NativeDate.UTC(2043, 0, 1) - NativeDate.now();
+    const installed = await Chat.open();
+    try {
+      await installed.turn("wrong clock");
+      clockOffsetMs = 0;
+      await installed.turn("corrected");
+      installed.expectShownNear(["corrected"], Date.now(), "after the correction");
+    } finally {
+      await installed.close();
+    }
+  },
+  "a clock that is years behind does not change the shown times": async (chat) => {
+    const now = Date.now();
+    await chat.turn("before");
+    clockOffsetMs = NativeDate.UTC(2020, 0, 1) - NativeDate.now();
+    await chat.turn("clock behind");
+    chat.expectOrder(turns("before", "clock behind"), "while the clock is behind");
+    chat.expectShownNear(["before", "clock behind"], now, "while the clock is behind");
+  },
   "normal clock keeps the real times": async (chat) => {
     const startedAt = new Date().toISOString();
     await chat.turn("first");
@@ -407,6 +486,7 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     chat.expectOrder(turns("first", "second"), "after the restart");
     const now = new Date().toISOString();
     for (const [text, time] of chat.read().times) assert.ok(time >= startedAt && time <= now, `${text} keeps its time`);
+    for (const message of chat.shownTimes()) for (const time of message.values()) assert.ok(time <= now);
   },
 };
 

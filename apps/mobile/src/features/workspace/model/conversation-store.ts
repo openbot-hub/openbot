@@ -886,6 +886,7 @@ function streamDeltas(current: MobileConversation, indices: Map<string, number>,
         source: "assistant",
         text,
         createdAt: event.createdAt,
+        ...(event.sentAt === undefined ? {} : { sentAt: event.sentAt }),
         status: "streaming",
         ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
       });

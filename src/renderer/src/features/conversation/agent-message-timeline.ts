@@ -2,6 +2,7 @@ import { ROUTINE_QUIET_ANSWER_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { appendMeetMessage, isMeetSpeech, markMeetWindowEnd } from "@openbot/team-client/meet-transcript";
 import type { AgentMessage, AgentMessageMarkerModel, MeetTranscriptModel } from "@openbot/ui/data";
 import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
+import { rowShownAt } from "@openbot/ui/features/conversation/chat-grouping";
 
 interface AgentMessageRow {
   message: AgentMessage;
@@ -87,7 +88,8 @@ function groupableMarker(message: AgentMessage): AgentMessageMarkerModel | null 
 }
 
 export function startsDay(previous: AgentMessage, current: AgentMessage): boolean {
-  return current.createdAt !== undefined && dayMarkerLabel(previous.createdAt, current.createdAt) !== null;
+  const currentAt = rowShownAt(current);
+  return currentAt !== undefined && dayMarkerLabel(rowShownAt(previous), currentAt) !== null;
 }
 
 export function groupMeetTranscripts(messages: readonly AgentMessage[], discontinuous = false): AgentMessage[] {

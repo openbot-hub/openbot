@@ -13,7 +13,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Schema } from "effect";
 import { type AgentClient, fixedContextCompaction, LOCAL_MODEL_COMPACTION_TIMEOUT_MS } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import type { StoredContextUsage } from "../database/thread-context-usage";
+import type { LongChatNoteState, StoredContextUsage } from "../database/thread-context-usage";
 import { causeHelpers } from "../effect-boundary";
 import { decodeRecordResponse, getRecord } from "../protocol";
 import { CompactionCancelledError } from "../provider-client-effects";
@@ -52,6 +52,7 @@ interface ThreadContextBudget {
 const logger = createOpenBotLogger("context-compaction");
 
 export const CONTEXT_COMPACTION_THRESHOLD = 0.8;
+const LONG_CHAT_SHARE = 0.5;
 const INEFFECTIVE_COMPACTION_SHARE = CONTEXT_COMPACTION_THRESHOLD - 0.1;
 const INEFFECTIVE_COMPACTION_LIMIT = 2;
 const FAILED_COMPACTION_LIMIT = 2;
@@ -233,6 +234,7 @@ export class ContextCompaction {
   readonly #compacted: (threadId: string) => void;
   readonly #reported: (threadId: string, report: ContextCompactionReport) => void;
   readonly #saveUsage: ContextCompactionOptions["saveUsage"];
+  readonly #longChatNotes = new Map<string, { state: LongChatNoteState; turnId: string | null }>();
   readonly #triggers = new Map<string, { trigger: ContextCompactionTrigger; startedAt: number | null }>();
   readonly #pendingReports = new Map<string, ContextCompactionReport>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
@@ -291,8 +293,12 @@ export class ContextCompaction {
 
   restoreUsage(): void {
     try {
-      for (const [threadId, { usage, providerLimit }] of this.#store.database.activeThreadContextUsage()) {
-        this.#display.set(threadId, { usage, compaction: null });
+      for (const [
+        threadId,
+        { usage, providerLimit, longChatNote },
+      ] of this.#store.database.activeThreadContextUsage()) {
+        if (usage) this.#display.set(threadId, { usage, compaction: null });
+        if (longChatNote) this.#longChatNotes.set(threadId, { state: longChatNote, turnId: null });
         if (providerLimit !== null) this.#providerLimits.set(threadId, providerLimit);
       }
     } catch (error) {
@@ -303,9 +309,15 @@ export class ContextCompaction {
   #saveChangedUsage(): void {
     for (const threadId of this.#unsavedUsage) {
       const outdated = this.#usageBeforeCompaction.has(threadId) || this.#unknownAfterCompaction.has(threadId);
-      const usage = outdated ? null : this.#display.get(threadId)?.usage;
+      const usage = outdated ? null : (this.#display.get(threadId)?.usage ?? null);
+      const longChatNote = this.#longChatNotes.get(threadId)?.state;
       try {
-        this.#saveUsage(threadId, usage ? { usage, providerLimit: this.#providerLimits.get(threadId) ?? null } : null);
+        this.#saveUsage(
+          threadId,
+          usage || longChatNote
+            ? { usage, providerLimit: this.#providerLimits.get(threadId) ?? null, longChatNote }
+            : null,
+        );
         this.#unsavedUsage.delete(threadId);
       } catch (error) {
         logger.warn("OpenBot could not save a context size.", toLogValue(error));
@@ -525,6 +537,7 @@ export class ContextCompaction {
       this.#unsavedUsage.add(threadId);
     }
     if (status === "completed") {
+      if (tokenComparison !== "unchanged") this.#longChatNotes.set(threadId, { state: "due", turnId: null });
       const shrunk = before !== undefined && display.usage !== null && display.usage.usedTokens < before;
       if (!shrunk && tokenComparison !== "unchanged") this.#usageBeforeCompaction.add(threadId);
       this.#unsavedUsage.add(threadId);
@@ -535,6 +548,26 @@ export class ContextCompaction {
       this.#background.compacted(threadId);
       this.#compacted(threadId);
     }
+  }
+
+  longChatNoteDue(agent: AgentSummary, threadId: string): boolean {
+    const note = this.#longChatNotes.get(threadId);
+    if (note) return note.state === "due";
+    const known = this.#knownSize(agent.id, threadId);
+    if (!known) return false;
+    const compactAt = this.autoCompactAt(threadId, agent.provider, known.contextWindow, agent.id);
+    return known.usedTokens >= known.contextWindow * compactAt * LONG_CHAT_SHARE;
+  }
+
+  longChatNoteSent(threadId: string, turnId: string): void {
+    this.#longChatNotes.set(threadId, { state: "sent", turnId });
+    this.#usageChanged(threadId);
+  }
+
+  longChatNoteLost(threadId: string, turnId: string): void {
+    if (this.#longChatNotes.get(threadId)?.turnId !== turnId) return;
+    this.#longChatNotes.set(threadId, { state: "due", turnId: null });
+    this.#usageChanged(threadId);
   }
 
   contextUsage(threadId: string): ContextUsageAtTurnEnd | null {
@@ -1215,6 +1248,7 @@ export class ContextCompaction {
 
   forgetThread(threadId: string): void {
     this.#budgets.delete(threadId);
+    this.#longChatNotes.delete(threadId);
     const displayed = this.#display.delete(threadId);
     this.#usageBeforeCompaction.delete(threadId);
     this.#durations.delete(threadId);
@@ -1291,6 +1325,7 @@ export class ContextCompaction {
     this.#refusals.clear();
     this.#budgets.clear();
     this.#display.clear();
+    this.#longChatNotes.clear();
     this.#unsavedUsage.clear();
     this.#usageBeforeCompaction.clear();
     this.#durations.clear();
@@ -1408,13 +1443,16 @@ export class ContextCompaction {
         compaction: { id, startedAt, status: "completed", ...(expectedMs === undefined ? {} : { expectedMs }) },
       });
     }
-    if (next)
+    if (next) {
+      this.#longChatNotes.set(next, { state: "due", turnId: null });
+      this.#unsavedUsage.add(next);
       this.#budgets.set(next, {
         ...unknownBudget(),
         lastCompactedTokens: compactedTokens,
         ineffectiveCompactions: this.#budgets.get(threadId)?.ineffectiveCompactions ?? 0,
         awaitingUsage: true,
       });
+    }
     const budget = this.#budgets.get(threadId);
     if (budget) {
       budget.lastCompactedTokens = budget.usedTokens;

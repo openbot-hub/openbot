@@ -1109,6 +1109,13 @@ try {
       browserComputerResult.next.includes("Only the owner or an admin"),
     JSON.stringify(browserComputerResult),
   );
+  pass(
+    "The card for Browse through my computer says which desktop app version shows it and where to update",
+    browserComputerResult.setting.place.includes("version 0.99.0 or later") &&
+      browserComputerResult.next.includes("version 0.99.0 or later") &&
+      browserComputerResult.next.includes("Settings > Updates"),
+    JSON.stringify(browserComputerResult),
+  );
   const toolSearchQueries = ["configure openbot feature", "openbot settings", "voice settings", "billing settings"];
   const toolSearchFindsShowSetting = toolSearchQueries.every((query) =>
     discoverTools(

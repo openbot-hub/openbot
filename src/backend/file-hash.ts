@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect, Schema, Stream } from "effect";
+import { fsPromisesWithoutAsarArchives, fsWithoutAsarArchives } from "./fs-without-asar-archives";
 import { pooledWorker } from "./pooled-worker";
+
+const { createReadStream } = fsWithoutAsarArchives;
+const { stat } = fsPromisesWithoutAsarArchives;
 
 class FileHashFailure extends Schema.TaggedError<FileHashFailure>()("FileHashFailure", {
   cause: Schema.Defect(),
@@ -13,7 +15,7 @@ const WORKER_MIN_BYTES = 4 * 1024 * 1024;
 
 const HASH_WORKER_SOURCE = `
 const { createHash } = require("node:crypto");
-const { createReadStream } = require("node:fs");
+const { createReadStream } = process.versions.electron ? require("original-fs") : require("node:fs");
 const { parentPort } = require("node:worker_threads");
 parentPort.on("message", async (path) => {
   try {

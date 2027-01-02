@@ -51,6 +51,10 @@ function drawsOwnTime(message: AgentMessage): boolean {
   return marker.kind !== "routine-run" || !marker.card;
 }
 
+export function rowShownAt(message: AgentMessage): string | undefined {
+  return message.sentAt ?? message.createdAt;
+}
+
 function rowEndedAt(message: AgentMessage): string | undefined {
   if (message.meetTranscript) return message.meetTranscript.lastMessageAt;
   const marker = message.actionMarker;
@@ -59,7 +63,7 @@ function rowEndedAt(message: AgentMessage): string | undefined {
 
 function pauseStartedAt(previous: AgentMessage, currentIso: string): string | undefined {
   const endedAt = rowEndedAt(previous);
-  if (endedAt === undefined) return previous.createdAt;
+  if (endedAt === undefined) return rowShownAt(previous);
   return timestampInfo(endedAt).ms > timestampInfo(currentIso).ms ? currentIso : endedAt;
 }
 
@@ -69,15 +73,17 @@ export function timeMarkerLabel(
   options: { t: AppTranslate; format: AppFormat; showGaps: boolean },
 ): string | null {
   const { t, format, showGaps } = options;
-  if (current.createdAt === undefined) return previous === undefined ? (current.time ?? t("chat.day.now")) : null;
-  const currentInfo = timestampInfo(current.createdAt);
+  const currentAt = rowShownAt(current);
+  const previousAt = previous && rowShownAt(previous);
+  if (currentAt === undefined) return previous === undefined ? (current.time ?? t("chat.day.now")) : null;
+  const currentInfo = timestampInfo(currentAt);
   if (Number.isNaN(currentInfo.ms)) return null;
-  if (previous !== undefined && previous.createdAt !== undefined) {
-    const previousInfo = timestampInfo(previous.createdAt);
+  if (previous !== undefined && previousAt !== undefined) {
+    const previousInfo = timestampInfo(previousAt);
     const sameDay = !Number.isNaN(previousInfo.ms) && previousInfo.localDay === currentInfo.localDay;
     if (sameDay) {
       if (!showGaps || (drawsOwnTime(previous) && drawsOwnTime(current))) return null;
-      const pauseIso = pauseStartedAt(previous, current.createdAt);
+      const pauseIso = pauseStartedAt(previous, currentAt);
       if (pauseIso !== undefined) {
         const pauseInfo = timestampInfo(pauseIso);
         if (
@@ -88,13 +94,13 @@ export function timeMarkerLabel(
           return null;
         }
       }
-      return dayMarkerLabel(pauseIso, current.createdAt, { t, format, gapMs: CHAT_TIME_GAP_MS });
+      return dayMarkerLabel(pauseIso, currentAt, { t, format, gapMs: CHAT_TIME_GAP_MS });
     }
   }
-  const newDay = dayMarkerLabel(previous?.createdAt, current.createdAt, { t, format });
+  const newDay = dayMarkerLabel(previousAt, currentAt, { t, format });
   if (newDay !== null || previous === undefined || !showGaps) return newDay;
   if (drawsOwnTime(previous) && drawsOwnTime(current)) return null;
-  return dayMarkerLabel(pauseStartedAt(previous, current.createdAt), current.createdAt, {
+  return dayMarkerLabel(pauseStartedAt(previous, currentAt), currentAt, {
     t,
     format,
     gapMs: CHAT_TIME_GAP_MS,
@@ -103,7 +109,7 @@ export function timeMarkerLabel(
 
 export interface SenderRunRow {
   author: string;
-  createdAt?: string;
+  createdAt?: string | undefined;
   turnId?: string;
 }
 

@@ -349,6 +349,7 @@ export interface ConversationMessage {
   author: ConversationMessageAuthor;
   text: string;
   createdAt: string;
+  sentAt?: string | undefined;
   status: "streaming" | "completed" | "failed" | "interrupted";
   itemType?: string | undefined;
   source?: "user" | "assistant" | "agent" | "system" | "routine" | undefined;
@@ -395,6 +396,7 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (status === "streaming" || status === "completed" || status === "failed" || status === "interrupted") &&
     (value.turnId === undefined || isIdentifier(value.turnId)) &&
     (value.turnStartedAt === undefined || isBoundedString(value.turnStartedAt, 160)) &&
+    (value.sentAt === undefined || isBoundedString(value.sentAt, 160)) &&
     (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier)) &&
     (value.source === undefined ||
       value.source === "user" ||

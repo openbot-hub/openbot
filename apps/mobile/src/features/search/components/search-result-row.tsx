@@ -291,7 +291,7 @@ export function MobileSearchResultRow({
                 : t("mobile.search.authorText", { author: from.member, text: snippet })
           }
           detailLines={2}
-          trailing={formatUpdatedAt(message.createdAt, format)}
+          trailing={formatUpdatedAt(message.sentAt ?? message.createdAt, format)}
           query={query}
           onPress={() => openChat(agent.id, message.id)}
         />

@@ -187,7 +187,7 @@ export const messages = {
     "Öffnet Denken, Werkzeugschritte und Erinnerungsänderungen jedes Durchlaufs standardmäßig auf diesem Gerät und in diesem Browser.",
   "settings.showAcpNotes.title": "Notizen von ACP-Agenten anzeigen",
   "settings.showAcpNotes.description":
-    "Zeigt die Notizen, die Gemini, Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten auf diesem Gerät und in diesem Browser. Manche Notizen enthalten die Überlegungen des Agenten.",
+    "Zeigt die Notizen, die Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten auf diesem Gerät und in diesem Browser. Manche Notizen enthalten die Überlegungen des Agenten.",
   "settings.compactMessageActions.title": "Kompakte Nachrichtenaktionen",
   "settings.compactMessageActions.description":
     "Zeigt Reagieren, Antworten und Mehr neben einer Nachricht und die Uhrzeit zwischen den Nachrichten. Ist es aus, stehen alle Aktionen und die Uhrzeit unter jeder Nachricht.",

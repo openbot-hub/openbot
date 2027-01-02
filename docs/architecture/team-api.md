@@ -587,6 +587,11 @@ web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v
 a host of protocols 1-9. The mobile share extension stays on 9. The
 `agent-event-scope` message has no length limit and always sends the full list.
 
+`turn-started-at-v1` covers two optional times of a message: `turnStartedAt` and `sentAt`. The web client sends
+256 names, so `sentAt` has no name of its own, and a released client ignores it. `sentAt` is the real time of a
+message when `createdAt` is later than that time. This occurs after the clock of the host was ahead: `createdAt`
+gives the order, and the apps show `sentAt`. The search of messages in threads sends it to each client.
+
 A message can have 50 files (`INPUT_LIMITS.messageAttachments`), but the released codecs refuse a
 message, and with it the full chat page, when `attachments` has more than 10. So `attachments` stays at
 10 for each peer. A peer with `message-attachments-v1` gets the other files in `moreAttachments` and

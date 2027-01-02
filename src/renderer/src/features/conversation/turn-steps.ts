@@ -477,7 +477,8 @@ export function createTurnSteps(deps: {
       if (!turnId) continue;
       if (message.exchange?.direction === "outgoing" && message.exchange.expectsReply !== false)
         sent.set(turnId, [...(sent.get(turnId) ?? []), message]);
-      if (message.createdAt && !startTimes.has(turnId)) startTimes.set(turnId, message.createdAt);
+      const shownAt = message.sentAt ?? message.createdAt;
+      if (shownAt && !startTimes.has(turnId)) startTimes.set(turnId, shownAt);
       if (message.trace) traces.set(turnId, message.trace);
       if (message.kind === "thinking") thinking.set(turnId, message);
       else if (message.kind === "memory-changes") memory.set(turnId, message);
@@ -577,7 +578,7 @@ export function createTurnSteps(deps: {
       if (!hasMarkdownPreviewText(text, thoughts?.itemStreaming?.[index] === true)) continue;
       const id = thoughts?.itemIds?.[index] ?? `${thoughts?.id}:${index}`;
       if (lifted.has(id)) continue;
-      const written = Date.parse(thoughts?.itemCreatedAt?.[index] ?? "");
+      const written = Date.parse(thoughts?.itemSentAt?.[index] ?? thoughts?.itemCreatedAt?.[index] ?? "");
       const at = Number.isFinite(written) ? written : (seenAt.get(id) ?? now);
       seenAt.set(id, at);
       timed.push({ step: { id, kind: "thinking", text }, at });
@@ -686,7 +687,8 @@ export function createTurnSteps(deps: {
     const { subagents, turnReplies, startTimes, traces } = sources();
     const timed = timedSteps(turnId);
     const stored = traces.get(turnId);
-    const answerAt = Date.parse(turnReplies.get(turnId)?.findLast(({ createdAt }) => createdAt)?.createdAt ?? "");
+    const answer = turnReplies.get(turnId)?.findLast(({ createdAt }) => createdAt);
+    const answerAt = Date.parse(answer?.sentAt ?? answer?.createdAt ?? "");
     const startAt = Date.parse(startTimes.get(turnId) ?? "");
     const ran = (subagents.get(turnId)?.subagents ?? []).map((subagent) => ({
       subagent,
@@ -804,10 +806,10 @@ export function createTurnSteps(deps: {
         });
       }
       for (const message of sent.get(turnId) ?? []) {
-        const asked = Date.parse(message.createdAt ?? "");
+        const asked = Date.parse(message.sentAt ?? message.createdAt ?? "");
         if (!message.exchange || !Number.isFinite(asked)) continue;
         for (const reply of replies.get(message.exchange.messageId) ?? []) {
-          const answered = Date.parse(reply.createdAt ?? "");
+          const answered = Date.parse(reply.sentAt ?? reply.createdAt ?? "");
           if (!reply.exchange || !Number.isFinite(answered)) continue;
           spans.push({
             id: `${REPLY_SPAN_PREFIX}${reply.id}`,

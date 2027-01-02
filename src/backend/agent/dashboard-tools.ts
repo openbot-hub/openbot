@@ -116,17 +116,30 @@ type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 const IGNORED_FIELDS_NAMED = 5;
 const IGNORED_FIELD_LENGTH = 40;
 const DASHBOARD_LIST_PREVIEW_CHARS = 200;
+const DASHBOARD_LIST_MAX_BYTES = 32_000;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
   "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file. A routine can update the file.";
 
 function listedStat(body: DashboardStatBody) {
   return {
-    number: body.value,
-    ...(body.caption === undefined ? {} : { caption: body.caption }),
-    ...(body.change === undefined ? {} : { change: body.change }),
+    number: redactSecretsKeepingUnscanned(body.value),
+    ...(body.caption === undefined ? {} : { caption: redactSecretsKeepingUnscanned(body.caption) }),
+    ...(body.change === undefined
+      ? {}
+      : { change: { ...body.change, text: redactSecretsKeepingUnscanned(body.change.text) } }),
     ...(body.trend === undefined ? {} : { trend: body.trend }),
-    ...(body.sparkline === undefined ? {} : { sparkline: body.sparkline }),
+    ...(body.sparkline === undefined
+      ? {}
+      : {
+          sparkline: {
+            ...body.sparkline,
+            ...(body.sparkline.labels === undefined
+              ? {}
+              : { labels: body.sparkline.labels.map((label) => redactSecretsKeepingUnscanned(label)) }),
+            ...(body.sparkline.unit === undefined ? {} : { unit: redactSecretsKeepingUnscanned(body.sparkline.unit) }),
+          },
+        }),
     ...(body.progress === undefined ? {} : { progress: body.progress }),
   };
 }
@@ -134,13 +147,21 @@ function listedStat(body: DashboardStatBody) {
 function listedContent(body: DashboardCardBody, withSource: boolean) {
   switch (body.kind) {
     case "chart":
-      return { chartType: dashboardChartType(body), ...(withSource ? { chart: body.source } : {}) };
+      return {
+        chartType: dashboardChartType(body),
+        ...(withSource ? { chart: redactSecretsKeepingUnscanned(body.source) } : {}),
+      };
     case "stat":
       return listedStat(body);
     case "numbers":
-      return { numbers: body.items };
+      return {
+        numbers: body.items.map((item) => ({
+          value: redactSecretsKeepingUnscanned(item.value),
+          label: redactSecretsKeepingUnscanned(item.label),
+        })),
+      };
     case "text":
-      return { text: body.text };
+      return { text: redactSecretsKeepingUnscanned(body.text) };
   }
 }
 
@@ -164,22 +185,31 @@ function chosenTab(
 
 function listedTab(card: DashboardCard, tabs: readonly DashboardCardTab[]) {
   if (tabs.length === 0) return {};
-  return { tab: tabs.find((tab) => tab.id === card.tabId)?.name ?? OVERVIEW_TAB };
+  const name = tabs.find((tab) => tab.id === card.tabId)?.name;
+  return { tab: name === undefined ? OVERVIEW_TAB : redactSecretsKeepingUnscanned(name) };
 }
 
 function listedCard(card: DashboardCard, tabs: readonly DashboardCardTab[], agentId: string, withSource: boolean) {
   const content = listedContent(card.body, withSource);
   return {
     cardId: card.id,
-    title: card.title,
+    title: redactSecretsKeepingUnscanned(card.title),
     kind: card.body.kind,
     ...content,
     cols: card.cols,
     rows: card.rows,
     ...listedTab(card, tabs),
     madeByYou: card.agentId === agentId,
-    ...(card.request === undefined ? {} : { request: card.request }),
-    ...(card.buttons === undefined ? {} : { buttons: card.buttons }),
+    ...(card.request === undefined ? {} : { request: redactSecretsKeepingUnscanned(card.request) }),
+    ...(card.buttons === undefined
+      ? {}
+      : {
+          buttons: card.buttons.map((button) => ({
+            ...button,
+            label: redactSecretsKeepingUnscanned(button.label),
+            message: redactSecretsKeepingUnscanned(button.message),
+          })),
+        }),
     ...(card.refresh === undefined ? {} : { refresh: listedRefresh(card, agentId) }),
     updatedAt: card.updatedAt,
   };
@@ -190,7 +220,9 @@ function listedRefresh(card: DashboardCard, agentId: string) {
   if (!refresh) return undefined;
   return {
     everySeconds: refresh.everySeconds,
-    ...(card.agentId === agentId && refresh.command !== undefined ? { command: refresh.command } : {}),
+    ...(card.agentId === agentId && refresh.command !== undefined
+      ? { command: redactSecretsKeepingUnscanned(refresh.command) }
+      : {}),
     ...(refresh.failure === undefined ? {} : { lastRunFailed: refreshFailureText(refresh.failure) }),
   };
 }
@@ -255,9 +287,19 @@ function listedCardSummary(card: DashboardCard, tabs: readonly DashboardCardTab[
     rows: card.rows,
     ...listedTab(card, tabs),
     madeByYou: card.agentId === agentId,
-    ...(card.refresh?.failure === undefined ? {} : { refreshFailed: refreshFailureText(card.refresh.failure) }),
+    ...(card.refresh?.failure === undefined ? {} : { refreshFailed: card.refresh.failure }),
     updatedAt: card.updatedAt,
   };
+}
+
+function refreshFailureMap(cards: readonly ReturnType<typeof listedCardSummary>[]) {
+  const details: Partial<Record<Exclude<DashboardRefreshOutcome, "ok">, string>> = {};
+  for (const card of cards) {
+    if (card.refreshFailed !== undefined && details[card.refreshFailed] === undefined) {
+      details[card.refreshFailed] = refreshFailureText(card.refreshFailed);
+    }
+  }
+  return Object.keys(details).length > 0 ? details : undefined;
 }
 
 function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: string | undefined): OpenBotToolResponse {
@@ -268,11 +310,29 @@ function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: str
       ? openBotToolResult({ card: listedCard(card, tabs, agentId, true) })
       : openBotToolFailure("No Dashboard card has this cardId. List the cards first.");
   }
-  return openBotToolResult({
-    cards: snapshot.cards.map((card) => listedCardSummary(card, tabs, agentId)),
-    ...(tabs.length === 0 ? {} : { tabs: [OVERVIEW_TAB, ...tabs.map((tab) => tab.name)] }),
-    cardLimit: DASHBOARD_LIMITS.cards,
-  });
+  const all = snapshot.cards.map((card) => listedCardSummary(card, tabs, agentId));
+  const build = (cards: readonly ReturnType<typeof listedCardSummary>[], omitted: number) => {
+    const refreshFailures = refreshFailureMap(cards);
+    return {
+      cards,
+      ...(tabs.length === 0
+        ? {}
+        : { tabs: [OVERVIEW_TAB, ...tabs.map((tab) => redactSecretsKeepingUnscanned(tab.name))] }),
+      ...(refreshFailures ? { refreshFailures } : {}),
+      cardLimit: DASHBOARD_LIMITS.cards,
+      ...(cards.length > 0 ? { next: "Pass cardId with action='list' to inspect a card's full definition." } : {}),
+      ...(omitted > 0 ? { truncated: true as const, omittedCards: omitted } : {}),
+    };
+  };
+  const full = build(all, 0);
+  if (Buffer.byteLength(JSON.stringify(full), "utf8") <= DASHBOARD_LIST_MAX_BYTES) return openBotToolResult(full);
+  const kept = [...all];
+  while (
+    kept.length > 1 &&
+    Buffer.byteLength(JSON.stringify(build(kept, all.length - kept.length)), "utf8") > DASHBOARD_LIST_MAX_BYTES
+  )
+    kept.pop();
+  return openBotToolResult(build(kept, all.length - kept.length));
 }
 
 function buttonsFrom(buttons: NonNullable<DashboardToolArguments["buttons"]>): DashboardCardButton[] {

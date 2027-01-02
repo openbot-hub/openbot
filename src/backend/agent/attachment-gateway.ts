@@ -25,6 +25,7 @@ import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
+  canonicalPathPreservingHardLink,
   isWithin,
   isWrittenWithin,
   realRoots,
@@ -462,7 +463,9 @@ export class AttachmentGateway {
           reasons.push("the path is a symbolic link");
           continue;
         }
-        const resolved = attachmentResult(yield* Effect.result(attachmentCall(() => realpath(candidate))));
+        const resolved = attachmentResult(
+          yield* Effect.result(attachmentCall(() => canonicalPathPreservingHardLink(candidate, { lstat, realpath }))),
+        );
         if (
           !scope.allowAnyReadablePath &&
           ![workspaceRoot, ...availableSharedRoots, ...folderRoots].some((root) => isWithin(root, resolved))

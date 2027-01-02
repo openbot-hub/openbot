@@ -122,22 +122,19 @@ export function MeetTranscriptPanel(props: {
   const phase = () => props.call?.phase;
   const connected = () => phase() === "live" || phase() === "joining";
   const reconnect = () => props.onControl?.("reconnect");
-  const clock = (line: AgentMessage) =>
-    line.createdAt
-      ? format.date(new Date(line.createdAt), {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hourCycle: "h23",
-        })
+  const clock = (line: AgentMessage) => {
+    const at = line.sentAt ?? line.createdAt;
+    return at
+      ? format.date(new Date(at), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
       : line.time;
+  };
   const transcript = createMemo(() =>
     lines().map((line) => {
       const entry = meetLine(line.itemType, line.body, props.call?.guest);
       const reply = line.itemType === "call-status";
       return {
         id: line.id,
-        createdAt: line.createdAt,
+        createdAt: line.sentAt ?? line.createdAt,
         time: clock(line),
         speaker: entry.speaker ?? (reply ? t("chat.meet.openbot") : t("chat.meet.unknownSpeaker")),
         text: entry.notice ? sourceText(entry.text) : entry.text,

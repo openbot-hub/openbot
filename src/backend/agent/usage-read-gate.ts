@@ -3,8 +3,8 @@ import { type ModelAccountUsage, usageWindowResetSince } from "./account-usage";
 
 export const USAGE_READ_INTERVAL_MS = 4 * 60_000;
 export const USAGE_ASKED_READ_INTERVAL_MS = 60_000;
-const USAGE_RETRY_MS = 5 * 60_000;
-const USAGE_RETRY_MAX_MS = 60 * 60_000;
+export const USAGE_RETRY_MS = 5 * 60_000;
+export const USAGE_RETRY_MAX_MS = 60 * 60_000;
 const USAGE_SOON_RETRY_MS = 60_000;
 const USAGE_SOON_RETRY_MAX_MS = USAGE_READ_INTERVAL_MS;
 

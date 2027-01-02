@@ -294,6 +294,7 @@ interface MeasuredFile {
   channelMessageId: string | null;
   agentId: string | null;
   bytes: number;
+  linkId: string | null;
   status: "available" | "missing";
   modifiedAt: string | null;
 }
@@ -396,8 +397,7 @@ export class StorageUsageScanner {
     const fileRows = largestFirst(allFileRows, STORAGE_LIMITS.files);
     truncated ||= conversations.cut || fileRows.cut;
 
-    const sum = (source: MailboxStoredFile["source"]) =>
-      uniqueBytes(files.filter((file) => file.stored.source === source));
+    const storedBytes = sourceBytes(files);
     const chatBytes = [...threadSizes.values()].reduce((total, size) => total + size.bytes, 0);
     let breakdown: StorageBreakdown[];
     let agentRows: AgentStorageRow[] = [];
@@ -408,8 +408,8 @@ export class StorageUsageScanner {
       truncated ||= !measured.complete;
       breakdown = [
         breakdownRow("workspaces", measured.workspaces),
-        breakdownRow("attachments", sum("attachment")),
-        breakdownRow("generated", sum("generated")),
+        breakdownRow("attachments", storedBytes.attachment),
+        breakdownRow("generated", storedBytes.generated),
         breakdownRow("chats", yield* this.#databaseBytes()),
         breakdownRow("downloads", measured.downloads),
         breakdownRow("caches", measured.caches),
@@ -442,15 +442,15 @@ export class StorageUsageScanner {
       truncated ||= !workspace.complete || !history.complete;
       breakdown = [
         breakdownRow("workspaces", workspaceBytes),
-        breakdownRow("attachments", sum("attachment")),
-        breakdownRow("generated", sum("generated")),
+        breakdownRow("attachments", storedBytes.attachment),
+        breakdownRow("generated", storedBytes.generated),
         breakdownRow("chats", chatBytes),
       ];
       agentRows = [this.#agentRow(scopeAgent.id, workspaceBytes, files, threads, threadSizes)];
     } else {
       breakdown = [
-        breakdownRow("attachments", sum("attachment")),
-        breakdownRow("generated", sum("generated")),
+        breakdownRow("attachments", storedBytes.attachment),
+        breakdownRow("generated", storedBytes.generated),
         breakdownRow("chats", chatBytes),
       ];
     }
@@ -506,7 +506,7 @@ export class StorageUsageScanner {
   ): Effect.fn.Return<MeasuredFile[], StoredStateFailure> {
     const channelMessage = new Map(channelFiles?.map((entry) => [entry.attachmentId, entry.messageId]));
     const seen = new Set<string>();
-    const selected: Omit<MeasuredFile, "bytes" | "status" | "modifiedAt">[] = [];
+    const selected: Omit<MeasuredFile, "bytes" | "linkId" | "status" | "modifiedAt">[] = [];
     const ids = channelFiles ? channelMessage.keys() : input.scope === "conversation" ? placements.keys() : undefined;
     for (const stored of this.#sources.mailbox.listStoredFiles(ids)) {
       if (seen.has(stored.attachment.id)) continue;
@@ -535,7 +535,8 @@ export class StorageUsageScanner {
       const batch = selected.slice(index, index + STAT_BATCH);
       const infos = yield* Effect.forEach(
         batch,
-        (file) => storedIO(() => lstat(file.stored.path)).pipe(Effect.catch(() => Effect.succeed(null))),
+        (file) =>
+          storedIO(() => lstat(file.stored.path, { bigint: true })).pipe(Effect.catch(() => Effect.succeed(null))),
         { concurrency: STAT_BATCH },
       );
       batch.forEach((file, offset) => {
@@ -543,7 +544,8 @@ export class StorageUsageScanner {
         const available = info?.isFile() === true;
         measured.push({
           ...file,
-          bytes: available ? info.size : 0,
+          bytes: available ? (safeBytes(Number(info.size)) ?? 0) : 0,
+          linkId: available && info.nlink > 1n ? `${info.dev}:${info.ino}` : null,
           status: available ? "available" : "missing",
           modifiedAt: available ? info.mtime.toISOString() : null,
         });
@@ -672,9 +674,30 @@ const historySize = (agent: StorageAgent) =>
   agent.historyPath ? measureTree(agent.historyPath) : Effect.succeed<TreeSize>({ bytes: 0, complete: true });
 
 function uniqueBytes(files: readonly MeasuredFile[]): number {
-  const byPath = new Map<string, number>();
-  for (const file of files) byPath.set(file.stored.path, file.bytes);
-  return [...byPath.values()].reduce((total, bytes) => total + bytes, 0);
+  const byKey = new Map<string, number>();
+  for (const file of files) byKey.set(file.linkId ?? file.stored.path, file.bytes);
+  return [...byKey.values()].reduce((total, bytes) => cappedBytes(total + bytes), 0);
+}
+
+function sourceBytes(files: readonly MeasuredFile[]): { attachment: number; generated: number } {
+  const seen = new Set<string>();
+  let attachment = 0;
+  let generated = 0;
+  for (const file of files) {
+    if (file.stored.source !== "attachment") continue;
+    const key = file.linkId ?? file.stored.path;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    attachment = cappedBytes(attachment + file.bytes);
+  }
+  for (const file of files) {
+    if (file.stored.source !== "generated") continue;
+    const key = file.linkId ?? file.stored.path;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    generated = cappedBytes(generated + file.bytes);
+  }
+  return { attachment, generated };
 }
 
 const clearStorageCategory = Effect.fn("StorageUsage.clearCategory")(function* (

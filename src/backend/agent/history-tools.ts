@@ -17,6 +17,7 @@ import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
 import { openBotToolResult } from "./openbot-tool-result";
@@ -27,7 +28,7 @@ const THREADS_RESULT_CHARACTERS = 8_000;
 const EXTERNAL_CHATS_LIMIT = 10;
 const EXTERNAL_CHATS_KEPT = 3;
 const EXTERNAL_CHATS_HINT =
-  "externalChats are your chat app conversations, not in threads: read one with openbot.messaging_history and its connection and place before you say what arrived there. A failed read is not an empty chat. messaging_list_places lists every place.";
+  "externalChats are chat app threads (not in threads); read via openbot.messaging_history with connection and place (failed read != empty). messaging_list_places lists all.";
 const RELATIVE_BOUND = /^(\d{1,4})([mhdw])$/;
 const DATE_BOUND = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}/;
@@ -96,8 +97,7 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
-const SENT_TO_TEAMMATE_SHOWN =
-  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
+const SENT_TO_TEAMMATE_SHOWN = "Message to a teammate, not a reply to the user (shown only as a closed row).";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -123,11 +123,9 @@ function searchMatch(text: string, terms: readonly string[]): number {
 }
 
 const SEARCH_ALL_NEXT =
-  "Each chat gives its newest match first. Send nextCursor as cursor, with the same query and after, for older messages of this chat. Send a taskId, such as one in partlySearched, with the same query to search another chat further.";
-const SEARCH_UNFINISHED_HINT =
-  "No match yet, but the search did not reach the start of each chat. It is not finished: do not say that nothing was found.";
-const SEARCH_CURSOR_HINT =
-  "The search did not reach the start of this chat. Send nextCursor as cursor, with the same query and after, for older messages.";
+  "Newest match per chat first. Pass nextCursor as cursor (same query/after) for older messages, or taskId (e.g. from partlySearched) to search one chat.";
+const SEARCH_UNFINISHED_HINT = "No match yet; search is not finished (did not reach start of all chats).";
+const SEARCH_CURSOR_HINT = "Pass nextCursor as cursor (same query/after) for older messages.";
 function matchingTools(
   trace: ConversationTurnTrace,
   text: string,
@@ -159,10 +157,8 @@ function matchingTools(
   return [...completed, ...other].slice(0, 3);
 }
 
-const NO_MATCH_HINT =
-  "No message, attached file or saved tool step matched all the words. Search again with fewer or shorter words.";
-const NO_WORD_MATCH =
-  "This search of your chats is complete. No message, attached file or saved tool step has this word. A shorter form of the word can match more.";
+const NO_MATCH_HINT = "No match. Search again with fewer or shorter words.";
+const NO_WORD_MATCH = "This search of your chats is complete. No match found; a shorter word form may match.";
 const taskId = id.optional();
 const searchShape = {
   taskId,
@@ -219,9 +215,8 @@ const searchSchema = z
       (value.query === undefined && value.taskId === undefined),
     { path: ["cursor"], message: "A chat list cursor takes no query and no taskId." },
   );
-const PROGRESS_NOTE_HINT =
-  "A progress note from inside the turn, not its answer. history_read lists leave it out; read it by messageId.";
-const READ_CURSOR_HINT = "Send nextCursor to history_read as before for older messages.";
+const PROGRESS_NOTE_HINT = "In-turn progress note (omitted from history_read lists; read by messageId).";
+const READ_CURSOR_HINT = "Pass nextCursor as before for older messages.";
 const readSchema = z
   .strictObject(readShape, {
     error: (issue) =>
@@ -229,12 +224,30 @@ const readSchema = z
         ? `There is no cursor argument. ${READ_CURSOR_HINT}`
         : undefined,
   })
-  .refine(
-    (value) =>
-      !(value.messageId && value.before) &&
-      (value.offset === undefined || Boolean(value.messageId)) &&
-      (value.workStepsOffset === undefined || Boolean(value.messageId && value.includeWorkSteps)),
-  );
+  .superRefine((value, ctx) => {
+    if (value.messageId && value.before) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["before"],
+        message:
+          "Do not pass both messageId and before. Use messageId to read one message, or before to page older messages.",
+      });
+    }
+    if (value.offset !== undefined && !value.messageId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["offset"],
+        message: "offset requires messageId.",
+      });
+    }
+    if (value.workStepsOffset !== undefined && (!value.messageId || !value.includeWorkSteps)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["workStepsOffset"],
+        message: "workStepsOffset requires both messageId and includeWorkSteps: true.",
+      });
+    }
+  });
 const cursorSchema = z.strictObject({
   version: z.literal(1),
   threadId: id,
@@ -332,27 +345,26 @@ interface WaitingEntry {
   messageId: string;
   createdAt: string;
   text: string;
-  offset: number;
-  nextOffset: number | null;
-  totalCharacters: number;
-  attachments: string[];
+  offset?: number;
+  nextOffset?: number | null;
+  totalCharacters?: number;
+  attachments?: string[];
 }
 
 const WAITING_ENTRIES = 3;
 const WAITING_READ_CHARACTERS = 2_000;
 const WAITING_SEARCH_CHARACTERS = 400;
-const WAITING_HINT =
-  "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
+const WAITING_HINT = "User messages queued in that chat; they start automatically—do not handle here.";
 
 const OWN_CHAT_WAITING_NOTE =
-  "Messages from agents, such as replies of teammates, wait for this chat. This result does not show them. OpenBot gives them to you by itself after this turn ends, so do not check for them again: finish the work that does not need them, then end your turn.";
+  "Agent messages wait for this chat (not shown here) and arrive automatically after this turn; do not poll—finish independent work and end your turn.";
 
 function stateNote({ state, hold, outcome }: ThreadWork): string {
   const note =
     state === "running"
-      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
-      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
-  return outcome ? `${note} The answers here are from earlier turns.` : note;
+      ? "Chat is running; current turn's steps and agent messages appear only when it ends."
+      : `Message queued${hold ? ` (${TASK_HOLD_REASON[hold]})` : ""}; starts automatically—do not resend.`;
+  return outcome ? `${note} Entries shown are from earlier turns.` : note;
 }
 
 interface ThreadProgress {
@@ -425,10 +437,16 @@ interface ThreadEntry extends ThreadProgress {
 const REQUEST_EXCERPT = 200;
 const REPLY_EXCERPT = 400;
 
+function safeSlice(text: string, end: number): string {
+  if (end <= 0) return "";
+  if (end >= text.length) return text;
+  return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
+}
+
 function excerptText(text: string, size: number): string {
   const line = text.replace(/\s+/gu, " ").trim();
   if (line.length <= size) return line;
-  const cut = line.slice(0, size - 1);
+  const cut = safeSlice(line, size - 1);
   const space = cut.lastIndexOf(" ");
   return `${space > size / 2 ? cut.slice(0, space) : cut}…`;
 }
@@ -457,10 +475,10 @@ interface HistoryEntry {
   status?: "interrupted" | "failed" | "notStarted";
   questionStatus?: "answered" | "cancelled" | "expired" | "unresolved";
   text: string;
-  offset: number;
-  nextOffset: number | null;
-  totalCharacters: number;
-  attachments: { id: string; name: string; mimeType: string; size: number }[];
+  offset?: number;
+  nextOffset?: number | null;
+  totalCharacters?: number;
+  attachments?: { id: string; name: string; mimeType: string; size: number }[];
   beforeNewChat?: true;
   workSteps?: string;
   workStepsOffset?: number;
@@ -502,9 +520,9 @@ export class HistoryTools {
       const entry = (taskId: string, threadId: string, record: AgentThreadRecord | null): ThreadEntry => {
         const request = latest(threadId, "user");
         const reply = latest(threadId, "assistant");
-        const messages = [request?.createdAt, reply?.createdAt].filter(
-          (value): value is string => typeof value === "string",
-        );
+        const messages = [request, reply]
+          .map((message) => message?.sentAt ?? message?.createdAt)
+          .filter((value): value is string => typeof value === "string");
         const activity = messages.length > 0 ? messages : record ? [record.updatedAt] : [];
         const kind = !record ? "chat" : record.routineId ? "routine" : record.branch ? "branch" : null;
         const title = record ? excerptText(redact(record.title), REQUEST_EXCERPT) : "Main chat";
@@ -637,15 +655,15 @@ export class HistoryTools {
       refusePastEnd("offset", offset, text.length);
       const start = terms.length && match < text.length ? Math.max(0, match - 100) : offset;
       const excerpt = text.slice(start, start + size);
+      const next = start + excerpt.length < text.length ? start + excerpt.length : null;
       return [
         {
           messageId: message.id,
           createdAt: message.createdAt,
           text: excerpt,
-          offset: start,
-          nextOffset: start + excerpt.length < text.length ? start + excerpt.length : null,
-          totalCharacters: text.length,
-          attachments,
+          ...(start > 0 || next !== null ? { offset: start, totalCharacters: text.length } : {}),
+          ...(next !== null ? { nextOffset: next } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
         },
       ];
     });
@@ -974,7 +992,7 @@ export class HistoryTools {
           turnKey = key;
           turnIsRecent = false;
         }
-        if (message.createdAt < after) {
+        if ((message.sentAt ?? message.createdAt) < after) {
           result.nextCursor = nextCursor(message.id);
           continue;
         }
@@ -1000,15 +1018,22 @@ export class HistoryTools {
       }
       let offset = read?.offset ?? 0;
       refusePastEnd("offset", offset, text.length);
-      if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
-      const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
+      if (search) {
+        offset = match < text.length ? Math.max(0, match - 100) : 0;
+        if (offset > 0 && splitsSurrogatePair(text, offset)) offset += 1;
+      }
+      const rawEnd = Math.min(text.length, offset + (search ? 400 : 12000));
+      const excerptEnd = rawEnd < text.length && splitsSurrogatePair(text, rawEnd) ? rawEnd - 1 : rawEnd;
+      const excerpt = text.slice(offset, Math.max(offset, excerptEnd));
+      const initialNextOffset = offset + excerpt.length < text.length ? offset + excerpt.length : null;
+      const includeSliceMeta = Boolean(search) || offset > 0 || initialNextOffset !== null;
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
       const answeredBy = message.uiBlock?.state.respondedBy;
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
         ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
-        createdAt: message.createdAt,
+        createdAt: message.sentAt ?? message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),
         ...(stoppedBeforeStart(message)
@@ -1021,23 +1046,27 @@ export class HistoryTools {
           : {}),
         text: excerpt,
         ...(matchedTools.length ? { matchedTools } : {}),
-        offset,
-        nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
-        totalCharacters: text.length,
-        attachments,
+        ...(includeSliceMeta ? { offset, totalCharacters: text.length } : {}),
+        ...(search
+          ? { nextOffset: initialNextOffset }
+          : initialNextOffset !== null
+            ? { nextOffset: initialNextOffset }
+            : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
         ...(visual && !read?.messageId
           ? {
-              page: "history_read with this messageId, and the taskId of this entry if it has one, gives the page text.",
+              page: "Read page text via history_read with this messageId (and taskId if present).",
             }
           : {}),
         ...(message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE
           ? {
-              quiet:
-                "Ended with nothing to report: no notification. The chat folds it under its run or update; the phone app does not show it.",
+              quiet: "Ended quietly (no notification; folded in chat).",
             }
           : {}),
       };
       if (row.progressNote) entry.progress = PROGRESS_NOTE_HINT;
+      let fullStepText: string | null = null;
+      let stepOffset = 0;
       if (read?.includeWorkSteps) {
         const session = sessions.find((candidate) => candidate.id === row.providerSessionId);
         if (session && !captures.has(session.id)) captures.set(session.id, yield* this.#options.capturedSteps(session));
@@ -1055,15 +1084,20 @@ export class HistoryTools {
           turnSteps.set(turnId, steps);
         }
         const steps = turnId ? turnSteps.get(turnId) : undefined;
-        const stepText = redact(steps ?? "Captured work steps are unavailable.");
-        const stepOffset = read.workStepsOffset ?? 0;
-        refusePastEnd("workStepsOffset", stepOffset, stepText.length);
-        let size = Math.min(4000, stepText.length - stepOffset);
-        while (JSON.stringify(JSON.stringify(stepText.slice(stepOffset, stepOffset + size))).length > 6000)
+        fullStepText = redact(steps ?? "Captured work steps are unavailable.");
+        stepOffset = read.workStepsOffset ?? 0;
+        refusePastEnd("workStepsOffset", stepOffset, fullStepText.length);
+        let size = Math.min(4000, fullStepText.length - stepOffset);
+        while (JSON.stringify(JSON.stringify(fullStepText.slice(stepOffset, stepOffset + size))).length > 6000)
           size = Math.floor(size / 2);
-        entry.workSteps = stepText.slice(stepOffset, stepOffset + size);
+        const stepEnd =
+          stepOffset + size < fullStepText.length && splitsSurrogatePair(fullStepText, stepOffset + size)
+            ? stepOffset + size - 1
+            : stepOffset + size;
+        entry.workSteps = fullStepText.slice(stepOffset, Math.max(stepOffset, stepEnd));
         entry.workStepsOffset = stepOffset;
-        entry.nextWorkStepsOffset = stepOffset + size < stepText.length ? stepOffset + size : null;
+        entry.nextWorkStepsOffset =
+          stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
       }
       result.messages.push(entry);
       result.nextCursor = nextCursor(message.id);
@@ -1074,20 +1108,54 @@ export class HistoryTools {
           more = true;
           break;
         }
-        entry.attachmentsOmitted = entry.attachments.length;
-        entry.attachments = [];
+        if (entry.attachments?.length) {
+          entry.attachmentsOmitted = entry.attachments.length;
+          entry.attachments = [];
+        }
         let low = 0;
         let high = entry.text.length;
         const original = entry.text;
         while (low < high) {
           const mid = Math.ceil((low + high) / 2);
-          entry.text = original.slice(0, mid);
-          entry.nextOffset = offset + mid;
+          entry.text = safeSlice(original, mid);
+          entry.offset = offset;
+          entry.totalCharacters = text.length;
+          entry.nextOffset = offset + entry.text.length;
           if (JSON.stringify(openBotToolResult(result)).length <= maximum) low = mid;
           else high = mid - 1;
         }
-        entry.text = original.slice(0, low);
-        entry.nextOffset = offset + low < text.length ? offset + low : null;
+        entry.text = safeSlice(original, low);
+        const clippedNext = offset + entry.text.length < text.length ? offset + entry.text.length : null;
+        if (search || offset > 0 || clippedNext !== null) {
+          entry.offset = offset;
+          entry.totalCharacters = text.length;
+          if (search || clippedNext !== null) entry.nextOffset = clippedNext;
+          else delete entry.nextOffset;
+        } else {
+          delete entry.offset;
+          delete entry.totalCharacters;
+          delete entry.nextOffset;
+        }
+        if (
+          fullStepText !== null &&
+          entry.workSteps !== undefined &&
+          JSON.stringify(openBotToolResult(result)).length > maximum
+        ) {
+          const originalSteps = entry.workSteps;
+          let stepLow = 0;
+          let stepHigh = originalSteps.length;
+          while (stepLow < stepHigh) {
+            const mid = Math.ceil((stepLow + stepHigh) / 2);
+            entry.workSteps = safeSlice(originalSteps, mid);
+            entry.nextWorkStepsOffset =
+              stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
+            if (JSON.stringify(openBotToolResult(result)).length <= maximum) stepLow = mid;
+            else stepHigh = mid - 1;
+          }
+          entry.workSteps = safeSlice(originalSteps, stepLow);
+          entry.nextWorkStepsOffset =
+            stepOffset + entry.workSteps.length < fullStepText.length ? stepOffset + entry.workSteps.length : null;
+        }
       }
     }
     if (!more) result.nextCursor = null;

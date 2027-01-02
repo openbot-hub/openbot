@@ -879,7 +879,7 @@ const MessageRow = memo(function MessageRow({
           messageId: bubble.id,
           copyText: () => messageCopyText(bubble),
           sourceText: () => messageSourceText(bubble).trim(),
-          createdAt: bubble.createdAt,
+          createdAt: bubble.sentAt ?? bubble.createdAt,
           onSelectText: selectable ? () => shared.actions.selectText(bubble, fileBody) : undefined,
           readAloudId: bubble.id,
         }
@@ -888,7 +888,7 @@ const MessageRow = memo(function MessageRow({
             messageId: bubble.id,
             copyText: () => messageCopyText(bubble),
             sourceText: () => messageSourceText(bubble).trim(),
-            createdAt: bubble.createdAt,
+            createdAt: bubble.sentAt ?? bubble.createdAt,
             reactions: bubble.reactions,
             onReact: shared.canReact ? (emoji) => shared.actions.react(bubble, emoji) : undefined,
             onReply: shared.canReply ? () => shared.actions.reply(bubble) : undefined,
@@ -1945,7 +1945,7 @@ const ChatRowBody = memo(function ChatRowBody({
       {unreadLine ? <UnreadLineRow rowId={message.id} color={unreadLine.color} animated={unreadLine.animated} /> : null}
       {turn ? <ChatTurnStepsRow summary={turn} muted={shared.themeMuted} onPress={openTurn} /> : null}
       {message.kind === "message" && timeReveal ? (
-        <MessageWithTime createdAt={message.createdAt} reveal={timeReveal}>
+        <MessageWithTime createdAt={message.sentAt ?? message.createdAt} reveal={timeReveal}>
           {messageRow}
         </MessageWithTime>
       ) : (
@@ -2427,7 +2427,7 @@ function MeetCallRow({
             const speaker =
               entry.speaker ??
               (line.itemType === "call-status" ? t("mobile.chat.meet.openbot") : t("mobile.chat.meet.unknownSpeaker"));
-            const at = messageTime(line.createdAt);
+            const at = messageTime(line.sentAt ?? line.createdAt);
             return (
               <View key={line.id} className="gap-1">
                 <View className="flex-row flex-wrap items-baseline gap-2">

@@ -267,7 +267,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Saqlangan xotiralarni koʻrsatish",
   "mobile.settings.appearance.showAcpNotes": "ACP agentlari eslatmalarini koʻrsatish",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini, Grok va boshqa ACP agentlari bosqichlar orasida yozadigan eslatmalarni chat xabarlari sifatida koʻrsating. Ayrim eslatmalarda agentning mulohazalari boʻladi.",
+    "Grok va boshqa ACP agentlari bosqichlar orasida yozadigan eslatmalarni chat xabarlari sifatida koʻrsating. Ayrim eslatmalarda agentning mulohazalari boʻladi.",
   "mobile.settings.appearance.fullVisuals": "Toʻliq vizual koʻrinishlarni koʻrsatish",
   "mobile.settings.gestures.title": "Imo-ishoralar va tebranish",
   "mobile.settings.gestures.drawerSwipe": "Yon panelni ochish uchun orqaga surish",

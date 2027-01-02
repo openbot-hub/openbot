@@ -50,7 +50,11 @@ import {
   isOneOf,
   isString,
 } from "@openbot/contracts/runtime-values";
-import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import {
+  optionalServerAppearanceField,
+  type ServerAppearance,
+  serverAppearanceOrNull,
+} from "@openbot/contracts/team-protocol/host-appearance-v1";
 
 const HOST_PHASES = ["unconfigured", "idle", "starting", "online", "stopping", "error"] as const;
 const TEAM_ROLES = ["owner", "admin", "member"] as const;
@@ -99,6 +103,7 @@ export function decodeInvitePreview(value: unknown): InvitePreview {
     expiresAt: requiredString(preview, "expiresAt"),
     emailBound: requiredBoolean(preview, "emailBound"),
     permanent: requiredBoolean(preview, "permanent"),
+    ...optionalServerAppearanceField(preview.appearance),
   };
 }
 

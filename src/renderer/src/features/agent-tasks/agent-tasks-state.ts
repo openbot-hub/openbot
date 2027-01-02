@@ -675,6 +675,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           author: "assistant",
           text: event.delta,
           createdAt: event.createdAt,
+          ...(event.sentAt === undefined ? {} : { sentAt: event.sentAt }),
           status: "streaming",
           ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
         });

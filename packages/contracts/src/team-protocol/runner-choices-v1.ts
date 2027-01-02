@@ -64,6 +64,7 @@ export function decodeRunnerSummary(value: unknown): RunnerSummary {
     supported: flag(value.supported),
     enabled: flag(value.enabled),
     providers: value.providers.filter((provider) => isOneOf(RUNNER_PROVIDERS, provider)),
+    ...(value.homeSignInOptional === true ? { homeSignInOptional: true } : {}),
   };
 }
 

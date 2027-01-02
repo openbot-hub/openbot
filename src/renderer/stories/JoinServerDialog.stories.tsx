@@ -7,7 +7,7 @@ const preview = {
   serverName: "Studio host",
   apiHostname: "story-host.openbot.run",
   role: "member" as const,
-  expiresAt: "2026-08-21T10:00:00.000Z",
+  expiresAt: "2027-08-21T10:00:00.000Z",
   emailBound: false,
   permanent: false,
 };
@@ -30,8 +30,8 @@ const meta = {
     viewport: {
       options: {
         joinServerNarrow: {
-          name: "Join server — 360 × 640",
-          styles: { width: "360px", height: "640px" },
+          name: "Join server — 380 × 700",
+          styles: { width: "380px", height: "700px" },
         },
       },
     },
@@ -46,6 +46,24 @@ export const VerifiedInvite: Story = {};
 export const EmailBoundInvite: Story = {
   args: {
     onPreview: fn(async () => ({ ...preview, emailBound: true })),
+  },
+};
+
+export const PermanentAdminInvite: Story = {
+  args: {
+    onPreview: fn(async () => ({ ...preview, role: "admin" as const, permanent: true })),
+  },
+};
+
+export const CustomServerShape: Story = {
+  args: {
+    onPreview: fn(async () => ({ ...preview, appearance: { shape: "nuage" as const, color: "#2f7de1" as const } })),
+  },
+};
+
+export const Checking: Story = {
+  args: {
+    onPreview: () => new Promise<typeof preview>(() => undefined),
   },
 };
 
@@ -81,6 +99,7 @@ export const LongIdentity: Story = {
     onPreview: fn(async () => ({
       ...preview,
       serverName: "Product design and research studio host",
+      emailBound: true,
       apiHostname: "product-design-research-studio.openbot.run",
     })),
   },

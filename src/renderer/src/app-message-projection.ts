@@ -121,6 +121,7 @@ function conversationMessagesEqual(left: ConversationMessage, right: Conversatio
     left.author === right.author &&
     left.text === right.text &&
     left.createdAt === right.createdAt &&
+    left.sentAt === right.sentAt &&
     left.status === right.status &&
     left.itemType === right.itemType &&
     left.source === right.source &&
@@ -178,7 +179,13 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   const routineEvent = routineConversationEvent(message);
   const routineRunEvent = routineRunConversationEvent(message);
   const hostedSiteEvent = hostedSiteConversationEvent(message);
-  const actionMarker = chatActionMarker(message, ownerAgentId, routineEvent, routineRunEvent, hostedSiteEvent);
+  const actionMarker = chatActionMarker(
+    message.sentAt === undefined ? message : { ...message, createdAt: message.sentAt },
+    ownerAgentId,
+    routineEvent,
+    routineRunEvent,
+    hostedSiteEvent,
+  );
   const plan = messagePlan(message);
   const subagents = message.itemType === CONVERSATION_SUBAGENTS_ITEM_TYPE ? message.subagents : undefined;
   const memoryChanges = message.author === "system" && message.itemType === CONVERSATION_MEMORY_CHANGES_ITEM_TYPE;
@@ -200,8 +207,9 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     author: message.author === "user" ? "you" : "agent",
     body: meetingRequest?.speaker ? meetingRequest.text : body,
     ...(meetingRequest?.speaker ? { meetSpeaker: text.sourceText(meetingRequest.speaker) } : {}),
-    time: formatMessageTime(message.createdAt),
+    time: formatMessageTime(message.sentAt ?? message.createdAt),
     createdAt: message.createdAt,
+    ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
     streaming: message.status === "streaming",
     ...(message.itemType === undefined ? {} : { itemType: message.itemType }),
     kind: message.questionPrompt
@@ -323,12 +331,14 @@ export function toThinkingAgentMessage(
       items: [],
       itemIds: [],
       itemCreatedAt: [],
+      itemSentAt: [],
       itemStreaming: [],
     };
   }
   const items: string[] = [];
   const itemIds: string[] = [];
   const itemCreatedAt: string[] = [];
+  const itemSentAt: (string | undefined)[] = [];
   const itemStreaming: boolean[] = [];
   let streaming = false;
   let trace = first.trace;
@@ -341,6 +351,7 @@ export function toThinkingAgentMessage(
     items.push(commentary?.body ?? cleanAgentMessageText(message.text));
     itemIds.push(message.id);
     itemCreatedAt.push(message.createdAt);
+    itemSentAt.push(message.sentAt);
     const itemIsStreaming = message.status === "streaming";
     itemStreaming.push(itemIsStreaming);
     streaming = streaming || itemIsStreaming;
@@ -351,14 +362,16 @@ export function toThinkingAgentMessage(
     ...(first.turnId === undefined ? {} : { turnId: first.turnId }),
     author: "agent",
     body: "",
-    time: firstTime ?? formatMessageTime(first.createdAt),
+    time: firstTime ?? formatMessageTime(first.sentAt ?? first.createdAt),
     createdAt: first.createdAt,
+    ...(first.sentAt === undefined ? {} : { sentAt: first.sentAt }),
     streaming,
     itemType: "commentary",
     kind: "thinking",
     items,
     itemIds,
     itemCreatedAt,
+    itemSentAt,
     itemStreaming,
     ...(trace === undefined ? {} : { trace }),
   };
@@ -388,10 +401,12 @@ export function toAgentMessages(
       if (!existing.items) existing.items = [];
       if (!existing.itemIds) existing.itemIds = [];
       if (!existing.itemCreatedAt) existing.itemCreatedAt = [];
+      if (!existing.itemSentAt) existing.itemSentAt = [];
       if (!existing.itemStreaming) existing.itemStreaming = [];
       existing.items.push(text);
       existing.itemIds.push(message.id);
       existing.itemCreatedAt.push(message.createdAt);
+      existing.itemSentAt.push(message.sentAt);
       existing.itemStreaming.push(message.status === "streaming");
       existing.streaming = existing.streaming || message.status === "streaming";
       if (message.trace) existing.trace = message.trace;
@@ -492,6 +507,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     left.body === right.body &&
     left.time === right.time &&
     left.createdAt === right.createdAt &&
+    left.sentAt === right.sentAt &&
     left.kind === right.kind &&
     left.streaming === right.streaming &&
     left.itemType === right.itemType &&
@@ -512,6 +528,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     primitiveArraysEqual(left.itemIds, right.itemIds) &&
     primitiveArraysEqual(left.itemStreaming, right.itemStreaming) &&
     primitiveArraysEqual(left.itemCreatedAt, right.itemCreatedAt) &&
+    primitiveArraysEqual(left.itemSentAt, right.itemSentAt) &&
     sameJson(left.plan, right.plan) &&
     sameJson(left.subagents, right.subagents) &&
     sameJson(left.voiceRecording, right.voiceRecording) &&

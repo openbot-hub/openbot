@@ -185,7 +185,7 @@ export const messages = {
     "Na tomto zařízení a v tomto prohlížeči ve výchozím stavu rozbalovat uvažování, kroky nástrojů a změny paměti v každém tahu.",
   "settings.showAcpNotes.title": "Zobrazovat poznámky od agentů ACP",
   "settings.showAcpNotes.description":
-    "Zobrazovat poznámky, které Gemini, Grok a další agenti ACP píší mezi kroky, jako zprávy v chatu na tomto zařízení a v tomto prohlížeči. Některé poznámky obsahují uvažování agenta.",
+    "Zobrazovat poznámky, které Grok a další agenti ACP píší mezi kroky, jako zprávy v chatu na tomto zařízení a v tomto prohlížeči. Některé poznámky obsahují uvažování agenta.",
   "settings.compactMessageActions.title": "Kompaktní akce u zpráv",
   "settings.compactMessageActions.description":
     "Zobrazovat Reagovat, Odpovědět a Více vedle zprávy a čas mezi zprávami. Když je vypnuto, všechny akce a čas se zobrazují pod každou zprávou.",

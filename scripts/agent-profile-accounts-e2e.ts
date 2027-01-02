@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -181,7 +182,21 @@ const secondAccount = (message) => {
       }
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
+      const { __tool, __calls = 1, __followUp, ...args } = JSON.parse(match[1]);
+      if (__followUp) {
+        callTool(params.threadId, turnId, __tool, args);
+        waiting.get("tool-" + turnId).next = (answered) => {
+          const followUpId = turnId + "-follow-up";
+          waiting.delete("tool-" + turnId);
+          log({ turnId, result: answered.result ?? null });
+          finish(params.threadId, turnId);
+          setTimeout(() => {
+            write({ method: "turn/started", params: { threadId: params.threadId, unprompted: true, continues: [turnId], turn: { id: followUpId } } });
+            callTool(params.threadId, followUpId, __tool, args);
+          }, 200);
+        };
+        return;
+      }
       const call = (left) => {
         callTool(params.threadId, turnId, __tool, args);
         if (left > 1) waiting.get("tool-" + turnId).next = () => call(left - 1);
@@ -191,7 +206,7 @@ const secondAccount = (message) => {
   onMessage: `
     const next = message.method ? undefined : waiting.get(message.id)?.next;
     if (next) {
-      next();
+      next(message);
       continue;
     }`,
 });
@@ -214,6 +229,7 @@ interface UsageToolAccount {
 interface ProfileToolBody {
   accounts?: UsageToolAccount[];
   notReported?: string[];
+  accountsNote?: string;
   providers?: {
     provider: string;
     models?: { id: string }[];
@@ -288,7 +304,7 @@ const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
 let turnedOff: ReadonlySet<string> = new Set();
-let visibleToMembers = true;
+let visibleToMembers: (agentId: string) => boolean = () => true;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -308,7 +324,7 @@ const createAgents = () =>
     hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
     personCanAdminister: (personId) => personId !== MEMBER.id,
     channelRemotePerson: (personId) => personId === MEMBER.id,
-    crmAgentVisibleToMembers: () => visibleToMembers,
+    crmAgentVisibleToMembers: (agentId) => visibleToMembers(agentId),
   });
 let agents = createAgents();
 
@@ -490,6 +506,17 @@ try {
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
+  const memberFollowUp = async () => {
+    const seen = toolLogs().length;
+    await callTool("read usage and continue", coordinator.id, "read_usage", { __followUp: true }, MEMBER);
+    const entry = await waitFor("the follow-up turn's read_usage result", () =>
+      toolLogs()
+        .slice(seen)
+        .find((log) => log.turnId.endsWith("-follow-up")),
+    );
+    await waitFor("the follow-up turn to end", () => idle(coordinator.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
   const routineUsage = async () => {
     const seen = toolLogs().length;
     const routine = agents.createRoutine({
@@ -505,6 +532,52 @@ try {
     await waitFor("the routine turn to end", () => idle(worker.id));
     return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
   };
+  const channelUsage = async () => {
+    const author = { id: "local", name: "Alex" };
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          channelId,
+          operationId: randomUUID(),
+          draft: {
+            name: "Usage",
+            title: "",
+            instructions: "Complete the request.",
+            leadAgentId: worker.id,
+            members: [{ agentId: worker.id }],
+          },
+        },
+        author,
+      ),
+    );
+    const seen = toolLogs().length;
+    const routine = agents.createChannelRoutine({
+      channelId,
+      name: "Read usage",
+      instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "read_usage" })}ARGS>>`,
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id }));
+    const entry = await waitFor("the channel's read_usage result", () => toolLogs()[seen]);
+    await waitFor("the channel turn to end", () => idle(worker.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
+  const notedOnly = (text: string) => {
+    const body: ProfileToolBody = JSON.parse(text);
+    const note = body.accountsNote ?? "";
+    return (
+      body.accounts?.length === 1 &&
+      note.includes("Member role") &&
+      note.includes("usage rings") &&
+      !/\d|codex|chatgpt/iu.test(note) &&
+      !text.includes("Team B") &&
+      !text.includes(second.id)
+    );
+  };
   const sharedRoutine = await routineUsage();
   pass(
     "a routine of an agent that members can see gets no label and no account that those agents do not use",
@@ -513,9 +586,40 @@ try {
       !sharedRoutine.includes(second.id),
     sharedRoutine,
   );
-  visibleToMembers = false;
+  pass("the answer of that routine says that accounts are left out", notedOnly(sharedRoutine), sharedRoutine);
+  pass(
+    "read_usage for a member does not say that accounts are left out",
+    !memberUsage.text.includes("accountsNote"),
+    memberUsage.text,
+  );
+  const followUp = await memberFollowUp();
+  pass(
+    "a turn that the provider starts after a member's request does not say that accounts are left out",
+    followUp.includes('"percentLeft":62') && !followUp.includes(second.id) && !followUp.includes("accountsNote"),
+    followUp,
+  );
+  const channelRoutine = await channelUsage();
+  pass(
+    "a channel turn leaves the account out and does not say so",
+    channelRoutine.includes('"percentLeft":62') &&
+      !channelRoutine.includes(second.id) &&
+      !channelRoutine.includes("accountsNote"),
+    channelRoutine,
+  );
+  visibleToMembers = (agentId) => agentId === coordinator.id;
+  const mixedRoutine = await routineUsage();
+  pass(
+    "a routine of a private agent says it too when members see another agent",
+    notedOnly(mixedRoutine),
+    mixedRoutine,
+  );
+  visibleToMembers = () => false;
   const privateRoutine = await routineUsage();
-  pass("a routine on a host with no members reads every account", privateRoutine.includes("Team B"), privateRoutine);
+  pass(
+    "a routine on a host with no members reads every account",
+    privateRoutine.includes("Team B") && !privateRoutine.includes("accountsNote"),
+    privateRoutine,
+  );
   const routineCards = await usageCards(worker.id);
   pass("a routine posts no card", routineCards.length === 0, JSON.stringify(routineCards));
   const privateUsage = await callTool("read usage in a private chat", coordinator.id, "read_usage");
@@ -1446,6 +1550,47 @@ try {
     await waitFor(`${teammate.name}'s first turn to end`, () => idle(teammate.id));
     await runCauseEffect(agents.deleteAgent(teammate.id));
   }
+
+  const goneAccount = "a0123456789abcdef";
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, model: MODEL, providerAccountId: goneAccount }));
+  const heirTask = { initialMessage: "Heir first task." };
+  const heirs = [
+    await createdBy("Heir with no runtime", heirTask),
+    await createdBy("Heir with the caller's provider and model", {
+      ...heirTask,
+      provider: "codex",
+      model: MODEL,
+    }),
+    await createdBy("Heir with the caller's model", { ...heirTask, model: MODEL }),
+  ];
+  pass(
+    "create_agent uses the provider's own sign-in when the caller's saved account is gone",
+    storedAgent(worker.id).providerAccountId === goneAccount &&
+      heirs.every(
+        ({ call, agent }) =>
+          call.success && agent?.provider === "codex" && agent.model === MODEL && agent.providerAccountId === undefined,
+      ),
+    heirs.map(({ call }) => call.text).join("\n"),
+  );
+  const agentsBeforeGoneAccount = store.list().length;
+  const namedGoneAccount = await createdBy("Named gone account", { providerAccountId: goneAccount });
+  pass(
+    "create_agent still refuses the gone account when the call names it, and makes no agent",
+    refused(namedGoneAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
+      store.list().length === agentsBeforeGoneAccount,
+    namedGoneAccount.call.text,
+  );
+  for (const { agent } of heirs) {
+    if (!agent) continue;
+    await waitFor(`${agent.name}'s first turn to end`, () => idle(agent.id));
+    await runCauseEffect(agents.deleteAgent(agent.id));
+  }
+  pass(
+    "The first task of each of these agents runs on the provider's own sign-in",
+    heirs.every(({ agent }) => agent !== undefined) &&
+      firstTaskAccounts("Heir first task").join() === "default,default,default",
+    JSON.stringify(firstTaskAccounts("Heir first task")),
+  );
 
   const reassigned = await callTool("set account again", coordinator.id, "update_profile", {
     agentId: worker.id,

@@ -248,7 +248,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Tampilkan memori tersimpan",
   "mobile.settings.appearance.showAcpNotes": "Tampilkan catatan agen ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan. Beberapa catatan berisi penalaran agen.",
+    "Tampilkan catatan yang ditulis Grok dan agen ACP lainnya di antara langkah sebagai pesan obrolan. Beberapa catatan berisi penalaran agen.",
   "mobile.settings.appearance.fullVisuals": "Tampilkan pratinjau visual lengkap",
   "mobile.settings.gestures.title": "Gerakan dan haptik",
   "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",

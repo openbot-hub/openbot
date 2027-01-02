@@ -20,7 +20,7 @@ export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[];
-  offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined;
+  offeredAccount(choice: AgentModelChoice, current: AgentSummary, key: string | null): string | undefined;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
@@ -64,20 +64,16 @@ export class LaneModels {
   choose(agentId: string, key: string, requested: AgentBackupModelChoice | null): AgentBackupModelChoice | null {
     const agent = this.#hooks.agent(agentId);
     if (!agent || !this.#owns(agentId, key)) throw new this.#tables.error(this.#tables.gone());
-    this.write(key, requested && this.checked(agent, requested, this.choice(key)), new Date().toISOString());
+    this.write(key, requested && this.checked(agent, requested, key), new Date().toISOString());
     this.#hooks.changed(agentId);
     return this.choice(key);
   }
 
-  checked(
-    agent: AgentSummary,
-    requested: AgentBackupModelChoice,
-    saved: AgentBackupModelChoice | null = null,
-  ): AgentBackupModelChoice {
+  checked(agent: AgentSummary, requested: AgentBackupModelChoice, key: string | null = null): AgentBackupModelChoice {
     const model = withAccount(requested, agent);
-    if (isSame(saved, model)) return model;
+    if (key !== null && isSame(this.choice(key), model)) return model;
     if (!this.#hooks.allowed(agent, model)) throw new this.#tables.error(workspaceOnlyRefusedText(agent.provider));
-    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model), agent);
+    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model), agent, key);
     if (providerAccountId === undefined) throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
     return { ...model, providerAccountId };
   }

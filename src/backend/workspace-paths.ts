@@ -1,5 +1,5 @@
 import type { Dirent, Stats } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -100,6 +100,19 @@ const isInsideLinkedFolder = Effect.fn("Workspace.isInsideLinkedFolder")(functio
   return (yield* realRoots(links)).some((target) => isWithin(target, path));
 });
 
+export async function canonicalPathPreservingHardLink(
+  path: string,
+  ops: {
+    lstat: (target: string) => Promise<{ isFile(): boolean }>;
+    realpath: (target: string) => Promise<string>;
+  } = { lstat, realpath },
+): Promise<string> {
+  if (process.platform === "win32") return await ops.realpath(path);
+  const entry = await ops.lstat(path);
+  if (entry.isFile()) return join(await ops.realpath(dirname(path)), basename(path));
+  return await ops.realpath(path);
+}
+
 export const resolveSharedFile = Effect.fn("Workspace.resolveSharedFile")(function* (
   sharedRootPath: string,
   inputPath: string,
@@ -107,11 +120,11 @@ export const resolveSharedFile = Effect.fn("Workspace.resolveSharedFile")(functi
 ): Effect.fn.Return<ResolvedSharedFile, AttachmentOperationError> {
   const sharedRoot = yield* attachmentCall(() => realpath(sharedRootPath));
   const candidatePath = resolve(sharedPathFromInput(sharedRootPath, inputPath));
-  const resolvedPath = yield* attachmentCall(() => realpath(candidatePath)).pipe(
+  const resolvedPath = yield* attachmentCall(() => canonicalPathPreservingHardLink(candidatePath)).pipe(
     Effect.catch((error) => {
       const withoutLocation = candidatePath.replace(LOCATION_SUFFIX, "");
       if (!isMissing(error) || withoutLocation === candidatePath) return Effect.fail(error);
-      return attachmentCall(() => realpath(withoutLocation));
+      return attachmentCall(() => canonicalPathPreservingHardLink(withoutLocation));
     }),
   );
   const throughLink =
@@ -241,7 +254,7 @@ const findOutsideWorkspace = Effect.fn("Workspace.findOutsideWorkspace")(functio
     historyEndings.flatMap((linkPath) => history.filter((path) => endsWithPath(path, linkPath))),
   );
   for (const historyPath of historyPaths) {
-    const found = yield* Effect.result(attachmentCall(() => realpath(historyPath)));
+    const found = yield* Effect.result(attachmentCall(() => canonicalPathPreservingHardLink(historyPath)));
     if (Result.isSuccess(found) && mayAccess(found.success)) return found.success;
     if (Result.isFailure(found) && !isMissing(found.failure) && options.allowOutside)
       return yield* Effect.fail(found.failure);
@@ -340,7 +353,7 @@ const onlyMatch = Effect.fn("Workspace.onlyMatch")(function* (
     (folder) =>
       Effect.gen(function* () {
         for (const path of relativePaths) {
-          const found = yield* Effect.result(attachmentCall(() => realpath(join(folder, path))));
+          const found = yield* Effect.result(attachmentCall(() => canonicalPathPreservingHardLink(join(folder, path))));
           if (Result.isSuccess(found) && mayAccess(found.success)) return found.success;
         }
         return null;
@@ -448,13 +461,13 @@ const realpathWithLegacyRoot = Effect.fn("Workspace.realpathWithLegacyRoot")(fun
   agent: Pick<AgentSummary, "id" | "workspacePath">,
   candidatePath: string,
 ): Effect.fn.Return<string, AttachmentOperationError> {
-  return yield* attachmentCall(() => realpath(candidatePath)).pipe(
+  return yield* attachmentCall(() => canonicalPathPreservingHardLink(candidatePath)).pipe(
     Effect.catch((error) => {
       const rebased =
         isRecord(error.cause) && error.cause.code === "ENOENT"
           ? rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, candidatePath)
           : null;
-      return rebased === null ? Effect.fail(error) : attachmentCall(() => realpath(rebased));
+      return rebased === null ? Effect.fail(error) : attachmentCall(() => canonicalPathPreservingHardLink(rebased));
     }),
   );
 });

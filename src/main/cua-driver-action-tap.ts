@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
@@ -8,6 +9,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
+import { compactExternalTool } from "../backend/mcp-result-pages";
 import {
   type ExecutableLaunch,
   executableLaunch,
@@ -47,7 +49,7 @@ import {
   UNFINISHED_INPUT_ANSWER,
 } from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture } from "./cua-driver-locked-screen";
-import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
+import { parseAnswerLine, rewriteCallAnswerRecord } from "./cua-driver-structured-text";
 import { closeUnixFd, receiveLeadingByteAndFd, sendPayloadWithFd, socketUnixFd } from "./cua-driver-unix-lane";
 import { WindowControls } from "./cua-driver-window-controls";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
@@ -72,6 +74,13 @@ const CONNECTION_SESSION_REFRESH_MS = 20_000;
 const TYPING_WAIT_MAX_MS = 30_000;
 
 const MAX_ELEMENT_SNAPSHOTS = 64;
+const FOLD_GAP_MS = 60_000;
+const MIN_FOLD_TREE_CHARS = 600;
+const MAX_CONSECUTIVE_TREE_FOLDS = 5;
+const MAX_SCREENSHOT_DEDUP_CALL_GAP = 3;
+const MAX_FOLD_TARGETS = 64;
+const MAX_FOLD_SESSIONS = 32;
+const STRUCTURED_TEXT_LABEL = "structuredContent JSON:";
 
 const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
 const APP_READ_SESSION_ID = "openbot-app-launch";
@@ -122,6 +131,7 @@ interface ObservedRequest {
   controls: boolean;
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
+  pictureOnly: boolean;
   limitMs: number | null;
   rpcId?: unknown;
   cancelledId?: unknown;
@@ -255,6 +265,7 @@ const NOTHING: ObservedRequest = {
   controls: false,
   element: null,
   readScope: null,
+  pictureOnly: false,
   limitMs: null,
 };
 const TOOL_LIST: ObservedRequest = { ...NOTHING, list: true };
@@ -326,6 +337,10 @@ function readToolRequest(
   at: number,
   screenshotWidth: (windowId: number) => number | null,
 ): ObservedRequest {
+  const pictureOnly =
+    tool === RUN_STEPS_TOOL
+      ? isDynamicRecord(args.observe) && args.observe.include_accessibility_tree === false
+      : args.include_accessibility_tree === false;
   const request = {
     tool,
     list: false,
@@ -333,6 +348,7 @@ function readToolRequest(
     session: driverSession(sessionId, args),
     connection: null,
     readScope: readScopeOf(tool, args),
+    pictureOnly,
   };
   if (tool === RUN_STEPS_TOOL) return { ...request, ...readSteps(args, at, screenshotWidth, sessionId) };
   return {
@@ -419,6 +435,17 @@ function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
 function windowOf(args: DynamicRecord): DynamicRecord | null {
   const fields = WINDOW_KEYS.filter((key) => args[key] !== undefined && args[key] !== null);
   return fields.length > 0 ? Object.fromEntries(fields.map((key) => [key, args[key]])) : null;
+}
+
+export function compactCuaTool(tool: DynamicRecord): DynamicRecord {
+  const compacted = compactExternalTool(tool);
+  if (!isDynamicRecord(compacted)) return tool;
+  if (!isDynamicRecord(compacted.input_schema)) return compacted;
+  const { input_schema: inputSchema, ...rest } = compacted;
+  const wrapped: DynamicRecord = { inputSchema };
+  const schemaOnly = compactExternalTool(wrapped);
+  if (schemaOnly === wrapped || !isDynamicRecord(schemaOnly)) return compacted;
+  return { ...rest, input_schema: schemaOnly.inputSchema };
 }
 
 function deliveryModeTools(tools: readonly unknown[]): Set<string> {
@@ -686,6 +713,77 @@ export interface CuaCaptureOutcome {
   blocked: boolean;
 }
 
+interface FoldContext {
+  agentId: string;
+  turnEpoch: number;
+  sessionKey: string;
+  connectionId: string | null;
+  pictureOnly: boolean;
+}
+
+interface FoldedTreeEntry {
+  body: string;
+  baseSnapshotId: string;
+  consecutiveFolds: number;
+  at: number;
+}
+
+interface FoldedScreenshotEntry {
+  hash: string;
+  width: number;
+  height: number;
+  deliveredSeq: number;
+  deliveredAt: number;
+}
+
+interface SessionFoldState {
+  turnEpoch: number;
+  connectionId: string | null;
+  callSeq: number;
+  lastAt: number;
+  trees: Map<string, FoldedTreeEntry>;
+  screenshots: Map<string, FoldedScreenshotEntry>;
+}
+
+function isErrorOrRefusalAnswer(answer: DynamicRecord): boolean {
+  if (answer.ok === false) return true;
+  const result = isDynamicRecord(answer.result) ? answer.result : null;
+  if (!result || result.isError === true) return true;
+  const structured = isDynamicRecord(result.structuredContent) ? result.structuredContent : null;
+  if (!structured) return false;
+  if (structured.ok === false || structured.status === "refused" || structured.refusal !== undefined) return true;
+  const observation = isDynamicRecord(structured.observation) ? structured.observation : null;
+  return observation !== null && observation.ok === false;
+}
+
+function isTreeHeaderLine(line: string): boolean {
+  return /\bwindow_id=/u.test(line) && (/\bsnapshot_id=/u.test(line) || /\bwalk_ms=/u.test(line));
+}
+
+function extractTreeBody(treeMarkdown: string): { body: string; lineCount: number } {
+  const newline = treeMarkdown.indexOf("\n");
+  let body = treeMarkdown;
+  if (newline >= 0) {
+    const firstLine = treeMarkdown.slice(0, newline).replace(/\r$/u, "");
+    if (isTreeHeaderLine(firstLine)) {
+      let rest = treeMarkdown.slice(newline + 1);
+      while (rest.startsWith("\r\n") || rest.startsWith("\n"))
+        rest = rest.startsWith("\r\n") ? rest.slice(2) : rest.slice(1);
+      body = rest;
+    }
+  }
+  const trimmedEnd = body.endsWith("\r\n") ? body.slice(0, -2) : body.endsWith("\n") ? body.slice(0, -1) : body;
+  const lineCount = trimmedEnd.length === 0 ? 0 : trimmedEnd.split(/\r?\n/u).length;
+  return { body, lineCount };
+}
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
+  map.delete(key);
+  map.set(key, value);
+  const oldest = map.keys().next();
+  if (map.size > maxSize && !oldest.done) map.delete(oldest.value);
+}
+
 interface PendingCall {
   tool: string;
   at: number;
@@ -694,6 +792,7 @@ interface PendingCall {
   waylandShell: LinuxDesktopShell | null;
   onWindows: boolean;
   screenLocked: boolean;
+  foldContext?: FoldContext | undefined;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
   onInputLine?: ((line: Buffer) => void) | undefined;
@@ -734,6 +833,8 @@ interface AnswerHandlers {
   filterTools: (tools: readonly unknown[]) => unknown[] | null;
   screenLocked: () => boolean;
   windowControls: WindowControls | null;
+  foldAnswer: (call: PendingCall | null, answer: DynamicRecord) => DynamicRecord | null;
+  invalidateFold: (call: PendingCall | null) => void;
 }
 
 abstract class AnswerLines extends Transform {
@@ -924,22 +1025,22 @@ class CallAnswerLines extends AnswerLines {
     const { compact } = this.handlers;
     const correct = this.correction(call);
     const pngCompact = compact && line.includes('"image/png"') ? compact : null;
-    if (!pngCompact && !correct && !failed && !line.includes('"structuredContent"')) return line;
+    if (!pngCompact && !correct && !failed && !line.includes('"structuredContent"') && !call?.foldContext) return line;
     const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
-    if (!parsed) return line;
+    if (!parsed) {
+      if (failed) this.handlers.invalidateFold(call);
+      return line;
+    }
     const corrected = correct?.(parsed) ?? null;
     const answer = corrected ?? parsed;
     this.readScreenshot(call, answer);
-    const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-    const rewritten = rewriteCallAnswer(
-      compacted ?? answer,
-      call?.tool,
-      call?.atPoint,
-      call?.waylandShell,
-      call?.onWindows,
-    );
-    if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
-    return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
+    const rewritten = rewriteCallAnswerRecord(answer, call?.tool, call?.atPoint, call?.waylandShell, call?.onWindows);
+    const afterRewrite = rewritten ?? answer;
+    const folded = this.handlers.foldAnswer(call, afterRewrite);
+    const afterFold = folded ?? afterRewrite;
+    const compacted = pngCompact ? withCompactImages(afterFold, pngCompact) : null;
+    const finalAnswer = compacted ?? afterFold;
+    return finalAnswer === parsed ? line : Buffer.from(`${JSON.stringify(finalAnswer)}\n`, "utf8");
   }
 }
 
@@ -1155,26 +1256,22 @@ class V1AnswerLines extends AnswerLines {
       const corrected = this.correction(call)?.(synthetic) ?? null;
       const answer = corrected ?? synthetic;
       this.readScreenshot(call, answer);
+      const rewritten = rewriteCallAnswerRecord(answer, call.tool, call.atPoint, call.waylandShell, call.onWindows);
+      const afterRewrite = rewritten ?? answer;
+      const folded = this.handlers.foldAnswer(call, afterRewrite);
+      const afterFold = folded ?? afterRewrite;
       const { compact } = this.handlers;
       const pngCompact = compact && line.includes('"image/png"') ? compact : null;
-      const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-      const rewrittenText = rewriteCallAnswer(
-        compacted ?? answer,
-        call.tool,
-        call.atPoint,
-        call.waylandShell,
-        call.onWindows,
-      );
-      const rewritten = rewrittenText !== null ? parseAnswerLine(rewrittenText) : null;
+      const compacted = pngCompact ? withCompactImages(afterFold, pngCompact) : null;
+      const finalAnswer = compacted ?? afterFold;
       const nextResult =
-        rewritten && rewritten.ok === true && isDynamicRecord(rewritten.result)
-          ? rewritten.result
-          : compacted && compacted.ok === true && isDynamicRecord(compacted.result)
-            ? compacted.result
-            : reply.result;
+        finalAnswer !== synthetic && finalAnswer.ok === true && isDynamicRecord(finalAnswer.result)
+          ? finalAnswer.result
+          : reply.result;
       this.#emit({ ...parsed, reply: { ...reply, result: nextResult } });
     } else {
       if (rpcError !== null) {
+        this.handlers.invalidateFold(call);
         const errorText = typeof rpcError.message === "string" ? rpcError.message : JSON.stringify(rpcError);
         reportLine = Buffer.from(JSON.stringify({ ok: false, error: errorText }), "utf8");
       }
@@ -1368,6 +1465,11 @@ export class CuaDriverActionTap {
   readonly #unnamedConnections = new Set<string>();
   readonly #stoppedThreads = new Map<string, Set<string>>();
   readonly #runningThreadIds = new Map<string, Set<string>>();
+  readonly #turnEpochs = new Map<string, number>();
+  readonly #foldStates = new Map<string, Map<string, SessionFoldState>>();
+  readonly #foldDisabledAgents = new Set<string>();
+  readonly #subagentActiveAgents = new Set<string>();
+  #isSubagentActive: ((agentId: string) => boolean) | null = null;
   readonly #sessionListeners = new Set<(sessions: readonly ComputerUseAgentSession[]) => void>();
   #announcedSessions = "";
   #sessionExpiry: ReturnType<typeof setTimeout> | null = null;
@@ -1494,6 +1596,10 @@ export class CuaDriverActionTap {
   releaseAgent(agentId: string): void {
     if (this.#runningThreadIds.has(agentId)) return;
     this.#stoppedThreads.delete(agentId);
+    this.#resetFoldState(agentId);
+    this.#turnEpochs.delete(agentId);
+    this.#foldDisabledAgents.delete(agentId);
+    this.#subagentActiveAgents.delete(agentId);
     const agent = this.#agents.get(agentId);
     if (!agent) return;
     this.#agents.delete(agentId);
@@ -1533,7 +1639,23 @@ export class CuaDriverActionTap {
     return sessions.sort((left, right) => right.lastCallAt - left.lastCallAt);
   }
 
+  resetFoldState(agentId: string): void {
+    this.#resetFoldState(agentId);
+  }
+
+  setSubagentActive(agentId: string, active: boolean): void {
+    const wasActive = this.#subagentActiveAgents.has(agentId);
+    if (active) this.#subagentActiveAgents.add(agentId);
+    else this.#subagentActiveAgents.delete(agentId);
+    if (wasActive !== active) this.#resetFoldState(agentId);
+  }
+
+  setSubagentCheck(check: (agentId: string) => boolean): void {
+    this.#isSubagentActive = check;
+  }
+
   stopAgent = Effect.fn("CuaDriverActionTap.stopAgent")(function* (this: CuaDriverActionTap, agentId: string) {
+    this.#resetFoldState(agentId);
     const stopped = this.#stoppedThreads.get(agentId);
     const runningThreadIds = this.#runningThreadIds.get(agentId);
     if (!stopped || !runningThreadIds || runningThreadIds.size === 0) return;
@@ -1556,13 +1678,17 @@ export class CuaDriverActionTap {
     yield* this.#endDriverSessions(upstream, sessions);
   });
 
-  turnStarted(agentId: string, threadId: string): void {
+  turnStarted(agentId: string, threadId: string, allowFold = true): void {
     const running = this.#runningThreadIds.get(agentId) ?? new Set<string>();
     running.add(threadId);
     this.#runningThreadIds.set(agentId, running);
+    if (allowFold) this.#foldDisabledAgents.delete(agentId);
+    else this.#foldDisabledAgents.add(agentId);
+    this.#resetFoldState(agentId);
   }
 
   turnEnded(agentId: string, threadId: string): void {
+    this.#resetFoldState(agentId);
     const running = this.#runningThreadIds.get(agentId);
     running?.delete(threadId);
     if (running?.size === 0) this.#runningThreadIds.delete(agentId);
@@ -1678,6 +1804,8 @@ export class CuaDriverActionTap {
     this.#desktopHeldSince = null;
     this.#screenshotWidths.clear();
     this.#picturedWindows.clear();
+    this.#foldStates.clear();
+    this.#turnEpochs.clear();
     this.#agents.clear();
     this.#unnamedConnections.clear();
     for (const socket of this.#sockets) socket.destroy();
@@ -1811,6 +1939,10 @@ export class CuaDriverActionTap {
       filterTools: (tools) => this.#filterListedTools(tools),
       screenLocked: this.#screenLocked,
       windowControls: this.#windowControls,
+      foldAnswer: (call, answer) => this.#foldAnswer(call, answer),
+      invalidateFold: (call) => {
+        if (call?.foldContext) this.#clearSessionFold(call.foldContext.agentId, call.foldContext.sessionKey);
+      },
     };
     const answers = new CallAnswerLines(handlers);
     let protocol: "pending" | "legacy" | "v1" = "pending";
@@ -1858,7 +1990,10 @@ export class CuaDriverActionTap {
       this.#sockets.delete(daemon);
       agent?.sockets.delete(client);
       agent?.sockets.delete(daemon);
-      if (agent && begunConnectionId) forgetConnection(agent, begunConnectionId);
+      if (agent && begunConnectionId) {
+        forgetConnection(agent, begunConnectionId);
+        this.#clearConnectionFold(agent.agentId, begunConnectionId);
+      }
       if (begunConnectionId) this.#unnamedConnections.delete(begunConnectionId);
       client.destroy();
       daemon.destroy();
@@ -2037,8 +2172,10 @@ export class CuaDriverActionTap {
           }
         : keptSession;
       if (agent) {
-        if (session && tool === END_SESSION_TOOL) forgetSession(agent, session);
-        else if (session) {
+        if (session && tool === END_SESSION_TOOL) {
+          forgetSession(agent, session);
+          this.#clearSessionFold(agent.agentId, driverSessionKey(session));
+        } else if (session) {
           useSession(agent, session);
           const revival = v1Answers ? null : revivalKey(session);
           if (revival !== null && agent.reviveSessions.has(revival)) {
@@ -2052,10 +2189,14 @@ export class CuaDriverActionTap {
               },
             });
           }
-        } else if (!v1Answers && connection === "ends" && sessionId) forgetConnection(agent, sessionId);
+        } else if (!v1Answers && connection === "ends" && sessionId) {
+          forgetConnection(agent, sessionId);
+          this.#clearConnectionFold(agent.agentId, sessionId);
+        }
       }
       if (session && tool === END_SESSION_TOOL) this.#picturedWindows.delete(driverSessionKey(session));
-      daemon.write(`${this.#forwarded(launchLine ?? line, request)}\n`);
+      const { line: forwardedLine, injectedPictureOnly } = this.#forwarded(launchLine ?? line, request);
+      daemon.write(`${forwardedLine}\n`);
       const action = request.action ?? this.#elementAction(element);
       const onAnswer = (answer: DynamicRecord) => {
         if (readScope) this.#keepSnapshot(sessionId, readScope, answer);
@@ -2066,13 +2207,34 @@ export class CuaDriverActionTap {
         agent && session
           ? (heldByOther: boolean) => {
               forgetRefusedSession(agent, session, heldByOther);
-              this.#picturedWindows.delete(driverSessionKey(session));
+              const key = driverSessionKey(session);
+              this.#picturedWindows.delete(key);
+              this.#clearSessionFold(agent.agentId, key);
               if (!heldByOther && tool !== START_SESSION_TOOL) this.#endedAgentSession(agent, session);
             }
           : undefined;
       const sessionEnded =
-        agent && session && tool === END_SESSION_TOOL ? () => this.#endedAgentSession(agent, session) : undefined;
+        agent && session && tool === END_SESSION_TOOL
+          ? () => {
+              this.#clearSessionFold(agent.agentId, driverSessionKey(session));
+              this.#endedAgentSession(agent, session);
+            }
+          : undefined;
       const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
+      const foldContext: FoldContext | undefined =
+        agent &&
+        this.#runningThreadIds.get(agent.agentId)?.size === 1 &&
+        !this.#foldDisabledAgents.has(agent.agentId) &&
+        !this.#subagentActiveAgents.has(agent.agentId) &&
+        this.#isSubagentActive?.(agent.agentId) !== true
+          ? {
+              agentId: agent.agentId,
+              turnEpoch: this.#turnEpochs.get(agent.agentId) ?? 0,
+              sessionKey: session ? driverSessionKey(session) : "default",
+              connectionId: session?.connectionId ?? sessionId,
+              pictureOnly: request.pictureOnly || injectedPictureOnly,
+            }
+          : undefined;
       const call: PendingCall | null =
         tool === null
           ? null
@@ -2084,6 +2246,7 @@ export class CuaDriverActionTap {
               waylandShell: this.#waylandShell,
               onWindows: this.#onWindows,
               screenLocked,
+              foldContext,
               settle: settled,
               onAnswer,
               onInputLine: stopWatch ? (answer) => this.#inputLine(tool, answer) : undefined,
@@ -2093,7 +2256,7 @@ export class CuaDriverActionTap {
       if (call && launchLine !== null)
         call.launchAsAsked = () => {
           if (isStopped(agent)) return false;
-          daemon.write(`${this.#forwarded(line, request)}\n`);
+          daemon.write(`${this.#forwarded(line, request).line}\n`);
           lane.expect({ ...call, settle: lane === answers ? undefined : call.settle, launchAsAsked: undefined }, rpcId);
           return true;
         };
@@ -2455,20 +2618,202 @@ export class CuaDriverActionTap {
     );
   }
 
-  #forwarded(line: string, { tool, session }: ObservedRequest): string {
+  #forwarded(line: string, { tool, session }: ObservedRequest): { line: string; injectedPictureOnly: boolean } {
     const cleaned = withoutEmptyScreenshotFiles(line);
     const placed = this.#foregroundInput ? inForeground(cleaned, this.#deliveryModeTools) : cleaned;
-    if (!this.#limitsRecoveryReads || tool !== RUN_STEPS_TOOL || !session) return placed;
-    return withPictureOnlyRecovery(placed, this.#picturedWindows.get(driverSessionKey(session)) ?? new Set());
+    if (!this.#limitsRecoveryReads || tool !== RUN_STEPS_TOOL || !session)
+      return { line: placed, injectedPictureOnly: false };
+    const recovered = withPictureOnlyRecovery(
+      placed,
+      this.#picturedWindows.get(driverSessionKey(session)) ?? new Set(),
+    );
+    return { line: recovered, injectedPictureOnly: recovered !== placed };
   }
 
   #filterListedTools(tools: readonly unknown[]): unknown[] | null {
     if (this.#foregroundInput) this.#deliveryModeTools = deliveryModeTools(tools);
     const hidden = this.#foregroundInput ? FOREGROUND_HIDDEN_TOOLS : HIDDEN_TOOLS;
-    const kept = tools.filter(
-      (tool) => !(isDynamicRecord(tool) && typeof tool.name === "string" && hidden.has(tool.name)),
-    );
-    return kept.length === tools.length ? null : kept;
+    let changed = false;
+    const kept: unknown[] = [];
+    for (const tool of tools) {
+      if (isDynamicRecord(tool) && typeof tool.name === "string" && hidden.has(tool.name)) {
+        changed = true;
+        continue;
+      }
+      const compacted = isDynamicRecord(tool) ? compactCuaTool(tool) : tool;
+      if (compacted !== tool) changed = true;
+      kept.push(compacted);
+    }
+    return changed ? kept : null;
+  }
+
+  #resetFoldState(agentId: string): void {
+    this.#turnEpochs.set(agentId, (this.#turnEpochs.get(agentId) ?? 0) + 1);
+    this.#foldStates.delete(agentId);
+  }
+
+  #clearSessionFold(agentId: string, sessionKey: string): void {
+    const sessions = this.#foldStates.get(agentId);
+    if (!sessions) return;
+    sessions.delete(sessionKey);
+    if (sessions.size === 0) this.#foldStates.delete(agentId);
+  }
+
+  #clearConnectionFold(agentId: string, connectionId: string): void {
+    const sessions = this.#foldStates.get(agentId);
+    if (!sessions) return;
+    for (const [key, state] of sessions) {
+      if (state.connectionId === connectionId) sessions.delete(key);
+    }
+    if (sessions.size === 0) this.#foldStates.delete(agentId);
+  }
+
+  #sessionFoldState(context: FoldContext, now: number): SessionFoldState {
+    let sessions = this.#foldStates.get(context.agentId);
+    if (!sessions) {
+      sessions = new Map();
+      this.#foldStates.set(context.agentId, sessions);
+    }
+    const existing = sessions.get(context.sessionKey);
+    if (existing && existing.turnEpoch === context.turnEpoch) {
+      if (existing.callSeq > 0 && now - existing.lastAt > FOLD_GAP_MS) {
+        existing.trees.clear();
+        existing.screenshots.clear();
+        existing.callSeq = 0;
+      }
+      return existing;
+    }
+    const created: SessionFoldState = {
+      turnEpoch: context.turnEpoch,
+      connectionId: context.connectionId,
+      callSeq: 0,
+      lastAt: now,
+      trees: new Map(),
+      screenshots: new Map(),
+    };
+    setBounded(sessions, context.sessionKey, created, MAX_FOLD_SESSIONS);
+    return created;
+  }
+
+  #foldAnswer(call: PendingCall | null, answer: DynamicRecord): DynamicRecord | null {
+    const context = call?.foldContext;
+    if (!context) return null;
+    const activeTurn = (this.#runningThreadIds.get(context.agentId)?.size ?? 0) > 0;
+    if (!activeTurn || (this.#turnEpochs.get(context.agentId) ?? 0) !== context.turnEpoch) return null;
+    if (isErrorOrRefusalAnswer(answer)) {
+      this.#clearSessionFold(context.agentId, context.sessionKey);
+      return null;
+    }
+    const now = this.#now();
+    const sessionState = this.#sessionFoldState(context, now);
+    sessionState.callSeq += 1;
+    sessionState.lastAt = now;
+    const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
+    if (!result || !Array.isArray(result.content)) return null;
+    const state = windowStateOf(answer);
+    const windowId = numberIn(state?.window_id);
+    const targetKey = windowId !== null ? String(windowId) : "desktop";
+    let content: unknown[] = result.content;
+    let changed = false;
+
+    if (state && typeof state.tree_markdown === "string") {
+      const { body, lineCount } = extractTreeBody(state.tree_markdown);
+      if (state.tree_markdown.length < MIN_FOLD_TREE_CHARS || body.length === 0) {
+        sessionState.trees.delete(targetKey);
+      } else if (typeof state.snapshot_id === "string" && state.snapshot_id.length > 0) {
+        const textIndex = content.findIndex(
+          (item) =>
+            isDynamicRecord(item) &&
+            item.type === "text" &&
+            typeof item.text === "string" &&
+            !item.text.startsWith(STRUCTURED_TEXT_LABEL) &&
+            item.text.includes(body),
+        );
+        if (textIndex >= 0) {
+          const cached = sessionState.trees.get(targetKey);
+          if (
+            cached &&
+            cached.body === body &&
+            cached.consecutiveFolds < MAX_CONSECUTIVE_TREE_FOLDS &&
+            now - cached.at <= FOLD_GAP_MS
+          ) {
+            const textItem = content[textIndex];
+            if (isDynamicRecord(textItem) && typeof textItem.text === "string") {
+              const at = textItem.text.indexOf(body);
+              const notice = `[Accessibility tree unchanged from snapshot ${cached.baseSnapshotId} (${lineCount} lines). Row numbers are identical; use snapshot_id ${state.snapshot_id} in element_tokens (${state.snapshot_id}:row).]`;
+              const nextText = `${textItem.text.slice(0, at)}${notice}${textItem.text.slice(at + body.length)}`;
+              content = content.with(textIndex, { ...textItem, text: nextText });
+              cached.consecutiveFolds += 1;
+              cached.at = now;
+              changed = true;
+            }
+          } else {
+            setBounded(
+              sessionState.trees,
+              targetKey,
+              { body, baseSnapshotId: state.snapshot_id, consecutiveFolds: 0, at: now },
+              MAX_FOLD_TARGETS,
+            );
+          }
+        }
+      }
+    } else if (
+      state &&
+      ((Array.isArray(state.elements) && state.elements.length > 0) ||
+        (typeof state.tree_diff === "string" && state.since_status !== "no_change"))
+    ) {
+      sessionState.trees.delete(targetKey);
+    }
+
+    if (state?.screenshot_error !== undefined) {
+      sessionState.screenshots.delete(targetKey);
+    }
+    const imageIndices: number[] = [];
+    for (const [index, item] of content.entries()) {
+      if (isDynamicRecord(item) && item.type === "image" && typeof item.data === "string") imageIndices.push(index);
+    }
+    if (imageIndices.length === 1) {
+      const imageIndex = imageIndices[0];
+      const imageItem = imageIndex !== undefined ? content[imageIndex] : undefined;
+      const width = numberIn(state?.screenshot_width);
+      const height = numberIn(state?.screenshot_height);
+      if (
+        imageIndex !== undefined &&
+        isDynamicRecord(imageItem) &&
+        typeof imageItem.data === "string" &&
+        width !== null &&
+        width > 0 &&
+        height !== null &&
+        height > 0
+      ) {
+        const hash = createHash("sha256").update(imageItem.data).digest("hex");
+        const cached = sessionState.screenshots.get(targetKey);
+        if (
+          !context.pictureOnly &&
+          cached !== undefined &&
+          cached.hash === hash &&
+          cached.width === width &&
+          cached.height === height &&
+          sessionState.callSeq - cached.deliveredSeq <= MAX_SCREENSHOT_DEDUP_CALL_GAP &&
+          now - cached.deliveredAt <= FOLD_GAP_MS
+        ) {
+          content = content.with(imageIndex, {
+            type: "text",
+            text: `[Screenshot unchanged from previous read (${width}x${height}, identical pixels). Coordinates stay in ${width}x${height}.]`,
+          });
+          changed = true;
+        } else {
+          setBounded(
+            sessionState.screenshots,
+            targetKey,
+            { hash, width, height, deliveredSeq: sessionState.callSeq, deliveredAt: now },
+            MAX_FOLD_TARGETS,
+          );
+        }
+      }
+    }
+
+    return changed ? { ...answer, result: { ...result, content } } : null;
   }
 
   #keepScreenshotWidth(windowId: number, width: number): void {

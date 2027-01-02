@@ -294,8 +294,10 @@ describe("dashboard page htmlFile input", () => {
   });
 
   it("keeps the Send guidance: the button hint shows for Markdown with actions, not for HTML or plain Markdown", async () => {
-    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("Choices and comments arrive on Send.");
     expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("htmlFile");
+    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("ifRevision for a conditional write");
+    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("routineId");
+    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("HTML: preview first.");
     const pages = new MemoryPages();
     let nextId = 0;
     const run = (args: DashboardPageToolArguments) =>
@@ -308,6 +310,7 @@ describe("dashboard page htmlFile input", () => {
     });
     expect(markdown.success).toBe(true);
     expect(responseBody(markdown).next).toContain("A click on a page button only selects it.");
+    expect(responseBody(markdown).next).toContain("You get the choice after the user presses Send on the page.");
 
     const html = await run({ action: "write", title: "Plain", html: "<html><body>plain</body></html>" });
     expect(html.success).toBe(true);

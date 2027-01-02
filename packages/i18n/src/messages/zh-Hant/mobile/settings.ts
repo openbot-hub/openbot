@@ -160,7 +160,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "顯示已儲存的記憶",
   "mobile.settings.appearance.showAcpNotes": "顯示 ACP 智慧體的筆記",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "將 Gemini、Grok 和其他 ACP 智慧體在步驟之間寫的筆記顯示為聊天訊息。部分筆記包含智慧體的思考。",
+    "將 Grok 和其他 ACP 智慧體在步驟之間寫的筆記顯示為聊天訊息。部分筆記包含智慧體的思考。",
   "mobile.settings.appearance.fullVisuals": "完整顯示視覺化預覽",
   "mobile.settings.gestures.title": "手勢與震動",
   "mobile.settings.gestures.drawerSwipe": "側滑返回時開啟側邊欄",

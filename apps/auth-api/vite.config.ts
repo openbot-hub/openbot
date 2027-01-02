@@ -12,6 +12,8 @@ import { rendererPreviewAlias, rendererWebAlias } from "./renderer-preview-alias
 import { ACCOUNT_DIRECTORIES } from "./src/account-routes";
 import { readLocalRuntimeVars } from "./src/server/runtime-env";
 
+const guardsForwardedRequests = process.env.OPENBOT_DEV_GUARD_FORWARDED === "true";
+
 export default defineConfig(async ({ command }): Promise<UserConfig> => {
   const target = command === "build" ? process.env.OPENBOT_SURFACE : undefined;
   const account = target === "account";
@@ -65,7 +67,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       host: readApiHost(process.env.OPENBOT_API_HOST),
       port,
       strictPort: true,
-      allowedHosts: [".openbot.localhost", ".trycloudflare.com"],
+      allowedHosts: [".openbot.localhost", ".trycloudflare.com", ...(guardsForwardedRequests ? [".ts.net"] : [])],
     },
     plugins: [
       developmentLanGuard(),
@@ -138,7 +140,9 @@ function developmentLanGuard(): Plugin {
     name: "openbot-development-lan-guard",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (developmentNetworkRequestAllowed(request.socket.remoteAddress, request.url ?? "/")) {
+        const forwarded = guardsForwardedRequests && request.headers["x-forwarded-for"] !== undefined;
+        const remoteAddress = forwarded ? undefined : request.socket.remoteAddress;
+        if (developmentNetworkRequestAllowed(remoteAddress, request.url ?? "/")) {
           next();
           return;
         }

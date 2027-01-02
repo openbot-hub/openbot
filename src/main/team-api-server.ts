@@ -5587,6 +5587,7 @@ function optionalEventOptions(capabilities: ReadonlySet<string>) {
     agentTaskUiBlocks: capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
     promptMultiSelect: capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
     deltaItemType: capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+    turnStartedAt: capabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
   };
 }
 

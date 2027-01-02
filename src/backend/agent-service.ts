@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -456,9 +457,10 @@ import { type PoolAccountBlock, poolSignInText } from "./agent/pool-sign-in-text
 import { ProfileClients } from "./agent/profile-clients";
 import {
   GenerationUsageLimitError,
-  generateProfile,
   generateTextWithoutTools,
   ProfileGenerationFailed,
+  parseAgentProfileDraft,
+  profilePrompt,
 } from "./agent/profile-generation";
 import { ProfileSave, standingProfileChanged, toProfileSaveFailed } from "./agent/profile-save";
 import { hasRoom, pickPoolAccount, pickSpreadPoolAccount } from "./agent/provider-account-pool";
@@ -550,7 +552,13 @@ import {
 } from "./agent/thread-items";
 import { type RuntimeRefreshTiming, ThreadLifecycle, type ThreadOperationFailed } from "./agent/thread-lifecycle";
 import { type ThreadModelMove, ThreadModels } from "./agent/thread-models";
-import { cleanThreadTitle, THREAD_TITLE_DEADLINE, ThreadTitleResult, threadTitlePrompt } from "./agent/thread-title";
+import {
+  cleanThreadTitle,
+  fastThreadTitle,
+  THREAD_TITLE_DEADLINE,
+  ThreadTitleResult,
+  threadTitlePrompt,
+} from "./agent/thread-title";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
 import {
@@ -1544,6 +1552,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       database: store.database,
       hooks: {
         ...laneModelHooks,
+        offeredAccount: (choice, agent, threadId) =>
+          this.#offeredAccount(choice, agent) ?? this.#accountOnRunner(choice, agent, threadId),
         changed: (agentId) => {
           this.#tasks.changed(agentId);
           this.#drain.scheduleDrain(agentId);
@@ -1759,7 +1769,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return threadId;
       },
       turn: (agentId, ref, current) =>
-        this.#startReminderTurn(agentId, { ref, current }).pipe(
+        Effect.suspend(() =>
+          this.#queueWaitsForLimitReset(agentId) || this.#queueWaitsForSignIn(agentId)
+            ? Effect.succeed(false)
+            : this.#startReminderTurn(agentId, { ref, current }),
+        ).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               logger.warn("Could not start a turn for a due reminder.", { agentId, operation: error.operation }),
@@ -2879,13 +2893,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (message) this.followUps.channelMessage(row.channelId, message);
       },
       agents: () => withoutWorkflowBuilder(this.listAgents()),
-      generate: (lead, prompt, fallbacks = [], background = false) =>
+      generate: (lead, prompt, fallbacks = [], background = false, outputSchema = null) =>
         Effect.gen({ self: this }, function* () {
-          const modelOf = (agent: AgentSummary) =>
-            (background
-              ? backgroundModel(agent, this.agentModels(agent))
-              : this.agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model)) ??
-            undefined;
+          const modelOf = (agent: AgentSummary) => backgroundModel(agent, this.agentModels(agent)) ?? undefined;
           const leadStarted = yield* Effect.result(this.#providers.ensureProvider(lead.provider));
           const leadModel = Result.isSuccess(leadStarted) ? modelOf(lead) : undefined;
           const readyLeadCannotRoute =
@@ -2926,190 +2936,231 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               model: selected.model,
             });
           if (model.id !== selected.model)
-            logger.info("A channel summary uses the provider's smaller model.", {
-              provider: selected.provider,
-              model: model.id,
-              memberModel: selected.model,
-            });
-          const turnModel = background
-            ? withBackgroundEffort(model, "none")
-            : model.id === selected.model
-              ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
-              : model;
+            logger.info(
+              background
+                ? "A channel summary uses the provider's smaller model."
+                : "Channel routing uses the provider's smaller model.",
+              {
+                provider: selected.provider,
+                model: model.id,
+                memberModel: selected.model,
+              },
+            );
+          const turnModel = withBackgroundEffort(model, !background && fallbacks.length > 0 ? "minimal" : "none");
           const memberCannotRoute = (cause: unknown) =>
             !background && !readyLeadCannotRoute && selected !== lead && !leadTakesRequestAfter(cause);
-          const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: RoutingFailure | null = null;
           let certificateFailure = false;
-          const recordUsage = sideSessionUsageObserver(
-            background ? "channel-summary" : "channel-routing",
-            store.database.usage,
-            selected.id,
-            selected.provider,
-            turnModel.id,
-          );
-          const observe = (notification: AppServerNotification) => {
-            recordUsage(notification);
-            const params = notification.params;
-            if (notification.method === "turn/completed") {
-              const turn = getRecord(params, "turn");
-              const error = getRecord(turn, "error");
-              if (turn?.status === "failed" && routingCertificateFailure(error)) {
-                const cause = classifyFailure(error);
-                certificateFailure = cause === "provider_unavailable" || cause === "unknown";
-              }
-              return;
-            }
-            if (notification.method !== "error" || !isRecord(params) || params.willRetry === true) return;
-            const error = getRecord(params, "error");
-            const message = getString(params, "message") ?? getString(error, "message") ?? "";
-            const causeCode = usageLimitCause(
-              isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
-              message,
-            );
-            providerError = {
-              causeCode,
-              message,
-              failsOver: failsOver(causeCode, params, message),
-              refusedRequest: causeCode === "invalid_request" && params.refusedRequest === true,
-              ...reportedRetryAfter(params),
-            };
-            certificateFailure = routingCertificateFailure(error, message);
-          };
-          return yield* this.#profileClients
-            .run(client, (cancelled) =>
-              generateTextWithoutTools(
-                client,
-                turnModel,
-                prompt,
-                cancelled,
-                observe,
-                "text",
-                [],
-                null,
-                claudeSettingsFolder(selected),
-                true,
-              ),
-            )
-            .pipe(
-              Effect.tapError((failure) => {
-                if (readyLeadCannotRoute)
-                  logger.warn("A member's model failed in a step that the lead's model cannot do.", {
-                    provider: selected.provider,
-                    model: selected.model,
-                    cause: failureMessages(failure.cause).map((message) => this.#mcp.redact(message)),
-                  });
-                if (Result.isSuccess(leadStarted) && memberCannotRoute(failure.cause) && this.#mayFailOver(lead.id))
-                  this.#holdUnavailableLead(lead, sourceText("error.backend.channelLeadModelUnavailable"));
-                const limit =
-                  failure instanceof GenerationUsageLimitError
-                    ? failure
-                    : failure.cause instanceof Error && isPlanLimitDiagnostic(failure.cause.message)
-                      ? { resetsAt: null, creditsRefused: false, spendLimit: false }
-                      : null;
-                if (limit)
-                  return this.#usageLimits.reached(
-                    selected.id,
-                    limit.resetsAt,
-                    selected.model,
-                    runAccountOf(selected),
-                    false,
-                    limit.creditsRefused,
-                    null,
+          const settingsFolder = claudeSettingsFolder(selected);
+          const hasCustomClaudeSettings =
+            settingsFolder !== null &&
+            (existsSync(join(settingsFolder, ".claude", "settings.json")) ||
+              existsSync(join(settingsFolder, ".claude", "settings.local.json")));
+          const runAttempt = (attemptModel: AgentModelOption) =>
+            Effect.suspend(() => {
+              providerError = null;
+              certificateFailure = false;
+              const recordUsage = sideSessionUsageObserver(
+                background ? "channel-summary" : "channel-routing",
+                store.database.usage,
+                selected.id,
+                selected.provider,
+                attemptModel.id,
+              );
+              const observe = (notification: AppServerNotification) => {
+                recordUsage(notification);
+                const params = notification.params;
+                if (notification.method === "turn/completed") {
+                  const turn = getRecord(params, "turn");
+                  const error = getRecord(turn, "error");
+                  if (turn?.status === "failed" && routingCertificateFailure(error)) {
+                    const cause = classifyFailure(error);
+                    certificateFailure = cause === "provider_unavailable" || cause === "unknown";
+                  }
+                  return;
+                }
+                if (notification.method !== "error" || !isRecord(params) || params.willRetry === true) return;
+                const error = getRecord(params, "error");
+                const message = getString(params, "message") ?? getString(error, "message") ?? "";
+                const causeCode = usageLimitCause(
+                  isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
+                  message,
+                );
+                providerError = {
+                  causeCode,
+                  message,
+                  failsOver: failsOver(causeCode, params, message),
+                  refusedRequest: causeCode === "invalid_request" && params.refusedRequest === true,
+                  ...reportedRetryAfter(params),
+                };
+                certificateFailure = routingCertificateFailure(error, message);
+              };
+              const runCold = () => {
+                const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
+                return this.#profileClients.run(client, (cancelled) =>
+                  generateTextWithoutTools(
+                    client,
+                    attemptModel,
+                    prompt,
+                    cancelled,
+                    observe,
+                    "text",
                     [],
-                    limit.spendLimit,
-                  );
-                const signedOut = providerError ? null : routingSignInRefusal(failure.cause);
-                if (!background && selected === lead && signedOut && this.#mayFailOver(lead.id)) {
-                  this.#holdUnavailableLead(lead, signedOut);
-                  return Effect.void;
-                }
-                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
-                if (!background && selected === lead && failed?.failsOver && this.#mayFailOver(lead.id)) {
-                  const resetDelayMs = providerResetDelayMs(failed.message, failed.retryAfterMs);
-                  const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
-                  const refused = failed.causeCode === "authentication";
-                  const run = runAccountOf(lead);
-                  const offline = isOfflineDiagnostic(failed.message)
-                    ? this.#computerOffline(lead.provider)
-                    : Effect.succeed(false);
-                  const waitOffline = Effect.sync(() => {
-                    const key = this.#usageLimits.failureKey(lead.id, lead.model, run);
-                    if (key !== null && this.#offlineBackup(lead)) this.#turn.holdUntilOnline(lead.id, key);
-                  });
-                  const moveLead = Effect.sync(() =>
-                    logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
+                    outputSchema,
+                    settingsFolder,
+                    true,
+                  ),
+                );
+              };
+              return hasCustomClaudeSettings || this.#profileClients.busy()
+                ? runCold()
+                : this.#warmGenerations
+                    .generateWith(selected.provider, attemptModel, prompt, {
+                      accountId: selected.providerAccountId,
+                      cancelled: () => this.#stopping,
+                      hooks: observe,
+                      outputSchema,
+                      promptCache: true,
+                    })
+                    .pipe(Effect.catchIf(isProfileBusy, () => runCold()));
+            });
+          const runGeneration =
+            !background && selected === lead && turnModel.id !== lead.model
+              ? runAttempt(turnModel).pipe(
+                  Effect.catch((firstFailure) => {
+                    if (this.#stopping) return Effect.fail(firstFailure);
+                    const leadOwnModel =
+                      this.agentModels(lead).find(
+                        (item) => item.provider === lead.provider && item.id === lead.model,
+                      ) ?? savedModelOption(lead);
+                    const leadTurnModel = withBackgroundEffort(leadOwnModel, fallbacks.length > 0 ? "minimal" : "none");
+                    logger.info("Channel routing failed on the smaller model; retrying with the lead's model.", {
                       provider: lead.provider,
-                      model: lead.model,
-                      cause: failed.causeCode,
-                    }),
-                  ).pipe(
-                    Effect.andThen(
-                      spent && !refused
-                        ? this.#usageLimits.spentWindowReset(lead.id, lead.model, run)
-                        : Effect.succeed(null),
-                    ),
-                  );
-                  const failLead = moveLead.pipe(
-                    Effect.flatMap((windowReset) =>
-                      windowReset !== null
-                        ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run, false, true)
-                        : Effect.sync(() => {
-                            this.#usageLimits.failed(
-                              lead.id,
-                              lead.model,
-                              resetDelayMs,
-                              spent,
-                              refused,
-                              false,
-                              failed.message,
-                              isLastingGeminiRefusal(lead.provider, failed.message),
-                              failed.causeCode === "usage_limit",
-                              run,
-                              failed.causeCode,
-                            );
-                            const balanceEmpty = resetDelayMs === null && (spent || failed.causeCode === "billing");
-                            this.#usageLimits.refused(lead.id, failed.causeCode, balanceEmpty, lead.model, run);
-                          }),
-                    ),
-                  );
-                  return offline.pipe(Effect.flatMap((isOffline) => (isOffline ? waitOffline : failLead)));
-                }
+                      model: turnModel.id,
+                      leadModel: lead.model,
+                    });
+                    return runAttempt(leadTurnModel);
+                  }),
+                )
+              : runAttempt(turnModel);
+          return yield* runGeneration.pipe(
+            Effect.tapError((failure) => {
+              if (readyLeadCannotRoute)
+                logger.warn("A member's model failed in a step that the lead's model cannot do.", {
+                  provider: selected.provider,
+                  model: selected.model,
+                  cause: failureMessages(failure.cause).map((message) => this.#mcp.redact(message)),
+                });
+              if (Result.isSuccess(leadStarted) && memberCannotRoute(failure.cause) && this.#mayFailOver(lead.id))
+                this.#holdUnavailableLead(lead, sourceText("error.backend.channelLeadModelUnavailable"));
+              const limit =
+                failure instanceof GenerationUsageLimitError
+                  ? failure
+                  : failure.cause instanceof Error && isPlanLimitDiagnostic(failure.cause.message)
+                    ? { resetsAt: null, creditsRefused: false, spendLimit: false }
+                    : null;
+              if (limit)
+                return this.#usageLimits.reached(
+                  selected.id,
+                  limit.resetsAt,
+                  selected.model,
+                  runAccountOf(selected),
+                  false,
+                  limit.creditsRefused,
+                  null,
+                  [],
+                  limit.spendLimit,
+                );
+              const signedOut = providerError ? null : routingSignInRefusal(failure.cause);
+              if (!background && selected === lead && signedOut && this.#mayFailOver(lead.id)) {
+                this.#holdUnavailableLead(lead, signedOut);
                 return Effect.void;
-              }),
-              Effect.mapError((failure) => {
-                if (readyLeadCannotRoute) return new ProfileGenerationFailed({ cause: new ChannelLeadCannotRoute() });
-                if (memberCannotRoute(failure.cause))
-                  return new ProfileGenerationFailed({
-                    cause: new Error(sourceText("error.backend.channelLeadModelUnavailable"), { cause: failure }),
-                  });
-                const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
-                const ended =
-                  failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
-                const exited = ended?.message === sourceText("error.agent.profileDisconnected");
-                const cause =
-                  failed && isGeminiAccountDisabled(selected.provider, failed.message)
-                    ? "permission"
-                    : failed && !isGeminiLocationRefusal(selected.provider, failed.message)
-                      ? failed.causeCode
-                      : "unknown";
-                const connectionFailed =
-                  certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
-                const shown =
-                  background || selected !== lead || failed?.refusedRequest
-                    ? null
-                    : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
-                      (exited ? channelLeadFailureText("provider_exited") : null));
-                const replaced =
-                  exited ||
-                  ended?.message === sourceText("error.agent.profileFailed") ||
-                  routingStartTimeout(ended) !== null;
-                return shown && ended && replaced
-                  ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
-                  : failure;
-              }),
-            );
+              }
+              const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
+              if (!background && selected === lead && failed?.failsOver && this.#mayFailOver(lead.id)) {
+                const resetDelayMs = providerResetDelayMs(failed.message, failed.retryAfterMs);
+                const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
+                const refused = failed.causeCode === "authentication";
+                const run = runAccountOf(lead);
+                const offline = isOfflineDiagnostic(failed.message)
+                  ? this.#computerOffline(lead.provider)
+                  : Effect.succeed(false);
+                const waitOffline = Effect.sync(() => {
+                  const key = this.#usageLimits.failureKey(lead.id, lead.model, run);
+                  if (key !== null && this.#offlineBackup(lead)) this.#turn.holdUntilOnline(lead.id, key);
+                });
+                const moveLead = Effect.sync(() =>
+                  logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
+                    provider: lead.provider,
+                    model: lead.model,
+                    cause: failed.causeCode,
+                  }),
+                ).pipe(
+                  Effect.andThen(
+                    spent && !refused
+                      ? this.#usageLimits.spentWindowReset(lead.id, lead.model, run)
+                      : Effect.succeed(null),
+                  ),
+                );
+                const failLead = moveLead.pipe(
+                  Effect.flatMap((windowReset) =>
+                    windowReset !== null
+                      ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run, false, true)
+                      : Effect.sync(() => {
+                          this.#usageLimits.failed(
+                            lead.id,
+                            lead.model,
+                            resetDelayMs,
+                            spent,
+                            refused,
+                            false,
+                            failed.message,
+                            isLastingGeminiRefusal(lead.provider, failed.message),
+                            failed.causeCode === "usage_limit",
+                            run,
+                            failed.causeCode,
+                          );
+                          const balanceEmpty = resetDelayMs === null && (spent || failed.causeCode === "billing");
+                          this.#usageLimits.refused(lead.id, failed.causeCode, balanceEmpty, lead.model, run);
+                        }),
+                  ),
+                );
+                return offline.pipe(Effect.flatMap((isOffline) => (isOffline ? waitOffline : failLead)));
+              }
+              return Effect.void;
+            }),
+            Effect.mapError((failure) => {
+              if (readyLeadCannotRoute) return new ProfileGenerationFailed({ cause: new ChannelLeadCannotRoute() });
+              if (memberCannotRoute(failure.cause))
+                return new ProfileGenerationFailed({
+                  cause: new Error(sourceText("error.backend.channelLeadModelUnavailable"), { cause: failure }),
+                });
+              const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
+              const ended =
+                failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
+              const exited = ended?.message === sourceText("error.agent.profileDisconnected");
+              const cause =
+                failed && isGeminiAccountDisabled(selected.provider, failed.message)
+                  ? "permission"
+                  : failed && !isGeminiLocationRefusal(selected.provider, failed.message)
+                    ? failed.causeCode
+                    : "unknown";
+              const connectionFailed = certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
+              const shown =
+                background || selected !== lead || failed?.refusedRequest
+                  ? null
+                  : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
+                    (exited ? channelLeadFailureText("provider_exited") : null));
+              const replaced =
+                exited ||
+                ended?.message === sourceText("error.agent.profileFailed") ||
+                routingStartTimeout(ended) !== null;
+              return shown && ended && replaced
+                ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
+                : failure;
+            }),
+          );
         }).pipe(toChannelOperationError),
       schedule: (agentId) => {
         this.#drain.scheduleDrain(agentId);
@@ -3775,6 +3826,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...turnInputHooks,
         routineRunsTurn: (agent, threadId, turnId) => this.#routineRunsTurn(agent, threadId, turnId),
         runningSession: (agent, threadId, turnId) => this.#runningSession(agent, threadId, turnId),
+        turnContextGeneration: (sessionId) => this.#threads.turnContextGeneration(sessionId),
         asksUserInTurn: (agentId, threadId, turnId, messageId) =>
           this.#attention.asksUserInTurn(
             agentId,
@@ -4307,6 +4359,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
         offeredAccount: (choice, current) => this.#offeredAccount(choice, current),
+        hasProviderAccount: (provider, accountId) => this.#providers.hasProviderAccount(provider, accountId),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
@@ -5810,14 +5863,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#providers.ensureProvider(provider);
     const models = agent ? this.agentModels(agent) : this.#endpoints.available();
     const model = agent
-      ? models.find((candidate) => candidate.id === agent.model && candidate.provider === provider)
+      ? (backgroundModel(agent, models) ??
+        lightModel(provider, models) ??
+        models.find((candidate) => candidate.id === agent.model && candidate.provider === provider))
       : (lightModel(provider, models) ?? this.#offeredStartingModel(provider, models));
     if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
     yield* this.#requireGenerationSlot(sourceText("error.agent.profileGenerationBusy"));
-    const client = this.#providers.createProfileClient(provider, agent?.providerAccountId);
-    return yield* this.#profileClients.run(client, (cancelled) =>
-      generateProfile(client, withBackgroundEffort(model), input, sections, cancelled),
-    );
+    const prompt = profilePrompt(input, sections);
+    const result = yield* this.#warmGenerations.generateWith(provider, withBackgroundEffort(model), prompt, {
+      accountId: agent?.providerAccountId,
+      cancelled: () => this.#stopping,
+      promptCache: true,
+    });
+    return yield* parseAgentProfileDraft(result, sections);
   }, toLifecycleFailed("generate profile")).bind(this);
 
   readonly generateSetupAgents = Effect.fn("AgentService.generateSetupAgents")(function* (
@@ -5972,7 +6030,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       routineRestCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return false;
     const result = yield* decodeRoutineRestCheckResult(answer.json);
@@ -5993,7 +6051,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       unclearMessageCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return null;
     const result = yield* decodeUnclearMessageCheckResult(answer.json);
@@ -6013,7 +6071,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "routine-report-check",
       routineReportCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return null;
     const result = yield* decodeRoutineReportCheckResult(answer.json);
@@ -6023,6 +6081,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #nameThread(task: AgentThreadRecord, request: string | null): void {
     if (!request) return;
+    const direct = fastThreadTitle(request);
+    if (direct !== null) {
+      this.#tasks.finishNaming(task.taskId, direct);
+      return;
+    }
     const naming = this.#threadTitle(task.agentId, task.taskId, request).pipe(
       Effect.timeout(THREAD_TITLE_DEADLINE),
       Effect.catchCause((cause) =>
@@ -6156,7 +6219,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#stopping)
       return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
     const { provider, model } = yield* this.#workflowModel(input);
-    return { provider, model: model.id, effort: input.effort ?? model.defaultReasoningEffort };
+    const effective = input.light === true && input.effort === null ? withBackgroundEffort(model, "none") : model;
+    return { provider, model: effective.id, effort: input.effort ?? effective.defaultReasoningEffort };
   }, toLifecycleFailed("choose workflow model")).bind(this);
 
   readonly generateWorkflowText = Effect.fn("AgentService.generateWorkflowText")(function* (
@@ -6170,14 +6234,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
     yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
     const { provider, model } = yield* this.#workflowModel(input);
+    const effective = input.light === true && input.effort === null ? withBackgroundEffort(model, "none") : model;
     yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
     return yield* this.#warmGenerations
       .generateWith(
         provider,
-        { ...model, defaultReasoningEffort: input.effort ?? model.defaultReasoningEffort },
+        { ...effective, defaultReasoningEffort: input.effort ?? effective.defaultReasoningEffort },
         input.prompt,
         {
-          hooks: workflowUsageObserver(this.#store.database.usage, provider, model.id),
+          hooks: workflowUsageObserver(this.#store.database.usage, provider, effective.id),
           images: input.images,
           outputSchema: input.outputSchema ?? null,
           promptCache: true,
@@ -7518,7 +7583,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#providers.status().providers ?? [],
           );
         });
-      if (input.provider || input.model) yield* this.#prepareQueuedProvider(queued.provider, true, mayStartLater);
+      if (input.provider || input.model)
+        yield* this.#prepareQueuedProvider(input.agentId, queued.provider, true, mayStartLater);
       yield* applyOtherFields;
       return yield* queue(
         {
@@ -7531,13 +7597,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     const waitsForUserMove = queuesWhenBusy && previous ? yield* this.#modelMoveWaits(previous.id, "next-turn") : false;
     if (queuesWhenBusy && previous && nextChoice && (idleRefusal(previous) || waitsForUserMove)) {
-      yield* this.#prepareQueuedProvider(nextChoice.provider, Boolean(input.provider || input.model), mayStartLater);
+      yield* this.#prepareQueuedProvider(
+        input.agentId,
+        nextChoice.provider,
+        Boolean(input.provider || input.model),
+        mayStartLater,
+      );
       return yield* queueChoice(nextChoice, previous);
     }
     const wasHeld = !this.#usageLimits.mayDrain(input.agentId);
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (providerChanged && nextChoice && previous) {
-      yield* this.#ensureSwitchProvider(nextChoice.provider, mayStartLater);
+      yield* this.#ensureSwitchProvider(input.agentId, nextChoice.provider, mayStartLater);
       const sessions = yield* lifecycleStep("read provider sessions", () =>
         this.#handedOverThreads(previous).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
       );
@@ -8846,7 +8917,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return true;
   });
 
-  #ensureSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
+  #accountOnRunner(choice: AgentModelChoice, agent: AgentSummary, threadId: string | null): string | undefined {
+    const { provider, model } = choice;
+    const { runnerId } = this.#placed(agent, threadId);
+    const offered =
+      runnerId !== undefined &&
+      this.#runners?.lastOffered(runnerId, provider) === true &&
+      this.agentModels({ provider }).some((option) => option.provider === provider && option.id === model);
+    return offered ? DEFAULT_PROVIDER_ACCOUNT_ID : undefined;
+  }
+
+  readonly #ensureSwitchProvider = Effect.fn("AgentService.ensureSwitchProvider")(function* (
+    this: AgentService,
+    agentId: string,
+    provider: AgentProvider,
+    mayStartLater: boolean,
+  ) {
+    const runnerId = this.#placedAgent(agentId, null)?.runnerId;
+    if (runnerId && this.#runners && (yield* this.#runners.offers(runnerId, provider))) return;
+    yield* this.#startSwitchProvider(provider, mayStartLater);
+  });
+
+  #startSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
     if (mayStartLater && this.#providers.wakesAfterIdleStop(provider))
       return this.#providers.ensureProvider(provider).pipe(Effect.ignore, Effect.forkDetach, Effect.asVoid);
     return this.#providers.ensureProvider(provider).pipe(
@@ -8859,11 +8951,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #prepareQueuedProvider = Effect.fn("AgentService.prepareQueuedProvider")(function* (
     this: AgentService,
+    agentId: string,
     provider: AgentProvider,
     checkEnabled: boolean,
     mayStartLater: boolean,
   ) {
-    yield* this.#ensureSwitchProvider(provider, mayStartLater);
+    yield* this.#ensureSwitchProvider(agentId, provider, mayStartLater);
     if (checkEnabled) yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(provider));
   });
 
@@ -13114,13 +13207,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #steerIntoTurn(input: SteerQueuedMessageInput, busyModeSteer = false) {
     return this.#queue.steer(input, busyModeSteer).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          const threadId = this.#deliveryThreadId(input.deliveryId) ?? this.#store.get(input.agentId)?.threadId;
-          if (threadId && this.#mailbox.getDelivery(input.deliveryId)?.delivery.sender.kind === "user")
-            this.#attention.releaseTakeoversForUserMessage(input.agentId, threadId, input.expectedTurnId);
+      Effect.tap(({ session, publicThreadId, isUser, steeredComputers, generation }) =>
+        Effect.gen({ self: this }, function* () {
+          if (publicThreadId && isUser)
+            this.#attention.releaseTakeoversForUserMessage(input.agentId, publicThreadId, input.expectedTurnId);
+          if (steeredComputers)
+            yield* this.#threads.noteSteeredTurnContextState(
+              session,
+              { sharedComputers: steeredComputers },
+              generation,
+              this.#turn.turnStartedAt(input.expectedTurnId) === null,
+            );
         }),
       ),
+      Effect.asVoid,
     );
   }
 
@@ -13724,7 +13824,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#steerOnceTurnStarts(agent, deliveryId, taskId, threadId);
       return Effect.succeed(null);
     }
-    const ownTurn = this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId);
+    const ownTurn =
+      this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId) ??
+      (this.#threadAgent(agent, task?.threadId).provider === "codex" &&
+      this.#turn.writesFinalAnswer(snapshot, snapshot.activeTurnId)
+        ? "own-turn"
+        : null);
     return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
   }
 
@@ -14943,6 +15048,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#readWorkingAgentIds.clear();
     this.#silentTurns.announced(snapshot.silentTurns ?? []);
     this.#emit({ type: "runtime-snapshot", snapshot });
+  }
+
+  hasRunningSubagents(agentId: string): boolean {
+    return this.#turn.runsSubagents(agentId);
   }
 
   readTransferHistory(agentId: string): HistoryThread[] {

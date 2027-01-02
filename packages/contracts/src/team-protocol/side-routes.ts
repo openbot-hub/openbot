@@ -39,6 +39,7 @@ import { isRoutineResultsRoute, routineResultsWhatsAppResponse } from "./routine
 import { storageResponseWithShared } from "./storage-shared-v1";
 import { isStorageRoute, storageRequest } from "./storage-v1";
 import { withStorageWorkflowFiles } from "./storage-workflow-files-v1";
+import { withAgentTaskTurnStarts } from "./turn-started-at-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export interface TeamSideRouteOptions {
@@ -47,6 +48,7 @@ export interface TeamSideRouteOptions {
   routineCards?: boolean;
   agentTaskUiBlocks?: boolean;
   promptMultiSelect?: boolean;
+  turnStartedAt?: boolean;
   channelIsolation?: boolean;
   channelPicture?: boolean;
   channelBrowser?: boolean;
@@ -89,6 +91,7 @@ export const TEAM_SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   routineCards: true,
   agentTaskUiBlocks: true,
   promptMultiSelect: true,
+  turnStartedAt: true,
   channelSeenSubtasks: true,
   channelTaskWaits: true,
   channelTaskWaitsV2: true,
@@ -248,9 +251,11 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
             options?.promptMultiSelect && status < 400
               ? withAgentTaskPromptMultiSelect(path, withBlocks, value)
               : withBlocks;
+          const withTimes =
+            options?.turnStartedAt && status < 400 ? withAgentTaskTurnStarts(path, multiSelect, value) : multiSelect;
           return options?.channelStoppedWork && status < 400
-            ? withChannelStoppedWork(path, multiSelect, value)
-            : multiSelect;
+            ? withChannelStoppedWork(path, withTimes, value)
+            : withTimes;
         },
       }
     : null;

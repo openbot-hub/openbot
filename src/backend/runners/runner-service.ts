@@ -48,6 +48,7 @@ const logger = createOpenBotLogger("runner-service");
 
 const OPEN_KEPT_MS = 60_000;
 const CLOSED_KEPT_MS = 5_000;
+const OFFERS_WAIT_MS = 5_000;
 const SHOWN_SYNC_FILES = 20;
 const TRANSFER_TRIES = 2;
 const FETCH_ANSWER_MS = 45_000;
@@ -141,6 +142,7 @@ export class RunnerService {
   readonly #sync: FolderSync;
   readonly #homeRun = randomUUID();
   readonly #open = new Map<string, OpenRunner>();
+  readonly #offered = new Map<string, readonly AgentProviderId[]>();
   readonly #syncing = new Map<string, SyncProgress>();
   readonly #syncProblems = new Map<string, string>();
   readonly #fetches = new Map<string, Fetch>();
@@ -283,6 +285,20 @@ export class RunnerService {
       { concurrency: "unbounded" },
     );
   });
+
+  lastOffered(runnerId: string, provider: AgentProviderId): boolean {
+    return this.#offered.get(runnerId)?.includes(provider) === true;
+  }
+
+  readonly offers = Effect.fn("RunnerService.offers")(function* (
+    this: RunnerService,
+    runnerId: string,
+    provider: AgentProviderId,
+  ) {
+    if (!this.lastOffered(runnerId, provider))
+      yield* this.#openRunner(runnerId, true).pipe(Effect.timeout(OFFERS_WAIT_MS), Effect.ignore);
+    return this.lastOffered(runnerId, provider);
+  }).bind(this);
 
   readonly launch = Effect.fn("RunnerService.launch")(function* (
     this: RunnerService,
@@ -913,6 +929,10 @@ export class RunnerService {
       openedAt: Date.now(),
     };
     this.#open.set(runnerId, opened);
+    this.#offered.set(
+      runnerId,
+      answer.providers.map(({ id }) => id),
+    );
     const listed = new Set(answer.runs.map((run) => run.processId));
     for (const run of this.#waitingRuns.values())
       if (run.runnerId === runnerId && !listed.has(run.processId) && !this.#claiming.has(run.processId))

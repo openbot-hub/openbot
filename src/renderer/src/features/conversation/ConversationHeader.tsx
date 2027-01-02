@@ -5,7 +5,6 @@ import {
   type AgentReasoningEffort,
   agentNextProviderAccountId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  LOCAL_SERVER_ID,
   providerDisplayName,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -16,8 +15,7 @@ import { ThreadHeader } from "@openbot/ui/features/conversation/threads/ThreadHe
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { createChatRunner, mayChooseRunner } from "./chat-runner";
-import { conversationRuntime } from "./conversation-runtime";
+import { statusOnRunner } from "./chat-runner";
 import { useConversationViewScope } from "./conversation-scope";
 import { createThreadModelPicker } from "./thread-model-picker";
 
@@ -38,6 +36,7 @@ export function ConversationHeader() {
     activeRightPanel,
     agentActivity,
     channel,
+    chatRunner,
     fastMode,
     ultrafast,
     fastModeChange,
@@ -187,18 +186,6 @@ export function ConversationHeader() {
   });
   const { ownModel, shownChoice, shownEffort } = threadPicker;
   const shownPendingModel = () => (ownModel() || accountPick()?.saving ? undefined : pendingModel());
-  const chatRunner = createChatRunner(() => {
-    const { runners } = conversationRuntime(props);
-    const { agent, server } = props;
-    const taskId = viewTaskId() ?? null;
-    if (channel || !runners || !agent || taskId === DRAFT_THREAD_ID || !mayChooseRunner(server)) return undefined;
-    return {
-      calls: runners,
-      serverId: server?.id ?? LOCAL_SERVER_ID,
-      agentId: agent.id,
-      taskId,
-    };
-  });
   const pickerLabel = () => (threadModel() ? t("provider.picker.threadModel") : undefined);
   const pickerFastModeChange = () => (threadModel() ? undefined : fastModeChange());
   const pickerCyberAccessChange = () => (threadModel() ? undefined : cyberAccessProgramChange());
@@ -230,10 +217,14 @@ export function ConversationHeader() {
         reasoningEffort: shownEffort(),
         ariaLabel: pickerLabel(),
         scope: threadPicker.scope(),
-        runner: chatRunner(),
+        runner: viewTaskId() === DRAFT_THREAD_ID ? undefined : chatRunner(),
         disabled: threadPicker.readOnly(),
         modelOptions: props.modelOptions,
-        agentStatus: props.agentStatus,
+        agentStatus: statusOnRunner(
+          props.agentStatus,
+          chatRunner(),
+          threadModel() ? chatRunner()?.state.runnerId : chatRunner()?.state.agentRunnerId,
+        ),
         runtimeStatuses: props.providerRuntimeStatuses,
         customProviders: props.customProviders,
         customAgents: props.customAgents,

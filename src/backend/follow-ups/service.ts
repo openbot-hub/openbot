@@ -2078,6 +2078,7 @@ export class FollowUps implements RoutineDueSource {
     const { memberId } = ref;
     if (ref.threadId !== threadId || !this.options.sources?.active(memberId) || !this.#canPost(memberId, agent.id))
       return null;
+    if (this.#assistance.savesBudget(memberId, agent)) return null;
     const recipient = this.options.agent(agent.id);
     const providerKey = reviewProviderKey(agent);
     if (!recipient || recipient.threadId !== threadId || reviewProviderKey(recipient) !== providerKey) return null;
@@ -2161,9 +2162,8 @@ export class FollowUps implements RoutineDueSource {
         );
       };
       if (!allowed()) continue;
-      const primary = this.#assistance.primary(memberId, agentId);
       const results = new Set(state.items.filter(({ wait }) => wait?.settledAt).map(({ item }) => item.id));
-      const local = primary || shown.some((item) => results.has(item.id));
+      const local = this.#assistance.savesBudget(memberId, agent) || shown.some((item) => results.has(item.id));
       if (!local && turn && shown.every((item) => item.source === "chat")) {
         const ref = {
           memberId,
@@ -2185,7 +2185,9 @@ export class FollowUps implements RoutineDueSource {
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);
-              return [due?.replace("T", " "), item.title, item.reason].filter(Boolean).join(" · ");
+              return [due?.replace("T", " "), item.title, meetings.has(item.id) && item.reason]
+                .filter(Boolean)
+                .join(" · ");
             })
             .join("\n")
         : compose

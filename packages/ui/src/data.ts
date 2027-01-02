@@ -273,6 +273,7 @@ export interface AgentMessage {
   body: string;
   time: string;
   createdAt?: string;
+  sentAt?: string;
   streaming?: boolean;
   animate?: boolean | undefined;
   itemType?: string | undefined;
@@ -306,6 +307,7 @@ export interface AgentMessage {
   items?: string[];
   itemIds?: string[];
   itemCreatedAt?: string[];
+  itemSentAt?: (string | undefined)[];
   itemStreaming?: boolean[];
   plan?: AgentMessagePlan | undefined;
   subagents?: ConversationSubagent[] | undefined;

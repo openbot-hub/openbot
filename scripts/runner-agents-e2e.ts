@@ -25,6 +25,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { HostMemory } from "../src/backend/host-memory";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
 import { StoredStateFailure } from "../src/backend/stored-state-effects";
+import { createRunnerChoices } from "../src/main/runner-services";
 import { HttpError } from "../src/main/team-api/http-error";
 import { routeRunnerChoices } from "../src/main/team-api/route-runner-choices";
 import { readJsonLines } from "./complete-lines";
@@ -126,6 +127,11 @@ const claudeCli = (root: string) =>
       continue;
     }`,
     body: `if (args[0] === "auth") {
+  const onRunner = process.cwd().includes("/Runner/");
+  if (!onRunner && fs.existsSync(${JSON.stringify(root)} + "/claude-signed-out")) {
+    process.stdout.write(JSON.stringify({ loggedIn: false }));
+    process.exit(1);
+  }
   process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", email: "claude@example.com", subscriptionType: "max" }));
   process.exit(0);
 }
@@ -158,7 +164,7 @@ const turn = (message) => {
     noted = message;
     return log({ step: "noted" });
   }
-  const step = text.includes("started this turn after a restart") ? "wake" : /STEP:([a-z-]+)/.exec(text)?.[1];
+  const step = text.includes("started this turn after a restart") ? "wake" : [...text.matchAll(/STEP:([a-z-]+)/g)].at(-1)?.[1];
   if (step === "tasked" || step === "left") {
     write(frame({ type: "system", subtype: "task_started", task_id: "task-1", task_type: "local_bash", description: "make", uuid: randomUUID() }));
     write(frame({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "task-1", task_type: "local_bash", description: "make" }], uuid: randomUUID() }));
@@ -189,7 +195,7 @@ const turn = (message) => {
       end([message], "The build is done.");
     });
   }
-  log({ step });
+  log({ step, place: process.cwd().includes("/Runner/") ? "runner" : "home" });
   say(message, [{ type: "text", text: "Done." }]);
   end([message], "Done.");
 };`,
@@ -229,6 +235,7 @@ async function newWorld(
   beforeCli?: () => Promise<void>,
   variables: Record<string, string> = {},
   agentProvider: "codex" | "claude" = "codex",
+  codexToo = false,
 ) {
   const claudeDirectory = realpathSync(mkdtempSync(join(tmpdir(), "openbot-runner-claude-")));
   const world = await runnerWorld(name, {
@@ -236,6 +243,7 @@ async function newWorld(
     role: () => "owner",
     program: agentProvider === "claude" ? claudeCli : program,
     ...(agentProvider === "claude" ? { claudeDirectory } : {}),
+    ...(codexToo ? { codexProgram: program } : {}),
     variables,
     ...(beforeCli ? { beforeCli } : {}),
   });
@@ -243,6 +251,7 @@ async function newWorld(
   process.env.HOME = userHome;
   process.env.CODEX_HOME = join(userHome, ".codex");
   process.env[agentProvider === "claude" ? "OPENBOT_CLAUDE_PATH" : "OPENBOT_CODEX_PATH"] = world.cli;
+  if (codexToo) process.env.OPENBOT_CODEX_PATH = world.codexCli;
   mkdirSync(process.env.CODEX_HOME, { recursive: true });
   const [{ AgentService: Service }, { AgentStore }, { MailboxStore }, { OpenBotDatabase }] = await Promise.all([
     import("../src/backend/agent-service"),
@@ -297,8 +306,10 @@ async function newWorld(
       },
       ...(providerIdleRelease ? { providerIdleRelease } : {}),
       hostMemory,
-      preferredProvider: agentProvider,
-      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== agentProvider),
+      preferredProvider: codexToo ? "codex" : agentProvider,
+      offProviders: AGENT_PROVIDERS.filter(
+        (provider) => provider !== agentProvider && !(codexToo && provider === "codex"),
+      ),
       timezone: () => "UTC",
       personCanAdminister: (personId) => personId === PERSON.id,
       channelRemotePerson: (personId) => personId === MEMBER.id,
@@ -597,6 +608,64 @@ async function signedOutHome(): Promise<void> {
   await send(agents, agent.id, "STEP:held-offline");
   const failed = await failedDelivery(agents, agent.id);
   check("an offline runner shows its error", (failed.error ?? "").includes("offline"), failed.error);
+  await close();
+  await world.close();
+}
+
+async function runnerOnlySignIn(): Promise<void> {
+  const world = await newWorld("agents-runner-sign-in", undefined, {}, "claude", true);
+  world.set("claude-signed-out");
+  const { agents, runners, close } = await world.openHome();
+  const claude = { provider: "claude", model: "claude-opus-5-6" } as const;
+  const signedOut = () =>
+    agents.getStatus().providers?.some(({ id, state }) => id === "claude" && state === "sign-in-required") === true;
+  await waitFor("Claude to be signed out at home", signedOut);
+  const agent = await createAgent(agents, "Ada");
+  const atHome = await refusalOf(runCauseEffect(agents.updateAgent({ agentId: agent.id, ...claude })));
+  check("home refuses a provider that is signed out there", atHome.includes("Claude is not connected"), atHome);
+  const taskId = await sideChat(agents, agent.id);
+  const threadAtHome = await refusalOf(
+    Promise.resolve().then(() => agents.setTaskModel({ agentId: agent.id, taskId, model: claude })),
+  );
+  check(
+    "a thread at home refuses a provider that is signed out there",
+    threadAtHome.includes(sourceText("error.agent.modelUnavailable")),
+    threadAtHome,
+  );
+  await choose(agents, agent.id, taskId, RUNNER_ID);
+  const choices = createRunnerChoices({ runners, agents });
+  const listed = (await choices.list()).find(({ id }) => id === RUNNER_ID);
+  check(
+    "the list says that a runner needs no sign-in at home",
+    listed?.homeSignInOptional === true && listed.providers.includes("claude"),
+    listed,
+  );
+  agents.setTaskModel({ agentId: agent.id, taskId, model: claude });
+  await send(agents, agent.id, "STEP:thread", taskId);
+  await taskSays(agents, agent.id, taskId, "Done.");
+  await waitFor("the thread to run", () => world.starts("thread").length === 1);
+  check(
+    "a thread on a runner works with a provider that only the runner has",
+    signedOut() && world.starts("thread").every(({ place }) => place === "runner"),
+    world.starts("thread"),
+  );
+  await choose(agents, agent.id, null, RUNNER_ID);
+  await send(agents, agent.id, "STEP:held-busy");
+  await waitFor("the turn", () => world.starts("held-busy").length === 1);
+  const queued = await runCauseEffect(agents.updateAgent({ agentId: agent.id, ...claude }));
+  check("a change during a turn waits", queued.pendingRuntime?.provider === "claude", queued.pendingRuntime);
+  world.release("held-busy");
+  await waitFor("the change", () => agents.listAgents().find(({ id }) => id === agent.id)?.provider === "claude");
+  await waitForIdle(agents, agent.id);
+  await send(agents, agent.id, "STEP:main");
+  await waitFor("the main chat to run", () => world.starts("main").length === 1);
+  await waitForIdle(agents, agent.id);
+  const failed = agents.listQueue(agent.id).deliveries.filter(({ status }) => status === "failed");
+  check(
+    "an agent on a runner works with a provider that only the runner has",
+    signedOut() && failed.length === 0 && world.starts("main").every(({ place }) => place === "runner"),
+    failed,
+  );
   await close();
   await world.close();
 }
@@ -1963,6 +2032,7 @@ async function ownerOnlyChoices(): Promise<void> {
 }
 
 const scenarios = {
+  runnerOnlySignIn,
   bigFilesKnown,
   ownerOnlyChoices,
   quitDuringStart,

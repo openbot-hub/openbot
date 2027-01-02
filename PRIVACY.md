@@ -1585,7 +1585,8 @@ locally. OpenBot does not send drafts to recipients.
 In Settings > Proactivity > Primary agent, you can select one agent per server. This is optional.
 The server shows the model before you save. There is no default daily token limit.
 You can set a spending limit for this agent. The server checks an estimate
-before each request. The final charge can be higher. A server owner can also set a shared
+before each check and suggestion. If a limit is set or the plan reserve is reached, a message of this
+agent about due work has only the date and title, and uses no model. The final charge can be higher. A server owner can also set a shared
 limit for a provider account. This limit applies to Proactivity reviews by all agents that
 use that account on the server. The server counts reported costs even when there is
 no spending limit. The owner can see the total cost. An older app can still show a
@@ -1650,7 +1651,8 @@ snooze them. The agent's model provider then receives the items. The primary age
 all your agents on that server. Another agent gets only its own items. The tool does not work in a
 shared chat or when Proactivity is off.
 
-For standard checks, an agent can write to you in a main chat that only you can see.
+For a saved plan, an agent can write to you in a main chat that only you can see. This includes the
+primary agent when its messages are on.
 The queue stores a reference to your reminders without the plan text or drafts. OpenBot
 checks access again before it sends the check-in request to the model.
 For plans from that chat, OpenBot sends the agent's model provider the redacted titles,

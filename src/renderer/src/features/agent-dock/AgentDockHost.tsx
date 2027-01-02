@@ -18,6 +18,7 @@ import {
   type AgentDockTakeoverPage,
   type AgentDockThreadChoice,
   type AgentDockUsageLimit,
+  type AgentPromptQuestion,
   type AgentTask,
   type ChannelMessage,
   type ChannelPage,
@@ -26,6 +27,7 @@ import {
   isAttachmentSummary,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
+import { UI_VAULT_REQUEST_FIELDS } from "@openbot/contracts/ui-blocks";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
@@ -514,6 +516,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         turnId: event.turnId,
         questions: event.questions.slice(0, INPUT_LIMITS.promptQuestions),
         attempt: attemptOf(answerKey("prompt", event.agentId, event.requestId)),
+        ...(asksForContact(event.questions) ? { vault: true } : {}),
       };
     }
     return null;
@@ -1440,6 +1443,10 @@ function stoppedTaskRow(task: ChannelTask, body: string): AgentMessage {
     body,
     time: "",
   };
+}
+
+function asksForContact(questions: readonly AgentPromptQuestion[]): boolean {
+  return UI_VAULT_REQUEST_FIELDS.contact.every((id) => questions.some((question) => question.id === id));
 }
 
 function keepNoteIdentity(

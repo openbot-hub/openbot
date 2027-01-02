@@ -4,6 +4,7 @@ import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 interface MeetMessage {
   id: string;
   createdAt?: string | undefined;
+  sentAt?: string | undefined;
   itemType?: string | undefined;
   replyToMessageId?: string | null | undefined;
 }
@@ -250,7 +251,7 @@ export function appendMeetMessage<Line extends MeetMessage>(
     guest: joining ? event.guest : undefined,
   };
   call.ids.push(message.id);
-  call.lastMessageAt = message.createdAt ?? call.lastMessageAt;
+  call.lastMessageAt = message.sentAt ?? message.createdAt ?? call.lastMessageAt;
   const afterFallback = pendingFallbackModel.delete(call);
   if (typeof event === "object" && event.kind !== "joining") {
     if (event.kind === "thread") call.taskId = event.taskId;

@@ -183,6 +183,7 @@ export type AgentEvent =
       messageId: string;
       delta: string;
       createdAt: string;
+      sentAt?: string;
       revision: number;
       itemType?: string;
     }
@@ -203,6 +204,7 @@ export type AgentEvent =
       messageId: string;
       delta: string;
       createdAt: string;
+      sentAt?: string;
       revision: number;
       itemType?: string;
     }
@@ -401,6 +403,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
+        (value.sentAt === undefined || isBoundedString(value.sentAt, 160)) &&
         isNumber(value.revision) &&
         (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier))
       );
@@ -429,6 +432,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
+        (value.sentAt === undefined || isBoundedString(value.sentAt, 160)) &&
         isNumber(value.revision) &&
         (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier))
       );

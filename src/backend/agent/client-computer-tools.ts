@@ -321,13 +321,13 @@ function userComputerCommand(args: unknown): ClientComputerCommand | string {
   if (action === "list_machines") return "list_machines does not run a command.";
   try {
     return decodedCommand(args);
-  } catch {
-    return action === "screenshot" ||
-      action === "rename_machine" ||
-      action === "computer_tools" ||
-      action === "computer_use"
-      ? USAGE[action]
-      : `${USAGE[action]} ${VISIBLE_TEXT}`;
+  } catch (error) {
+    const usage =
+      action === "screenshot" || action === "rename_machine" || action === "computer_tools" || action === "computer_use"
+        ? USAGE[action]
+        : `${USAGE[action]} ${VISIBLE_TEXT}`;
+    const detail = error instanceof Error ? redactText(error.message).replace(/\s+/gu, " ").trim().slice(0, 300) : "";
+    return detail ? `${usage} (${detail})` : usage;
   }
 }
 

@@ -63,28 +63,14 @@ const MCP_TASK_RESTRICTED_NEXT =
 const SIGNED_IN_APP_ACCOUNT_NEXT =
   "When the app answers for the wrong account, or data that the user expects is missing, tell the user that they can change the account in OpenBot: in Marketplace, Apps, open this app. When the page shows Add account, the user clicks it and signs in with the correct account. The wrong account can stay: do not tell the user to remove it. The new account does not copy who can use the app. When the user limited this, the owner or an admin sets it for the new account right away, in Agents and Roles on this page: in Roles, first Everyone, then each role. Roles shows one level for all accounts of the app, the highest one, so a level can look correct when the new account does not have it. Then they select a lower level and the correct level again, never a higher level first. When the user wants to remove the wrong account, say first that this deletes who can use it, and that agents and members without access to the new account lose the app. When the page does not show Add account, the user clicks Sign in again and signs in with the correct account. Disconnect, on the same page, removes the app with all its accounts and who can use them. In the phone app, the user opens this app in Marketplace and uses Sign out, then signs in again. When the user does not see these controls on a joined server, or OpenBot refuses the change, a server owner or admin must do it. Do not say that a new sign-in selects a different workspace: the app's own sign-in page decides that.";
 
-const serverName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(INPUT_LIMITS.mcpServerName)
-  .describe("The name list_mcp_servers shows.");
+const serverName = z.string().trim().min(1).max(INPUT_LIMITS.mcpServerName);
 
 const saveMcpServerToolSchema = z.strictObject({
-  name: serverName.describe("The server name. A name in use changes that server; a new name adds one."),
-  transport: z
-    .enum(MCP_TRANSPORTS)
-    .optional()
-    .describe(
-      "http for an address, stdio for a local command. A new server without it uses stdio when command is set.",
-    ),
-  url: z.string().trim().max(INPUT_LIMITS.mcpUrl).optional().describe("The http or https address of an http server."),
-  command: z.string().trim().max(INPUT_LIMITS.mcpCommand).optional().describe("The command of a stdio server."),
-  args: z
-    .array(z.string().max(INPUT_LIMITS.mcpArgValue))
-    .max(INPUT_LIMITS.mcpArgs)
-    .optional()
-    .describe("Stdio server arguments, one per item. They replace the old ones."),
+  name: serverName,
+  transport: z.enum(MCP_TRANSPORTS).optional().describe("http or stdio."),
+  url: z.string().trim().max(INPUT_LIMITS.mcpUrl).optional(),
+  command: z.string().trim().max(INPUT_LIMITS.mcpCommand).optional(),
+  args: z.array(z.string().max(INPUT_LIMITS.mcpArgValue)).max(INPUT_LIMITS.mcpArgs).optional(),
   workingDirectory: z.string().max(INPUT_LIMITS.path).optional(),
   headers: z
     .array(
@@ -95,10 +81,8 @@ const saveMcpServerToolSchema = z.strictObject({
     )
     .max(INPUT_LIMITS.mcpHeaders)
     .optional()
-    .describe(
-      "Headers that the user gave, such as Authorization: Bearer <token>. Each sets or replaces the header of its name; an empty value removes it.",
-    ),
-  enabled: z.boolean().optional().describe("A new server is on unless this is false."),
+    .describe("User-given headers; empty value removes."),
+  enabled: z.boolean().optional(),
 });
 
 const headerValuesArgument = z.looseObject({
@@ -112,36 +96,33 @@ const testServerSchema = z.strictObject({
 });
 const setEnabledSchema = z.strictObject({ name: serverName, enabled: z.boolean() });
 
-const MCP_SCOPE = "The user selects which agents get each server, in Marketplace, Apps.";
-const MCP_APPROVAL =
-  "The user's request is the permission: do not ask first. OpenBot asks the user to approve when your access needs it.";
-
 export const MCP_SERVER_TOOL_DEFINITIONS = [
   {
     name: "list_mcp_servers",
-    description: `List the MCP servers of this OpenBot server: name, transport, on or off, address or command, the names of its headers and environment variables, sign-in, and forYou: you get its tools when it is on. Values are never shown. ${MCP_SCOPE} Read-only.`,
+    description:
+      "List MCP servers (name, transport, enabled, target, header/env names, sign-in, forYou). Never shows values. Read-only.",
     shape: {},
   },
   {
     name: "save_mcp_server",
     description:
-      "Add or update an MCP server by name on request (tests enabled servers before saving). Returns ready (with tools), needs_sign_in (wait for user card), needs_key (pass given key in headers; else user enters in Marketplace), or error. Keep query strings; env vars are user-only (Marketplace). Keys stay only on matching transport/origin/command/args/cwd; tools apply next turn.",
+      "Add or update an MCP server by name on request (tests enabled servers). Returns ready, needs_sign_in, needs_key, or error; applies next turn.",
     shape: saveMcpServerToolSchema.shape,
   },
   {
     name: "test_mcp_server",
     description:
-      "Connect to one saved MCP server and report its tools, or what it needs: a sign-in, a key, or the error. Test again after the user signs in or enters a key, or pastes the sign-in address: give it as signInAddress.",
+      "Test a saved MCP server and report tools, sign-in, key need, or error (pass signInAddress after redirect).",
     shape: testServerSchema.shape,
   },
   {
     name: "set_mcp_server_enabled",
-    description: `Turn one MCP server on or off when the user asks. ${MCP_SCOPE} ${MCP_APPROVAL}`,
+    description: "Enable or disable a saved MCP server on request.",
     shape: setEnabledSchema.shape,
   },
   {
     name: "remove_mcp_server",
-    description: `Remove one MCP server and its sign-in when the user asks. ${MCP_SCOPE} ${MCP_APPROVAL}`,
+    description: "Remove a saved MCP server and its sign-in on request.",
     shape: namedServerSchema.shape,
   },
 ] as const;

@@ -105,6 +105,8 @@ export class MailboxSync {
     const status = context.continuesAnswered ? "completed" : context.delivery.status;
     if (shownAt === undefined && returnsToQueue(nextMessage, status))
       nextMessage.createdAt = context.delivery.createdAt;
+    if (nextMessage.createdAt !== message.createdAt) delete nextMessage.sentAt;
+    else if (nextMessage.sentAt !== undefined && shownAt !== undefined) nextMessage.sentAt = shownAt;
     nextMessage.delivery = {
       id: context.delivery.id,
       status,
@@ -459,7 +461,9 @@ function keepPlacedTime(placed: ConversationMessage, mailboxMessage: Conversatio
   const returnedToQueue =
     (placed.steered === true && mailboxMessage.steered !== true) ||
     (mailboxMessage.turnId === undefined && returnsToQueue(placed, mailboxMessage.delivery?.status));
-  return movesBack && !returnedToQueue ? { ...mailboxMessage, createdAt: placed.createdAt } : mailboxMessage;
+  if (!movesBack || returnedToQueue) return mailboxMessage;
+  const sentAt = placed.sentAt === undefined ? {} : { sentAt: mailboxMessage.createdAt };
+  return { ...mailboxMessage, createdAt: placed.createdAt, ...sentAt };
 }
 
 function returnsToQueue(placed: ConversationMessage, status: string | undefined): boolean {

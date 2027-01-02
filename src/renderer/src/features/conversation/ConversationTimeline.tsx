@@ -43,6 +43,7 @@ import { ContextCompactionMarker, type ContextCompactionView } from "@openbot/ui
 import {
   continuesSenderRun,
   groupedMessageIds,
+  rowShownAt,
   timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
@@ -755,7 +756,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
         : message.author;
     return {
       author,
-      ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
+      createdAt: rowShownAt(message),
       ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
     };
   };

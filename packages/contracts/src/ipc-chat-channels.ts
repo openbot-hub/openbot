@@ -540,6 +540,26 @@ export function earlierChannelMessages(current: ChannelPage, page: ChannelPage):
   return earlier;
 }
 
+export const CHANNEL_PARENT_CHANGED_ERROR = "The parent request changed.";
+
+export function withoutReplacedChannelTasks(tasks: readonly ChannelTask[]): ChannelTask[] {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const replaced = new Set(
+    tasks.flatMap((task) =>
+      task.parentTaskId !== null && task.state === "paused" && task.error === CHANNEL_PARENT_CHANGED_ERROR
+        ? [task.id]
+        : [],
+    ),
+  );
+  const needed = tasks.filter((task) => !replaced.has(task.id) && !finishedChannelTask(task));
+  for (const task of needed)
+    for (const id of task.dependencies) {
+      const dependency = byId.get(id);
+      if (dependency && replaced.delete(id)) needed.push(dependency);
+    }
+  return tasks.filter((task) => !replaced.has(task.id));
+}
+
 export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {
   const selected = tasks.find((task) => task.id === taskId);
   return tasks.some(

@@ -39,24 +39,23 @@ function fitsStoredLength(limit: number) {
 const channelFields = {
   name: z.string().trim().min(1).max(INPUT_LIMITS.agentName).superRefine(fitsStoredLength(INPUT_LIMITS.agentName)),
   title: z.string().trim().max(INPUT_LIMITS.agentTitle).superRefine(fitsStoredLength(INPUT_LIMITS.agentTitle)),
-  instructions: z.string().trim().max(INPUT_LIMITS.agentDescription).describe("Channel purpose and rules."),
-  isolated: z.boolean().describe("Keep channel memories isolated."),
+  instructions: z.string().trim().max(INPUT_LIMITS.agentDescription),
+  isolated: z.boolean().describe("Isolate memories."),
   icon: z.strictObject({
     name: z.enum(CHANNEL_ICON_NAMES),
     hue: z
       .number()
       .int()
       .refine(isAvatarHue, `Invalid hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
-      .describe(`Hue: ${AVATAR_HUES.join("/")}.`),
+      .describe(`${AVATAR_HUES.join("/")}`),
   }),
   imagePath: z.string().trim().min(1).max(INPUT_LIMITS.path),
 };
 
-const ICON_TEXT = "Icon picture (replaces image).";
-const IMAGE_TEXT = "PNG/JPEG/WebP <=512 KB.";
+const IMAGE_TEXT = "Image <=512 KB.";
 
 export const listChannelsToolSchema = z.object({
-  archived: z.boolean().describe("true lists archived channels.").optional(),
+  archived: z.boolean().optional(),
 });
 
 export const createChannelToolSchema = z
@@ -64,27 +63,27 @@ export const createChannelToolSchema = z
     name: channelFields.name,
     title: channelFields.title.optional(),
     instructions: channelFields.instructions.optional(),
-    memberAgentIds: agentIds.min(1).describe("Member ids from list_agents."),
-    leadAgentId: agentId.describe("Routing lead (default: first member).").optional(),
+    memberAgentIds: agentIds.min(1),
+    leadAgentId: agentId.optional(),
     isolated: channelFields.isolated.optional(),
-    icon: channelFields.icon.describe(ICON_TEXT).optional(),
+    icon: channelFields.icon.optional(),
     imagePath: channelFields.imagePath.describe(IMAGE_TEXT).optional(),
   })
   .refine((args) => args.icon === undefined || args.imagePath === undefined, "Use icon or imagePath, not both.");
 
 export const updateChannelToolSchema = z
   .strictObject({
-    channelId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Id from list_channels."),
+    channelId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
     name: channelFields.name.optional(),
     title: channelFields.title.optional(),
     instructions: channelFields.instructions.optional(),
     addMemberAgentIds: agentIds.optional(),
-    removeMemberAgentIds: agentIds.describe("Stops their open tasks.").optional(),
-    leadAgentId: agentId.nullable().describe("Lead member id, or null.").optional(),
+    removeMemberAgentIds: agentIds.optional(),
+    leadAgentId: agentId.nullable().optional(),
     isolated: channelFields.isolated.optional(),
-    icon: channelFields.icon.nullable().describe(`${ICON_TEXT} null clears.`).optional(),
-    imagePath: channelFields.imagePath.nullable().describe(`${IMAGE_TEXT} null clears.`).optional(),
-    archived: z.boolean().describe("true archives (fails if running); false restores.").optional(),
+    icon: channelFields.icon.nullable().optional(),
+    imagePath: channelFields.imagePath.nullable().describe(IMAGE_TEXT).optional(),
+    archived: z.boolean().optional(),
   })
   .refine(
     (args) => args.icon === undefined || args.icon === null || args.imagePath === undefined,
@@ -94,6 +93,39 @@ export const updateChannelToolSchema = z
     ({ channelId: _channelId, ...change }) => Object.values(change).some((value) => value !== undefined),
     "At least one channel change is required.",
   );
+
+const advertisedChannelIcon = z.object({
+  name: z.enum(CHANNEL_ICON_NAMES),
+  hue: z
+    .number()
+    .int()
+    .describe(`${AVATAR_HUES.join("/")}`),
+});
+
+export const advertisedCreateChannelToolSchema = z.object({
+  name: z.string(),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+  memberAgentIds: z.array(z.string()),
+  leadAgentId: z.string().optional(),
+  isolated: z.boolean().optional(),
+  icon: advertisedChannelIcon.optional(),
+  imagePath: z.string().describe(IMAGE_TEXT).optional(),
+});
+
+export const advertisedUpdateChannelToolSchema = z.object({
+  channelId: z.string(),
+  name: z.string().optional(),
+  title: z.string().optional(),
+  instructions: z.string().optional(),
+  addMemberAgentIds: z.array(z.string()).optional(),
+  removeMemberAgentIds: z.array(z.string()).optional(),
+  leadAgentId: z.string().nullable().optional(),
+  isolated: z.boolean().optional(),
+  icon: advertisedChannelIcon.nullable().optional(),
+  imagePath: z.string().nullable().describe(IMAGE_TEXT).optional(),
+  archived: z.boolean().optional(),
+});
 
 const CREATE_CHANNEL_FIELDS = Object.keys(createChannelToolSchema.shape);
 const UPDATE_CHANNEL_FIELDS = Object.keys(updateChannelToolSchema.shape);

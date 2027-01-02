@@ -200,6 +200,7 @@ export async function runnerWorld(
     claudeDirectory?: string;
     variables?: Readonly<Record<string, string>>;
     program?(root: string): string;
+    codexProgram?(root: string): string;
     hostKeys?(): string[];
   },
 ) {
@@ -210,6 +211,8 @@ export async function runnerWorld(
   const cli = join(root, "fake-cli.js");
   writeFileSync(cli, options.program?.(root) ?? FAKE_CLI);
   chmodSync(cli, 0o755);
+  const codexCli = options.codexProgram ? join(root, "fake-codex.js") : cli;
+  if (options.codexProgram) writeFileSync(codexCli, options.codexProgram(root), { mode: 0o755 });
   mkdirSync(homeData, { recursive: true });
   const newHost = () =>
     new RunnerHost({
@@ -220,10 +223,10 @@ export async function runnerWorld(
         ...(options.claudeDirectory ? { CLAUDE_CONFIG_DIR: options.claudeDirectory } : {}),
       }),
       claudeSignIn: claudeMachineSignIn,
-      cli: () =>
+      cli: (provider) =>
         Effect.promise(async () => {
           await options.beforeCli?.();
-          return { executable: cli, version: "9.9.9", source: "managed" as const };
+          return { executable: provider === "codex" ? codexCli : cli, version: "9.9.9", source: "managed" as const };
         }),
     });
   const host = newHost();
@@ -315,6 +318,7 @@ export async function runnerWorld(
   return {
     root,
     cli,
+    codexCli,
     homeRoot,
     homeData,
     runnerRoot,

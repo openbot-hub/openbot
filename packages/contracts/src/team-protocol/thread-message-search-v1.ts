@@ -15,6 +15,7 @@ import {
 } from "./admin-wire";
 import { toCurrentAgentKeys, toWireAgentKeys } from "./current-agent-keys";
 import { isProviderAwareConversationSearch, projectProviderAwareConversationSearch } from "./provider-aware-codec";
+import { sentTime } from "./turn-started-at-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export const THREAD_MESSAGE_SEARCH_CAPABILITY = "thread-message-search-v1";
@@ -53,6 +54,7 @@ const page: AdminDecoder = (input) => {
     input.results.length > THREAD_MESSAGE_SEARCH_PAGE_LIMIT
   )
     throw new Error("Invalid thread message search page.");
+  const sentTimes = input.results.map((result) => sentTime(isDynamicRecord(result) ? result.message : undefined));
   const taskIds = input.results.map((result) => {
     const taskId = isDynamicRecord(result) ? result.taskId : undefined;
     if (taskId !== null && !isIdentifier(taskId)) throw new Error("Invalid thread message search task.");
@@ -66,7 +68,13 @@ const page: AdminDecoder = (input) => {
   return toCurrentAgentKeys({
     ...projected,
     results: results.map((result, index) =>
-      isDynamicRecord(result) ? { ...result, taskId: taskIds[index] ?? null } : result,
+      isDynamicRecord(result)
+        ? {
+            ...result,
+            ...(isDynamicRecord(result.message) ? { message: { ...result.message, ...sentTimes[index] } } : {}),
+            taskId: taskIds[index] ?? null,
+          }
+        : result,
     ),
   });
 };

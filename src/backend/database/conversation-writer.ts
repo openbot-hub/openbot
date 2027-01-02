@@ -275,7 +275,7 @@ export class ConversationWriter {
       if (keepNewMessagesAfterStored(this.#core.connection, threadId, normalized)) {
         message = normalized[0] ?? message;
         if (message.createdAt !== live.createdAt) {
-          snapshot.messages[liveIndex] = { ...live, createdAt: message.createdAt };
+          snapshot.messages[liveIndex] = { ...message, id: live.id };
         }
       }
     }
@@ -1054,6 +1054,14 @@ function keptUnsavedImage(
   };
 }
 
+function keptCompletedStatus(
+  existing: ConversationMessage,
+  imported: ConversationMessage,
+): Pick<ConversationMessage, "status"> | null {
+  if (existing.status !== "completed" || imported.imageGeneration || imported.videoGeneration) return null;
+  return { status: existing.status };
+}
+
 function storedMessageKey(core: DatabaseCore, threadId: string, messageId: string): DynamicRecord | null {
   return databaseRow(
     core
@@ -1095,6 +1103,7 @@ export function mergeImportedMessage(
   return {
     ...existing,
     ...imported,
+    ...keptCompletedStatus(existing, imported),
     ...(existing.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE || existing.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE
       ? { itemType: existing.itemType }
       : {}),
@@ -1152,6 +1161,7 @@ export function mergeLiveMessage(existing: ConversationMessage, updated: Convers
     ...(turnId === undefined ? {} : { turnId }),
   };
   if (updated.delivery && !updated.steered) delete merged.steered;
+  if (merged.createdAt !== existing.createdAt && updated.sentAt === undefined) delete merged.sentAt;
   return merged;
 }
 

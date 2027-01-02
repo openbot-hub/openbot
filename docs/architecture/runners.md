@@ -209,6 +209,13 @@ shell commands of the runner, and leave out the command that lets a local script
 reaches only the home computer. A turn that Claude starts by itself after background work
 also counts for the runner. The check that waits while this computer is offline leaves out chats on a runner.
 
+The model picker of a chat on a runner shows a provider when home or the runner has it ready (`statusOnRunner`). Home saves
+such a model without its own sign-in when the runner reported the provider (`RunnerService.offers`), for the agent and for a
+thread. The models are the ones that home knows. `homeSignInOptional` in the runner list tells a client that the home can do
+this; without it, the picker uses only the sign-in of home. A provider that is off at home stays off. When the chat goes back to a
+home that is not signed in, the model stays and the chat asks for the sign-in. The sign-in and update cards of the message
+field read the provider of home, so they show only for a chat that runs at home (`runsAtHome`).
+
 When a chat changes computer, home saves the commands of the old Codex session for the new one, and archives the old
 session on the computer that has it. When no Codex runs there, the archive waits until one starts.
 

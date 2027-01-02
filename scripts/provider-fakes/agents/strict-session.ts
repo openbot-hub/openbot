@@ -5,6 +5,7 @@ const MODELS = [{ modelId: "fake-alpha", name: "Fake Alpha" }];
 const closes = process.env.FAKE_CLOSE === "1";
 const resumes = process.env.FAKE_RESUME === "1";
 const release = process.env.FAKE_RELEASE;
+const holdNew = process.env.FAKE_HOLD_NEW;
 const refusal = process.env.FAKE_REFUSAL;
 const refusesWithReason = refusal === "reason" || refusal === "busy";
 const active = new Set<string>();
@@ -78,7 +79,15 @@ serveFakeAcpAgent(
       const sessionId = `strict-${process.pid}-${count}`;
       active.add(sessionId);
       logEntry({ event: "session/new", sessionId });
-      peer.reply(request, setup(sessionId));
+      if (!holdNew || !existsSync(holdNew)) {
+        peer.reply(request, setup(sessionId));
+        return;
+      }
+      const timer = setInterval(() => {
+        if (existsSync(holdNew)) return;
+        clearInterval(timer);
+        peer.reply(request, setup(sessionId));
+      }, 25);
     },
     "session/load": restore,
     "session/resume": restore,
@@ -111,7 +120,7 @@ serveFakeAcpAgent(
       }
       if (hang) {
         open.set(sessionId, { request, peer });
-        if (release) {
+        if (release && !/\bforever\b/u.test(text)) {
           const timer = setInterval(() => {
             if (!existsSync(release)) return;
             clearInterval(timer);

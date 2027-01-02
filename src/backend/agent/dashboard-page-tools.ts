@@ -74,6 +74,7 @@ const CHAT_LINK_NEXT =
 const ICON_MISSING = `This page has no icon. Write again with pageId and only icon, the one of ${DASHBOARD_PAGE_ICONS.join(", ")} that fits the page best.`;
 
 const READ_PART_BYTES = 32_000;
+const LIST_PAGES_MAX_BYTES = 32_000;
 
 const REPLACE_NEXT =
   "To change one part, write with pageId, replace (the exact old text, with enough text around it to be unique) and the new text as html or markdown. The rest of the page stays. Never write a page back with a part missing.";
@@ -113,8 +114,8 @@ export const dashboardPageToolSchema = z.strictObject({
 
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
   "Dashboard reports: list, read (offset for long pages), show (chat card), remove; link via chatLink (publicUrl on request).",
-  `write: create with title, icon, markdown|html|htmlFile (in your workspace), <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId; with pageId updates own page (replace for exact edits, ifRevision for a conditional write, htmlSha256 to pin the HTML).`,
-  'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). Choices and comments arrive on Send. HTML: preview first.',
+  `write: create with title, icon, markdown|html|htmlFile (in your workspace), <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), routineId; with pageId updates own page (replace for exact edits, ifRevision for a conditional write, htmlSha256 to pin the HTML).`,
+  'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). HTML: preview first.',
   "publish/unpublish: direct owner/admin request only; confirm private data; password 8-128ch/null.",
 ].join(" ");
 
@@ -198,23 +199,7 @@ function chatLink(page: Pick<DashboardPage, "id" | "title">): string {
   return `[${page.title.replace(/[\\[\]]/gu, "\\$&")}](${DASHBOARD_PAGE_LINK_SCHEME}${page.id})`;
 }
 
-interface ListedPage {
-  pageId: string;
-  title: string;
-  icon?: DashboardPage["icon"];
-  chatLink: string;
-  kind: "markdown" | "html";
-  madeByYou: boolean;
-  publicUrl?: string;
-  publicPasswordProtected?: true;
-  publicCopyOutdated?: true;
-  sources?: string[];
-  routineId?: string;
-  nextRefreshAt?: string;
-  updatedAt: string;
-}
-
-function listedPage(page: DashboardPage, agentId: string, routines: readonly DashboardPageRoutine[]): ListedPage {
+function listedPage(page: DashboardPage, agentId: string, routines: readonly DashboardPageRoutine[]) {
   const publication = activeDashboardPublication(page);
   const mine = page.agentId === agentId;
   const refresh = mine ? nextRefreshAt(page, routines) : undefined;
@@ -224,7 +209,7 @@ function listedPage(page: DashboardPage, agentId: string, routines: readonly Das
     ...(page.icon === undefined ? {} : { icon: page.icon }),
     chatLink: chatLink(page),
     kind: page.html === undefined ? "markdown" : "html",
-    madeByYou: mine,
+    ...(mine ? { madeByYou: true as const } : {}),
     ...(publication === undefined ? {} : { publicUrl: publication.publicUrl }),
     ...(publication?.access === undefined ? {} : { publicPasswordProtected: true }),
     ...(dashboardPagePublicOutdated(page) ? { publicCopyOutdated: true } : {}),
@@ -520,17 +505,26 @@ function partEnd(content: string, start: number, room: number): number {
   return splitsSurrogatePair(content, end) ? end - 1 : end;
 }
 
-function readPagePart(listed: ListedPage, content: string, offset: number, revision: string): OpenBotToolResponse {
+function readPagePart(
+  listed: ReturnType<typeof listedPage>,
+  content: string,
+  offset: number,
+  revision: string,
+  extraNext?: string,
+): OpenBotToolResponse {
   if (offset > 0 && offset >= content.length)
     return openBotToolFailure(`offset is past the end. This page has ${content.length} characters.`);
   const start = splitsSurrogatePair(content, offset) ? offset - 1 : offset;
+  const suffix = extraNext ? ` ${extraNext}` : "";
   const result = (part: string, nextOffset: number) => ({
     page: listed,
     revision,
     offset: start,
     totalLength: content.length,
     part,
-    ...(nextOffset < content.length ? { nextOffset, next: MORE_PARTS_NEXT } : { lastPart: true, next: REPLACE_NEXT }),
+    ...(nextOffset < content.length
+      ? { nextOffset, next: `${MORE_PARTS_NEXT}${suffix}` }
+      : { lastPart: true, next: `${REPLACE_NEXT}${suffix}` }),
   });
   const end = partEnd(content, start, READ_PART_BYTES - jsonBytes(result("", content.length - 1)));
   return openBotToolResult(result(content.slice(start, end), end));
@@ -547,7 +541,8 @@ function readPage(
   if (!stored) return openBotToolFailure(NO_PAGE);
   const page = dashboardPageForSharing(stored);
   const listed = listedPage(page, agentId, routines);
-  if (offset !== undefined) return readPagePart(listed, page.html ?? page.markdown ?? "", offset, page.revision);
+  const content = page.html ?? page.markdown ?? "";
+  if (offset !== undefined) return readPagePart(listed, content, offset, page.revision);
   const result = {
     page: {
       ...listed,
@@ -559,6 +554,20 @@ function readPage(
   return openBotToolResult(
     jsonBytes(result) > READ_PART_BYTES ? { ...result, next: `${LONG_PAGE_NEXT} ${CHAT_LINK_NEXT}` } : result,
   );
+}
+
+function boundedListedPages(entries: readonly ReturnType<typeof listedPage>[]) {
+  const build = (pages: readonly ReturnType<typeof listedPage>[], omitted: number) => ({
+    pages,
+    pageLimit: DASHBOARD_PAGE_LIMITS.pages,
+    ...(omitted > 0 ? { truncated: true as const, omittedPages: omitted } : {}),
+    ...(entries.length === 0 ? {} : { next: CHAT_LINK_NEXT }),
+  });
+  const full = build(entries, 0);
+  if (jsonBytes(full) <= LIST_PAGES_MAX_BYTES) return full;
+  const kept = [...entries];
+  while (kept.length > 1 && jsonBytes(build(kept, entries.length - kept.length)) > LIST_PAGES_MAX_BYTES) kept.pop();
+  return build(kept, entries.length - kept.length);
 }
 
 export function runDashboardPageTool(
@@ -578,11 +587,11 @@ export function runDashboardPageTool(
   return Effect.gen(function* () {
     const snapshot = withoutDashboardPageAgents(pages.getSnapshot(), visible);
     if (args.action === "list")
-      return openBotToolResult({
-        pages: snapshot.pages.map((page) => listedPage(dashboardPageForSharing(page, false), agentId, routines)),
-        pageLimit: DASHBOARD_PAGE_LIMITS.pages,
-        ...(snapshot.pages.length === 0 ? {} : { next: CHAT_LINK_NEXT }),
-      });
+      return openBotToolResult(
+        boundedListedPages(
+          snapshot.pages.map((page) => listedPage(dashboardPageForSharing(page, false), agentId, routines)),
+        ),
+      );
     if (args.action === "read") return readPage(snapshot, agentId, args, routines);
     if (args.action === "show") return showPage(snapshot, args.pageId, onSaved);
     if (args.action === "publish") return yield* publishPage(pages, snapshot, agentId, args, mayPublish, redact);

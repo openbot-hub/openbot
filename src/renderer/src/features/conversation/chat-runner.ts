@@ -1,4 +1,5 @@
 import {
+  type AgentStatus,
   type ChatRunner,
   HOME_COMPUTER,
   LOCAL_SERVER_ID,
@@ -25,6 +26,24 @@ export function mayChooseRunner(server: Pick<ServerSummary, "kind" | "role"> | u
   return server === undefined || server.kind === "local" || server.role === "owner";
 }
 
+export function statusOnRunner(
+  status: AgentStatus,
+  view: RunnerChoiceView | undefined,
+  runnerId = view?.state.runnerId,
+): AgentStatus {
+  const runner = view?.runners.find(({ id }) => id === runnerId);
+  if (!runner?.homeSignInOptional || !status.providers) return status;
+  const ready = new Set<string>(runner.providers);
+  return {
+    ...status,
+    providers: status.providers.map((row) => {
+      if (row.off || row.state === "available" || !ready.has(row.id)) return row;
+      const { connectionState: _connection, ...rest } = row;
+      return { ...rest, state: "available", version: null, message: null };
+    }),
+  };
+}
+
 interface RunnerChat {
   calls: ChatRunnerCalls;
   serverId: string;
@@ -38,9 +57,13 @@ const sameChat = (previous: RunnerChat | undefined, next: RunnerChat | undefined
   previous?.agentId === next?.agentId &&
   previous?.taskId === next?.taskId;
 
-export function createChatRunner(input: () => RunnerChat | undefined): () => RunnerChoiceView | undefined {
+export function createChatRunner(input: () => RunnerChat | undefined): {
+  view: () => RunnerChoiceView | undefined;
+  runsAtHome: () => boolean;
+} {
   const { t, errorMessage } = useText();
   const [state, setState] = createSignal<ChatRunner | null>(null);
+  const [readFor, setReadFor] = createSignal<RunnerChat>();
   const [runners, setRunners] = createSignal<readonly RunnerSummary[]>([]);
   const [looks, setLooks] = createSignal<readonly RunnerLook[]>([]);
   const chat = createMemo(input, { equals: sameChat });
@@ -48,6 +71,7 @@ export function createChatRunner(input: () => RunnerChat | undefined): () => Run
 
   createEffect(chat, (shown, before) => {
     setState(null);
+    if (!shown) setReadFor(undefined);
     if (shown?.calls !== before?.calls || shown?.serverId !== before?.serverId) {
       setRunners([]);
       setLooks([]);
@@ -60,9 +84,13 @@ export function createChatRunner(input: () => RunnerChat | undefined): () => Run
     const read = () => {
       calls.readChat({ agentId, taskId }, serverId).then(
         (next) => {
-          if (current) setState(next);
+          if (!current) return;
+          setState(next);
+          setReadFor(shown);
         },
-        () => undefined,
+        () => {
+          if (current) setReadFor(shown);
+        },
       );
     };
     const list = () => {
@@ -125,7 +153,7 @@ export function createChatRunner(input: () => RunnerChat | undefined): () => Run
     );
   }
 
-  return createMemo(() => {
+  const view = createMemo((): RunnerChoiceView | undefined => {
     const current = state();
     if (!current) return undefined;
     if (current.runnerId === null && !runners().some((runner) => runner.added && runner.enabled)) return undefined;
@@ -140,4 +168,5 @@ export function createChatRunner(input: () => RunnerChat | undefined): () => Run
       },
     };
   });
+  return { view, runsAtHome: () => readFor() === chat() && !state()?.runnerId };
 }

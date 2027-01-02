@@ -121,6 +121,7 @@ export class AttachmentLimitError extends Error {
 export interface ComposerActionsDeps {
   props: ConversationProps;
   agentReady: () => boolean;
+  providerUpdateRequired: () => boolean;
   canSend: () => boolean;
   sendsLater: () => boolean;
   attachmentBusy: (target?: ConversationTarget) => boolean;
@@ -910,15 +911,14 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       (!text.trim() && draft.attachments.length === 0 && !voice?.recordingDraftId)
     )
       return false;
-    const provider =
-      deps.props.agent?.id === agentId
-        ? deps.props.agent.provider
-        : deps.props.agents.find((agent) => agent.id === agentId)?.provider;
-    if (
-      target.serverId === (deps.props.server?.id ?? LOCAL_SERVER_ID) &&
-      deps.props.agentStatus.providers?.some((status) => status.id === provider && status.state === "outdated")
-    )
-      return false;
+    const otherAgent =
+      deps.props.agent?.id === agentId ? undefined : deps.props.agents.find((agent) => agent.id === agentId);
+    const updateRequired = otherAgent
+      ? deps.props.agentStatus.providers?.some(
+          (status) => status.id === otherAgent.provider && status.state === "outdated",
+        )
+      : deps.providerUpdateRequired();
+    if (target.serverId === (deps.props.server?.id ?? LOCAL_SERVER_ID) && updateRequired) return false;
     if (draft.attachments.length > attachmentLimit()) {
       deps.setComposerError(t("composer.error.attachmentLimit", { limit: attachmentLimit() }), target);
       return false;

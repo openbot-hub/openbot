@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { readOpenCodeGoUsage } from "../src/backend/opencode-usage";
+import { openCodeSignInsReader, readOpenCodeGoUsage } from "../src/backend/opencode-usage";
 import type { AccountRateLimitsReadResult } from "../src/backend/protocol";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-go-usage-e2e");
@@ -45,6 +47,15 @@ interface Report {
   signInRefused?: UsageCase;
   signInAfterSavedKey?: UsageCase;
   keyWithoutWorkspaceHeader?: UsageCase;
+  heldDatabase?: HeldDatabaseCase;
+}
+
+interface HeldDatabaseCase {
+  readonly longestStopMs: number;
+  readonly firstReadMs: number;
+  readonly secondReadMs: number;
+  readonly signInsWhileHeld: string;
+  readonly sentAfter: readonly string[];
 }
 
 const report: Report = { passed: false };
@@ -114,6 +125,47 @@ async function readUsage(savedKey: string | null, accept: readonly string[]): Pr
   workspaces = [];
   const reading = await runCauseEffect(readOpenCodeGoUsage(savedKey));
   return { sent, workspaces, reading };
+}
+
+async function readHeldDatabase(): Promise<HeldDatabaseCase> {
+  const signIns = openCodeSignInsReader(process.env);
+  const signInsBefore = await runCauseEffect(signIns);
+  const savedDatabase = `${databaseFile}.saved`;
+  await rename(databaseFile, savedDatabase);
+  execFileSync("mkfifo", [databaseFile]);
+  const released = once(
+    spawn("sh", ["-c", 'sleep 13; exec 3<>"$0"; mv "$1" "$0"; sleep 0.2; exec 3>&-', databaseFile, savedDatabase], {
+      stdio: "ignore",
+    }),
+    "exit",
+  );
+  let longestStopMs = 0;
+  let tickedAt = performance.now();
+  const ticks = setInterval(() => {
+    longestStopMs = Math.max(longestStopMs, performance.now() - tickedAt);
+    tickedAt = performance.now();
+  }, 20);
+  const failedReadMs = async () => {
+    const startedAt = performance.now();
+    await assert.rejects(readUsage(null, ["fake-console"]), "a held database gives no reading of another key");
+    assert.deepEqual(sent, [], "a held database sends no other key");
+    return performance.now() - startedAt;
+  };
+  try {
+    const [firstReadMs, signInsWhileHeld] = await Promise.all([failedReadMs(), runCauseEffect(signIns)]);
+    const secondReadMs = await failedReadMs();
+    assert.equal(signInsWhileHeld, signInsBefore, "a held database keeps the known sign-ins");
+    await released;
+    const deadline = Date.now() + 5_000;
+    while ((await runCauseEffect(readOpenCodeGoUsage(null)).catch(() => null)) === null) {
+      assert.ok(Date.now() < deadline, "the usage reads again after the database opens");
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    const { sent: sentAfter } = await readUsage(null, ["fake-console"]);
+    return { longestStopMs, firstReadMs, secondReadMs, signInsWhileHeld, sentAfter };
+  } finally {
+    clearInterval(ticks);
+  }
 }
 
 const goReading = {
@@ -338,6 +390,16 @@ try {
     "a refused Console key tries the stored opencode-go key",
   );
   assert.deepEqual(storedGoAfterConsole.reading.rateLimits, goReading);
+
+  if (process.platform !== "win32") {
+    writeDatabase([{ id: "console", value: { type: "key", key: "fake-console" }, active: 1, created: 2 }]);
+    await writeFile(authFile, JSON.stringify({ "opencode-go": { type: "api", key: "fake-auth-file" } }));
+    const held = await readHeldDatabase();
+    report.heldDatabase = held;
+    assert.ok(held.longestStopMs < 1_000, "a database that does not open does not stop the main thread");
+    assert.ok(held.secondReadMs < 1_000, "a second read does not wait for the held one");
+    assert.deepEqual(held.sentAfter, ["fake-console"], "the stored key is read after the database opens");
+  }
 
   report.passed = true;
 } finally {
