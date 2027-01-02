@@ -1167,7 +1167,7 @@ export interface MobileWorkspaceContextValue {
   loadLatestMessages: (agentId: string, serverId?: string) => Promise<void>;
   loadNewerMessages: (agentId: string, serverId: string) => Promise<void>;
   loadOlderMessages: (agentId: string, serverId?: string) => Promise<void>;
-  respondToPrompt: (agentId: string, input: RespondToPromptInput) => Promise<void>;
+  respondToPrompt: (agentId: string, input: RespondToPromptInput, serverId: string) => Promise<void>;
   sendMessage: (
     agentId: string,
     text: string,

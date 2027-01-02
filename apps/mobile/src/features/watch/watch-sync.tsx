@@ -381,7 +381,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
             if (!Object.keys(command.answers).every((questionId) => answerable.has(questionId))) {
               return failure("failed", t("mobile.watch.error.failed"));
             }
-            await actions.respondToPrompt(agentId, { requestId: prompt.requestId, answers: command.answers });
+            await actions.respondToPrompt(agentId, { requestId: prompt.requestId, answers: command.answers }, serverId);
             return done();
           }
           case "send": {

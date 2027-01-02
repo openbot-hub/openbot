@@ -3754,11 +3754,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
         return conversationMessageId(receipt, agentId);
       },
-      respondToPrompt: async (agentId, input) => {
-        const agent = agentsRef.current.find((candidate) => candidate.id === agentId);
-        const agentServer = serversRef.current.find((server) => server.id === agent?.serverId);
+      respondToPrompt: async (agentId, input, serverId) => {
         const snapshot = conversationStore.get(agentId);
-        const waits = (agentServer ? liveState.get().threadWaitsByServer[agentServer.id] : undefined) ?? [];
+        const waits = liveState.get().threadWaitsByServer[serverId] ?? [];
         const message = snapshot?.messages.find(
           (item) =>
             item.questionPrompt?.requestId === input.requestId &&
@@ -3772,7 +3770,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             wait.agentId === agentId &&
             String(wait.requestId) === String(input.requestId),
         );
-        if (!agentServer || !showsOnline(agentServer))
+        if (!showsOnline(serversRef.current.find((server) => server.id === serverId)))
           throw new Error(currentText().t("mobile.workspace.error.approvalOffline"));
         try {
           if (!message?.questionPrompt && !hostWaits)
@@ -3782,16 +3780,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             TEAM_API_ROUTES.respond.prompt,
             ignoreResponse,
             { requestId: input.requestId, answers: input.answers },
-            agentServer.id,
+            serverId,
           );
         } catch (error) {
           if (error instanceof InactiveRequestError) {
             conversationStore.noteClosedQuestion(agentId, input.requestId);
-            void loadConversation(agentId, agentServer.id, true).catch(() => undefined);
+            void loadConversation(agentId, serverId, true).catch(() => undefined);
           }
           throw error;
         }
-        void loadConversation(agentId, agentServer.id).catch(() => undefined);
+        void loadConversation(agentId, serverId).catch(() => undefined);
       },
       hideAgent: (agentId) => {
         const server = currentActiveServer();
