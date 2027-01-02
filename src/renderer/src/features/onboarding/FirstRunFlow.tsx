@@ -132,12 +132,14 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const connectReasonId = createUniqueId();
   const team = createOnboardingTeam(onboardingSessionSeed(), TEAM_SIZE);
   let freeDownloadRequested = false;
+  let freeDownloadUnasked = false;
   let freeStartRequested = false;
   let autoSignIn: AgentProviderId | null = null;
   let pickedDownloadRequested: AgentProviderId | null = null;
 
   const option = (provider: AgentProviderId | null) =>
     providers.options().find((candidate) => candidate.id === provider);
+  const existingShown = () => !state.startNew && !state.started && (props.existingServers?.length ?? 0) > 0;
 
   createEffect(
     () => state.chatStep === "connect",
@@ -148,13 +150,25 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   createEffect(
     () => {
+      if (existingShown()) return false;
       const free = option(FREE_PROVIDER);
       return free?.state === "not-installed" && free.runtimeStatus?.phase === "not-downloaded";
     },
     (missing) => {
       if (!missing || freeDownloadRequested) return;
       freeDownloadRequested = true;
+      freeDownloadUnasked = untrack(() => !state.startNew && !state.started);
       untrack(() => void Promise.resolve(props.onDownloadProvider?.(FREE_PROVIDER)).catch(() => undefined));
+    },
+  );
+
+  createEffect(
+    () => existingShown() && option(FREE_PROVIDER)?.runtimeStatus?.phase === "downloading",
+    (unneeded) => {
+      if (!unneeded || !freeDownloadUnasked) return;
+      freeDownloadUnasked = false;
+      freeDownloadRequested = false;
+      untrack(() => void Promise.resolve(props.onCancelProviderDownload?.(FREE_PROVIDER)).catch(() => undefined));
     },
   );
 
@@ -215,7 +229,6 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     },
   );
 
-  const existingShown = () => !state.startNew && !state.started && (props.existingServers?.length ?? 0) > 0;
   const shownStep = () => {
     if (existingShown()) return "existing";
     return CHAT_ANALYTICS_STEPS[state.chatStep];
@@ -233,6 +246,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   function chooseFree(fromPlan: boolean, continued = false): void {
     if (!continued) trackStep(fromPlan ? "skipped" : "next", "free");
+    freeDownloadUnasked = false;
     providers.chooseProvider(FREE_PROVIDER);
     setState((current) => {
       current.started = true;
