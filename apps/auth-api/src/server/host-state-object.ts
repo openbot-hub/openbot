@@ -159,6 +159,8 @@ const SCHEMA = [
 const PRESENCE_SCHEMA =
   "CREATE TABLE IF NOT EXISTS host_presence (slot INTEGER PRIMARY KEY CHECK (slot = 1), offline_at INTEGER NOT NULL)";
 
+const PRESENCE_DUE_KEY = "host_presence_due_at";
+
 const OFFLINE_AT = "SELECT offline_at FROM host_presence WHERE slot = 1";
 
 const MARK_OFFLINE = `INSERT INTO host_presence(slot, offline_at) VALUES (1, ?)
@@ -305,6 +307,7 @@ export class HostState extends DurableObject<WorkerBindings> {
     } satisfies HostLiveSocket);
     this.#hostId = hostId;
     this.#presenceDueAt = null;
+    this.ctx.storage.kv.delete(PRESENCE_DUE_KEY);
     this.#closeOldestHostSockets();
     if (credential && hostLivePushOn(this.env)) server.send(HOST_LIVE_PUSH_STATE);
     if (wasOffline) this.#markOnline(hostId);
@@ -446,7 +449,13 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   #presenceAt(): number | null | undefined {
     if (this.#presenceDueAt !== undefined) return this.#presenceDueAt;
-    return this.#openHostSockets() > 0 || this.#isOffline() ? null : undefined;
+    if (this.#openHostSockets() > 0 || this.#isOffline()) return null;
+    const stored = this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY);
+    if (typeof stored === "number") {
+      this.#presenceDueAt = stored;
+      return stored;
+    }
+    return undefined;
   }
 
   #presenceDue(now: number, otherDue: boolean): boolean {
@@ -459,6 +468,14 @@ export class HostState extends DurableObject<WorkerBindings> {
     const current = await this.ctx.storage.getAlarm();
     const due = earliest(this.#outboxDueAt(), this.#hostTables().authPush.dueAt());
     const presenceAt = this.#presenceAt();
+    if (
+      typeof presenceAt === "number" &&
+      due !== null &&
+      due <= presenceAt &&
+      this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY) !== presenceAt
+    ) {
+      this.ctx.storage.kv.put(PRESENCE_DUE_KEY, presenceAt);
+    }
     const known =
       presenceAt === undefined
         ? due !== null && current === due
@@ -479,6 +496,7 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   async #presenceAlarm(): Promise<void> {
     this.#presenceDueAt = null;
+    this.ctx.storage.kv.delete(PRESENCE_DUE_KEY);
     if (this.#openHostSockets() > 0 || this.#isOffline()) return;
     const hostId = this.#hostId ?? this.ctx.id.name;
     if (!hostId) return;

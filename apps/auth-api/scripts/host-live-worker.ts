@@ -12,6 +12,7 @@ import { issueAccessToken } from "../src/server/access-tokens";
 import { accountLiveResponse } from "../src/server/account-live-route";
 import { liveActivityLimitKey } from "../src/server/apns-relay-bindings";
 import { hostTruthStore } from "../src/server/host-truth";
+import { HOST_TRUTH_OUTBOX_GAP_MS } from "../src/server/host-truth-outbox";
 import { countLiveFailure, sendLiveFailures } from "../src/server/live-failure-counts";
 import { rememberD1Overload } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
@@ -230,6 +231,7 @@ export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "sync-source"; hostId: string; rolledBack?: boolean }
   | { op: "cold-outbox-alarm"; hostId: string; authSessionHash: string }
+  | { op: "leave-before-outbox-restart"; hostId: string; authSessionHash: string }
   | { op: "source-member-queries"; hostId: string }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
@@ -332,6 +334,35 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
       roles: ["owner"],
       now,
     });
+    await warm.restart().catch(() => undefined);
+    const cold = env.HOST_STATE_SOURCE.get(id);
+    const result = await cold.runColdOutboxAlarm();
+    return { ok: true, ...result };
+  }
+  if (request.op === "leave-before-outbox-restart") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const opened = await warm.fetch("https://probe.test/", {
+      headers: { Upgrade: "websocket", "x-openbot-live-host": request.hostId },
+    });
+    const socket = opened.webSocket;
+    if (!socket) throw new Error("The probe host socket did not open.");
+    socket.accept();
+    const now = Date.now();
+    await warm.startTruthSession({
+      host_id: request.hostId,
+      session_id: `leave-restart-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now: now - HOST_TRUTH_OUTBOX_GAP_MS + 1_500,
+    });
+    socket.close(1000, "bye");
+    await new Promise((resolve) => setTimeout(resolve, 250));
     await warm.restart().catch(() => undefined);
     const cold = env.HOST_STATE_SOURCE.get(id);
     const result = await cold.runColdOutboxAlarm();

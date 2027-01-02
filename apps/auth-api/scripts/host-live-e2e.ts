@@ -61,6 +61,8 @@ const HUNG_HOST_ID = "host-push-hung";
 const HUNG_TOKEN = "host-push-hung-machine-token-0123456789";
 const COLD_ALARM_HOST_ID = "host-cold-alarm";
 const COLD_ALARM_TOKEN = "host-cold-alarm-machine-token-0123456789";
+const LEAVE_RESTART_HOST_ID = "host-leave-restart";
+const LEAVE_RESTART_TOKEN = "host-leave-restart-machine-token-0123456789";
 const PUSH_HOSTS = [
   [PUSH_HOST_ID, PUSH_TOKEN],
   [STRICT_LIMIT_HOST_ID, LIMITED_TOKEN],
@@ -71,6 +73,7 @@ const PUSH_HOSTS = [
   [HIBERNATE_HOST_ID, HIBERNATE_TOKEN],
   [HUNG_HOST_ID, HUNG_TOKEN],
   [COLD_ALARM_HOST_ID, COLD_ALARM_TOKEN],
+  [LEAVE_RESTART_HOST_ID, LEAVE_RESTART_TOKEN],
 ] as const;
 const HOST_LIVE_CREDENTIAL_CLOSE_CODE = 4003;
 const STRICT_LIMIT = 2;
@@ -111,6 +114,7 @@ function seedSql(): string {
     ),
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${SOURCE_HOST_ID}:alice`)}, ${quote(SOURCE_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${COLD_ALARM_HOST_ID}:alice`)}, ${quote(COLD_ALARM_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${LEAVE_RESTART_HOST_ID}:alice`)}, ${quote(LEAVE_RESTART_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
   ].join("\n");
 }
 
@@ -925,6 +929,21 @@ try {
       coldAlarm.followUpRowsWritten === 0 &&
       afterColdAlarm === "pong",
     { coldAlarm, afterColdAlarm },
+  );
+  const leaveRestart = await probe({
+    op: "leave-before-outbox-restart",
+    hostId: LEAVE_RESTART_HOST_ID,
+    authSessionHash: tokenHash(sessionToken("alice")),
+  });
+  const leaveRestartOffline = parsed(await alice.next());
+  check(
+    "host that leaves within 3 s of an outbox alarm and restarts before the alarm still announces offline",
+    leaveRestart.alarmAfterFirst !== null &&
+      leaveRestart.presenceTableCreated === true &&
+      leaveRestartOffline.type === "presence" &&
+      leaveRestartOffline.host === LEAVE_RESTART_HOST_ID &&
+      leaveRestartOffline.online === false,
+    { leaveRestart, leaveRestartOffline },
   );
   await livePushChecks();
   await sourcePushChecks();
