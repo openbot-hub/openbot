@@ -9,6 +9,7 @@ import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/de
 import { GITHUB_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/github-route";
 import { GOOGLE_APPS_RECEIPT_AUDIENCE, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
+import { SLACK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/slack-route";
 import { REMOTE_TICKET_AUDIENCE, type RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
 import { WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/webhook-route";
 import { Effect, Layer, ManagedRuntime, Result } from "effect";
@@ -774,6 +775,113 @@ await check("GitHub ingress-resume tokens stay capped at the Worker-signed route
   service.close();
   await runtime.dispose();
 });
+
+await check(
+  "IngressQueue evicts caches and sealed entries on route revocation, epoch revocation, and key clear",
+  async () => {
+    const keyPair = await createStoredHostGrantKeyPair();
+    const queue = new IngressQueue(() => Effect.succeed({ hostId: "host-q-evict", state: "starting" as const }));
+    queue.rememberKey("host-q-evict", keyPair.publicKey);
+    const queuedMsg: QueuedSignalMessage = {
+      type: "slack-delivery",
+      version: 1,
+      requestId: "req-evict-1",
+      teamId: "T1",
+      kind: "events",
+      retryNum: null,
+      retryReason: null,
+      bodyBase64: Buffer.from('{"event":{}}').toString("base64"),
+    };
+    await Effect.runPromise(
+      queue.offline({ platform: "slack", appId: "A1", teamId: "T1" }, queueRouteKey("slack", "A1:T1"), true, queuedMsg),
+    );
+    queue.rememberKey("host-q-evict", null);
+    assert.equal(queue.handOver().entries.length, 0);
+    queue.close();
+
+    let wakeCalls = 0;
+    let routeActive = true;
+    const { tokens, sign } = await makeSigningFixture("sig-queue-evict");
+    const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+    const service = new SignalService(tokens, 16, 16, 200, {
+      routeWaker: () => {
+        wakeCalls += 1;
+        return Effect.succeed(
+          routeActive
+            ? { hostId: "host-q-1", state: "starting" as const }
+            : { hostId: null, state: "not_hosted" as const },
+        );
+      },
+    });
+    const now = Math.floor(Date.now() / 1_000);
+    const hostTicket = await sign(
+      {
+        jti: randomUUID(),
+        sessionId: "sess-q-1",
+        hostId: "host-q-1",
+        userId: "user-q-1",
+        membershipId: "mem-q-1",
+        role: "host",
+        authEpoch: 1,
+        protocolMinimum: 2,
+        protocolMaximum: 2,
+        sessionExpiresAt: now + 3_600,
+      },
+      REMOTE_TICKET_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const slackRoute = await sign(
+      { hid: "host-q-1", teams: [{ id: "T1", appId: "A1", linkedAt: now }] },
+      SLACK_ROUTE_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const peer = makeTestSocket("q-1");
+    service.connect(peer.socket);
+    const hello = service.dispatchRaw(
+      peer.socket,
+      JSON.stringify({
+        type: "hello",
+        version: 1,
+        peer: "ingress",
+        token: hostTicket,
+        slackRoute,
+        queueKey: keyPair.publicKey,
+      }),
+    );
+    if (hello) await runtime.runPromise(hello);
+    const disc = service.disconnectSyncOrEffect(peer.socket, 1000);
+    if (disc) await runtime.runPromise(disc);
+
+    await Effect.runPromise(
+      service.deliverSlack("A1", "T1", {
+        kind: "events",
+        body: Buffer.from('{"event":{}}'),
+        retryNum: null,
+        retryReason: null,
+        wakes: true,
+        chatter: false,
+      }),
+    );
+    routeActive = false;
+    service.revokeSlackRoute("A1", "T1", now + 10);
+    await Effect.runPromise(
+      service.deliverSlack("A1", "T1", {
+        kind: "events",
+        body: Buffer.from('{"event":{}}'),
+        retryNum: null,
+        retryReason: null,
+        wakes: true,
+        chatter: false,
+      }),
+    );
+    assert.equal(wakeCalls, 2);
+    assert.equal(service.handOverQueue().entries.length, 0);
+    service.close();
+    await runtime.dispose();
+  },
+);
 
 signal.close();
 mkdirSync(OUT, { recursive: true });

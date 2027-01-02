@@ -968,18 +968,21 @@ export class SignalService {
         for (const [route, linkedAt] of peer.slackTeams) {
           if (linkedAt >= (this.#slackRouteFloor.get(route) ?? 0)) continue;
           if (this.#slackTeams.get(route) === peer.socket.id) this.#slackTeams.delete(route);
+          this.#queue.dropRoute(queueRouteKey("slack", route));
         }
       }
       if (peer.telegramChats) {
         for (const [route, linkedAt] of peer.telegramChats) {
           if (linkedAt >= (this.#telegramRouteFloor.get(route) ?? 0)) continue;
           if (this.#telegramChats.get(route) === peer.socket.id) this.#telegramChats.delete(route);
+          this.#queue.dropRoute(queueRouteKey("telegram", route));
         }
       }
       if (peer.discordGuilds) {
         for (const [guildId, linkedAt] of peer.discordGuilds) {
           if (linkedAt >= (this.#discordRouteFloor.get(guildId) ?? 0)) continue;
           if (this.#discordGuilds.get(guildId) === peer.socket.id) this.#discordGuilds.delete(guildId);
+          this.#queue.dropRoute(queueRouteKey("discord", guildId));
         }
       }
       if (peer.webhookRoutes) {
@@ -987,6 +990,7 @@ export class SignalService {
           if (linkedAt >= (this.#webhookRouteFloor.get(this.#webhookFloorKey(routeId)) ?? 0)) continue;
           if (this.#webhookRoutes.get(routeId) === peer.socket.id) this.#webhookRoutes.delete(routeId);
           this.#endMcpRouteWait(routeId);
+          this.#queue.dropRoute(queueRouteKey("webhook", routeId));
         }
       }
     }
@@ -1645,6 +1649,7 @@ export class SignalService {
     const current = this.#revokedEpochs.get(hostId) ?? 0;
     if (authEpoch <= current) return false;
     this.#revokedEpochs.set(hostId, authEpoch);
+    this.#queue.clearHost(hostId);
     for (const connection of this.#hostConnections(hostId)) {
       const host = this.#peers.get(connection.host.id);
       if (host && host.claims.authEpoch < authEpoch) this.#dropConnection(connection.id, connection.client.id);
@@ -1663,6 +1668,7 @@ export class SignalService {
     if (floor > through) return;
     this.#slackRouteFloor.set(route, through + 1);
     this.#slackTeams.delete(route);
+    this.#queue.dropRoute(queueRouteKey("slack", route));
   }
 
   revokeTelegramRoute(botId: string, chatId: string, through: number): void {
@@ -1671,6 +1677,7 @@ export class SignalService {
     if (floor > through) return;
     this.#telegramRouteFloor.set(route, through + 1);
     this.#telegramChats.delete(route);
+    this.#queue.dropRoute(queueRouteKey("telegram", route));
   }
 
   setDiscordMembership(membership: DiscordMembership | null): void {
@@ -1682,6 +1689,7 @@ export class SignalService {
     if (floor > through) return;
     this.#discordRouteFloor.set(guildId, through + 1);
     this.#discordGuilds.delete(guildId);
+    this.#queue.dropRoute(queueRouteKey("discord", guildId));
   }
 
   revokeWebhookRoute(routeId: string, through: number): void {
@@ -1691,7 +1699,7 @@ export class SignalService {
     this.#webhookRouteFloor.set(floorKey, through + 1);
     this.#webhookRoutes.delete(routeId);
     this.#endMcpRouteWait(routeId);
-    this.#queue.forget(queueRouteKey("webhook", routeId));
+    this.#queue.dropRoute(queueRouteKey("webhook", routeId));
   }
 
   wakeWebhookRoute(routeId: string, address: string): void {

@@ -78,7 +78,8 @@ export class IngressQueue {
   readonly #waker: RouteWaker | null;
   readonly #keys = new Map<string, string>();
   readonly #routes = new Map<string, { wake: RouteWake; at: number; woke: boolean }>();
-  readonly #pending = new Map<string, { answer: Deferred.Deferred<RouteWake>; wake: boolean }>();
+  readonly #pending = new Map<string, { answer: Deferred.Deferred<RouteWake>; wake: boolean; generation: number }>();
+  readonly #routeGenerations = new Map<string, number>();
   readonly #queues = new Map<string, QueueEntry[]>();
   readonly #webhookWakes = new Map<string, number>();
   #bytes = 0;
@@ -93,8 +94,13 @@ export class IngressQueue {
   }
 
   rememberKey(hostId: string, queueKey: string | null): void {
+    const previous = this.#keys.get(hostId);
     this.#keys.delete(hostId);
-    if (!queueKey) return;
+    if (previous !== undefined && previous !== queueKey) this.#evictHostQueue(hostId);
+    if (!queueKey) {
+      this.#evictHostQueue(hostId);
+      return;
+    }
     dropOldest(this.#keys, MAXIMUM_KEYS);
     this.#keys.set(hostId, queueKey);
   }
@@ -236,6 +242,46 @@ export class IngressQueue {
 
   forget(routeKey: string): void {
     this.#routes.delete(routeKey);
+    this.#bumpRouteGeneration(routeKey);
+  }
+
+  dropRoute(routeKey: string): void {
+    this.forget(routeKey);
+    for (const [hostId, queue] of [...this.#queues]) {
+      const kept = queue.filter((entry) => {
+        if (entry.route !== routeKey) return true;
+        this.#bytes -= entry.bytes;
+        return false;
+      });
+      if (kept.length > 0) this.#queues.set(hostId, kept);
+      else this.#queues.delete(hostId);
+    }
+  }
+
+  clearHost(hostId: string): void {
+    this.#keys.delete(hostId);
+    this.#webhookWakes.delete(hostId);
+    this.#evictHostQueue(hostId);
+    for (const [routeKey, known] of [...this.#routes]) {
+      if (known.wake.hostId !== hostId) continue;
+      this.#routes.delete(routeKey);
+      this.#bumpRouteGeneration(routeKey);
+    }
+  }
+
+  #evictHostQueue(hostId: string): void {
+    const queue = this.#queues.get(hostId);
+    if (!queue) return;
+    for (const entry of queue) this.#bytes -= entry.bytes;
+    this.#queues.delete(hostId);
+  }
+
+  #bumpRouteGeneration(routeKey: string): void {
+    if (!this.#pending.has(routeKey)) {
+      this.#routeGenerations.delete(routeKey);
+      return;
+    }
+    this.#routeGenerations.set(routeKey, (this.#routeGenerations.get(routeKey) ?? 0) + 1);
   }
 
   retryLocateSoon(routeKey: string): void {
@@ -292,7 +338,12 @@ export class IngressQueue {
     const sealed = yield* Effect.tryPromise(() => sealQueuedDelivery(queueKey, hostId, message)).pipe(
       Effect.catch(() => Effect.succeed(null)),
     );
-    const hostBytes = (this.#queues.get(hostId) ?? []).reduce((total, item) => total + item.bytes, 0);
+    const currentQueue = this.#queues.get(hostId);
+    if (!currentQueue?.includes(entry) || this.#keys.get(hostId) !== queueKey) {
+      this.#remove(hostId, entry);
+      return "unavailable";
+    }
+    const hostBytes = currentQueue.reduce((total, item) => total + item.bytes, 0);
     if (sealed && this.#bytes + sealed.length > INGRESS_QUEUE_LIMITS.maximumBytes) this.#pruneAll();
     if (
       !sealed ||
@@ -348,18 +399,21 @@ export class IngressQueue {
       return yield* this.#check(route, routeKey, wake, maximumAge);
     }
     const result = Deferred.makeUnsafe<RouteWake>();
-    this.#pending.set(routeKey, { answer: result, wake });
+    const generation = this.#routeGenerations.get(routeKey) ?? 0;
+    this.#pending.set(routeKey, { answer: result, wake, generation });
     const waker = this.#waker;
     const asked = waker ? yield* waker(route, wake) : null;
     const answer: RouteWake = asked ?? FAILED_LOOKUP;
-    if (asked) {
+    const invalidated = (this.#routeGenerations.get(routeKey) ?? 0) !== generation;
+    if (asked && !invalidated) {
       this.#routes.delete(routeKey);
       dropOldest(this.#routes, MAXIMUM_ROUTES);
       this.#routes.set(routeKey, { wake: asked, at: now, woke: wake });
     }
     this.#pending.delete(routeKey);
-    yield* Deferred.succeed(result, answer);
-    return answer;
+    this.#routeGenerations.delete(routeKey);
+    yield* Deferred.succeed(result, invalidated ? FAILED_LOOKUP : answer);
+    return invalidated ? FAILED_LOOKUP : answer;
   }, Effect.uninterruptible);
 
   #fresh(
