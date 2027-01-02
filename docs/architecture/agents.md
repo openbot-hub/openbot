@@ -2619,8 +2619,8 @@ contradicted their own verdict:
 - No proof, such as only "Unblock: Parser must publish 1.5.0": nobody may have asked Parser, and a quiet stop would
   leave the work undone. The agent gets one turn to ask that agent, and OpenBot then tracks that request.
 - The answer does not name the agent: the agent gets one turn to tell the user.
-- None, or the answer asks the user for an approval: the request ends with no line, as before.
 
+When the answer also asks the user for an approval, the request ends with no line, as before.
 With an open plan, the agent gets the note about its open steps, as for each other verdict.
 
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user

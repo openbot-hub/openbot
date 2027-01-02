@@ -1305,7 +1305,6 @@ function blockedByOtherAgent(result: FinishCheckResult): { gap: string | null } 
   if (result.waitsForUser === true || waitsForApproval(result)) return null;
   const hasWork = (result.agentHasWork ?? "").trim() !== "";
   const toldUser = (result.toldUser ?? "").trim() !== "";
-  if (!hasWork && !toldUser) return null;
   return { gap: !hasWork ? ASK_OTHER_AGENT : toldUser ? null : TELL_USER_OF_OTHER_AGENT };
 }
 

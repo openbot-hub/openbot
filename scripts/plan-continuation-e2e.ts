@@ -9379,6 +9379,18 @@ try {
       assert.equal(await settled(asked), "completed");
       assert.equal(turnsSince(askMark).length, 1, "A question for approval waits for the user.");
 
+      const silent = await createAgent("Silent");
+      const silentMark = loggedTurns().length;
+      const unnamed = await send(
+        silent.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "" }, { verdict: "done" })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The page is not ready yet." },
+          { steps: [], commands: ["ask Parser"], answer: "I asked Parser for version 1.5." },
+        )}`,
+      );
+      assert.equal(await settled(unnamed), "completed");
+      assert.equal(turnsSince(silentMark).length, 2, "A wait for an agent that nobody names does not end in silence.");
+
       const waiter = await createAgent("Waiter");
       const waitMark = loggedTurns().length;
       const waited = await send(
